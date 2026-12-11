@@ -63,6 +63,31 @@ describe("library hover card", () => {
     vi.stubGlobal("fetch", fetcher);
     await act(async () => root.render(createElement(FilePreviewCard, { threadId: "t1", file: file("photo.png") })));
     expect(container.querySelector("[data-file-preview-card=image] img")?.getAttribute("src")).toBe("/api/threads/t1/files/f1?preview=1");
+    expect(container.textContent).toContain("You sent");
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("a library card names the kind, the title and who made it", async () => {
+    await act(async () => root.render(createElement(FilePreviewCard, {
+      threadId: "t1",
+      file: file("photo.png"),
+      library: { kind: "Image", author: "Nimbus", when: "Mon, Dec 7, 3:01 PM" },
+    })));
+    expect(container.querySelector("[data-library-card-kind]")?.textContent).toBe("Image");
+    expect(container.querySelector("[data-library-card-title]")?.textContent).toBe("photo.png");
+    expect(container.querySelector("[data-library-card-byline]")?.textContent).toContain("Nimbus");
+    expect(container.querySelector("[data-library-card-byline]")?.textContent).toContain("Mon, Dec 7, 3:01 PM");
+    expect(container.textContent).not.toContain("You sent");
+  });
+
+  it("a page uses the same card", async () => {
+    await act(async () => root.render(createElement(FilePreviewCard, {
+      title: "Quarterly overview",
+      preview: createElement("span", { "data-page-preview": "" }, "preview"),
+      library: { kind: "App", author: "Nimbus", when: "lun. 7 déc., 15 h 01" },
+    })));
+    expect(container.querySelector("[data-page-preview]")).not.toBeNull();
+    expect(container.querySelector("[data-library-card-kind]")?.textContent).toBe("App");
+    expect(container.querySelector("[data-library-card-title]")?.textContent).toBe("Quarterly overview");
   });
 });

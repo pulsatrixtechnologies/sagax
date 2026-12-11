@@ -1,6 +1,6 @@
 /** Isolated gallery of the bot panel's Library tab for screenshots: files
  * and pages in one list, the former artifacts among the pages as the
- * catalogue lists them (D-20261209-036), Pinned on top, then Today, This week and
+ * catalogue lists them (D-20261209-036), Favorites on top, then Today, This week and
  * Older (five rows and Show more), each row with its mini preview (a real
  * thumbnail for an image, a mark per type otherwise). Pinning works in the
  * page (no server); the capture script answers the thumbnail route. Not
@@ -67,6 +67,8 @@ const initialArtifacts: ArtifactSummary[] = state === "empty" ? [] : [
   artifact(2, "Dispatch email preview in French", 18),
 ];
 
+const NIMBUS = { id: "gallery-bot", name: "Nimbus", color: "green" as const };
+
 function Gallery() {
   const [files, setFiles] = useState(initialFiles);
   const [artifacts, setArtifacts] = useState(initialArtifacts);
@@ -79,6 +81,7 @@ function Gallery() {
   return (
     <LibraryBody
       threadId="t1"
+      cardBot={NIMBUS}
       files={files}
       list={list}
       pages={state === "empty" ? [] : [page, ...artifacts.map((entry) => formerArtifactPage(entry))]}

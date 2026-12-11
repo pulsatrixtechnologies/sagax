@@ -47,6 +47,7 @@ describe("Person Library tab", () => {
     const html = render([]);
     expect(html).toContain("data-library-empty");
     expect(html).toContain("Files you and this person share in your groups and conversations show up here.");
+    expect(html).toContain("lucide-folder-open");
   });
 
   it("shows loading, then the retry on an error", () => {

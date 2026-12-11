@@ -71,7 +71,7 @@ describe("Library tab", () => {
     expect(pinned).toBeGreaterThan(-1);
     expect(pinned).toBeLessThan(html.indexOf('data-library-group="thisWeek"'));
     const section = html.slice(pinned, html.indexOf('data-library-group="thisWeek"'));
-    expect(section).toContain("Pinned");
+    expect(section).toContain("Favorites");
     expect(section).toContain("notes.md");
     expect(section).toContain("Preview");
     expect(section).not.toContain("plan.md");
@@ -82,10 +82,17 @@ describe("Library tab", () => {
     expect(html.slice(html.indexOf('data-library-group="thisWeek"'))).toContain('data-library-pin="off"');
   });
 
-  it("offers Pin or Unpin on a file's row and in its menu", () => {
+  it("offers Add to favorites or Remove from favorites on a file's row and in its menu", () => {
     const html = render([file("a", "plan.md", 1), file("b", "x.md", 2, { pinned: true })], list([]), { openMenus: true });
-    expect(html).toContain('aria-label="Pin"');
-    expect(html).toContain('aria-label="Unpin"');
+    expect(html).toContain('aria-label="Add to favorites"');
+    expect(html).toContain('aria-label="Remove from favorites"');
+    expect(html).toContain("lucide-star");
+    expect(html).not.toContain("lucide-pin");
+    expect(html).toContain('data-library-age=""');
+    expect(html).toContain("1 d");
+    expect(html).toContain('data-library-details=""');
+    expect(html).toContain("Bot wrote");
+    expect(html).toContain("12 B");
     expect(html).toContain('role="menuitem"');
   });
 
@@ -133,14 +140,16 @@ describe("Library tab", () => {
     expect(html).toContain("Couldn&#x27;t load this library.");
   });
 
-  it("speaks French: Épinglés, Cette semaine, Plus ancien", () => {
+  it("speaks French: Favoris, Cette semaine, Plus ancien", () => {
     setLocale("fr");
     const html = render([file("a", "plan.md", 1), file("c", "old.md", 30), file("d", "pin.md", 30, { pinned: true })], list([]));
-    expect(html).toContain("Épinglés");
+    expect(html).toContain("Favoris");
+    expect(html).not.toContain("Épinglés");
     expect(html).toContain("Cette semaine");
     expect(html).toContain("Plus ancien");
-    expect(html).toContain('aria-label="Épingler"');
-    expect(html).toContain('aria-label="Désépingler"');
+    expect(html).toContain('aria-label="Ajouter aux favoris"');
+    expect(html).toContain('aria-label="Retirer des favoris"');
+    expect(html).toContain("1 j");
   });
 });
 
@@ -194,7 +203,7 @@ describe("Library tab: the bot's pages (2026-10-28)", () => {
     expect(html.slice(pinned, week)).toContain('data-library-page="pageAAAA1111"');
     expect(html.slice(week)).toContain('data-library-page="pageBBBB2222"');
     expect(html).toContain("data-page-glyph");
-    for (const label of ["Open", "Share…", "Unpin", "Pin", "Delete…"]) expect(html).toContain(`>${label}<`);
+    for (const label of ["Open", "Share…", "Remove from favorites", "Add to favorites", "Delete…"]) expect(html).toContain(`>${label}<`);
   });
 });
 

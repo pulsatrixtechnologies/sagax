@@ -313,7 +313,9 @@ describe("the plugin page is tight and has no orphan disclosure (coordinator's r
     const view = await page({ more: createElement("section", { "data-test-more": "" }, "More content"), installState: [{ id: "everyone", label: "Installed for everyone", on: true }] });
     expect(view.querySelector("details")).toBeNull();
     expect(view.querySelector("[data-test-more]")).not.toBeNull();
-    expect(view.querySelector("[data-plugin-install-section]")?.textContent).toContain("Where it is installed");
+    // [M-20261211-003, D-20261206-088] where it is installed is the reference's Settings card (its sentences and switches)
+    expect(view.querySelector("[data-plugin-install-section]")?.closest("section")?.textContent).toContain("Settings");
+    expect(view.querySelector("[data-plugin-install-section]")?.textContent).toContain("Installed for everyone");
     expect(view.querySelector("[data-plugin-details-block]")).not.toBeNull();
   });
   it("Details is a compact list of pairs in two columns, label and value together", async () => {
@@ -322,9 +324,12 @@ describe("the plugin page is tight and has no orphan disclosure (coordinator's r
     expect(list.className).toContain("md:grid-cols-2");
     expect(list.querySelector("dd")?.className).not.toContain("text-right");
   });
+  // [M-20261211-003, D-20261206-088] the bar is the reference's: the round back chevron on the window's X line
+  // (52px), the page's name coming back small and centred once its header scrolls away
   it("the back bar is a short line and the content starts right under it", async () => {
     const view = await page();
-    expect(view.querySelector("[data-plugins-page-bar]")?.className).toContain("pt-2.5");
+    expect(view.querySelector("[data-plugins-page-bar]")?.className).toContain("h-[52px]");
+    expect(view.querySelector("[data-plugins-page-title]")).toBeNull();
     expect(view.querySelector("[data-plugins-detail]")?.className).toMatch(/\bpt-1\b/);
     expect(view.querySelector("[data-plugins-detail]")?.className).not.toMatch(/\bpt-6\b/);
   });
@@ -340,52 +345,10 @@ describe("the plugin page is tight and has no orphan disclosure (coordinator's r
   });
 });
 
-describe("the cycling featured set (keyboard, pause, motion)", () => {
-  const slides = [
-    { key: "a", source: "From x", name: "Alpha", line: "one", art: null, action: null },
-    { key: "b", source: "From x", name: "Beta", line: "two", art: null, action: null },
-  ];
-  let listeners: Array<() => void> = [];
-  let reduce = false;
-  beforeEach(() => {
-    vi.useFakeTimers();
-    listeners = [];
-    reduce = false;
-    window.matchMedia = ((query: string) => ({
-      get matches() { return reduce && query.includes("reduce"); }, media: query,
-      addEventListener: (_: string, fn: () => void) => { listeners.push(fn); }, removeEventListener: (_: string, fn: () => void) => { listeners = listeners.filter((entry) => entry !== fn); },
-    })) as never;
-  });
-  afterEach(() => { vi.useRealTimers(); });
-  const current = () => host.querySelector("[data-featured-slide]")?.getAttribute("data-featured-slide");
-
-  it("cycles by itself, a pause the person chooses stops it until they resume, and the dots have a 24 px hit area", async () => {
-    const { FeaturedCarousel } = await import("./DiscoverView");
-    await render(createElement(FeaturedCarousel, { slides }));
-    expect(host.querySelector("[data-featured-dot]")?.className).toContain("size-6");
-    await act(async () => { vi.advanceTimersByTime(6100); });
-    expect(current()).toBe("b");
-    await click(host.querySelector("[data-featured-pause]"));
-    expect(host.querySelector("[data-featured-pause]")?.getAttribute("aria-pressed")).toBe("true");
-    await act(async () => { vi.advanceTimersByTime(20_000); });
-    expect(current()).toBe("b");
-    await click(host.querySelector("[data-featured-pause]"));
-    await act(async () => { vi.advanceTimersByTime(6100); });
-    expect(current()).toBe("a");
-  });
-
-  it("reads the reduced-motion setting live: it stops moving, and the pause control is not needed, the moment the setting changes", async () => {
-    const { FeaturedCarousel } = await import("./DiscoverView");
-    await render(createElement(FeaturedCarousel, { slides }));
-    expect(host.querySelector("[data-featured-pause]")).not.toBeNull();
-    reduce = true;
-    await act(async () => { listeners.forEach((fn) => fn()); });
-    expect(host.querySelector("[data-featured-pause]")).toBeNull();
-    const before = current();
-    await act(async () => { vi.advanceTimersByTime(30_000); });
-    expect(current()).toBe(before);
-  });
-});
+// [M-20261211-003, D-20261206-088] "the cycling featured set" is gone with the
+// banner it tested: the reference's catalog has no featured banner; its
+// curated picks are the Recommended rows and its vendors the console's rows
+// (PluginsPanel.layout.test.ts checks both).
 
 describe("the file tree's keys and what a README may load", () => {
   it("Up and Down move through the rows, Right opens a folder then goes in, Left folds it or goes out, Home and End, one row in the tab order", async () => {

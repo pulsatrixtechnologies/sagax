@@ -17,12 +17,13 @@ import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import type { PluginItem, PluginStatus } from "@/lib/plugins-model";
 import { Switch } from "../SettingsPrimitives";
-import { PillTabs } from "../PillTabs";
 import type { RowState } from "./StateIcon";
 import type { Crumb } from "../Breadcrumb";
 import { PluginCard, PluginIcon, PluginPageHeader, PluginStatusLabel } from "./PluginParts";
 import { ItemTrailer } from "./ItemTrailer";
-import { ConnectorRows, DetailHeader, DetailLabel, DetailsBlock, FileExplorer, OverviewColumns, ReachPanel, SkillCards, LastUpdateNote, UpdateNote, VersionPill, type ConnectorWord, type TreeFile, DETAIL_BODY, HEADER_ACTION } from "./DetailParts";
+import { CategoryChips, ConnectorRows, DetailHeader, DetailLabel, DetailsBlock, FileExplorer, SkillCards, LastUpdateNote, UpdateNote, VersionPill, type ConnectorWord, type TreeFile, DETAIL_BODY, HEADER_ACTION } from "./DetailParts";
+import { APP_TILE_LARGE, ConnectedPill } from "./CatalogParts";
+import { ToolPermissions, type ToolSwitch } from "./ToolPermissions";
 import { PLUGINS } from "./plugins-style";
 
 export interface DetailTool {
@@ -92,12 +93,16 @@ export interface PluginDetailProps {
   /** under the accounts: a sign-in in flight, a form, a note; absent (not
    * an empty fragment) when there is none, so an empty section stays hidden */
   accountExtra?: ReactNode;
+  /** [M-20261211-003] the MCP server whose tools these are: their Tool permissions read and save its rules */
+  toolServer?: string;
   tools?: {
     list: DetailTool[] | null;
     loading: boolean;
     error?: string;
     /** absent: the switches are read only (chosen per bot) */
     onToggle?: (tool: string, enabled: boolean) => void;
+    /** every switch of one dropdown choice, as one write */
+    onSwitches?: (changes: readonly ToolSwitch[]) => void | Promise<void>;
     note?: string;
     onLoad?: () => void;
   };
@@ -132,17 +137,15 @@ export interface PluginDetailProps {
   lastUpdate?: { at: number; from?: string; to?: string };
 }
 
-type DetailTab = "overview" | "contents" | "skills" | "connectors";
-
 export function PluginDetailView(props: PluginDetailProps) {
-  const { item, displayName, icon, subtitle, installState, primaryAction, onBack, trail, busy, onUninstall, uninstallLabel, onUpdate, updating, onEdit, onTest, testing, enabled, accounts, accountAction, accountExtra, tools, details, link, children, notice, more, skills, connectors, description, categories, network, isNew, files, update, lastUpdate } = props;
+  const { item, displayName, icon, subtitle, installState, primaryAction, onBack, trail, busy, onUninstall, uninstallLabel, onUpdate, updating, onEdit, onTest, testing, enabled, accounts, accountAction, accountExtra, tools, toolServer, details, link, children, notice, more, skills, connectors, description, categories, network, isNew, files, update, lastUpdate } = props;
   const name = displayName ?? item.name;
   // the technical name, when people read another one
   const technical = name !== item.name ? item.name : null;
   const [linkCopied, setLinkCopied] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const tabs: DetailTab[] = ["overview", ...(files ? ["contents" as const] : []), ...(skills && skills.length > 0 ? ["skills" as const] : []), ...(connectors && connectors.length > 0 ? ["connectors" as const] : [])];
-  const [tab, setTab] = useState<DetailTab>("overview");
+  // the small centred title once the page's own header scrolled away
+  const [scrolled, setScrolled] = useState(false);
   const toolList = tools?.list ?? null;
   const enabledCount = toolList?.filter((tool) => tool.enabled).length ?? 0;
   // #4154 (owner: "if it has no account or no tools, dont show the section"):
@@ -150,7 +153,11 @@ export function PluginDetailView(props: PluginDetailProps) {
   // its extra lines; Tools hides once the list is known to be empty (unknown
   // until a connector is asked: it stays, to list them).
   const showAccounts = Boolean(accounts && (accounts.length > 0 || accountAction != null || accountExtra != null));
-  const showTools = Boolean(tools && toolList?.length !== 0);
+  // [M-20261211-003] a connector's tools are its Tool permissions once listed;
+  // what a plugin brought is its Skills and Connectors cards
+  const permissions = Boolean(toolServer && toolList && toolList.length > 0);
+  const brought = Boolean((skills && skills.length > 0) || (connectors && connectors.length > 0));
+  const showTools = Boolean(tools && toolList?.length !== 0) && !permissions && !(brought && !toolServer);
   useEffect(() => {
     if (toolsOpen && toolList === null && !tools?.loading) tools?.onLoad?.();
     // load once when opened
@@ -159,10 +166,10 @@ export function PluginDetailView(props: PluginDetailProps) {
 
   return (
     <>
-      <PluginPageHeader title={name} trail={trail} onBack={onBack} named />
-      <div className={DETAIL_BODY} data-plugins-detail={item.key}>
+      <PluginPageHeader title={name} trail={trail} onBack={onBack} stuckTitle={scrolled ? name : null} />
+      <div className={DETAIL_BODY} data-plugins-detail={item.key} data-plugins-detail-scroll="" onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 64)}>
         <DetailHeader
-          icon={<PluginIcon item={icon ?? item} className="size-14 rounded-[14px]" />}
+          icon={<PluginIcon item={icon ?? item} className={APP_TILE_LARGE} />}
           name={name}
           isNew={isNew}
           line={subtitle}
@@ -186,52 +193,35 @@ export function PluginDetailView(props: PluginDetailProps) {
                     ...(onEdit ? [{ id: "edit", icon: <Pencil size={14} />, label: t("connectApps.detail.edit"), run: onEdit }] : []),
                     ...(link ? [{ id: "copy-link", icon: <Link2 size={14} />, label: t("connectApps.detail.copyLink"), run: () => { void copyText(link).then((result) => setLinkCopied(result === "copied")); } }] : []),
                   ],
-                  ...(onUninstall ? { remove: onUninstall, ...(uninstallLabel ? { removeLabel: uninstallLabel } : {}) } : {}),
                 }}
               />
+              {/* the reference's Uninstall pill, said once (out of the "..." menu) */}
+              {onUninstall && (
+                <button type="button" disabled={busy} onClick={onUninstall} data-plugin-action="uninstall" className={cn(PLUGINS.fillPill, HEADER_ACTION)}>
+                  {uninstallLabel ?? t("connectApps.menu.uninstall")}
+                </button>
+              )}
             </>
           )}
         />
         {linkCopied && <p role="status" data-plugin-link-copied className="-mt-3 text-right text-[12px] text-success">{t("connectApps.detail.linkCopied")}</p>}
 
-        {tabs.length > 1 && (
-          <PillTabs variant="line" tabs={tabs} tab={tab} onTab={setTab} ariaLabel={name} idPrefix="plugin-detail"
-            label={(id) => t(id === "overview" ? "connectApps.detail.tab.overview" : id === "contents" ? "connectApps.detail.tab.contents" : id === "skills" ? "connectApps.detail.tab.skills" : "connectApps.detail.tab.connectors")}
-            after={(id) => id === "contents" && files?.count ? <span className="tabular-nums text-ink-tertiary">{files.count}</span> : id === "skills" ? <span className="tabular-nums text-ink-tertiary">{skills?.length}</span> : id === "connectors" ? <span className="tabular-nums text-ink-tertiary">{connectors?.length}</span> : null}
-            tabAttributes={(id) => ({ "data-plugin-detail-tab": id })} />
-        )}
+        {description && <p className="whitespace-pre-line break-words text-[15px] leading-[22px] text-ink-secondary" data-detail-description="">{description}</p>}
 
-        {tab === "contents" && files ? (
-          <FileExplorer listUrl={files.listUrl} extra={files.extra} pill={<VersionPill name={name} version={files.version} current={!(onUpdate || update)} />} onDownload={files.onDownload} />
-        ) : tab === "skills" && skills ? (
-          <SkillCards skills={skills} />
-        ) : tab === "connectors" && connectors ? (
-          <ConnectorRows connectors={connectors} />
-        ) : (
-          <>
         {notice}
 
         {children}
-
-        <OverviewColumns
-          description={description}
-          categories={categories}
-          beneath={update ? <UpdateNote from={update.from} to={update.to} notes={update.notes} /> : lastUpdate ? <LastUpdateNote at={lastUpdate.at} from={lastUpdate.from} to={lastUpdate.to} /> : undefined}
-          reach={connectors && connectors.length > 0 ? (
-            <ReachPanel network={network === true} rows={connectors.map((connector) => ({ key: connector.key, name: connector.name, state: connector.state, icon: <PluginIcon item={connector.item} className="size-5 rounded-md" /> }))} />
-          ) : undefined}
-        />
 
         {showAccounts && accounts && (
           <PluginCard title={t("connectApps.detail.accounts")}>
             <ul data-plugin-accounts>
               {accounts.map((account) => (
-                <li key={account.id} className="flex min-h-[38px] items-center gap-3 py-1.5">
+                <li key={account.id} className="flex min-h-[44px] items-center gap-3 py-1.5">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] leading-5 text-ink">{account.label}</div>
+                    <div className="truncate text-[14px] leading-5 text-ink">{account.label}</div>
                     {account.detail && <div className="truncate text-[13px] leading-[18px] text-ink-secondary">{account.detail}</div>}
                   </div>
-                  <PluginStatusLabel status={account.status} className="text-[12px] font-normal" />
+                  {account.status === "connected" ? <ConnectedPill /> : <PluginStatusLabel status={account.status} className="text-[12px] font-normal" />}
                   {account.action}
                   {account.onRemove && (
                     <button type="button" disabled={busy} onClick={account.onRemove} aria-label={account.removeLabel} title={account.removeLabel}
@@ -247,6 +237,37 @@ export function PluginDetailView(props: PluginDetailProps) {
           </PluginCard>
         )}
 
+        {installState && installState.length > 0 && (
+          <PluginCard title={t("connectApps.detail.settings")}>
+            {/* where it is on: each sentence with its switch, the reference's Settings card */}
+            <ul className="flex flex-col" aria-label={t("connectApps.detail.installedWhere")} data-plugins-install-state data-plugin-install-section="">
+              {installState.map((state) => (
+                <li key={state.id} className="flex min-h-[44px] items-center gap-3 py-1" data-install-state={state.id} data-install-on={state.on ? "yes" : "no"}>
+                  <span className={cn("min-w-0 flex-1 truncate text-[14px] leading-5", state.on ? "text-ink" : "text-ink-secondary")}>{state.label}</span>
+                  {state.toggle && <Switch checked={state.toggle.on} disabled={state.toggle.busy} aria-label={state.toggle.label} data-install-toggle={state.id} onClick={state.toggle.onToggle} />}
+                </li>
+              ))}
+            </ul>
+          </PluginCard>
+        )}
+
+        {connectors && connectors.length > 0 && (
+          <PluginCard title={<CountTitle label={t("connectApps.detail.tab.connectors")} count={connectors.length} />}>
+            <ConnectorRows connectors={connectors} />
+            {network === true && <p className="pb-1 text-[13px] leading-5 text-ink-secondary" data-detail-network="">{t("connectApps.detail.sendsData")}</p>}
+          </PluginCard>
+        )}
+
+        {skills && skills.length > 0 && (
+          <PluginCard title={<CountTitle label={t("connectApps.detail.tab.skills")} count={skills.length} />}>
+            <SkillCards skills={skills} />
+          </PluginCard>
+        )}
+
+        {permissions && toolServer && toolList && (
+          <ToolPermissions server={toolServer} tools={toolList} onToggle={tools?.onToggle} onSwitches={tools?.onSwitches} busy={busy} />
+        )}
+
         {showTools && tools && (
           <PluginCard title={t("connectApps.detail.tools")}>
             <button
@@ -256,7 +277,7 @@ export function PluginDetailView(props: PluginDetailProps) {
               className="flex min-h-[38px] w-full items-center gap-2 py-1.5 text-left"
               data-plugin-tools-toggle
             >
-              <span className="flex-1 text-[13px] leading-5 text-ink">
+              <span className="flex-1 text-[14px] leading-5 text-ink">
                 {toolList ? t("connectApps.detail.toolsEnabled", { enabled: enabledCount, total: toolList.length }) : tools.loading ? t("connectApps.detail.toolsLoading") : t("connectApps.detail.toolsUnknown")}
               </span>
               {toolsOpen ? <ChevronUp size={16} className="text-ink-secondary" /> : <ChevronDown size={16} className="text-ink-secondary" />}
@@ -274,8 +295,8 @@ export function PluginDetailView(props: PluginDetailProps) {
                       <li key={tool.name}>
                         <button type="button" onClick={tool.onOpen} className="flex min-h-[38px] w-full items-center gap-3 py-1.5 text-left" data-plugin-tool-open={tool.name} title={tool.description ? `${tool.name}: ${tool.description}` : tool.name}>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] leading-5 text-ink">{tool.name}</span>
-                            {tool.detail && <span className="block truncate text-[12px] leading-[16px] text-ink-secondary">{tool.detail}</span>}
+                            <span className="block truncate text-[14px] leading-5 text-ink">{tool.name}</span>
+                            {tool.detail && <span className="block truncate text-[13px] leading-[18px] text-ink-secondary">{tool.detail}</span>}
                           </span>
                           {tool.status === "connected" ? (
                             <span data-plugin-status="installed" className="shrink-0 text-[13px] font-normal text-ink-secondary">{t("connectApps.status.installed")}</span>
@@ -288,7 +309,7 @@ export function PluginDetailView(props: PluginDetailProps) {
                     ) : (
                       <li key={tool.name} className="flex min-h-[38px] items-center gap-3 py-1.5" title={tool.description ? `${tool.name}: ${tool.description}` : tool.name}>
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-[13px] leading-5 text-ink">{toolLabel(tool.name)}</div>
+                          <div className="truncate text-[14px] leading-5 text-ink">{toolLabel(tool.name)}</div>
                         </div>
                         {tools.onToggle ? (
                           <Switch
@@ -312,29 +333,29 @@ export function PluginDetailView(props: PluginDetailProps) {
           </PluginCard>
         )}
 
-        {installState && installState.length > 0 && (
-          <section data-plugin-install-section="">
-            <DetailLabel>{t("connectApps.detail.installedWhere")}</DetailLabel>
-            {/* compact: each sentence with its switch right beside it, no stretched card */}
-            <ul className="flex flex-col gap-1.5" data-plugins-install-state>
-              {installState.map((state) => (
-                <li key={state.id} className="flex min-h-8 items-center gap-3" data-install-state={state.id} data-install-on={state.on ? "yes" : "no"}>
-                  <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", state.on ? "bg-success" : "bg-ink-tertiary")} />
-                  <span className={cn("min-w-0 truncate text-[13px] leading-5", state.on ? "text-ink" : "text-ink-secondary")}>{state.label}</span>
-                  {state.toggle && <Switch checked={state.toggle.on} disabled={state.toggle.busy} aria-label={state.toggle.label} data-install-toggle={state.id} onClick={state.toggle.onToggle} />}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
         {more && <div className="space-y-5" data-plugin-more="">{more}</div>}
 
-        <DetailsBlock rows={technical && !details.some((row) => row.value.includes(technical)) ? [...details, { label: t("connectApps.detail.id"), value: technical, mono: true }] : details} />
-          </>
+        {files && (
+          <section data-plugin-contents="">
+            <DetailLabel>{t("connectApps.detail.tab.contents")}{files.count ? <span className="ml-2 tabular-nums text-ink-tertiary">{files.count}</span> : null}</DetailLabel>
+            <FileExplorer listUrl={files.listUrl} extra={files.extra} pill={<VersionPill name={name} version={files.version} current={!(onUpdate || update)} />} onDownload={files.onDownload} />
+          </section>
         )}
+
+        {/* Information: the update waiting or the last one, the categories, then the facts */}
+        <section className="space-y-4" data-plugin-information="">
+          {update ? <UpdateNote from={update.from} to={update.to} notes={update.notes} /> : lastUpdate ? <LastUpdateNote at={lastUpdate.at} from={lastUpdate.from} to={lastUpdate.to} /> : null}
+          <CategoryChips categories={categories ?? []} />
+          <DetailsBlock rows={technical && !details.some((row) => row.value.includes(technical)) ? [...details, { label: t("connectApps.detail.id"), value: technical, mono: true }] : details} />
+        </section>
       </div>
     </>
   );
+}
+
+/** A card's label with its count after it, as the reference's "Skills 27". */
+function CountTitle({ label, count }: { label: string; count: number }) {
+  return <>{label}<span className="ml-2 tabular-nums text-ink-tertiary">{count}</span></>;
 }
 
 /** "bookstack_query" reads "Bookstack query", as Grok Bot shows a tool. The

@@ -71,7 +71,10 @@ describe("Mac Messages setup surface", () => {
     for (const app of ["messages", "mail", "calendar", "contacts", "reminders", "notes"]) expect(html).toContain(`data-mac-app="${app}"`);
     // no "See all" to a page with the same one row (#2104)
     expect(html).not.toContain("connectApps.mac.seeAll");
-    expect(html).toContain("connectApps.mac.messages.rowOn");
+    // [M-20261211-003, D-20261206-088] was the row's "On for your bots" line: the reference's row says what
+    // the app does, and "✓ Connected" at its right while it is on ("Open settings" while it is off)
+    expect(html).toMatch(/data-mac-app-row="messages"[\s\S]*?connectApps.mac.messages.readTitle[\s\S]*?data-connected-tag="quiet"/);
+    expect(html).toMatch(/data-mac-app-row="mail"[\s\S]*?data-mac-app-settings="mail"/);
   });
 
   it("renders setup shell with loading then steps markers in markup contract", () => {
@@ -97,8 +100,9 @@ describe("Mac Messages setup surface", () => {
     expect(step, "the enable step").not.toBeNull();
     expect(step.textContent).toContain("connectApps.mac.messages.enable");
     expect(host.textContent).toContain("connectApps.mac.messages.readTitle");
-    const toggle = step.querySelector<HTMLElement>('[role="switch"]')!;
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    // [M-20261211-003, D-20261206-088] was the switch: the Access card's Connect, the switch's words its name
+    const toggle = step.querySelector<HTMLElement>("[data-mac-app-access]")!;
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
     await act(async () => { toggle.click(); });
     expect(setMessagesEnabled).toHaveBeenCalledWith(true);
     act(() => root.unmount());

@@ -34,6 +34,18 @@ export function StateIcon({ state }: { state: RowState }) {
   const Glyph = ICON[state.tone];
   const face = cn("inline-flex size-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong", INK[state.tone]);
   const icon = <Glyph size={state.tone === "ok" ? 15 : 16} strokeWidth={state.tone === "ok" ? 2.5 : 2} aria-hidden="true" />;
+  // [M-20261211-003] connected reads as the reference's quiet "✓ Connected" tag; the sentence stays the tooltip
+  if (state.tone === "ok") {
+    return (
+      <TipHost className="shrink-0" data-row-state={state.tone}>
+        <span role="img" tabIndex={0} aria-label={state.text} aria-describedby={tipId} className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md bg-ink/[0.05] px-2 text-[13px] leading-5 text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong" data-connected-tag="quiet">
+          <Check size={12} strokeWidth={2.25} aria-hidden="true" />
+          {t("connectApps.status.connected")}
+        </span>
+        <TipBubble id={tipId} wide data-row-state-tooltip="">{state.text}</TipBubble>
+      </TipHost>
+    );
+  }
   return (
     <TipHost className="shrink-0" data-row-state={state.tone}>
       {state.tone === "fix" && state.onFix ? (

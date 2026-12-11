@@ -340,7 +340,10 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     expect(remove.className).not.toContain("text-danger");
     await click(remove);
     expect(remove.getAttribute("data-confirm-pill")).toBe("armed");
-    expect(remove.className).toContain("h-[26px]");
+    // [M-20261211-003, D-20261206-088] was "h-[26px]": Replace and Remove share
+    // Connect apps' action pill, and the reference look draws that pill at h-8.
+    // Armed, only the words turn red; the height stays the pill's.
+    expect(remove.className).toContain("h-8");
     expect(remove.className).toContain("text-danger");
   });
 

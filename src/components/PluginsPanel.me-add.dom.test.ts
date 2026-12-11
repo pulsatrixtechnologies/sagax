@@ -123,8 +123,12 @@ describe("Plugins > Me: the same + Add as Organization, the servers in Installed
     setLocale("en");
   });
 
+  // [M-20261211-003, D-20261206-088] the window opens on the catalog: "N connected ›" leads to the manage
+  // page (the one list these tests read); "+ Add" stays on the catalog
   const open = async () => {
     await act(async () => { root.render(createElement(PluginsPanel)); });
+    await settle();
+    await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-connected]")!.click(); });
     await settle();
     expect(document.querySelector("[data-plugins-one-list]")).not.toBeNull();
     expect(document.querySelector("[data-plugins-scope]")?.getAttribute("data-plugins-scope")).toBe("me");
@@ -133,7 +137,12 @@ describe("Plugins > Me: the same + Add as Organization, the servers in Installed
     document.querySelector(`[data-plugins-kind-section="${name}"]`)?.scrollIntoView();
     await settle();
   };
+  const toCatalog = async () => {
+    const back = document.querySelector<HTMLButtonElement>("[data-plugins-home]");
+    if (back) { await act(async () => { back.click(); }); await settle(); }
+  };
   const pick = async (id: string) => {
+    await toCatalog();
     await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
     await act(async () => { document.querySelector<HTMLButtonElement>(`[data-plugins-add-action="${id}"]`)!.click(); });
     await settle();
@@ -150,12 +159,15 @@ describe("Plugins > Me: the same + Add as Organization, the servers in Installed
     expect(row?.textContent).toContain("mcp.example.com");
   });
 
+  // [M-20261211-003, D-20261206-088] "From the catalog" and "From a marketplace" left the menu: it sits on
+  // the catalog they led to
   it("+ Add under Me holds every kind's entries in one menu ([M-20261207-078])", async () => {
     await open();
+    await toCatalog();
     await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
     const ids = [...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.getAttribute("data-plugins-add-action"));
-    expect(ids).toEqual(["catalog", "server", "paste", "marketplace-plugin", "marketplace", "skill"]);
-    expect([...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.textContent)).toEqual(["From the catalog", "Add an MCP server", "Paste config", "From a marketplace", "Add a marketplace", "New skill"]);
+    expect(ids).toEqual(["server", "paste", "marketplace", "skill"]);
+    expect([...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.textContent)).toEqual(["Add an MCP server", "Paste config", "Add a marketplace", "New skill"]);
   });
 
   it("Add an MCP server opens the person's own form and saves to /api/me", async () => {
@@ -215,6 +227,8 @@ describe("Plugins > Me: the same + Add as Organization, the servers in Installed
     // no click on the home's link: it opens on Manage
     expect(document.querySelector("[data-plugins-installed]")).not.toBeNull();
     expect(document.querySelector("[data-plugins-scope]")?.getAttribute("data-plugins-scope")).toBe("me");
+    // [M-20261211-003] "+ Add" is one step back, on the catalog
+    await toCatalog();
     await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
     const ids = [...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.getAttribute("data-plugins-add-action"));
     expect(ids).toContain("server");
@@ -270,12 +284,9 @@ describe("Connect Apps > Me: Recommended for you first, from the catalog", () =>
     host.remove();
   });
 
-  /** The catalog page, opened from + Add, where the picks are. */
+  /** The catalog, where the picks are: [M-20261211-003] the window opens there (no longer from + Add). */
   const home = async () => {
     await act(async () => { root.render(createElement(PluginsPanel)); });
-    await settle();
-    await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-plugins-add-action="catalog"]')!.click(); });
     await settle();
   };
   const shelf = () => [...document.querySelectorAll('[data-plugins-section="recommended"] [data-plugin-row]')].map((row) => row.getAttribute("data-plugin-row"));
@@ -284,20 +295,19 @@ describe("Connect Apps > Me: Recommended for you first, from the catalog", () =>
     await loadLocale(lang);
     await home();
     const sections = [...document.querySelectorAll("[data-plugins-section]")].map((section) => section.getAttribute("data-plugins-section"));
-    // the first pick is the one featured banner, the rest is the shelf (no carousel)
-    expect(sections[0]).toBe("featured");
-    expect(document.querySelector('[data-plugins-section="featured"]')?.getAttribute("data-plugin-row")).toBe("featured:slack");
-    // chat before tickets; what the person has, a key to paste and a data center to choose are left out:
-    // both picks are slides of the featured block, so no shelf is left
-    expect(document.querySelectorAll("[data-featured-dot]")).toHaveLength(2);
-    expect(shelf()).toEqual([]);
+    // [M-20261211-003, D-20261206-088] was "the first pick is the one featured banner": no banner (the
+    // reference has none); the picks are Recommended's rows, first
+    expect(sections[0]).toBe("recommended");
+    expect(document.querySelector("[data-featured-banner]")).toBeNull();
+    // chat before tickets; what the person has, a key to paste and a data center to choose are left out
+    expect(shelf()).toEqual(["featured:slack", "featured:linear"]);
   });
 
   it("Connect adds the app as the person's own server, then opens its sign-in", async () => {
     await home();
-    // #4453: Install; a person's own server has no "one bot" (it serves all of their bots), so no menu to open
-    // (the featured banner's button is the labelled one; a card's is the square "+")
-    expect(document.querySelector('[data-plugin-row="featured:slack"] [data-install-button]')?.textContent).toBe("Install");
+    // #4453: a person's own server has no "one bot" (it serves all of their bots), so no menu to open;
+    // [M-20261211-003, D-20261206-088] the row's button is the reference's "Connect" (was "Install")
+    expect(document.querySelector('[data-plugin-row="featured:slack"] [data-install-button]')?.textContent).toBe("Connect");
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-plugin-row="featured:slack"] [data-install-button]')!.click(); });
     await settle();
     const posts = vi.mocked(api).mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === "POST");

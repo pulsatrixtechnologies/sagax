@@ -4,7 +4,7 @@
 // same draft and save as the MCP editor (useMcpServers), so the server rules
 // (names, headers, URL) stay in one place.
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Loader2, Plug, Plus, X } from "lucide-react";
+import { ChevronDown, Loader2, Plus, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -30,9 +30,11 @@ export function connectorUrl(value: string): string {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-// measured on Grok Bot's form (DPR 2): 28px fields, 14px radius, 14px text
-const fieldClass = cn(PLUGINS.outlineField, "h-[28px] rounded-[14px] px-[8px] py-0");
-const labelClass = "mb-[6px] block text-[13px] leading-5 text-ink-secondary";
+// [M-20261211-003] the reference's form: 32px fields with 8px corners, a
+// hairline and a faint fill; grey 14px labels; Cancel and Add plugin in a
+// bar along the bottom
+const fieldClass = cn(PLUGINS.outlineField, "h-8 rounded-lg bg-ink/[0.03] px-2.5 py-0 text-[14px] leading-5");
+const labelClass = "mb-2 block text-[14px] leading-5 text-ink-secondary";
 
 export function CustomConnectorPage({ mcp, onBack, trail }: {
   mcp: McpServers;
@@ -87,10 +89,11 @@ export function CustomConnectorPage({ mcp, onBack, trail }: {
 
   return (
     <>
-      <PluginPageHeader title="" trail={trail} onBack={onBack} />
+      <PluginPageHeader title="" trail={trail} onBack={onBack} stuckTitle={null} />
       <form
-        className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-[22px] sm:px-[33px]"
+        className="flex min-h-0 flex-1 flex-col"
         data-plugins-connector-page
+        data-popover-floor-scope=""
         onSubmit={(event) => {
           event.preventDefault();
           if (!complete || saving) return;
@@ -98,88 +101,85 @@ export function CustomConnectorPage({ mcp, onBack, trail }: {
           void save();
         }}
       >
-        <div className="flex flex-col items-center">
-          <span className="flex size-9 items-center justify-center rounded-[10px] bg-success text-white" aria-hidden="true">
-            <Plug size={17} />
-          </span>
-          <h3 className="mt-4 text-[18px] font-normal leading-7 tracking-[-0.005em] text-ink">{t("connectApps.addCustomConnector")}</h3>
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4 sm:px-[34px]">
+          <h3 className="text-[18px] font-normal leading-7 tracking-[-0.005em] text-ink">{t("connectApps.addCustomConnector")}</h3>
 
-        <div className="mt-[28px] space-y-[10px]">
-          <label className="block">
-            <span className={labelClass}>{t("connectApps.connector.name")}</span>
-            <input className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} placeholder={t("connectApps.connector.namePlaceholder")} data-connector-name />
-          </label>
+          <div className="mt-6 space-y-4">
+            <label className="block">
+              <span className={labelClass}>{t("connectApps.connector.name")}</span>
+              <input className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} placeholder={t("connectApps.connector.namePlaceholder")} data-connector-name />
+            </label>
 
-          <label className="block">
-            <span className={labelClass}>{t("connectApps.connector.type")}</span>
-            <span className="relative block">
-              <select
-                className={cn(fieldClass, "appearance-none bg-card pr-10")}
-                value={type}
-                onChange={(event) => setType(event.target.value === "sse" ? "sse" : "http")}
-                data-connector-type
-              >
-                <option value="http">{t("connectApps.connector.typeHttp")}</option>
-                <option value="sse">{t("connectApps.connector.typeSse")}</option>
-              </select>
-              <ChevronDown size={15} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-            </span>
-          </label>
+            <label className="block">
+              <span className={labelClass}>{t("connectApps.connector.type")}</span>
+              <span className="relative block">
+                <select
+                  className={cn(fieldClass, "appearance-none pr-10")}
+                  value={type}
+                  onChange={(event) => setType(event.target.value === "sse" ? "sse" : "http")}
+                  data-connector-type
+                >
+                  <option value="http">{t("connectApps.connector.typeHttp")}</option>
+                  <option value="sse">{t("connectApps.connector.typeSse")}</option>
+                </select>
+                <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
+              </span>
+            </label>
 
-          <label className="block">
-            <span className={labelClass}>{t("connectApps.connector.url")}</span>
-            <input className={fieldClass} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="example.com/mcp" inputMode="url" spellCheck={false} data-connector-url />
-          </label>
+            <label className="block">
+              <span className={labelClass}>{t("connectApps.connector.url")}</span>
+              <input className={fieldClass} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/mcp" inputMode="url" spellCheck={false} data-connector-url />
+            </label>
 
-          <div>
-            <span className={labelClass}>{t("connectApps.connector.headers")}</span>
-            <div className="space-y-[6px]">
-              {headers.map((row, index) => (
-                <div key={row.id} className="flex items-center gap-[9px]" data-connector-header>
-                  <input className={fieldClass} value={row.key} onChange={(event) => setHeader(row.id, { key: event.target.value })} placeholder={t("connectApps.connector.key")} aria-label={t("connectApps.connector.key")} spellCheck={false} />
-                  <input className={fieldClass} value={row.value} onChange={(event) => setHeader(row.id, { value: event.target.value })} placeholder={t("connectApps.connector.value")} aria-label={t("connectApps.connector.value")} spellCheck={false} />
-                  {headers.length > 1 && (
-                    <button
-                      type="button"
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink"
-                      aria-label={t("connectApps.connector.removeHeader")}
-                      onClick={() => setHeaders((rows) => rows.filter((candidate) => candidate.id !== row.id))}
-                    >
-                      <X size={15} />
-                    </button>
-                  )}
-                  {index === headers.length - 1 && row.key.trim() && (
-                    <button
-                      type="button"
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink"
-                      aria-label={t("connectApps.connector.addHeader")}
-                      onClick={() => setHeaders((rows) => [...rows, { id: nextId.current++, key: "", value: "" }])}
-                      data-connector-add-header
-                    >
-                      <Plus size={15} />
-                    </button>
-                  )}
-                </div>
-              ))}
+            <div>
+              <span className={labelClass}>{t("connectApps.connector.headers")}</span>
+              <div className="space-y-2">
+                {headers.map((row, index) => (
+                  <div key={row.id} className="flex items-center gap-2" data-connector-header>
+                    <input className={fieldClass} value={row.key} onChange={(event) => setHeader(row.id, { key: event.target.value })} placeholder={t("connectApps.connector.key")} aria-label={t("connectApps.connector.key")} spellCheck={false} />
+                    <input className={fieldClass} value={row.value} onChange={(event) => setHeader(row.id, { value: event.target.value })} placeholder={t("connectApps.connector.value")} aria-label={t("connectApps.connector.value")} spellCheck={false} />
+                    {headers.length > 1 && (
+                      <button
+                        type="button"
+                        className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink"
+                        aria-label={t("connectApps.connector.removeHeader")}
+                        onClick={() => setHeaders((rows) => rows.filter((candidate) => candidate.id !== row.id))}
+                      >
+                        <X size={15} />
+                      </button>
+                    )}
+                    {index === headers.length - 1 && row.key.trim() && (
+                      <button
+                        type="button"
+                        className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink"
+                        aria-label={t("connectApps.connector.addHeader")}
+                        onClick={() => setHeaders((rows) => [...rows, { id: nextId.current++, key: "", value: "" }])}
+                        data-connector-add-header
+                      >
+                        <Plus size={15} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
+
+            <label className="block">
+              <span className={labelClass}>{t("connectApps.connector.clientId")}</span>
+              <input className={fieldClass} value={clientId} onChange={(event) => setClientId(event.target.value)} spellCheck={false} data-connector-client />
+            </label>
           </div>
 
-          <label className="block">
-            <span className={labelClass}>{t("connectApps.connector.clientId")}</span>
-            <input className={fieldClass} value={clientId} onChange={(event) => setClientId(event.target.value)} spellCheck={false} data-connector-client />
-          </label>
+          {errorText && <p className="mt-4 text-[12px] text-danger" role="alert">{errorText}</p>}
         </div>
 
-        {errorText && <p className="mt-4 text-[12px] text-danger" role="alert">{errorText}</p>}
-
-        <div className="mt-[25px] flex items-center justify-between">
-          <button type="button" className={cn(PLUGINS.outlinePill, "h-[31px] px-[11px] text-[14px]")} onClick={onBack} data-connector-cancel>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t-[0.5px] border-ink/10 px-4 py-3 sm:px-[34px]" data-popover-floor="" data-connector-footer="">
+          <button type="button" className={cn(PLUGINS.fillPill, "h-9 px-4 text-[14px]")} onClick={onBack} data-connector-cancel>
             {t("common.cancel")}
           </button>
           <button
             type="submit"
-            className={cn(PLUGINS.fillPill, "h-[31px] px-[11px] text-[14px]", !complete && "text-ink-tertiary")}
+            className={cn(PLUGINS.fillPill, "h-9 px-4 text-[14px]", !complete && "text-ink-tertiary")}
             disabled={!complete || saving}
             data-connector-submit
           >

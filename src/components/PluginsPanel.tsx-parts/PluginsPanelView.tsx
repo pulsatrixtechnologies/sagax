@@ -26,7 +26,7 @@ import {
 import { DeveloperLink, SHOW_DEVELOPER_LINK } from "../settings/DeveloperLink";
 import { MyGithubSummary } from "../settings/MyConnectionsSettings";
 import { usePersonalMcp } from "../plugins/PersonalServers";
-import { productRows, VendorArt, vendorLine, vendorOnCount, worseState, type ProductRowsContext, type VendorPlugins } from "../plugins/ProductRows";
+import { productRows, vendorLine, vendorOnCount, worseState, type ProductRowsContext, type VendorPlugins } from "../plugins/ProductRows";
 import { productPlugins } from "@/lib/product-plugins";
 import { ItemTrailer, type ChooseBots, type ItemMenuActions } from "../plugins/ItemTrailer";
 import { InstallMenu } from "../plugins/InstallMenu";
@@ -34,7 +34,7 @@ import { statusState, type RowState } from "../plugins/StateIcon";
 import { UpdateNotice } from "../plugins/UpdateNotice";
 import { lastUpdateOf, updateKindOf, updateOf, useCapabilityUpdates, type UpdateKind } from "@/lib/capability-updates";
 import { usePersonProducts } from "@/lib/person-products";
-import { ConnectAppsView, SortControl, UpdateAllPill, connectAppsTabLabel, type ConnectAppsSort, type ConnectAppsTab } from "../plugins/ConnectAppsView";
+import { ConnectAppsView, SortControl, UpdateAllPill, categoryPills, connectAppsTabLabel, filterLabel, moreCategoryPills, type ConnectAppsSort, type ConnectAppsTab } from "../plugins/ConnectAppsView";
 import { connectedSummary } from "@/lib/plugins-model";
 import { connectedAccountRows } from "../plugins/HarnessConnectorGroups";
 import type { Crumb } from "../Breadcrumb";
@@ -64,7 +64,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   const {
     state, dispatch, flushBotPatches, dialogRef, mcp, stack, page, push, popTo, botsBack, botSources, botFocus,
     filter, setFilter,
-    type, setType, tab, setTab, harness,
+    type, setType, tab, setTab, setSearch, setActiveResult, harness,
     ownerOrAdmin, libraryEditor, perspicaxOrg, organization, dataCenterFor, setDataCenterFor,
     macAppsVisible, macAppsSetup, skills, panelError, setPanelError, panelNotice,
     scopeBot, scope, scopedPluginView, orgRevision, botCapabilities, botView,
@@ -120,11 +120,12 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   };
   // #4453: a row of Discover is "Install" with a small menu (For all my
   // bots, For one bot...); opened from a bot's page it installs on that bot.
-  const discoverAction = (item: PluginItem, variant: "card" | "banner" = "card") => {
+  const discoverAction = (item: PluginItem) => {
     const menuBots = editableBots.map((bot) => ({ id: bot.id, name: bot.name }));
     const listing = personalListing(item);
     const handled = item.key === WHOP_KEY || item.key === TAILSCALE_KEY || grokRowAction(item) !== undefined;
-    const label = t("connectApps.install");
+    // [M-20261211-003] the reference's "Connect" on every catalog row
+    const label = t("connectApps.connect");
     if (!handled && !item.installed && item.kind === "plugin") {
       const at = item.id.lastIndexOf("@");
       const allBots = scope === "workspace" ? () => void installPlugin(item) : () => installForBot(item.id, "card");
@@ -132,7 +133,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
       const busy = installing.has(item.id);
       if (scope === "bot") return <button type="button" data-bot-plugin-add={item.id} disabled={busy} onClick={allBots} className={pluginActionClass()}>{busy ? <Loader2 size={13} className="mx-auto animate-spin" /> : label}</button>;
       return (
-        <InstallMenu iconOnly={variant === "card"} name={item.name} label={label} busy={busy} disabled={busy} onAll={allBots}
+        <InstallMenu name={item.name} label={label} busy={busy} disabled={busy} onAll={allBots}
           bots={scope === "me" && at > 0 ? menuBots : undefined}
           onBots={(botIds) => { void queued([item.id], async () => { await Promise.all(botIds.map((botId) => installBotPlugin(botId, item.id.slice(at + 1), item.id.slice(0, at)))); void refreshAll(); }); }} />
       );
@@ -141,7 +142,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
       const oneBot = !listing && scope !== "bot" && menuBots.length > 0;
       const busy = installing.has(item.id) || (listing !== null && personal.connecting === item.id);
       return (
-        <InstallMenu iconOnly={variant === "card"} name={item.name} label={label} busy={busy} disabled={busy}
+        <InstallMenu name={item.name} label={label} busy={busy} disabled={busy}
           onAll={(anchor) => {
             if (listing) { setPanelError(null); void personal.connect(listing).catch((cause: unknown) => setPanelError(readableError(cause))); return; }
             void installFeatured(item, undefined, anchor);
@@ -281,6 +282,15 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
     openSettings(dispatch, "engines");
   };
   const { searchField, searchResults } = usePluginsSearch(s, a, accountSections);
+  // [M-20261211-003] This Mac: a section of the catalog, the Mac chip, and the manage page
+  const [macOnly, setMacOnly] = useState(false);
+  const macHere = scope !== "bot" && macAppsVisible;
+  const openMacApp = (app: Parameters<Parameters<typeof MacAppsInstalledSection>[0]["onOpen"]>[0]) => push(app === "messages" ? { page: "mac-messages" } : { page: "mac-app", app });
+  const macSection = (variant: "catalog" | "manage", devices = false) => macHere ? (
+    <MacAppsInstalledSection status={macAppsSetup} variant={variant} onOpen={openMacApp}
+      onDevices={devices ? () => { close(); openSettings(dispatch, "companion"); } : undefined} />
+  ) : undefined;
+  const pickChip = (next: typeof filter) => { setMacOnly(false); setFilter(next); };
 
   // [M-20261207-078]: one list. The catalog is a page opened from "+ Add".
   // Bot templates, Published pages and Sources stay on the title bar.
@@ -313,7 +323,14 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
       ...(sourcesHere && marketRoute !== null ? [{ id: "marketplace", label: t("connectApps.add.marketplace"), icon: <Store size={14} />, onPick: () => chooseTab("sources") }] : []),
     ],
   };
-  const addActions = CONNECT_APPS_KINDS.flatMap((id) => addByKind[id]).filter((action, index, all) => all.findIndex((other) => other.id === action.id) === index);
+  // [M-20261211-003] "+ Add" sits on the catalog: "from the catalog" would
+  // lead where the person already is, and a server's form opens on the
+  // manage page, in its Connectors section
+  const onManage = (action: AddAction): AddAction => ({ ...action, onPick: () => { setSearch(""); setActiveResult(-1); setTab("installed"); action.onPick(); } });
+  const addActions = CONNECT_APPS_KINDS.flatMap((id) => addByKind[id])
+    .filter((action, index, all) => all.findIndex((other) => other.id === action.id) === index)
+    .filter((action) => action.id !== "catalog" && action.id !== "marketplace-plugin")
+    .map((action) => (action.id === "server" || action.id === "paste" ? onManage(action) : action));
 
   // #4453 (decided 2026-11-16): the right side of every row says where the
   // item is on, then its switch (all of the person's bots, or the one bot
@@ -475,16 +492,6 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
       ...(forKind === "plugins" ? { plugins: vendorPlugins, skills: (key: string) => groupSkills(key).length } : {}),
     }, forKind === "plugins" && sort === "update" ? (key) => Boolean(vendorPlugins(key)?.update || vendorPlugins(key)?.actions.updateWaiting) : undefined)
     : [];
-  // one featured slide per vendor the console files products under: its name, logo and
-  // line are the console's data (never written here)
-  const vendorSlides = perspicaxOrg !== null ? groupByVendor(products.products).filter((vendor) => vendor.products.some((product) => product.group)).map((vendor) => ({
-    key: vendor.key,
-    consoleName: t("connectApps.console.title", { org: perspicaxOrg.org.name }),
-    name: vendor.name,
-    line: vendor.products.map((product) => product.description).find(Boolean) ?? (vendor.products.length === 1 ? t("connectApps.vendor.productOne") : t("connectApps.vendor.productMany", { count: vendor.products.length })),
-    art: <VendorArt vendor={vendor} />,
-    onGo: () => push({ page: "vendor", key: vendor.key }),
-  })) : [];
   // a bundle the person has not turned on is a card of Discover > Plugins too (the slide stays a slide)
   const bundleCards = perspicaxOrg !== null ? groupByVendor(products.products)
     .filter((vendor) => vendor.products.some((product) => product.group) && vendorOnCount(vendor, productCtx) === 0)
@@ -550,6 +557,11 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
           connected={connectedSummary(scopedItems, connectedAccountRows(groups))}
           connectedOnly={connectedOnly}
           onToggleConnected={toggleConnected}
+          categoryPills={{
+            chips: categoryPills(discoverRows, filter), more: moreCategoryPills(discoverRows, filter), filter,
+            onPick: pickChip, label: (chip) => filterLabel(chip, pluginSourceLabel),
+            ...(macHere ? { extra: { id: "mac", label: t("connectApps.filter.mac"), active: macOnly, onPick: () => setMacOnly(true) } } : {}),
+          }}
           sortControl={<SortControl sort={sort} onSort={setSort} options={tab === "discover" ? ["default", "name"] : (updates.data?.count ?? 0) > 0 ? ["default", "name", "on", "update"] : ["default", "name", "on"]} />}
           updateControl={<UpdateAllPill count={updates.data?.count ?? 0} running={updates.updatingAll} onUpdateAll={() => void updates.updateAll()} />}
           scopeNote={scopeControl}
@@ -618,15 +630,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
               add={addActions}
               addInTitle
               onDiscover={() => setTab("discover")}
-              macApps={scope !== "bot" && macAppsVisible ? (
-                <MacAppsInstalledSection
-                  status={macAppsSetup}
-                  onOpen={(app) => {
-                    setTab("installed");
-                    push(app === "messages" ? { page: "mac-messages" } : { page: "mac-app", app });
-                  }}
-                />
-              ) : undefined}
+              macApps={macSection("manage")}
               accounts={{ sections: accountSections, refreshing: harness.loading, onRefresh: () => void harness.load(true), onSetUp: setUpEngine, onOpen: openAccount }}
               providers={(
                 <AccountsView
@@ -655,7 +659,6 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
           discover={(
             <DiscoverView
               sort={sort}
-              vendorSlides={vendorSlides}
               connectorProducts={consoleTitle ? { title: consoleTitle, rows: consoleRowsFor("connectors") } : undefined}
               bundleCards={bundleCards}
               items={discoverRows}
@@ -680,6 +683,8 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
               // Recommended for you (#4207): what the person has in any
               // scope is not offered; under Me the catalog's apps are picks
               // too; only what can be connected here
+              macApps={macSection("catalog", macOnly)}
+              macOnly={macOnly && macHere}
               recommendFrom={scope === "me" ? discoverItems(items) : undefined}
               owned={[...items.filter((item) => item.installed).map((item) => item.name), ...entries.map((entry) => entry.name), ...personal.names]}
               canConnect={canRecommend}

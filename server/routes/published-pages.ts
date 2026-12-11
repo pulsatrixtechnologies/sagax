@@ -112,7 +112,7 @@ import { publishedPageList } from "./published-page-list.ts";
 import type { PageError, PageRecord, PageVersionRecord, PublishedPages } from "../pages/published-pages.ts";
 import { pageMayEdit, pageOwnedBy, pageReadable, sharedLibraryVersion, viewerFromKey, viewerKey, type PageViewer } from "../pages/published-page-access.ts";
 export { pageMayEdit, pageOwnedBy, pageReadable, type PageViewer } from "../pages/published-page-access.ts";
-import { LINK_SHARING_OFF, pageErrorBody, READER_COMMENTS_OFF, failed } from "../pages/published-pages-answers.ts";
+import { LINK_SHARING_OFF, PAGES_LINK_MANAGED, pageErrorBody, READER_COMMENTS_OFF, failed } from "../pages/published-pages-answers.ts";
 import { commentAnswerDocument, escapeHtml, pageDocument, parseReaderAssets, splitSlides, wrapperDocument, type ReaderAssets } from "../pages/published-pages-render.ts";
 import type { ReaderBoot } from "../../shared/page-reader.ts";
 import { pageCapabilitiesAny, pageCapabilitiesOf } from "../../shared/page-capabilities.ts";
@@ -224,7 +224,14 @@ const NOT_FOUND_STYLE = "<meta name=\"viewport\" content=\"width=device-width, i
   + "a{display:inline-block;margin-top:4px;padding:9px 16px;border-radius:999px;background:#1f2328;color:#fff;text-decoration:none;font-weight:600}"
   + "@media (prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}main{background:#161b22;box-shadow:none}a{background:#e6edf3;color:#0d1117}}</style>";
 
-const NOT_FOUND_HTML = (language: "fr" | "en", signIn?: string) => (language === "fr"
+// [D-20261210-028] a link while the organization keeps pages from being
+// public: "no longer available", never the page's title or content.
+const NOT_AVAILABLE = {
+  fr: "<title>Page non disponible</title>" + NOT_FOUND_STYLE + "<main><p>Cette page n'est plus disponible. Si tu fais partie de l'organisation, connecte-toi à Sagax dans ce navigateur, puis rouvre le lien.</p>",
+  en: "<title>Page not available</title>" + NOT_FOUND_STYLE + "<main><p>This page is no longer available. If you are part of the organization, sign in to Sagax in this browser, then open the link again.</p>",
+};
+
+const NOT_FOUND_HTML = (language: "fr" | "en", signIn?: string, unavailable = false) => (unavailable ? "<!doctype html><meta charset=\"utf-8\">" + NOT_AVAILABLE[language] : language === "fr"
   ? "<!doctype html><meta charset=\"utf-8\"><title>Page introuvable</title>" + NOT_FOUND_STYLE + "<main><p>Cette page n'existe pas, n'est plus publiée ou tu n'y as pas accès. Si elle t'a été partagée, connecte-toi à Sagax dans ce navigateur, puis rouvre le lien.</p>"
   : "<!doctype html><meta charset=\"utf-8\"><title>Page not found</title>" + NOT_FOUND_STYLE + "<main><p>This page does not exist, is no longer published, or you cannot see it. If it was shared with you, sign in to Sagax in this browser, then open the link again.</p>")
   // a reader who is not signed in (#1486): sign in, then back to this link
@@ -248,9 +255,9 @@ function common(res: ServerResponse): void {
   res.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=()");
 }
 
-function notFound(req: IncomingMessage, res: ServerResponse, method: string, signIn?: string): true {
+function notFound(req: IncomingMessage, res: ServerResponse, method: string, signIn?: string, unavailable = false): true {
   res.writeHead(404, { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox", "x-frame-options": "DENY" });
-  res.end(method === "HEAD" ? undefined : NOT_FOUND_HTML(language(req), signIn));
+  res.end(method === "HEAD" ? undefined : NOT_FOUND_HTML(language(req), signIn, unavailable));
   return true;
 }
 
@@ -361,7 +368,10 @@ function serveWrapper(options: PublicPageOptions, req: IncomingMessage, res: Ser
   const { opened, token } = openReading(options, tokenAfter(path, PAGE_VIEW_PREFIX));
   const inLibrary = query(req, "library") === "1";
   if (!opened || !ownerActive(options, opened.page) || !readableBy(options, opened.page, viewer)
-    || (inLibrary && (!viewer?.principalId || !opened.page.botShared))) return notFound(req, res, method, viewer ? undefined : options.signInPath?.(path));
+    || (inLibrary && (!viewer?.principalId || !opened.page.botShared))) {
+    const unavailable = Boolean(opened && !viewer && ownerActive(options, opened.page) && opened.page.access === "link" && !options.pages!.policy().linkSharing);
+    return notFound(req, res, method, viewer ? undefined : options.signInPath?.(path), unavailable);
+  }
   const commentPath = readerCommentsOpen(options, opened.page) ? `${PAGE_COMMENT_PREFIX}${token}` : undefined;
   return sendWrapper(options, req, res, method, { ...opened, framePath: `${PAGE_FRAME_PREFIX}${token}`, ticket: options.pages!.frameTicket(`link:${opened.page.linkId!}`, viewerKey(viewer)), preview: false, inLibrary, ...(commentPath ? { commentPath } : {}) });
 }
@@ -788,6 +798,9 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (!body || fields.some((field) => field in body && typeof body[field] !== "boolean") || !fields.some((field) => typeof body[field] === "boolean")) {
           return json(res, 400, { error: "Send { linkSharing?: boolean, readerComments?: boolean }.", code: "bad_body" });
         }
+        // [D-20261210-031] An organization server: the console is the only writer. The whole
+        // request is refused, so a body that also names reader comments changes nothing.
+        if (typeof body.linkSharing === "boolean" && deps.pages.organizationServer()) return json(res, 403, PAGES_LINK_MANAGED);
         const before = deps.pages.policy();
         const after = deps.pages.setPolicy(Object.fromEntries(fields.filter((field) => typeof body[field] === "boolean").map((field) => [field, body[field]])));
         for (const field of fields) {

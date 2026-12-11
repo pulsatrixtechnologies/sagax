@@ -42,7 +42,7 @@ import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { PageFrame, PageFrameSwap } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
-import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader, pageHandlesEscape } from "./PageHeader";
+import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader } from "./PageHeader";
 import { ChatBottomEdge } from "./ChatHeaderBar";
 import { useHoverChrome, usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
@@ -65,19 +65,16 @@ import {
   type ReaderComment,
 } from "../../shared/published-pages";
 import { ACCESS_LABEL, needsLinkConfirm, pageErrorText, pageGone, previewSrc, saveFile, usePagesPolicy, when } from "./page-controls";
-import { pageSelectionRequest, parsePageSelectionMessage } from "../../shared/page-selection";
+import { parsePageSelectionMessage } from "../../shared/page-selection";
 import { PageActionCluster, PageModeStatus } from "./PageToolbar";
 import {
   PAGE_MODE_LABEL,
-  enterPageMode,
-  isPageModeField,
   pageModeFullscreen,
   pageModePanel,
-  pageScrollCommand,
-  stepPageMode,
   type PageMode,
   type PageReadingPlace,
 } from "./page-toolbar-mode";
+import { usePageToolbarMode } from "./PageViewer.tsx-parts/usePageToolbarMode";
 import { PageSharePopover } from "./PageShare";
 import { SwitchRow } from "./SettingsPrimitives";
 import { useWidgetTheme } from "./WidgetFrame";
@@ -296,8 +293,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const frameRef = useRef<HTMLIFrameElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef<PageReadingPlace["selection"]>(null);
-  const placeRef = useRef<PageReadingPlace | null>(null);
-  const sawFullscreen = useRef(false);
   const look = useWidgetTheme(rootRef);
   const theme = look.scheme;
   // OS fullscreen of the page's window (#2043): Electron setFullScreen or the
@@ -501,59 +496,27 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     if (answer) saveFile(answer.filename, answer.html);
   };
 
-  const livePlace = useCallback((): PageReadingPlace => ({ y: pagePlace(pageId), selection: selectionRef.current }), [pageId]);
-  const restorePlace = useCallback((place: PageReadingPlace) => {
-    rememberPagePlace(pageId, place.y);
-    selectionRef.current = place.selection;
-    const frame = innerFrame();
-    const scroll = pageScrollCommand(place.y);
-    if (frame && scroll) frame.postMessage(scroll, "*");
-    frame?.postMessage(pageSelectionRequest(place.selection), "*");
-  }, [innerFrame, pageId]);
-  // One mode at a time. Entering holds the place; leaving puts it back.
-  const commitMode = useCallback((next: PageMode | null) => {
-    const step = stepPageMode(mode, next, placeRef.current, livePlace());
-    if (step.restore) restorePlace(step.restore);
-    placeRef.current = step.held;
-    setMode(step.mode);
-    const want = pageModeFullscreen(step.mode);
-    if (want !== fullscreen) setFullscreen(want);
-  }, [mode, fullscreen, livePlace, restorePlace, setFullscreen]);
-  const applyMode = useCallback((next: PageMode) => {
-    setActionsOpen(false);
-    commitMode(enterPageMode(mode, next));
-    setSent(false);
-    if (next !== "annotate") setAnnotations([]);
-  }, [commitMode, mode]);
-  const leaveMode = useCallback(() => { commitMode(null); setSent(false); }, [commitMode]);
-  // Full screen can end from the OS. Drop the mode only after it was really on,
-  // so asking for it does not clear itself before the window has entered.
-  useEffect(() => {
-    if (fullscreen) { sawFullscreen.current = true; return; }
-    if (!sawFullscreen.current || (mode !== "fullscreen" && mode !== "present")) return;
-    sawFullscreen.current = false;
-    const step = stepPageMode(mode, null, placeRef.current, livePlace());
-    if (step.restore) restorePlace(step.restore);
-    placeRef.current = step.held;
-    setMode(null);
-  }, [fullscreen, mode, livePlace, restorePlace]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (rootRef.current?.closest("[inert]")) return;
-      if (isPageModeField(event.target)) {
-        if (event.target instanceof HTMLElement) event.target.blur();
-        event.preventDefault();
-        return;
-      }
-      if (actionsOpen) { setActionsOpen(false); event.preventDefault(); return; }
-      if (mode) { leaveMode(); event.preventDefault(); return; }
-      if (fullscreen || !pageHandlesEscape(event)) return;
-      onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, fullscreen, mode, actionsOpen, leaveMode]);
+  // Mode enter, leave, place restore and Escape live beside this file so it
+  // stays under its line pin (D-20261210-029). The OS path that ends full
+  // screen does not clear the sent flag.
+  const { applyMode, leaveMode } = usePageToolbarMode({
+    pageId,
+    mode,
+    setMode,
+    actionsOpen,
+    setActionsOpen,
+    selectionRef,
+    innerFrame,
+    fullscreen,
+    setFullscreen,
+    rootRef,
+    onClose,
+    onApplied: (next) => {
+      setSent(false);
+      if (next !== "annotate") setAnnotations([]);
+    },
+    onLeft: () => setSent(false),
+  });
 
   const shown = page?.versions.find((entry) => entry.n === version);
   // the place is read once per drawing: scrolling never reloads the frame

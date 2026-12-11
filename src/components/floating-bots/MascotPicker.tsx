@@ -29,6 +29,7 @@ import { ShapeMascot } from "@/components/ShapeMascot";
 import { materialsSupported } from "@/components/shape-material";
 import { bakedShapeFor } from "@/components/shape-avatar";
 import { ColourPicker } from "@/components/ColourPicker";
+import { mascotPresetLabel } from "@/lib/colour-presets";
 import { AnchoredPopover } from "@/components/AnchoredPopover";
 import { MENU_BOX } from "@/components/menu-look";
 import { PillTabs } from "@/components/PillTabs";
@@ -77,21 +78,6 @@ const PICKER_TAB_LABEL = {
   bot: "mascotPicker.tab.bot",
   characters: "mascotPicker.tab.characters",
 } satisfies Record<PickerTab, LocaleKey>;
-
-export const QUICK_COLOR_LABEL = {
-  white: "mascotPicker.color.white",
-  brown: "mascotPicker.color.brown",
-  red: "mascotPicker.color.red",
-  orange: "mascotPicker.color.orange",
-  amber: "mascotPicker.color.amber",
-  yellow: "mascotPicker.color.yellow",
-  green: "mascotPicker.color.green",
-  teal: "mascotPicker.color.teal",
-  blue: "mascotPicker.color.blue",
-  violet: "mascotPicker.color.violet",
-  pink: "mascotPicker.color.pink",
-  grey: "mascotPicker.color.grey",
-} satisfies Record<(typeof QUICK_COLORS)[number], LocaleKey>;
 
 const MATERIAL_LABEL = {
   flat: "appearance.material.flat",
@@ -608,8 +594,8 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onClos
                         style={{ "--mp-swatch": MAUS_COLORS[name] } as CSSProperties}
                         data-mascot-color={name}
                         data-edge={relativeLuminance(MAUS_COLORS[name]) > 0.8 || relativeLuminance(MAUS_COLORS[name]) < 0.035 ? "" : undefined}
-                        aria-label={t(QUICK_COLOR_LABEL[name])}
-                        title={t(QUICK_COLOR_LABEL[name])}
+                        aria-label={t(mascotPresetLabel(name))}
+                        title={t(mascotPresetLabel(name))}
                         aria-pressed={color.quick === name}
                         disabled={disabled}
                         onClick={() => onPatch(colorPatch(look, name))}

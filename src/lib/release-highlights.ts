@@ -15,7 +15,9 @@ export interface ReleaseHighlight {
 }
 
 const ENGLISH = /^(?:## English|<h2[^>]*>\s*English\s*<\/h2>)[ \t]*$/m;
+// Complete comments only. An opener with no `-->` is reported below.
 const BLOCK = /<!--[ \t]*une\b[^\n]*\n([\s\S]*?)-->/g;
+const HIGHLIGHT_OPEN = /<!--[ \t]*une\b/;
 const IMAGE_PATH = /^images\/(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)*[A-Za-z0-9][A-Za-z0-9._-]*\.(?:svg|png|webp|jpg|jpeg)$/;
 const TITLE_MAX = 100;
 const LINE_MAX = 200;
@@ -58,6 +60,19 @@ function readBlock(body: string): { highlight: ReleaseHighlight } | { problem: s
   return { highlight };
 }
 
+/** True when a highlight opener has no closing `-->`. Complete comments are skipped. */
+function unmatchedHighlightOpener(text: string): boolean {
+  let from = 0;
+  while (from < text.length) {
+    const open = text.indexOf("<!--", from);
+    if (open < 0) return false;
+    const close = text.indexOf("-->", open + 4);
+    if (close < 0) return HIGHLIGHT_OPEN.test(text.slice(open));
+    from = close + 3;
+  }
+  return false;
+}
+
 /** Highlight blocks in one language section. Invalid blocks are reported and not returned. */
 export function readReleaseHighlights(section: string, side = "notes"): HighlightRead {
   const text = String(section ?? "").replace(/\r\n/g, "\n");
@@ -70,6 +85,8 @@ export function readReleaseHighlights(section: string, side = "notes"): Highligh
     if ("problem" in read) problems.push(`${side} highlight block ${index} ${read.problem}.`);
     else highlights.push(read.highlight);
   }
+  // The loop above never sees an opener that has no closing comment.
+  if (unmatchedHighlightOpener(text)) problems.push(`${side} has an unmatched highlight opener.`);
   return { highlights, problems };
 }
 

@@ -145,4 +145,21 @@ image-dark: images/0.9.0/tools-dark.svg
     })[0]).toBe("highlight image images/0.9.0/tools-dark.svg is missing. Ship the file under docs/releases/.");
     expect(calls).toEqual(["images/0.9.0/tools.svg", "images/0.9.0/tools-dark.svg"]);
   });
+
+  it("rejects a highlight opener that has no closing comment", () => {
+    // The parser only reads a complete comment, so this opener used to produce no validation error.
+    const open = `<!-- une
+title: Tools, in the reply
+line: Each tool call has its own row, its timer and its state.
+line: Open it to read the arguments and the result.
+image: images/0.9.0/tools.svg`;
+    expect(readReleaseHighlights(open, "English")).toEqual({
+      highlights: [],
+      problems: ["English has an unmatched highlight opener."],
+    });
+    const notes = `${open}\n\nDu texte.\n\n## English\n\n${open}\n\nSome text.\n`;
+    expect(releaseHighlightProblems(notes, () => true)[0]).toBe("French has an unmatched highlight opener.");
+    // A date comment with no close is not a highlight opener, so it stays out of this check.
+    expect(releaseHighlightProblems("<!-- date: 2026-12-10\nBonjour\n\n## English\n\nHello\n", () => false)).toEqual([]);
+  });
 });

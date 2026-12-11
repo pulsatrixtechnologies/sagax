@@ -95,4 +95,20 @@ image: ${image}
     writeFileSync(join(images, "tools-dark.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
     expect(checkReleaseNotes({ root, version: "0.4.5" })).toEqual({ ok: true, file });
   });
+
+  it("rejects an unmatched highlight opener", () => {
+    // The checker used to accept this file: it only scanned a complete comment, so the opener never failed validation.
+    const root = fixture();
+    const file = join(root, "docs", "releases", "0.4.5.md");
+    const open = (title) => `<!-- une
+title: ${title}
+line: Each tool call has its own row, its timer and its state.
+line: Open it to read the arguments and the result.
+image: images/0.4.5/tools.svg`;
+    writeFileSync(file, `${open("Les outils, dans la réponse")}\n\nDu texte.\n\n## English\n\n${open("Tools, in the reply")}\n\nSome text.\n`);
+    const result = checkReleaseNotes({ root, version: "0.4.5" });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain("Cannot tag pulsa-v0.4.5");
+    expect(result.message).toContain("unmatched highlight opener");
+  });
 });

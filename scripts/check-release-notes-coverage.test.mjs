@@ -6,6 +6,7 @@ import {
   markedInternal,
   previousTag,
   pullRequestOfSubject,
+  pullRequestsOfSubject,
 } from "./check-release-notes-coverage.mjs";
 
 const NOTES = [
@@ -101,6 +102,20 @@ describe("checkReleaseNotesCoverage", () => {
       commits: commits("fix(engines): port Q3 OMB upstream fixes (#4833 #5400 #5460 #5697) (#5642)"),
     });
     expect(result.ok).toBe(true);
+  });
+
+  it("reads the approved pull requests of a merge queue batch, not the batch itself", () => {
+    const batch = "Integrate approved Sagax changes (#7184 #7187 #7189) (#7191)";
+    expect(pullRequestsOfSubject(batch)).toEqual([7184, 7187, 7189]);
+    expect(pullRequestsOfSubject("Integrate approved Sagax changes (#7188) (#7190)")).toEqual([7188]);
+    expect(pullRequestsOfSubject("fix(chat): keep the draft when switching threads (#6101 #6102) (#6110)")).toEqual([6110]);
+    expect(pullRequestsOfSubject("docs: notes for the release branch")).toEqual([]);
+    const notes = "Une ligne ([#7184](x)) et ([#7187](x))\n<!-- internal: #7189 -->\n\n## English\n\nA line ([#7184](x)) and ([#7187](x))\n";
+    const covered = checkReleaseNotesCoverage({ version: "0.8.201", notes, commits: [{ subject: batch }] });
+    expect(covered.ok).toBe(true);
+    const forgot = checkReleaseNotesCoverage({ version: "0.8.201", notes: notes.replace(/\(\[#7187\]\(x\)\)/g, ""), commits: [{ subject: batch }] });
+    expect(forgot.ok).toBe(false);
+    expect(forgot.missing.map((entry) => entry.pr)).toEqual([7187]);
   });
 
   it("reads a plain merge subject and ignores a commit with no pull request", () => {

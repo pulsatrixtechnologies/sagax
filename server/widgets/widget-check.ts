@@ -245,6 +245,23 @@ export function widgetHostPage(code: string, scheme: "light" | "dark", font = ge
 
 const AUDIT_EXPRESSION = (background: string) => `(function(){var __name=function(f){return f};return (${auditWidgetPage.toString()})(${JSON.stringify({ background })});})()`;
 
+/** The program the checker starts, and the arguments it receives.
+ * A `.cjs` path is the capture-order stand-in. On Windows that file cannot
+ * be a POSIX shell script: spawning the script is ENOENT, the capture comes
+ * back empty, and the call order is never observed. This process's node runs
+ * the file instead, and the DevTools pipe stays on descriptors 3 and 4. */
+export function widgetChromeCommand(
+  chrome: string,
+  args: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+  execPath: string = process.execPath,
+): { command: string; args: string[] } {
+  if (platform === "win32" && chrome.toLowerCase().endsWith(".cjs")) {
+    return { command: execPath, args: [chrome, ...args] };
+  }
+  return { command: chrome, args: [...args] };
+}
+
 export class WidgetRenderer {
   private session: Session | null = null;
   private starting: Promise<Session> | null = null;
@@ -421,7 +438,8 @@ export class WidgetRenderer {
       "about:blank",
     ];
     // #3680: the spawn helper starts it and hands back the DevTools pipes on 3 and 4.
-    const child = spawnChild(chrome, args, { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], windowsHide: true, detached: false });
+    const launched = widgetChromeCommand(chrome, args);
+    const child = spawnChild(launched.command, launched.args, { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], windowsHide: true, detached: false });
     const cdp = new CdpPipe(child.stdio[3] as Writable, child.stdio[4] as Readable);
     child.once("exit", () => {
       cdp.close(new Error("Chrome exited."));

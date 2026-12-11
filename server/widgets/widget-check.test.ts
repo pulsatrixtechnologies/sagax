@@ -13,6 +13,7 @@ import {
   widgetChromeNoSandbox,
   widgetHostPage,
   WidgetRenderer,
+  widgetChromeCommand,
   type WidgetCheckResult,
 } from "./widget-check.ts";
 
@@ -62,6 +63,18 @@ describe("widget check setup", () => {
     expect(resolveWidgetChrome({ SAGAX_WIDGET_CHECK_CHROME: "/x/chrome" }, exists)).toBe("/x/chrome");
     expect(resolveWidgetChrome({ AGENT_BROWSER_EXECUTABLE_PATH: "/opt/chrome", PLAYWRIGHT_BROWSERS_PATH: "/nowhere" }, exists)).toBe("/opt/chrome");
     expect(resolveWidgetChrome({ PLAYWRIGHT_BROWSERS_PATH: "/nowhere" }, exists)).toBeNull();
+  });
+
+  it("starts a .cjs stand-in with node on Windows, and leaves a real browser path alone", () => {
+    // The capture-order stand-in was a POSIX shell script named chrome.
+    // Windows spawn of that file is ENOENT, captureDocument returned null,
+    // and the JPEG marker assertion never ran (two red runs on main).
+    const script = "C:\\stand-in\\fake-cdp-chrome.cjs";
+    const launched = widgetChromeCommand(script, ["--headless", "--remote-debugging-pipe", "about:blank"], "win32", "C:\\node\\node.exe");
+    expect(launched.command).toBe("C:\\node\\node.exe");
+    expect(launched.args).toEqual([script, "--headless", "--remote-debugging-pipe", "about:blank"]);
+    expect(widgetChromeCommand("/opt/chrome", ["--headless"], "linux", "/usr/bin/node")).toEqual({ command: "/opt/chrome", args: ["--headless"] });
+    expect(widgetChromeCommand("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", ["--headless"], "win32", "C:\\node\\node.exe").command).toBe("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe");
   });
 
   it("drops Chrome's own sandbox only where it cannot start: a container or root on Linux", () => {

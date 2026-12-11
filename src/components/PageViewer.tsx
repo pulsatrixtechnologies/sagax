@@ -9,12 +9,16 @@
 //     same place: the conversation stays mounted under the panel);
 //   - top centre, the title pill: a click turns it into a field (pencil),
 //     Enter renames, Escape cancels;
-//   - top right, the chat toggle (over a conversation on a wide enough
-//     host only) and the pin as icon buttons, then « ⋯ » (versions,
-//     annotate, present, edit, download, comments, decline a proposed
-//     version, Always on top in an own desktop window), Full screen and
-//     Share. Download is only in « ⋯ » (M-20261207-079); the pin is only
-//     the bar icon, never a second row of the menu;
+//   - top right, one round button that opens sideways into the same icon
+//     actions, in the same order: the chat toggle (over a conversation on
+//     a wide enough host only), comments when the bar shows them, the pin,
+//     « ⋯ » (versions, annotate, present, edit, download, comments when
+//     the bar does not show them, decline a proposed version, Always on
+//     top in an own desktop window) and Full screen. Share stays beside
+//     that button. Download is only in « ⋯ » (M-20261207-079); the pin is
+//     only the bar icon, never a second row of the menu. A mode (comments,
+//     annotate, versions, edit, design, full screen, present) shows its
+//     name and Done, and Escape leaves it (D-20261210-029);
 //   - the page itself, whole and interactive, in the app's theme.
 // Earlier lots (Grok Bot parity R8, chat rows 31 to 34) are all still here:
 // rename, versions, the person's own edit, comments, the annotation mode
@@ -38,7 +42,7 @@ import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { PageFrame, PageFrameSwap } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
-import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader, pageHandlesEscape } from "./PageHeader";
+import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader } from "./PageHeader";
 import { ChatBottomEdge } from "./ChatHeaderBar";
 import { useHoverChrome, usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
@@ -61,6 +65,16 @@ import {
   type ReaderComment,
 } from "../../shared/published-pages";
 import { ACCESS_LABEL, needsLinkConfirm, pageErrorText, pageGone, previewSrc, saveFile, usePagesPolicy, when } from "./page-controls";
+import { parsePageModeExit, parsePageSelectionMessage } from "../../shared/page-selection";
+import { PageActionCluster, PageModeStatus } from "./PageToolbar";
+import {
+  PAGE_MODE_LABEL,
+  pageModeFullscreen,
+  pageModePanel,
+  type PageMode,
+  type PageReadingPlace,
+} from "./page-toolbar-mode";
+import { usePageToolbarMode } from "./PageViewer.tsx-parts/usePageToolbarMode";
 import { PageSharePopover } from "./PageShare";
 import { SwitchRow } from "./SettingsPrimitives";
 import { useWidgetTheme } from "./WidgetFrame";
@@ -133,8 +147,6 @@ const KIND_LABEL: Record<PageKind, "pages.kind.html" | "pages.kind.markdown" | "
   presentation: "pages.kind.presentation",
   design: "pages.kind.design",
 };
-
-type Panel = "edit" | "comments" | "annotate" | "versions" | "design" | null;
 
 /** A design system as the server lists it (#2717): built in, or the person's own. */
 export interface DesignSystemEntry { id: string; name: string; summary?: string; tokens: Record<string, string>; own: boolean }
@@ -264,7 +276,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
   const [version, setVersion] = useState<number | null>(initialVersion ?? null);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [mode, setMode] = useState<PageMode | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const panel = pageModePanel(mode);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -278,11 +292,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const [failed, setFailed] = useState(false);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const selectionRef = useRef<PageReadingPlace["selection"]>(null);
   const look = useWidgetTheme(rootRef);
   const theme = look.scheme;
   // OS fullscreen of the page's window (#2043): Electron setFullScreen or the
   // Fullscreen API; the label follows enter/leave-full-screen.
-  const { fullscreen, toggle: toggleFullscreen, set: setFullscreen } = useOsFullscreen();
+  const { fullscreen, set: setFullscreen } = useOsFullscreen();
   // the person's skin goes with the theme: the page's default theme takes it
   const skin = useMemo(() => encodeSkinTokens(look.tokens), [look]);
 
@@ -437,6 +452,28 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     if (held === "version" && newer !== null) load(newer);
     else setReloads((count) => count + 1);
   };
+  // Mode enter, leave, place restore and Escape live beside this file so it
+  // stays under its line pin (D-20261210-029). The OS path that ends full
+  // screen does not clear the sent flag.
+  const { applyMode, leaveMode, restoreFramePlace } = usePageToolbarMode({
+    pageId,
+    mode,
+    setMode,
+    actionsOpen,
+    setActionsOpen,
+    selectionRef,
+    innerFrame,
+    fullscreen,
+    setFullscreen,
+    rootRef,
+    onClose,
+    onApplied: (next) => {
+      setSent(false);
+      if (next !== "annotate") setAnnotations([]);
+    },
+    onLeft: () => setSent(false),
+  });
+
   useEffect(() => {
     const listen = (event: MessageEvent) => {
       void broker.onMessage(event);
@@ -449,10 +486,14 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       const y = acceptScroll(event, frame);
       if (y !== null) rememberPagePlace(pageId, y);
       else if (annotating) setAnnotations((list) => acceptAnnotation(list, event, frame));
+      if (!frame || event.source !== frame) return;
+      const selection = parsePageSelectionMessage(event.data);
+      if (selection) selectionRef.current = selection.anchor;
+      if (mode && parsePageModeExit(event.data) && !rootRef.current?.closest("[inert]")) leaveMode();
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
-  }, [annotating, pageId, broker]);
+  }, [annotating, pageId, broker, innerFrame, mode, leaveMode]);
 
   const call = async <T,>(path: string, init: RequestInit): Promise<T | null> => {
     setBusy(true);
@@ -478,26 +519,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     const answer = await call<{ filename: string; html: string }>(`/versions/${shown.n}/export?theme=${theme === "dark" ? "dark" : "light"}`, { method: "GET" });
     if (answer) saveFile(answer.filename, answer.html);
   };
-
-  const present = () => {
-    // Present fills the monitor via OS fullscreen (#2043), not only the frame.
-    setFullscreen(true);
-  };
-
-  const toggle = (next: Panel) => {
-    setPanel((current) => (current === next ? null : next));
-    setSent(false);
-    if (next !== "annotate") setAnnotations([]);
-  };
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (fullscreen || rootRef.current?.closest("[inert]") || !pageHandlesEscape(event)) return;
-      onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, fullscreen]);
 
   const shown = page?.versions.find((entry) => entry.n === version);
   // the place is read once per drawing: scrolling never reloads the frame
@@ -525,6 +546,11 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
         leading={follow === true && refreshedAt !== null ? <PageRefreshed at={refreshedAt} /> : undefined}
         title={<PageTitlePill title={title} busy={busy} onRename={rename} />}
         actions={<>
+          {mode && (
+            <PageModeStatus mode={mode} label={t(PAGE_MODE_LABEL[mode])} done={t("pages.mode.done")}
+              doneLabel={t("pages.mode.leave", { name: t(PAGE_MODE_LABEL[mode]) })} onDone={leaveMode} />
+          )}
+          <PageActionCluster label={t("pages.actions")} open={actionsOpen} onOpenChange={setActionsOpen}>
           {/* a narrow host can only cover: the toggle is hidden there, never
               greyed (an option that cannot work is not shown) */}
           {chat && !(chat.disabled === true && !chat.open) && (
@@ -542,7 +568,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           )}
           {commentButton && page && (
             <button type="button" data-page-comments="" aria-label={commentsLabel} title={commentsLabel}
-              aria-pressed={panel === "comments"} className={cn(ROUND, "window-no-drag")} onClick={() => toggle("comments")}>
+              aria-pressed={panel === "comments"} className={cn(ROUND, "window-no-drag")} onClick={() => applyMode("comments")}>
               <MessageSquare size={17} aria-hidden="true" />
             </button>
           )}
@@ -568,20 +594,21 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             <PopoverMenu label={t("pages.more")} menuLabel={t("pages.more")} icon={<Ellipsis size={17} />} buttonClass={cn(ROUND, "window-no-drag")} data-page-more="">
               {(close) => (
                 <>
-                  {page.versions.length > 1 && <MenuItem icon={<History size={14} />} label={t("pages.versions", { count: String(page.versions.length) })} onClick={() => { close(); toggle("versions"); }} />}
-                  <MenuItem icon={<Highlighter size={14} />} label={annotating ? t("pages.annotate.exit") : t("pages.annotate.start")} onClick={() => { close(); toggle("annotate"); }} />
-                  <MenuItem icon={<Play size={14} />} label={t("pages.present")} onClick={() => { close(); present(); }} />
-                  <MenuItem icon={<Pencil size={14} />} label={t("pages.edit")} onClick={() => { close(); toggle("edit"); }} />
-                  {shown?.kind === "design" && <MenuItem icon={<Palette size={14} />} label={t("pages.designSystem")} data-page-design-system="" onClick={() => { close(); toggle("design"); }} />}
+                  {page.versions.length > 1 && <MenuItem icon={<History size={14} />} label={t("pages.versions", { count: String(page.versions.length) })} data-page-versions="" onClick={() => { close(); setActionsOpen(false); applyMode("versions"); }} />}
+                  <MenuItem icon={<Highlighter size={14} />} label={annotating ? t("pages.annotate.exit") : t("pages.annotate.start")} data-page-annotate="" onClick={() => { close(); setActionsOpen(false); applyMode("annotate"); }} />
+                  <MenuItem icon={<Play size={14} />} label={t("pages.present")} data-page-present="" onClick={() => { close(); setActionsOpen(false); applyMode("present"); }} />
+                  <MenuItem icon={<Pencil size={14} />} label={t("pages.edit")} data-page-edit="" onClick={() => { close(); setActionsOpen(false); applyMode("edit"); }} />
+                  {shown?.kind === "design" && <MenuItem icon={<Palette size={14} />} label={t("pages.designSystem")} data-page-design-system="" onClick={() => { close(); setActionsOpen(false); applyMode("design"); }} />}
                   {/* Download saves the shown version: the page's export (#4099).
                       One row of « ⋯ », wide or narrow (M-20261207-079). No
                       version yet: the row stays out, it is not greyed. The
                       pin is the bar icon only, so it is not repeated here. */}
-                  {shown && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); void exportVersion(); }} />}
-                  {!commentButton && <MenuItem icon={<MessageSquare size={14} />} label={commentsLabel} onClick={() => { close(); toggle("comments"); }} />}
+                  {shown && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); setActionsOpen(false); void exportVersion(); }} />}
+                  {!commentButton && <MenuItem icon={<MessageSquare size={14} />} label={commentsLabel} onClick={() => { close(); setActionsOpen(false); applyMode("comments"); }} />}
                   {proposed && (
                     <MenuItem icon={<XCircle size={14} />} label={t("pages.decline")} onClick={() => {
                       close();
+                      setActionsOpen(false);
                       void call<{ page: PublishedPageSummary }>("/decline", { method: "POST", body: JSON.stringify({ version: shown.n }) }).then((answer) => { if (answer) update(answer.page); });
                     }} />
                   )}
@@ -591,15 +618,16 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
                       label={t("pages.alwaysOnTop")}
                       checked={alwaysOnTop}
                       data-page-always-on-top=""
-                      onClick={() => { close(); toggleAlwaysOnTop(); }}
+                      onClick={() => { close(); setActionsOpen(false); toggleAlwaysOnTop(); }}
                     />
                   )}
-                  {moreItems?.(close)}
+                  {moreItems?.(() => { close(); setActionsOpen(false); })}
                 </>
               )}
             </PopoverMenu>
           )}
-          <PageFullscreenButton fullscreen={fullscreen} disabled={!page} toggle={toggleFullscreen} />
+          <PageFullscreenButton fullscreen={fullscreen || pageModeFullscreen(mode)} disabled={!page} toggle={() => (fullscreen || pageModeFullscreen(mode) ? leaveMode() : applyMode("fullscreen"))} />
+          </PageActionCluster>
           {!page?.conversationOnly && <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "window-no-drag @max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
             <Share size={14} /><span className="@max-[34rem]/pagehead:sr-only">{t("pages.share")}</span>
           </button>}
@@ -627,7 +655,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           ) : failed && !src ? (
             <PageUnavailable kind="failed" detail={error} onClose={onClose} />
           ) : src ? (
-            <PageFrameSwap src={src} draw={reloads} frameRef={frameRef} onLoad={() => { typingRef.current = false; sendScrollEndInset(); }} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
+            <PageFrameSwap src={src} draw={reloads} frameRef={frameRef} onLoad={() => { typingRef.current = false; sendScrollEndInset(); restoreFramePlace(); }} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
           ) : (
             <div className="flex flex-1 items-center justify-center"><Loader2 size={16} className="animate-spin text-ink-secondary" /></div>
           )}

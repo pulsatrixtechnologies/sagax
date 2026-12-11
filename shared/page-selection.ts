@@ -57,3 +57,15 @@ export function parsePageSelectionMessage(data: unknown): PageSelectionUpdate | 
 export function pageSelectionRequest(anchor: PageQuote | null): { type: typeof PAGE_SELECTION_MESSAGE; v: 1; anchor: PageQuote | null } {
   return { type: PAGE_SELECTION_MESSAGE, v: 1, anchor };
 }
+
+/** The preview frame tells the app the reader pressed Escape. A key inside
+ * the frame never reaches the app's window, so a mode would stay open.
+ * The app keeps it only when the sender is the active preview. */
+export const PAGE_MODE_EXIT_MESSAGE = "sagax-page-mode-exit";
+
+/** True when the frame says the reader pressed Escape. Pure. */
+export function parsePageModeExit(data: unknown): boolean {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  const record = data as Record<string, unknown>;
+  return record.type === PAGE_MODE_EXIT_MESSAGE && record.v === 1;
+}

@@ -9,7 +9,7 @@
 import { Window } from "happy-dom";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { PAGE_SELECTION_MESSAGE, pageSelectionRequest, parsePageSelectionMessage } from "../../shared/page-selection.ts";
+import { PAGE_MODE_EXIT_MESSAGE, PAGE_SELECTION_MESSAGE, pageSelectionRequest, parsePageModeExit, parsePageSelectionMessage } from "../../shared/page-selection.ts";
 import { SELECTION_BRIDGE_SOURCE } from "./published-pages-render.ts";
 
 let posted: unknown[] = [];
@@ -211,22 +211,37 @@ describe("the preview frame's selection, for the app's in-place ask", () => {
     expect(posted[0]).toMatchObject({ anchor: { quote: "Le volume a augmenté de 12 %." } });
   });
 
-  it("Escape in the page puts the passage away: a clear to the app, the selection gone", async () => {
+  it("Escape in the page puts the passage away and tells the app, so a mode can end while the frame has focus", async () => {
+    // D-20261206-088: Escape inside the frame used to only clear a selection,
+    // so a mode stayed open after the reader clicked into the page. It now
+    // tells the app as well, even when nothing is selected. The wrapper is
+    // not told: the app hears the frame directly.
     load("<p>Le volume a augmenté.</p>");
     boxes({ left: 0, top: 0, width: 10, height: 10 });
     await select(document.querySelector("p")!.firstChild, 3, 9);
     expect(posted).toHaveLength(1);
     document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(posted.at(-1)).toEqual({ type: PAGE_SELECTION_MESSAGE, v: 1, anchor: null });
+    expect(posted.at(-2)).toEqual({ type: PAGE_SELECTION_MESSAGE, v: 1, anchor: null });
+    expect(posted.at(-1)).toEqual({ type: PAGE_MODE_EXIT_MESSAGE, v: 1 });
     expect(win.getSelection()!.rangeCount === 0 || win.getSelection()!.isCollapsed).toBe(true);
-    // nothing selected: Escape says nothing
-    const count = posted.length;
+    expect(toWrapper).toEqual([]);
+    // nothing selected: no second clear, but the app still hears Escape
     document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(posted).toHaveLength(count);
+    expect(posted.at(-1)).toEqual({ type: PAGE_MODE_EXIT_MESSAGE, v: 1 });
+    expect(posted.filter((message) => (message as { type?: string }).type === PAGE_SELECTION_MESSAGE)).toHaveLength(2);
   });
 
   it("uses no network", () => {
     for (const word of ["fetch", "XMLHttpRequest", "sendBeacon", "WebSocket", "location", "open("]) expect(SELECTION_BRIDGE_SOURCE).not.toContain(word);
+  });
+});
+
+describe("parsePageModeExit", () => {
+  it("keeps a mode exit from the preview and nothing else", () => {
+    expect(parsePageModeExit({ type: PAGE_MODE_EXIT_MESSAGE, v: 1 })).toBe(true);
+    for (const bad of [null, "x", [], { type: PAGE_MODE_EXIT_MESSAGE }, { type: PAGE_MODE_EXIT_MESSAGE, v: 2 }, { type: PAGE_SELECTION_MESSAGE, v: 1, anchor: null }]) {
+      expect(parsePageModeExit(bad), JSON.stringify(bad)).toBe(false);
+    }
   });
 });
 

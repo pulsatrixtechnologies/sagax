@@ -150,6 +150,8 @@ describe("every former page id lands on its new place (PAGE_MOVES)", () => {
     openSettings(dispatch, "computer");
     expect(dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "bot" });
     const { initialState, reducer } = await import("@/state/store");
+    // Settings opened with no page named (the profile menu, the shortcut) opens on General, not Account
+    expect(reducer(initialState, { type: "toggleAppSettings", open: true }).appSettingsSection).toBe("general");
     // a provider's own page (openProviderPage) is one page further on Account
     const provider = reducer(initialState, { type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.provider:anthropic" });
     expect(provider.appSettingsSection).toBe("account");

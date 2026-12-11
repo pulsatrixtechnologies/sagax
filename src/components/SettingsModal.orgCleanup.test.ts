@@ -40,6 +40,9 @@ vi.mock("./ServerModeSettings", async (importOriginal) => ({
 }));
 vi.mock("./DesktopWorkspaceSwitcher", () => ({ useDesktopWorkspace: () => ({ available: false, current: null, open: false, error: "", openMenu: () => {} }) }));
 vi.mock("./LocalComputerSection", () => ({ LocalComputerSection: () => "LOCAL_COMPUTER_MARKER" }));
+// D-20261211-004: Permissions > This computer draws the Mac control row, which reads the desktop app's
+// capabilities (absent in this suite).
+vi.mock("./settings/ComputerMacControlRow", () => ({ ComputerMacControlRow: () => null }));
 
 beforeAll(async () => {
   // b8333c52c: these pages load on demand; static rendering runs no effects.
@@ -72,8 +75,12 @@ afterEach(() => {
 
 const render = async () => {
   const { SettingsModal } = await import("./SettingsModal");
-  const { AppearanceSettings, LocalComputerSection, NotificationSettings, UsageSection } = await import("./lazy-settings-sections");
+  const { AccountPage, AppearanceSettings, BotPage, LocalComputerSection, NotificationSettings, PermissionsPage, UsageSection } = await import("./lazy-settings-sections");
   await Promise.all([
+    // D-20261211-004: Account, Bot and Permissions are lazy pages
+    AccountPage.preload(),
+    BotPage.preload(),
+    PermissionsPage.preload(),
     AppearanceSettings.preload(),
     LocalComputerSection.preload(),
     NotificationSettings.preload(),
@@ -127,8 +134,10 @@ describe("Settings on an organization server", () => {
     expect(solo).toMatch(/<h2[^>]*>Servers<\/h2>/);
     expect(solo).toContain("Your server, and the servers you connect to.");
     expect(solo).not.toContain("Your organization&#x27;s server");
-    // Computer stays on the rail; Backups and storage is General > System
-    expect(solo).toContain('data-settings-nav-row="computer"');
+    // Bot stays on the rail (updated for D-20261211-004: Computer is split into Bot and Permissions);
+    // Backups and storage is General > System
+    expect(solo).toContain('data-settings-nav-row="bot"');
+    expect(solo).not.toContain('data-settings-nav-row="computer"');
     expect(solo).not.toContain('data-settings-nav-row="backups"');
     // linked: the page reads Organization, and the rail links the console
     fixture.org = ORG;
@@ -153,19 +162,26 @@ describe("Settings on an organization server", () => {
     expect(await render()).toContain('data-settings-card="notifications.privacy"');
   });
 
-  it("names the Local VM page Computer (Ordinateur), with the same content", async () => {
+  // Updated for D-20261211-004: the former Computer page's id opens Bot, whose Bots' computer group holds
+  // the same content one page further (Advanced, the Local VM's page), never named "Local VM" in the rail.
+  it("opens the former Computer page on Bot > Bots' computer, with the same content one page further", async () => {
     fixture.section = "computer";
     const html = await render();
-    expect(html).toContain(">Computer<");
+    expect(html).toMatch(/<h2[^>]*>Bot<\/h2>/);
+    expect(html).toContain('data-settings-group="botsComputerMain"');
+    expect(html).toContain('data-settings-card="computer.advanced"');
     expect(html).not.toContain(">Local VM<");
-    expect(html).toContain("LOCAL_COMPUTER_MARKER");
+    fixture.subPage = "computer.advanced";
+    expect(await render()).toContain("LOCAL_COMPUTER_MARKER");
+    fixture.subPage = null;
     setLocale("fr");
-    expect(await render()).toContain(">Ordinateur<");
+    expect(await render()).toMatch(/<h2[^>]*>Bot<\/h2>/);
   });
 
   it("finds the Computer page by its old name", async () => {
     const { SECTIONS, sectionMatches } = await import("./SettingsModal");
-    const computer = SECTIONS.find((entry) => entry.id === "computer")!;
+    // Updated for D-20261211-004: the bots' computer is Bot's
+    const computer = SECTIONS.find((entry) => entry.id === "bot")!;
     expect(sectionMatches(computer, "local vm")).toBe(true);
     expect(sectionMatches(computer, "computer")).toBe(true);
   });
@@ -202,17 +218,22 @@ describe("an organization member", () => {
     // General is back in the navigation (#2430): it holds the composer and
     // system options a member sets for themself
     expect(nav).toContain(">General<");
-    // #4457: Account is General's card; Permissions holds the person's own rules
+    // #4457: Permissions holds the person's own rules. Updated for D-20261211-004: Account and Bot are pages,
+    // Computer is not
     expect(nav).toContain(">Permissions<");
-    expect(nav).toContain(">Computer<");
+    expect(nav).toContain(">Account<");
+    expect(nav).toContain(">Bot<");
+    expect(nav).not.toContain(">Computer<");
   });
 
+  // Updated for D-20261211-004: the devices are a group of Permissions (the reference's Devices), on a
+  // remote client too
   it.each([false, true])("opens Devices for a member on a solo server (remote client: %s)", async (remoteActive) => {
     fixture.viewer = member;
-    fixture.section = "computer";
+    fixture.section = "security";
     vi.stubGlobal("window", remoteActive ? { ogb: { remoteClient: { active: true } } } : {});
     const computer = await render();
-    expect(computer).toContain('data-settings-nav-row="computer"');
+    expect(computer).toContain('data-settings-nav-row="security"');
     expect(computer).toContain('data-settings-card="computer.devices"');
     expect(computer).not.toContain("LOCAL_COMPUTER_MARKER");
 
@@ -240,9 +261,8 @@ describe("an organization member", () => {
     expect(general).not.toContain("Defaults for new bots");
     expect(general).not.toContain("Routines in the conversation");
     expect(general).not.toContain("Group turns");
-    // the member's own language sits under Account > Language and region
-    // since #2080 L2, and stays there for a member
-    fixture.section = "account";
+    // the member's own language stays theirs (updated for D-20261211-004: it is General > Appearance)
+    fixture.section = "general";
     expect(await render()).toContain("Language");
 
     fixture.section = "appearance";

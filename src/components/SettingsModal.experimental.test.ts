@@ -244,13 +244,14 @@ describe("Settings > Organization (cards from General > Advanced, 2026-10-15; ti
     const org = SECTIONS.find((entry) => entry.id === "organization")!;
     // M-20261127-068: Developer is General > Advanced; Account is a card of General
     const general = SECTIONS.find((entry) => entry.id === "general")!;
-    const updates = SECTIONS.find((entry) => entry.id === "updates")!;
+    // Updated for D-20261211-004: Updates is no page of its own; the words stay off every page but General.
+    const others = SECTIONS.filter((entry) => entry.id !== "general" && entry.id !== "organization");
     expect(sectionMatches(org, "routines")).toBe(true);
     expect(sectionMatches(general, "routines")).toBe(false);
     for (const word of ["mcp", "group turns"]) {
       expect(sectionMatches(general, word), word).toBe(true);
       expect(sectionMatches(org, word), word).toBe(false);
-      expect(sectionMatches(updates, word), word).toBe(false);
+      for (const other of others) expect(sectionMatches(other, word), `${other.id}: ${word}`).toBe(false);
     }
     const { currentSettingsSection, currentSettingsCard, isMovedOrganizationCard } = await import("@/lib/settings-sections");
     expect(currentSettingsSection("general", "general.routinesInConversation")).toBe("organization");

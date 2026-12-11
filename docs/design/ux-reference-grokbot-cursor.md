@@ -626,9 +626,19 @@ Chez nous (`BotProfilePage.tsx-parts/Outcomes.tsx`, `BotProfileTabs.tsx`) :
 ### 2.5 Réglages
 
 **Bureau.** Une colonne de sections à gauche (icône monochrome et libellé, la choisie en
-rangée remplie arrondie), le contenu à droite. Référence : Général, Ordinateur,
-Permissions, Coffre, Utilisation et facturation, Mises à jour. Sagax a plus de sections
-(Compte, Sécurité, Coffre, Modèles, Voix, Apparence, Organisation...) et les garde.
+rangée remplie arrondie), le contenu à droite. Les six pages de la référence, dans son
+ordre (M-20261211-002, D-20261211-004) : Général (Apparence, Saisie, Mises à jour, puis
+Notifications et Système de Sagax), Compte (Profil, Comptes connectés : l'ancienne page
+Fournisseurs), Utilisation, Bot (Personnalisation : le fuseau ; Voix ; Ordinateur des bots),
+Permissions (Approbations, Exceptions : Demander d'abord, Ne jamais demander, Toujours
+refuser ; Cet ordinateur ; Confidentialité ; Connexion et achats ; Appareils), Coffre.
+Chaque ancienne page s'ouvre à sa nouvelle place (`PAGE_MOVES`, `src/lib/settings-sections.ts`).
+En bas de la colonne, « Inviter des coéquipiers » sur un serveur d'organisation, pour ses
+admins (le formulaire de nouvelle personne de la console), caché sur un serveur solo
+(D-20261211-005). Grand titre de page en haut ; quand la page défile, un petit titre centré
+reste en haut avec un filet dessous. Cartes à grand coin, un filet entre les rangées, rangées
+de 14 px d'environ 60 px, pilules et interrupteur aux mesures de la référence : règles
+limitées à la fenêtre (`[data-settings-window]`, `src/styles.css`).
 
 - Page : titre en haut, puis des groupes. Un groupe = un petit libellé gris au-dessus
   d'une carte de rangées. Une seule profondeur de carte (pas de boîte dans une boîte).

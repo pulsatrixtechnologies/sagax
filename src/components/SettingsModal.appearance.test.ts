@@ -383,7 +383,9 @@ describe("Settings → Appearance", () => {
   });
 
   it("leaves non-appearance Account settings in place", () => {
-    fixture.section = "account";
+    // Updated for D-20261211-004: Account is a page of its own (Profile, Connected accounts); the language
+    // and the Advanced row it used to open on are General's, so the check reads General.
+    fixture.section = "general";
     const html = render();
     expect(html).toContain('aria-label="App language"');
     // technical cards left Account (#2080 L2); #4457 Language sits on General's Appearance;
@@ -408,7 +410,10 @@ describe("Settings → Appearance", () => {
     // Pair devices is hidden since 2026-10-14
     expect(html).not.toContain('<option value="companion"');
     expect(html).not.toContain('<option value="providers">');
-    expect(html).not.toContain('<option value="security">');
+    // Updated for D-20261211-004: this desktop's devices moved from Computer to Permissions, so a remote
+    // client sees Permissions (its devices and privacy, never the rules); the server's pages stay hidden.
+    expect(html).toContain('<option value="security">');
+    for (const page of ["account", "bot", "usage", "credentials"]) expect(html, page).not.toContain(`<option value="${page}"`);
     expect(html).toContain('data-settings-row="skinMode"');
     expect(html).not.toContain('data-skin-family="studio"');
     // this computer's notification switches stay reachable from a remote page

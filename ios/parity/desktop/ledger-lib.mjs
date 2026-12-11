@@ -18,7 +18,7 @@ export function macComponents(root) {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
       if (statSync(full).isDirectory()) walk(full);
-      else if (/\.tsx$/.test(name) && !/\.(test|dom\.test|stories|gallery)\.tsx$/.test(name)) found.push(relative(root, full));
+      else if (name.endsWith(".tsx") && !/\.(test|dom\.test|stories|gallery)\.tsx$/.test(name)) found.push(relative(root, full));
     }
   };
   if (existsSync(base)) walk(base);

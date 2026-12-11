@@ -119,6 +119,12 @@
   },
   {
     "term": "grok-bot",
+    "files": "^ios/parity/desktop/ledger\\.json$",
+    "context": "settings/LinkedGrokBotSettings\\.tsx",
+    "reason": "The iPad parity ledger lists every desktop screen file by its path, generated from src/components; this row names the Link with Grok Bot settings card file (src/components/settings/LinkedGrokBotSettings.tsx)."
+  },
+  {
+    "term": "grok-bot",
     "files": "(?:\\.test\\.|\\.e2e\\.|\\.node-test\\.|\\.spec\\.|(?:^|/)(?:__tests__|testing|tests?|e2e|fixtures?|__fixtures__|__snapshots__)/)",
     "context": "[Ll]inkedGrokBot|Link with Grok Bot",
     "reason": "Tests of the Link with Grok Bot settings card (src/components/settings/LinkedGrokBotSettings.tsx): the component name and the label it shows."

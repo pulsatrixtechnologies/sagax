@@ -28,7 +28,7 @@ import type { Json } from "./agents-client.ts";
 
 export const CARD_TOOL_NAMES: ReadonlySet<string> = new Set([
   "create_options_card", ASK_CHOICE_TOOL, CHOOSE_PAGE_TARGET_TOOL, "check_widget", "show_widget", "update_widget", "show_html", "update_html",
-  "propose_page", "page_comments", "page_records", PLACE_PHONE_CALL_TOOL, PHONE_CALL_OWNER_TOOL, PHONE_LINE_CONTACT_TOOL, PLACE_CALL_TOOL, SEND_DTMF_TOOL, TRANSFER_CALL_TOOL, HANG_UP_TOOL,
+  "page_comments", "page_records", PLACE_PHONE_CALL_TOOL, PHONE_CALL_OWNER_TOOL, PHONE_LINE_CONTACT_TOOL, PLACE_CALL_TOOL, SEND_DTMF_TOOL, TRANSFER_CALL_TOOL, HANG_UP_TOOL,
 ]);
 
 const CARD_ROUTE = "/api/internal/options-card";

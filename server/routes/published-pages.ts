@@ -342,6 +342,8 @@ function sendWrapper(options: PublicPageOptions, req: IncomingMessage, res: Serv
     preview: input.preview,
     // #3413: the preview of a version that declares capabilities relays them to the app's broker
     ...(input.previewCapabilities && pageCapabilitiesAny(options.pages?.capabilities(input.page.id, input.version.n)) ? { capsRelay: true } : {}),
+    // M-20261210-003: a page that refreshes itself takes its new data from the app that opened it
+    ...(input.page.selfRefresh ? { dataRelay: true } : {}),
     ...(!input.preview && input.version.kind === "presentation" ? { slides: splitSlides(options.pages?.content(input.page.id, input.version.n) ?? "").length } : {}),
     ...(input.preview ? {} : { reader: { boot: readerBoot({ page: input.page, version: input.version, viewer, lang, personName: names.personName, ...(meName ? { meName } : {}),
       ...(drawn?.bot ? { bot: drawn.bot } : {}),
@@ -675,6 +677,11 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
     ...(preview ? { selection: true } : {}),
     // #3413: the capabilities this version declares (null: today's frame)
     capabilities: sample ? pageCapabilitiesOf(sample.content) : pages.capabilities(target.page.id, target.version.n),
+    // a page that refreshes itself: its data bridge with its source's last
+    // data, stored, read only. Whoever it is shared with reads that same
+    // data as of its last refresh (D-20261210-033, "Les dernières données"):
+    // nothing runs for a reader, nothing else of its person's is read.
+    ...(target.page.selfRefresh ? { sourceData: options.sourceData?.(target.page) ?? null } : {}),
     ...(theme ? { theme } : {}),
     ...(skin ? { skin } : {}),
     ...(schemes ? { schemes } : {}),

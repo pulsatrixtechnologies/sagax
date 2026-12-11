@@ -1,6 +1,7 @@
-// The Library tab's data on the phone and the iPad: the conversation's files,
-// the bot's artifacts and the pages it made (2026-10-28), and the pin on any
-// of them. A pin shows at once; the server keeps it, and a refusal puts it
+// The Library tab's data on the phone and the iPad: the conversation's files
+// and the pages the bot made (2026-10-28), from the one page catalogue
+// (D-20261209-036; a server without it: its artifacts and pages, apart), and
+// the pin on any of them. A pin shows at once; the server keeps it, and a refusal puts it
 // back.
 import CompanionCore
 import SwiftUI
@@ -21,7 +22,15 @@ final class BotLibraryModel: ObservableObject {
         } catch {
             failed = true
         }
-        // Artifacts are a bonus: a server that does not list them shows files only.
+        // D-20261209-036: one catalogue, one row per page, a page that
+        // refreshes itself included
+        if let catalog = try? await client.pageCatalog() {
+            pages = PageLibraryRules.pages(catalog, botId: botId)
+            artifacts = []
+            return
+        }
+        // A server without the catalogue: its two lists. Artifacts are a
+        // bonus: a server that does not list them shows files only.
         if withArtifacts { artifacts = (try? await client.botArtifacts(botId: botId)) ?? artifacts }
         // Pages too: a server without them shows the rest.
         if let all = try? await client.publishedPages() { pages = PageLibraryRules.pages(all, botId: botId) }

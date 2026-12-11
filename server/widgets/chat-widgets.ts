@@ -53,6 +53,7 @@ import { armBooking } from "./booking-outcome.ts";
 import { resolveAddressee, roomPeopleLine, type RoomPerson } from "../rooms/room-ask-cards.ts";
 import type { AskAddressee } from "../../shared/wire.ts";
 import type { PeerOutcomeItem } from "../../shared/peer-outcome.ts";
+import { PAGES_ROOM_REFUSAL } from "../../shared/artifacts.ts";
 
 export type { AgentCardResult, AgentCardStore } from "./chat-card-types.ts";
 
@@ -662,7 +663,7 @@ function choosePageTargetCard(args: Parameters<typeof createAgentCard>[0], input
  * until the person's Publish (server/routes/published-pages.ts). */
 function proposePageCard(args: Parameters<typeof createAgentCard>[0], input: Record<string, unknown>): AgentCardResult {
   const { store, threadId } = args;
-  if (store.groupByThread(threadId)) return { ok: false, status: 409, error: "Pages are not available in rooms. Propose it in a direct conversation." };
+  if (store.groupByThread(threadId)) return { ok: false, status: 409, error: PAGES_ROOM_REFUSAL };
   if (!args.proposePage) return { ok: false, status: 403, error: "Published pages are not available on this server." };
   const parsed = parsePageProposal(input);
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };

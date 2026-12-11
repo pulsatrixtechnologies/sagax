@@ -12,7 +12,6 @@ export const ARTIFACT_LIMITS = {
   html: 200_000,
   /** The JSON a source answered with, kept for the next open. */
   data: 256_000,
-  perBot: 50,
   tool: 200,
   command: 2_000,
   args: 8_000,
@@ -87,8 +86,10 @@ export interface Artifact {
 export type ArtifactSummary = Omit<Artifact, "html" | "data"> & { dataAt?: number };
 
 export function summarizeArtifact(artifact: Artifact): ArtifactSummary {
-  const { html: _html, data, ...rest } = artifact;
-  return data ? { ...rest, dataAt: data.at } : rest;
+  // by key, so a document read only when asked (server/pages/page-source-store.ts) is not read for a list
+  const rest: Record<string, unknown> = {};
+  for (const key of Object.keys(artifact)) if (key !== "html" && key !== "data") rest[key] = (artifact as unknown as Record<string, unknown>)[key];
+  return (artifact.data ? { ...rest, dataAt: artifact.data.at } : rest) as ArtifactSummary;
 }
 
 /** The live frame the server sends when a bot's artifacts change. */
@@ -240,6 +241,11 @@ export function artifactOnlyNeeds(input: unknown): string[] {
   if (typeof input.html === "string" && DATA_BRIDGE.test(input.html)) needs.push("data");
   return needs;
 }
+
+/** What propose_page answers in a room (server/widgets/chat-widgets.ts): the
+ * page a bot makes there is a page that refreshes itself, kept by the page
+ * store with the room's own visibility (server/drivers/agents-call-artifacts.ts). */
+export const PAGES_ROOM_REFUSAL = "Pages are not available in rooms. Propose it in a direct conversation.";
 
 /** Favorites first, then newest change first. */
 export function sortArtifacts<T extends Pick<ArtifactSummary, "favorite" | "updatedAt" | "title">>(list: readonly T[]): T[] {

@@ -188,26 +188,30 @@ public struct ProactiveProposalRef: Codable, Hashable, Sendable {
     public init(id: String) { self.id = id }
 }
 
-/// Built-in publish targets for `bot.pageTargetDefault` (#2048). Empty id
-/// means ask each time (clear). Labels match desktop `pageTarget.*.name`
-/// and are looked up in Localizable.xcstrings (en / fr / pt-BR).
+/// Publish targets a person can remember for `bot.pageTargetDefault`
+/// (#2048), as desktop `rememberablePageTargets()`. One model, the page
+/// (D-20261209-036, M-20261210-003): one Sagax target, the page; a Claude
+/// artifact is made when the person asks for one by name, never remembered.
+/// With one target there is nothing to choose, so the settings row is not
+/// drawn (`offersChoice`), as on desktop. A remembered `sagax_artifact`
+/// reads as the Sagax page. Labels match desktop `pageTarget.*.name` and are
+/// looked up in Localizable.xcstrings (en / fr / pt-BR).
 public struct PageTargetDefaultChoice: Hashable, Sendable {
     public var id: String
 
     public var label: String { Self.label(for: id) }
 
     public static let all: [PageTargetDefaultChoice] = [
-        PageTargetDefaultChoice(id: ""),
         PageTargetDefaultChoice(id: "sagax_page"),
-        PageTargetDefaultChoice(id: "sagax_artifact"),
-        PageTargetDefaultChoice(id: "claude_artifact"),
     ]
+
+    /// The settings row has something to choose (desktop: more than one target).
+    public static var offersChoice: Bool { all.count > 1 }
 
     public static func label(for id: String) -> String {
         switch id {
         case "": return String(localized: "Ask each time")
-        case "sagax_page": return String(localized: "Sagax page")
-        case "sagax_artifact": return String(localized: "Sagax artifact")
+        case "sagax_page", "sagax_artifact": return String(localized: "Sagax page")
         case "claude_artifact": return String(localized: "Claude artifact")
         default: return id
         }
@@ -235,8 +239,8 @@ public enum PageTargetCopy {
 
     public static func name(id: String, fallback: String) -> String {
         switch id {
-        case "sagax_page": return String(localized: "Sagax page")
-        case "sagax_artifact": return String(localized: "Sagax artifact")
+        // an older card's second Sagax choice reads as the page (D-20261209-036)
+        case "sagax_page", "sagax_artifact": return String(localized: "Sagax page")
         case "claude_artifact": return String(localized: "Claude artifact")
         default: return fallback
         }
@@ -244,10 +248,8 @@ public enum PageTargetCopy {
 
     public static func detail(id: String, fallback: String) -> String {
         switch id {
-        case "sagax_page":
+        case "sagax_page", "sagax_artifact":
             return String(localized: "Shareable link the person publishes; others can open it outside Sagax.")
-        case "sagax_artifact":
-            return String(localized: "Kept inside Sagax for this person; can refresh itself, no public link.")
         case "claude_artifact":
             return String(localized: "Official claude.ai artifact through the person's own Claude account.")
         default:

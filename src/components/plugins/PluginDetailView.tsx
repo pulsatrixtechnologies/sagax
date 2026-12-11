@@ -238,7 +238,7 @@ export function PluginDetailView(props: PluginDetailProps) {
         {installState && installState.length > 0 && (
           <PluginCard title={t("connectApps.detail.settings")}>
             {/* where it is on: each sentence with its switch, the reference's Settings card */}
-            <ul className="flex flex-col" data-plugins-install-state data-plugin-install-section="">
+            <ul className="flex flex-col" aria-label={t("connectApps.detail.installedWhere")} data-plugins-install-state data-plugin-install-section="">
               {installState.map((state) => (
                 <li key={state.id} className="flex min-h-[44px] items-center gap-3 py-1" data-install-state={state.id} data-install-on={state.on ? "yes" : "no"}>
                   <span className={cn("min-w-0 flex-1 truncate text-[14px] leading-5", state.on ? "text-ink" : "text-ink-secondary")}>{state.label}</span>

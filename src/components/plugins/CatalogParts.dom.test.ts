@@ -24,7 +24,7 @@ afterEach(() => {
 
 /** Two columns of four rows, each placed where a two-column grid puts it. */
 function grid() {
-  const rows = ["a", "b", "c", "d"].map((id, index) => createElement("div", { key: id, "data-plugin-row": id },
+  const rows = ["a", "b", "c", "d"].map((id) => createElement("div", { key: id, "data-plugin-row": id },
     createElement("button", { type: "button", "data-open": id }, id),
     createElement("button", { type: "button" }, "Connect")));
   act(() => root.render(createElement("div", { onKeyDown: onGridArrows, "data-list": "" }, rows)));

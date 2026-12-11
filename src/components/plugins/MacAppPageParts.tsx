@@ -16,9 +16,9 @@ import { PluginCard } from "./PluginParts";
 import { pluginActionClass } from "./plugins-style";
 
 /** The page's head: the tile, the name, where it runs, then what it does. */
-export function MacAppHead({ app, intro }: { app: MacAppSetupId; intro: string }) {
+export function MacAppHead({ app, intro, label }: { app: MacAppSetupId; intro: string; /** "Notes on this Mac": the head's name for a screen reader */ label: string }) {
   return (
-    <header className="space-y-4" data-mac-app-head={app}>
+    <header className="space-y-4" aria-label={label} data-mac-app-head={app}>
       <div className="flex items-center gap-3">
         <MacAppTile app={app} className={APP_TILE_LARGE} />
         <div className="min-w-0 pl-0.5">

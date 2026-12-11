@@ -179,7 +179,8 @@ export function MessagesSetupView({ onBack, trail }: Props) {
 
   const pill = macPill();
   const openButton = (attrs: Record<`data-${string}`, string>, onClick: () => void) => (
-    <button type="button" {...attrs} disabled={busy !== null} onClick={onClick} className={pill}>
+    // "Open settings", the reference's words; where it leads in its tooltip
+    <button type="button" {...attrs} title={t("connectApps.mac.messages.openSettings")} disabled={busy !== null} onClick={onClick} className={pill}>
       {busy === "open" && <Loader2 size={13} className="animate-spin" />}
       {t("connectApps.mac.openSettings")}
     </button>
@@ -211,7 +212,7 @@ export function MessagesSetupView({ onBack, trail }: Props) {
 
         {status?.available && (
           <>
-            <MacAppHead app="messages" intro={t("connectApps.mac.messages.intro")} />
+            <MacAppHead app="messages" intro={t("connectApps.mac.messages.intro")} label={t("connectApps.mac.messages.headline")} />
 
             <MacCard title={t("connectApps.mac.access")} note={t("connectApps.mac.messages.enableNote")}>
               <MacAccessRow enabled={useMessages} busy={busy === "enable"} onChange={(next) => void toggle(next)}

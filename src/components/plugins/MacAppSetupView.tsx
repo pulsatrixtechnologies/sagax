@@ -283,7 +283,7 @@ export function MacAppSetupView({ app, onBack, trail, initial }: {
 
         {status?.available && (
           <>
-            <MacAppHead app={app} intro={t(copy.intro)} />
+            <MacAppHead app={app} intro={t(copy.intro)} label={t("connectApps.mac.app.headline", { app: name })} />
 
             <MacCard title={t("connectApps.mac.access")} note={t("connectApps.mac.app.enableNote")}>
               <MacAccessRow enabled={enabled} busy={busy === "enable"} onChange={(next) => void toggle(next)}
@@ -320,13 +320,13 @@ export function MacAppSetupView({ app, onBack, trail, initial }: {
                         </button>
                       )}
                       {need === "automation" && automationAction(state) === "openSettings" && (
-                        <button type="button" data-mac-app-open-automation disabled={busy !== null} onClick={() => void run("open", () => openMacAppPermissionPane("automation"))} className={pill}>
+                        <button type="button" data-mac-app-open-automation title={t("connectApps.mac.messages.openSettings")} disabled={busy !== null} onClick={() => void run("open", () => openMacAppPermissionPane("automation"))} className={pill}>
                           {busy === "open" && <Loader2 size={13} className="animate-spin" />}
                           {t("connectApps.mac.openSettings")}
                         </button>
                       )}
                       {need !== "automation" && state !== "granted" && state !== "unsupported" && (
-                        <button type="button" data-mac-app-open-permission={need} disabled={busy !== null} onClick={() => void run("open", () => openMacAppPermissionPane(need))} className={pill}>
+                        <button type="button" data-mac-app-open-permission={need} title={t("connectApps.mac.messages.openSettings")} disabled={busy !== null} onClick={() => void run("open", () => openMacAppPermissionPane(need))} className={pill}>
                           {busy === "open" && <Loader2 size={13} className="animate-spin" />}
                           {t("connectApps.mac.openSettings")}
                         </button>

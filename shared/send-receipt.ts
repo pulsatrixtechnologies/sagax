@@ -61,6 +61,16 @@ export function sendReturnLine(botName: string, state: SendState, summary: strin
   return `${head}${body}\nRead the full exchange with send_status if you need more. Continue the person's request with this.`;
 }
 
+export const SEND_REQUEST_MAX = 2_000;
+
+/** M-20261211-008: the line that wakes the sender when the recipient's reply
+ * ended on a request for it (server/turns/teammate-request.ts): the sender
+ * handles it, the person was never asked. */
+export function sendRequestLine(botName: string, request: string, threadId: string): string {
+  const asked = request.length > SEND_REQUEST_MAX ? `${request.slice(0, SEND_REQUEST_MAX - 1).trimEnd()}…` : request;
+  return `${botName} answered what you sent with send_to_bot (thread ${threadId}) with a request for you: "${asked}"\nIt is yours to handle; the person was not asked. Read the full exchange with send_status if you need more.`;
+}
+
 export function isSettledSend(state: SendState): boolean {
   return state === "done" || state === "failed";
 }

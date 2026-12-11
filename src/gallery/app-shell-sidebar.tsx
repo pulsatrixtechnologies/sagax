@@ -27,6 +27,8 @@
  * receipt and its result row with the outcome as data); &record=0 is the
  * same two rows as they were stored before the outcome was data. Atlas reads
  * unread, as the server marks it (&read=1: once the person has opened it);
+ * &request=1 (M-20261211-008): the question Atlas ended on named Nova, a
+ * request for Nova, so the row says the expiry without that question;
  * ?select=<other bot> shows its sidebar row.
  * [M-20261210-019] &inbox=<n>: n requests wait on the person (the Inbox bell's
  * badge, with the notices the shell's one source publishes). &update=1 is an
@@ -154,7 +156,10 @@ window.fetch = async (input, init) => {
   if (handoffExpired && url.pathname === "/api/threads/atlas-work/messages") {
     return reply({ hasMore: false, messages: [
       { id: "w-ask", role: "user", kind: "text", at: Date.UTC(2026, 10, 1, 13, 20), text: fr ? "Compte les billets ouverts du client et dis-moi lesquels sont en double." : "Count the client's open tickets and tell me which ones are duplicates." },
-      { id: "w-question", role: "bot", kind: "text", at: Date.UTC(2026, 10, 1, 13, 22), text: fr
+      { id: "w-question", role: "bot", kind: "text", at: Date.UTC(2026, 10, 1, 13, 22), text: params.get("request") === "1"
+        ? (fr ? "J'ai compté 42 billets ouverts.\n\nNEEDS INPUT: Nova, peux-tu relancer le fil de l'import pour que les totaux y soient saisis ?"
+          : "I counted 42 open tickets.\n\nNEEDS INPUT: Nova, can you restart the import thread so the totals land there?")
+        : fr
         ? "J'ai compté 42 billets ouverts.\n\nNEEDS INPUT: Est-ce que je ferme les 3 doublons, ou je te les liste seulement ?"
         : "I counted 42 open tickets.\n\nNEEDS INPUT: Do I close the 3 duplicates, or only list them for you?" },
     ] });

@@ -81,8 +81,12 @@ export function toneReady(): boolean {
 }
 
 /** What a notification does about its sound: the platform sound (`system`),
- * or silence from the notification and a tone played here. */
+ * or silence from the notification and a tone played here. A custom tone at
+ * volume 0 is silence too: returning the tone would let a browser play its
+ * own alert before this page's audio is unlocked. */
 export function notificationSoundPlan(soundsOn: boolean, choice: NotificationSound = notificationSoundChoice.get()): { platformSound: boolean; tone: NotificationSound | null } {
   if (!soundsOn) return { platformSound: false, tone: null };
-  return choice === "system" ? { platformSound: true, tone: null } : { platformSound: false, tone: choice };
+  if (choice === "system") return { platformSound: true, tone: null };
+  if (notificationSoundLevel() <= 0) return { platformSound: false, tone: null };
+  return { platformSound: false, tone: choice };
 }

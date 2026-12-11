@@ -60,24 +60,36 @@ function SoundRow() {
         }}
         options={[
           { value: SOUND_NONE, label: t("settings.notificationSound.none") },
-          ...NOTIFICATION_SOUND_CHOICES.map((id) => ({ value: id, label: t(`settings.notificationSound.${id}`) })),
+          ...NOTIFICATION_SOUND_CHOICES.map((id) => ({
+            value: id,
+            label: t(`settings.notificationSound.${id}`),
+            // System and None ignore the level. The app tones sit under Sound volume, which is how that control is reached.
+            ...(id === "system" ? {} : { group: t("settings.notificationSound.volume") }),
+          })),
         ]}
       />
     </CompactRow>
   );
 }
 
-/** Same player as every tone (src/lib/notification-sound.ts). None mutes;
- * the system sound is the computer's own alert, so this row is for the tones. */
+/** Same player as every tone (src/lib/notification-sound.ts). None mutes
+ * and the system sound is the computer's own alert, so neither shows a
+ * slider. Until an app tone is chosen, the row names those tones. */
 function VolumeRow() {
   const sounds = useNotificationSounds();
   const choice = notificationSoundChoice.use();
   const volume = notificationSoundVolume.use();
+  const appTone = sounds && choice !== "system";
+  if (!appTone) {
+    const route = NOTIFICATION_SOUND_CHOICES.filter((id) => id !== "system").map((id) => t(`settings.notificationSound.${id}`)).join(", ");
+    return (
+      <CompactRow label={t("settings.notificationSound.volume")} rowId="notificationSoundVolume">
+        <span data-notification-volume-route="" title={route} className="max-w-48 truncate text-right text-[13px] text-ink-secondary">{route}</span>
+      </CompactRow>
+    );
+  }
   const percent = Number(volume);
-  const preview = () => {
-    if (!sounds || choice === "system") return;
-    playNotificationSound(choice);
-  };
+  const preview = () => { playNotificationSound(choice); };
   return (
     <CompactRow label={t("settings.notificationSound.volume")} rowId="notificationSoundVolume">
       <input
@@ -86,14 +98,13 @@ function VolumeRow() {
         max={100}
         step={1}
         value={percent}
-        disabled={!sounds}
         aria-label={t("settings.notificationSound.volume")}
         aria-valuetext={t("settings.notificationSound.volumeValue", { percent })}
         data-notification-volume=""
         onChange={(event) => { notificationSoundVolume.set(event.target.value); }}
         onPointerUp={preview}
         onKeyUp={preview}
-        className="w-28 accent-[var(--color-accent)] disabled:opacity-40"
+        className="w-28 accent-[var(--color-accent)]"
       />
       <span className="w-10 text-right text-[13px] tabular-nums text-ink-secondary" data-notification-volume-value="">
         {t("settings.notificationSound.volumeValue", { percent })}

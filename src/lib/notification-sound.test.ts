@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   NOTIFICATION_VOLUME_DEFAULT,
+  notificationSoundChoice,
   notificationSoundLevel,
+  notificationSoundPlan,
   notificationSoundVolume,
   playNotificationSound,
 } from "./notification-sound";
@@ -111,5 +113,38 @@ describe("notification sound volume", () => {
     sound.notificationSoundVolume.set("100");
     expect(sound.playNotificationSound("tick")).toBe(true);
     expect(created[before]!.gain.value).toBe(1);
+  });
+
+  // A custom tone at 0 used to stay in the plan. Before audio unlock, the
+  // browser notification then omitted silent and played the system alert.
+  it("returns a silent plan at volume 0, and both notifications are constructed silent", async () => {
+    notificationSoundChoice.set("tick");
+    notificationSoundVolume.set("0");
+    try {
+      expect(notificationSoundPlan(true)).toEqual({ platformSound: false, tone: null });
+      expect(notificationSoundPlan(true, "system")).toEqual({ platformSound: true, tone: null });
+      const notices: Array<NotificationOptions | undefined> = [];
+      class FakeNotification {
+        static permission: NotificationPermission = "granted";
+        onclick: (() => void) | null = null;
+        constructor(_title: string, options?: NotificationOptions) { notices.push(options); }
+      }
+      vi.stubGlobal("Notification", FakeNotification);
+      const { presentNotification } = await import("./notify");
+      const { receiveOrgApprovalsFrame } = await import("./org-approvals");
+      expect(presentNotification({
+        title: "Done",
+        body: "All done",
+        attention: { sound: true, persistent: false, bounce: null, flash: false },
+        open: () => {},
+      })).toBe(true);
+      expect(notices[0]).toMatchObject({ silent: true });
+      receiveOrgApprovalsFrame({ kind: "org.approvals", count: 1, added: [{ requestId: "r1", botName: "Helper" }] }, () => {});
+      expect(notices[1]).toMatchObject({ silent: true });
+      expect(notices.every((options) => options?.silent === true)).toBe(true);
+    } finally {
+      notificationSoundChoice.set("system");
+      notificationSoundVolume.set(NOTIFICATION_VOLUME_DEFAULT);
+    }
   });
 });

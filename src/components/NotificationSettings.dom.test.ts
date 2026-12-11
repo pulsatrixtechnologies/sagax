@@ -137,12 +137,33 @@ describe("NotificationSettings (#2080)", () => {
     expect(host.querySelector('[aria-label="Approvals"]')).not.toBeNull();
   });
 
-  // #7032: the tones had no volume. The row has to be here, quieter than full
-  // by default, and a change has to reach the one player.
-  it("shows a sound volume under the default, and previews a tone through the player", () => {
+  // #7032: the tones had no volume. System ignores the level and None is mute,
+  // so a slider there looked live or merely grey. The control shows for an app
+  // tone, and the sound menu groups those tones under Sound volume.
+  it("shows the volume slider only for an app tone, and names that route while System or None is selected", () => {
     mount();
+    expect(host.querySelector("[data-notification-volume]")).toBeNull();
+    expect(host.querySelector("[data-notification-volume-route]")?.textContent).toContain("Tick");
+    expect(host.querySelector("[data-notification-volume-route]")?.getAttribute("title")).toContain("Blip");
+    const trigger = host.querySelector<HTMLButtonElement>('button[data-pill-select][aria-label="Notification sound"]')!;
+    act(() => { trigger.click(); });
+    expect([...document.body.querySelectorAll("[data-pill-group]")].some((row) => row.textContent === "Sound volume")).toBe(true);
+    fixture.sounds = false;
+    act(() => {
+      root.render(createElement(Fragment, null, createElement(NotificationSettings, { organization: false })));
+    });
+    expect(host.querySelector("[data-notification-volume]")).toBeNull();
+    expect(host.querySelector("[data-notification-volume-route]")).not.toBeNull();
+    fixture.sounds = true;
+    fixture.soundChoice = "tick";
+    fixture.volume = "40";
+    act(() => {
+      root.render(createElement(Fragment, null, createElement(NotificationSettings, { organization: false })));
+    });
     const slider = host.querySelector<HTMLInputElement>("[data-notification-volume]")!;
     expect(slider.value).toBe("40");
+    expect(slider.disabled).toBe(false);
+    expect(host.querySelector("[data-notification-volume-route]")).toBeNull();
     expect(host.querySelector("[data-notification-volume-value]")?.textContent).toBe("40%");
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     act(() => {
@@ -150,9 +171,6 @@ describe("NotificationSettings (#2080)", () => {
       slider.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(fixture.setVolume).toHaveBeenCalledWith("70");
-    // System is the computer's alert: the slider does not invent a tone.
-    expect(fixture.play).not.toHaveBeenCalled();
-    fixture.soundChoice = "tick";
     fixture.volume = "70";
     act(() => {
       root.render(createElement(Fragment, null, createElement(NotificationSettings, { organization: false })));

@@ -777,9 +777,12 @@ describe("Plugins, driven like the owner does", () => {
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "togglePlugins", open: false }));
     // D-20261211-004: Connect Claude opens engines, and PAGE_MOVES is the one
     // map that sends that former page to Account > Connected accounts. The
-    // expectation named the old Providers page. Changed on purpose [D-20261206-088].
+    // Connections window follows that same map [M-20261211-003], not a
+    // hardcoded page id. The expectation named the old Providers page.
+    // Changed on purpose [D-20261206-088].
     const moved = PAGE_MOVES.engines;
     expect(moved?.section).toBe("account");
+    expect(moved?.subPage).toBe("providers.models");
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "toggleAppSettings", open: true, section: moved?.section, subPage: moved?.subPage }));
   });
 

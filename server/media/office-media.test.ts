@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import zlib from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OFFICE_IMAGE_MAX_COUNT, officeKind, officeMediaFolder, officeNote, readOfficeMedia } from "./office-media.ts";
+import { OFFICE_IMAGE_MAX_COUNT, OFFICE_TEXT_MAX_CHARS, officeBufferText, officeKind, officeMediaFolder, officeNote, readOfficeMedia } from "./office-media.ts";
 import { erasePersonThreadFiles } from "../threads/person-thread-erase.ts";
 import { attachedFilesInText } from "../attachments/attachment-staging.ts";
 
@@ -109,6 +109,42 @@ describe("office documents attached to a message", () => {
     expect(read.images).toHaveLength(OFFICE_IMAGE_MAX_COUNT);
     expect(read.skipped).toBe(3);
     expect(read.text).toContain("[picture 1: not attached]");
+  });
+
+  it("reads spreadsheet cells, and stops at the same text cap (#7160)", () => {
+    // The cap is the one every office document already uses. Do not raise it so a larger sheet fits.
+    expect(OFFICE_TEXT_MAX_CHARS).toBe(8_000);
+    const file = join(dir, "77777777-7777-4777-8777-777777777777.xlsx");
+    const book = zip({
+      "xl/workbook.xml": "<workbook/>",
+      "xl/sharedStrings.xml": "<sst><si><t>Wren</t></si><si><t>Hours</t></si></sst>",
+      "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row><row><c t="s"><v>0</v></c><c><v>12.5</v></c></row></sheetData></worksheet>',
+      "xl/media/image1.png": PNG(4),
+    });
+    writeFileSync(file, book);
+    const media = readOfficeMedia(file, dir)!;
+    expect(media.kind).toBe("xlsx");
+    expect(media.text).toBe("Wren\tHours\nWren\t12.5\n[picture 1]");
+    expect(media.textTruncated).toBe(false);
+    expect(media.images).toHaveLength(1);
+    const wide = "W".repeat(OFFICE_TEXT_MAX_CHARS + 50);
+    const wideBook = zip({
+      "xl/workbook.xml": "<workbook/>",
+      "xl/sharedStrings.xml": `<sst><si><t>${wide}</t></si></sst>`,
+      "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row><c t="s"><v>0</v></c></row></sheetData></worksheet>',
+      "xl/worksheets/sheet2.xml": '<worksheet><sheetData><row><c><v>3</v></c></row></sheetData></worksheet>',
+    });
+    // Once the excerpt is full, download extraction leaves later sheets unopened.
+    const inflate = vi.spyOn(zlib, "inflateRawSync");
+    try {
+      const cut = officeBufferText(wideBook);
+      expect(cut!.truncated).toBe(true);
+      expect(cut!.text).toHaveLength(OFFICE_TEXT_MAX_CHARS);
+      expect(cut!.text.startsWith("Sheet 1\n")).toBe(true);
+      expect(inflate).toHaveBeenCalledTimes(2); // Shared strings and the first worksheet.
+    } finally {
+      inflate.mockRestore();
+    }
   });
 
   it("reads stored members, and refuses what is not an Office zip", () => {

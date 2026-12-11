@@ -179,7 +179,8 @@ export function onGridArrows(event: React.KeyboardEvent<HTMLElement>): void {
   if (target.closest("input, textarea, select, [role='menu'], [role='listbox'], [role='switch'], [role='toolbar']")) return;
   const current = target.closest(ARROW_ROWS);
   if (!current || !event.currentTarget.contains(current)) return;
-  const rows = [...event.currentTarget.querySelectorAll(ARROW_ROWS)].filter((row) => rowTarget(row) && row.getClientRects().length > 0);
+  // a row inside another row (an entry's own server) is not a stop of its own
+  const rows = [...event.currentTarget.querySelectorAll(ARROW_ROWS)].filter((row) => rowTarget(row) && !row.parentElement?.closest(ARROW_ROWS));
   const index = rows.indexOf(current);
   if (index < 0) return;
   let next: Element | undefined;
@@ -191,6 +192,7 @@ export function onGridArrows(event: React.KeyboardEvent<HTMLElement>): void {
     const box = current.getBoundingClientRect();
     const down = event.key === "ArrowDown";
     const candidates = rows.filter((row) => {
+      if (row === current) return false;
       const other = row.getBoundingClientRect();
       return down ? other.top >= box.bottom - 2 : other.bottom <= box.top + 2;
     });

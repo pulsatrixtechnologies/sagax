@@ -624,7 +624,7 @@ describe("shared files", () => {
     expect(() => sanitizeSharedFileName("../../secret.txt", "text/plain")).toThrow(/filename, not a path/);
     expect(() => sanitizeSharedFileName("..\\..\\secret.txt", "text/plain")).toThrow(/filename, not a path/);
     expect(() => sanitizeSharedFileName("..%2F..%2Fsecret.txt", "text/plain")).toThrow(/filename, not a path/);
-    // port of OpenMausBot #5800: any other type keeps its own short extension in the display name
+    // port of upstream: any other type keeps its own short extension in the display name
     expect(sanitizeSharedFileName("Setup Tool.EXE", "application/x-msdownload")).toBe("Setup Tool.exe");
     expect(sanitizeSharedFileName("Makefile", "")).toBe("Makefile");
     expect(sanitizeSharedFileName("odd.name~", "application/octet-stream")).toBe("odd.name~");
@@ -640,7 +640,7 @@ describe("shared files", () => {
     ["page.html", "text/html", "page.html"],
     ["logo.svg", "image/svg+xml", "logo.svg"],
     ["Makefile", "", "Makefile"],
-  ])("keeps %s (%s) as an inert download (port of OpenMausBot #5800)", async (original, mime, name) => {
+  ])("keeps %s (%s) as an inert download (port of upstream)", async (original, mime, name) => {
     const saved = await saveFile((async function* () { yield Buffer.from("<b>x</b>"); })(), original, mime, { uploadId: UPLOAD_A });
     expect(saved).toMatchObject({ name, mime: "application/octet-stream", bytes: 8 });
     expect(saved.path).toBe(join(ATTACHMENTS_DIR, `${UPLOAD_A}.bin`));

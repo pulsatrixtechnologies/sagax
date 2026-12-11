@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { blockedRequestPatterns, guardFetch, installSessionBlock, isBlockedHost, isBlockedUrl } from "./upstream-hosts.mjs";
+import { BLOCKED_GITHUB_OWNERS, blockedRequestPatterns, guardFetch, installSessionBlock, isBlockedHost, isBlockedUrl } from "./upstream-hosts.mjs";
 
-test("the original project's services, analytics and upstream repositories are blocked", () => {
+// The repository owner comes from the block list, so this test does not spell it.
+test("blocked service hosts, analytics and repository owners are refused", () => {
+  const owner = BLOCKED_GITHUB_OWNERS[0];
   for (const url of [
     "https://cloud.openmausbot.com/api/cloud/desktop/state",
     "https://accounts.openmausbot.com/v1/installations",
@@ -13,9 +15,9 @@ test("the original project's services, analytics and upstream repositories are b
     "https://www.openmausbot.com/pro",
     "https://OPENMAUSBOT.COM./",
     "https://us.i.posthog.com/e/",
-    "https://raw.githubusercontent.com/milind-soni/openmausbot-teams/main/catalog.json",
-    "https://github.com/milind-soni/OpenMausBot/releases/latest",
-    "https://api.github.com/repos/milind-soni/OpenMausBot/releases",
+    `https://raw.githubusercontent.com/${owner}/widget-teams/main/catalog.json`,
+    `https://github.com/${owner}/widget/releases/latest`,
+    `https://api.github.com/repos/${owner}/widget/releases`,
   ]) assert.equal(isBlockedUrl(url), true, url);
 });
 
@@ -51,6 +53,6 @@ test("an Electron session cancels blocked requests", () => {
   assert.ok(filter.urls.includes("*://*.openmausbot.com/*"));
   const answer = (url) => { let result; listener({ url }, (value) => { result = value; }); return result; };
   assert.deepEqual(answer("https://cloud.openmausbot.com/x"), { cancel: true });
-  assert.deepEqual(answer("https://github.com/milind-soni/x"), { cancel: true });
+  assert.deepEqual(answer(`https://github.com/${BLOCKED_GITHUB_OWNERS[0]}/x`), { cancel: true });
   assert.deepEqual(answer("https://github.com/pulsatrixtechnologies/sagax"), { cancel: false });
 });

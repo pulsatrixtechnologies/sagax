@@ -12,7 +12,7 @@ import { redactSecrets } from "../redact.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { capThreadLog, currentThreadLogCap } from "../threads/thread-log-rotation.ts";
 
-// Port de OpenMausBot #3129 : screenshots and files that ride inline as
+// Port de l'amont : screenshots and files that ride inline as
 // base64 tell nothing about the protocol, only their size. Kept out of the
 // tee, they no longer cost a redaction pass, a serialization and megabytes
 // of log per frame.
@@ -105,7 +105,7 @@ export function appendNative(threadId: string, entry: { dir: "in" | "out"; sourc
   if (lines) lines.push({ record, line });
   else held.set(threadId, [{ record, line }]);
   heldChars += line.length;
-  // What OpenMausBot sent is a few lines a turn, and the line a bug report most needs: it lands at once.
+  // What upstream sent is a few lines a turn, and the line a bug report most needs: it lands at once.
   if (entry.dir === "out") flushNativeLog(threadId);
   else if (heldChars >= MAX_HELD_CHARS) flushNativeLogs();
   else if (!timer) {

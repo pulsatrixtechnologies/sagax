@@ -14,7 +14,7 @@ server/auth/web-bot-auth.ts). On unless that person turns it off
 person's attached browser is not signed. One key per person on an
 organization server.
 
-## Local access hardened: port of OpenMausBot #2930 (2026-10-19)
+## Local access hardened: port of upstream (2026-10-19)
 
 Decision: PORT COMPLET of upstream a5f9183bc. Three walls, each with tests:
 
@@ -363,7 +363,7 @@ Keep these rules:
 
 ## No phone-home
 
-Sagax contacts no service of the original OpenMausBot project and sends no
+Sagax contacts no service of the original upstream project and sends no
 telemetry. Keep these rules, each covered by a test:
 
 - Updates come only from our GitHub releases: `electron/update-feed.mjs` pins
@@ -478,7 +478,7 @@ before each run, satisfying the AgileBits code requirement on macOS, with a
 short environment.
 One-time codes are computed at fill time (`server/auth/totp.ts`).
 
-Logins that fill where you'd expect (2026-10-19, port of OpenMausBot #2929,
+Logins that fill where you'd expect (2026-10-19, port of upstream,
 #2725/#2726 and the sign-in request of #2707, on this vault: no second login
 store). `fill_credential` with `field: "login"` (`server/login-fill.ts`, the
 loop in `BrowserRuntime.loginHeld`) signs in in one call: it reads what the

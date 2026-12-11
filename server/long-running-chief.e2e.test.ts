@@ -530,7 +530,7 @@ it("tells the Chief a teammate's turn stalled, in the watchdog's words", () => c
   await f.final(job, "STALL-FINAL");
 
   const stalled = f.child(job, f.mira.id, "LONG-SUITE");
-  // port de OpenMausBot #3325: a stall, not a provider error
+  // port de l'amont: a stall, not a provider error
   expect(stalled.status).toBe("failed");
   expect(handoffOutcome(f.dataDir, stalled.id)).toBe("stalled");
   // The cause first, then what the turn did and last said, quoted as data.

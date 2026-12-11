@@ -1,4 +1,4 @@
-// #3315 (port of OpenMausBot #3907 and #4681): a turn whose engine is known to
+// #3315 (port of upstream): a turn whose engine is known to
 // be signed out for its payer starts on a backup the person chose (the bot's
 // own list, or the one backup of Automatic recovery), for that turn only. The
 // conversation keeps the model the person chose: once the engine is signed in

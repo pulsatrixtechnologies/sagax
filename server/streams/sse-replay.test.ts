@@ -6,7 +6,7 @@ const entry = (seq: number, size: number, payload = true): ReplayFrame => {
   return { seq, kind: "bot", frame, clientFrame: frame, payload: payload ? { kind: "bot" } : null };
 };
 
-describe("ReplayBuffer (port de OpenMausBot #3127)", () => {
+describe("ReplayBuffer (port de l'amont)", () => {
   it("keeps at most the frame count", () => {
     const buffer = new ReplayBuffer(3, 1_000_000);
     for (let seq = 1; seq <= 5; seq++) buffer.push(entry(seq, 10));

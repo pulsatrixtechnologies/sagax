@@ -1,5 +1,5 @@
 // What a bot's browser may connect to: every address a destination resolves to gets a class, and the host
-// Sagax runs on decides which classes pass. Port of OpenMausBot #2930 (a5f9183bc).
+// Sagax runs on decides which classes pass. Port of upstream.
 //
 // The address ranges, the NAT64 and 6to4 unwrapping and this machine's own addresses are adapted from
 // pingdotgg/t3code@00cdceb1 apps/server/src/htmlRender/publicProxy.ts, MIT License, Copyright (c) 2026

@@ -12,7 +12,7 @@
  * app's language (#3515), under the neighbouring failed step.
  * mcp-problem: a failed step on one of the person's MCP servers says which
  * server and why on its row, and what to do in its detail (port of
- * OpenMausBot #5105). */
+ * upstream). */
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ActivityRun } from "../components/ActivityRun";
@@ -266,7 +266,7 @@ function Refusal() {
   );
 }
 
-/* ---- port of OpenMausBot #5105: a failed MCP step names its server and why ---- */
+/* ---- port of upstream: a failed MCP step names its server and why ---- */
 const signInNeeded: Tool = {
   name: "mcp__mail__search_threads", ok: false, durationMs: 900,
   output: 'MCP server "mail" needs authentication', mcpProblem: { kind: "sign-in", server: "mail" },

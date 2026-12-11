@@ -142,7 +142,7 @@ export function workerRelayAllowed(method: string, path: string): boolean {
  * no rule of its own — and a headless self-hosted server keeps `owner`. A
  * value that is neither fails closed. `localBrowsers`: see localBrowserTrust.
  *
- * Port of OpenMausBot #2930: a browser on this machine (a web page, or the
+ * Port of upstream: a browser on this machine (a web page, or the
  * Chrome a bot drives) never gets loopback trust; see fromBrowser. */
 export function resolveLoopbackTrust(input: {
   env?: NodeJS.ProcessEnv;
@@ -214,7 +214,7 @@ export function isLoopbackHost(host: string | undefined): boolean {
  * loopback address and Origin on every WebSocket handshake (Chrome sends no
  * Sec-Fetch-* there); a page can remove none of them. Node's fetch (undici)
  * sends Sec-Fetch-Mode alone, so it does not count; curl, the companion and
- * the desktop app's main process send none. Port of OpenMausBot #2930. */
+ * the desktop app's main process send none. Port of upstream. */
 export function fromBrowser(req: IncomingMessage): boolean {
   const headers = req.headers;
   if (headers["sec-fetch-site"] !== undefined || headers["sec-fetch-dest"] !== undefined) return true;
@@ -783,7 +783,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     const desktopOwner = options.loopbackMutationToken !== undefined &&
       secureTokenMatch(headerValue(req.headers[DESKTOP_OWNER_HEADER]), options.loopbackMutationToken);
     // A browser is never the owner by being here: a web page, or the Chrome a
-    // bot drives, is a browser on this machine too (OpenMausBot #2930).
+    // bot drives, is a browser on this machine too (upstream).
     if (fromBrowser(req) && !desktopOwner && !options.trustLocalBrowser) return { auth: null, status: 401, error: BROWSER_SIGN_IN, code: "sign_in_required" };
     if (options.loopbackMutationToken !== undefined && mutatingPublicRoute(method, path) && !desktopOwner) {
       return deny(403, "forbidden: this change must come from the desktop app or a paired device");

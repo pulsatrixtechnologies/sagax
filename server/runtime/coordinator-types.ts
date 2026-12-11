@@ -419,7 +419,7 @@ export interface Coordinator {
   cancelDirect(threadId: string, reason?: string): void;
   activeDirect(threadId: string): boolean;
   /** Every thread activeDirect is true for, read once: a bot's whole thread
-   * list asks this instead of one store read per thread (port de OpenMausBot #3126). */
+   * list asks this instead of one store read per thread (port de l'amont). */
   activeDirectThreads(): Set<string>;
   assignerOf(threadId: string): HandoffView | undefined;
   outstandingDirect(threadId: string): HandoffView[];

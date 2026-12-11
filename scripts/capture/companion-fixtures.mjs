@@ -192,7 +192,7 @@ async function main() {
     SAGAX_COMPANION_DIR: join(home, "companion"),
   });
   // The control page itself needs no token; its API needs the one the
-  // standalone companion prints (OpenMausBot #2930 port).
+  // standalone companion prints (upstream port).
   await waitFor(`${CONTROL}/`, "companion", sidecar);
   for (let attempt = 0; attempt < 50 && !/#token=[\w-]{43}/.test(sidecar.out ?? ""); attempt++) await new Promise((resolve) => setTimeout(resolve, 100));
   const controlHeaders = { "x-openmausbot-control-token": /#token=([\w-]{43})/.exec(sidecar.out ?? "")?.[1] ?? "" };

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The bundled data-dashboards skill (parity adoption of OpenMausBot #3279,
+// The bundled data-dashboards skill (parity adoption of upstream,
 // adapted to our fork): a grouped guide plus a self-contained dashboard.html
 // the bot copies into a save_artifact or propose_page. Our artifact sandbox
 // has no network, so the template draws its charts with inline SVG, not a

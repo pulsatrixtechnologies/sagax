@@ -1,7 +1,7 @@
 // Account-scoped memory of provider refusals. Never stores provider text or
 // credentials. A sign-out is also kept on disk (persistSignedOutHolds), so a
 // restart, an update or a sleep never sends the next conversation back to an
-// engine that is known to be signed out (#3315, port of OpenMausBot #3907).
+// engine that is known to be signed out (#3315, port of upstream).
 import { readFileSync } from "node:fs";
 
 import { writeFileAtomic } from "../atomic.ts";

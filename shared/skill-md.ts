@@ -159,7 +159,7 @@ export function composeSkillMd(previous: string | null, fields: { name: string; 
 }
 
 /** One-line YAML scalar that parseSkillMd reads back unchanged: plain when
- * unambiguous, else double-quoted (from OpenMausBot, used by the reference design
+ * unambiguous, else double-quoted (from upstream, used by the reference design
  * import, port of #3073). */
 export function yamlFrontmatterValue(value: string): string {
   const plain =

@@ -104,7 +104,7 @@ describe("EventBus", () => {
     expect(logged).toContain("«redacted");
   });
 
-  it("redacts and serializes each event once on its way to the log (port de OpenMausBot #3130)", async () => {
+  it("redacts and serializes each event once on its way to the log (port de l'amont)", async () => {
     const key = "sk-ant-api03-" + "z".repeat(48);
     const bus = new EventBus();
     redactCalls.texts.length = 0;

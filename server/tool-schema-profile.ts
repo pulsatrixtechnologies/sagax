@@ -23,7 +23,7 @@ const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
 };
 
 export const TOOL_SCHEMA_PROFILE_ENV = "SAGAX_TOOL_SCHEMA_PROFILE";
-/** Upstream OpenMausBot name; accepted as an alias when the Sagax variable is unset. */
+/** Upstream name; accepted as an alias when the Sagax variable is unset. */
 export const TOOL_SCHEMA_PROFILE_ENV_ALIAS = "OMB_TOOL_SCHEMA_PROFILE";
 
 export function toolSchemaProfile(id: unknown): ToolSchemaProfile | undefined {

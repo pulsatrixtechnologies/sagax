@@ -53,7 +53,7 @@ export function verifiedBrowserNavigation(url: string, observation: unknown): bo
 /** Remove harness-owned parameters from every advertised tool schema. */
 /** agent-browser fetches a `url` given to agent_browser_read with its own
  * HTTP client, around the browser and its egress gate, and ignores every
- * proxy setting; without one it reads the open tab (OpenMausBot #2930 port). */
+ * proxy setting; without one it reads the open tab (upstream port). */
 const READ_TOOL = "agent_browser_read";
 export const READ_OPEN_PAGE_ONLY = "agent_browser_read reads the page open in this browser. Open the address with agent_browser_open first, then call agent_browser_read without url.";
 /** agent-browser's own description ("Fetch a URL … Omit url to read the active tab.") offers the `url` hidden below. */

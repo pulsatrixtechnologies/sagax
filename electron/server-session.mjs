@@ -1,5 +1,5 @@
 // How this app's Electron sessions and listeners meet the local Sagax server
-// (port of OpenMausBot #2930). The server treats the app window as its owner
+// (port of upstream). The server treats the app window as its owner
 // only by the header the default session adds (main.mjs
 // installRequestHeaderRules, on http: and ws: alike); no other session
 // (desktop viewers, Local VM panes) may reach the server at all; and the

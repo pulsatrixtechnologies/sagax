@@ -1,7 +1,7 @@
 // The bot's activity receipt speaks the person's language: the day headings
 // ("Today", "Yesterday"), the outcome chips ("Ran", "Needs you") and the
 // panel's own copy come from the locale packs, never English written in the
-// component (parity adoption of OpenMausBot #3326, adapted: our botActivity
+// component (parity adoption of upstream, adapted: our botActivity
 // keys, fr Quebec).
 import { afterEach, describe, expect, it } from "vitest";
 

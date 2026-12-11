@@ -18,7 +18,7 @@ const children = [];
 let logs = "";
 const owner = randomBytes(32).toString("base64url");
 const relay = randomBytes(32).toString("base64url");
-// The companion control port opens only with the launching app's per-launch token (OpenMausBot #2930 port).
+// The companion control port opens only with the launching app's per-launch token (upstream port).
 const controlToken = randomBytes(32).toString("base64url");
 const controlHeaders = { "x-openmausbot-control-token": controlToken };
 async function freePort() {

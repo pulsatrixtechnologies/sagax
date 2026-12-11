@@ -88,6 +88,13 @@ export const JOINED_INITIALS = {
  * a line break, including an escaped one inside JSON. */
 export const PATTERN_TERMS = [{ id: "grok-bot", pattern: /grok(?:[\s_-]|\\n)*bot/gi }];
 
+/** Words checked in every tracked text file, not only in shipped code and
+ * tests. Digest of the lower-cased word, never the word in clear. A hit is
+ * the whole token, so the same letters inside a longer identifier are not. */
+export const EVERYWHERE_TERMS = {
+  "63c74f70a9d4681c": "upstream-name",
+};
+
 /** Files that are prose, not code: lone initials in any case count there. */
 const PROSE = /\.(?:md|mdx|markdown|txt|json|jsonl|ya?ml|html?|csv|toml)$/i;
 /** Extensions of real binary files, scanned through their printable runs. */
@@ -120,8 +127,17 @@ const DOTTED_INITIALS = /(?<![\p{L}\p{N}.])(\p{L})\.\s?(\p{L})\.(?![\p{L}\p{N}])
 const TEST_OR_FIXTURE_PATH = /(?:\.test\.|\.e2e\.|\.node-test\.|\.spec\.|(?:^|\/)(?:__tests__|testing|[\w-]*?tests?|e2e|[\w-]*?fixtures?|__fixtures__|__snapshots__)\/|(?:Tests?|UITests?)\.swift$)/i;
 export const PUBLIC_SOURCE_TREES = ["ios"];
 const EVERYWHERE_SKIPPED_PATH = /(?:^|\/)(?:third_party|node_modules)\/|^pnpm-lock\.yaml$|^src\/data\/given-names\/|\.(?:png|jpe?g|gif|webp|ico|icns|woff2?|ttf|otf|wasm|zip|gz|mp[34]|m4a|wav|caf|aiff?|mov|pdf|bin|onnx|gguf|p8|car|mlmodelc?)$/i;
+const EVERYWHERE_EXEMPT_FILE = /^(?:LICENSE|NOTICE)$/;
 export function everywhereSkipped(file) {
   return EVERYWHERE_SKIPPED_PATH.test(file);
+}
+/** Environment terms keep the earlier file scope: legal files stay in, third_party/ stays out. */
+export function environmentTermScanned(file) {
+  return Boolean(file) && !everywhereSkipped(file);
+}
+/** Hashed name check: the same files, except LICENSE and NOTICE. */
+export function everywhereTermScanned(file) {
+  return environmentTermScanned(file) && !EVERYWHERE_EXEMPT_FILE.test(file);
 }
 export function secondPassPath(file) {
   if (!file || everywhereSkipped(file)) return false;
@@ -132,11 +148,13 @@ export function loadAllowlist(file) {
   const entries = JSON.parse(readFileSync(file, "utf8"));
   if (!Array.isArray(entries)) throw new Error(`${file} must be a JSON array`);
   return entries.map((entry, index) => {
-    if (!entry || typeof entry.term !== "string" || typeof entry.context !== "string" || typeof entry.reason !== "string" || !entry.reason.trim()) {
+    const lineContexts = Array.isArray(entry?.context);
+    const contexts = lineContexts ? entry.context : [entry?.context];
+    if (!entry || typeof entry.term !== "string" || !contexts.length || contexts.some((context) => typeof context !== "string" || !context) || typeof entry.reason !== "string" || !entry.reason.trim()) {
       throw new Error(`${file} entry ${index} needs term, context and a reason`);
     }
     if (entry.files !== undefined && typeof entry.files !== "string") throw new Error(`${file} entry ${index}: files must be a regex source`);
-    return { term: entry.term, context: new RegExp(entry.context, "g"), files: entry.files === undefined ? null : new RegExp(entry.files), reason: entry.reason };
+    return { term: entry.term, context: new RegExp(contexts.join("|"), lineContexts ? "gm" : "g"), files: entry.files === undefined ? null : new RegExp(entry.files), reason: entry.reason };
   });
 }
 
@@ -147,6 +165,57 @@ function covers(pattern, context, from, to) {
     if (found.index < to && found.index + found[0].length > from) return true;
   }
   return false;
+}
+
+/** Hits of EVERYWHERE_TERMS: one whole token (letters, digits, underscores),
+ * compared in lower case. A longer identifier that merely contains the
+ * letters is not a hit. */
+export function everywhereTermHits(text) {
+  const hits = [];
+  for (const token of text.matchAll(TOKEN)) {
+    const term = EVERYWHERE_TERMS[digestOf(normalize(token[0]).toLowerCase())];
+    if (term) hits.push({ term, index: token.index, length: token[0].length });
+  }
+  return hits;
+}
+
+/** Mask every everywhere-term span in the window. Masking only the current
+ * hit left an adjacent one readable in the diagnostic. */
+function maskWindow(text, start, end, hits) {
+  const spans = hits
+    .map((hit) => ({ from: hit.index, to: hit.index + hit.length }))
+    .filter((span) => span.to > start && span.from < end)
+    .sort((left, right) => left.from - right.from);
+  let out = "";
+  let cursor = start;
+  for (const span of spans) {
+    const from = Math.max(start, span.from);
+    const to = Math.min(end, span.to);
+    if (from < cursor) continue;
+    out += text.slice(cursor, from);
+    out += `${text[from] ?? ""}${"*".repeat(Math.max(0, to - from - 1))}`;
+    cursor = to;
+  }
+  return out + text.slice(cursor, end);
+}
+
+/** The same report as scanText, for the everywhere table only. Every
+ * everywhere-term span in the window is masked. */
+export function scanEverywhere(text, allowlist = [], file = "") {
+  const hits = everywhereTermHits(text);
+  return hits.map(({ term, index, length }) => {
+    const start = Math.max(0, index - CONTEXT);
+    const end = Math.min(text.length, index + length + CONTEXT);
+    // Use complete lines for syntax checks. A clipped diagnostic window can
+    // turn prose into a match at an artificial start or end of a line.
+    const lineStart = index === 0 ? 0 : text.lastIndexOf("\n", index - 1) + 1;
+    const previous = lineStart <= 1 ? 0 : text.lastIndexOf("\n", lineStart - 2) + 1;
+    const lineEnd = text.indexOf("\n", index + length);
+    const raw = text.slice(previous, lineEnd === -1 ? undefined : lineEnd);
+    const at = index - previous;
+    const allowedBy = allowlist.find((entry) => entry.term === term && (!entry.files || entry.files.test(file)) && covers(entry.context, raw, at, at + length));
+    return { term, index, context: maskWindow(text, start, end, hits), allowedBy };
+  });
 }
 
 /** Every word piece of `text`, in order, with its position, and the whole

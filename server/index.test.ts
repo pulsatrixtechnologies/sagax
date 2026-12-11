@@ -5349,7 +5349,7 @@ describe("harness HTTP API", () => {
       expect(statSync(result.path).mode & 0o777).toBe(0o600);
     }
 
-    // port of OpenMausBot #5800: any other type is kept as an inert .bin download
+    // port of upstream: any other type is kept as an inert .bin download
     const binary = await fetch(`${BASE}/api/files?name=payload.exe`, {
       method: "POST",
       headers: { "content-type": "application/x-msdownload" },

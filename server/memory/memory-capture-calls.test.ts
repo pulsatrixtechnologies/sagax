@@ -1,5 +1,5 @@
 // Automatic capture spends as few background calls as it can (port de
-// OpenMausBot #3017): one call reads a bot's threads that went quiet
+// upstream): one call reads a bot's threads that went quiet
 // together, calls run one at a time across the server, and an exchange too
 // short to hold a fact costs none. A confidential thread is never read, even
 // grouped with others in one call.

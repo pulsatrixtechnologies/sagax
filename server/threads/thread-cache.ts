@@ -1,4 +1,4 @@
-// Port de OpenMausBot #3132 (réécrit pour Sagax) : a conversation nobody
+// Port de l'amont (réécrit pour Sagax) : a conversation nobody
 // read or wrote for a while gives its parsed transcript back to the heap.
 // SQLite (messages.db) stays the source of truth; the next read reloads it.
 import type { WireMessage as Message } from "../../shared/wire.ts";

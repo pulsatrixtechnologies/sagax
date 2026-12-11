@@ -308,7 +308,7 @@ export class RunService {
       const current = await this.status(id);
       const names = runNames(id);
       // grace 0 matches person-sandbox stop (sandboxd-k8s): a 10s default
-      // left HEL-style work running after API success (OpenMausBot 1d1559fb1).
+      // left HEL-style work running after API success (upstream).
       if (current.pod) await this.deleteObject(this.path("pods", names.pod), true, 0);
       if (options.keepWorkspace) {
         if (current.workspace) {

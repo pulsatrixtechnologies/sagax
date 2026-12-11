@@ -295,7 +295,7 @@ describe("remote MCP probe", () => {
       }
     });
 
-    // port of OpenMausBot #5105
+    // port of upstream
     describe("a server that answers an unknown tool before it asks who is calling, as Gmail's MCP server does", () => {
       const read = { name: "get_thread", annotations: { readOnlyHint: true, destructiveHint: false }, inputSchema: { type: "object", required: ["threadId"] } };
       const asked = { tryReadOnlyTool: true };

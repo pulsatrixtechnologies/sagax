@@ -434,7 +434,7 @@ export interface AttachmentUploadOptions {
   /** A resumable upload can be canceled after this call settles without
    * retaining the browser File. The draft lifecycle owns this handle. */
   onSession?: (session: AttachmentUploadSession) => void;
-  /** port of OpenMausBot #5800: a file nothing else takes goes up as a
+  /** port of upstream: a file nothing else takes goes up as a
    * plain download, kept by the server as an inert .bin. */
   anyType?: boolean;
 }
@@ -1131,7 +1131,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
     }
     const result = await attachmentsFromDroppedFiles([file], getPath);
     if (!result.rejectedNames.length) return result;
-    // port of OpenMausBot #5800: any other type goes up as a plain download
+    // port of upstream: any other type goes up as a plain download
     try {
       const attachment = await uploadFile(file, true);
       if (attachment === "handled") return { attachments: [], rejectedNames: [] };

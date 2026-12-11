@@ -34,7 +34,7 @@ async function get(wrap: boolean, body: string, headers: Record<string, string> 
 
 afterEach(() => new Promise<void>((r) => (server ? server.close(() => r()) : r())));
 
-describe("tunnel gzip (port of OpenMausBot #3009)", () => {
+describe("tunnel gzip (port of upstream)", () => {
   it("gzips a large JSON reply on a tunnel listener when the client takes gzip", async () => {
     const res = await get(true, big, { "accept-encoding": "gzip" });
     expect(res.headers["content-encoding"]).toBe("gzip");

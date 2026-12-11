@@ -67,7 +67,7 @@ registerSealedLog({
 const defaultAppend: EventLogAppend = (path, data, options) => appendLog(path, data, options);
 
 /** `line` is the event as the log writes it, redacted and serialized once
- * when it is queued, not again at write time (port de OpenMausBot #3130). */
+ * when it is queued, not again at write time (port de l'amont). */
 type QueuedLog = { event: RuntimeEvent; line: string; bytes: number };
 
 /** The canonical log is a file people paste into bug reports: credential

@@ -236,7 +236,7 @@ export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }:
     if (file.size > MAX_TEAM_BACKUP_BYTES) throw new Error(t("templateTools.fileTooBig"));
     const raw = await file.text();
     let manifest: unknown = raw;
-    // A shared the reference design's export (port of OpenMausBot #3073) becomes a package.
+    // A shared the reference design's export (port of upstream) becomes a package.
     if (isGrokExport(raw)) {
       preview(grokPreviewFrom(raw).pending, "grok");
       return;

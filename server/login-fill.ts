@@ -1,7 +1,7 @@
 // A whole sign-in in one fill_credential call (field "login"): the fields of
 // each step are filled from the vault, the form is submitted, and the next
 // step (user name, Next, password, then a one-time code) is filled the same
-// way. Port of OpenMausBot #2929 ("logins fill anywhere", server/login-fill.ts
+// way. Port of upstream ("logins fill anywhere", server/login-fill.ts
 // upstream), adapted to Sagax's vault and fill path: every field still goes
 // through the runtime's own single-field fill (server/vault/credential-fill.ts:
 // origin guard, top frame, POST forms on the page's own origin, the vault's

@@ -179,7 +179,7 @@ describe("a browser on Windows", () => {
   });
 });
 
-// Port of OpenMausBot #3141: a saved session's own Chrome profile outlives its Chrome.
+// Port of upstream: a saved session's own Chrome profile outlives its Chrome.
 describe.skipIf(!posix)("a kept Chrome profile", () => {
   const keptProfile = (home: string) => {
     const dir = join(home, "agent-browser-profiles", "abc123");

@@ -14,8 +14,8 @@ test("the original project's services, analytics and upstream repositories are b
     "https://OPENMAUSBOT.COM./",
     "https://us.i.posthog.com/e/",
     "https://raw.githubusercontent.com/milind-soni/openmausbot-teams/main/catalog.json",
-    "https://github.com/milind-soni/OpenMausBot/releases/latest",
-    "https://api.github.com/repos/milind-soni/OpenMausBot/releases",
+    "https://github.com/milind-soni/widget/releases/latest",
+    "https://api.github.com/repos/milind-soni/widget/releases",
   ]) assert.equal(isBlockedUrl(url), true, url);
 });
 

@@ -140,7 +140,7 @@ const browserEngineConfigSchema = z.object({
     message: "browserEngine.attachCdpUrl must be a CDP port (1-65535) or an http(s)/ws(s) URL",
   }).optional(),
   /** What the bots' browsers may reach past the public internet
-   * (server/browser/egress/policy.ts, port of OpenMausBot #2930). */
+   * (server/browser/egress/policy.ts, port of upstream). */
   egress: browserEgressConfigSchema.optional(),
   idleTimeoutMinutes: z.number().int().min(1).max(60).optional(), // an unused browser closes after this (browserIdleMs)
 });

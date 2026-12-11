@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { EXACT_WORDS, JOINED_INITIALS, LOWER_CASE_WORDS, loadAllowlist, printableRuns, scanPackage, scanText, secondPassPath, SUBSTRING_WORDS } from "./npm-package-terms.mjs";
+import { EXACT_WORDS, JOINED_INITIALS, LOWER_CASE_WORDS, everywhereTermScanned, loadAllowlist, printableRuns, scanEverywhere, scanPackage, scanText, secondPassPath, SUBSTRING_WORDS } from "./npm-package-terms.mjs";
 
 // The real words are private (digests only), so the scan is exercised with
 // made-up ones added to the same tables.
@@ -232,5 +232,33 @@ describe("secondPassPath", () => {
     for (const file of ["server/index.ts", "src/App.tsx", "shared/direct-triggers.ts", "ios/App/Assets.xcassets/icon.png", "ios/UITests/CallAudio/bot/a.m4a", "third_party/x/tests/a.js", "iosx/App/a.swift", ""]) {
       expect(secondPassPath(file), file).toBe(false);
     }
+  });
+});
+
+// The old project name is refused when it stands alone in a sentence, and the
+// same letters inside a longer identifier are not a hit. The lowercase token
+// the program reads stays by the allowlist. The word is assembled here so this
+// file does not spell it.
+describe("everywhere project name", () => {
+  const name = ["Open", "Maus", "Bot"].join("");
+  const lower = name.toLowerCase();
+  const blocked = (text, file) => scanEverywhere(text, allowlist, file).filter((hit) => !hit.allowedBy);
+
+  it("refuses a mention standing alone in a doc and in a test label, and keeps it inside an identifier", () => {
+    const doc = blocked(`See the ${name} notes.`, "docs/guide.md");
+    expect(doc.map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(doc[0].context).not.toContain(name);
+    expect(doc[0].context).toContain(`${name[0]}${"*".repeat(name.length - 1)}`);
+    const label = blocked(`it("ports the ${name} behavior")`, "src/foo.test.ts");
+    expect(label.map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(scanEverywhere(`const ${lower}Client = 1`, allowlist, "src/foo.ts")).toEqual([]);
+    expect(blocked(`com.${lower}.app`, "electron/builder.yml")).toEqual([]);
+    const upper = name.toUpperCase();
+    expect(blocked(`See the ${upper} notes.`, "docs/guide.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`https://${upper}.COM./`, "electron/upstream-hosts.node-test.mjs")).toEqual([]);
+    expect(everywhereTermScanned("LICENSE")).toBe(false);
+    expect(everywhereTermScanned("NOTICE")).toBe(false);
+    expect(everywhereTermScanned("third_party/browser/README.md")).toBe(false);
+    expect(everywhereTermScanned("docs/guide.md")).toBe(true);
   });
 });

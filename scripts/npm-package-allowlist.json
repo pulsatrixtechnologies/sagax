@@ -182,5 +182,22 @@
     "files": "^scripts/testing/known-failures\\.json$",
     "context": "Grok ?Bot",
     "reason": "The list of known failing tests names each test by its full name: the iPad wording test is named after the English strings of the agent import (x.ai's export format), which the app really shows."
+  },
+  {
+    "term": "upstream-name",
+    "context": "(?<![A-Za-z])[a-z]{11}(?![A-Za-z])",
+    "reason": "A lowercase token of this length is the package, command, file, header, path or service identifier the program still reads. The capitalized name standing in a sentence is mixed case and does not match."
+  },
+  {
+    "term": "upstream-name",
+    "files": "^(?:scripts/rebrand-upstream\\.mjs|scripts/check-ios-bundle-names\\.sh|server/phone/phone-secret\\.ts|ios/Sources/CompanionCore/PhoneSecret\\.swift|server/auth/auth-refusal-log\\.ts|server/mcp/mcp-trim\\.test\\.ts|ios/UITests/OnboardingUITests\\.swift)$",
+    "context": "\\S+",
+    "reason": "These files compare or refuse the old spelling: the rebrand, the phone credential info, a released user agent, and tests that assert the spelling is absent. The spelling stays here so the check can still name it."
+  },
+  {
+    "term": "upstream-name",
+    "files": "^(?:electron/legacy-names\\.mjs|electron/upstream-hosts\\.node-test\\.mjs)$",
+    "context": "(?<![A-Za-z])[A-Z]{11}(?![A-Za-z])",
+    "reason": "An all-caps token of this length in these two files is the environment prefix or the blocked host the program still matches, including a case-folding check. The same token in a sentence is refused."
   }
 ]

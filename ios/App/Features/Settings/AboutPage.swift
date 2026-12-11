@@ -24,9 +24,9 @@ enum AboutLicense {
     static var footer: String {
         String(localized: "© 2026 Pulsatrix Technologies inc. The core uses the Apache License 2.0. Business features and Apple apps use the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission.", bundle: AppStrings.bundle)
     }
-    /// Upstream OpenMausBot release this fork is based on (package.json baseVersion).
+    /// Upstream release this fork is based on (package.json baseVersion).
     static let basedOnVersion = "0.1.107"
-    static var basedOn: String { String(localized: "Based on OpenMausBot \(basedOnVersion)") }
+    static var basedOn: String { String(localized: "Based on upstream \(basedOnVersion)") }
 }
 
 struct AboutPage: View {

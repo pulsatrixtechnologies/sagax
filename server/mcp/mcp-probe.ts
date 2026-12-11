@@ -133,7 +133,7 @@ async function asksForSignIn(url: string, refusal: McpHttpError, at: RefusedAt, 
 /** A tool the server itself marks read-only and not destructive, and that
  * cannot run without arguments: called with none, so a server that checks
  * arguments before it runs anything runs nothing, and any other at worst
- * does one read (port of OpenMausBot #5105). */
+ * does one read (port of upstream). */
 export function harmlessListedTool(listed: unknown[]): string | undefined {
   for (const entry of listed) {
     const tool = entry as { name?: unknown; annotations?: { readOnlyHint?: unknown; destructiveHint?: unknown }; inputSchema?: { required?: unknown } } | null;

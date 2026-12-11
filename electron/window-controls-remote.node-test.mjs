@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 
-// Port of OpenMausBot #3151. A Windows desktop connected to a remote server
+// Port of upstream. A Windows desktop connected to a remote server
 // draws its own minimize / maximize / close buttons (titleBarStyle "hidden"),
 // so a page from that server needs `windowControls` even when it is not this
 // app's bundled UI. The control only reaches the window:* channels, which act

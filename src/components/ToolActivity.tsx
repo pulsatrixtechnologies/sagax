@@ -16,7 +16,7 @@ import { connectorRefusalIn } from "../../shared/connector-refusal";
 import type { LocaleKey } from "@/locales";
 import type { McpFailureKind } from "../../shared/mcp-failure";
 
-/** port of OpenMausBot #5105: a failed MCP step names its server and why. */
+/** port of upstream: a failed MCP step names its server and why. */
 const MCP_PROBLEM_KEY: Readonly<Record<McpFailureKind, LocaleKey>> = {
   "sign-in": "step.mcpProblem.signIn",
   refused: "step.mcpProblem.refused",

@@ -65,7 +65,7 @@ struct DesktopAboutModal: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 0.5))
             VStack(spacing: 0) {
                 Text(verbatim: AboutLicense.footer)
-                Text("Based on OpenMausBot \(AboutLicense.basedOnVersion)")
+                Text("Based on upstream \(AboutLicense.basedOnVersion)")
             }
             .font(theme.font(12))
             .multilineTextAlignment(.center)

@@ -330,7 +330,7 @@ describe("message-db", () => {
     expect(hits[0]?.snippet).not.toContain("\u200b");
   });
 
-  it("names an outside app as the author of a webhook line in recall and in a read (port of OpenMausBot #3160)", () => {
+  it("names an outside app as the author of a webhook line in recall and in a read (port of upstream)", () => {
     insertMessage("hook-a", { ...msg("w1", "Deploy finished on prod", { role: "bot" }), webhookPost: true } as never);
     insertMessage("hook-a", msg("w2", "Deploy finished, I checked it", { role: "bot" }));
     const hits = recallMessages("deploy finished", ["hook-a"]);

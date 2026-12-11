@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { mcpFailureKind, mcpServerOfTool, mcpStepProblem } from "./mcp-failure.ts";
 
-// port of OpenMausBot #5105
+// port of upstream
 
 describe("why an MCP step failed", () => {
   it.each([

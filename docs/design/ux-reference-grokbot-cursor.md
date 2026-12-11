@@ -2047,7 +2047,7 @@ porte UX (section 6).
 
 #### Sidebar look (owner's reference window, 2026-10-11 and 2026-10-12)
 
-The owner compared Sagax with an OpenMausBot window side by side and asked
+The owner compared Sagax with an upstream window side by side and asked
 for the sidebar to look like it, keeping every Sagax feature; a second pass
 measured that window (a 2x capture) and matched it. The plus glyph,
 sentence-case headers and title-free rows are upstream main's own; the
@@ -3602,7 +3602,7 @@ Read on the installed reference app's bundle (2026-11-13), values only.
   platform, one per line.
 - Sagax keeps under the pill, as quiet 12px text links in the secondary
   ink, Release notes (opens the notes in the app), GitHub, Documentation
-  and License, then "Based on OpenMausBot x.y.z" in 11px tertiary ink. Its
+  and License, then "Based on upstream x.y.z" in 11px tertiary ink. Its
   copy: version, build date, platform, upstream base.
 
 #### Keyboard shortcuts

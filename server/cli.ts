@@ -494,7 +494,7 @@ async function mintPairing(port: number, options: { label?: string; client?: boo
     ?? (typeof body.credential === "string" && fallbackAddress
       ? phonePairingLink({ address: fallbackAddress, token: body.credential, name })
       : null);
-  // A browser on this computer is not the owner by being here (OpenMausBot
+  // A browser on this computer is not the owner by being here (upstream
   // #2930 port): it signs in once with this link.
   const localUrl = options.phone ? null : `http://127.0.0.1:${port}/pair#code=${body.code}`;
   if (options.guided && localUrl) return browserSignInLines(localUrl, body.code, body.expiresAt);

@@ -1,4 +1,4 @@
-// Hosts Sagax must never reach: the original OpenMausBot project's services
+// Hosts Sagax must never reach: the original upstream project's services
 // (cloud, accounts, admin, companion tunnels, the site, under every domain
 // below), third-party analytics, and the upstream author's GitHub repositories.
 // One list for the desktop app (electron/main.mjs installs it on every

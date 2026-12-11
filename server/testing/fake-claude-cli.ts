@@ -42,7 +42,7 @@
 //                      for usage-limit, the weekly limit's words).
 //   FAKE_CLAUDE_LIMITED_FILE path: while it exists, every turn plays
 //                      usage-limit with the file's JSON rate_limit_info
-//                      (port of OpenMausBot #3074's fixture).
+//                      (port of upstream's fixture).
 //   FAKE_CLAUDE_LIMIT_MID_TURN_FILE path: the first turn to run (on whatever
 //                      --model) takes one Bash step, then that model's own
 //                      weekly window refuses it (a usage limit mid-turn); the

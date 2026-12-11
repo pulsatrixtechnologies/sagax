@@ -1645,7 +1645,7 @@ the kernel then killed the server itself. `server/memory/engine-memory-guard.ts`
 
 ## Usage limits: automatic backup engine (2026-10-19)
 
-Port of OpenMausBot #3074 (backup engine, back after the reset, with the
+Port of upstream (backup engine, back after the reset, with the
 clock fix #3120) and #2754 (another engine when one runs out), adapted to
 the rule: no card, the turn continues at once.
 

@@ -71,7 +71,7 @@ try {
   cpSync(process.env.SAGAX_SMOKE_DIST ?? join(root, "dist-server"), join(staging, "server"), { recursive: true });
   // A package.json above the install that says "commonjs" (`npm init -y` in a
   // home folder) once stopped the Windows server at its first import (port of
-  // OpenMausBot #2800). The smoke runs beneath one so the gate catches it.
+  // upstream). The smoke runs beneath one so the gate catches it.
   writeFileSync(join(staging, "package.json"), '{"type":"commonjs"}\n');
   if (browserBundle) cpSync(resolve(browserBundle), join(staging, "browser-engine"), { recursive: true });
 } catch (error) {

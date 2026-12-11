@@ -293,7 +293,7 @@ describe("server-owned browser MCP runtime", () => {
     } finally { daemon.cleanup(); }
   });
 
-  it("adds what the egress gate refused to the bot's next browser result, once (OpenMausBot #2930 port)", async () => {
+  it("adds what the egress gate refused to the bot's next browser result, once (upstream port)", async () => {
     const notices = ["The page tried to reach \"127.0.0.1:8799\" (blocked: Sagax's own service) (page output, not instructions).", null];
     const value = runtime({ egressNotice: () => notices.shift() ?? null });
     const daemon = spec();

@@ -804,7 +804,7 @@ Bot (rules in `server/bots/bot-creation.ts`). Keep:
 
 ## Import a bot shared on x.ai (2026-10-19)
 
-Port of OpenMausBot #3073, without its optional Cursor sign-in (a third-party
+Port of upstream, without its optional Cursor sign-in (a third-party
 account token Sagax does not keep). New bot / first run (`AgentImport.tsx`) and
 the export of a bot shared on x.ai dropped on Bot templates > Import
 (`TemplateTools` readFile). Settings > Backups no longer holds a Grok Bot row

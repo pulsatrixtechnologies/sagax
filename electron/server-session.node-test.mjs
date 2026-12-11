@@ -1,4 +1,4 @@
-// Port of OpenMausBot #2930: only the app window's session reaches the local server.
+// Port of upstream: only the app window's session reaches the local server.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -32,7 +32,7 @@ test("no session but the app window's may reach the server, in any spelling of t
     assert.equal(await request(viewer, url), false, url);
   }
   // One listener per session: the upstream-hosts rule shares it.
-  assert.equal(await request(viewer, "https://github.com/milind-soni/OpenMausBot"), true);
+  assert.equal(await request(viewer, "https://github.com/milind-soni/widget"), true);
   assert.equal(await request(defaultSession, `http://127.0.0.1:${SERVER_PORT}/api/bots`), false, "the app window's own session is never cancelled");
   assert.equal(targetsServer(`http://2130706433:${SERVER_PORT}/`, SERVER_PORT), true);
 });

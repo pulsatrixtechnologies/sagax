@@ -88,6 +88,13 @@ export const JOINED_INITIALS = {
  * a line break, including an escaped one inside JSON. */
 export const PATTERN_TERMS = [{ id: "grok-bot", pattern: /grok(?:[\s_-]|\\n)*bot/gi }];
 
+/** Words checked in every tracked text file, not only in shipped code and
+ * tests. Digest of the lower-cased word, never the word in clear. A hit is
+ * the whole token, so the same letters inside a longer identifier are not. */
+export const EVERYWHERE_TERMS = {
+  "63c74f70a9d4681c": "upstream-name",
+};
+
 /** Files that are prose, not code: lone initials in any case count there. */
 const PROSE = /\.(?:md|mdx|markdown|txt|json|jsonl|ya?ml|html?|csv|toml)$/i;
 /** Extensions of real binary files, scanned through their printable runs. */
@@ -120,8 +127,13 @@ const DOTTED_INITIALS = /(?<![\p{L}\p{N}.])(\p{L})\.\s?(\p{L})\.(?![\p{L}\p{N}])
 const TEST_OR_FIXTURE_PATH = /(?:\.test\.|\.e2e\.|\.node-test\.|\.spec\.|(?:^|\/)(?:__tests__|testing|[\w-]*?tests?|e2e|[\w-]*?fixtures?|__fixtures__|__snapshots__)\/|(?:Tests?|UITests?)\.swift$)/i;
 export const PUBLIC_SOURCE_TREES = ["ios"];
 const EVERYWHERE_SKIPPED_PATH = /(?:^|\/)(?:third_party|node_modules)\/|^pnpm-lock\.yaml$|^src\/data\/given-names\/|\.(?:png|jpe?g|gif|webp|ico|icns|woff2?|ttf|otf|wasm|zip|gz|mp[34]|m4a|wav|caf|aiff?|mov|pdf|bin|onnx|gguf|p8|car|mlmodelc?)$/i;
+const EVERYWHERE_EXEMPT_FILE = /^(?:LICENSE|NOTICE)$/;
 export function everywhereSkipped(file) {
   return EVERYWHERE_SKIPPED_PATH.test(file);
+}
+/** Third pass: every tracked text file except the legal files and third_party/. */
+export function everywhereTermScanned(file) {
+  return Boolean(file) && !everywhereSkipped(file) && !EVERYWHERE_EXEMPT_FILE.test(file);
 }
 export function secondPassPath(file) {
   if (!file || everywhereSkipped(file)) return false;
@@ -147,6 +159,31 @@ function covers(pattern, context, from, to) {
     if (found.index < to && found.index + found[0].length > from) return true;
   }
   return false;
+}
+
+/** Hits of EVERYWHERE_TERMS: one whole token (letters, digits, underscores),
+ * compared in lower case. A longer identifier that merely contains the
+ * letters is not a hit. */
+export function everywhereTermHits(text) {
+  const hits = [];
+  for (const token of text.matchAll(TOKEN)) {
+    const term = EVERYWHERE_TERMS[digestOf(normalize(token[0]).toLowerCase())];
+    if (term) hits.push({ term, index: token.index, length: token[0].length });
+  }
+  return hits;
+}
+
+/** The same report as scanText, for the everywhere table only. The matched
+ * word is masked. */
+export function scanEverywhere(text, allowlist = [], file = "") {
+  return everywhereTermHits(text).map(({ term, index, length }) => {
+    const start = Math.max(0, index - CONTEXT);
+    const raw = text.slice(start, index + length + CONTEXT);
+    const at = index - start;
+    const allowedBy = allowlist.find((entry) => entry.term === term && (!entry.files || entry.files.test(file)) && covers(entry.context, raw, at, at + length));
+    const context = `${raw.slice(0, at)}${text[index]}${"*".repeat(Math.max(0, length - 1))}${raw.slice(at + length)}`;
+    return { term, index, context, allowedBy };
+  });
 }
 
 /** Every word piece of `text`, in order, with its position, and the whole

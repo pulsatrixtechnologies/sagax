@@ -58,7 +58,7 @@ describe("About, the reference's dialog (#4097)", () => {
     const lines = versionInfoText("macOS").split("\n");
     expect(lines[0]).toBe(`Version ${appVersion()}`);
     expect(lines[1]).toMatch(/^Built /);
-    expect(lines.slice(2)).toEqual(["macOS", `Based on OpenMausBot ${baseVersion()}`]);
+    expect(lines.slice(2)).toEqual(["macOS", `Based on upstream ${baseVersion()}`]);
     expect(versionInfoText(null).split("\n")).toHaveLength(3);
   });
 });

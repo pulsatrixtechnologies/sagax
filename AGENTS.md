@@ -21,7 +21,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to the original OpenMausBot project or any other upstream.
+- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to the original upstream project or any other upstream.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
 - The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).

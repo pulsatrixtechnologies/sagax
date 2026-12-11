@@ -215,7 +215,7 @@ export function runAsBotEngine<T>(botId: string, send: () => T): T {
 /** POSIX session ids of the engines that run bots' turns (each leads its own
  * session). A server opened by any process in one counts as the bot's, even
  * after the shell that started it exits: a bot's browser may open it on a
- * server host (server/browser/egress, port of OpenMausBot #2930). `bots`
+ * server host (server/browser/egress, port of upstream). `bots`
  * names the bot each session was started for, when it is known. */
 export function botEngineSessions(): { live: ReadonlySet<number>; ended: ReadonlySet<number>; bots: ReadonlyMap<number, string> } {
   return engineSessions;

@@ -238,7 +238,7 @@ responses or events, no baking them into argv where another local process could 
 
 Sagax is developed only in `pulsatrixtechnologies` repositories. Open issues and pull requests on
 [pulsatrixtechnologies/sagax](https://github.com/pulsatrixtechnologies/sagax) and nowhere else.
-**Never open a pull request or issue against the original OpenMausBot project or any other
+**Never open a pull request or issue against the original upstream project or any other
 upstream**, and never push there. With the GitHub CLI, always pass
 `--repo pulsatrixtechnologies/sagax` so it does not pick a parent repository. Do not add an upstream
 remote with push access.
@@ -286,7 +286,7 @@ commits and screenshots.
 Maintainers cut releases (`pulsa-vX.Y.Z` tags on this repository) following
 [`docs/releasing.md`](docs/releasing.md). The tag must land on the squash commit
 on `main` (an ancestor of `main`), never on the release branch tip before that
-squash. Merging upstream OpenMausBot changes into Sagax is a
+squash. Merging upstream changes into Sagax is a
 maintainer task with its own procedure (`AGENTS.md`, and "Upstream sync" in `docs/code/repository.md`: fetch-only
 `upstream` remote, a real merge, `scripts/rebrand-upstream.mjs`, nothing ever pushed upstream).
 Contributors do not need to do it.

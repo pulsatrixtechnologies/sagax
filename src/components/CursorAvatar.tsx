@@ -1469,7 +1469,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
         }
         e.pausedPaint = ''
         // Small sidebar faces (≤64px) redraw at 20 fps; larger ones keep display rate
-        // (OpenMausBot #4149). Skipping the draw still re-arms rAF so wake-ups stay prompt.
+        // (upstream). Skipping the draw still re-arms rAF so wake-ups stay prompt.
         const floorMs = (p.sizePx ?? 160) <= 64 ? 1000 / 20 : 1000 / 60
         if (now - e.last < floorMs - 4) {
           frame = requestAnimationFrame(step)

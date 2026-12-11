@@ -1,4 +1,4 @@
-// Release gate (port of OpenMausBot #2800): the packaged server and companion
+// Release gate (port of upstream): the packaged server and companion
 // folders each carry a package.json that says "module", and their top-level
 // .js files parse beneath a CommonJS parent. Usage:
 //   node scripts/check-module-scopes.mjs [SERVER_DIR [COMPANION_DIR]]

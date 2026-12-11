@@ -1,4 +1,4 @@
-// Port of OpenMausBot #5105: when a step on one of the person's MCP servers
+// Port of upstream: when a step on one of the person's MCP servers
 // fails, the step row says which server and why (needs a sign-in, refused,
 // not found, timed out, can't connect). Only failures worded by an MCP client
 // or by this app's own proxies are recognised. A tool's own error ("thread

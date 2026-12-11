@@ -1,5 +1,5 @@
 // A real self-hosted server, asked the way a browser on its own machine asks: refused until it signs in once, while
-// the CLI keeps working and a development server keeps trusting its local browser. Port of OpenMausBot #2930.
+// the CLI keeps working and a development server keeps trusting its local browser. Port of upstream.
 import { createServer, request } from "node:http";
 import { describe, expect, it } from "vitest";
 

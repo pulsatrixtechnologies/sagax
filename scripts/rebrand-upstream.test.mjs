@@ -106,6 +106,8 @@ describe("rebrand-upstream narrow rules", () => {
         expect(`${file}:${index + 1}: ${after[index]}`).toBe(`${file}:${index + 1}: ${line}`);
       });
     }
-    expect(creditLines).toBeGreaterThan(0);
+    // Prose no longer spells the old name. LICENSE and NOTICE stay off this
+    // list and still carry the legal credit, so these tracked files have none.
+    expect(creditLines).toBe(0);
   });
 });

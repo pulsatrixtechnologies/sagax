@@ -417,7 +417,7 @@ async function withUploadLock<T>(uploadId: string | undefined, operation: () => 
  * whether a given upload ID is already committed, and under which content
  * type, can be answered with a handful of direct stats instead of a scan
  * over every file in the directory. */
-/** Port of OpenMausBot #5800: every other type a person attaches is kept as
+/** Port of upstream: every other type a person attaches is kept as
  * an inert `.bin` download (GENERIC_FILE_MIME), served as octet-stream with
  * nosniff and never rendered. The content check refuses executables there in
  * every mode (#4963). */
@@ -501,7 +501,7 @@ export function sanitizeSharedFileName(name: string, mime: string): string {
   if (/[\\/]/.test(normalized) || /%(?:00|2f|5c)/i.test(normalized)) {
     throw statusError(400, "name must be a filename, not a path");
   }
-  // port of OpenMausBot #5800: a type the app does not know keeps its own
+  // port of upstream: a type the app does not know keeps its own
   // short extension, in the display name only (the stored file is .bin)
   const ownDot = normalized.lastIndexOf(".");
   const own = ownDot > 0 ? normalized.slice(ownDot).toLowerCase() : "";

@@ -1,5 +1,5 @@
 // Starting the server and running a chat turn must not even try to reach the
-// original OpenMausBot services, PostHog or the upstream author's GitHub. The
+// original upstream services, PostHog or the upstream author's GitHub. The
 // fixture logs every outbound socket, lookup and refused request
 // (server/testing/network-audit.mjs); any blocked host there fails the test.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

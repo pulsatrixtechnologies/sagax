@@ -535,7 +535,7 @@ describe("the turn depth of a process kept across turns", () => {
   });
 });
 
-// port of OpenMausBot #4611: a model fills every optional argument with "".
+// port of upstream: a model fills every optional argument with "".
 describe("blank optional arguments", () => {
   it("hands work off without a blank group_id reaching the coordination route", async () => {
     const sent: unknown[] = [];
@@ -551,7 +551,7 @@ describe("blank optional arguments", () => {
   });
 });
 
-// port of OpenMausBot #4816: blank / non-string / conflicting destinations.
+// port of upstream: blank / non-string / conflicting destinations.
 describe("coordinate_bots destinations", () => {
   const BASE = { bot_ids: ["bot-scout"], message: "Review the draft." };
 

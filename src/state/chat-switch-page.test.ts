@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// port of OpenMausBot #4842: a switch into a chat asks for its newest 80 messages
+// port of upstream: a switch into a chat asks for its newest 80 messages
 import { createElement, type Dispatch } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";

@@ -1,5 +1,5 @@
 // Automatic backup when an engine's usage limit refuses a turn (port of
-// OpenMausBot #3074 "continue on the backup engine" and #2754 "when an
+// upstream "continue on the backup engine" and #2754 "when an
 // engine runs out", adapted to the rule of 2026-10-19: no card, the turn
 // continues at once on another engine the person really has).
 //
@@ -79,7 +79,7 @@ export function sameProvider(from: LimitEngine, to: LimitEngine): boolean {
 
 /** An engine instance that bills each use (a pay-per-use key, as its access
  * or in its environment) instead of drawing on a plan's limit. Port of
- * OpenMausBot 3ed90a037 `billsEachUse`. */
+ * upstream `billsEachUse`. */
 export function billsEachUse(config?: { environment?: Record<string, string>; access?: string }): boolean {
   return config?.access === "api" || PAY_PER_USE_KEYS.some((key) => Boolean(config?.environment?.[key]?.trim()));
 }

@@ -38,7 +38,7 @@ beforeEach(resetMemoryJournalState);
 afterEach(resetMemoryJournalState);
 
 describe("unifiedDiff", () => {
-  it("diffs a shared head and tail exactly as the whole line table does (port de OpenMausBot #3131)", () => {
+  it("diffs a shared head and tail exactly as the whole line table does (port de l'amont)", () => {
     const fullTableOps = (a: string[], b: string[]) => {
       const cols = b.length + 1;
       const table = new Uint32Array((a.length + 1) * cols);
@@ -469,7 +469,7 @@ describe("turn boundary", () => {
     expect(journalTurnWrite("bad/id", "memory/log/2026-10-13.md", "t1", () => "written")).toBe("written");
   });
 
-  it("reuses the baseline of a file whose size and mtime are unchanged, and journals one that moved (port of OpenMausBot #2465)", () => {
+  it("reuses the baseline of a file whose size and mtime are unchanged, and journals one that moved (port of upstream)", () => {
     const bot = freshBot();
     ensureWorkspace(bot);
     const note = join(workspaceDir(bot), "MEMORY.md");

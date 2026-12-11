@@ -69,6 +69,27 @@ describe("the sidebar mascot loop", () => {
     expect(rests).toBeGreaterThan(0);
   });
 
+  it("does not measure the sidebar while a gaze only eases back to rest", () => {
+    // A box read on the way back to rest forced a layout on every such frame,
+    // including while a person typed in the composer. The return uses the gaze
+    // already stored, so it measures nothing.
+    let rects = 0;
+    let boxes = 0;
+    const side = fakeSidebar();
+    const measure = side.el.getBoundingClientRect.bind(side.el);
+    side.el.getBoundingClientRect = () => { rects += 1; return measure(); };
+    attachSidebarMascotRoot(side.el);
+    registerSidebarMascot({ getBox: () => { boxes += 1; return rect(10, 100, 36, 36); }, onRest: () => {}, onGaze: () => {} });
+    run();
+    side.fire("pointermove", { pointerType: "mouse", clientX: 200, clientY: 120 });
+    run(8);
+    const beforeLeave = { rects, boxes };
+    side.fire("pointerleave");
+    run();
+    expect(rects).toBe(beforeLeave.rects);
+    expect(boxes).toBe(beforeLeave.boxes);
+  });
+
   it("a scroll under a still pointer wakes it", () => {
     const side = fakeSidebar();
     attachSidebarMascotRoot(side.el);

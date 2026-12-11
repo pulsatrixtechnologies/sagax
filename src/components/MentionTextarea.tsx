@@ -33,8 +33,6 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   peersRef.current = peers;
   const everyoneRef = useRef(everyone);
   everyoneRef.current = everyone;
-  const placeholderRef = useRef(props.placeholder);
-  placeholderRef.current = props.placeholder;
   const [, renderShape] = useState(0);
   // A parent render (a restore, a cleared send) is the only time `external`
   // moves. Keys write the text nodes themselves.
@@ -58,11 +56,13 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
         const text = input.value;
         latest.current = text;
         const sizerNode = sizer.firstChild;
-        const plain = mentionRanges(text, peersRef.current, everyoneRef.current).length === 0 && (text.length > 0 || !placeholderRef.current);
         const mirrorNode = mirror.firstChild;
+        const plain = mentionRanges(text, peersRef.current, everyoneRef.current).length === 0;
         if (plain && sizerNode?.nodeType === Node.TEXT_NODE && mirrorNode?.nodeType === Node.TEXT_NODE) {
           sizerNode.nodeValue = sizerText(text);
-          mirrorNode.nodeValue = text;
+          mirrorNode.nodeValue = text || "\u200b";
+          const placeholder = mirror.querySelector(".mention-editor-placeholder");
+          if (placeholder instanceof HTMLElement) placeholder.style.display = text ? "none" : "";
           return;
         }
         renderShape((n) => n + 1);
@@ -82,14 +82,17 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     mirror.scrollLeft = input.scrollLeft;
   }, [inputRef]);
   const shown = latest.current;
+  const plainShown = mentionRanges(shown, peers, everyone).length === 0;
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
     <div ref={sizerRef} aria-hidden="true" className="mention-editor-sizer">{sizerText(shown)}</div>
     <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
       {/* Chrome will not ellipsize a textarea's own placeholder, so the
-          mirror paints it on one line while the field is empty. */}
-      {!shown && props.placeholder
+          mirror paints it on one line while the field is empty. A plain draft
+          stays a text node, so a key can update it without rendering. */}
+      {plainShown ? (shown || "\u200b") : <MentionText text={shown} peers={peers} everyone={everyone} />}{"\n"}
+      {plainShown && !shown && props.placeholder
         ? <span className="mention-editor-placeholder">{props.placeholder}</span>
-        : <MentionText text={shown} peers={peers} everyone={everyone} />}{"\n"}
+        : null}
     </div>
     <textarea {...props} defaultValue={external} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />
   </div>;

@@ -19,6 +19,8 @@ export type MessageMenuItem = {
   onSelect: () => void;
   title?: string;
   disabled?: boolean;
+  /** A mode that is on (raw markdown, speaking). */
+  active?: boolean;
   /** "view": changes how the message is shown (read aloud, raw markdown),
    * listed in the menu's last section. */
   section?: "view";
@@ -45,7 +47,7 @@ const INTERACTIVE = "a, button, input, textarea, select, summary, label, [role=b
 function entries(items: MessageMenuItem[]): ReactNode {
   if (items.length === 0) return null;
   return items.map((item) => (
-    <MenuEntry key={item.key} icon={item.icon} label={item.label} title={item.title} disabled={item.disabled} onSelect={item.onSelect} />
+    <MenuEntry key={item.key} icon={item.icon} label={item.label} title={item.title} disabled={item.disabled} active={item.active} onSelect={item.onSelect} />
   ));
 }
 

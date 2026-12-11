@@ -3,13 +3,19 @@ import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import type { CSSProperties, Dispatch, HTMLAttributes, ReactNode } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type Dispatch, type HTMLAttributes, type ReactNode } from "react";
 import { downloadBotZip, showBotZipExport } from "@/lib/bot-zip";
 import { splitBesideMain } from "@/lib/split-view";
 import { CallOverlay } from "../CallView";
 import { ExportTranscriptMenu } from "../ExportTranscriptMenu";
 import { TaskPicker } from "../TaskPicker";
-import { LiveCallChip } from "../LiveCallPill";
+import { CallReducedPill, LiveCallChip } from "../LiveCallPill";
+import { CallHeaderLock } from "../CallHeaderLock";
+import { LiveCall } from "../voice-mode/LiveCall";
+import { useOnCall } from "@/lib/call";
+import { useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
+import { callBarFitsHeader, setCallBarColumnPx, useCallBarColumnPx } from "@/lib/voice-mode/call-bar-fit";
+import { useCallSettings } from "@/lib/voice-mode/call-settings";
 import { WatchScreenButton } from "../WatchScreenButton";
 import { useConversationHeader } from "@/lib/conversation-header";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
@@ -82,6 +88,32 @@ export function ChatViewHeader({
   liveTools: ReadonlySet<string>;
 }) {
   const bots = useStoreSelector((current) => current.bots);
+  const onCallId = useOnCall();
+  const callFolded = useCallBarFolded();
+  const columnPx = useCallBarColumnPx();
+  const pushToTalk = useCallSettings().input === "push";
+  const fitsHeader = callBarFitsHeader(columnPx, pushToTalk);
+  const onThisCall = !side && onCallId === bot.id;
+  const hideName = onThisCall && !callFolded;
+  // The bar stays the header center when the column can hold it. Otherwise
+  // the dock draws it on its own row, and this header does not mount a
+  // second LiveCall. Folded, the shortcuts stay here.
+  const barInHeader = hideName && fitsHeader;
+  const callHostHere = onThisCall && (callFolded || fitsHeader);
+  const headerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = headerRef.current;
+    if (!element) return;
+    const publish = () => {
+      const width = element.clientWidth;
+      if (width > 0) setCallBarColumnPx(width);
+    };
+    publish();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [side]);
   const conversationHeader = useConversationHeader();
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
@@ -176,7 +208,10 @@ export function ChatViewHeader({
 
   // The title wears its id outside the mode too (no box of its own there), so
   // a right click on it holds the title, not the whole header (M-20261129-029).
-  const centerNode = !titleVisible || !chatHeader
+  // During this bot's call the name leaves. The bar takes the center when it
+  // fits; otherwise the dock owns the one LiveCall. Folded, the name returns
+  // and LiveCall stays mounted so Hang up and the shortcuts live.
+  const centerNode = !onThisCall && (!titleVisible || !chatHeader)
     ? null
     : (
         <UiMovable
@@ -184,7 +219,8 @@ export function ChatViewHeader({
           id="title"
           label={t("ui.customize.item.title")}
         >
-          {chatHeader}
+          {callHostHere ? <LiveCall bot={bot} /> : null}
+          {hideName ? null : chatHeader}
         </UiMovable>
       );
 
@@ -199,6 +235,7 @@ export function ChatViewHeader({
       {/* Header */}
       {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : <ChatHeaderBar
         {...(headerDragProps as HTMLAttributes<HTMLDivElement>)}
+        {...(hideName ? { "data-call-bar-place": barInHeader ? "header" : "flow" } : {})}
         // The person's choice (Settings > Appearance > Conversation, #4536):
         // the centred pill (the default), or a plain title at the top left of
         // this bar, on the bar's own ground, which hides whatever scrolls
@@ -212,9 +249,11 @@ export function ChatViewHeader({
         // `relative`.
         center={centerNode}
         centerStyle={headerNoDragStyle}
+        centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]" : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
         // props, so the header's drag contract reads exactly as it did.
         {...headerZoneProps}
+        ref={headerRef}
       >
         <div
           data-chathead-controls
@@ -224,6 +263,8 @@ export function ChatViewHeader({
           // buttons clear the 26px overlay while the rest of the layout stays.
           style={controlsShiftStyle}
         >
+          {onThisCall ? <CallReducedPill bot={bot} /> : null}
+          {barInHeader ? <CallHeaderLock bot={bot} /> : null}
           {watchScreen}
           {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
         </div>

@@ -27,10 +27,11 @@ describe("MacAppsInstalledSection", () => {
     // a row's grey line wraps on whole words, never cut by an ellipsis mid-word (#4097)
     expect(PLUGINS.rowSub).not.toContain("truncate");
     expect(PLUGINS.rowSub).toContain("line-clamp-2");
-    // each row keeps its chevron and fills its card
-    expect(host.querySelector("[data-mac-app] svg.lucide-chevron-right, [data-mac-app] svg:last-child")).toBeTruthy();
-    expect(host.querySelector("[data-mac-app]")?.className).toContain("w-full");
-    expect(host.querySelector("[data-mac-app]")?.className).toContain("rounded-2xl");
+    // [M-20261211-003, D-20261206-088] was "each row keeps its chevron and fills its card": the reference's
+    // row (a borderless rounded row) opens its page, and its action at the right says what to do
+    expect(host.querySelector("[data-mac-app-row]")?.className).toContain("rounded-2xl");
+    expect(host.querySelector("[data-mac-app]")?.className).toContain("flex-1");
+    expect(host.querySelectorAll("[data-mac-app-settings]").length).toBe(MAC_APP_SETUP_IDS.length);
     expect(host.querySelectorAll("[data-mac-app]").length).toBe(MAC_APP_SETUP_IDS.length);
     await act(async () => root.unmount());
     host.remove();

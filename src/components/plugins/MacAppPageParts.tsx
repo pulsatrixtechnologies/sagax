@@ -60,18 +60,20 @@ export function MacRow({ label, sub, children, attrs, title }: { label: string; 
 }
 
 /** The Access card's row: "This Mac", then Connect, or Connected and Disconnect. */
-export function MacAccessRow({ enabled, busy, onChange, help, attrs }: {
+export function MacAccessRow({ enabled, busy, onChange, help, actionLabel, attrs }: {
   enabled: boolean;
   busy: boolean;
   onChange: (next: boolean) => void;
   help?: string;
+  /** what turning it on does, in the app's words ("Allow Sagax to use Notes"): the button's name and tooltip */
+  actionLabel?: string;
   attrs?: Record<`data-${string}`, string>;
 }) {
   return (
     <MacRow label={t("connectApps.mac.section")} sub={help} attrs={attrs}>
       {enabled && <ConnectedPill />}
       <button type="button" data-mac-app-access={enabled ? "disconnect" : "connect"} aria-pressed={enabled} disabled={busy}
-        onClick={() => onChange(!enabled)} className={pluginActionClass()}>
+        aria-label={actionLabel} title={actionLabel} onClick={() => onChange(!enabled)} className={pluginActionClass()}>
         {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null}
         {enabled ? t("connectApps.mac.disconnect") : t("connectApps.connect")}
       </button>

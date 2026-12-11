@@ -143,6 +143,9 @@ describe("PluginsPanel modal", () => {
     if (plugins) await act(async () => { plugins.click(); });
     const yours = host.querySelector<HTMLButtonElement>('[data-plugins-view="installed"]');
     if (yours) await act(async () => { yours.click(); });
+    // [M-20261211-003] the window opens on the catalog: "N connected ›" leads to the manage page
+    const connected = host.querySelector<HTMLButtonElement>("[data-plugins-connected]");
+    if (connected && !host.querySelector('[data-plugins-main="installed"]')) await act(async () => { connected.click(); });
   };
 
   it("opens Connections as a centred modal dialog", async () => {

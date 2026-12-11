@@ -288,6 +288,7 @@ export function MacAppSetupView({ app, onBack, trail, initial }: {
             <MacCard title={t("connectApps.mac.access")} note={t("connectApps.mac.app.enableNote")}>
               <MacAccessRow enabled={enabled} busy={busy === "enable"} onChange={(next) => void toggle(next)}
                 help={t("connectApps.mac.app.enableHelp", { app: name })}
+                actionLabel={t("connectApps.mac.app.enable", { app: name })}
                 attrs={{ "data-mac-app-step": "enable", "data-mac-app-step-state": enabled ? "ok" : "todo" }} />
             </MacCard>
 

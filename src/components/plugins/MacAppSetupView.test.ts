@@ -41,8 +41,12 @@ describe("Apple app setup page", () => {
     await act(async () => { host.querySelector<HTMLElement>("[data-mac-app-test]")!.click(); });
     expect(testMacApp).toHaveBeenCalledWith("calendar");
     expect(host.querySelector("[data-mac-app-test-result]")?.textContent).toContain("testResultMany:3");
-    const toggle = host.querySelector<HTMLElement>('[role="switch"]')!;
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    // [M-20261211-003, D-20261206-088] was the switch: the reference's Access card turns it on with Connect
+    // (Connected and Disconnect once on); the button keeps the switch's words as its name
+    const toggle = host.querySelector<HTMLElement>('[data-mac-app-step="enable"] [data-mac-app-access]')!;
+    expect(toggle.getAttribute("data-mac-app-access")).toBe("connect");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.getAttribute("aria-label")).toBe("connectApps.mac.app.enable");
     await act(async () => { toggle.click(); });
     expect(setMacAppEnabled).toHaveBeenCalledWith("calendar", true);
     done();

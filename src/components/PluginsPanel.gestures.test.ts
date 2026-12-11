@@ -131,6 +131,8 @@ const click = async (element: HTMLElement | null) => {
 const lastPane = () => paneProps;
 /** Type in the one search, as a person does. */
 const type = async (text: string) => {
+  // [M-20261211-003] the one search sits on the catalog
+  if (!$("[data-plugins-search]")) await go("discover");
   const input = $("[data-plugins-search]") as HTMLInputElement;
   expect(input).not.toBeNull();
   await act(async () => {
@@ -148,27 +150,23 @@ const groups = () => [...document.querySelectorAll<HTMLElement>("[data-plugins-s
 /** The view on screen: installed (Yours), discover, bots, pages or sources. */
 const selected = () => $("[data-plugins-main]")?.getAttribute("data-plugins-main") ?? null;
 const title = () => $("#plugins-title")?.textContent;
-/** Out of any page, back to the one list or the catalog. */
+/** Out of any page, back to the catalog or the manage page. */
 const home = async () => {
   while ($("[data-plugins-subpage]") && $("[data-plugins-back]")) await click($("[data-plugins-back]"));
   if (selected() !== "installed" && selected() !== "discover") await click($("[data-plugins-home]"));
 };
-/** The way a person reaches a view: the one list is home, the catalog is "+ Add", Bots is Bot templates, Pages and Sources stay under "...". */
+/** [M-20261211-003, D-20261206-088] the way a person reaches a view, after the owner's reference (was: "the
+ * one list is home, the catalog is + Add"): the window opens on the catalog; "N connected ›" opens the
+ * manage page (the old one list, "installed"), whose "‹ Connections" goes back; Bot templates, Pages and
+ * Sources are on the catalog's head. */
 const go = async (view: "installed" | "discover" | "bots" | "pages" | "sources") => {
   await home();
   if (view === "installed") {
-    if (selected() !== "installed") await click($("[data-plugins-home]"));
+    if (selected() !== "installed") await click($("[data-plugins-connected]"));
     return;
   }
-  if (view === "discover") {
-    if (selected() === "discover") return;
-    if (selected() !== "installed") await click($("[data-plugins-home]"));
-    await click($("[data-plugins-add]"));
-    await click($('[data-plugins-add-action="catalog"], [data-plugins-add-action="marketplace-plugin"]'));
-    return;
-  }
-  // Bot templates, Pages and Sources live on the one list, not on the catalog page
-  if (selected() !== "installed") await click($("[data-plugins-home]"));
+  if (selected() !== "discover") await click($("[data-plugins-home]"));
+  if (view === "discover") return;
   if (view === "bots") return click($("[data-plugins-bot-templates]"));
   await click($("[data-plugins-more-button]"));
   await click($(`[data-plugins-view-link="${view}"]`));
@@ -228,11 +226,13 @@ describe("Plugins, driven like the owner does", () => {
     expect(section("skills")?.textContent).toContain("my-writing");
     expect(section("skills")?.textContent).not.toContain("Personal Review");
     expect(host.textContent).not.toContain("Twilio Docs");
-    await kind("skills");
+    // [M-20261211-003] "+ Add" sits on the catalog's search row
+    await go("discover");
     expect($("[data-plugins-add]")).toBeTruthy();
     await click($("[data-plugins-add]"));
     expect($('[data-plugins-add-action="skill"]')).toBeTruthy();
     await click($("[data-plugins-add]"));
+    await go("installed");
     await kind("plugins");
     expect(host.textContent).toContain("Personal Review");
     // opened from a bot's page the window works on that bot alone: the title carries its name
@@ -312,22 +312,28 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-subpage]")).not.toBeNull();
   });
 
-  it("[M-20261207-078]: one list, catalog from + Add, Bot templates on the search row, Pages and Sources under \"...\" with a way back", async () => {
+  // [M-20261211-003, D-20261206-088] was "[M-20261207-078]: one list, catalog from + Add...": the window
+  // opens on the reference's catalog; "N connected ›" opens the manage page (the one list), whose back row
+  // returns; Bot templates, Pages and Sources are on the catalog's head, each with a way back to it.
+  it("[M-20261211-003]: the catalog first; N connected › opens the manage page; Bot templates, Pages and Sources from the catalog's head with a way back", async () => {
     paneProps = null;
-    await open();
-    expect(selected()).toBe("installed");
+    await act(async () => { root.render(createElement(PluginsPanel)); });
+    await settle();
+    expect(selected()).toBe("discover");
     expect(title()).toBe("Connections");
-    expect([...document.querySelectorAll("[data-plugins-kind-section]")].map((node) => node.getAttribute("data-plugins-kind-section"))).toEqual(["connectors", "plugins"]);
-    expect(document.querySelector("[data-plugins-kind-tab]")).toBeNull();
-    expect(document.querySelector("[data-plugins-view]")).toBeNull();
     expect($("[data-plugins-search]")).not.toBeNull();
     expect($("[data-plugins-bot-templates]")).not.toBeNull();
-    await go("discover");
-    expect(selected()).toBe("discover");
-    expect(title()).toBe("Discover");
+    expect(document.querySelector("[data-plugins-kind-tab]")).toBeNull();
+    expect(document.querySelector("[data-plugins-view]")).toBeNull();
+    // the search has the focus on open
+    expect(document.activeElement).toBe($("[data-plugins-search]"));
+    await click($("[data-plugins-connected]"));
+    expect(selected()).toBe("installed");
+    expect(title()).toBe("Manage plugins and skills");
+    expect([...document.querySelectorAll("[data-plugins-kind-section]")].map((node) => node.getAttribute("data-plugins-kind-section"))).toEqual(["connectors", "plugins"]);
     expect($("[data-plugins-search]")).toBeNull();
     await click($("[data-plugins-home]"));
-    expect(selected()).toBe("installed");
+    expect(selected()).toBe("discover");
     await click($("[data-plugins-more-button]"));
     expect([...document.querySelectorAll("[data-plugins-view-link]")].map((link) => link.getAttribute("data-plugins-view-link"))).toEqual(["pages", "sources"]);
     expect(document.querySelector("[data-plugins-kind-menu]")).toBeNull();
@@ -339,8 +345,21 @@ describe("Plugins, driven like the owner does", () => {
       expect($("[data-plugins-home]")?.textContent, view).toBe("Connections");
     }
     await click($("[data-plugins-home]"));
-    expect(selected()).toBe("installed");
+    expect(selected()).toBe("discover");
     expect($("[data-apps-back]")).toBeNull();
+  });
+
+  it("[M-20261211-003]: Escape steps back to the catalog from the manage page, then closes", async () => {
+    await open();
+    expect(selected()).toBe("installed");
+    dispatch.mockClear();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await settle();
+    expect(selected()).toBe("discover");
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "togglePlugins", open: false }));
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await settle();
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "togglePlugins", open: false }));
   });
 
   it("Bots opens from \"...\" or a search result; the scope is not drawn there; no Browse Bots button (#2104, #4453)", async () => {
@@ -362,13 +381,15 @@ describe("Plugins, driven like the owner does", () => {
     expect(selected()).toBe("bots");
   });
 
-  it("one search looks everywhere, grouped by kind; empty, the one list is back", async () => {
+  // [M-20261211-003, D-20261206-088] was "...empty, the one list is back": the search is the catalog's, so
+  // emptied, the catalog is back
+  it("one search looks everywhere, grouped by kind; empty, the catalog is back", async () => {
     await open();
-    await go("installed");
+    await go("discover");
     expect(document.querySelectorAll("[data-plugins-search]")).toHaveLength(1);
     await type("review");
     expect($("[data-plugins-results]")).not.toBeNull();
-    expect($("[data-plugins-one-list]")).toBeNull();
+    expect($("[data-plugins-discover]")).toBeNull();
     expect(groups()).toEqual(["plugins", "skills"]);
     await type("quill");
     expect(groups()).toEqual(["bots"]);
@@ -385,11 +406,15 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-search-empty]")?.textContent).toContain("Nothing matches");
     await type("");
     expect($("[data-plugins-results]")).toBeNull();
-    expect($("[data-plugins-one-list]")).not.toBeNull();
+    expect($("[data-plugins-discover]")).not.toBeNull();
   });
 
-  it("#5988: title + N connected + \"...\"; search row holds search, Bot templates and Add; quiet kinds | Yours/Discover row; head stays out of the scrolling list", async () => {
+  // [M-20261211-003, D-20261206-088] was "...; quiet kinds | Yours/Discover row; head stays out of the scrolling
+  // list": the catalog's head scrolls away as the reference's and its search row stays on top (sticky); the
+  // category chips are back under it; "N connected ›" is a link to the manage page, no pressed state
+  it("#5988: title + N connected › + \"...\"; search row holds search, Bot templates and Add; the chips under it; the search row stays on top", async () => {
     await open();
+    await go("discover");
     const head = $("[data-plugins-head]")!;
     expect(head.querySelector("#plugins-title")).not.toBeNull();
     expect(head.querySelector("[data-plugins-connected]")).not.toBeNull();
@@ -401,30 +426,33 @@ describe("Plugins, driven like the owner does", () => {
     expect(searchRow.querySelector("[data-plugins-bot-templates]")).not.toBeNull();
     expect(searchRow.querySelector("[data-plugins-add]")).not.toBeNull();
     expect(searchRow.querySelector("[data-plugins-sort-button]")).not.toBeNull();
+    expect(searchRow.className).toContain("sticky");
     expect($("[data-plugins-kind-row]")).toBeNull();
-    expect($("[data-plugins-chips]")).toBeNull();
+    expect($("[data-plugins-chips] [data-plugins-chip=\"all\"]")?.getAttribute("aria-pressed")).toBe("true");
     expect($("[data-plugins-view]")).toBeNull();
-    expect(head.querySelector("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("false");
-    expect($("[data-plugins-list]")?.contains($("[data-plugins-title-row]"))).toBe(false);
+    expect(head.querySelector("[data-plugins-connected]")?.hasAttribute("aria-pressed")).toBe(false);
+    expect($("[data-plugins-list]")?.contains(searchRow)).toBe(true);
   });
 
-  it("[M-20261207-078]: the connected count filters the one list and a second click restores it; one search covers every section", async () => {
+  // [M-20261211-003, D-20261206-088] was "[M-20261207-078]: the connected count filters the one list...": the
+  // filter is the manage page's "Connected only" pill now ("N connected ›" opens that page); same state
+  it("Connected only filters the manage page and a second click restores it; one search covers every section", async () => {
     owner = false;
     await open(true);
     await go("installed");
     const list = $("[data-plugins-one-list]")!;
     expect([...list.querySelectorAll("[data-plugins-kind-section]")].map((node) => node.getAttribute("data-plugins-kind-section"))).toEqual(["connectors", "plugins", "skills"]);
-    const toggle = $("[data-plugins-connected]")!;
+    const toggle = $("[data-plugins-connected-only]")!;
     expect(toggle.tagName).toBe("BUTTON");
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     toggle.focus();
     expect(document.activeElement).toBe(toggle);
     await click(toggle);
-    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    expect($("[data-plugins-connected-only]")?.getAttribute("aria-pressed")).toBe("true");
     expect($('[data-installed-entry="account:claude:Gmail"]')).not.toBeNull();
     expect($('[data-installed-entry="account:claude:Canva"]')).toBeNull();
-    await click($("[data-plugins-connected]"));
-    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("false");
+    await click($("[data-plugins-connected-only]"));
+    expect($("[data-plugins-connected-only]")?.getAttribute("aria-pressed")).toBe("false");
     expect($('[data-installed-entry="account:claude:Canva"]')).not.toBeNull();
     await type("Gmail");
     expect($("[data-plugins-search-results]")?.textContent).toContain("Gmail");
@@ -436,25 +464,30 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-search-results]")?.textContent).toContain("my-writing");
     expect(groups()).toContain("skills");
     await type("");
-    expect($("[data-plugins-one-list]")).not.toBeNull();
+    expect($("[data-plugins-discover]")).not.toBeNull();
   });
 
+  // [M-20261211-003, D-20261206-088] the filter is the manage page's "Connected only" and "+ Add" sits on the
+  // catalog: a server's form opens on the manage page, the filter still pressed
   it("an add or paste form stays visible while the connected filter is pressed", async () => {
     await open();
     await go("installed");
-    await click($("[data-plugins-connected]"));
-    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    await click($("[data-plugins-connected-only]"));
+    expect($("[data-plugins-connected-only]")?.getAttribute("aria-pressed")).toBe("true");
     expect($("[data-mcp-editor-cancel]")).toBeNull();
+    await go("discover");
     await click($("[data-plugins-add]"));
     await click($('[data-plugins-add-action="server"]'));
-    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    expect(selected()).toBe("installed");
+    expect($("[data-plugins-connected-only]")?.getAttribute("aria-pressed")).toBe("true");
     expect($("[data-mcp-editor-cancel]")).not.toBeNull();
     expect(host.textContent).toContain("Add MCP server");
     await click($("[data-mcp-editor-cancel]"));
     expect($("[data-mcp-editor-cancel]")).toBeNull();
+    await go("discover");
     await click($("[data-plugins-add]"));
     await click($('[data-plugins-add-action="paste"]'));
-    expect($("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    expect($("[data-plugins-connected-only]")?.getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector("[aria-label='Paste config']")).not.toBeNull();
   });
 
@@ -516,8 +549,8 @@ describe("Plugins, driven like the owner does", () => {
 
   it("every option once: no scope bar, one refresh, one + Add by kind, no service pills, one Manage per engine (#2104, #4453)", async () => {
     await open();
-    await go("installed");
-    await kind("connectors");
+    // [M-20261211-003] the title bar's "..." and "+ Add" are the catalog's
+    await go("discover");
     expect(document.querySelectorAll("[data-plugins-scope-bar]")).toHaveLength(0);
     // Refresh left the header: it is the first line of the title bar's "..." menu
     expect(document.querySelectorAll('button[aria-label^="Refresh"]')).toHaveLength(0);
@@ -532,21 +565,25 @@ describe("Plugins, driven like the owner does", () => {
     expect(document.querySelectorAll("[data-accounts-service-pill]")).toHaveLength(0);
     expect(document.querySelectorAll("[data-connect-from-engine]")).toHaveLength(0);
     expect(host.textContent).not.toContain("See all");
-    // Manage on <engine> lives in each account row's menu here, and once per engine on Discover's section heads (#2306)
+    // Manage on <engine> lives in each account row's menu on the manage page, and once per engine on Discover's section heads (#2306)
+    await go("installed");
+    await kind("connectors");
     expect(document.querySelectorAll("[data-harness-manage]")).toHaveLength(0);
+    await go("discover");
     const addMenu = async () => {
       await click($("[data-plugins-add]"));
       const ids = [...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.getAttribute("data-plugins-add-action"));
       return ids;
     };
-    // one menu: every kind's ways, each once, in kind order
-    expect(await addMenu()).toEqual(["catalog", "server", "paste", "url", "marketplace-plugin", "marketplace", "skill"]);
+    // one menu: every kind's ways, each once, in kind order; [M-20261211-003, D-20261206-088] "From the
+    // catalog" and "From a marketplace" are gone: they led to the catalog the menu sits on
+    expect(await addMenu()).toEqual(["server", "paste", "url", "marketplace", "skill"]);
     await click($('[data-plugins-add-action="marketplace"]'));
     expect(selected()).toBe("sources");
-    await go("installed");
-    await kind("connectors");
+    await go("discover");
     await addMenu();
     await click($('[data-plugins-add-action="server"]'));
+    expect(selected()).toBe("installed");
     expect($("[data-plugins-add-action]")).toBeNull();
     expect(host.textContent).toContain("Add MCP server");
   });
@@ -596,11 +633,12 @@ describe("Plugins, driven like the owner does", () => {
 
   it("keeps search + Bot templates + Add on the search row; kinds | Yours/Discover quiet; no scope anywhere, Sources included (#4453, #5988)", async () => {
     await open();
-    await go("installed");
+    // [M-20261211-003, D-20261206-088] the search row is the catalog's, with the reference's chips under it
+    await go("discover");
     expect($("[data-plugins-scope-bar]")).toBeNull();
     expect($("[data-plugins-scope-slot]")).toBeNull();
     expect($("[data-plugins-kind-row]")).toBeNull();
-    expect($("[data-plugins-chips]")).toBeNull();
+    expect($("[data-plugins-chips]")).not.toBeNull();
     expect($("[data-plugins-view]")).toBeNull();
     expect($("[data-plugins-search-row] [data-plugins-search]")).not.toBeNull();
     expect($("[data-plugins-search-row] [data-plugins-add]")).not.toBeNull();
@@ -759,9 +797,9 @@ describe("Plugins, driven like the owner does", () => {
       // the plugin's server page: Open the GitHub plugin leads there too
       await go("installed");
       await click(githubRow());
-      // the server rows sit behind the collapsed Tools card (Connections parity, #2104)
-      await click($("[data-plugin-tools-toggle]"));
-      await click($('[data-plugin-tool-open="github-github"]'));
+      // [M-20261211-003, D-20261206-088] was "behind the collapsed Tools card": the plugin's page stacks its
+      // Connectors card, the server one of its rows
+      await click([...document.querySelectorAll<HTMLElement>("[data-plugin-detail-panel='connectors'] [data-detail-connector] button")].find((button) => button.textContent?.includes("github-github")) ?? null);
       expect($("[data-plugins-detail]")?.getAttribute("data-plugins-detail")).toBe("mcp:github-github");
       expect($("[data-mcp-open-github]")?.textContent).toBe("Open the GitHub plugin");
       await click($("[data-mcp-open-github]"));

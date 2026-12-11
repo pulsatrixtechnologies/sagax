@@ -216,6 +216,7 @@ export function MessagesSetupView({ onBack, trail }: Props) {
             <MacCard title={t("connectApps.mac.access")} note={t("connectApps.mac.messages.enableNote")}>
               <MacAccessRow enabled={useMessages} busy={busy === "enable"} onChange={(next) => void toggle(next)}
                 help={t("connectApps.mac.messages.enableHelp")}
+                actionLabel={t("connectApps.mac.messages.enable")}
                 attrs={{ "data-messages-step": "enable", "data-messages-step-state": enableState }} />
             </MacCard>
 

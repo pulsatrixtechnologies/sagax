@@ -33,7 +33,7 @@ export function connectorUrl(value: string): string {
 // [M-20261211-003] the reference's form: 32px fields with 8px corners, a
 // hairline and a faint fill; grey 14px labels; Cancel and Add plugin in a
 // bar along the bottom
-const fieldClass = cn(PLUGINS.outlineField, "h-8 rounded-lg bg-ink/[0.03] px-2.5 py-0 text-[14px]");
+const fieldClass = cn(PLUGINS.outlineField, "h-8 rounded-lg bg-ink/[0.03] px-2.5 py-0 text-[14px] leading-5");
 const labelClass = "mb-2 block text-[14px] leading-5 text-ink-secondary";
 
 export function CustomConnectorPage({ mcp, onBack, trail }: {

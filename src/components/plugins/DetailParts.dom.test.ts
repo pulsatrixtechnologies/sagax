@@ -313,7 +313,9 @@ describe("the plugin page is tight and has no orphan disclosure (coordinator's r
     const view = await page({ more: createElement("section", { "data-test-more": "" }, "More content"), installState: [{ id: "everyone", label: "Installed for everyone", on: true }] });
     expect(view.querySelector("details")).toBeNull();
     expect(view.querySelector("[data-test-more]")).not.toBeNull();
-    expect(view.querySelector("[data-plugin-install-section]")?.textContent).toContain("Where it is installed");
+    // [M-20261211-003, D-20261206-088] where it is installed is the reference's Settings card (its sentences and switches)
+    expect(view.querySelector("[data-plugin-install-section]")?.closest("section")?.textContent).toContain("Settings");
+    expect(view.querySelector("[data-plugin-install-section]")?.textContent).toContain("Installed for everyone");
     expect(view.querySelector("[data-plugin-details-block]")).not.toBeNull();
   });
   it("Details is a compact list of pairs in two columns, label and value together", async () => {
@@ -322,9 +324,12 @@ describe("the plugin page is tight and has no orphan disclosure (coordinator's r
     expect(list.className).toContain("md:grid-cols-2");
     expect(list.querySelector("dd")?.className).not.toContain("text-right");
   });
+  // [M-20261211-003, D-20261206-088] the bar is the reference's: the round back chevron on the window's X line
+  // (52px), the page's name coming back small and centred once its header scrolls away
   it("the back bar is a short line and the content starts right under it", async () => {
     const view = await page();
-    expect(view.querySelector("[data-plugins-page-bar]")?.className).toContain("pt-2.5");
+    expect(view.querySelector("[data-plugins-page-bar]")?.className).toContain("h-[52px]");
+    expect(view.querySelector("[data-plugins-page-title]")).toBeNull();
     expect(view.querySelector("[data-plugins-detail]")?.className).toMatch(/\bpt-1\b/);
     expect(view.querySelector("[data-plugins-detail]")?.className).not.toMatch(/\bpt-6\b/);
   });

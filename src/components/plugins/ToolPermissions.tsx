@@ -124,10 +124,10 @@ export function ToolPermissions({ server, tools, onToggle, busy = false }: {
 
   return (
     <section data-plugin-tool-permissions={server}>
-      <h3 className="mb-2 flex items-center gap-2 text-[13px] font-normal leading-5 text-ink-secondary">
-        {t("connectApps.permissions.title")}
-        {(saving || rules === null) && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
-      </h3>
+      <div className="mb-2 flex min-h-[26px] items-center gap-2">
+        <h3 className="text-[13px] font-normal leading-5 text-ink-secondary">{t("connectApps.permissions.title")}</h3>
+        {(saving || rules === null) && <Loader2 size={12} className="animate-spin text-ink-secondary" aria-hidden="true" />}
+      </div>
       <PermissionGroup
         groupId="tools"
         label={t("connectApps.detail.tools")}

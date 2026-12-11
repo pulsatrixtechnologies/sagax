@@ -33,9 +33,12 @@ describe("Plugins panel views", () => {
     discover: createElement(DiscoverView, discoverProps), installed: "INSTALLED", pages: "PAGES", sources: "SOURCES", ...overrides,
   }));
 
-  it("[M-20261207-078]: Connections title + N connected toggle + \"...\"; full-width search + Bot templates + Add; no category pills, no kind tabs, no Yours/Discover", () => {
+  // [M-20261211-003, D-20261206-088] was "[M-20261207-078]: Connections title + N connected toggle...; no
+  // category pills": the owner's reference opens on the catalog, with its category chips; "N connected ›"
+  // opens the manage page ("Manage plugins and skills") instead of filtering one list.
+  it("[M-20261211-003]: the catalog: title, N connected ›, \"...\"; full-width search + Bot templates + Add; the category chips; no kind tabs, no Yours/Discover", () => {
     const html = page({
-      tab: "installed",
+      tab: "discover",
       search: createElement("input", { "data-plugins-search": "", placeholder: "ONE SEARCH" }),
       manageActions: createElement("button", { "data-test-add": "" }),
       sortControl: createElement("button", { "data-test-sort": "" }),
@@ -46,17 +49,19 @@ describe("Plugins panel views", () => {
         filter: "all" as const,
         onPick: noop,
         label: (chip: string) => chip,
+        extra: { id: "mac", label: "Mac", active: false, onPick: noop },
       },
     });
     expect(html).toMatch(/id="plugins-title"[^>]*>Connections<\/h2>/);
-    // the chip row and the kind / Yours / Discover controls are gone
-    expect(html).not.toContain("data-plugins-chips");
+    // the reference's chips: All, Mac, the main categories, More
+    expect(html).toMatch(/data-plugins-chips[\s\S]*?data-plugins-chip="all"[\s\S]*?data-plugins-chip="mac"[\s\S]*?data-plugins-chip="productivity"[\s\S]*?data-plugins-more-chips/);
+    expect(html).toMatch(/data-plugins-chip="all"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-plugins-chip="all"/);
     expect(html).not.toContain("data-plugins-kind-tab");
     expect(html).not.toContain("data-plugins-kind-row");
     expect(html).not.toContain("data-plugins-view=");
     expect(html).not.toContain("Manage plugins and skills");
     expect(html).toContain("data-plugins-connected");
-    expect(html).toMatch(/data-plugins-connected[^>]*aria-pressed="false"/);
+    expect(html).not.toMatch(/data-plugins-connected[^>]*aria-pressed/);
     expect(html).toMatch(/data-plugins-connected[\s\S]*?2 connected/);
     expect(html).toContain("data-plugins-more-button");
     expect(html).toMatch(/data-plugins-search-row[\s\S]*?data-plugins-search-slot[\s\S]*?ONE SEARCH[\s\S]*?data-plugins-bot-templates[\s\S]*?data-test-add/);
@@ -65,19 +70,21 @@ describe("Plugins panel views", () => {
     expect(html).not.toContain("data-plugins-kind-count");
     expect(html).not.toContain("data-plugins-refresh");
     expect(html).not.toContain("data-plugins-scope-slot");
-    expect(html).toContain("INSTALLED");
-    expect(html.indexOf("data-plugins-title-row")).toBeLessThan(html.indexOf("data-plugins-list"));
-    expect(page({ tabs: ["installed", "discover"], tab: "installed" })).toContain("data-plugins-more-button");
-    expect(page({ tabs: ["installed", "discover"], tab: "installed" })).not.toContain("data-plugins-bot-templates");
-    const discover = page({});
-    expect(discover).toContain("data-plugins-discover");
-    expect(discover).toMatch(/id="plugins-title"[^>]*>Discover</);
-    expect(discover).not.toContain("data-plugins-view=");
-    expect(discover).not.toContain("data-plugins-search");
-    expect(discover).toContain("data-plugins-home");
-    // the old filter control is not drawn; the sort stays on the one list
-    expect(page({ tab: "installed", search: createElement("input", { "data-plugins-search": "" }), filterControl: createElement("button", { "data-test-filter": "" }) })).not.toContain("data-test-filter");
-    const results = page({ tab: "installed", results: "RESULTS" });
+    expect(html).toContain("data-plugins-discover");
+    // the search row stays on top of the scrolled catalog: it is sticky inside the one scrolling list
+    expect(html).toMatch(/class="[^"]*sticky top-0[^"]*"[^>]*data-plugins-search-row/);
+    expect(page({ tabs: ["installed", "discover"], tab: "discover" })).toContain("data-plugins-more-button");
+    expect(page({ tabs: ["installed", "discover"], tab: "discover" })).not.toContain("data-plugins-bot-templates");
+    // the manage page: "‹ Connections" back to the catalog, its title, what is installed
+    const manage = page({ tab: "installed" });
+    expect(manage).toContain("INSTALLED");
+    expect(manage).toMatch(/id="plugins-title"[^>]*>Manage plugins and skills</);
+    expect(manage).toMatch(/data-plugins-home[^>]*>[\s\S]*?Connections/);
+    expect(manage).not.toContain("data-plugins-search");
+    expect(manage).not.toContain("data-plugins-discover");
+    // the old filter control is not drawn; the sort stays by the search
+    expect(page({ tab: "discover", search: createElement("input", { "data-plugins-search": "" }), filterControl: createElement("button", { "data-test-filter": "" }) })).not.toContain("data-test-filter");
+    const results = page({ tab: "discover", results: "RESULTS" });
     expect(results).toContain("data-plugins-results");
     expect(results).toContain("RESULTS");
     expect(results).not.toContain("data-plugins-discover");
@@ -90,23 +97,34 @@ describe("Plugins panel views", () => {
     expect(page({ tab: "pages" })).toContain("PAGES");
   });
 
-  it("Discover: no search of its own, every category pill and no Browse Bots button, sections in the card grid (#2948)", () => {
+  // [M-20261211-003, D-20261206-088] was "...every category pill...": the chips are the catalog's head
+  // (ConnectAppsView), the featured banner is gone (the reference has none), the rows are the reference's
+  it("Discover: no search of its own, no chip row of its own and no Browse Bots button, sections in two columns of rows, no banner (#2948)", () => {
     const html = renderToStaticMarkup(createElement(DiscoverView, discoverProps));
     expect(html).not.toContain("placeholder=");
     expect(html).not.toContain("data-plugins-search");
     expect(html).not.toContain("Browse Bots");
-    // #4453: the categories are no row of pills: they live in the filter button of the header
     expect(html).not.toContain("data-plugins-chip=");
     expect(html).not.toContain("data-plugins-more-chips");
-    // the first pick is the one featured banner (a card of its own, never a carousel)
-    expect(html).toContain('data-plugins-section="featured"');
-    expect(html).toContain("data-featured-banner");
-    // two columns of cards, one when the list is narrow
-    expect(html).toContain("@container grid grid-cols-2");
+    expect(html).not.toContain("data-featured-banner");
+    // two columns of rows, one when the list is narrow
+    expect(html).toContain("@container -mx-3 grid grid-cols-2");
     expect(html).not.toContain("auto-fill");
     expect(html).toMatch(/data-plugin-row="featured:linear"[\s\S]*?>Connect</);
     expect(html).not.toContain("data-plugins-browse-bots");
     expect(html).not.toMatch(/Browse bots/i);
+  });
+
+  it("[M-20261211-003] This Mac: a section after Recommended; the Mac chip shows it alone with the way to the other devices", () => {
+    const mac = createElement("section", { "data-plugins-mac": "catalog" }, "MAC");
+    const html = renderToStaticMarkup(createElement(DiscoverView, { ...discoverProps, macApps: mac }));
+    const sections = [...html.matchAll(/data-plugins-(?:section|mac)="([^"]+)"/g)].map((match) => match[1]);
+    expect(sections.indexOf("catalog")).toBeGreaterThan(-1);
+    expect(sections.indexOf("catalog")).toBeLessThan(sections.findIndex((id) => id !== "recommended" && id !== "catalog"));
+    const alone = renderToStaticMarkup(createElement(DiscoverView, { ...discoverProps, macApps: mac, macOnly: true }));
+    expect(alone).toContain("data-plugins-mac-only");
+    expect(alone).toContain("MAC");
+    expect(alone).not.toContain("data-plugin-row");
   });
 
   it("Recommended for you is the first section, with each pick's why on the shared row (#4207); no From Sagax (#4453)", () => {
@@ -122,14 +140,15 @@ describe("Plugins panel views", () => {
       ...discoverProps, items: rows, owned: ["Stripe"],
     }));
     const sections = [...html.matchAll(/data-plugins-section="([^"]+)"/g)].map((match) => match[1]);
-    // two curated picks: both are slides of the one featured block, none is left for a shelf
-    expect(sections[0]).toBe("featured");
-    expect(sections).not.toContain("recommended");
+    // [M-20261211-003, D-20261206-088] was "both are slides of the one featured block, none is left for a
+    // shelf": the reference has no banner; the two curated picks are Recommended's rows, first
+    expect(sections[0]).toBe("recommended");
+    expect(sections).not.toContain("featured");
     expect(sections).not.toContain("from-sagax");
-    const featured = html.slice(html.indexOf('data-plugins-section="featured"'));
+    const featured = html.slice(html.indexOf('data-plugins-section="recommended"'));
     // the basics first (chat before tickets), what the person has left out, the private network tool not picked
-    expect(featured).toMatch(/data-featured-slide="featured:slack"/);
-    expect((featured.match(/data-featured-dot=/g) ?? []).length).toBe(2);
+    expect(featured).toMatch(/data-plugin-row="featured:slack"[\s\S]*?data-plugin-row="featured:linear"/);
+    expect(featured).not.toContain("featured:tailscale");
     expect(featured).toContain("Reads and posts in your team&#x27;s chat and meetings");
     expect(featured).toMatch(/>Connect</);
     // an account connector counts only once connected: one waiting for a sign-in leaves chat open
@@ -178,7 +197,7 @@ describe("Plugins panel views", () => {
     expect(readOnly).not.toContain('type="submit"');
   });
 
-  it("detail page: the switch and one \"...\" menu by the name, accounts, collapsible tools, details", () => {
+  it("detail page: the switch, the \"...\" menu and Uninstall by the name, accounts, collapsible tools, details", () => {
     const item = items.find((entry) => entry.key === "mcp:glitcho")!;
     const html = renderToStaticMarkup(createElement(PluginDetailView, {
       item, subtitle: "https://qc1.example.net/mcp", busy: false, onBack: noop, onUninstall: noop,
@@ -188,10 +207,11 @@ describe("Plugins panel views", () => {
       details: [{ label: "Source", value: "Added manually" }, { label: "Transport", value: "HTTP" }],
     }));
     expect(html).toContain('aria-label="Back to Connections"');
-    // the switch sits at the header's right, by the one "..." menu (Uninstall is in it, never a second pill)
+    // [M-20261211-003, D-20261206-088] was "Uninstall is in it, never a second pill": the reference's
+    // Uninstall is its own pill at the header's right, said once (no longer in the "..." menu); the switch stays
     expect(html).toContain('data-row-switch=""');
-    expect(html).toContain("data-entry-menu");
-    expect(html).not.toMatch(/data-plugin-action="uninstall"/);
+    expect(html).toMatch(/data-plugin-action="uninstall"[^>]*>Uninstall</);
+    expect(html).not.toContain("data-entry-menu");
     const withEdit = renderToStaticMarkup(createElement(PluginDetailView, { item, subtitle: "", busy: false, onBack: noop, onEdit: noop, details: [] }));
     expect(withEdit).toContain("data-entry-menu");
     // with no Update, Test, Edit or Uninstall there is no menu

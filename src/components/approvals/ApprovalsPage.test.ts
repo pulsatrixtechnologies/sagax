@@ -62,7 +62,8 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 const { ApprovalsPage } = await import("./ApprovalsPage");
-const { SidebarProfileMenu } = await import("../SidebarProfileMenu");
+const { SidebarInboxBell } = await import("../SidebarInboxBell");
+const { publishInboxNotices } = await import("@/lib/inbox-notices");
 const { setLocale } = await import("@/lib/i18n");
 
 function permission(id: string, botId: string, botName: string, ageMin: number, command: string, patch: Partial<InboxApproval> = {}): InboxApproval {
@@ -362,11 +363,21 @@ it("ignores in the list and restores in the Ignored detail without answering", a
   await click(host.querySelector('[data-chip="ignored"]'));
   expect(host.querySelector('[data-chip="ignored"]')?.getAttribute("aria-pressed")).toBe("true");
   expect(host.querySelector("[data-approval-detail] [data-inbox-ignore]")?.textContent).toBe("Restore");
+  // M-20261210-019: in the list, an icon button named by its label (no words drawn)
+  const listRestore = host.querySelector("[data-key] [data-inbox-ignore]");
+  expect(listRestore?.getAttribute("aria-label")).toBe("Restore");
   await click(host.querySelector("[data-approval-detail] [data-inbox-ignore]"));
   expect(host.querySelector("[data-key]")).toBeNull();
   expect(host.querySelector('[data-page-tab="pending"]')?.textContent).toContain("1");
   await click(host.querySelector('[data-chip="all"]'));
-  expect(host.querySelector("[data-key] [data-inbox-ignore]")?.textContent).toBe("Ignore");
+  const ignore = host.querySelector<HTMLButtonElement>("[data-key] [data-inbox-ignore]")!;
+  // M-20261210-019: Ignore is an icon button of the app's row actions, its label its name and tooltip
+  expect(ignore.getAttribute("aria-label")).toBe("Ignore");
+  expect(ignore.getAttribute("title")).toBe("Ignore");
+  expect(ignore.className).toContain("ui-icon-button");
+  expect(ignore.className).not.toContain("ui-button ");
+  expect(ignore.querySelector("svg")).not.toBeNull();
+  expect(ignore.textContent).toBe("");
   expect(fixture.calls.filter((call) => call.body).map((call) => call.body)).toEqual([
     { threadId: "t-ignore", requestId: "req-ignore", ignored: true },
     { threadId: "t-ignore", requestId: "req-ignore", ignored: false },
@@ -392,27 +403,30 @@ it("answers a named request at the recipient's linked card", async () => {
   }));
 });
 
-it("shows one count on the avatar dot, the Inbox row and the Today header, and an ignored item leaves all three", async () => {
+it("shows one count on the bell and the Waiting tab, notices included, and an ignored item leaves both (M-20261210-019)", async () => {
   fixture.payload = { ...fixture.payload, pending: fixture.payload.pending.slice(0, 2) };
+  publishInboxNotices([{ id: "update:error:9.9.9", family: "fix", title: "Update failed", dismiss: () => publishInboxNotices([]) }]);
   await act(async () => {
-    root.render(createElement("div", null, createElement(SidebarProfileMenu, { avatarOnly: true }), createElement(ApprovalsPage)));
+    root.render(createElement("div", null, createElement(SidebarInboxBell), createElement(ApprovalsPage)));
   });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-  const dot = () => host.querySelector("[data-avatar-approvals]")?.getAttribute("data-avatar-approvals") ?? null;
-  const row = () => host.querySelector('[data-menu-key="inbox"] [data-menu-value]')?.textContent ?? null;
+  const badge = () => host.querySelector("[data-inbox-badge]")?.textContent ?? null;
   const header = () => host.querySelector('[data-page-tab="pending"]')?.textContent;
   const countReads = () => fixture.calls.filter(({ path }) => path === "/api/approvals?count=1").length;
-  await click(host.querySelector('button[aria-haspopup="menu"]'));
 
-  // the dot and the row read the same hook: one fetch, however many places show it
-  expect([dot(), row(), header()]).toEqual(["2", "2", "Waiting (2)"]);
+  // the bell reads the server's waiting count once, and adds the same notices the tab lists
+  expect([badge(), header()]).toEqual(["3", "Waiting (3)"]);
   expect(countReads()).toBe(1);
+  expect(host.querySelector("[data-inbox-notices]")?.textContent).toContain("Update failed");
 
   await click(host.querySelector("[data-key] [data-inbox-ignore]"));
-  expect([dot(), row(), header()]).toEqual(["1", "1", "Waiting (1)"]);
+  expect([badge(), header()]).toEqual(["2", "Waiting (2)"]);
+
+  // a notice closed in the Inbox leaves both
+  await click(host.querySelector("[data-inbox-notice-close]"));
+  expect([badge(), header()]).toEqual(["1", "Waiting (1)"]);
 
   await click(host.querySelector("[data-key] [data-inbox-ignore]"));
   // nothing is shown at zero
-  expect([dot(), row(), header()]).toEqual([null, null, "Waiting (0)"]);
-  expect(host.querySelector('[data-menu-key="inbox"]')?.textContent).toBe("Inbox");
+  expect([badge(), header()]).toEqual([null, "Waiting (0)"]);
 });

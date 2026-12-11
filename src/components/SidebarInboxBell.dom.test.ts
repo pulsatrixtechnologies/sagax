@@ -1,0 +1,118 @@
+// @vitest-environment happy-dom
+// [M-20261210-019] The Inbox bell: the foot's round button, right before
+// Connect apps, the same button; it opens the Inbox on Waiting. Its iOS-style
+// badge is the Waiting tab's number (the server's waiting requests and the
+// notices), nothing at zero, "99+" above 99; its name says the count.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppState } from "@/state/store";
+
+const fixture = vi.hoisted(() => ({ state: {} as Partial<AppState>, dispatch: vi.fn(), count: 0, countReads: 0 }));
+vi.mock("@/lib/routines-badge-preferences", () => ({ useShowRoutinesBadge: () => false }));
+vi.mock("@/state/store", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/state/store")>();
+  return {
+    ...original,
+    api: vi.fn((path: string) => {
+      if (path === "/api/approvals?count=1") { fixture.countReads += 1; return Promise.resolve({ count: fixture.count }); }
+      return new Promise(() => {});
+    }),
+    useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: fixture.dispatch }),
+  };
+});
+
+import { publishInboxNotices, type InboxNotice } from "@/lib/inbox-notices";
+import { setLocale } from "@/lib/i18n";
+import { SidebarInboxBell } from "./SidebarInboxBell";
+import { SidebarFoot, SidebarRailFoot } from "./SidebarFoot";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const notice = (id: string): InboxNotice => ({ id, family: "fix", title: `Notice ${id}`, dismiss: () => {} });
+
+let root: Root;
+let host: HTMLDivElement;
+beforeEach(() => {
+  setLocale("en");
+  fixture.dispatch.mockReset();
+  fixture.count = 0;
+  fixture.countReads = 0;
+  fixture.state = { config: { profile: { name: "Sample Person" } } as AppState["config"] };
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  publishInboxNotices([]);
+  setLocale("en");
+});
+
+const render = async (element: Parameters<Root["render"]>[0]) => {
+  await act(async () => { root.render(element); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+};
+const bell = () => host.querySelector<HTMLButtonElement>("[data-sidebar-inbox-bell]")!;
+const badge = () => host.querySelector("[data-inbox-badge]")?.textContent ?? null;
+
+describe("the Inbox bell in the sidebar foot", () => {
+  it("sits immediately before Connect apps, the same round button, on the wide foot and the rail", async () => {
+    await render(createElement(SidebarFoot, { onOpenApps: () => {} }));
+    const apps = host.querySelector<HTMLButtonElement>("[data-sidebar-connect-apps]")!;
+    expect(bell()).not.toBeNull();
+    expect(bell().nextElementSibling).toBe(apps);
+    expect(bell().className).toBe(apps.className);
+    expect(bell().className).toContain("rounded-full");
+    expect(bell().className).toContain("size-9");
+
+    await render(createElement(SidebarRailFoot, { onOpenApps: () => {} }));
+    const railApps = host.querySelector<HTMLButtonElement>("[data-sidebar-connect-apps]")!;
+    expect(bell().nextElementSibling).toBe(railApps);
+    expect(bell().className).toBe(railApps.className);
+    expect(bell().hasAttribute("data-sidebar-rail-bare")).toBe(true);
+  });
+
+  it("counts the waiting requests and the notices, one number with the Waiting tab, and names it", async () => {
+    fixture.count = 2;
+    publishInboxNotices([notice("a")]);
+    await render(createElement(SidebarInboxBell));
+    expect(badge()).toBe("3");
+    expect(bell().getAttribute("aria-label")).toBe("Inbox, 3 waiting");
+    expect(bell().getAttribute("title")).toBe("Inbox, 3 waiting");
+    // the sidebar's few (update, release notes, the server's state) are not the Inbox's: never counted
+    await act(async () => { publishInboxNotices([notice("a"), { ...notice("release:9.9.9"), family: "new", sidebar: true }]); });
+    expect(badge()).toBe("3");
+    // a notice closed leaves the count at once
+    await act(async () => { publishInboxNotices([]); });
+    expect(badge()).toBe("2");
+    expect(fixture.countReads).toBe(1);
+    setLocale("fr");
+    await render(createElement(SidebarInboxBell, { bare: true }));
+    expect(bell().getAttribute("aria-label")).toBe("Boîte de réception, 2 en attente");
+  });
+
+  it("shows no badge at zero, the count up to 99, then 99+", async () => {
+    await render(createElement(SidebarInboxBell));
+    expect(badge()).toBeNull();
+    expect(bell().getAttribute("aria-label")).toBe("Inbox");
+    for (const [waiting, shown] of [[1, "1"], [12, "12"], [99, "99"], [100, "99+"], [120, "99+"]] as const) {
+      fixture.count = waiting;
+      await act(async () => { window.dispatchEvent(new Event("sagax:inbox-changed")); });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+      expect(badge()).toBe(shown);
+      expect(bell().getAttribute("aria-label")).toBe(`Inbox, ${waiting} waiting`);
+    }
+  });
+
+  it("opens the Inbox on Waiting, as the account menu's row did", async () => {
+    const waiting = vi.fn();
+    window.addEventListener("sagax:inbox-waiting", waiting);
+    await render(createElement(SidebarInboxBell));
+    await act(async () => { bell().click(); });
+    window.removeEventListener("sagax:inbox-waiting", waiting);
+    expect(waiting).toHaveBeenCalledTimes(1);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showApprovals" });
+  });
+});

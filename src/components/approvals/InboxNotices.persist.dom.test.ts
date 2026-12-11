@@ -12,8 +12,8 @@ vi.mock("@/state/store-selector", () => ({
   shallowEqual: (a: unknown, b: unknown) => a === b,
 }));
 vi.mock("@/lib/connection-notice", () => ({ useConnectionNotice: () => null }));
-vi.mock("./ConnectionNotice", () => ({ canOpenPersonalHere: () => false, connectionNoticeText: (kind: string) => kind, openPersonal: () => {} }));
-vi.mock("./ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => null }));
+vi.mock("../ConnectionNotice", () => ({ canOpenPersonalHere: () => false, connectionNoticeText: (kind: string) => kind, openPersonal: () => {} }));
+vi.mock("../ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => null }));
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fx.update }));
 vi.mock("@/lib/limit-resets", () => ({ useEngineLimits: () => [], limitLine: () => "" }));
 vi.mock("@/lib/perspicax-org", () => ({ useMyEngines: () => fx.engines }));
@@ -21,17 +21,21 @@ vi.mock("@/lib/routines", () => ({ isRoutineProblemRun: () => true }));
 vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => {}, requestUpdateCheck: () => {} }));
 vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => {} }));
 
-import { SidebarNoticeStack } from "./SidebarNoticeStack";
+import { useInboxNotices } from "@/lib/inbox-notices";
+import { InboxNoticesGroup, InboxNoticesSource } from "./InboxNotices";
+
+// [M-20261210-019] the notices are Inbox items now: the same closed memory, read in the Inbox
+const Inbox = () => createElement(InboxNoticesGroup, { notices: useInboxNotices() });
 
 const engine = (expired: boolean) => ({ instanceId: "e1", displayName: "Acct", myTurns: expired ? "expired" : "ok" });
 const runs = (...ids: string[]) => ids.map((id) => ({ id }));
 
 let host: HTMLDivElement;
 let root: Root;
-const render = () => act(async () => root.render(createElement(SidebarNoticeStack, { rail: false })));
+const render = () => act(async () => root.render(createElement("div", null, createElement(InboxNoticesSource), createElement(Inbox))));
 const remount = async () => { await act(async () => root.unmount()); root = createRoot(host); await render(); };
-const titles = () => [...host.querySelectorAll(".sb-notice-title")].map((node) => node.textContent);
-const closeTop = () => act(async () => host.querySelector<HTMLButtonElement>(".sb-notice-close")!.click());
+const titles = () => [...host.querySelectorAll("[data-inbox-notice-title]")].map((node) => node.textContent);
+const closeTop = () => act(async () => host.querySelector<HTMLButtonElement>("[data-inbox-notice-close]")!.click());
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

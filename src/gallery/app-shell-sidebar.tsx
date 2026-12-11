@@ -27,13 +27,16 @@
  * receipt and its result row with the outcome as data); &record=0 is the
  * same two rows as they were stored before the outcome was data. Atlas reads
  * unread, as the server marks it (&read=1: once the person has opened it);
- * ?select=<other bot> shows its sidebar row. */
+ * ?select=<other bot> shows its sidebar row.
+ * [M-20261210-019] &inbox=<n>: n requests wait on the person (the Inbox bell's
+ * badge, with the notices the shell's one source publishes, e.g. &update=1). */
 import { memo, StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { isProfilePage, isProfileViewName } from "../lib/profile-views";
 import { AppSidebar } from "../components/AppSidebar";
+import { InboxNoticesSource } from "../components/approvals/InboxNotices";
 import { ChatView } from "../components/ChatView";
 import { BotChatWindow } from "../components/BotChatWindow";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
@@ -113,6 +116,7 @@ const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
   if (url.pathname === "/api/config") return reply({ profile: { name: "Alex Gagnon" } });
+  if (url.pathname === "/api/approvals" && url.searchParams.get("count") === "1") return reply({ count: Number(params.get("inbox")) || 0 });
   if (url.pathname.endsWith("/send-state") && params.get("blocked") === "connect") {
     return reply({ block: { reason: "engine_not_connected", name: "Claude", message: "Claude is not connected for you.", action: { kind: "connect", instanceId: "gallery", engine: "Claude" } } });
   }
@@ -385,6 +389,7 @@ function ShellRow() {
   const settingsOpen = useStoreSelector((current) => current.settingsOpen);
   return (
     <div className="flex h-dvh flex-col" data-app-shell="">
+      <InboxNoticesSource />
       <div className="app-shell-row relative flex min-h-0 flex-1">
         <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">

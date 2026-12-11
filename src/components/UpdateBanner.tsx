@@ -148,7 +148,7 @@ export function UpdateBanner({ noticesInStack = false }: { noticesInStack?: bool
 
   const view = updateView(s, follow);
   if (!s || view === "none") return null;
-  // D-20261208-035: the passive offer and failures appear in the sidebar.
+  // D-20261208-035: the passive offer appears in the sidebar, a failure in the Inbox (M-20261210-022).
   if (noticesInStack && !follow && (s.status === "downloaded" || s.status === "error")) return null;
   const key = `${s.status}:${s.version ?? ""}`;
   if (!follow && dismissed === key) return null;

@@ -34,7 +34,7 @@ export async function loadInbox(history: boolean, opened = false, ignored = fals
 const INBOX_CHANGED = "sagax:inbox-changed";
 const INBOX_WAITING = "sagax:inbox-waiting";
 
-/** The account menu's Inbox row: Today opens on Waiting, even when it is already open. */
+/** The sidebar's Inbox bell: Today opens on Waiting, even when it is already open. */
 export function requestInboxWaiting(): void {
   window.dispatchEvent(new Event(INBOX_WAITING));
 }
@@ -129,11 +129,13 @@ const POLL_MS = 6_000;
 /** The History reads 30 days of the decision log: polled far less often. */
 const HISTORY_POLL_MS = 60_000;
 
-/** The profile menu and Today count the same server-scoped requests. */
-export function useInboxCount(person: string | null | undefined, signal: number): number {
+/** The Inbox bell and Today count the same server-scoped requests.
+ * `enabled` false: nothing is read and the count is 0. */
+export function useInboxCount(person: string | null | undefined, signal: number, enabled = true): number {
   const [snapshot, setSnapshot] = useState<{ person: typeof person; count: number }>();
   const orgVersion = useOrgApprovalsVersion();
   useEffect(() => {
+    if (!enabled) return;
     let generation = 0;
     const refresh = async () => {
       const requested = ++generation;
@@ -152,8 +154,8 @@ export function useInboxCount(person: string | null | undefined, signal: number)
       window.clearInterval(timer);
       window.removeEventListener(INBOX_CHANGED, refresh);
     };
-  }, [person, signal, orgVersion]);
-  return snapshot?.person === person ? snapshot?.count ?? 0 : 0;
+  }, [person, signal, orgVersion, enabled]);
+  return enabled && snapshot?.person === person ? snapshot?.count ?? 0 : 0;
 }
 
 /** The list while the screen is open: loaded at once, again every few

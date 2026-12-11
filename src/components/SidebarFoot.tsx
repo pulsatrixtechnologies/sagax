@@ -7,7 +7,12 @@
 //     dot on it and the list in its tooltip (no overlapping logos);
 //   - an update in progress (downloading, staged, installing) is the same
 //     kind of round button beside it; a downloaded one is the account menu's
-//     first row, and a dot on the avatar (#4093, the reference's menu).
+//     first row, and a dot on the avatar (#4093, the reference's menu);
+//   - [M-20261210-019] immediately before Connect apps, the same round button
+//     with a bell: the Inbox, its count in an iOS-style badge. The notices are
+//     Inbox items (approvals/InboxNotices.tsx); only the update and its release
+//     notes and the server's state stay in the stack above the foot
+//     (SidebarNoticeStack, M-20261210-022).
 // No hover animation and no stacked state: the name is cut only when the row
 // really has no room left for it.
 import { useEffect, useState, type ReactNode } from "react";
@@ -23,6 +28,8 @@ import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import { SidebarNoticeStack } from "./SidebarNoticeStack";
+import { FootRoundButton } from "./SidebarFootButton";
+import { SidebarInboxBell } from "./SidebarInboxBell";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 
 /** The connected apps, read from the same routes as the Connect apps panel
@@ -85,24 +92,20 @@ export function FootConnectApps({ apps, onOpen, bare = false }: { apps: readonly
   const label = t("connectApps.title");
   const title = apps.length > 0 ? `${label} (${apps.map((app) => app.name).join(", ")})` : label;
   return (
-    <button
-      type="button"
+    <FootRoundButton
+      bare={bare}
       data-tour="nav-apps"
       data-sidebar-connect-apps=""
-      data-sidebar-rail-bare={bare ? "" : undefined}
       data-connected-count={apps.length}
       onClick={onOpen}
       aria-label={label}
       title={title}
-      className={bare
-        ? "relative flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-ink-secondary outline-none transition-colors hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus"
-        : "relative flex size-9 shrink-0 items-center justify-center rounded-full bg-sidebar-card text-sidebar-ink-secondary outline-none transition-colors hover:bg-sidebar-elevated-hover hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus"}
     >
       <AppsGridIcon />
       {apps.length > 0 && (
         <span data-connected-dot="" aria-hidden="true" className={bare ? "absolute right-1.5 top-1.5 size-1.5 rounded-full bg-accent" : "absolute right-1 top-1 size-1.5 rounded-full bg-accent"} />
       )}
-    </button>
+    </FootRoundButton>
   );
 }
 
@@ -123,6 +126,7 @@ export function SidebarFoot({ places, onOpenApps }: { places?: SidebarMenuItem[]
       <SidebarProfileMenu avatarOnly withName places={places} noticesInStack />
       {/* an update in progress: the same kind of round button, beside the grid */}
       <SidebarUpdatePill layout="compact" />
+      <SidebarInboxBell />
       <FootConnectApps apps={apps} onOpen={onOpenApps} />
       <SidebarRoutinesBadge noticesInStack />
     </div>
@@ -130,8 +134,8 @@ export function SidebarFoot({ places, onOpenApps }: { places?: SidebarMenuItem[]
 }
 
 /** The rail's foot (icons density, chosen or automatic at medium widths):
- * M-20261130-140: bare New and bare apps (no disc), then the soft avatar
- * chip. Search and the sidebar toggle stay out of this rail (they sit at the
+ * M-20261130-140: bare New, the bare Inbox bell and bare apps (no disc), then
+ * the soft avatar chip. Search and the sidebar toggle stay out of this rail (they sit at the
  * top of the wide sidebar, and search keeps ⌘K / Ctrl+K). An update in
  * progress and the active routines still show when there is one. */
 export function SidebarRailFoot({ places, onOpenApps, controls }: { places?: SidebarMenuItem[]; onOpenApps: () => void; controls?: ReactNode }) {
@@ -142,6 +146,7 @@ export function SidebarRailFoot({ places, onOpenApps, controls }: { places?: Sid
         {controls}
         <SidebarUpdatePill layout="compact" />
         <SidebarRoutinesBadge noticesInStack />
+        <SidebarInboxBell bare />
         <FootConnectApps apps={apps} onOpen={onOpenApps} bare />
       </div>
       <div data-sidebar-account-rail="" className="flex h-12 items-center justify-center">

@@ -21,6 +21,7 @@ import { AboutPrompt } from "@/components/AboutDialog";
 import { ReleaseNotesPrompt } from "@/components/ReleaseNotesPrompt";
 import { TermsGate } from "@/components/TermsGate";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { InboxNoticesSource } from "@/components/approvals/InboxNotices";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { WindowDragStrip } from "@/components/DesktopCapabilities";
 import { NoEngines } from "@/components/NoEngines";
@@ -124,6 +125,8 @@ export function ShellLayout(shell: ShellNavigation) {
       {/* The terms of use, once per account (App Store 1.2). */}
       <TermsGate />
       <UpdateBanner noticesInStack />
+      {/* M-20261210-019: the notices, one source for the Inbox bell and the Inbox */}
+      <InboxNoticesSource />
       {/* A bot driving the person's own Chrome: who, where, and Stop. */}
       <MyChromeIndicator />
       {/* A bot controlling this computer's own screen: who, and Stop. */}

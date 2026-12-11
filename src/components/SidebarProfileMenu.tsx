@@ -10,11 +10,12 @@
 // people's rows never show title or points: those live in a person's detail
 // and on Settings > Achievements. The menu (D-20261207-013): Usage alone, a
 // hairline, My profile (#6476: Routines, Memory, Team map, My computers and
-// Achievements are its views), My apps and Inbox, a hairline, Settings and Help,
+// Achievements are its views) and My apps, a hairline, Settings and Help,
 // then Archived bots when there are any, a hairline, and the foot (Switch
 // account or organization, Sign out). Your phone and Help Center
 // are not in this menu: the phone stays in Settings and on the collapsed rail,
-// and docs stay on About. Connected apps and Browse Bots stay rows above this
+// and docs stay on About. The Inbox is the foot's bell (SidebarInboxBell,
+// M-20261210-019), no longer a row here. Connected apps and Browse Bots stay rows above this
 // one while Sidebar shortcuts is on (SidebarPlaces). It opens on click. The
 // collapsed rail keeps its own avatar button.
 //
@@ -38,7 +39,6 @@ import {
   Building2,
   Check,
   Gauge,
-  Inbox,
   Info,
   Keyboard,
   Laptop,
@@ -57,7 +57,7 @@ import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { useOrgApprovalsCount } from "@/lib/org-approvals";
-import { requestInboxWaiting, useInboxCount } from "@/lib/approvals-inbox";
+import { useInboxCount } from "@/lib/approvals-inbox";
 import { waitingOnPersonCount } from "@/lib/bot-unread";
 
 import { InitialsAvatar } from "./Avatar";
@@ -266,7 +266,6 @@ export interface ProfileMenuHandlers {
   onSettings: () => void;
   /** Published pages: the person's pages and the samples, a full page */
   onPages: () => void;
-  onInbox: () => void;
   onShortcuts: () => void;
   onReleaseNotes: () => void;
   onAbout: () => void;
@@ -280,7 +279,7 @@ export interface ProfileMenuHandlers {
 }
 
 /** The account menu (D-20261207-013; src/lib/account-menu.ts): Usage ›
- * alone, a hairline, My profile, Get Sagax on mobile, My apps, Inbox, a hairline,
+ * alone, a hairline, My profile, Get Sagax on mobile, My apps, a hairline,
  * Settings, Help ›, a hairline, Switch organization › (a business session:
  * Switch account ›), Sign out. A group with no row leaves no hairline. My
  * profile (#6129, #6476) opens every page that was under Tools ›. */
@@ -319,7 +318,6 @@ export function profileMenuItems(input: {
   onRenameSave?: () => void;
   onRenameCancel?: () => void;
   handlers: ProfileMenuHandlers;
-  pendingCount: number;
   /** Published pages is the page on screen */
   pagesActive?: boolean;
   /** My profile's row; `active` while one of its views is on screen. */
@@ -415,8 +413,9 @@ export function profileMenuItems(input: {
       onSelect: input.handlers.onSignOut,
     }] : []),
   ];
-  // D-20261207-013: Usage alone at the top, My profile, My apps and Inbox, Settings
+  // D-20261207-013: Usage alone at the top, My profile and My apps, Settings
   // and Help, then the foot; a hairline opens each later group that has rows
+  // (M-20261210-019: the Inbox is the foot's bell, not a row)
   const groups: SidebarMenuItem[][] = [
     input.hideAccountUsage ? [] : [{
       key: "usage",
@@ -449,13 +448,6 @@ export function profileMenuItems(input: {
       }] : []),
       // Published pages (activeView "pages", PublishedPagesPage.tsx), named as Connect apps names it
       { key: "pages", label: t("settings.section.pages"), icon: <AppWindow size={18} />, active: input.pagesActive === true, onSelect: input.handlers.onPages },
-      {
-        key: "inbox",
-        label: t("sidebar.account.inbox"),
-        icon: <Inbox size={18} />,
-        value: input.pendingCount > 0 ? String(input.pendingCount) : undefined,
-        onSelect: input.handlers.onInbox,
-      },
     ],
     [
       { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={18} />, onSelect: input.handlers.onSettings },
@@ -614,7 +606,8 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const triggerRef = useRef<HTMLSpanElement>(null);
   const achievements = useAchievements();
   const waitingSignal = useStoreSelector((current) => waitingOnPersonCount(current.bots));
-  const approvalsWaiting = useInboxCount(state.config?.viewer?.principalId, waitingSignal);
+  // the avatar's dot only where the notices are not the Inbox's (the bell counts them there)
+  const approvalsWaiting = useInboxCount(state.config?.viewer?.principalId, waitingSignal, !noticesInStack);
   const openAchievements = () => dispatch({ type: "showAchievements" });
   // The routines badge sits at the right edge of the row; under the name,
   // the viewer's own title and points, each only while its "Show my ..."
@@ -698,8 +691,6 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     : storedLayout.zones.sidebar.hidden.includes("accountUsage");
   const openApprovals = () => dispatch({ type: "showApprovals" });
   const profileItems = profileMenuItems({
-    // one count: the avatar dot and the Inbox row read the same server-scoped number
-    pendingCount: approvalsWaiting,
     usagePercent: account.percent,
     usageName: account.percentName,
     usageAccount: account.percentAccount,
@@ -739,7 +730,6 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       onAbout: () => requestAbout(),
       onViewUsage: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }),
       onPages: () => dispatch({ type: "showPublishedPages" }),
-      onInbox: () => { requestInboxWaiting(); openApprovals(); },
       // Switching never signs out: from an organization server's page,
       // Personal opens through the desktop and the server stays signed in.
       onSwitch: (id) => { void switchAccount(id, window.ogb).catch(() => {}); },
@@ -761,6 +751,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   // avatar's dot is left for a waiting update (the reference's dot: the
   // menu's first row offers it) and a failed one.
   const footPill = avatarOnly && update !== null && footPillCovers(update.phase);
+  // the sidebar stack offers a ready update, the Inbox a failed one (M-20261210-022)
   const stackOffersUpdate = noticesInStack && (update?.phase === "downloaded" || update?.phase === "error");
   const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !footPill && !stackOffersUpdate ? update : null;
   // a place in the menu asking for attention while the menu is folded away

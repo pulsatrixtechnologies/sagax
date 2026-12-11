@@ -3,7 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { EngineLimit } from "../../shared/limit-reset";
+import type { EngineLimit } from "../../../shared/limit-reset";
 
 const fixture = vi.hoisted(() => ({ limits: [] as unknown[] }));
 
@@ -13,8 +13,8 @@ vi.mock("@/state/store-selector", () => ({
   shallowEqual: (a: unknown, b: unknown) => a === b,
 }));
 vi.mock("@/lib/connection-notice", () => ({ useConnectionNotice: () => null }));
-vi.mock("./ConnectionNotice", () => ({ canOpenPersonalHere: () => false, connectionNoticeText: (kind: string) => kind, openPersonal: () => {} }));
-vi.mock("./ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => null }));
+vi.mock("../ConnectionNotice", () => ({ canOpenPersonalHere: () => false, connectionNoticeText: (kind: string) => kind, openPersonal: () => {} }));
+vi.mock("../ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => null }));
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => null }));
 vi.mock("@/lib/limit-resets", () => ({
   useEngineLimits: () => fixture.limits,
@@ -24,7 +24,11 @@ vi.mock("@/lib/perspicax-org", () => ({ useMyEngines: () => [] }));
 vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => {}, requestUpdateCheck: () => {} }));
 vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => {} }));
 
-import { SidebarNoticeStack } from "./SidebarNoticeStack";
+import { useInboxNotices } from "@/lib/inbox-notices";
+import { InboxNoticesGroup, InboxNoticesSource } from "./InboxNotices";
+
+// [M-20261210-019] the notices are Inbox items now: the same closed memory, read in the Inbox
+const Inbox = () => createElement(InboxNoticesGroup, { notices: useInboxNotices() });
 
 const HOUR = 3_600_000;
 const reset = Date.now() + 5 * HOUR;
@@ -34,9 +38,9 @@ const limit = (over: Partial<EngineLimit> = {}): EngineLimit => ({
 
 let host: HTMLDivElement;
 let root: Root;
-const render = () => act(async () => root.render(createElement(SidebarNoticeStack, { rail: false })));
-const titles = () => [...host.querySelectorAll(".sb-notice-title")].map((node) => node.textContent);
-const closeTop = () => act(async () => host.querySelector<HTMLButtonElement>(".sb-notice-close")!.click());
+const render = () => act(async () => root.render(createElement("div", null, createElement(InboxNoticesSource), createElement(Inbox))));
+const titles = () => [...host.querySelectorAll("[data-inbox-notice-title]")].map((node) => node.textContent);
+const closeTop = () => act(async () => host.querySelector<HTMLButtonElement>("[data-inbox-notice-close]")!.click());
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

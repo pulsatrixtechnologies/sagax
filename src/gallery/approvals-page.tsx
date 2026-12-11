@@ -6,13 +6,17 @@
 // &routine=1 (2026-11-04: the oldest card is a routine run's, named by its routine)
 // &xpost=1 (#4638: the oldest card is a bot's own X post call, shown as the X draft card)
 // &held=1 (#4233: what waited while the person was quiet, the "While you were quiet" group)
+// &notices=1 ([M-20261210-019]: the notices the sidebar showed, now Inbox items, in the app's own words;
+// the update ready, the release notes and the server's state stay in the sidebar, M-20261210-022)
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { InboxApproval, InboxHeldSignal, InboxHistoryEntry, InboxPayload } from "../../shared/approvals-inbox";
 import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
 import { ApprovalsPage } from "@/components/approvals/ApprovalsPage";
-import { loadLocale } from "@/lib/i18n";
+import { loadLocale, t } from "@/lib/i18n";
+import { publishInboxNotices, type InboxNotice } from "@/lib/inbox-notices";
+import { limitLine } from "@/lib/limit-resets";
 import { applySkin, type SkinId } from "@/lib/skins";
 import { StoreProvider, useStore, type Bot, type Message } from "@/state/store";
 import "../styles.css";
@@ -168,6 +172,19 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname.startsWith("/api/")) return reply(404, { error: "preview" });
   return realFetch(input, init);
 };
+
+if (params.get("notices") === "1") {
+  const sample: InboxNotice[] = [];
+  const close = (id: string) => () => { sample.splice(sample.findIndex((notice) => notice.id === id), 1); publishInboxNotices([...sample]); };
+  sample.push(
+    { id: "routines", family: "fix", title: t("myProfile.routines.failed", { count: 2 }), action: { label: t("routines.logs"), run: () => {} }, dismiss: close("routines") },
+    { id: "account", family: "wait", title: FR ? "Compte exemple" : "Sample account", body: t("providers.summary.reconnect"), action: { label: t("providers.do.signInAgain"), run: () => {} }, dismiss: close("account") },
+    { id: "limit", family: "fix", title: limitLine({ engine: "claude", name: "Claude", driver: "claude", window: "weekly", usedPercent: 100, resetsAt: NOW + 5 * 60 * MIN, blocked: true }), action: { label: t("settings.section.usage"), run: () => {} }, dismiss: close("limit") },
+    { id: "update", family: "fix", title: t("updates.problem.failedTitle"), action: { label: t("updates.problem.retry"), run: () => {} }, dismiss: close("update") },
+    { id: "tip", family: "tip", title: t("onboarding.shared.title"), body: t("onboarding.shared.body"), action: { label: t("onboarding.spot.gotIt"), run: () => {} }, dismiss: close("tip") },
+  );
+  publishInboxNotices([...sample]);
+}
 
 function Hydrate() {
   const { dispatch } = useStore();

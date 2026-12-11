@@ -4093,17 +4093,50 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
    moves and resizes. The title and the image keep one picture, so they do
    not cross-fade. The root fades on the same duration, or the rest of the
    page would finish early. Names are per open item (view-transition-class). */
-html[data-morph="open"]::view-transition-group(*),
-html[data-morph="open"]::view-transition-old(root),
-html[data-morph="open"]::view-transition-new(root) {
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-group(*),
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-old(root),
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-new(root) {
   animation-duration: var(--transition-duration-enter);
   animation-timing-function: var(--ease-emphasized);
 }
-html[data-morph="close"]::view-transition-group(*),
-html[data-morph="close"]::view-transition-old(root),
-html[data-morph="close"]::view-transition-new(root) {
+html[data-morph="open"][data-morph-kind="record"]::view-transition-group(*),
+html[data-morph="open"][data-morph-kind="record"]::view-transition-old(root),
+html[data-morph="open"][data-morph-kind="record"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-ui);
+  animation-timing-function: var(--ease-emphasized);
+}
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-group(*),
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-old(root),
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-new(root) {
   animation-duration: var(--transition-duration-ui);
   animation-timing-function: var(--ease-exit);
+}
+html[data-morph="close"][data-morph-kind="record"]::view-transition-group(*),
+html[data-morph="close"][data-morph-kind="record"]::view-transition-old(root),
+html[data-morph="close"][data-morph-kind="record"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-micro);
+  animation-timing-function: var(--ease-exit);
+}
+html[data-morph="open"]::view-transition-group(.morph-surface),
+html[data-morph="open"]::view-transition-group(.morph-image),
+html[data-morph="open"]::view-transition-group(.morph-title),
+html[data-morph="close"]::view-transition-group(.morph-surface),
+html[data-morph="close"]::view-transition-group(.morph-image),
+html[data-morph="close"]::view-transition-group(.morph-title),
+html[data-morph="open"]::view-transition-image-pair(.morph-surface),
+html[data-morph="open"]::view-transition-image-pair(.morph-image),
+html[data-morph="open"]::view-transition-image-pair(.morph-title),
+html[data-morph="close"]::view-transition-image-pair(.morph-surface),
+html[data-morph="close"]::view-transition-image-pair(.morph-image),
+html[data-morph="close"]::view-transition-image-pair(.morph-title) {
+  overflow: clip;
+  border-radius: 12px;
+}
+html[data-morph="open"]::view-transition-old(root),
+html[data-morph="open"]::view-transition-new(root),
+html[data-morph="close"]::view-transition-old(root),
+html[data-morph="close"]::view-transition-new(root) {
+  overflow: clip;
 }
 html[data-morph="open"]::view-transition-old(.morph-title),
 html[data-morph="open"]::view-transition-new(.morph-title),
@@ -4115,6 +4148,11 @@ html[data-morph="close"]::view-transition-old(.morph-image),
 html[data-morph="close"]::view-transition-new(.morph-image) {
   animation: none;
   mix-blend-mode: normal;
+}
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="open"]::view-transition-new(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-new(.morph-image) {
   height: 100%;
   width: 100%;
   object-fit: cover;
@@ -4124,6 +4162,7 @@ html[data-morph="open"]::view-transition-old(.morph-image),
 html[data-morph="close"]::view-transition-old(.morph-title),
 html[data-morph="close"]::view-transition-old(.morph-image) {
   display: none;
+  opacity: 0;
 }
 /* Legacy background-position sheen (RoutineRunCard bar and similar). */
 @keyframes shimmer {

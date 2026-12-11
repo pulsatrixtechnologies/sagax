@@ -93,6 +93,8 @@ struct PagePublishCardView<Fallback: View>: View {
         .fullScreenCover(isPresented: $openedAlone) {
             PageFullScreen(pageId: ref.pageId, version: version, title: title) { page = $0 }
                 .environmentObject(session)
+                .modifier(CardZoomAppear())
+                .modifier(CardZoomNavigation())
         }
     }
 

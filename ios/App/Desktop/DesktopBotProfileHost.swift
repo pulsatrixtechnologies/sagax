@@ -150,6 +150,8 @@ struct DesktopBotProfileHost: View {
                 slackURL: slackURL,
                 fillsMain: true
             )
+            .modifier(CardZoomAppear())
+            .modifier(CardZoomNavigation())
         }
         .environment(\.desktopTheme, theme)
     }

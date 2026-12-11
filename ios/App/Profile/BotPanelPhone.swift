@@ -662,6 +662,8 @@ private struct PhoneBotPanelContent: View {
             actions: editActions,
             slackURL: slackURL
         )
+        .modifier(CardZoomAppear())
+        .modifier(CardZoomNavigation())
     }
 
     /// The system share sheet with a link that opens this bot in Sagax on

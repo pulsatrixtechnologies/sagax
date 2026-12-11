@@ -4,8 +4,8 @@
 import type { Action } from "@/state/store";
 import { openBotMorph } from "./morph-transition";
 
-export function openBotProfile(dispatch: (action: Action) => void, botId: string) {
+export function openBotProfile(dispatch: (action: Action) => void, botId: string, control?: HTMLElement | null) {
   const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   if (remoteClient) dispatch({ type: "toggleSettings", open: true, botId });
-  else openBotMorph(botId, () => dispatch({ type: "openPersonaEditor", botId }));
+  else openBotMorph(botId, () => dispatch({ type: "openPersonaEditor", botId }), control);
 }

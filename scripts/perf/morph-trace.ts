@@ -34,7 +34,7 @@ function token(css: string, name: string): string {
 }
 
 function morphBlock(css: string): string {
-  const start = css.indexOf('html[data-morph="open"]::view-transition-group(*)');
+  const start = css.indexOf('html[data-morph="open"]:not([data-morph-kind="record"])');
   const end = css.indexOf("/* Legacy background-position sheen");
   if (start < 0 || end < start) throw new Error("morph rules missing from src/styles.css");
   return css.slice(start, end);
@@ -65,8 +65,10 @@ ${rules}
 </style>
 </head>
 <body>
+<div id="list" hidden><div class="card" id="neighbor"><span class="title">Other</span></div></div>
 <div class="card" id="source"><img class="shot" alt="" /><span class="title"></span></div>
 <div class="window" id="dest" hidden><img class="shot" alt="" /><div class="title"></div><p class="body">Morning checks, written once.</p></div>
+<aside id="panel" hidden><p class="body">Panel</p></aside>
 <script>
 const source = document.getElementById("source");
 const dest = document.getElementById("dest");
@@ -103,6 +105,7 @@ function tag(node, id) {
 function prepare(scene, theme) {
   document.documentElement.dataset.theme = theme;
   delete document.documentElement.dataset.morph;
+  delete document.documentElement.dataset.morphKind;
   source.hidden = false;
   dest.hidden = true;
   untag(source);
@@ -132,6 +135,7 @@ async function play(scene, direction) {
   untag(to);
   tag(from, scene.id);
   document.documentElement.dataset.morph = direction;
+  document.documentElement.dataset.morphKind = scene.id;
   const gaps = [];
   let last = 0;
   let stop = false;
@@ -141,6 +145,7 @@ async function play(scene, direction) {
     if (!stop) requestAnimationFrame(tick);
   };
   const started = performance.now();
+  requestAnimationFrame(tick);
   let seen = null;
   const vt = document.startViewTransition(() => {
     seen = namesOn(from);
@@ -150,17 +155,28 @@ async function play(scene, direction) {
     tag(to, scene.id);
   });
   await vt.ready;
+  const snapshotMs = performance.now() - started;
   const anims = [...document.getAnimations()].map((anim) => {
     const timing = anim.effect && anim.effect.getComputedTiming();
     return { dur: timing ? timing.duration : null, name: anim.animationName };
   });
   const enter = getComputedStyle(document.documentElement).getPropertyValue("--transition-duration-enter").trim();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  requestAnimationFrame(tick);
   await vt.finished;
   stop = true;
   delete document.documentElement.dataset.morph;
-  return { gaps, wallMs: performance.now() - started, seen, landed: namesOn(to), anims, enter, reduced };
+  delete document.documentElement.dataset.morphKind;
+  return { gaps, wallMs: performance.now() - started, snapshotMs, seen, landed: namesOn(to), anims, enter, reduced };
+}
+async function playIntegrated(scene, direction) {
+  const list = document.getElementById("list");
+  const panel = document.getElementById("panel");
+  list.hidden = false;
+  panel.hidden = false;
+  const result = await play(scene, direction);
+  list.hidden = true;
+  panel.hidden = true;
+  return result;
 }
 function seek(ms) {
   let duration = 0;
@@ -185,6 +201,7 @@ async function arm(scene, direction) {
   untag(to);
   tag(from, scene.id);
   document.documentElement.dataset.morph = direction;
+  document.documentElement.dataset.morphKind = scene.id;
   const vt = document.startViewTransition(() => {
     untag(from);
     from.hidden = true;
@@ -195,7 +212,7 @@ async function arm(scene, direction) {
   await vt.ready;
   return seek(0);
 }
-window.__morph = { prepare, play, arm, seek };
+window.__morph = { prepare, play, playIntegrated, arm, seek };
 </script>
 </body>
 </html>`;
@@ -236,19 +253,24 @@ async function main() {
   const css = readFileSync(join(ROOT, "src/styles.css"), "utf8");
   const enter = token(css, "--transition-duration-enter");
   const ui = token(css, "--transition-duration-ui");
+  const micro = token(css, "--transition-duration-micro");
   const emphasized = token(css, "--ease-emphasized");
   const exit = token(css, "--ease-exit");
   const rootVars = [
     `--transition-duration-enter: ${enter}`,
     `--transition-duration-ui: ${ui}`,
+    `--transition-duration-micro: ${micro}`,
     `--ease-emphasized: ${emphasized}`,
     `--ease-exit: ${exit}`,
   ].join("; ") + ";";
   const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--hide-scrollbars"] });
   const report: Record<string, unknown> = {
+    scope: "fixture-only",
+    hardwareMeasured: false,
     budgetMs: BUDGET_MS,
-    tokens: { enter, ui, emphasized, exit },
+    tokens: { enter, ui, micro, emphasized, exit },
     places: {} as Record<string, unknown>,
+    integrated: {} as Record<string, unknown>,
   };
   try {
     const page = await browser.newPage({
@@ -273,6 +295,7 @@ async function main() {
         await page.evaluate(({ scene, theme }) => window.__morph.prepare(scene, theme), { scene, theme });
         const open = await page.evaluate((scene) => window.__morph.play(scene, "open"), scene);
         const close = await page.evaluate((scene) => window.__morph.play(scene, "close"), scene);
+        const integratedOpen = await page.evaluate((scene) => window.__morph.playIntegrated(scene, "open"), scene);
         await page.evaluate(({ scene, theme }) => window.__morph.prepare(scene, theme), { scene, theme });
         const armed = await page.evaluate((scene) => window.__morph.arm(scene, "open"), scene);
         const duration = armed.duration;
@@ -290,20 +313,23 @@ async function main() {
         await page.evaluate(() => { window.__vt?.skipTransition(); delete document.documentElement.dataset.morph; });
         const key = `${theme}/${scene.id}`;
         places[key] = {
-          open: { ...summarize(open.gaps), wallMs: round(open.wallMs), animMs: round(longest(open.anims)), seen: open.seen, reduced: open.reduced },
-          close: { ...summarize(close.gaps), wallMs: round(close.wallMs), animMs: round(longest(close.anims)) },
+          scope: "fixture-only",
+          open: { ...summarize(open.gaps), wallMs: round(open.wallMs), snapshotMs: round(open.snapshotMs), animMs: round(longest(open.anims)), seen: open.seen, reduced: open.reduced },
+          close: { ...summarize(close.gaps), wallMs: round(close.wallMs), snapshotMs: round(close.snapshotMs), animMs: round(longest(close.anims)) },
           captureAnimations: armed.count,
           captureDurationMs: round(duration),
         };
-        console.log(key, JSON.stringify(places[key]));
+        (report.integrated as Record<string, unknown>)[key] = {
+          scope: "integrated",
+          open: { ...summarize(integratedOpen.gaps), wallMs: round(integratedOpen.wallMs), snapshotMs: round(integratedOpen.snapshotMs), animMs: round(longest(integratedOpen.anims)) },
+        };
+        console.table([{ scope: "fixture-only", scene: key, ...(places[key] as object) }]);
       }
     }
     const rows = Object.values(places) as Array<{ open: { medianMs: number; maxMs: number }; close: { medianMs: number } }>;
     const medians = rows.flatMap((row) => [row.open.medianMs, row.close.medianMs]).filter((value) => value > 0);
     const median = medians.sort((a, b) => a - b)[Math.floor(medians.length / 2)] ?? 0;
-    report.refreshHz = median > 0 && median < 12 ? 120 : 60;
-    report.hz120Measurable = median > 0 && median < 12;
-    report.medianFrameMs = round(median);
+    report.fixtureFrameMedianMs = round(median);
   } finally {
     await browser.close();
   }
@@ -311,11 +337,15 @@ async function main() {
   writeFileSync(join(OUT, "frames.json"), `${JSON.stringify(report, null, 2)}\n`);
   const places = report.places as Record<string, { open: { maxMs: number; frames: number; dropped: number; over16_7: number; animMs: number }; close: { maxMs: number; frames: number; dropped: number; over16_7: number; animMs: number }; captureAnimations: number }>;
   const problems: string[] = [];
+  // Record windows are 200 ms open and 120 ms close (D-20261210-044).
+  // Page, library, pinned and bot scenes stay on enter (320) and ui (200).
+  const floors = (key: string) => key.endsWith("/record") ? { open: 180, close: 100 } : { open: 300, close: 180 };
   for (const [key, row] of Object.entries(places)) {
+    const floor = floors(key);
     if (row.open.frames < 8) problems.push(`${key} open recorded ${row.open.frames} frames`);
     if (row.close.frames < 4) problems.push(`${key} close recorded ${row.close.frames} frames`);
-    if (row.open.animMs < 300) problems.push(`${key} open animation ${row.open.animMs} ms`);
-    if (row.close.animMs < 180) problems.push(`${key} close animation ${row.close.animMs} ms`);
+    if (row.open.animMs < floor.open) problems.push(`${key} open animation ${row.open.animMs} ms`);
+    if (row.close.animMs < floor.close) problems.push(`${key} close animation ${row.close.animMs} ms`);
     if (row.open.dropped > 0 || row.open.over16_7 > 0) problems.push(`${key} open max ${row.open.maxMs} ms`);
     if (row.close.dropped > 0 || row.close.over16_7 > 0) problems.push(`${key} close max ${row.close.maxMs} ms`);
     if (row.captureAnimations < 1) problems.push(`${key} capture found no animation`);
@@ -330,7 +360,8 @@ declare global {
   interface Window {
     __morph: {
       prepare: (scene: (typeof SCENES)[number], theme: string) => void;
-      play: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ gaps: number[]; wallMs: number; seen: { surface: string; title: string; image: string }; landed: { surface: string; title: string; image: string } }>;
+      play: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ gaps: number[]; wallMs: number; snapshotMs: number; seen: { surface: string; title: string; image: string }; landed: { surface: string; title: string; image: string }; anims: Array<{ dur: number | string | null }> }>;
+      playIntegrated: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ gaps: number[]; wallMs: number; snapshotMs: number; anims: Array<{ dur: number | string | null }> }>;
       arm: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ count: number; duration: number }>;
       seek: (ms: number) => { count: number; duration: number };
     };

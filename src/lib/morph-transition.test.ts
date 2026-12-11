@@ -23,6 +23,9 @@ interface FakeElement {
   focus: ReturnType<typeof vi.fn>;
   animate: ReturnType<typeof vi.fn>;
   ownerDocument: Document | null;
+  parent: FakeElement | null;
+  closest: (selector: string) => FakeElement | null;
+  querySelectorAll: (selector: string) => FakeElement[];
 }
 
 function asEl(el: FakeElement): HTMLElement {
@@ -54,9 +57,21 @@ function element(id: string): FakeElement {
       return all.find((node) => matches(node, selector)) ?? null;
     },
     contains(node: Node) { return walk(el).includes(node as unknown as FakeElement); },
+    closest(selector: string) {
+      let node: FakeElement | null = el;
+      while (node) {
+        if (matches(node, selector)) return node;
+        node = node.parent;
+      }
+      return null;
+    },
+    querySelectorAll(selector: string) {
+      return walk(el).filter((node) => node !== el && matches(node, selector));
+    },
     focus: vi.fn(),
     animate: vi.fn(() => ({ finished: Promise.resolve() })),
     ownerDocument: null as Document | null,
+    parent: null as FakeElement | null,
   } as unknown as FakeElement;
   Object.defineProperty(el, "isConnected", { get() { return el.connected; } });
   return el;
@@ -67,19 +82,29 @@ function walk(root: FakeElement): FakeElement[] {
 }
 
 function matches(node: FakeElement, selector: string): boolean {
-  return selector.split(",").some((part) => {
-    const sel = part.trim();
-    if (sel.startsWith("[") && sel.endsWith("]")) {
-      const body = sel.slice(1, -1);
-      const [attr, raw] = body.split("=");
-      if (!raw) return node.dataset[attr!.replace(/^data-/, "")] !== undefined || node.id === attr;
-      const value = raw.replace(/^"|"$/g, "");
-      const key = attr!.replace(/^data-/, "");
-      return node.dataset[key] === value || node.id === value;
-    }
-    if (sel === "img" || sel === "svg" || sel === "span.truncate") return node.id === sel || node.dataset.tag === sel;
-    return node.id === sel;
-  });
+  return selector.split(",").some((part) => matchOne(node, part.trim()));
+}
+
+function matchOne(node: FakeElement, sel: string): boolean {
+  if (sel.includes("][")) {
+    const parts = sel.split("][").map((piece, index, all) => {
+      let item = piece;
+      if (index === 0) item = item.replace(/^\[/, "");
+      if (index === all.length - 1) item = item.replace(/\]$/, "");
+      return `[${item}]`;
+    });
+    return parts.every((piece) => matchOne(node, piece));
+  }
+  if (sel.startsWith("[") && sel.endsWith("]")) {
+    const body = sel.slice(1, -1);
+    const [attr, raw] = body.split("=");
+    if (!raw) return node.dataset[attr!.replace(/^data-/, "")] !== undefined || node.id === attr;
+    const value = raw.replace(/^"|"$/g, "");
+    const key = attr!.replace(/^data-/, "");
+    return node.dataset[key] === value || node.id === value;
+  }
+  if (sel === "img" || sel === "svg" || sel === "span.truncate") return node.id === sel || node.dataset.tag === sel;
+  return node.id === sel;
 }
 
 function tag(el: FakeElement, name: string, value = ""): FakeElement {
@@ -90,6 +115,7 @@ function tag(el: FakeElement, name: string, value = ""): FakeElement {
 
 function nest(parent: FakeElement, child: FakeElement): FakeElement {
   parent.kids.push(child);
+  child.parent = parent;
   child.ownerDocument = parent.ownerDocument;
   return child;
 }
@@ -342,5 +368,104 @@ describe("morph transition", () => {
     expect(hover).toContain("morphRecordSwitch(");
     const close = sourceOf("../components/persona/PersonaEditorModal.tsx");
     expect(close).toContain("closeBotMorph(");
+  });
+
+  it("a rename during the fade still closes that opening, and a newer open clears the fade", async () => {
+    // The close matches the opening, not the page object. A title update must not bail out,
+    // and a newer open must not keep the old fade's transparent fill.
+    const doc = install();
+    reduced = true;
+    vi.useFakeTimers();
+    const dest = tag(element("panel"), "data-page-panel", "cardpage1");
+    doc.querySelector = (selector: string) => selector.includes("cardpage1") ? dest : null;
+    let resolveFinished: () => void = () => {};
+    const cancel = vi.fn();
+    dest.animate = vi.fn(() => ({
+      finished: new Promise<void>((resolve) => { resolveFinished = resolve; }),
+      cancel,
+    }));
+    const page = { pageId: "cardpage1", botId: "bot", threadId: "thread", title: "Notes" };
+    pages.openPagePanel(page);
+    const opening = pages.currentOpenPage()?.openingId;
+    morph.armPageMorph("page-card", "cardpage1", asEl(element("card")), null, false);
+    pages.closePagePanel();
+    expect(pages.currentOpenPage()?.openingId).toBe(opening);
+    pages.renameOpenPage("cardpage1", "Renamed");
+    expect(pages.currentOpenPage()?.title).toBe("Renamed");
+    expect(pages.currentOpenPage()?.openingId).toBe(opening);
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pages.currentOpenPage()).toBeNull();
+
+    pages.openPagePanel(page);
+    morph.armPageMorph("page-card", "cardpage1", asEl(element("card")), null, false);
+    let resolveNext: () => void = () => {};
+    dest.animate = vi.fn(() => ({
+      finished: new Promise<void>((resolve) => { resolveNext = resolve; }),
+      cancel,
+    }));
+    pages.closePagePanel();
+    morph.disarmMorph(morph.pageMorphId("cardpage1"));
+    pages.openPagePanel({ ...page, title: "Next" });
+    expect(pages.currentOpenPage()?.title).toBe("Next");
+    resolveNext();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pages.currentOpenPage()?.title).toBe("Next");
+    expect(dest.style.opacity).toBe("");
+    expect(cancel).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("a menu, the command palette and settings stay plain, and a team map uses its own card", () => {
+    const doc = install();
+    const menu = tag(element("menu"), "role", "menu");
+    const item = nest(menu, element("item"));
+    let updated = false;
+    expect(morph.openBotMorph("nova", () => { updated = true; }, asEl(item))).toBe("plain");
+    expect(updated).toBe(true);
+    expect(started).toEqual([]);
+
+    const palette = tag(element("palette"), "data-command-palette", "");
+    const input = nest(palette, element("input"));
+    doc.activeElement = asEl(input) as unknown as Element;
+    updated = false;
+    expect(morph.openBotMorph("nova", () => { updated = true; })).toBe("plain");
+    expect(updated).toBe(true);
+
+    const settings = tag(element("settings"), "data-settings-surface", "");
+    const button = nest(settings, element("button"));
+    expect(morph.openBotMorph("nova", () => {}, asEl(button))).toBe("plain");
+
+    const sidebar = tag(element("sidebar"), "data-sidebar-bot-row", "nova");
+    const map = tag(element("map"), "data-team-map", "");
+    const card = nest(map, tag(element("card"), "data-org-card", ""));
+    card.dataset["bot-id"] = "nova";
+    const pop = nest(map, tag(element("pop"), "data-team-map-popover", ""));
+    const opener = nest(pop, element("opener"));
+    map.ownerDocument = doc as unknown as Document;
+    doc.querySelectorAll = () => [asEl(sidebar)] as unknown as HTMLElement[];
+    expect(morph.openBotMorph("nova", () => {}, asEl(opener))).toBe("morph");
+    expect(morph.morphSession("bot:nova")?.source.surface).toBe(asEl(card));
+    expect(morph.botMorphOpener("nova")).toBe(asEl(opener));
+    morph.closeBotMorph("nova", () => {});
+    raf[0]?.(0);
+    expect(opener.focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it("marks a record morph so the shared window timing applies", () => {
+    install();
+    const source = element("source");
+    morph.armMorph({ id: "record:desk_ticket_1", kind: "record", source: parts(source), opener: null, restoreFocus: false });
+    morph.playMorphOpen({
+      id: "record:desk_ticket_1",
+      source: parts(source),
+      destination: () => parts(element("dest")),
+      update: () => {},
+      inApp: true,
+    });
+    expect(dataset.morph).toBe("open");
+    expect(dataset.morphKind).toBe("record");
   });
 });

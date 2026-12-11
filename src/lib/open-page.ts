@@ -42,6 +42,8 @@ export interface OpenPage {
   onReturn?: () => void;
   /** The Library can host a legacy artifact without giving it a published page ID. */
   artifact?: boolean;
+  /** Stable for this opening. A title update keeps it, so a close still matches. */
+  openingId?: number;
 }
 
 const ID = /^[A-Za-z0-9_-]{8,40}$/;
@@ -50,6 +52,15 @@ const MAX_PLACES = 200;
 let current: OpenPage | null = null;
 const listeners = new Set<() => void>();
 const places = new Map<string, number>();
+/** Each openPagePanel takes a ticket. A later open or a cancel makes the earlier one a no-op. */
+let openTicket = 0;
+let nextOpening = 1;
+
+function publish(page: OpenPage, openingId: number): void {
+  const openedAt = current?.openingId === openingId ? current.openedAt : (page.openedAt ?? Date.now());
+  current = { ...page, openingId, openedAt };
+  emit();
+}
 
 function emit(): void {
   for (const listener of listeners) listener();
@@ -119,9 +130,12 @@ export function openPagePanel(page: OpenPage): void {
   if (!ID.test(page.pageId)) return;
   const id = pageMorphId(page.pageId);
   const session = morphSession(id);
+  const ticket = ++openTicket;
+  const openingId = nextOpening++;
   const apply = () => {
-    current = { ...page, openedAt: page.openedAt ?? Date.now() };
-    emit();
+    if (ticket !== openTicket) return false;
+    publish(page, openingId);
+    return true;
   };
   // No card was armed (a direct open, a menu): the panel appears as before.
   if (!session) {
@@ -131,6 +145,7 @@ export function openPagePanel(page: OpenPage): void {
   // After the current commit, so a library open from a layout effect still
   // snapshots the row and mounts the panel inside the transition.
   queueMicrotask(() => {
+    if (ticket !== openTicket) return;
     const armed = morphSession(id);
     if (!armed) {
       if (!current || current.pageId !== page.pageId) apply();
@@ -147,6 +162,11 @@ export function openPagePanel(page: OpenPage): void {
   });
 }
 
+/** Drop a page open that has not published yet (the visit left, or its close ran first). */
+export function cancelScheduledPageOpen(): void {
+  openTicket += 1;
+}
+
 /** The open page was renamed: a message sent from it names the new title. */
 export function renameOpenPage(pageId: string, title: string): void {
   if (!current || current.pageId !== pageId || current.title === title) return;
@@ -157,14 +177,16 @@ export function renameOpenPage(pageId: string, title: string): void {
 /** Close the open page; with `pageId`, only when that page is the open one. */
 export function closePagePanel(pageId?: string): void {
   if (!current || (pageId && current.pageId !== pageId)) return;
-  const closing = current;
-  const id = pageMorphId(closing.pageId);
+  const closingId = current.openingId;
+  const closingPageId = current.pageId;
+  const id = pageMorphId(closingPageId);
   const session = morphSession(id);
   const apply = () => {
-    if (current !== closing) return;
+    if (!current || current.openingId !== closingId) return false;
     current = null;
     emit();
     disarmMorph(id);
+    return true;
   };
   if (!session) {
     apply();
@@ -173,7 +195,7 @@ export function closePagePanel(pageId?: string): void {
   playMorphClose({
     id,
     source: session.source,
-    destination: () => pagePanelParts(closing.pageId),
+    destination: () => pagePanelParts(closingPageId),
     update: apply,
     restoreFocus: session.restoreFocus,
     opener: session.opener,
@@ -217,6 +239,7 @@ export function resetOpenPage(): void {
   current = null;
   places.clear();
   hosts.clear();
+  openTicket += 1;
   resetMorph();
   emit();
 }

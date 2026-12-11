@@ -399,6 +399,8 @@ struct ChatView: View {
             RecordCardSheet(start: item)
                 .environmentObject(session)
                 .environment(\.recordAsk, { askAboutRecord($0) })
+                .modifier(CardZoomAppear())
+                .modifier(CardZoomNavigation())
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }

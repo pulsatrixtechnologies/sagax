@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { parseGithubUrl } from "@/lib/github-refs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HOVER_CLOSE_GRACE_MS, HOVER_OPEN_DELAY_MS, LinkHoverCard, LinkPreviewCard, placeCard } from "./LinkHoverCard";
+import { HOVER_CLOSE_GRACE_MS, HOVER_OPEN_DELAY_MS, HoverCard, LinkHoverCard, LinkPreviewCard, placeCard } from "./LinkHoverCard";
 import { LONG_PRESS_MS } from "@/lib/long-press";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -275,5 +275,70 @@ describe("copying a chat link from its card", () => {
       expect(card()?.contains(document.activeElement)).not.toBe(true);
     }
     expect(card()).toBeNull();
+  });
+});
+
+describe("record morph hover", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  const animate = HTMLElement.prototype.animate;
+
+  beforeEach(() => {
+    document.documentElement.dataset.reducedMotion = "true";
+    HTMLElement.prototype.animate = function animateStandIn() {
+      let resolveFinished: () => void = () => {};
+      const finished = new Promise<void>((resolve) => { resolveFinished = resolve; });
+      return { finished, cancel: () => { this.style.opacity = ""; resolveFinished(); } } as unknown as Animation;
+    };
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    HTMLElement.prototype.animate = animate;
+    delete document.documentElement.dataset.reducedMotion;
+  });
+
+  function preview(label: string, morphId: string) {
+    return createElement(HoverCard, {
+      morphId,
+      kind: "record-preview",
+      pinnable: true,
+      motion: true,
+      trigger: "hover",
+      label,
+      card: () => createElement("p", null, label),
+      children: (anchor) => createElement("button", { ...anchor, type: "button" }, label),
+    });
+  }
+
+  it("keeps hover motion on an unpinned preview and drops it once the morph is pinned", () => {
+    // Hover motion is for the preview. The pinned window uses the morph, so it does not also play the hover entrance.
+    vi.useFakeTimers();
+    act(() => root.render(preview("Ticket", "record:desk:ticket:1001")));
+    const button = host.querySelector("button")!;
+    act(() => { button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); });
+    act(() => { vi.advanceTimersByTime(HOVER_OPEN_DELAY_MS); });
+    const card = document.querySelector<HTMLElement>("[data-record-preview]")!;
+    expect(card.getAttribute("role")).toBe("tooltip");
+    expect(card.className).toContain("hover-card-in");
+    act(() => { button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
+    expect(card.getAttribute("role")).toBe("dialog");
+    expect(card.className).not.toContain("hover-card-in");
+    vi.useRealTimers();
+  });
+
+  it("leaves one interactive dialog through a reduced-motion handoff", async () => {
+    // The old pin stays painted through the fade. It is inert before the next pin is interactive.
+    act(() => root.render(createElement("div", null, preview("First", "record:desk:ticket:1"), preview("Second", "record:desk:ticket:2"))));
+    const [first, second] = [...host.querySelectorAll("button")];
+    act(() => { first!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
+    act(() => { second!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
+    const dialogs = [...document.querySelectorAll<HTMLElement>("[role=dialog]")];
+    const interactive = dialogs.filter((node) => !node.inert && !node.hasAttribute("inert"));
+    expect(dialogs.length).toBeGreaterThan(0);
+    expect(interactive).toHaveLength(1);
   });
 });

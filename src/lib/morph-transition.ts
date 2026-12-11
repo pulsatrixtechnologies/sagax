@@ -3,7 +3,8 @@
  * The browser's View Transitions API moves the surface, and the title and the
  * image keep one picture through the motion. No second duration or curve: the
  * open uses the enter token and the emphasized curve, the close uses the ui
- * token and the exit curve (src/styles.css, src/lib/motion.ts).
+ * token and the exit curve (src/styles.css, src/lib/motion.ts). A record
+ * window is the shared 200 ms open and 120 ms close (D-20261210-044).
  *
  * Reduced motion (the system setting or :root[data-reduced-motion]) does not
  * morph. A short fade plays instead, the same 120ms step as
@@ -38,7 +39,8 @@ export interface MorphPlay {
   id: string;
   source: MorphParts;
   destination: () => MorphParts;
-  update: () => void;
+  /** Return false when this close no longer owns the surface, so the fade is dropped. */
+  update: () => boolean | void;
   inApp: boolean;
   restoreFocus?: boolean;
   opener?: HTMLElement | null;
@@ -127,16 +129,21 @@ function onScreen(el: HTMLElement | null): boolean {
   return box.bottom > 0 && box.right > 0 && box.top < height && box.left < width;
 }
 
-function beginMark(kind: "open" | "close" | "fade"): number {
+function beginMark(kind: "open" | "close" | "fade", itemKind?: MorphKind): number {
   morphToken += 1;
   const token = morphToken;
-  if (typeof document !== "undefined") document.documentElement.dataset.morph = kind;
+  if (typeof document !== "undefined" && document.documentElement?.dataset) {
+    document.documentElement.dataset.morph = kind;
+    if (itemKind) document.documentElement.dataset.morphKind = itemKind;
+    else delete document.documentElement.dataset.morphKind;
+  }
   return token;
 }
 
 function endMark(token: number): void {
-  if (token !== morphToken || typeof document === "undefined") return;
+  if (token !== morphToken || typeof document === "undefined" || !document.documentElement?.dataset) return;
   delete document.documentElement.dataset.morph;
+  delete document.documentElement.dataset.morphKind;
 }
 
 type ViewTransitionLike = { finished: Promise<void> };
@@ -148,16 +155,23 @@ function startViewTransition(doc: Document, update: () => void): ViewTransitionL
 }
 
 /** The short fade. `micro` and `--transition-duration-fade` are the same step. */
-function fadeElement(el: HTMLElement, direction: "open" | "close"): Promise<void> {
-  if (typeof el.animate !== "function") return Promise.resolve();
+function fadeElement(el: HTMLElement, direction: "open" | "close"): { done: Promise<void>; cancel: () => void } {
+  const clear = () => { el.style.opacity = ""; };
+  if (typeof el.animate !== "function") return { done: Promise.resolve(), cancel: clear };
   if (direction === "open") el.style.opacity = "0";
   const animation = el.animate(
     direction === "open" ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
     { duration: MOTION_MS.micro, easing: "linear", fill: direction === "open" ? "backwards" : "forwards" },
   );
   const done = animation.finished.then(() => undefined, () => undefined);
-  if (direction === "open") void done.then(() => { el.style.opacity = ""; });
-  return done;
+  if (direction === "open") void done.then(clear);
+  return {
+    done,
+    cancel: () => {
+      if (typeof animation.cancel === "function") animation.cancel();
+      clear();
+    },
+  };
 }
 
 function restoreOpener(opener: HTMLElement | null | undefined, restore: boolean): void {
@@ -177,7 +191,7 @@ function fadeOpen(play: MorphPlay, token: number): MorphResult {
   const dest = play.destination();
   const surface = dest.surface;
   if (!surface) endMark(token);
-  else void fadeElement(surface, "open").then(() => endMark(token));
+  else void fadeElement(surface, "open").done.then(() => endMark(token));
   return "fade";
 }
 
@@ -185,12 +199,17 @@ function fadeClose(play: MorphPlay, token: number): MorphResult {
   const dest = play.destination();
   const surface = dest.surface;
   let settled = false;
+  let fade: { done: Promise<void>; cancel: () => void } | null = null;
   const finish = () => {
     if (settled) return;
     settled = true;
-    flushSync(play.update);
-    restoreOpener(play.opener, play.restoreFocus === true);
-    endMark(token);
+    const live = token === morphToken;
+    const closed = flushSync(() => play.update());
+    // A rename keeps the opening. A newer open returns false: drop the fade
+    // so fill-forwards does not leave the live surface transparent.
+    if (closed === false || !live) fade?.cancel();
+    if (closed !== false) restoreOpener(play.opener, play.restoreFocus === true);
+    if (live) endMark(token);
   };
   if (!surface) {
     finish();
@@ -199,7 +218,8 @@ function fadeClose(play: MorphPlay, token: number): MorphResult {
   // The picture fades on the element. The unmount follows the same step on a
   // timer, so a test clock (and a browser that does not finish the animation)
   // still closes the window.
-  void fadeElement(surface, "close").then(finish);
+  fade = fadeElement(surface, "close");
+  void fade.done.then(finish);
   const timer = setTimeout(finish, MOTION_MS.micro);
   if (typeof timer === "object" && timer && "unref" in timer) timer.unref();
   return "fade";
@@ -219,7 +239,7 @@ export function playMorphOpen(play: MorphPlay): MorphResult {
   const reduced = prefersReducedMotion();
   const supported = typeof document.startViewTransition === "function";
   const decision = morphDecision({ reduced, supported, sourceOnScreen: onScreen(play.source.surface), inApp: play.inApp });
-  const token = beginMark(decision === "morph" ? "open" : "fade");
+  const token = beginMark(decision === "morph" ? "open" : "fade", morphSession(play.id)?.kind);
   if (decision === "fade") return fadeOpen(play, token);
   tag(play.source, play.id);
   let dest = empty();
@@ -236,11 +256,15 @@ export function playMorphOpen(play: MorphPlay): MorphResult {
     untag(dest);
     if (!ran) return fadeOpen(play, token);
     const surface = dest.surface;
-    if (surface) void fadeElement(surface, "open").then(() => endMark(token));
+    if (surface) void fadeElement(surface, "open").done.then(() => endMark(token));
     else endMark(token);
     return "fade";
   }
   const clear = () => {
+    if (token !== morphToken) {
+      if (dest.surface) dest.surface.style.opacity = "";
+      return;
+    }
     untag(play.source);
     untag(dest);
     endMark(token);
@@ -257,7 +281,7 @@ export function playMorphClose(play: MorphPlay): MorphResult {
   const reduced = prefersReducedMotion();
   const supported = typeof document.startViewTransition === "function";
   const decision = morphDecision({ reduced, supported, sourceOnScreen: onScreen(play.source.surface), inApp: play.inApp });
-  const token = beginMark(decision === "morph" ? "close" : "fade");
+  const token = beginMark(decision === "morph" ? "close" : "fade", morphSession(play.id)?.kind);
   if (decision === "fade") return fadeClose(play, token);
   const dest = play.destination();
   if (!dest.surface) return fadeClose(play, token);
@@ -277,6 +301,10 @@ export function playMorphClose(play: MorphPlay): MorphResult {
     return "fade";
   }
   const clear = () => {
+    if (token !== morphToken) {
+      if (dest.surface) dest.surface.style.opacity = "";
+      return;
+    }
     untag(play.source);
     untag(dest);
     endMark(token);
@@ -308,7 +336,10 @@ export function disarmOtherPages(pageId: string): void {
 export function resetMorph(): void {
   sessions.clear();
   morphToken += 1;
-  if (typeof document !== "undefined" && document.documentElement?.dataset) delete document.documentElement.dataset.morph;
+  if (typeof document !== "undefined" && document.documentElement?.dataset) {
+    delete document.documentElement.dataset.morph;
+    delete document.documentElement.dataset.morphKind;
+  }
 }
 
 /** Arm the page the click is on. A menu passes no surface and arms nothing. */
@@ -352,19 +383,33 @@ function botParts(root: HTMLElement | null): MorphParts {
   return dedupe(root, title, image);
 }
 
-/** The on-screen row or tile. The one holding focus wins when several show. */
-export function botRowSource(botId: string): HTMLElement | null {
-  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return null;
+const PLAIN_OPEN = "[data-command-palette], [role=\"menu\"], [role=\"menuitem\"], [data-settings-surface], [data-settings-dialog]";
+const CARD_SURFACE = "[data-sidebar-bot-row], [data-org-card], [data-bot-tile]";
+
+function asControl(node: unknown): HTMLElement | null {
+  if (!node || typeof (node as HTMLElement).closest !== "function") return null;
+  return node as HTMLElement;
+}
+
+/** A row or tile inside `root` only. The one holding focus wins when several show. */
+export function botRowSource(botId: string, root: ParentNode | null): HTMLElement | null {
+  if (!root || typeof root.querySelectorAll !== "function") return null;
   const id = attr(botId);
   const found = [
-    ...document.querySelectorAll<HTMLElement>(`[data-sidebar-bot-row="${id}"]`),
-    ...document.querySelectorAll<HTMLElement>(`[data-org-card][data-bot-id="${id}"]`),
-    ...document.querySelectorAll<HTMLElement>(`[data-bot-tile="${id}"]`),
+    ...root.querySelectorAll<HTMLElement>(`[data-sidebar-bot-row="${id}"]`),
+    ...root.querySelectorAll<HTMLElement>(`[data-org-card][data-bot-id="${id}"]`),
+    ...root.querySelectorAll<HTMLElement>(`[data-bot-tile="${id}"]`),
   ];
-  const active = document.activeElement;
+  const active = typeof document !== "undefined" ? document.activeElement : null;
   const holds = (node: HTMLElement) => active instanceof Node && (node === active || node.contains(active));
   found.sort((a, b) => Number(holds(b)) - Number(holds(a)));
   return found.find((node) => onScreen(node)) ?? null;
+}
+
+/** The control that opened this bot, when it is still connected. */
+export function botMorphOpener(botId: string): HTMLElement | null {
+  const opener = morphSession(morphItemId("bot", botId))?.opener ?? null;
+  return opener?.isConnected ? opener : null;
 }
 
 /** A record chip and its window. Hover closes and menus call `apply` only. */
@@ -421,23 +466,36 @@ export function isOwnAppWindow(): boolean {
 export function fadeOwnWindow(el: HTMLElement | null): void {
   if (!el || !isOwnAppWindow()) return;
   const token = beginMark("fade");
-  void fadeElement(el, "open").then(() => endMark(token));
+  void fadeElement(el, "open").done.then(() => endMark(token));
 }
 
-export function openBotMorph(botId: string, update: () => void): MorphResult {
+export function openBotMorph(botId: string, update: () => void, control?: HTMLElement | null): MorphResult {
   if (typeof document === "undefined") {
     update();
     return "plain";
   }
-  const row = botRowSource(botId);
-  if (!row) {
+  // No control: the element that was active. An explicit null stays plain.
+  const origin = control === undefined ? asControl(document.activeElement) : control;
+  const plain = !origin || Boolean(origin.closest(PLAIN_OPEN));
+  const map = origin?.closest("[data-team-map-popover], [data-team-map]");
+  const mapRoot = map ? (origin?.closest("[data-team-map]") ?? origin?.ownerDocument?.querySelector<HTMLElement>("[data-team-map]") ?? null) : null;
+  const sourceEl = plain ? null : map ? botRowSource(botId, mapRoot) : origin?.closest<HTMLElement>(CARD_SURFACE) ?? null;
+  if (!origin || !sourceEl) {
     update();
     return "plain";
   }
   const id = morphItemId("bot", botId);
-  const source = botParts(row);
-  armMorph({ id, kind: "bot", source, opener: null, restoreFocus: false });
-  return playMorphOpen({ id, source, destination: botProfileParts, update, inApp: !isOwnAppWindow() });
+  const source = botParts(sourceEl);
+  armMorph({ id, kind: "bot", source, opener: origin, restoreFocus: true });
+  return playMorphOpen({
+    id,
+    source,
+    destination: botProfileParts,
+    update,
+    opener: origin,
+    restoreFocus: true,
+    inApp: !isOwnAppWindow(),
+  });
 }
 
 export function closeBotMorph(botId: string, update: () => void): MorphResult {
@@ -452,8 +510,8 @@ export function closeBotMorph(botId: string, update: () => void): MorphResult {
     source: session.source,
     destination: botProfileParts,
     update: () => { update(); disarmMorph(id); },
-    restoreFocus: false,
-    opener: null,
+    restoreFocus: session.restoreFocus,
+    opener: session.opener,
     inApp: !isOwnAppWindow(),
   });
 }

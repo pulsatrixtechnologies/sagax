@@ -64,6 +64,8 @@ struct GroupPanelLibrary: View {
         .fullScreenCover(item: $openedPage) { page in
             PageFullScreen(pageId: page.id, title: page.title) { library.replace($0) }
                 .environmentObject(session)
+                .modifier(CardZoomAppear())
+                .modifier(CardZoomNavigation())
         }
         .sheet(item: $sharingPage) { page in
             if let version = PageViewRules.versionToShow(page: page, asked: nil) {

@@ -37,8 +37,8 @@ import { remarkBareImages } from "@/lib/remark-bare-images";
 import { remarkSoftBreaks } from "@/lib/remark-soft-breaks";
 import { remarkMentions, samePeers, type MentionPeer } from "@/lib/mentions";
 
-import { codeFenceChrome, remarkCodeFenceInfo } from "../lib/code-block";
-import { CodeBlock, CODE_BUBBLE_COLLAPSE_LINES } from "./CodeBlock";
+import { codeFenceChrome, hash, remarkCodeFenceInfo } from "../lib/code-block";
+import { CodeBlock, CODE_COLLAPSE_LINES } from "./CodeBlock";
 export {
   CodeBlock,
   CODE_COLLAPSE_LINES,
@@ -107,14 +107,6 @@ const MERMAID_CACHE_MAX = 50;
 // every mermaid.render() call needs an id no earlier call used, including the
 // calls that failed and may have left an orphan element behind
 let mermaidRenderId = 0;
-const hash = (s: string) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36);
-};
 
 // the text size is part of the key: diagrams follow the app's text scale
 const mermaidKey = (scheme: "dark" | "light", code: string, fontSize = MERMAID_DEFAULT_FONT_PX) => `${scheme}:${fontSize}:${hash(code)}`;
@@ -988,7 +980,7 @@ const MAY_LINK_THREAD = /#[^\s#]|sagax/i;
 const NO_THREAD_REFS: ThreadRefsValue = { threads: [] };
 
 /** Render message Markdown with math, protected code, scoped attachments, and mentions. */
-function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION_PEERS, everyone = false, youtubeSendToBot, delivered, inert = false, emailDrafts = true, draftId, pendingFileAccess = false, offerSagaxCopy = false }: {
+function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION_PEERS, everyone = false, youtubeSendToBot, delivered, inert = false, emailDrafts = true, draftId, pendingFileAccess = false, offerSagaxCopy = false, collapseCodeAfter = CODE_COLLAPSE_LINES }: {
   text: string; message?: MessageAttachmentContext; botId?: string;
   /** A room is streaming this text. The stored message will establish file access. */
   pendingFileAccess?: boolean;
@@ -1007,6 +999,8 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   /** When set, the YouTube widget can hand a fetched transcript to the bot. */
   youtubeSendToBot?: (text: string) => void;
   delivered?: DeliveredFiles;
+  /** Fold a fenced block after this many lines. A chat bubble passes 16; other surfaces keep 30. */
+  collapseCodeAfter?: number;
 }) {
   // "#Title" mentions link to the threads the person can see (ThreadRefs);
   // @mentions were already decorated by remarkMentions, which runs first.
@@ -1076,7 +1070,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         const fenceTitle = fromCode.title ?? fromPre.title;
         const fenceLines = fromCode.highlightedLines.length > 0 ? fromCode.highlightedLines : fromPre.highlightedLines;
         const fencedBlock = (source: string, language: string) => (
-          <CodeBlock code={source} lang={language} title={fenceTitle} highlightedLines={fenceLines} collapseAfter={CODE_BUBBLE_COLLAPSE_LINES} />
+          <CodeBlock code={source} lang={language} title={fenceTitle} highlightedLines={fenceLines} collapseAfter={collapseCodeAfter} />
         );
         // children can be a string OR an array of strings/nodes: flatten
         // strings only, so String() never comma-joins an array
@@ -1377,7 +1371,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         return <hr className="border-hairline/40" />;
       },
     } as Components;
-  }, [threadId, messageId, botId, threads, currentBotId, openFence, prefix, delivered, inert, draftId, drawImage, pendingFileAccess, offerSagaxCopy]);
+  }, [threadId, messageId, botId, threads, currentBotId, openFence, prefix, delivered, inert, draftId, drawImage, pendingFileAccess, offerSagaxCopy, collapseCodeAfter]);
   // KaTeX loads the first time a message actually holds math (ensureChatKatex).
   const needsMath = normalizedSourceHasMath(source);
   const [katexReady, setKatexReady] = useState(() => katexPlugin !== null);
@@ -1440,6 +1434,7 @@ export const ChatMarkdown = memo(ChatMarkdownComponent, (previous, next) => (
   && previous.pendingFileAccess === next.pendingFileAccess
   && previous.offerSagaxCopy === next.offerSagaxCopy
   && previous.draftId === next.draftId
+  && previous.collapseCodeAfter === next.collapseCodeAfter
   && sameDelivered(previous.delivered, next.delivered)
 ));
 

@@ -8,6 +8,8 @@ import * as threadFiles from "@/lib/thread-file-links";
 import {
   ChatMarkdown,
   CodeBlock,
+  CODE_BUBBLE_COLLAPSE_LINES,
+  CODE_COLLAPSE_LINES,
   HIGHLIGHT_CACHE_MAX,
   HIGHLIGHT_CACHE_MAX_CHARS,
   HIGHLIGHT_MAX_CHARS,
@@ -928,6 +930,7 @@ describe("ChatMarkdown code blocks", () => {
     expect(html).toContain("@min-[28rem]/codeblock:inline");
     expect(html).toContain('aria-label="Copy code to clipboard"');
     expect(html).toContain('aria-label="Wrap long lines"');
+    // Save lives in the block menu, so the header no longer names the download.
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).not.toContain('aria-label="Download snippet as file"');
   });
@@ -944,9 +947,14 @@ describe("ChatMarkdown code blocks", () => {
       text: "```ts\nconst x = 1;\n\n```",
     }));
     expect(html).toContain("2 lines");
+    // The blank line is its own numbered row. It is no longer a newline
+    // sitting immediately before </pre>, which was the previous check.
     expect(html).toContain("const x = 1;");
+    const codeAt = html.indexOf("const x = 1;");
+    const blankRow = html.indexOf('data-line="2"');
+    expect(codeAt).toBeGreaterThanOrEqual(0);
+    expect(codeAt).toBeLessThan(blankRow);
     expect(html).toContain('data-line="1"');
-    expect(html).toContain('data-line="2"');
   });
 
   it("renders normalized language badge, line count, and accessible buttons for fenced code", () => {
@@ -958,6 +966,7 @@ describe("ChatMarkdown code blocks", () => {
     expect(html).toContain("2 lines");
     expect(html).toContain('aria-label="Copy code to clipboard"');
     expect(html).toContain('aria-label="Wrap long lines"');
+    // Save moved into the block menu, so the header no longer names the download.
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-label="More options"');
     expect(html).toContain('title="Copy code"');
@@ -991,10 +1000,16 @@ describe("ChatMarkdown code blocks", () => {
     expect(html).toContain("4 lines");
     expect(html).toContain('aria-label="Copy code to clipboard"');
     expect(html).toContain('aria-label="Wrap long lines"');
+    // Save moved into the block menu, so this block no longer shows the download label.
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain("line1");
-    expect(html).toContain("line2");
-    expect(html).toContain("line3");
+    // Each row is its own element, so the source is no longer one "line1\nline2\nline3" text node.
+    // The order of the rows is what that check held.
+    const line1 = html.indexOf("line1");
+    const line2 = html.indexOf("line2");
+    const line3 = html.indexOf("line3");
+    expect(line1).toBeGreaterThanOrEqual(0);
+    expect(line1).toBeLessThan(line2);
+    expect(line2).toBeLessThan(line3);
     expect(html).toContain('data-line="4"');
   });
 
@@ -1030,6 +1045,35 @@ describe("ChatMarkdown code blocks", () => {
     }))).not.toContain("Show all");
     const thirty = Array.from({ length: 30 }, (_, index) => `L${index}`).join("\n");
     expect(renderToStaticMarkup(createElement(CodeBlock, { code: thirty, lang: "ts" }))).not.toContain("Show all");
+  });
+
+  it("folds after 16 lines only in a chat bubble", () => {
+    const seventeen = Array.from({ length: CODE_BUBBLE_COLLAPSE_LINES + 1 }, (_, index) => `L${index}`).join("\n");
+    const fence = `\`\`\`ts\n${seventeen}\n\`\`\``;
+    const bubble = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: fence, collapseCodeAfter: CODE_BUBBLE_COLLAPSE_LINES,
+    }));
+    expect(bubble).toContain(`Show all ${CODE_BUBBLE_COLLAPSE_LINES + 1} lines`);
+    expect(bubble).toContain("max-h-[18rem]");
+    expect(bubble).toContain("duration-ui");
+    expect(bubble).toContain("ease-out-quint");
+    // Other markdown surfaces keep the 30-line fold.
+    expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: fence }))).not.toContain("Show all");
+    const pastDefault = Array.from({ length: CODE_COLLAPSE_LINES + 1 }, (_, index) => `L${index}`).join("\n");
+    const surface = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: `\`\`\`ts\n${pastDefault}\n\`\`\``,
+    }));
+    expect(surface).toContain(`Show all ${CODE_COLLAPSE_LINES + 1} lines`);
+    expect(surface).toContain("max-h-[22rem]");
+    for (const path of [
+      "./ChatView.tsx-parts/Bubble.tsx",
+      "./LiveReply.tsx",
+      "./GroupView.tsx-parts/RoomTextMessage.tsx",
+      "./BotExchangeChip.tsx",
+    ]) {
+      expect(readFileSync(new URL(path, import.meta.url), "utf8")).toContain("collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}");
+    }
+    expect(readFileSync(new URL("./coding/CodingChat.tsx", import.meta.url), "utf8")).not.toContain("CODE_BUBBLE_COLLAPSE_LINES");
   });
 });
 

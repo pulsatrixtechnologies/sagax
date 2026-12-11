@@ -22,7 +22,7 @@ import { useHoverDwell } from "@/hooks/use-hover-dwell";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { useRemoteClient } from "@/lib/render-reads";
 import { formatTime, type Message } from "@/state/store";
-import { ChatMarkdown } from "../ChatMarkdown";
+import { ChatMarkdown, CODE_BUBBLE_COLLAPSE_LINES } from "../ChatMarkdown";
 import { VoiceNoteBubble, type VoiceNoteAttachment } from "../VoiceNoteBubble";
 import { RawMarkdownView } from "../RawMarkdownToggle";
 import { MessageBoundary } from "../MessageBoundary";
@@ -429,6 +429,7 @@ export const Bubble = memo(function Bubble({
                     offerSagaxCopy={message.role === "bot" && !peer}
                     youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body })}
                     delivered={group?.delivered}
+                    collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
                   />
                 </div>
               ) : null}

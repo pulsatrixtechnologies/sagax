@@ -2419,10 +2419,16 @@
 }
 
 /* Numbered rows of a chat code block. The number sticks to the left while
-   the code scrolls inside the block, never the page. */
+   the code scrolls inside the block, never the page. Shiki writes a newline
+   between row spans. With .line { display:block } that newline is an empty
+   line, so the fence collapses whitespace and each row keeps its own pre. */
 .code-fence {
   min-width: 0;
   font-family: var(--font-mono);
+  white-space: normal;
+}
+.code-fence code {
+  white-space: normal;
 }
 .code-fence .line {
   display: block;
@@ -2435,6 +2441,9 @@
   width: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* A wrapped row stays in the code column, past the gutter. */
+  padding-inline-start: calc(var(--code-gutter, 2.75rem) + 0.75rem);
+  text-indent: calc(-1 * (var(--code-gutter, 2.75rem) + 0.75rem));
 }
 .code-fence .code-gutter {
   display: inline-block;

@@ -5,6 +5,16 @@
 
 import { activeLocale, t } from "./i18n";
 
+/** FNV-1a as base 36. One hash for the highlight cache and the diagram cache. */
+export function hash(value: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
 /** Known language identifier mappings for user-friendly display labels. */
 const KNOWN_LANGUAGES: Record<string, string> = {
   // JavaScript & TypeScript

@@ -6,12 +6,14 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, WrapText, X } from "lucide-react";
 import { highlightFence, HIGHLIGHT_MAX_CHARS } from "./chat-code-highlight";
 import { useCopyFeedback } from "@/lib/copy-text";
+import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 import {
   countLines,
   decorateCodeLines,
   downloadSnippetFile,
   formatLineCount,
   getLanguageDisplayName,
+  hash,
   snippetDownloadName,
 } from "../lib/code-block";
 import { cn } from "@/lib/cn";
@@ -40,15 +42,6 @@ function rememberHighlight(key: string, html: string) {
     chars -= oldestHtml.length;
   }
 }
-
-const hash = (value: string) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < value.length; i++) {
-    h ^= value.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36);
-};
 
 const highlightKey = (lang: string, code: string) => `${lang}:${hash(code)}`;
 
@@ -133,6 +126,8 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
   const { state: copied, copy } = useCopyFeedback(code);
   const [wrapLines, setWrapLines] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const foldBody = useRef<HTMLDivElement>(null);
+  const foldTimer = useRef(0);
 
   useEffect(() => {
     // a block too big to highlight keeps the plain rows
@@ -168,7 +163,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
   const folded = collapsible && !expanded;
   const gutter = { "--code-gutter": `${Math.max(2, String(Math.max(lineCount, 1)).length) + 1}ch` } as CSSProperties;
   const fenceClass = cn(
-    "code-fence py-2 text-[12px] leading-[18px]",
+    "code-fence text-[12px] leading-[18px]",
     wrapLines ? "is-wrap overflow-x-hidden" : "overflow-x-auto",
   );
 
@@ -236,33 +231,57 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
           <CodeBlockMenu onSave={download} />
         </div>
       </div>
-      <div className={cn("relative", folded && (collapseAfter <= CODE_BUBBLE_COLLAPSE_LINES ? "max-h-[18rem] overflow-hidden" : "max-h-[22rem] overflow-hidden"))}>
-        {markup ? (
-          <div
-            className={cn(fenceClass, "[&_pre]:m-0 [&_pre]:!bg-transparent [&_pre]:!p-0 [&_code]:!p-0")}
-            style={gutter}
-            dangerouslySetInnerHTML={markup}
-          />
-        ) : (
-          <pre className={cn(fenceClass, "m-0 text-ink")} style={gutter}>
-            {lines.map((line, index) => {
-              const number = index + 1;
-              return (
-                <span key={number} className={marks.has(number) ? "line hl" : "line"} data-line={number}>
-                  <span className="code-gutter" aria-hidden="true">{number}</span>
-                  {line.length > 0 ? line : " "}
-                  {"\n"}
-                </span>
-              );
-            })}
-          </pre>
-        )}
-        {folded && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-inset to-transparent" />}
+      {/* Padding sits outside the fold, so 18rem is sixteen 18px rows. */}
+      <div className="py-2">
+        <div
+          ref={foldBody}
+          className={cn(
+            "relative",
+            collapsible && "overflow-hidden transition-[max-height] duration-ui ease-out-quint",
+            folded && (collapseAfter <= CODE_BUBBLE_COLLAPSE_LINES ? "max-h-[18rem]" : "max-h-[22rem]"),
+          )}
+        >
+          {markup ? (
+            <div
+              className={cn(fenceClass, "[&_pre]:m-0 [&_pre]:!bg-transparent [&_pre]:!p-0 [&_code]:!p-0")}
+              style={gutter}
+              dangerouslySetInnerHTML={markup}
+            />
+          ) : (
+            <pre className={cn(fenceClass, "m-0 text-ink")} style={gutter}>
+              {lines.map((line, index) => {
+                const number = index + 1;
+                return (
+                  <span key={number} className={marks.has(number) ? "line hl" : "line"} data-line={number}>
+                    <span className="code-gutter" aria-hidden="true">{number}</span>
+                    {line.length > 0 ? line : " "}
+                  </span>
+                );
+              })}
+            </pre>
+          )}
+          {folded && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-inset to-transparent" />}
+        </div>
       </div>
       {collapsible && (
         <button
           type="button"
-          onClick={() => setExpanded((value) => !value)}
+          onClick={() => {
+            const node = foldBody.current;
+            if (node && !prefersReducedMotion()) {
+              const cap = collapseAfter <= CODE_BUBBLE_COLLAPSE_LINES ? "18rem" : "22rem";
+              const full = `${node.scrollHeight}px`;
+              node.style.maxHeight = folded ? cap : full;
+              requestAnimationFrame(() => {
+                node.style.maxHeight = folded ? full : cap;
+              });
+              window.clearTimeout(foldTimer.current);
+              foldTimer.current = window.setTimeout(() => {
+                node.style.maxHeight = "";
+              }, MOTION_MS.ui);
+            }
+            setExpanded((value) => !value);
+          }}
           aria-expanded={expanded}
           className="flex w-full items-center justify-center gap-1 border-t border-hairline/30 bg-raised/20 px-3 py-1.5 text-[11.5px] text-ink-secondary hover:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
         >

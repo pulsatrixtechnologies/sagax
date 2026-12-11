@@ -4,7 +4,7 @@
  * ?skin=<id>&lang=<code> */
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { ChatMarkdown } from "../components/ChatMarkdown";
+import { ChatMarkdown, CODE_BUBBLE_COLLAPSE_LINES } from "../components/ChatMarkdown";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import "../styles.css";
@@ -68,13 +68,13 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <div data-gallery data-skin={skin} className="flex w-fit flex-col gap-6 bg-app">
       <Bubble width="720px" label="desktop">
-        <ChatMarkdown text={titled} />
+        <ChatMarkdown text={titled} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} />
       </Bubble>
       <Bubble width="300px" label="narrow-language">
-        <ChatMarkdown text={bare} />
+        <ChatMarkdown text={bare} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} />
       </Bubble>
       <Bubble width="300px" label="narrow-file">
-        <ChatMarkdown text={narrowTitled} />
+        <ChatMarkdown text={narrowTitled} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} />
       </Bubble>
     </div>
   </StrictMode>,

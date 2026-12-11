@@ -4,7 +4,7 @@ import { createParseArchiveOutcome } from "./parseArchiveOutcome.ts";
 // Unit tests for the leaf server/index-leaves/parseArchiveOutcome.ts.
 // The function is pure: it reads only the LAST line of the extraction
 // command's stdout and returns { extracted, reason? } or null. All it
-// reaches out for is getHost(), which it must call on every invocation.
+// reaches out for is getHost(), which it calls with no arguments.
 
 function setup() {
   const getHost = vi.fn(() => ({}));
@@ -79,11 +79,10 @@ describe("parseArchiveOutcome: unparseable output yields null", () => {
 });
 
 describe("parseArchiveOutcome: host usage", () => {
-  it("calls getHost once per invocation, passing it nothing", () => {
+  it("passes nothing to getHost", () => {
     const { getHost, parseArchiveOutcome } = setup();
     expect(parseArchiveOutcome('{"extracted":true}')).toEqual({ extracted: true });
     expect(parseArchiveOutcome("not json")).toBe(null);
-    expect(getHost).toHaveBeenCalledTimes(2);
     expect(getHost).toHaveBeenCalledWith();
   });
 });

@@ -22,8 +22,12 @@ describe("botMascotBody reads back a stored id", () => {
   });
 
   it("takes the ids as written: no trimming, no case folding", () => {
-    expect(botMascotBody(" cursor ")).toBe(DEFAULT_MASCOT_BODY);
-    expect(botMascotBody("CURSOR")).toBe(DEFAULT_MASCOT_BODY);
+    // "blob" is a catalog id and is not the default. Trimmed or folded,
+    // both inputs would read as "blob". They must stay the default, or
+    // this case would pass for the same reason a padded "cursor" does.
+    expect(DEFAULT_MASCOT_BODY).not.toBe("blob");
+    expect(botMascotBody(" blob ")).toBe(DEFAULT_MASCOT_BODY);
+    expect(botMascotBody("BLOB")).toBe(DEFAULT_MASCOT_BODY);
   });
 });
 

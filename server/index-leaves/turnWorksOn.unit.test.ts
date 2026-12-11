@@ -1,4 +1,4 @@
-// Property tests for turnWorksOn (issue #6173, family: "what a person stated").
+// Example cases for turnWorksOn (issue #6173, family: "what a person stated").
 // Each case is derived from the source comment, not from any regression input.
 import { describe, expect, it } from "vitest";
 import { turnWorksOn } from "./turnWorksOn.ts";

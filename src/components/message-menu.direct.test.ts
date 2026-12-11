@@ -32,7 +32,7 @@ const readable = [{ id: "m-nova", text: longText }];
 
 const speakState = { mine: false, ready: true, label: "Read this aloud", toggle: () => {} };
 
-function viewKeys(text: string, messageId: string, allowed: readonly { id: string; text: string }[]) {
+function viewKeys(text: string, messageId: string, menu: { id: string; text: string }) {
   return botAnswerViewItems({
     text,
     messageId,
@@ -44,7 +44,7 @@ function viewKeys(text: string, messageId: string, allowed: readonly { id: strin
     markActive: true,
     viewRaw: false,
     onToggleRaw: () => {},
-    readable: allowed,
+    menu,
   }).map((item) => item.key);
 }
 
@@ -115,7 +115,7 @@ afterEach(async () => {
 
 describe("one-to-one message menu", () => {
   it("lists the short summary and the bug report in the same order as a room", async () => {
-    expect(viewKeys(longText, "m-nova", readable)).toEqual(["speak", "voice-summary", "raw", "report"]);
+    expect(viewKeys(longText, "m-nova", readable[0]!)).toEqual(["speak", "voice-summary", "raw", "report"]);
     await draw(longText);
     await act(async () => host.querySelector<HTMLButtonElement>("[data-more-button]")!.click());
     const names = labels();
@@ -152,16 +152,24 @@ describe("one-to-one message menu", () => {
     await draw(longText);
     await act(async () => host.querySelector<HTMLButtonElement>("[data-more-button]")!.click());
     const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((row) => row.textContent === label)!;
+    // The bubble trims the answer before the menu sees it.
+    const shown = longText.trim();
     await act(async () => item(t("chat.voiceSummary")).click());
-    expect(calls.readShortSummary).toHaveBeenCalledWith(expect.objectContaining({ messageId: "m-nova" }));
+    expect(calls.readShortSummary).toHaveBeenCalledWith(expect.objectContaining({
+      clicked: { id: "m-nova", text: shown },
+      menu: { id: "m-nova", text: shown },
+    }));
     expect(speaker.speak).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ messageId: "m-nova:summary", botId: "bot-nova" }));
     await act(async () => host.querySelector<HTMLButtonElement>("[data-more-button]")!.click());
     await act(async () => item(t("chat.reportBug")).click());
-    expect(calls.reportMessageBug).toHaveBeenCalledWith(expect.objectContaining({ messageId: "m-nova" }));
+    expect(calls.reportMessageBug).toHaveBeenCalledWith(expect.objectContaining({
+      clicked: { id: "m-nova", text: shown },
+      menu: { id: "m-nova", text: shown },
+    }));
   });
 
   it("does not offer either action for another person's message", () => {
-    expect(viewKeys(longText, "m-other", readable)).toEqual(["speak", "raw"]);
+    expect(viewKeys(longText, "m-other", readable[0]!)).toEqual(["speak", "raw"]);
   });
 
   it("leaves the summary out of a short answer and still reports it", async () => {
@@ -188,6 +196,7 @@ describe("the room menu uses the same handlers", () => {
         canSpeak: true,
         viewRaw: false,
         onToggleRaw: () => {},
+        menu: readable[0]!,
       });
       direct = useOneToOneAnswerMenu({
         text: longText,
@@ -199,7 +208,7 @@ describe("the room menu uses the same handlers", () => {
         canSpeak: true,
         viewRaw: false,
         onToggleRaw: () => {},
-        readable,
+        menu: readable[0]!,
       });
       return null;
     }
@@ -213,12 +222,13 @@ describe("the room menu uses the same handlers", () => {
     roomSummary.onSelect();
     directSummary.onSelect();
     expect(calls.readShortSummary).toHaveBeenCalledTimes(2);
-    expect(calls.readShortSummary).toHaveBeenNthCalledWith(1, expect.objectContaining({ messageId: "m-nova" }));
-    expect(calls.readShortSummary).toHaveBeenNthCalledWith(2, expect.objectContaining({ messageId: "m-nova" }));
+    const same = { clicked: { id: "m-nova", text: longText }, menu: readable[0]! };
+    expect(calls.readShortSummary).toHaveBeenNthCalledWith(1, expect.objectContaining(same));
+    expect(calls.readShortSummary).toHaveBeenNthCalledWith(2, expect.objectContaining(same));
     roomReport.onSelect();
     directReport.onSelect();
-    expect(calls.reportMessageBug).toHaveBeenNthCalledWith(1, expect.objectContaining({ messageId: "m-nova" }));
-    expect(calls.reportMessageBug).toHaveBeenNthCalledWith(2, expect.objectContaining({ messageId: "m-nova" }));
+    expect(calls.reportMessageBug).toHaveBeenNthCalledWith(1, expect.objectContaining(same));
+    expect(calls.reportMessageBug).toHaveBeenNthCalledWith(2, expect.objectContaining(same));
   });
 });
 

@@ -143,6 +143,7 @@ export function RoomTextMessage({
     viewRaw,
     onToggleRaw: () => setViewRaw((raw) => !raw),
     pin,
+    menu: { id: m.id, text: botText },
   });
   // a reply with text lists its files under the text, without the ones it links inline
   // (memoized by the React Compiler on the text and the attachments)

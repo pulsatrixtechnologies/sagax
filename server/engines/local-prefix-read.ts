@@ -16,8 +16,9 @@
 //   most recent first, MAX_BOTS at most. The first warm also reads the part
 //   every bot shares, so a bot that is not among them still starts from
 //   there.
-// - when: once per start, and again when the version of Sagax is not the one
-//   written at the last read (the file below), which is what an update is.
+// - when: on every start. The read is asked once when the server listens, and
+//   it runs then whatever version was written at the last read. That file
+//   only adds ", after an update" to the log line when the version differs.
 //   One bot after the other, never two at once.
 // - when not: while a turn runs on that server, while the machine draws on
 //   its battery, or while the server does not answer yet (a model still
@@ -149,7 +150,7 @@ export function createLocalPrefixRead(deps: LocalPrefixReadDeps) {
   };
 
   return {
-    /** Read once for this start, or again after the version changed. Returns the run, which never rejects. */
+    /** Read on this start. Returns the run, which never rejects. A second call in the same start does not read again. */
     run(): Promise<void> {
       if (running) return running;
       const stored = readVersion(deps.stateFile);

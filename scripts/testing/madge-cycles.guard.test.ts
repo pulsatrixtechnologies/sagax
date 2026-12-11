@@ -10,9 +10,9 @@
 // MAX is the post-fix count. A new cycle fails. When a cycle is removed,
 // lower the matching number in the same PR (strict equality).
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { posix, win32, type PlatformPath } from "node:path";
+import { join, posix, win32, type PlatformPath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
@@ -194,70 +194,66 @@ describe("madge circular dependencies", () => {
     expect(win.args.join(" ")).not.toContain("^^");
   });
 
-  // A Windows install that only ships pnpm.exe used to throw, and a shim that
-  // stores %~dp0 in %dp0% never resolved. Both must start, and the process
-  // must receive one caret.
-  it("starts pnpm.exe and both shim shapes with one caret", () => {
-    const dir = mkdtempSync(posix.join(tmpdir(), "madge-launch-"));
+  // #7227: prefer pnpm.exe even when a shim comes first on PATH. A shell
+  // script named .exe fails to start on Windows, so copy node.exe there.
+  // On POSIX, link Node so it can still find libraries next to the binary.
+  // The first pnpm argument, dlx, is the name of the argv probe.
+  it("starts a native pnpm.exe with one caret", () => {
+    const dir = mkdtempSync(join(tmpdir(), "madge-exe-"));
     try {
-      const exeDir = posix.join(dir, "exe");
-      const cmdDir = posix.join(dir, "cmd");
-      const onlyExe = posix.join(dir, "only");
-      mkdirSync(exeDir);
+      const cmdDir = join(dir, "cmd");
       mkdirSync(cmdDir);
-      mkdirSync(onlyExe);
-      const exe = posix.join(exeDir, "pnpm.exe");
-      const lone = posix.join(onlyExe, "pnpm.exe");
-      const script = "#!/bin/sh\nprintf '%s\\n' \"$@\"\n";
-      writeFileSync(exe, script);
-      writeFileSync(lone, script);
-      chmodSync(exe, 0o755);
-      chmodSync(lone, 0o755);
-      const entry = posix.join(cmdDir, "pnpm.cjs");
-      writeFileSync(entry, 'process.stdout.write(process.argv.slice(2).join("\\n"))\n');
-      const variableShim = ["@ECHO off", "SET dp0=%~dp0", '"%_prog%" "%dp0%\\pnpm.cjs" %*'].join("\r\n");
-      writeFileSync(posix.join(cmdDir, "pnpm.cmd"), variableShim);
+      writeFileSync(join(cmdDir, "pnpm.cmd"), "@ECHO off\r\n");
+      const exe = join(dir, "pnpm.exe");
+      if (process.platform === "win32") copyFileSync(process.execPath, exe);
+      else symlinkSync(process.execPath, exe);
+      writeFileSync(join(dir, "dlx"), 'console.log(JSON.stringify(process.argv.slice(2)))\n');
 
       const direct = ["dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", "^\\.\\./", "src"];
-      // The cmd directory is first. The executable still wins, and it actually starts.
-      const exePlan = madgeLaunch("src", "win32", { paths: posix, pathEnv: `${cmdDir};${exeDir}` });
+      const paths = process.platform === "win32" ? win32 : posix;
+      const exePlan = madgeLaunch("src", "win32", { paths, pathEnv: `${cmdDir};${dir}` });
       expect(exePlan).toEqual({ command: exe, args: direct, shell: false });
-      const exeRun = spawnSync(exePlan.command, exePlan.args, { encoding: "utf8" });
-      expect(exeRun.status).toBe(0);
-      expect(exeRun.stdout).toContain("^\\.\\./");
-      expect(exeRun.stdout).not.toContain("^^");
+      expect(madgeLaunch("src", "win32", { paths, pathEnv: dir })).toEqual(exePlan);
+      const result = spawnSync(exePlan.command, exePlan.args, {
+        cwd: dir,
+        encoding: "utf8",
+        env: madgeProcessEnv(),
+        shell: exePlan.shell,
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual(direct.slice(1));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
-      const lonePlan = madgeLaunch("shared", "win32", { paths: posix, pathEnv: onlyExe });
-      expect(lonePlan.command).toBe(lone);
-      expect(lonePlan.shell).toBe(false);
-      expect(spawnSync(lonePlan.command, lonePlan.args, { encoding: "utf8" }).status).toBe(0);
-
-      const nested = "SET dp0=%~dp0\r\n\"%dp0%\\node_modules\\pnpm\\bin\\pnpm.cjs\" %*\r\n";
+  // #7227: launch the JavaScript entry from each shim shape through Node so
+  // the probe checks the received caret without a batch or POSIX shell.
+  it.each([
+    ["literal", 'node "%~dp0\\pnpm.cjs" %*\r\n'],
+    ["variable", '@ECHO off\r\nSET dp0=%~dp0\r\n"%_prog%" "%dp0%\\pnpm.cjs" %*\r\n'],
+  ])("starts the %s pnpm.cmd entry with one caret", (_kind, shim) => {
+    const dir = mkdtempSync(join(tmpdir(), "madge-shim-"));
+    try {
+      const entry = join(dir, "pnpm.cjs");
+      writeFileSync(entry, 'console.log(JSON.stringify(process.argv.slice(2)))\n');
+      writeFileSync(join(dir, "pnpm.cmd"), shim);
+      const nested = 'SET dp0=%~dp0\r\n"%dp0%\\node_modules\\pnpm\\bin\\pnpm.cjs" %*\r\n';
       expect(pnpmJsFromShim(nested, "C:\\Tools")).toBe("C:\\Tools\\node_modules\\pnpm\\bin\\pnpm.cjs");
 
-      const cmdPlan = madgeLaunch("server", "win32", { paths: posix, pathEnv: cmdDir, nodePath: process.execPath });
-      expect(cmdPlan).toEqual({
-        command: process.execPath,
-        args: [entry, "dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", "^\\.\\./", "server"],
-        shell: false,
+      const direct = ["dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", "^\\.\\./", "server"];
+      const paths = process.platform === "win32" ? win32 : posix;
+      const launch = madgeLaunch("server", "win32", { paths, pathEnv: dir });
+      expect(launch).toEqual({ command: process.execPath, args: [entry, ...direct], shell: false });
+      const result = spawnSync(launch.command, launch.args, {
+        encoding: "utf8",
+        env: madgeProcessEnv(),
+        shell: launch.shell,
       });
-      const cmdRun = spawnSync(cmdPlan.command, cmdPlan.args, { encoding: "utf8" });
-      expect(cmdRun.status).toBe(0);
-      expect(cmdRun.stdout).toContain("^\\.\\./");
-      expect(cmdRun.stdout).not.toContain("^^");
-
-      const literal = "node \"%~dp0\\pnpm.cjs\" %*\r\n";
-      expect(pnpmJsFromShim(literal, cmdDir, posix)).toBe(entry);
-      const literalPlan = madgeLaunch("shared", "win32", {
-        shimText: literal,
-        shimDir: cmdDir,
-        nodePath: process.execPath,
-        paths: posix,
-      });
-      const literalRun = spawnSync(literalPlan.command, literalPlan.args, { encoding: "utf8" });
-      expect(literalRun.status).toBe(0);
-      expect(literalRun.stdout).toContain("^\\.\\./");
-      expect(literalPlan.args.join(" ")).not.toContain("^^");
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual(direct);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

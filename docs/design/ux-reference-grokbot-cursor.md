@@ -3602,7 +3602,7 @@ Read on the installed reference app's bundle (2026-11-13), values only.
   platform, one per line.
 - Sagax keeps under the pill, as quiet 12px text links in the secondary
   ink, Release notes (opens the notes in the app), GitHub, Documentation
-  and License, then "Based on upstream x.y.z" in 11px tertiary ink. Its
+  and License, then the kept credit line with the base version in 11px tertiary ink. Its
   copy: version, build date, platform, upstream base.
 
 #### Keyboard shortcuts

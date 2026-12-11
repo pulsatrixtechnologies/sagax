@@ -15368,12 +15368,12 @@
         }
       }
     },
-    "Based on upstream %@": {
+    "Based on OpenMausBot %@": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Basé sur l'amont %@"
+            "value": "Basé sur OpenMausBot %@"
           }
         }
       }

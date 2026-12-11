@@ -113,25 +113,27 @@ it after an upstream merge instead of renaming by hand.
   and the signing names after a merge, and reports `npx openmausbot` or
   `npm install -g openmausbot` in the docs for a person to replace.
 - Legal and history: the upstream lines of `NOTICE`, the README attribution,
-  About's "Based on upstream" in every language, CONTRIBUTING's licensing
+  About's credit line in every language (kept, allowlisted with `LICENSE`
+  and `NOTICE`), CONTRIBUTING's licensing
   note, the upstream pull requests a port names ("port of upstream"),
   "Where work goes" and "Upstream sync" below.
 - Still spelled in a few files, so a check can refuse the old capitalized
   form: the rebrand script, the phone credential info string, a released
   user agent, and tests that assert the spelling is absent. The entries are
   in `scripts/npm-package-allowlist.json`. `LICENSE` and `NOTICE` keep the
-  legal credit. Everywhere else a person reads, English says upstream and
-  French says amont.
+  legal credit. About keeps its credit line. Everywhere else a person reads,
+  English says upstream and French says amont.
 
 ## Upstream sync
 
-Last sync: 2026-10-19, upstream main at 0.1.107 (the last one before upstream split
+Last sync: 2026-10-19, upstream main at
+`34cbd59b` (0.1.107, PR #2718, the last one before upstream split
 `server/index.ts` into route files) merged into Sagax; `baseVersion` follows
-it. The rest of upstream (the route split and the repository-wide comment
-deletion, through 0.1.116) still has to be merged: do it
+it. The rest of upstream (the route split #2740 to #2759 and the repository
+wide comment deletion #2827, through 0.1.116) still has to be merged: do it
 as a planned merge, porting our organization rules into upstream's route
 files, never by keeping both handlers. Upstream
-removed `ios/` and `android/` in 0.1.97; Sagax keeps its own native
+removed `ios/` and `android/` in 0.1.97 (#2382); Sagax keeps its own native
 apps, so those paths stay ours on every later merge. To repeat:
 
 - Keep the `upstream` remote fetch-only (`git remote set-url --push

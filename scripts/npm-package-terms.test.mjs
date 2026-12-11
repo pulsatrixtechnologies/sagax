@@ -252,7 +252,11 @@ describe("everywhere project name", () => {
     const label = blocked(`it("ports the ${name} behavior")`, "src/foo.test.ts");
     expect(label.map((hit) => hit.term)).toEqual(["upstream-name"]);
     expect(scanEverywhere(`const ${lower}Client = 1`, allowlist, "src/foo.ts")).toEqual([]);
-    expect(blocked(`com.${lower}.app`, "electron/builder.yml")).toEqual([]);
+    // The lowercase token stays only in files that still read it. package.json
+    // is one. A file outside that list is refused, even for the lowercase form.
+    expect(blocked(`com.${lower}.app`, "package.json")).toEqual([]);
+    expect(blocked(`See the ${lower} notes.`, "docs/guide.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`com.${lower}.app`, "electron/builder.yml").map((hit) => hit.term)).toEqual(["upstream-name"]);
     const upper = name.toUpperCase();
     expect(blocked(`See the ${upper} notes.`, "docs/guide.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
     expect(blocked(`https://${upper}.COM./`, "electron/upstream-hosts.node-test.mjs")).toEqual([]);

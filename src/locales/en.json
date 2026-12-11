@@ -10005,7 +10005,7 @@
   "about.docs": "Documentation",
   "about.license": "License",
   "about.copyright": "© 2026 Pulsatrix Technologies inc. The core uses the Apache License 2.0. Business features and Apple apps use the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission.",
-  "about.basedOn": "Based on upstream {version}",
+  "about.basedOn": "Based on OpenMausBot {version}",
   "about.built": "Built {date}",
   "about.copyInfo": "Copy version info",
   "about.copied": "Copied",

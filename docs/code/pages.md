@@ -908,11 +908,16 @@ in the conversation (`claudeAccountForPrincipal`). Rules:
   text (tags dropped), cached 60 s per (person, url); a publish drops it.
 - A published owned page is tracked per person (`DATA_DIR/claude-artifacts.json`)
   and creates, once and lazily, the person's ACTIVE routine "Commentaires des
-  artefacts" (every 15 min, runAs that person). Its pre-check is code
+  artefacts" (every 60 min, runAs that person). Its pre-check is code
   (`{kind: "code", check: "claude_artifact_comments"}`,
-  server/routines/routine-precheck.ts): it reads the comment threads and wakes
-  the bot only on `sent_to_claude` or `awaiting_reply` threads, with their
-  text in the untrusted watch fence.
+  server/routines/routine-precheck.ts): it reads the comment threads of every
+  watched page in one `claude -p` (server/claude-artifacts/comments-check.ts),
+  books that session as the routine's usage, and wakes the bot only on
+  `sent_to_claude` or `awaiting_reply` threads, with their text in the
+  untrusted watch fence. A page published and last commented more than 14 days
+  ago is forgotten; publishing it again tracks it again. A routine still on
+  the 15 minutes the product first set moves to the hour on its next run; a
+  schedule the person changed stays [D-20261210-015].
 
 
 ## Private page actions

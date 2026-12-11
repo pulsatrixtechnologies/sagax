@@ -1,10 +1,12 @@
-// The voice bar's settings (the gear): Speed slider, a two-column grid of
-// voice cards, Language at the bottom, then an Advanced zone (closed by
-// default) for the rest of the call's own settings on this computer
+// The voice bar's settings (the gear): Speed as visible stops, a two-column
+// grid of voice cards, Language at the bottom, then an Advanced zone (closed
+// by default) for the rest of the call's own settings on this computer
 // (hands-free or push to talk, end of turn, "Only my voice", call sounds).
 // Voices, speeds and languages come from what the chosen provider announces
-// (#5982, M-20261130-015): a missing option is hidden. Stateless and
-// hook-free: the bar holds which list is open and what the voices are.
+// (#5982, M-20261130-015): a missing option is hidden. Known voices show a
+// two-word trait from the locale catalogs; ElevenLabs keeps its own
+// description. The old "Not set" card is the provider's default voice, marked.
+// Stateless and hook-free: the bar holds which list is open and what the voices are.
 import type { ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2, Play, Square } from "lucide-react";
 
@@ -14,14 +16,15 @@ import { LATENCY_STAGES, type LatencyStage } from "@/lib/voice-mode/latency";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { VoiceOption } from "@/lib/voice-mode/api";
-import { shownVoiceName, voiceOptionLabel } from "@/lib/voice-mode/provider-options";
+import { shownVoiceName } from "@/lib/voice-mode/provider-options";
 import { languageLabel, speedLabel } from "@/lib/voice-mode/settings";
+import { providerDefaultVoiceId, voiceCardStep, voiceTraitText } from "@/lib/voice-mode/voice-traits";
 import { SwitchRow } from "../SettingsPrimitives";
 import { BotAvatar } from "../Avatar";
 import type { Bot } from "@/state/store";
-import { VOICE_MODE_LANGUAGES, VOICE_MODE_MAX_SPEED, VOICE_MODE_MIN_SPEED, VOICE_MODE_SPEEDS, type VoiceModeSettings } from "../../../shared/voice-mode";
-import { isCatalogVoiceProvider } from "../../../shared/voice-providers";
+import { VOICE_MODE_LANGUAGES, VOICE_MODE_SPEEDS, type VoiceModeSettings } from "../../../shared/voice-mode";
 import { progressClip } from "@/lib/motion";
+import { SpeedStopSlider } from "./SpeedStopSlider";
 
 export type VoiceModeList = "voice" | "speed" | "language";
 
@@ -186,13 +189,9 @@ function Advanced({ open, onToggle, children }: { open: boolean; onToggle(): voi
   );
 }
 
-/** Two-word description under a voice name; falls back to a short id hint. */
-function voiceBlurb(voice: VoiceOption): string {
-  const raw = (voice.description ?? "").trim();
-  if (!raw) return "";
-  const words = raw.split(/\s+/).filter(Boolean);
-  if (words.length <= 2) return words.join(" ");
-  return `${words[0]} ${words[1]}`;
+/** The provider's own description, when this voice has no catalog trait. */
+function providerDescription(voice: VoiceOption): string {
+  return (voice.description ?? "").trim();
 }
 
 export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
@@ -204,39 +203,24 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
   const languages = props.languages === undefined ? VOICE_MODE_LANGUAGES : props.languages;
   const showSpeed = Boolean(speeds && speeds.length > 0);
   const showLanguage = Boolean(languages && languages.length > 0);
-  const minSpeed = showSpeed ? Math.min(...speeds!) : VOICE_MODE_MIN_SPEED;
-  const maxSpeed = showSpeed ? Math.max(...speeds!) : VOICE_MODE_MAX_SPEED;
   const accentColor = accent || "var(--color-accent)";
-  const speedSpan = maxSpeed - minSpeed;
-  const speedFill = speedSpan > 0 ? ((settings.speed - minSpeed) / speedSpan) * 100 : 0;
-  const unsetSelected = settings.voice === "";
+  const listed = voices?.filter((voice) => voice.id) ?? [];
+  const defaultId = providerDefaultVoiceId(settings.tts, listed);
+  const chosen = settings.voice === "" ? defaultId : settings.voice;
 
   return (
     <div className="flex flex-col px-1 pb-2" data-voice-settings>
       {showSpeed && (
         <div className="flex items-center gap-3 py-2" data-voice-speed-row>
           <span className="shrink-0 text-[13px] text-ink-secondary">{t("voiceMode.speed")}</span>
-          <div className="relative h-2.5 min-w-0 flex-1" data-voice-speed-track="" style={{ color: accentColor }}>
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-full bg-raised"
-              style={{
-                backgroundImage: `linear-gradient(to right, ${accentColor} 0%, ${accentColor} ${speedFill}%, transparent ${speedFill}%)`,
-              }}
-            />
-            <input
-              type="range"
-              min={minSpeed}
-              max={maxSpeed}
-              step={0.05}
-              value={settings.speed}
-              aria-label={t("voiceMode.speed")}
-              data-voice-speed-slider=""
-              data-voice-list="speed"
-              onChange={(event) => onChange({ speed: Number(event.target.value) })}
-              className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent [&::-webkit-slider-runnable-track]:h-2.5 [&::-webkit-slider-runnable-track]:appearance-none [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:relative [&::-webkit-slider-thumb]:-mt-[3px] [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-current [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-track]:h-2.5 [&::-moz-range-track]:bg-transparent [&::-moz-range-track]:border-0 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-current"
-            />
-          </div>
+          <SpeedStopSlider
+            speeds={speeds!}
+            value={settings.speed}
+            label={t("voiceMode.speed")}
+            valueText={speedLabel(settings.speed)}
+            accent={accentColor}
+            onChange={(speed) => onChange({ speed })}
+          />
           <span className="w-10 shrink-0 text-right text-[13px] tabular-nums text-ink" data-voice-speed-value="">
             {speedLabel(settings.speed)}
           </span>
@@ -256,40 +240,26 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
             aria-label={t("voiceMode.voice")}
             data-voice-list="voice"
             className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto py-1"
+            onKeyDown={(event) => {
+              const target = event.target as { closest?: (selector: string) => { getAttribute(name: string): string | null } | null };
+              const card = target.closest?.("[data-voice-card]");
+              if (!card) return;
+              const next = voiceCardStep(listed.map((voice) => voice.id), card.getAttribute("data-voice-card") ?? "", event.key);
+              if (!next || next === card.getAttribute("data-voice-card")) return;
+              event.preventDefault();
+              onChange({ voice: next });
+              onOpen(null);
+              const list = event.currentTarget as { querySelector?: (selector: string) => { focus?: () => void } | null };
+              const escapeId = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(next) : next;
+              queueMicrotask(() => list.querySelector?.(`[data-voice-card="${escapeId}"] button:not([data-preview])`)?.focus?.());
+            }}
           >
-            <li
-              role="option"
-              aria-selected={unsetSelected}
-              data-value=""
-              data-voice-card=""
-              className={cn(
-                "relative flex min-h-[72px] flex-col justify-end rounded-xl border px-2.5 pb-2.5 pt-6 text-left transition-colors",
-                unsetSelected ? "border-accent/50 bg-accent/10" : "border-hairline/60 bg-raised/40 hover:bg-raised",
-              )}
-            >
-              {unsetSelected && bot && (
-                <span className="absolute left-2 top-2" data-voice-card-avatar="">
-                  <BotAvatar bot={bot} size={18} animated={false} forward={false} trackPointer={false} />
-                </span>
-              )}
-              {unsetSelected && !bot && (
-                <span className="absolute left-2 top-2 flex size-[18px] items-center justify-center rounded-full bg-accent text-accent-ink" aria-hidden>
-                  <Check size={10} strokeWidth={3} />
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => { onChange({ voice: "" }); onOpen(null); }}
-                className="flex min-w-0 flex-col items-start text-left"
-              >
-                <span className="truncate text-[13px] font-medium text-ink">{t(isCatalogVoiceProvider(settings.tts) || voices.some((voice) => voice.id === "") ? "voiceProviders.localDefault" : "voiceMode.notSet")}</span>
-                {unsetSelected && <span className="sr-only">{t("voiceMode.selected")}</span>}
-              </button>
-            </li>
-            {voices.filter((voice) => voice.id).map((voice) => {
-              const selected = settings.voice === voice.id;
+            {listed.map((voice) => {
+              const selected = chosen === voice.id;
+              const markedDefault = voice.id === defaultId;
               const playing = previewing?.id === voice.id;
-              const blurb = voiceBlurb(voice);
+              const name = shownVoiceName(voice.label, { provider: settings.tts, own: voice.own });
+              const trait = voiceTraitText(settings.tts, voice.id) || providerDescription(voice);
               return (
                 <li
                   key={voice.id}
@@ -298,7 +268,7 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
                   data-value={voice.id}
                   data-voice-card={voice.id}
                   className={cn(
-                    "relative flex min-h-[72px] flex-col justify-end rounded-xl border px-2.5 pb-2.5 pt-6 text-left transition-colors",
+                    "relative flex min-h-[72px] flex-col justify-end rounded-xl border px-2.5 pb-2.5 pt-6 text-left transition-colors duration-micro ease-standard motion-reduce:transition-none",
                     selected ? "border-accent/50 bg-accent/10" : "border-hairline/60 bg-raised/40 hover:bg-raised",
                   )}
                 >
@@ -315,19 +285,28 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
                   <button
                     type="button"
                     data-preview={voice.id}
-                    aria-label={t("voiceMode.preview", { voice: shownVoiceName(voice.label, { provider: settings.tts, own: voice.own }) })}
+                    aria-label={t("voiceMode.preview", { voice: name })}
                     onClick={() => onPreview(voice.id)}
-                    className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-panel text-ink-secondary shadow-sm hover:text-ink"
+                    className={cn(
+                      "absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full text-ink-secondary shadow-sm hover:text-ink",
+                      playing ? "bg-accent text-white" : "bg-panel",
+                    )}
                   >
-                    {playing ? (previewing?.loading ? <Loader2 size={11} className="animate-spin" /> : <Square size={10} />) : <Play size={11} />}
+                    {playing ? (previewing?.loading ? <Loader2 size={11} className="animate-spin motion-reduce:animate-none" /> : <Square size={10} />) : <Play size={11} />}
                   </button>
                   <button
                     type="button"
+                    tabIndex={selected ? 0 : -1}
                     onClick={() => { onChange({ voice: voice.id }); onOpen(null); }}
                     className="flex min-w-0 flex-col items-start text-left"
                   >
-                    <span className="truncate text-[13px] font-medium text-ink">{voiceOptionLabel(voice, settings.tts)}</span>
-                    {blurb ? <span className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-tertiary">{blurb}</span> : null}
+                    {markedDefault && (
+                      <span className={cn("absolute top-2 text-[10.5px] text-ink-tertiary", selected ? "left-8" : "left-2.5")} data-voice-default="">
+                        {t("voiceProviders.localDefault")}
+                      </span>
+                    )}
+                    <span className="truncate text-[13px] font-medium text-ink">{name}</span>
+                    {trait ? <span className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-tertiary" data-voice-trait="">{trait}</span> : null}
                     {selected && <span className="sr-only">{t("voiceMode.selected")}</span>}
                   </button>
                 </li>

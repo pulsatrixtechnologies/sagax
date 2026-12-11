@@ -69,7 +69,14 @@ const VOLATILE_SECTIONS = new Set(["memory", "docs", "mentions", "outstanding", 
  * instructions it overrides, and "webhook" and "assignment" carry trust
  * rules (untrusted webhook data; teammate results are reports, the consent
  * rule) that stay in the system prompt, out of reach of what they guard. */
-export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks"]);
+// D-20261210-015: three more describe one turn, measured to flip the stable
+// half between two turns of one conversation (each flip relaunched Claude
+// Code and re-wrote the whole conversation into the cache): the approval
+// level a teammate's turn runs at (Custom becomes Approve for me), the coding
+// view, which follows the device of the last message, and the passing state
+// of the MCP servers (one still starting, one off or left out for this turn).
+// The level itself is enforced by Sagax's gates whatever the prompt says.
+export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks", "approval-level", "dev-pods", "mcp-state"]);
 
 /** The team availability section, defined once for the direct turn, the room
  * turn and the preview. Its id is what puts it in the volatile half: a call
@@ -313,13 +320,41 @@ export function customMcpPrompt(
 ): string {
   // Sagax's built-in plugins (REA) are said as Sagax's own, not the user's
   const builtin = BUILTIN_PLUGINS.filter((plugin) => names.includes(plugin.mcpName));
-  const added = names.filter((name) => !builtin.some((plugin) => plugin.mcpName === name));
+  // by name: a server that finished starting late was mounted last, which
+  // changed the bytes of the stable half (D-20261210-015)
+  const added = names.filter((name) => !builtin.some((plugin) => plugin.mcpName === name)).sort();
   const list = added.map((name) => `"${name}"`).join(", ");
   const mounted = added.length === 0 ? "" : ` The user also added ${added.length === 1 ? "an MCP server" : "MCP servers"} for you: ${list}. Use their available tools under the engine's normal approval rules.`;
   const own = builtin.map((plugin) => ` ${BUILTIN_PROMPT[plugin.id]}`).join("");
   const left = off.map(({ name, error }) => ` The MCP server "${name}" is off for you because it doesn't start for you (${error}); it is tried again on its own.`).join("");
   const out = leftOut.map(({ name, reason }) => ` The MCP server "${name}" the user added is not available on this turn: ${MCP_LEFT_OUT_WHY[reason] ?? MCP_LEFT_OUT_WHY.private_address}. If they ask for it, say why; do not say it is missing or broken.`).join("");
   return mounted + own + left + out;
+}
+
+/** The two MCP sections of a turn (D-20261210-015). "mcp" names every
+ * server of the bot's, by name, whether it is mounted, still starting, left
+ * out or off on this turn: the same bytes from turn to turn, so a server
+ * that finishes starting changes no stable half. "mcp-state" says what holds
+ * for this turn only (off, left out, and `notes`: still starting, GitHub
+ * withheld); volatile on Claude (CLAUDE_REUSE_VOLATILE_SECTIONS). */
+export function mcpPromptParts(
+  mounted: readonly string[],
+  state: {
+    off?: ReadonlyArray<{ name: string; error: string }>;
+    leftOut?: ReadonlyArray<{ name: string; reason: PersonalMcpLeftOutReason }>;
+    starting?: readonly string[] | null;
+    notes?: string;
+  } = {},
+): PromptPart[] {
+  // a host answer that is not a list says nothing (a test host answers "")
+  const list = <T,>(value: readonly T[] | null | undefined): readonly T[] => (Array.isArray(value) ? value : []);
+  const off = list(state.off);
+  const leftOut = list(state.leftOut);
+  const names = [...new Set([...mounted, ...list(state.starting), ...leftOut.map((server) => server.name), ...off.map((server) => server.name)])];
+  return [
+    { id: "mcp", label: "MCP servers", text: customMcpPrompt(names) },
+    { id: "mcp-state", label: "MCP servers this turn", text: customMcpPrompt([], off, leftOut) + (state.notes ?? "") },
+  ];
 }
 
 /** What each built-in plugin is for, said to the bot when its turn mounts it. */

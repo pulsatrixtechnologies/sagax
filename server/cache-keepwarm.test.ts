@@ -29,6 +29,7 @@ function harness(overrides: Partial<KeepWarmDeps> = {}) {
   const pings: KeepWarmTarget[] = [];
   const booked: KeepWarmPingResult[] = [];
   const holds: Array<number | null> = [];
+  const lines: string[] = [];
   let replies: KeepWarmPingResult[] = [];
   let pending: { resolve: (r: KeepWarmPingResult) => void; signal: AbortSignal } | null = null;
   const state = { windowMs: 3 * 60 * MIN as number | null, ineligible: null as string | null, busy: false, overBudget: false, manual: false };
@@ -51,6 +52,7 @@ function harness(overrides: Partial<KeepWarmDeps> = {}) {
     hold: (_target, until) => { holds.push(until); },
     book: (_target, result) => { booked.push(result); },
     changed: () => {},
+    log: (line) => { lines.push(line); },
     ...overrides,
   };
   const keepWarm = createCacheKeepWarm(deps);
@@ -70,7 +72,7 @@ function harness(overrides: Partial<KeepWarmDeps> = {}) {
     now = end;
   };
   return {
-    keepWarm, state, pings, booked, holds, advance, flush,
+    keepWarm, state, pings, booked, holds, lines, advance, flush,
     reply: (...results: KeepWarmPingResult[]) => { replies = results; },
     settle: async (result: KeepWarmPingResult) => { pending?.resolve(result); pending = null; await flush(); },
     aborted: () => pending?.signal.aborted ?? true,
@@ -144,6 +146,39 @@ describe("cache keep-warm", () => {
     await h.advance(PING_AFTER_MS);
     expect(h.pings).toHaveLength(4);
     expect(h.keepWarm.status("t4")).toMatchObject({ state: "warm" });
+  });
+
+  // D-20261210-015: two days without a ping could not be told apart from a
+  // pause, an ineligible engine or a ping that failed: each is one log line.
+  it("logs each ping, each stop and pause with its reason, and an ineligible bot once", async () => {
+    const h = harness();
+    h.reply(WARM, { ok: false, reason: "the conversation's Claude session has closed" });
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(2 * PING_AFTER_MS);
+    expect(h.lines).toEqual([
+      "cache keep-warm: thread t1 (bot b1) ping read 154k wrote 30 tokens (warm)",
+      "cache keep-warm: thread t1 (bot b1) stopped: the conversation's Claude session has closed",
+    ]);
+    h.lines.length = 0;
+    const cold = { ...WARM, cacheRead: 0, cacheWrite: 90_000 };
+    h.reply(cold, cold);
+    for (const threadId of ["c1", "c2"]) {
+      h.keepWarm.noteTurnCompleted({ ...T, threadId }, BIG);
+      await h.advance(PING_AFTER_MS);
+    }
+    expect(h.lines).toContain("cache keep-warm: paused 24 h for bot b1: its last 2 pings found the cache already gone");
+    h.lines.length = 0;
+    h.keepWarm.noteTurnCompleted({ ...T, threadId: "c3" }, BIG);
+    h.keepWarm.noteTurnCompleted({ ...T, threadId: "c4" }, BIG);
+    expect(h.lines).toEqual(["cache keep-warm: bot b1: keep-warm is paused for this bot: its last 2 pings found the cache already gone"]);
+    h.lines.length = 0;
+    const other = harness();
+    other.state.ineligible = "keep-warm runs only on a Claude subscription sign-in";
+    other.keepWarm.noteTurnCompleted(T, BIG);
+    other.keepWarm.noteTurnCompleted({ ...T, threadId: "t2" }, BIG);
+    expect(other.lines).toEqual(["cache keep-warm: bot b1 is not kept warm: keep-warm runs only on a Claude subscription sign-in"]);
+    // nothing of a prompt or a message is ever in a line
+    expect([...h.lines, ...other.lines].join("\n")).not.toMatch(/system|prompt text/);
   });
 
   it("stops on a failed ping and on the account's usage limit, booking nothing", async () => {

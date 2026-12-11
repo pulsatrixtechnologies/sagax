@@ -51,6 +51,7 @@ export type TurnState = {
   payer: any;
   peerHop: any;
   peerToolsMounted: any;
+  skillAuthoringOffered: any;
   person: any;
   personLine: any;
   placedText: any;
@@ -237,6 +238,7 @@ export function createTurnState(init: {
     payer: undefined,
     peerHop: undefined,
     peerToolsMounted: undefined,
+    skillAuthoringOffered: undefined,
     person: undefined,
     personLine: undefined,
     placedText: undefined,

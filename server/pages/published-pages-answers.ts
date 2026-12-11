@@ -17,11 +17,19 @@ export const PAGES_LINK_MANAGED = { error: "Managed in Perspicax", code: "manage
  * closed, so it never offers one. Not part of any tool description. */
 export const PUBLIC_LINKS_CLOSED = "Public links are turned off by your organization: share with My organization or keep the page private.";
 
-const PAGE_SHARE_WRITE = /^\/api\/pages\/[\w-]+(?:\/publish)?$/;
+/** One page id under the pages API, or that id plus publish. The segments are
+ * checked in code: a route-shaped pattern here would be listed as a route. */
+function pageSharePath(requestPath: string): boolean {
+  const parts = requestPath.split("/");
+  if (parts[0] !== "" || parts[1] !== "api" || parts[2] !== "pages") return false;
+  const id = parts[3];
+  if (!id || !/^[\w-]+$/.test(id)) return false;
+  return parts.length === 4 || (parts.length === 5 && parts[4] === "publish");
+}
 
 /** A bot act that publishes a page or changes who can see it. */
 export function pageShareWrite(method: string, path: string, body: unknown): boolean {
-  if (!PAGE_SHARE_WRITE.test(path)) return false;
+  if (!pageSharePath(path)) return false;
   if (method.toUpperCase() === "POST" && path.endsWith("/publish")) return true;
   return method.toUpperCase() === "PATCH" && Boolean(body) && typeof body === "object" && !Array.isArray(body) && "access" in (body as object);
 }

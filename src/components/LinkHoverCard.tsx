@@ -191,15 +191,25 @@ function isActuallyTabbable(element: HTMLElement): boolean {
 }
 
 /** Focus the next control after the link that can take focus. Returns whether
- * focus moved, so the caller can cancel native Tab only then. */
+ * focus moved, so the caller can cancel native Tab only then. Nothing after
+ * the link stays put: sending focus back to the link traps the next Tab on
+ * Copy link. */
 function focusAfterAnchor(anchor: HTMLElement | null, card: HTMLElement | null): boolean {
   if (!anchor) return false;
   const next = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].find((item) =>
     isActuallyTabbable(item) && item !== anchor && card?.contains(item) !== true
     && (anchor.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-  const target = next ?? anchor;
-  target.focus();
-  return document.activeElement === target;
+  if (!next) return false;
+  next.focus();
+  return document.activeElement === next;
+}
+
+/** Tab forward from the card's last action. A later control takes focus.
+ * Nothing after the link ends the card's handling and leaves the key alone. */
+function leaveCardForward(anchor: HTMLElement | null, card: HTMLElement | null, end: () => void): boolean {
+  const moved = focusAfterAnchor(anchor, card);
+  if (!moved) end();
+  return moved;
 }
 
 function dismissOpenCard(options: {
@@ -446,6 +456,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   const openedWarm = useRef(false);
   // focus handed back to the anchor after Escape must not reopen the card
   const returning = useRef(false);
+  // Tab left the last action and nothing follows the link. The next Tab is the browser's.
+  const released = useRef(false);
   const wasOpen = useRef(false);
   // where the card sits against its anchor once the person navigates inside it:
   // kept until it closes, so a card that changes height never flips or jumps
@@ -557,6 +569,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     if (!open) {
       lock.current = null;
       setActionFocused(false);
+      if (document.activeElement !== anchorRef.current) released.current = false;
     }
   }, [open, warm]);
 
@@ -627,6 +640,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     ...(pinnable ? { "aria-haspopup": "dialog" as const, "aria-expanded": pinned } : {}),
     onPointerEnter: (event) => {
       if (event.pointerType === "touch") return;
+      released.current = false;
       pointerOver.current = true;
       if (dismissed.current || disabled) return;
       clearIntent();
@@ -644,6 +658,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
       later(false, HOVER_CLOSE_GRACE_MS);
     },
     onFocus: (event) => {
+      // a Tab that already left the last action must not open the card again
+      if (released.current) return;
       // keyboard focus only: a click focuses the link too
       if (!byClick && !returning.current && !disabled && event.currentTarget.matches(":focus-visible")) {
         clear();
@@ -653,12 +669,13 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
       }
     },
     onBlur: (event) => {
-      if (pinned || byClick) return;
-      if (cardHolds(event.relatedTarget, cardRef.current, null)) return;
+      const stays = cardHolds(event.relatedTarget, cardRef.current, null);
+      if (!stays) released.current = false;
+      if (pinned || byClick || stays) return;
       later(false, 0);
     },
     onKeyDown: (event) => {
-      if (event.key === "Tab" && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && open && !pinned) {
+      if (event.key === "Tab" && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && open && !pinned && !released.current) {
         const action = firstTabStop(cardRef.current);
         if (action) {
           event.preventDefault();
@@ -748,7 +765,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
             clear, holds: cardRef.current?.contains(document.activeElement) ?? false,
             mark: () => { dismissed.current = pinnable && pointerOver.current; }, close: () => setMode("closed"),
             guard: guard.current, returnFocus,
-          }), () => anchorRef.current?.focus(), () => focusAfterAnchor(anchorRef.current, cardRef.current))}
+          }), () => anchorRef.current?.focus(), () => leaveCardForward(anchorRef.current, cardRef.current, () => { released.current = true; later(false, 0); }))}
           onFocus={(event) => { const target = event.target; if (target instanceof HTMLElement && target !== event.currentTarget && target.tabIndex >= 0) setActionFocused(true); }}
           onBlur={(event) => { if (pinned || byClick || cardHolds(event.relatedTarget, cardRef.current, anchorRef.current)) return; setActionFocused(false); later(false, 0); }}
           onPointerEnter={(event) => { if (event.pointerType !== "touch") { pointerOver.current = true; clear(); } }}

@@ -254,4 +254,26 @@ describe("copying a chat link from its card", () => {
       style.remove();
     }
   });
+
+  it("lets repeated Tab move on when nothing follows the link", () => {
+    // The link is the last control. Sending focus back to it catches the next Tab and opens Copy link again.
+    host.querySelector("[data-after]")?.remove();
+    openFromKeyboard();
+    act(() => { link().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); });
+    expect(document.activeElement).toBe(copyButton());
+    for (const node of document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex]")) {
+      if (node === link() || card()?.contains(node)) continue;
+      if (link().compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) node.tabIndex = -1;
+    }
+    for (let i = 0; i < 4; i++) {
+      const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+      const on = document.activeElement ?? document.body;
+      act(() => { on.dispatchEvent(tab); });
+      expect(tab.defaultPrevented).toBe(false);
+      act(() => { vi.advanceTimersByTime(0); });
+      expect(document.activeElement).not.toBe(link());
+      expect(card()?.contains(document.activeElement)).not.toBe(true);
+    }
+    expect(card()).toBeNull();
+  });
 });

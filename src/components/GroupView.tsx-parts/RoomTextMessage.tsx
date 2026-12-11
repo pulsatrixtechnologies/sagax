@@ -18,7 +18,7 @@ import { useSpeech } from "@/lib/tts/useSpeech";
 import { useLocalSystemVoice } from "@/lib/render-reads";
 import { myReactions, useToggleReaction } from "@/lib/reactions";
 import { ReactionChips } from "../Reactions";
-import { ChatMarkdown } from "../ChatMarkdown";
+import { ChatMarkdown, CODE_BUBBLE_COLLAPSE_LINES } from "../ChatMarkdown";
 import { MessageBoundary } from "../ChatView";
 import { ReplyQuote } from "../ReplyQuote";
 import { AttachmentGallery, MessageAttachmentGallery, replyAttachmentGroup } from "../AttachmentGallery";
@@ -343,6 +343,7 @@ export function RoomTextMessage({
                     message={{ threadId: group.threadId, messageId: m.id }}
                     youtubeSendToBot={(body) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text: body })}
                     delivered={replyGroup?.delivered}
+                    collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
                   />
                 </div>
               ) : null}

@@ -108,10 +108,13 @@ function isTerminalEvent(event: RuntimeEvent): boolean {
 }
 
 /** Returns a promise of the event to publish (the same one, or a copy with
- * a server-read field) to hold it, or null to publish it now. The promise
- * must settle quickly; a rejection publishes the event as it was. */
+ * a server-read field) to hold it, or null to publish it now. A rejection
+ * publishes the event as it was. A hold settles within GATE_MAX_MS unless
+ * it names a longer `maxMs` (a sign-in probe, whose own timeout is longer
+ * than a screen-app read). */
 export const GATE_MAX_MS = 3_000;
-export type PublishGate = (event: RuntimeEvent) => Promise<RuntimeEvent> | null;
+export type PublishHold = Promise<RuntimeEvent> & { maxMs?: number };
+export type PublishGate = (event: RuntimeEvent) => PublishHold | null;
 
 export class EventBus {
   private listeners = new Set<RuntimeEventListener>();
@@ -239,7 +242,7 @@ export class EventBus {
     }
     // a gate that throws publishes the event as it was (review of #954):
     // without the server's reading, the card simply asks
-    let hold: Promise<RuntimeEvent> | null = null;
+    let hold: PublishHold | null = null;
     try {
       hold = this.gate?.(event) ?? null;
     } catch {
@@ -254,8 +257,11 @@ export class EventBus {
         this.publishNow(resolved);
         for (const next of queue) this.publishClean(next);
       };
-      // never longer than GATE_MAX_MS: past it the event goes as it was
-      const timer = setTimeout(() => release(event), GATE_MAX_MS);
+      // Screen-app reads stop at GATE_MAX_MS. A hold that names a longer
+      // maxMs (a sign-in probe) may wait that long. Past it, the event goes
+      // as it was.
+      const cap = typeof hold.maxMs === "number" && hold.maxMs > GATE_MAX_MS ? hold.maxMs : GATE_MAX_MS;
+      const timer = setTimeout(() => release(event), cap);
       timer.unref?.();
       hold.then((resolved) => { clearTimeout(timer); release(resolved); }, () => { clearTimeout(timer); release(event); });
       return;

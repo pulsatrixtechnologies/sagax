@@ -1,5 +1,5 @@
-import type { ClipboardEvent, KeyboardEvent, ReactNode, RefObject } from "react";
-import { currentDraftText } from "@/lib/drafts";
+import { useEffect, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { currentDraftText, subscribeDraftText } from "@/lib/drafts";
 import { activeLocale } from "@/lib/i18n";
 import type { DictationEngine } from "@/lib/composer-dictation";
 import type { ConfigStatus } from "@/state/store";
@@ -42,9 +42,19 @@ function ComposerDraftField({
   setDismissedAt: (v: number | null) => void;
   setDismissedSlashAt: (v: number | null) => void;
 } & Omit<Parameters<typeof MentionTextarea>[0], "value" | "inputRef" | "onChange">) {
-  // Read on this render only. A key must not subscribe the field: the
+  // Read on this render only. A key must not re-render the field: the
   // textarea keeps what the person typed, and the sizer catches up next frame.
+  // An edit that did not come from the field (dictation, a slash command, a
+  // cleared send) writes the textarea here. The listener bails out when the
+  // field already shows the text, so a key does not render.
   const text = currentDraftText(draftId);
+  useEffect(() => subscribeDraftText(draftId, () => {
+    const input = inputRef.current;
+    const next = currentDraftText(draftId);
+    if (!input || input.value === next) return;
+    input.value = next;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }), [draftId, inputRef]);
   return (
     <MentionTextarea
       {...props}

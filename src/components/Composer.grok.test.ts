@@ -351,8 +351,12 @@ describe("composer controls (the reference app's prompt bar)", () => {
   it("makes the band as tall as one line of the field with its padding", () => {
     const css = readFileSync(resolve(__dirname, "../styles.css"), "utf8");
     const px = (rule: RegExp) => Number(rule.exec(css)?.[1]);
-    const desktopLine = px(/\.chat-input-text,\s*\.mention-editor-mirror\s*\{[^}]*line-height:\s*(\d+)px/);
-    const phoneLine = px(/@media[^{]*\{\s*\.chat-input-text,\s*\.mention-editor-mirror\s*\{[^}]*line-height:\s*(\d+)px/);
+    // The sizer shares this rule so its line box cannot drift from the text.
+    // The band is still the line plus the field's 12 px of padding. The old
+    // regex stopped at the mirror and read the line height as absent.
+    const lineRule = String.raw`\.chat-input-text,\s*\.mention-editor-mirror,\s*\.mention-editor-sizer\s*\{[^}]*line-height:\s*(\d+)px`;
+    const desktopLine = px(new RegExp(lineRule));
+    const phoneLine = px(new RegExp(String.raw`@media[^{]*\{\s*` + lineRule));
     const desktopBand = px(/^\.composer-band\s*\{\s*min-height:\s*(\d+)px/m);
     const phoneBand = px(/@media[^{]*\{\s*\.composer-band\s*\{\s*min-height:\s*(\d+)px/);
     // py-1.5 on the textarea: 6 px above and below the line

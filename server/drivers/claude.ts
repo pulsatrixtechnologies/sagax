@@ -28,7 +28,7 @@ import type {
   ProviderInstance,
   ProviderSnapshot,
 } from "../contracts.ts";
-import { newId } from "../contracts.ts";
+import { harnessAnswerSource, newId } from "../contracts.ts";
 import { askInputDetail } from "../tools/tool-summary.ts";
 import { claudeAuthFailure } from "./claude-auth-recovery.ts";
 import { claudeSignInExpired } from "./claude-errors.ts";
@@ -844,11 +844,11 @@ export async function createPermissionBroker(opts: {
     }
   };
   return {
-    answer(askId: string, behavior: AskBehavior, message?: string, always?: boolean): boolean {
+    answer(askId: string, behavior: AskBehavior, message?: string, always?: boolean, source?: "auto"): boolean {
       const p = pending.get(askId);
       if (!p) return false;
       if (p.ask.kind === "question" ? behavior !== "answer" : behavior === "answer") return false;
-      p.finish(behavior, message, "user", always && behavior === "allow");
+      p.finish(behavior, message, harnessAnswerSource({ source }), always && behavior === "allow");
       return true;
     },
     hostAsk(incoming: Ask) {

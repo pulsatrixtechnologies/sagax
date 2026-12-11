@@ -299,7 +299,7 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         const broker = sessions.get(threadId)?.broker ?? active.get(threadId)?.broker;
         if (!broker) return "unavailable";
         const behavior = decision.behavior === "answer" ? "answer" : decision.behavior;
-        if (!broker.answer(requestId, behavior, decision.message, decision.always)) return "unavailable";
+        if (!broker.answer(requestId, behavior, decision.message, decision.always, decision.source)) return "unavailable";
         return behavior === "allow" ? "allowed-once" : behavior === "answer" ? "answered" : "rejected";
       },
       hasSession: (threadId) => active.has(threadId),

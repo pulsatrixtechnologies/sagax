@@ -56,14 +56,26 @@ public enum HandoffQuestion {
     }
 
     /// The reading of a page of the work thread, or nil when the question's
-    /// message is not on it or says no question.
-    public static func reading(_ page: [Message], questionMessageId: String) -> Reading? {
+    /// message is not on it or says no question. `viewerId` is the signed-in
+    /// person (`config.viewer.principalId`).
+    public static func reading(_ page: [Message], questionMessageId: String, viewerId: String? = nil) -> Reading? {
         guard let asked = page.first(where: { $0.id == questionMessageId }), let question = text(of: asked) else { return nil }
-        // the person's own line in the work thread after the question
-        // (never a bot's, which carries who sent it)
-        let answered = page.contains { $0.role == .user && $0.from == nil && $0.at > asked.at }
+        let answered = page.contains { personOwnLine($0, after: asked.at, viewerId: viewerId) }
             || asked.inputRequest?.answered == true || asked.attention?.handledAt != nil
         return Reading(question: question, answered: answered)
+    }
+
+    /// A stored user line that is the person's own answer (the server's
+    /// `isPersonOwnLine` rule, on the row as it is stored): no `peerAsk`,
+    /// no `from`, not relayed, and `sender` absent or this viewer. A
+    /// teammate bot's follow-up is stored with `peerAsk` and no `from`.
+    /// Another signed-in person's line carries `sender`.
+    static func personOwnLine(_ message: Message, after at: Double, viewerId: String?) -> Bool {
+        guard message.role == .user, message.at > at, message.peerAsk == nil, message.from == nil, message.relayed != true else { return false }
+        guard let sender = message.sender else { return true }
+        let id = People.norm(sender.id)
+        let viewer = People.norm(viewerId)
+        return !id.isEmpty && !viewer.isEmpty && id == viewer
     }
 
     /// The question as the standard answerable card: the teammate asked it

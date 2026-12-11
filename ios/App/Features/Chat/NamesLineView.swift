@@ -213,9 +213,15 @@ struct IncomingLineView: View {
                 }
             }
         }
-        // the question is read once the line shows, through the work thread's route
+        // the question is read once the line shows, through the work thread's route,
+        // and again the next time the conversation opens
         .task(id: line.awaited?.outcome.questionMessageId) {
             if let awaited = line.awaited { await HandoffQuestions.shared.load(awaited.outcome) }
+        }
+        .onDisappear {
+            // the answer sheet covers this line without leaving the conversation
+            guard opened == nil, let id = line.awaited?.outcome.questionMessageId else { return }
+            HandoffQuestions.shared.reopen(id)
         }
         .sheet(item: $opened, onDismiss: { answering = false }) { asker in
             IncomingExchangeSheet(

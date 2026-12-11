@@ -102,14 +102,25 @@ final class HandoffQuestionTests: XCTestCase {
     }
 
     func testAQuestionThePersonAlreadyAnsweredIsNotOfferedTwice() {
-        let page = [
-            decode(#"{"id":"q1","role":"bot","kind":"text","at":5,"text":"NEEDS INPUT: Should I count the back room too?"}"#),
-            // the bot that asked writing again is not the person's answer
-            decode(#"{"id":"f","role":"user","kind":"text","at":6,"text":"Any news?","from":{"botId":"wren","name":"Wren","color":"blue"}}"#),
-        ]
+        let asked = decode(#"{"id":"q1","role":"bot","kind":"text","at":5,"text":"NEEDS INPUT: Should I count the back room too?"}"#)
+        // a teammate bot's follow-up is stored with peerAsk and no from
+        let followUp = decode(#"{"id":"f","role":"user","kind":"text","at":6,"text":"Any news?","peerAsk":{"botId":"wren","name":"Wren"}}"#)
+        let page = [asked, followUp]
         XCTAssertEqual(HandoffQuestion.reading(page, questionMessageId: "q1")?.answered, false)
+        // another signed-in person's line carries sender and is not this person's answer
+        let other = page + [decode(#"{"id":"o","role":"user","kind":"text","at":8,"text":"Count it.","sender":{"name":"Sam","id":"pr_sam"}}"#)]
+        XCTAssertEqual(HandoffQuestion.reading(other, questionMessageId: "q1", viewerId: "pr_me")?.answered, false)
+        XCTAssertEqual(HandoffQuestion.reading(other, questionMessageId: "q1")?.answered, false)
+        // a line an interface relayed, or one that names a speaker in from, is not an answer
+        let relayed = [asked, decode(#"{"id":"rl","role":"user","kind":"text","at":8,"text":"Count it.","relayed":true}"#)]
+        XCTAssertEqual(HandoffQuestion.reading(relayed, questionMessageId: "q1", viewerId: "pr_me")?.answered, false)
+        let spoken = [asked, decode(#"{"id":"sp","role":"user","kind":"text","at":8,"text":"Count it.","from":{"botId":"wren","name":"Wren","color":"blue"}}"#)]
+        XCTAssertEqual(HandoffQuestion.reading(spoken, questionMessageId: "q1")?.answered, false)
+        // the person's own line: no sender, or sender is the viewer
         let answered = page + [decode(#"{"id":"a","role":"user","kind":"text","at":7,"text":"Yes, the back room too."}"#)]
         XCTAssertEqual(HandoffQuestion.reading(answered, questionMessageId: "q1")?.answered, true)
+        let named = page + [decode(#"{"id":"a2","role":"user","kind":"text","at":7,"text":"Yes, the back room too.","sender":{"name":"Ada","id":"pr_me"}}"#)]
+        XCTAssertEqual(HandoffQuestion.reading(named, questionMessageId: "q1", viewerId: "pr_me")?.answered, true)
     }
 
     func testTheCardAnswersTheTeammateInItsWorkThreadAndSaysTheLateAnswerGoesThereOnly() throws {

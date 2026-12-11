@@ -839,6 +839,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var callId: String? = nil
     /// Words said on a voice call. The thread draws one card per callId.
     public var voiceCall: VoiceCallMeta? = nil
+    /// A user line an external interface relayed (shared/wire.ts `relayed`):
+    /// nobody typed it in one of this workspace's clients.
+    public var relayed: Bool? = nil
     /// Which signed-in person sent a user line on a shared workspace.
     public var sender: MessageAuthor? = nil
     /// A user-role line another bot delivered into this conversation.

@@ -1,7 +1,6 @@
 import type { KeyboardEvent } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { composerHasEffectiveContent } from "@/lib/composer-effective-content";
-import { goalTextFromComposer } from "@/lib/composer-goal";
 import { currentDraftAttachments } from "@/lib/drafts";
 import { continueListOnEnter } from "@/lib/composer-list-continue";
 import { imeComposing, sendsMessage, type SendKey } from "@/lib/send-key";
@@ -111,12 +110,7 @@ export function useComposerKeyDown({
         );
         return;
       }
-      // A bare /goal can answer the pinned card. The send shortcut can
-      // submit it while Tab still picks the highlighted slash command.
-      const sendsPinnedGoalAnswer = acceptsPinnedAnswer && parsesGoal &&
-        sendsMessage(e.nativeEvent, sendKey) && goalTextFromComposer(liveText) === "" &&
-        currentDraftAttachments(draftId).length === 0;
-      if ((e.key === "Enter" || e.key === "Tab") && !sendsPinnedGoalAnswer) {
+      if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
         pickCommand(commandCandidates[highlight]);
         return;

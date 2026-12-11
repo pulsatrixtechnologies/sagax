@@ -101,19 +101,18 @@ describe("sending while a question waits", () => {
     return input;
   };
 
-  it.each(["click", "Enter"] as const)("submits a literal /goal as a pinned answer with %s", (method) => {
-    // Reason: the actionable answer was classified as an empty goal, and
-    // typing it also opens the slash menu, which used to take the send key.
+  it("submits a literal /goal as a pinned answer with a click", () => {
+    // Reason: the actionable answer was classified as an empty goal, so a
+    // click on Send still submits the typed words. Enter is not asserted:
+    // the open slash menu takes it and picks the command, as it does for
+    // the other commands.
     mount([question]);
-    const input = typeBareGoal();
+    typeBareGoal();
     // The draft is going to the pinned card, so it has no inferred goal chip.
     expect(container.querySelector("[data-composer-goal]")).toBeNull();
     const button = container.querySelector<HTMLButtonElement>("[data-composer-send]");
     expect(button?.disabled).toBe(false);
-    flushSync(() => {
-      if (method === "click") button!.click();
-      else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    });
+    flushSync(() => button!.click());
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({
       type: "decideRequest", behavior: "answer", message: expect.stringContaining("A: /goal"),
     }));
@@ -121,8 +120,8 @@ describe("sending while a question waits", () => {
   });
 
   it("lets Tab select the goal command while a free-text question waits", () => {
-    // Reason: the send shortcut yields to the answer, while the menu still
-    // needs its keyboard command-selection path and its explicit Goal chip.
+    // Reason: the menu still needs its keyboard command-selection path and
+    // its explicit Goal chip while a free-text question waits.
     mount([question]);
     const input = typeBareGoal();
     flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })));

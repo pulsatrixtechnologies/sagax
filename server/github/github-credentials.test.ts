@@ -180,9 +180,9 @@ describe("one list of GitHub credentials", () => {
     store.change("p-alice", { op: "add", label: "Mine", token: MINE });
     const file = join(dir, "github-credentials.enc");
     const saved = readFileSync(file);
-    // chmod 000 does not deny read on Windows (only a read-only bit exists),
-    // so the stand-in for a failed read is a directory at the file's path:
-    // the read throws, and the error is not ENOENT.
+    // chmod 000 does not deny a read on Windows (only a read-only bit exists).
+    // A directory at the file's path throws EISDIR, not ENOENT: the same
+    // store_unavailable path as a permission refusal (#4155), on POSIX too.
     rmSync(file);
     mkdirSync(file);
     const later = new GithubCredentials(dir, () => key);

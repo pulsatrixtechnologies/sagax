@@ -12,7 +12,7 @@ import { ensureOpenCodeInjectModel } from "./acp/opencode-go.ts";
 const FAKE_ACP = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-acp-cli.ts");
 import { recordEvents } from "../testing/events.ts";
 import { ensureHermesInjectProvider } from "./acp/hermes.ts";
-import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
+import { isOwnerOnlyProtected, setOwnerOnlyAclTestHooks } from "../owner-only-acl.ts";
 import { ensureQwenInjectModel } from "./acp/qwen.ts";
 import {
   applyClaudeInject,
@@ -20,6 +20,7 @@ import {
   codexLocalProviderArgs,
   decodeInjectId,
   encodeInjectId,
+  makeEngineConfigPrivate,
   contextWindowsFromPs,
   loadedIdsFromPayloads,
   isLocalModelId,
@@ -891,6 +892,35 @@ describe("engine config files that hold a provider key", () => {
     const config = JSON.parse(readFileSync(path, "utf8")) as { provider: { omlx: { models: Record<string, unknown> } } };
     expect(config.provider.omlx.models["already-there"]).toEqual({ name: "Keep me" });
     expect(config.provider.omlx.models["GLM-5.2-fp8"]).toBeTruthy();
+  });
+
+  it("logs and continues when icacls refuses the owner-only ACL", () => {
+    // A chmod a platform cannot do is no failure, and an icacls the host
+    // refuses (a network share) is the same: the engine still starts.
+    const home = mkdtempSync(join(tmpdir(), "local-inject-acl-refused-"));
+    scratchDirs.push(home);
+    const path = join(home, "engine-config.yaml");
+    writeFileSync(path, "api_key: demo\n", { mode: 0o644 });
+    const calls: string[][] = [];
+    setOwnerOnlyAclTestHooks({
+      platform: "win32",
+      runner: (args) => {
+        calls.push(args);
+        throw Object.assign(new Error("access is denied"), { code: "EPERM" });
+      },
+    });
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => { logged.push(args.map(String).join(" ")); };
+    try {
+      expect(() => makeEngineConfigPrivate(path)).not.toThrow();
+    } finally {
+      console.error = original;
+      setOwnerOnlyAclTestHooks(null);
+    }
+    expect(calls[0]?.[0]).toBe(path);
+    expect(logged.some((line) => line.includes("owner-only ACL was not applied (EPERM)"))).toBe(true);
+    expect(readFileSync(path, "utf8")).toBe("api_key: demo\n");
   });
 });
 

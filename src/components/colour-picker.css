@@ -1,0 +1,39 @@
+/* The shared colour picker (ColourPicker.tsx): the saturation area and the
+   hue track. Everything else uses the app's tokens. */
+.colour-sv,
+.colour-hue {
+  position: relative;
+  touch-action: none;
+  box-shadow: inset 0 0 0 0.5px var(--color-hairline);
+}
+.colour-sv {
+  height: 132px;
+  border-radius: 8px;
+  cursor: crosshair;
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+  background-color: hsl(var(--colour-h, 0) 100% 50%);
+}
+.colour-hue {
+  height: 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+}
+.colour-sv:focus-visible,
+.colour-hue:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.colour-thumb {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.35);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.colour-hue .colour-thumb {
+  top: 50%;
+}

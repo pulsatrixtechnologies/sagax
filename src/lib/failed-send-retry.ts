@@ -1,0 +1,83 @@
+import { ApiError, type Action, type AppState, type Bot, type Group } from "@/state/store/model";
+import { forgetAttachmentUploads } from "./attachment-uploads";
+import { isNetworkOffline, requeueFailedComposerSend, sendFailedUnanswered, takeFailedComposerSendForRetry, type FailedComposerSend } from "./drafts";
+import { goalCoordinatorForComposer, roomRespondersForComposer, roomTakesImages } from "./group-routing";
+import { t } from "./i18n";
+
+type SendMode = "chat" | "goal";
+export type RetryRoute = { type: "send"; botId: string } | { type: "sendGroup"; groupId: string };
+export type RetryAction = Extract<Action, { type: "send" | "sendGroup" }>;
+
+type RetryDeps = {
+  imageTargetsSupport: (message: string, mode: SendMode) => boolean | undefined;
+  streamDown: () => boolean;
+  isCurrentPerson: () => boolean;
+  showRefusal: (reason: string) => void;
+  onDeferred: () => void;
+};
+
+export function composerImageTargetsSupport(
+  instances: AppState["instances"],
+  bot: Bot | undefined,
+  group: Group | undefined,
+  members: Bot[],
+  viewerId: string | undefined,
+) {
+  const botSupportsImages = (candidate?: Bot) => Boolean(candidate &&
+    instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId)?.capabilities?.images);
+  const imageTargetsSupport = (message: string, mode: SendMode) => {
+    if (!group) return botSupportsImages(bot);
+    if (mode === "goal") {
+      return botSupportsImages(goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined);
+    }
+    return roomTakesImages(group, roomRespondersForComposer(message, members, group), botSupportsImages);
+  };
+  return { botSupportsImages, imageTargetsSupport };
+}
+
+export function sendRefusalReason(reason: string, failure: unknown): string {
+  return failure instanceof ApiError && failure.body?.code === "body_too_large" ? t("composer.error.bodyTooLarge") : reason;
+}
+
+export function buildFailedSendRetry(
+  route: RetryRoute,
+  draftId: string,
+  failed: FailedComposerSend,
+  deps: RetryDeps,
+): RetryAction | null {
+  const mode = failed.channelMode ?? "chat";
+  if (failed.requestText.includes("<attached-image ")) {
+    const supported = deps.imageTargetsSupport(failed.requestText, mode);
+    if (supported === undefined) deps.onDeferred();
+    else if (!supported) deps.showRefusal(t("composer.error.noImages"));
+    if (!supported) return null;
+  }
+  const removeStored = takeFailedComposerSendForRetry(draftId, failed.id);
+  const common = {
+    sendId: failed.sendId,
+    text: failed.requestText,
+    replyToId: failed.replyToId,
+    threadId: failed.threadId,
+    onSent: () => {
+      removeStored();
+      forgetAttachmentUploads(failed.attachmentIds ?? []);
+    },
+    onError: (reason: string, failure?: unknown) => {
+      const offline = isNetworkOffline();
+      const unanswered = sendFailedUnanswered(failure, offline || deps.streamDown());
+      if (!deps.isCurrentPerson()) {
+        if (!unanswered) removeStored();
+        return true;
+      }
+      const serverDown = unanswered && !offline;
+      requeueFailedComposerSend(draftId, { ...failed, offline: unanswered, serverDown: serverDown ? true : undefined });
+      if (unanswered) deps.onDeferred();
+      else {
+        removeStored();
+        deps.showRefusal(sendRefusalReason(reason, failure));
+      }
+      return true;
+    },
+  };
+  return route.type === "sendGroup" ? { ...route, ...common, mode } : { ...route, ...common };
+}

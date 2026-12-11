@@ -20267,7 +20267,7 @@ const customRulesModel = createCustomRulesModelReviewer({
     const instance = registry.get(card.instanceId) ?? runningTurnEngines.get(card.threadId);
     if (!instance) return false;
     try {
-      const outcome = await instance.adapter.respondToRequest(card.threadId, card.requestId, { behavior, ...(message ? { message } : {}) });
+      const outcome = await instance.adapter.respondToRequest(card.threadId, card.requestId, { behavior, ...(message ? { message } : {}), ...(behavior === "deny" ? { source: "auto" as const } : {}) });
       if (behavior === "allow" && outcome === "rejected") {
         store.appendMessage(card.threadId, { role: "bot", kind: "activity", tool: { name: "The provider rejected this action despite your rule (automatic review).", ok: false } });
       }

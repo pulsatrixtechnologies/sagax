@@ -417,7 +417,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         ]);
       },
       respondToRequest: async (threadId, requestId, decision) =>
-        active.get(threadId)?.approval.answer(requestId, decision.behavior, decision.message, decision.always) ?? "unavailable",
+        active.get(threadId)?.approval.answer(requestId, decision.behavior, decision.message, decision.always, decision.source) ?? "unavailable",
       steer: async (threadId, text, steerOptions) => {
         // This engine has no external session to respect — parking the
         // words in the live turn's entry IS delivery into the loop, so a

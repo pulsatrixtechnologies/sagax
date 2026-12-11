@@ -55,7 +55,7 @@ import type {
   TurnImageInput,
 } from "../contracts.ts";
 import { NATIVE_EFFORT_LEVELS, ULTRACODE_EFFORT } from "../../shared/ultracode-effort.ts";
-import { newEventId } from "../contracts.ts";
+import { harnessAnswerSource, newEventId } from "../contracts.ts";
 import {
   decodeInjectId,
   encodeInjectId,
@@ -1487,7 +1487,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
             requestId,
             type: "request.resolved",
             behavior: decision.behavior,
-            source: "user",
+            source: harnessAnswerSource(decision),
           });
           return decision.behavior === "allow" ? "allowed-once" : decision.behavior === "answer" ? "answered" : "rejected";
         },

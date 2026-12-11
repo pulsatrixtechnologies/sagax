@@ -247,6 +247,21 @@ export function usePluginsPanelState() {
       revealLater(`#connections-section-${requestedKind}`);
       return;
     }
+    // [M-20261211-003] the Messages page of This Mac, over the manage page
+    if (state.pluginsPage === "mac-messages") {
+      setTab("installed");
+      setStack([{ page: "main" }, { page: "mac-messages" }]);
+      viewChosen.current = true;
+      return;
+    }
+    // [M-20261211-003] a "Manage" link: the manage page, on the scope it was opened with
+    if (state.pluginsPage === "manage") {
+      setStack([{ page: "main" }]);
+      setSearch("");
+      setTab("installed");
+      viewChosen.current = true;
+      return;
+    }
     // adding an MCP server: the Connectors section, where "+ Add" adds it
     if (state.pluginsSurface === "mcp" && requestedTab === null && !providersLink) {
       setStack([{ page: "main" }]);

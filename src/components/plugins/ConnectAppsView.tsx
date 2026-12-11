@@ -114,7 +114,8 @@ export function isProvidersLink(value: string | null | undefined): boolean {
  * "providers" lead to "installed" (see isProvidersLink), Browse Bots' names
  * to "bots"; anything unknown is not a tab. */
 export function normalizeConnectAppsTab(value: string | null | undefined): ConnectAppsTab | null {
-  if (isProvidersLink(value)) return "installed";
+  // [M-20261211-003] "manage" is the manage page (the tab "installed")
+  if (isProvidersLink(value) || value === "manage") return "installed";
   if (value === "browseBots" || value === "browse-bots" || value === "botCatalog" || value === "templates") return "bots";
   return value === "installed" || value === "discover" || value === "bots" || value === "pages" || value === "sources" ? value : null;
 }

@@ -631,6 +631,32 @@ describe("Plugins, driven like the owner does", () => {
     }
   });
 
+  // [M-20261211-003] every way in, old → new: a plain open (the sidebar, the palette, the tour, a record's
+  // Connect, the wizard's Tools, a bot's Add > Apps) lands on the catalog; "manage" (a pod's Manage) on the
+  // manage page; a kind (Skills in a profile) on its section of the manage page; "mac-messages" (the bot
+  // profile's Messages) on the Messages page; the old Providers links, Pages, Sources and Bots as before
+  it("every way in lands on its new screen", async () => {
+    try {
+      const landing = async (page: string | null) => {
+        (state as { pluginsPage: string | null }).pluginsPage = page;
+        await act(async () => { root.render(createElement(PluginsPanel)); });
+        await settle();
+        const where = $("[data-plugins-subpage] [data-messages-setup]") ? "mac-messages" : selected();
+        await act(async () => root.render(createElement("div")));
+        return where;
+      };
+      expect(await landing(null)).toBe("discover");
+      expect(await landing("manage")).toBe("installed");
+      expect(await landing("mac-messages")).toBe("mac-messages");
+      for (const page of ["skills", "connectors", "plugins", "providers"]) expect(await landing(page), page).toBe("installed");
+      expect(await landing("pages")).toBe("pages");
+      expect(await landing("sources")).toBe("sources");
+      expect(await landing("bots")).toBe("bots");
+    } finally {
+      (state as { pluginsPage: string | null }).pluginsPage = null;
+    }
+  });
+
   it("keeps search + Bot templates + Add on the search row; kinds | Yours/Discover quiet; no scope anywhere, Sources included (#4453, #5988)", async () => {
     await open();
     // [M-20261211-003, D-20261206-088] the search row is the catalog's, with the reference's chips under it

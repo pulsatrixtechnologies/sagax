@@ -243,7 +243,7 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   openMenus?: boolean;
   /** The empty state's line; the bot's by default. */
   emptyText?: string;
-  /** The bot whose composer opens its file picker. The action shows only while that composer is mounted. */
+  /** This Library's bot. The file picker action appears only while a composer for this bot and thread is mounted. */
   botId?: string;
   /** Add a file when there is no composer to open (a gallery, a person). */
   onAddFile?: () => void;

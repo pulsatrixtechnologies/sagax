@@ -50,9 +50,14 @@ describe("time zones in plain words", () => {
 describe("plainTimeZone in French (#2805)", () => {
   it("says the zone in French, never Eastern time nor an abbreviation", () => {
     expect(plainTimeZone("America/Toronto", "fr")).toBe("heure de l’Est");
-    expect(plainTimeZone("America/Los_Angeles", "fr-CA")).toBe("heure du Pacifique");
+    // Node 24's CLDR long generic name disambiguates US Pacific, and says
+    // London as "heure britannique". The older "heure : Royaume-Uni" form,
+    // rewritten to "heure (Royaume-Uni)", is no longer what Intl returns.
+    expect(plainTimeZone("America/Los_Angeles", "fr-CA")).toBe("heure du Pacifique (États-Unis)");
     expect(plainTimeZone("Europe/Paris", "fr")).toBe("heure de l’Europe centrale");
-    expect(plainTimeZone("Europe/London", "fr")).toBe("heure (Royaume-Uni)");
+    expect(plainTimeZone("Europe/London", "fr")).toBe("heure britannique");
     expect(plainTimeZone("UTC", "fr")).toBe("UTC");
+    expect(plainTimeZone("America/Toronto", "fr")).not.toMatch(/Eastern|ET|GMT/);
+    expect(plainTimeZone("Europe/London", "fr")).not.toMatch(/^[A-Z]{1,5}$/);
   });
 });

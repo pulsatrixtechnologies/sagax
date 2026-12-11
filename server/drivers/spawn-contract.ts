@@ -68,8 +68,12 @@ export const TURN_SWITCH_ENV = ["SAGAX_ROUTE_MESSAGES", "SAGAX_OWN_THREAD_CREATI
  * conversation into the provider's cache; the claim tools, the Grok bridge
  * and the phone tools follow what is connected at that moment. A process
  * launched with a tool keeps serving a turn without it, whose route refuses
- * the call (each re-checks the turn); a turn that needs a tool the process
- * lacks still relaunches (switchesCover). SAGAX_PHONE_TOOLS is a list: each
+ * the call. Each of those routes re-checks the turn, except select_computer's
+ * host pick and its machine-by-name pick, which do not: a card answer or a
+ * teammate's turn served by a reused process can still make them. Those picks
+ * stay within the speaking person's own hosts, and the surface switch still
+ * refuses (403). A turn that needs a tool the process lacks still relaunches
+ * (switchesCover). SAGAX_PHONE_TOOLS is a list: each
  * of its tools is a switch of its own. Not here: SAGAX_VOICE_CALL and
  * SAGAX_GROUP_TURN also ADD and rename tools, so a process of one kind can
  * never serve the other. */

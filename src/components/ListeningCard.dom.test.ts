@@ -179,7 +179,7 @@ describe("the listening badge (#4100)", () => {
 
 describe("the listening card when nothing is transcribed (#5377)", () => {
   it("says the reason once and never that nobody has spoken", () => {
-    const reason = "xAI has no credits left for the organization's xAI key. Ask an admin, or add your own xAI key in Settings > Providers. The answers stay in the chat.";
+    const reason = "xAI has no credits left for the organization's xAI key. Ask an admin, or add your own xAI key in Settings > Account > Connected accounts. The answers stay in the chat.";
     live = { ...listening(), view: { lines: [], partial: {}, speakers: [] }, liveSpeaker: {}, error: reason };
     const host = mount(createElement(ListeningCard, { bot, messages: [] }));
     const card = host.querySelector("[data-listening-card='here']")!;

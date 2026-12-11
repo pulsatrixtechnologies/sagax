@@ -3,7 +3,7 @@
 // their models at the right (short detail, the one in use checked, a
 // favorite star, an on/off switch), Auto and the effort as segmented
 // choices, a search on top. An engine that is not installed or connected is
-// not listed: "Connect a provider" opens Settings > Providers.
+// not listed: "Connect a provider" opens Settings > Account > Connected accounts.
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Check, ChevronRight, Monitor, Search, Sparkles, Star } from "lucide-react";
 import { api, useStore, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";

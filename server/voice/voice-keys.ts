@@ -3,7 +3,7 @@
 // has funds).
 //
 // On an organization server a person may have up to three xAI keys:
-//   1. their own voice key saved in Sagax (Settings > Models and voice > My
+//   1. their own voice key saved in Sagax (Settings > Account > Advanced > My
 //      voice keys, server/voice/person-voice-keys.ts): `voice-key`
 //   2. their own xAI key in Perspicax (Providers > Grok): `perspicax-key`
 //   3. the organization's key, when it was given to them: `org-key`

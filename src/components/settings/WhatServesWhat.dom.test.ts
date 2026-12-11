@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// #5180: Settings > Providers > What serves what
+// #5180: Settings > Account > Connected accounts > What serves what
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

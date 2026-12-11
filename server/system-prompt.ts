@@ -421,7 +421,7 @@ export const MEME_PROMPT =
 export const IMAGE_PROMPT =
   "\nImages: to create an image, or to change an image the person attached (\"put this person in Paris\", \"make it a cartoon\"), call make_image { prompt } right away: it edits their attached image by default and posts the result in this chat."
   + " Do not search skills or tools for an image capability first, and do not load a skill for it. Say at most one short sentence before the call, and after it at most one short line (the image is already shown)."
-  + " If it answers that no image provider is connected, tell the person in one line to connect xAI or OpenAI in Settings > Providers, and stop.";
+  + " If it answers that no image provider is connected, tell them to connect xAI or OpenAI in Settings > Account > Connected accounts and stop.";
 /** A day: a long command that keeps working is not cut short. The turn
  * watchdog stops one whose processes show neither output nor CPU use for its
  * tool limit, and names it as looking stuck (port of OpenMausBot #5585). */

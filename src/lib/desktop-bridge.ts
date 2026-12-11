@@ -186,7 +186,7 @@ export function chosenComputer(choices: ComputerChoice[], source: "server" | "lo
   return choices.find((choice) => choice.source === "local" && choice.desktopId === current?.id) ?? null;
 }
 
-/** Settings > Computer > Other computers: the answer's code says why a
+/** Settings > Permissions > My devices: the answer's code says why a
  * rename or a removal was refused (server/desktop/desktop-bridge.ts). */
 export class ComputerChangeError extends Error {
   constructor(message: string, readonly code: string | undefined) {

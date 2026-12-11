@@ -8,7 +8,7 @@
 // The bot stays the brain in every combination: what is heard becomes an
 // ordinary turn of the bot, and only the bot's own reply is spoken.
 //
-// A choice is per person (Settings > Voice) and per person and bot (Edit
+// A choice is per person (Settings > Bot > Voice) and per person and bot (Edit
 // bot > Voice, `bots[botId]` of the same preference). "auto" takes the
 // first vendor or installed voice that serves them in the default order.
 // Whatever the choice, a provider that fails or reaches its limit gives way

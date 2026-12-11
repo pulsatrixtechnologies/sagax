@@ -27,7 +27,7 @@ import { freePortBlock } from "../testing/ports.ts";
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "..", "testing", "fake-acp-cli.ts");
 const FAKE_CLAUDE = join(SERVER_DIR, "..", "testing", "fake-claude-cli.ts");
-// The organization key (Settings > Connections). Since 2026-10-01 the person
+// The organization key (Settings > Account > Connected accounts). Since 2026-10-01 the person
 // who speaks pays: the server's own sign-ins no longer serve an admin's bot,
 // so scenario A's turn runs on this key (org-sharing covers the refusals).
 const ORG_KEY = "sk-ant-test-org-key";

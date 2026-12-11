@@ -1,4 +1,4 @@
-// Settings > Computer: scheduled update and disk saver of the bot's computer
+// Settings > Bot > Bots' computer: scheduled update and disk saver of the bot's computer
 // (server/computer/computer-care.ts), for the same computer /api/computer/status
 // manages: the signed-in person's own server environment on an
 // organization server, this computer's Local VM on a personal one (its

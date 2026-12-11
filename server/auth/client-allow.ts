@@ -574,7 +574,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/listening$/ },
   { methods: ["GET"], path: /^\/api\/listening\/ls_[a-f0-9]{20}$/ },
   { methods: ["POST"], path: /^\/api\/listening\/ls_[a-f0-9]{20}\/(?:lines|stop)$/ },
-  // the person's own providers, a provider's voices and the voice test (Settings > Voice, 2026-10-29)
+  // the person's own providers, a provider's voices and the voice test (Settings > Bot > Voice, 2026-10-29)
   { methods: ["GET"], path: /^\/api\/voice\/(?:status|voices)$/ },
   { methods: ["POST"], path: /^\/api\/voice\/speak$/ },
   // routines: a scheduled message; the input carries no cwd or permission field
@@ -671,7 +671,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // Lot 5: canonical person capability store (connections stays as alias).
   { methods: ["GET"], path: /^\/api\/me\/capabilities$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/installation\/capabilities$/, feature: "orgDirectory" },
-  // #5180: which credential form serves which aspect (Settings > Providers >
+  // #5180: which credential form serves which aspect (Settings > Account > Connected accounts >
   // What serves what). The handler answers the session's person only.
   { methods: ["GET"], path: /^\/api\/me\/credential-serves$/ },
   // #5180: confirm a paid API key fallback for this conversation

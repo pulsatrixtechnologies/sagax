@@ -324,8 +324,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Sound when you earn an achievement | My profile > Profile settings > Sound when I earn an achievement | `sagax_settings` get, set `account.achievementSound` | simple |
 | What the person's bots know about them (text, every bot of theirs reads it) | None: their bots keep it (this setting) | `sagax_settings` get, set `account.aboutMe` | simple |
 | Your own model and notifications for a shared bot | Shared bot > Model / Notifications | `sagax_settings` get, set `account.botOverride` | simple |
-| Your time zone (an IANA zone such as America/Toronto; turns automatic detection off) | Settings > General > Appearance > Time zone | `sagax_settings` get, set `account.timeZone` | simple |
-| Detect your time zone automatically (the app then follows this computer's zone) | Settings > General > Appearance > Time zone | `sagax_settings` get, set `account.timeZoneAuto` | simple |
+| Your time zone (an IANA zone such as America/Toronto; turns automatic detection off) | Settings > Bot > Personalization | `sagax_settings` get, set `account.timeZone` | simple |
+| Detect your time zone automatically (the app then follows this computer's zone) | Settings > Bot > Personalization | `sagax_settings` get, set `account.timeZoneAuto` | simple |
 | Your name, email and photo on this computer ({name, email, avatarUrl}) | Settings > General | `sagax_settings` get, set `account.profile` | simple; organisation : organisation |
 | What upkeep learned about you (get lists them; set with a fact's id removes it) | None: their bots keep it (this setting) | `sagax_settings` get, set `account.learned` | suppression |
 | Anonymous usage counts to this server | Settings > General > Advanced > Usage meter | `sagax_settings` get, set `account.usageMeter` | simple |
@@ -416,33 +416,33 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 |---|---|---|---|
 | What a click on the chat bar's voice button starts (dictation, the default; conversation: the voice conversation) | The chat bar > the voice button's arrow | `sagax_settings` get, set `models.composerVoiceMode` | simple |
 | The dictation's language (auto, the default: detected; or a language code such as fr, en) | The chat bar > the voice button's arrow | `sagax_settings` get, set `models.dictationLanguage` | simple |
-| Voice mode (voice, speed, language) | Settings > Providers > Voice > Voice mode | `sagax_settings` get, set `models.voiceMode` | simple |
-| Fish Audio model | Settings > Providers > Voice | `sagax_settings` get, set `models.fishModel` | simple; organisation : organisation |
-| Image generation | Settings > Providers > Models > Images | `sagax_settings` get, set `models.imageGen` | simple; organisation : organisation |
-| Decision model | Settings > Providers > Models > Decision model | `sagax_settings` get, set `models.decider` | simple; organisation : organisation |
-| Live call settings | Settings > Providers > Voice > Live calls | `sagax_settings` get, set `models.liveCalls` | simple; organisation : organisation |
-| Engines and their accounts (read only: instanceId, name, driver, signedIn, account) | Settings > Providers > Models > Engines | `sagax_settings` get, set `models.engines` | simple |
-| An engine's settings ({displayName, configDir: a Claude account's folder, cli: the program's path, '' for the default, tools}) | Settings > Providers > Models > Engines > engine | `sagax_settings` get, set `models.engine` | simple; organisation : autrui |
-| Runs with, per provider ({<provider id>: <engine kind> or null}; provider ids from GET /api/me/providers/catalog) | Settings > Providers > provider > Runs with | `sagax_settings` get, set `models.harnessDefault` | simple |
-| Context size, per provider ({<provider id>: <tokens> or null}; provider ids from GET /api/me/providers/catalog) | Settings > Providers > provider > Models > Context size | `sagax_settings` get, set `models.contextDefault` | simple |
+| Voice mode (voice, speed, language) | Settings > Bot > Voice > Voice mode | `sagax_settings` get, set `models.voiceMode` | simple |
+| Fish Audio model | Settings > Bot > Voice | `sagax_settings` get, set `models.fishModel` | simple; organisation : organisation |
+| Image generation | Settings > Account > Connected accounts > Other services | `sagax_settings` get, set `models.imageGen` | simple; organisation : organisation |
+| Decision model | Settings > Account > Advanced > Decision model | `sagax_settings` get, set `models.decider` | simple; organisation : organisation |
+| Live call settings | Settings > Bot > Live calls | `sagax_settings` get, set `models.liveCalls` | simple; organisation : organisation |
+| Engines and their accounts (read only: instanceId, name, driver, signedIn, account) | Settings > Account > Advanced > Engines | `sagax_settings` get, set `models.engines` | simple |
+| An engine's settings ({displayName, configDir: a Claude account's folder, cli: the program's path, '' for the default, tools}) | Settings > Account > Advanced > Engines > engine | `sagax_settings` get, set `models.engine` | simple; organisation : autrui |
+| Runs with, per provider ({<provider id>: <engine kind> or null}; provider ids from GET /api/me/providers/catalog) | Settings > Account > Connected accounts > provider > Runs with | `sagax_settings` get, set `models.harnessDefault` | simple |
+| Context size, per provider ({<provider id>: <tokens> or null}; provider ids from GET /api/me/providers/catalog) | Settings > Account > Connected accounts > provider > Models > Context size | `sagax_settings` get, set `models.contextDefault` | simple |
 | Learned account routing (true lets routing learn which of your accounts of one provider to use; it never changes the model you chose) | No screen yet: ask any of your bots | `sagax_settings` get, set `models.learnedRouting` | simple |
-| Add a Claude account ({name, configDir?}); then models.engineSignIn posts its sign-in card | Settings > Providers > Models > Claude > Add account | `sagax_settings` set `models.claudeAccount` | simple |
-| Add a ChatGPT account for Codex ({name}); then models.engineSignIn posts its sign-in card | Settings > Providers > Models > Codex > Add account | `sagax_settings` set `models.chatgptAccount` | simple |
-| Post the sign-in card of an engine or account (value true): the person signs in themselves, the bot never sees the sign-in | Settings > Providers > Models > engine > Sign in | `sagax_settings` set `models.engineSignIn` | simple |
-| Sign an engine or account out (value true) | Settings > Providers > Models > engine > Sign out | `sagax_settings` set `models.engineSignOut` | simple + suppression; organisation : autrui + suppression |
-| Remove an added account (value true) | Settings > Providers > Models > account > Remove | `sagax_settings` set `models.engineRemove` | simple + suppression; organisation : autrui + suppression |
-| An engine's access key (get says whether one is saved, never the key; set {key} saves one, key a reference: {$secret: generate/copy}) | Settings > Providers > Models > engine > Access key | `sagax_settings` get, set `models.engineKeySaved` | secret; organisation : secret + organisation |
-| Install an engine (value true) | Settings > Providers > Models > engine > Install | `sagax_settings` set `models.engineInstall` | simple |
-| Check an engine again (its models) (value true) | Settings > Providers > Models > Check again | `sagax_settings` set `models.engineRefresh` | simple |
-| Update Claude Code (value true) | Settings > Providers > Models > Claude > Advanced > Update | `sagax_settings` set `models.claudeUpdate` | simple |
-| Add an Antigravity account ({name, source: the Antigravity engine's instanceId}); then models.engineSignIn | Settings > Providers > Models > Antigravity > Add account | `sagax_settings` set `models.antigravityAccount` | simple |
-| The person's own engine access (organization server: subscription signed in, own key, organization key; read only) | Settings > Providers > Models > My engines | `sagax_settings` get, set `models.myEngines` | simple |
-| Sign the person's own subscription out of an engine (organization server; value true) | Settings > Providers > Models > My engines > Disconnect | `sagax_settings` set `models.mySignOut` | suppression |
-| A personal OpenAI or Anthropic server ({instanceId, name, url, protocol, models}; {instanceId, remove:true} removes) | Settings > Providers > Add a provider | `sagax_settings` get, set `models.myProviderServer` | simple |
-| Custom voice server address (the voice engine's own server) | Settings > Providers > Voice > Advanced | `sagax_settings` get, set `models.ttsServer` | simple; organisation : organisation |
-| Custom voice server model | Settings > Providers > Voice > Advanced | `sagax_settings` get, set `models.ttsModel` | simple; organisation : organisation |
-| Test the decision model (value true) | Settings > Providers > Models > Decision model > Test | `sagax_settings` set `models.deciderTest` | simple |
-| Free up space: delete Antigravity's leftover files (get lists them; value true deletes) | Settings > Providers > Models > Antigravity > Free up space | `sagax_settings` get, set `models.antigravityLeftovers` | simple + suppression |
+| Add a Claude account ({name, configDir?}); then models.engineSignIn posts its sign-in card | Settings > Account > Advanced > Claude > Add account | `sagax_settings` set `models.claudeAccount` | simple |
+| Add a ChatGPT account for Codex ({name}); then models.engineSignIn posts its sign-in card | Settings > Account > Advanced > Codex > Add account | `sagax_settings` set `models.chatgptAccount` | simple |
+| Post the sign-in card of an engine or account (value true): the person signs in themselves, the bot never sees the sign-in | Settings > Account > Advanced > engine > Sign in | `sagax_settings` set `models.engineSignIn` | simple |
+| Sign an engine or account out (value true) | Settings > Account > Advanced > engine > Sign out | `sagax_settings` set `models.engineSignOut` | simple + suppression; organisation : autrui + suppression |
+| Remove an added account (value true) | Settings > Account > Advanced > account > Remove | `sagax_settings` set `models.engineRemove` | simple + suppression; organisation : autrui + suppression |
+| An engine's access key (get says whether one is saved, never the key; set {key} saves one, key a reference: {$secret: generate/copy}) | Settings > Account > Advanced > engine > Access key | `sagax_settings` get, set `models.engineKeySaved` | secret; organisation : secret + organisation |
+| Install an engine (value true) | Settings > Account > Advanced > engine > Install | `sagax_settings` set `models.engineInstall` | simple |
+| Check an engine again (its models) (value true) | Settings > Account > Advanced > Check again | `sagax_settings` set `models.engineRefresh` | simple |
+| Update Claude Code (value true) | Settings > Account > Advanced > Claude > Advanced > Update | `sagax_settings` set `models.claudeUpdate` | simple |
+| Add an Antigravity account ({name, source: the Antigravity engine's instanceId}); then models.engineSignIn | Settings > Account > Advanced > Antigravity > Add account | `sagax_settings` set `models.antigravityAccount` | simple |
+| The person's own engine access (organization server: subscription signed in, own key, organization key; read only) | Settings > Account > Advanced > My engines | `sagax_settings` get, set `models.myEngines` | simple |
+| Sign the person's own subscription out of an engine (organization server; value true) | Settings > Account > Advanced > My engines > Disconnect | `sagax_settings` set `models.mySignOut` | suppression |
+| A personal OpenAI or Anthropic server ({instanceId, name, url, protocol, models}; {instanceId, remove:true} removes) | Settings > Account > Connected accounts > Add a provider | `sagax_settings` get, set `models.myProviderServer` | simple |
+| Custom voice server address (the voice engine's own server) | Settings > Bot > Voice > Advanced | `sagax_settings` get, set `models.ttsServer` | simple; organisation : organisation |
+| Custom voice server model | Settings > Bot > Voice > Advanced | `sagax_settings` get, set `models.ttsModel` | simple; organisation : organisation |
+| Test the decision model (value true) | Settings > Account > Advanced > Decision model > Test | `sagax_settings` set `models.deciderTest` | simple |
+| Free up space: delete Antigravity's leftover files (get lists them; value true deletes) | Settings > Account > Advanced > Antigravity > Free up space | `sagax_settings` get, set `models.antigravityLeftovers` | simple + suppression |
 
 ### Connexions
 
@@ -454,18 +454,18 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | What you have installed (skills, plugins, connectors) and which has an update; set {all: true} updates every one, {keys: [key, ...]} the ones listed | Capabilities > Installed > Update | `sagax_settings` get, set `capabilities.updates` | simple |
 | An item of your organization on or off for you ({id or key from capabilities.updates, enabled}); an imposed one stays on | Capabilities > Installed > Organization | `sagax_settings` get, set `capabilities.organization` | simple |
 | Disconnect GitHub (true) | Capabilities > Sources > GitHub | `sagax_settings` set `connections.githubDisconnect` | suppression + secret |
-| Your web search provider ({provider: brave/exa/parallel/firecrawl/searxng, baseUrl, key?}; null forgets it). get says whether a key is saved, never the key | Settings > Providers > Other services > Web search | `sagax_settings` get, set `connections.webSearch` | simple |
-| Your meme provider ({provider: tenor/giphy, key?}; null forgets it). get says whether a key is saved, never the key | Settings > Providers > Other services > Memes | `sagax_settings` get, set `connections.memes` | simple |
+| Your web search provider ({provider: brave/exa/parallel/firecrawl/searxng, baseUrl, key?}; null forgets it). get says whether a key is saved, never the key | Settings > Account > Connected accounts > Other services > Web search | `sagax_settings` get, set `connections.webSearch` | simple |
+| Your meme provider ({provider: tenor/giphy, key?}; null forgets it). get says whether a key is saved, never the key | Settings > Account > Connected accounts > Other services > Memes | `sagax_settings` get, set `connections.memes` | simple |
 | The person's webhooks (read only: names, bots, on or off; never a signing secret) | Routines > Webhooks | `sagax_settings` get, set `connections.webhooks` | simple |
 | Give a webhook a new signing secret (its id; the secret is never returned to the bot: the person sees it with Reveal) | Routines > Webhooks > webhook > Rotate | `sagax_settings` set `connections.webhookSecretRotate` | secret |
-| Test web search with the saved settings (value true) | Settings > Providers > Other services > Web search > Test | `sagax_settings` set `connections.webSearchTest` | simple |
+| Test web search with the saved settings (value true) | Settings > Account > Connected accounts > Other services > Web search > Test | `sagax_settings` set `connections.webSearchTest` | simple |
 
 ### Coffre et clés
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
-| A provider key ({<provider>: {key}}; get says which are saved, never a key) | Settings > Providers | `sagax_settings` get, set `models.providerKey` | secret; organisation : secret + organisation |
-| Cloud coding agent key ({provider: cursor/claude/codex, token}, token null removes; get says which are saved) | Settings > Providers > Models > Cloud coding agents | `sagax_settings` get, set `connections.cloudAgentKey` | secret |
+| A provider key ({<provider>: {key}}; get says which are saved, never a key) | Settings > Account > Connected accounts | `sagax_settings` get, set `models.providerKey` | secret; organisation : secret + organisation |
+| Cloud coding agent key ({provider: cursor/claude/codex, token}, token null removes; get says which are saved) | Settings > Account > Connected accounts > Cloud coding agents | `sagax_settings` get, set `connections.cloudAgentKey` | secret |
 | A vault item ({name, username, password, apiKey, notes, domains}); no target creates one | Settings > Vault | `sagax_settings` get, set `credentials.item` | secret |
 | Let a bot use an item ({botId, allow: true/false}) | Settings > Vault > item | `sagax_settings` get, set `credentials.botAccess` | secret |
 | Delete a vault item (true) | Settings > Vault | `sagax_settings` set `credentials.delete` | suppression + secret |
@@ -475,8 +475,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | One-time card wallets the person uses ({wallet: shop_pay/link, chosen}) | Settings > Vault > One-time card | `sagax_settings` get, set `credentials.wallets` | secret |
 | Purchases waiting for the person (read only; sagax_approvals answers them) | Settings > Vault > Purchases | `sagax_settings` get, set `credentials.purchases` | simple |
 | Add an item of the person's 1Password to the vault as a reference ({vaultId, itemId, name?, domains?}; get lists names, vaults and sites, never a value) | Settings > Vault > 1Password | `sagax_settings` get, set `credentials.onePassword` | secret |
-| A personal provider key ({provider, key}; null removes; get returns metadata only) | Settings > Providers | `sagax_settings` get, set `models.myProviderKey` | secret |
-| The person's own voice keys ({<elevenlabs/fish/xai>: {key}}, key null removes; get says which are saved, never a key) | Settings > Providers | `sagax_settings` get, set `models.myVoiceKeys` | secret |
+| A personal provider key ({provider, key}; null removes; get returns metadata only) | Settings > Account > Connected accounts | `sagax_settings` get, set `models.myProviderKey` | secret |
+| The person's own voice keys ({<elevenlabs/fish/xai>: {key}}, key null removes; get says which are saved, never a key) | Settings > Account > Connected accounts | `sagax_settings` get, set `models.myVoiceKeys` | secret |
 
 ### Serveur
 
@@ -489,12 +489,12 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Routines in conversation | Settings > Organization > Bots | `sagax_settings` get, set `server.routinesInConversation` | simple; organisation : organisation |
 | Room turn limit | Settings > Organization > Rooms | `sagax_settings` get, set `server.roomTurnTimeout` | simple; organisation : organisation |
 | MCP call time limit | Settings > Organization | `sagax_settings` get, set `server.mcpCallTimeout` | simple; organisation : organisation |
-| VPS computer SSH alias | Settings > Providers > Models > Integrations > VPS | `sagax_settings` get, set `server.vpsAlias` | simple; organisation : organisation |
+| VPS computer SSH alias | Settings > Bot > Advanced | `sagax_settings` get, set `server.vpsAlias` | simple; organisation : organisation |
 | Custom domain (null removes) | Settings > Organization > Servers > Custom domain | `sagax_settings` get, set `server.customDomain` | simple + suppression; organisation : organisation + suppression |
-| Scheduled computer update ({enabled, days, hour, windowHours, timeZone}) | Settings > Computer > Computer care | `sagax_settings` get, set `server.maintenance` | simple; organisation : organisation |
-| Disk saver ({categories: [ids from get], confirmUserFiles?}; get lists what it frees) | Settings > Computer > Computer care > Disk saver | `sagax_settings` get, set `server.diskSaver` | simple + suppression; organisation : organisation + suppression |
-| Cloud computers ({sleep: id} or {delete: id}; get lists them) | Settings > Computer > Cloud computers | `sagax_settings` get, set `server.boxes` | simple; organisation : organisation |
-| VPS computers (get lists them; set with a name removes it) | Settings > Computer > VPS computers | `sagax_settings` get, set `server.vpsComputers` | simple + suppression; organisation : organisation + suppression |
+| Scheduled computer update ({enabled, days, hour, windowHours, timeZone}) | Settings > General > Advanced > Scheduled update | `sagax_settings` get, set `server.maintenance` | simple; organisation : organisation |
+| Disk saver ({categories: [ids from get], confirmUserFiles?}; get lists what it frees) | Settings > Bot > Advanced > Disk saver | `sagax_settings` get, set `server.diskSaver` | simple + suppression; organisation : organisation + suppression |
+| Cloud computers ({sleep: id} or {delete: id}; get lists them) | Settings > Bot > Advanced | `sagax_settings` get, set `server.boxes` | simple; organisation : organisation |
+| VPS computers (get lists them; set with a name removes it) | Settings > Bot > Advanced | `sagax_settings` get, set `server.vpsComputers` | simple + suppression; organisation : organisation + suppression |
 
 ### Organisation
 
@@ -510,7 +510,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Plugin marketplaces | Capabilities > Sources > Organization sources and access | `sagax_settings` get, set `org.pluginMarketplaces` | organisation |
 | Public links for published apps | Settings > General > Apps > Organization apps | `sagax_settings` get, set `org.pagesLinkSharing` | organisation |
 | Reader comments on published apps | Settings > General > Apps > Organization apps | `sagax_settings` get, set `org.pagesReaderComments` | organisation |
-| Phone calls ({enabled, addDoNotCall, removeDoNotCall}) | Settings > Providers > Voice > Phone calls | `sagax_settings` get, set `org.phoneCalls` | organisation |
+| Phone calls ({enabled, addDoNotCall, removeDoNotCall}) | Settings > Bot > Voice > Phone calls | `sagax_settings` get, set `org.phoneCalls` | organisation |
 | Organization bot secrets ({op: add, kind, label, value, injection, botIds} / {op: replace, id, value} / {op: assign, id, botIds} / {op: remove, id}; value a {$secret} reference; get lists names and ids, never a value) | Settings > Organization > Bots > Team secrets | `sagax_settings` get, set `org.botSecrets` | secret + organisation |
 | People's tool access (get lists it; set with a grant's id revokes it) | Settings > General > Advanced > People's tool access | `sagax_settings` get, set `org.toolGrants` | autrui + suppression |
 | Reports (get lists them; set with a report's id resolves it) | Settings > General > Notifications > Privacy > Reports | `sagax_settings` get, set `org.reports` | autrui |
@@ -522,35 +522,35 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
-| Where bots work for you ({place: computer/server, network: all/lan/off}; organization server) | Settings > Computer > Bot workplace | `sagax_settings` get, set `computer.botWorkplace` | élargit les droits |
-| Rename one of your other computers ({computer: its name, name: the new name}) | Settings > Computer > Other computers | `sagax_settings` set `computer.rename` | simple |
-| Remove one of your other computers from the list (its name; refused while it is online) | Settings > Computer > Other computers | `sagax_settings` set `computer.remove` | suppression |
-| Use Messages on this Mac (read and send iMessage or SMS; solo desktop only) | Settings > Computer > Messages | `sagax_settings` get, set `computer.messages` | élargit les droits |
-| Local VM ({mode, maxInstances, idleTimeoutMinutes}) | Settings > Computer | `sagax_settings` get, set `server.localVm` | simple; organisation : organisation |
-| The order of your computers, then Cloud (computer:<name> or cloud). Absent until you move a row. | Settings > Computer > Devices | `sagax_settings` get, set `computer.order` | simple |
-| The person's computers and where bots work (read only: connected, desktops, workplace) | Settings > Computer > Other computers | `sagax_settings` get, set `computer.computers` | simple |
-| This Mac's models for the person's bots ({expose, share, endpoints}) | Settings > Computer > Mac models | `sagax_settings` get, set `computer.localModels` | simple |
-| The bot computer's state (read only: kind, state, disk, version) | Settings > Computer > Bot's computer | `sagax_settings` get, set `computer.status` | simple |
-| Update the bot computer from the current image (the workspace is kept) (value true) | Settings > Computer > Bot's computer > Update | `sagax_settings` set `computer.update` | simple |
-| Reset the bot computer (erased, created again; the workspace folder on a personal computer is kept) (value true) | Settings > Computer > Bot's computer > Reset | `sagax_settings` set `computer.reset` | suppression |
-| Start or stop your server computer (organization server) | Settings > Computer > Server environment | `sagax_settings` set `computer.power` | simple |
-| This computer's Local VMs (read only: status and instances) | Settings > Computer > Bot's computer | `sagax_settings` get, set `computer.localVm` | simple |
-| A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up) | Settings > Computer > Bot's computer | `sagax_settings` set `computer.localVmAction` | simple; organisation : organisation |
+| Where bots work for you ({place: computer/server, network: all/lan/off}; organization server) | Settings > Bot > Advanced | `sagax_settings` get, set `computer.botWorkplace` | élargit les droits |
+| Rename one of your other computers ({computer: its name, name: the new name}) | Settings > Permissions > My devices | `sagax_settings` set `computer.rename` | simple |
+| Remove one of your other computers from the list (its name; refused while it is online) | Settings > Permissions > My devices | `sagax_settings` set `computer.remove` | suppression |
+| Use Messages on this Mac (read and send iMessage or SMS; solo desktop only) | Connections > This Mac > Messages | `sagax_settings` get, set `computer.messages` | élargit les droits |
+| Local VM ({mode, maxInstances, idleTimeoutMinutes}) | Settings > Bot > Advanced | `sagax_settings` get, set `server.localVm` | simple; organisation : organisation |
+| The order of your computers, then Cloud (computer:<name> or cloud). Absent until you move a row. | Settings > Permissions > My devices | `sagax_settings` get, set `computer.order` | simple |
+| The person's computers and where bots work (read only: connected, desktops, workplace) | Settings > Permissions > My devices | `sagax_settings` get, set `computer.computers` | simple |
+| This Mac's models for the person's bots ({expose, share, endpoints}) | Settings > Account > Connected accounts > This computer | `sagax_settings` get, set `computer.localModels` | simple |
+| The bot computer's state (read only: kind, state, disk, version) | Settings > Bot > Bots' computer | `sagax_settings` get, set `computer.status` | simple |
+| Update the bot computer from the current image (the workspace is kept) (value true) | Settings > Bot > Bots' computer > Update | `sagax_settings` set `computer.update` | simple |
+| Reset the bot computer (erased, created again; the workspace folder on a personal computer is kept) (value true) | Settings > Bot > Bots' computer > Reset | `sagax_settings` set `computer.reset` | suppression |
+| Start or stop your server computer (organization server) | Settings > Bot > Advanced | `sagax_settings` set `computer.power` | simple |
+| This computer's Local VMs (read only: status and instances) | Settings > Bot > Advanced | `sagax_settings` get, set `computer.localVm` | simple |
+| A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up) | Settings > Bot > Advanced | `sagax_settings` set `computer.localVmAction` | simple; organisation : organisation |
 
 ### Appareil (app ouverte de la personne)
 
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
-| Keep this computer awake while Remote access is on (desktop app) | Settings > Computer > Devices > Remote access > Keep this computer awake | `sagax_settings` get, set `device.remoteKeepAwake` | simple |
-| One direct way in for phones: {route: wifi/tailscale, on}. get returns both switches ({wifi, tailscale}) | Settings > Computer > Devices > Remote access > Same Wi-Fi / Private network | `sagax_settings` get, set `device.remoteRoute` | simple |
-| Both direct ways in for phones at once ({wifi, tailscale}; read only: device.remoteRoute changes them) | Settings > Computer > Devices > Remote access | `sagax_settings` get, set `device.remoteRoutes` | simple |
+| Keep this computer awake while Remote access is on (desktop app) | Settings > Permissions > Devices > Remote access > Keep this computer awake | `sagax_settings` get, set `device.remoteKeepAwake` | simple |
+| One direct way in for phones: {route: wifi/tailscale, on}. get returns both switches ({wifi, tailscale}) | Settings > Permissions > Devices > Remote access > Same Wi-Fi / Private network | `sagax_settings` get, set `device.remoteRoute` | simple |
+| Both direct ways in for phones at once ({wifi, tailscale}; read only: device.remoteRoute changes them) | Settings > Permissions > Devices > Remote access | `sagax_settings` get, set `device.remoteRoutes` | simple |
 | Open Sagax when the person signs in to this computer (desktop app) | Settings > General > Open at login | `sagax_settings` get, set `device.openAtLogin` | simple |
-| Update channel of the desktop app (stable, or nightly: versions still in testing) | Settings > Updates > Channel | `sagax_settings` get, set `device.updateChannel` | simple |
-| Install a downloaded update while the person is away and no bot works (desktop app) | Settings > Updates | `sagax_settings` get, set `device.updateWhenAway` | simple |
+| Update channel of the desktop app (stable, or nightly: versions still in testing) | Settings > General > Updates > Update channel | `sagax_settings` get, set `device.updateChannel` | simple |
+| Install a downloaded update while the person is away and no bot works (desktop app) | Settings > General > Updates | `sagax_settings` get, set `device.updateWhenAway` | simple |
 | App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown) | Settings > General > Appearance > More appearance > App icon | `sagax_settings` get, set `device.appIcon` | simple |
-| Microphone used for voice on this device (get lists them; set an id, a name, or default) | Settings > Providers > Voice > Microphone | `sagax_settings` get, set `device.microphone` | simple |
+| Microphone used for voice on this device (get lists them; set an id, a name, or default) | Settings > General > Input | `sagax_settings` get, set `device.microphone` | simple |
 | Keep this computer awake for scheduled routines (desktop app) | Settings > Routines > Keep awake | `sagax_settings` get, set `device.keepAwake` | simple |
-| Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices) | Settings > Computer > Devices > Remote access | `sagax_settings` get, set `device.remoteAccess` | simple |
+| Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices) | Settings > Permissions > Devices > Remote access | `sagax_settings` get, set `device.remoteAccess` | simple |
 | Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open) | Settings > Phone > Pair a phone | `sagax_settings` get, set `device.pairing` | simple |
 | Remove a paired phone (its id, from device.remoteAccess) | Settings > Phone > paired device > Remove | `sagax_settings` get, set `device.pairedDeviceRemove` | simple + suppression |
 | Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen | Settings > Servers > server > Computer access | `sagax_settings` get, set `device.computerSharing` | simple |

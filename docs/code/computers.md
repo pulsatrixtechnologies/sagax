@@ -901,7 +901,7 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   the `files:` globs),
   `src/components/remote-session/MyDevicesList.dom.test.ts`,
   `src/lib/desktop-bridge.test.ts`.
-- The Devices page (2026-12-02, #6086): Settings > Computer > Devices
+- The Devices page (2026-12-02, #6086): Settings > Permissions > My devices
   (`src/components/settings/DevicesSettings.tsx`, the sub-page
   `computer.devices`) is the one place in Settings for the person's devices,
   in three parts, each a component:
@@ -937,7 +937,7 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   pairing request (`phonePairingSettingsAction`) opens it with the phone flow in
   view. The sidebar phone button opens the same flow and shows pairing status
   in the desktop app on its own computer (D-20261203-025). The page is also
-  reached from Settings > Computer and the settings search. Settings > Computer
+  reached from Settings > Bot > Bots' computer and the settings search. Settings > Bot > Bots' computer
   keeps the row that opens the
   page (`DevicesPageEntry` in
   `src/components/settings/BotWorkplaceSettings.tsx`, and `YourComputerCard.tsx`

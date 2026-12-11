@@ -42,7 +42,7 @@ export interface AccessCardLines {
   /** Where the viewer adds their own key (Perspicax console). */
   link?: { href: string; label: string };
   /** The viewer can sign in with their own subscription for this engine
-   * (Settings > Model providers > My subscriptions and keys). */
+   * (Settings > Account > Advanced > My subscriptions and keys). */
   signIn?: boolean;
   /** A routine the server paused: one neutral status line, no card. */
   plain?: boolean;

@@ -1,6 +1,6 @@
 # Coding sessions on your computer
 
-In **Settings > Computer**, **Execution on this computer** decides whether your Sagax bots can find and message coding sessions you run outside Sagax. **Always allow** runs them with no extra switch. **Ask each time** uses the same approval as other actions on that computer. **Never** refuses. The desktop app installs the supported engines' user-level hooks or extensions. Open or restart the coding client so it loads the integration. In Codex, open `/hooks` and trust the Sagax hook. A coding sessions switch stored by an older app does not turn this off.
+In **Settings > Permissions > This computer**, **Execution on this computer** decides whether your Sagax bots can find and message coding sessions you run outside Sagax. **Always allow** runs them with no extra switch. **Ask each time** uses the same approval as other actions on that computer. **Never** refuses. The desktop app installs the supported engines' user-level hooks or extensions. Open or restart the coding client so it loads the integration. In Codex, open `/hooks` and trust the Sagax hook. A coding sessions switch stored by an older app does not turn this off.
 
 Ask your bot to find a coding session by its engine and folder, send it a question, or check the reply. For example, ask Nimbus Planner to find the Claude Code session in the `nimbus` folder and ask whether its tests passed. Your bot gets a message ID as soon as the desktop queues the question. The coding session sees it at the next event shown below. A bot can check later using that ID.
 

@@ -1,5 +1,5 @@
 // Phone pairing, as this window can do it, and the request that opens it.
-// The pairing lives on the Devices page (Settings > Computer > Devices,
+// The pairing lives on the Devices page (Settings > Permissions > My devices,
 // #6086): `phonePairingSettingsAction` opens that page with the phone flow
 // in view. The sidebar offers that flow in the desktop app on its own
 // computer (D-20261203-025). Pairing targets are:

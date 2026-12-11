@@ -1,4 +1,4 @@
-// "Add a device" on the Devices page (Settings > Computer > Devices, #6086):
+// "Add a device" on the Devices page (Settings > Permissions > My devices, #6086):
 // one way to add a device, and only the ways that work here. On the desktop
 // app's own computer, this computer's phone flow (over HTTPS, Tailscale or
 // Wi-Fi); where the server hands out pairing codes to this session, a one-time

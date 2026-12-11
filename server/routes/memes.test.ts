@@ -118,7 +118,7 @@ describe("/api/me/memes + /api/memes", () => {
     const trending = await h.call("GET", "/api/memes/trending", undefined, owner);
     expect(trending.status).toBe(200);
     expect(trending.body.keyConfigured).toBe(false);
-    expect(String(trending.body.setupHint ?? "")).toMatch(/Settings > Providers > Memes/);
+    expect(String(trending.body.setupHint ?? "")).toMatch(/Settings > Account > Connected accounts > Other services > Memes/);
     const hits = trending.body.hits as Array<Record<string, unknown>>;
     expect(hits.some((hit) => hit.provider === "imgflip")).toBe(true);
     expect(JSON.stringify(trending.body)).not.toContain(KEY);

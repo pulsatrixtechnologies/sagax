@@ -6334,12 +6334,12 @@
         }
       }
     },
-    "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.": {
+    "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Account > Connected accounts.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un appel passe par la voix en temps réel, jamais par la synthèse vocale. Ajoute ou corrige la clé xAI dans Réglages > Fournisseurs."
+            "value": "Un appel passe par la voix en temps réel, jamais par la synthèse vocale. Ajoute ou corrige la clé xAI dans Réglages > Compte > Comptes connectés."
           }
         }
       }
@@ -6670,12 +6670,12 @@
         }
       }
     },
-    "A key in Settings > Connections serves as the organization's key.": {
+    "A key in Settings > Account > Connected accounts serves as the organization's key.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A key in Settings > Connections serves as the organization's key."
+            "value": "A key in Settings > Account > Connected accounts serves as the organization's key."
           }
         },
         "fr": {
@@ -8469,12 +8469,12 @@
         }
       }
     },
-    "Add a key in Providers, or use an installed voice, to choose who speaks and who listens.": {
+    "Add a key in Settings > Account > Connected accounts, or use an installed voice, to choose who speaks and who listens.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajoute une clé dans Fournisseurs, ou utilise une voix installée, pour choisir qui parle et qui écoute."
+            "value": "Ajoute une clé dans Réglages > Compte > Comptes connectés, ou utilise une voix installée, pour choisir qui parle et qui écoute."
           }
         }
       }
@@ -9177,34 +9177,34 @@
         }
       }
     },
-    "Add credits to that xAI account, or change the key in Settings > Models and voice > My voice keys on the computer.": {
+    "Add credits to that xAI account, or change the key in Settings > Account > Connected accounts > My voice keys on the computer.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add credits to that xAI account, or change the key in Settings > Models and voice > My voice keys on the computer."
+            "value": "Add credits to that xAI account, or change the key in Settings > Account > Connected accounts > My voice keys on the computer."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajoute des crédits à ce compte xAI, ou change la clé dans Réglages > Modèles et voix > Mes clés vocales sur l'ordinateur."
+            "value": "Ajoute des crédits à ce compte xAI, ou change la clé dans Réglages > Compte > Comptes connectés > Mes clés vocales sur l'ordinateur."
           }
         }
       }
     },
-    "Add credits to that xAI account, or change the key in Settings > Models and voice on the computer.": {
+    "Add credits to that xAI account, or change the key in Settings > Account > Connected accounts on the computer.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add credits to that xAI account, or change the key in Settings > Models and voice on the computer."
+            "value": "Add credits to that xAI account, or change the key in Settings > Account > Connected accounts on the computer."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajoute des crédits à ce compte xAI, ou change la clé dans Réglages > Modèles et voix sur l'ordinateur."
+            "value": "Ajoute des crédits à ce compte xAI, ou change la clé dans Réglages > Compte > Comptes connectés sur l'ordinateur."
           }
         }
       }
@@ -12112,12 +12112,12 @@
         }
       }
     },
-    "An organization key is set on this server (Settings > Connections).": {
+    "An organization key is set on this server (Settings > Account > Connected accounts).": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An organization key is set on this server (Settings > Connections)."
+            "value": "An organization key is set on this server (Settings > Account > Connected accounts)."
           }
         },
         "fr": {
@@ -13698,12 +13698,12 @@
         }
       }
     },
-    "As an admin, you can also set the organization's key in Settings > Connections.": {
+    "As an admin, you can also set the organization's key in Settings > Account > Connected accounts.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "As an admin, you can also set the organization's key in Settings > Connections."
+            "value": "As an admin, you can also set the organization's key in Settings > Account > Connected accounts."
           }
         },
         "fr": {
@@ -13720,12 +13720,12 @@
         }
       }
     },
-    "As an administrator, you can also add the organization's xAI key in Settings > Connections on the computer.": {
+    "As an administrator, you can also add the organization's xAI key in Settings > Account > Connected accounts on the computer.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comme admin, tu peux aussi ajouter la clé xAI de l'organisation dans Réglages > Connexions sur l'ordinateur."
+            "value": "Comme admin, tu peux aussi ajouter la clé xAI de l'organisation dans Réglages > Compte > Comptes connectés sur l'ordinateur."
           }
         }
       }
@@ -13832,34 +13832,34 @@
         }
       }
     },
-    "Ask an admin to check the organization's Grok account, or connect your own Grok account in Settings > Providers.": {
+    "Ask an admin to check the organization's Grok account, or connect your own Grok account in Settings > Account > Connected accounts.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask an admin to check the organization's Grok account, or connect your own Grok account in Settings > Providers."
+            "value": "Ask an admin to check the organization's Grok account, or connect your own Grok account in Settings > Account > Connected accounts."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demande à un admin de vérifier le compte Grok de l'organisation, ou connecte ton propre compte Grok dans Réglages > Fournisseurs."
+            "value": "Demande à un admin de vérifier le compte Grok de l'organisation, ou connecte ton propre compte Grok dans Réglages > Compte > Comptes connectés."
           }
         }
       }
     },
-    "Ask an admin, or add your own xAI key in Settings > Models and voice > My voice keys on the computer.": {
+    "Ask an admin, or add your own xAI key in Settings > Account > Connected accounts > My voice keys on the computer.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask an admin, or add your own xAI key in Settings > Models and voice > My voice keys on the computer."
+            "value": "Ask an admin, or add your own xAI key in Settings > Account > Connected accounts > My voice keys on the computer."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demande à un admin, ou ajoute ta propre clé xAI dans Réglages > Modèles et voix > Mes clés vocales sur l'ordinateur."
+            "value": "Demande à un admin, ou ajoute ta propre clé xAI dans Réglages > Compte > Comptes connectés > Mes clés vocales sur l'ordinateur."
           }
         }
       }
@@ -18748,12 +18748,12 @@
         }
       }
     },
-    "Check the key in Settings > Connections.": {
+    "Check the key in Settings > Account > Connected accounts.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check the key in Settings > Connections."
+            "value": "Check the key in Settings > Account > Connected accounts."
           }
         },
         "fr": {
@@ -41187,18 +41187,18 @@
         }
       }
     },
-    "Install it and sign in on the computer, in Sagax > Settings > Model providers. This list updates when you check again.": {
+    "Install it and sign in on the computer, in Sagax > Settings > Account > Advanced. This list updates when you check again.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Install it and sign in on the computer, in Sagax > Settings > Model providers. This list updates when you check again."
+            "value": "Install it and sign in on the computer, in Sagax > Settings > Account > Advanced. This list updates when you check again."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Installez-le et connectez-vous sur l'ordinateur, dans Sagax > Réglages > Fournisseurs de modèles. Cette liste se met à jour quand vous vérifiez de nouveau."
+            "value": "Installez-le et connectez-vous sur l'ordinateur, dans Sagax > Réglages > Compte > Avancé. Cette liste se met à jour quand vous vérifiez de nouveau."
           }
         },
         "pt-BR": {
@@ -66249,6 +66249,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voix par défaut du fournisseur"
+          }
+        }
+      }
+    },
+    "Connected accounts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comptes connectés"
           }
         }
       }
@@ -124504,18 +124520,18 @@
         }
       }
     },
-    "xAI refused the voice key. Check your xAI key in Settings > Models and voice on the computer.": {
+    "xAI refused the voice key. Check your xAI key in Settings > Account > Connected accounts on the computer.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "xAI refused the voice key. Check your xAI key in Settings > Models and voice on the computer."
+            "value": "xAI refused the voice key. Check your xAI key in Settings > Account > Connected accounts on the computer."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "xAI a refusé la clé vocale. Vérifie ta clé xAI dans Réglages > Modèles et voix sur l'ordinateur."
+            "value": "xAI a refusé la clé vocale. Vérifie ta clé xAI dans Réglages > Compte > Comptes connectés sur l'ordinateur."
           }
         }
       }

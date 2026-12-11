@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
 // Org phone-call pilot form (parité R13, EFVP 2026-10-22,
-// business/server/outbound/outbound-calls.ts). Settings > Voice shows a read-only
+// business/server/outbound/outbound-calls.ts). Settings > Bot > Voice shows a read-only
 // status card for every org member (#2080); this editable form stays for the
 // gallery and layout tests until Perspicax owns the admin editor. Off until
 // turned on; numbers on the do-not-call list are never called; the

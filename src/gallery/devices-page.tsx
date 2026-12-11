@@ -1,6 +1,6 @@
-/** Isolated gallery for screenshots of the Devices page (Settings > Computer >
+/** Isolated gallery for screenshots of the Devices page (Settings > Permissions > My devices >
  * Devices, #6086), not shipped: the page's one device list, the way to add a
- * device, remote access to this computer, and the row Settings > Computer keeps
+ * device, remote access to this computer, and the row Settings > Permissions > My devices keeps
  * where its own device list used to be. &skin=<id>, &lang=<code>, and
  * &view=desktop (the desktop app on its own computer, Advanced; the default),
  * &view=simple (the same in Simple mode) or &view=browser (a browser on a
@@ -167,7 +167,7 @@ function Gallery() {
         <div data-gallery-sample="sidebar" className="w-fit rounded-lg bg-sidebar p-2">
           <SidebarPhoneButton density="compact" onOpen={() => dispatch(phoneSettingsAction())} />
         </div>
-        {/* The same block Settings > Computer draws, as the "before" capture
+        {/* The same block Settings > Bot > Bots' computer draws, as the "before" capture
             shot it (src/gallery/settings-2e.html): its device list became the
             row that opens the page above. */}
         <div data-gallery-sample="computer" className="flex flex-col gap-4">

@@ -183,7 +183,7 @@ export function noteOrgBotAccountProbe(host: Host, bot, plan, instanceId: string
     ? `The organization's ${account.label} account (${engine}) reached its usage limit${until}. ${bot.name}'s routines wait for the reset; they never run on their owner's own account.`
     : holderOut
       ? `The person whose sign-in is the organization's ${account.label} account (${engine}) is no longer active. ${bot.name}'s routines wait; name another account for it in the Perspicax console.`
-      : `The organization's ${account.label} account (${engine}) is signed out on this server. ${bot.name}'s routines wait for it; sign in to it again in Settings > Providers.`;
+      : `The organization's ${account.label} account (${engine}) is signed out on this server. ${bot.name}'s routines wait for it; sign in to it again in Settings > Account > Connected accounts.`;
   // about the account, not the bot: no bot id, so a holder who does not see
   // the bot (its notifications are its owner's) still hears it
   host.notify({ kind: "notice", botId: "", botName: "", threadId: "", title: `${bot.name}'s routines wait for ${account.label}`, body, audience });

@@ -748,7 +748,7 @@ const bridge = {
     openInObsidian: () => ipcRenderer.invoke("org-memory:open-obsidian"),
     showFolder: () => ipcRenderer.invoke("org-memory:show-folder"),
   },
-  /** Settings > Security and approvals that need a security key: Electron
+  /** Settings > Permissions and approvals that need a security key: Electron
    * cannot ask Touch ID, a passkey or a key's PIN, so the ceremony page
    * opens in the system browser (electron/security-key-browser.mjs) and
    * the page asks the server how it ended. The local page and this app's

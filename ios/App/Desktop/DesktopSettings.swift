@@ -479,7 +479,7 @@ struct DesktopGeneralHubSettings: View {
     }
 }
 
-/// Settings > Providers (#4457): accounts and keys, then Models and Voice.
+/// Settings > Account > Connected accounts (#4457): accounts and keys, then Models and Voice.
 struct DesktopProvidersHubSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -490,7 +490,7 @@ struct DesktopProvidersHubSettings: View {
     }
 }
 
-/// Settings > Updates (#4457): version / channel, then About (DesktopAppSettings).
+/// Settings > General > Updates (#4457): version / channel, then About (DesktopAppSettings).
 struct DesktopUpdatesHubSettings: View {
     var body: some View {
         DesktopAppSettings()

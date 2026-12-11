@@ -2,7 +2,7 @@
 // options are in Developer" link asks the Developer page to show that bot's
 // technical cards. The request waits here until the page mounts and takes
 // it, so it works whether Settings was open or not (provider-row-request
-// does the same for Settings > Providers).
+// does the same for Settings > Account > Connected accounts).
 import { useSyncExternalStore } from "react";
 
 let pending: string | null = null;

@@ -43,7 +43,7 @@ export function createSendMemeInternalRoutes(deps: SendMemeInternalDeps): Intern
     const config = deps.config(capability);
     if (!config || !readyConfig(config)) {
       return json(res, 404, {
-        error: "No meme provider is set up. Add a Tenor or GIPHY key in Settings > Providers > Memes.",
+        error: "No meme provider is set up. Add a Tenor or GIPHY key in Settings > Account > Connected accounts > Other services > Memes.",
       });
     }
     try {

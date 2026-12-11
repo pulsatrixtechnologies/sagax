@@ -229,15 +229,15 @@ async function captureAppStill(browser, info, name, theme) {
       }
       case "memory": await ui.profileMenu("Tools", "Memory"); break;
       case "connect-apps": await ui.openBot("nova"); await page.click("[data-sidebar-connect-apps]"); await sleep(1800); break;
-      case "computer": await ui.openBot("nova"); await ui.settingsPage("Computer"); break;
+      case "computer": await ui.openBot("nova"); await ui.settingsPage("Bot"); break;
       case "voice": {
-        // Voice is a group of Settings > Providers (who speaks, who listens, Live calls)
-        await ui.openBot("nova"); await ui.settingsPage("Providers");
+        // Voice is a group of Settings > Bot (who speaks, who listens, Live calls)
+        await ui.openBot("nova"); await ui.settingsPage("Bot");
         await page.locator('[data-voice-providers="person"]').first().evaluate((el) => el.scrollIntoView({ block: "start" }));
         await sleep(800);
         break;
       }
-      case "providers": await ui.openBot("nova"); await ui.settingsPage("Providers"); break;
+      case "providers": await ui.openBot("nova"); await ui.settingsPage("Account"); break;
     }
     // never keep a picture of the app's error page in place of the surface
     if (await page.getByText("This page hit an error.").count()) throw new Error(`${name}: the app showed its error page, no capture written`);

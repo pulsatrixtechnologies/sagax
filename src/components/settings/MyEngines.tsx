@@ -1,4 +1,4 @@
-// Settings > Model providers on a server signed in with Perspicax (slice 4):
+// Settings > Account > Advanced on a server signed in with Perspicax (slice 4):
 // each engine card carries the person's own access (2026-10-02; the separate
 // "My subscriptions and keys" card is gone): what their own turns on it run
 // with (their subscription, their key, the organization's key: on their bots

@@ -1,4 +1,4 @@
-// "Remote access" on the Devices page (Settings > Computer > Devices, #6086):
+// "Remote access" on the Devices page (Settings > Permissions > My devices, #6086):
 // what may reach this computer at all. The switch that cuts every remote
 // connection, keeping the computer awake, each direct way in as its own switch
 // (this Wi-Fi, the private network), the Tailscale state with the pairing that

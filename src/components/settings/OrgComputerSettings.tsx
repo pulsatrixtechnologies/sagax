@@ -1,4 +1,4 @@
-// Settings > Computer on an organization server (0.5.6: the reference design's
+// Settings > Bot > Bots' computer on an organization server (0.5.6: the reference design's
 // Computer page). "Your computer" (its name after the heading): whether
 // routines may use it, the network its bots reach through it, the person's
 // other computers, the row that opens the Devices page (#6086), and the recent

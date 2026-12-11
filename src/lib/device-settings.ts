@@ -178,7 +178,7 @@ export async function answerDeviceRequest(request: Pick<DeviceSettingRequestWire
         if (key === "device.pairing") return { device, value: JSON.stringify({ open: state.pairing !== null, ...(state.pairing ? { expiresAt: state.pairing.expiresAt } : {}) }) };
         return { device, value: JSON.stringify({ enabled: state.enabled, devices: (state.devices ?? []).map((row) => ({ id: row.id, name: row.name, ...(row.lastSeenAt ? { lastSeenAt: row.lastSeenAt } : {}) })) }) };
       }
-      // #6385: the Remote access switches of Settings > Computer > Devices go
+      // #6385: the Remote access switches of Settings > Permissions > My devices go
       // through the same companion IPC as the screen (RemoteAccessGroup), so a
       // bot's change is the click's change (shared/remote-access-settings.ts)
       case "device.remoteKeepAwake":

@@ -5,7 +5,7 @@ import { LOCAL_MODEL_REFUSED_LEAD } from "../../shared/account-hold.ts";
 
 /** Canonical sentence when Claude's own sign-in was refused. */
 export const CLAUDE_SIGN_IN_EXPIRED =
-  "Claude's sign-in has expired. Reconnect Claude in Settings → Model providers and accounts.";
+  "Claude's sign-in has expired. Reconnect Claude in Settings > Account > Advanced.";
 
 /** Waiting reason on a routine run that pauses until Claude is reconnected. */
 export const CLAUDE_NEEDS_RECONNECTING = "Claude needs reconnecting";

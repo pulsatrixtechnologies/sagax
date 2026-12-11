@@ -518,7 +518,7 @@ describe("#1533 / #1759: an expired subscription sign-in", () => {
     expect(signInExpiredCard({ ...base, message: "API Error: authentication_failed" })).not.toBeNull();
     expect(signInExpiredCard({
       ...base,
-      message: "Claude's sign-in has expired. Reconnect Claude in Settings → Model providers and accounts. Claude said: Not logged in",
+      message: "Claude's sign-in has expired. Reconnect Claude in Settings > Account > Advanced. Claude said: Not logged in",
     })).toMatchObject({ cause: "sign_in_expired", engine: "Claude", subscriptionSignIn: true });
     // Extra-usage credits are a limit (D-20261130-040): no Reconnect card.
     expect(signInExpiredCard({
@@ -533,8 +533,8 @@ describe("#1533 / #1759: an expired subscription sign-in", () => {
     const grok = { ...base, engine: "Grok" };
     // Same sentences describeGrokAccountError emits (keep literals so this
     // file does not import the ACP Grok driver).
-    const grokInvalid = "Grok refused this turn: the Grok sign-in or xAI key it runs on was rejected. Reconnect Grok in Settings → Model providers and accounts, or replace the xAI key.";
-    const grokInactive = "Grok refused this turn: the Grok account it runs on has no active subscription. Reconnect Grok in Settings → Model providers and accounts, renew it at grok.com, or choose another model for this bot.";
+    const grokInvalid = "Grok refused this turn: the Grok sign-in or xAI key it runs on was rejected. Reconnect Grok in Settings > Account > Advanced, or replace the xAI key.";
+    const grokInactive = "Grok refused this turn: the Grok account it runs on has no active subscription. Reconnect Grok in Settings > Account > Advanced, renew it at grok.com, or choose another model for this bot.";
     const grokCredits = "Grok refused this turn: the usage balance of the Grok account it runs on is used up (xAI answered 402 Payment Required). Add credit to that Grok account at grok.com, or choose another model for this bot.";
     for (const message of [
       codexSignInExpired("workspace routing discovery unauthorized"),

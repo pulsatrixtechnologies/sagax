@@ -636,7 +636,7 @@ export function callVoiceRoute(
   return status.realtime === true ? { kind: "realtime", localUnavailable: !isCatalogVoiceProvider(tts) } : null;
 }
 
-/** The person's providers for this bot, or for no bot (Settings > Voice):
+/** The person's providers for this bot, or for no bot (Settings > Bot > Voice):
  * GET /api/bots/<id>/voice/status or GET /api/voice/status. */
 export async function fetchVoiceProviders(botId?: string, signal?: AbortSignal, choice?: { tts: VoiceTtsChoice; stt: VoiceSttChoice }): Promise<VoiceModeStatus> {
   // Include Auto explicitly: the synced server preference may still hold

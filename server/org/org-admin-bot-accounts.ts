@@ -136,7 +136,7 @@ export function botAccountsRoutes(deps: BotAccountsDeps): ConsoleRoute[] {
         const instanceId = body.instanceId;
         // the console person's own sign-in, present on this server
         const signIn = deps.signIns(ctx.viewer.principalId).find((entry) => entry.driver === driver && entry.instanceId === instanceId);
-        if (!signIn) return fail(400, "sign_in_not_found", "Sign in to this account in Sagax first, in Settings > Providers, then name it here.");
+        if (!signIn) return fail(400, "sign_in_not_found", "Sign in to this account in Sagax first, in Settings > Account > Connected accounts, then name it here.");
         const named = nameAccount(deps.accounts(), { label, driver, instanceId, holderPrincipalId: ctx.viewer.principalId, createdBy: ctx.viewer.principalId, at: deps.now() });
         if (!named.ok) return fail(named.status, named.code, named.message);
         deps.save(named.accounts);

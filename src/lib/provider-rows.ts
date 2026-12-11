@@ -1,4 +1,4 @@
-// Settings > Providers (2026-10-30, "Providers, models and voice", lot 1):
+// Settings > Account > Connected accounts (2026-10-30, "Providers, models and voice", lot 1):
 // one list of everything that pays for a turn or a voice, read from the
 // stores as they are today. Nothing is migrated here: the rows only say,
 // for each account, key, server or model of this computer, who pays, where

@@ -169,14 +169,14 @@ describe("POST /api/internal/image (#2954)", () => {
     expect(out.status).toBe(502);
     expect(out.payload).toMatchObject({ code: "credits" });
     expect(String(out.payload.error)).toMatch(/out of credits/);
-    expect(String(out.payload.error)).not.toMatch(/Settings > Providers|configure a key|reach/i);
+    expect(String(out.payload.error)).not.toMatch(/Settings > Account > Connected accounts|configure a key|reach/i);
   });
 
   // #5223, expected 5: the route says a refusal in the language of the person the turn is for
   it("says a refusal in the person's language, with the same code (#5223)", async () => {
     const french = { language: () => "fr" as const };
     const none = await call({ prompt: "x" }, { ...french, credentials: async () => [] });
-    expect(none.payload).toEqual({ code: "no_provider", error: "Dans Réglages > Fournisseurs, connecte un ordinateur ou un serveur de modèles qui génère des images, ton compte Grok ou une clé xAI ou OpenAI, puis redemande." });
+    expect(none.payload).toEqual({ code: "no_provider", error: "Dans Réglages > Compte > Comptes connectés, connecte un ordinateur ou un serveur de modèles qui génère des images, ton compte Grok ou une clé xAI ou OpenAI, puis redemande." });
     const account = { provider: "xai", auth: "account", key: "acct", baseUrl: "https://cli-chat-proxy.grok.com/v1", model: "m" };
     const dry = await call({ prompt: "an owl", use_attached_image: false }, {
       ...french, credentials: async () => one(account as never),

@@ -1,4 +1,4 @@
-// Settings > Computer > Local models. Both switches start off. Only the
+// Settings > Bot > Bots' computer > Local models. Both switches start off. Only the
 // signed-in person can change their own list. Other people never edit it.
 import { useEffect, useState, type ReactNode } from "react";
 import { Eye, EyeOff, Key, Server, Trash2 } from "lucide-react";
@@ -149,7 +149,7 @@ export function EndpointKeyEditor({ endpoint, hasKey, onChange }: { endpoint: En
 const NOBODY: LocalModelRecipients = { people: [], teams: [] };
 const OFF: LocalModelSettings = { expose: false, share: false, shareWith: NOBODY, endpoints: [], published: [], probes: [], connected: false };
 
-/** `bare` (Settings > Providers, #2080): the rows alone, inside the local
+/** `bare` (Settings > Account > Connected accounts, #2080): the rows alone, inside the local
  * models provider row, without their own card. */
 export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
   const [settings, setSettings] = useState<LocalModelSettings>(OFF);

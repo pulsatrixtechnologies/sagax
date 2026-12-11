@@ -1,6 +1,6 @@
 // The words for the state of a person's server environment (their own
 // isolated Linux environment on an organization server, shared by all their
-// bots). Its card lives in Settings > Computer (OrgComputerSettings.tsx).
+// bots). Its card lives in Settings > Bot > Bots' computer (OrgComputerSettings.tsx).
 import { t } from "@/lib/i18n";
 import type { ServerEnvironmentStatus } from "@/lib/server-environment";
 

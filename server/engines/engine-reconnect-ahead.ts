@@ -38,7 +38,7 @@ export function engineReconnectAheadDetail(engineName: string): string {
   if (name === "Codex") {
     return `${CODEX_SIGN_IN_EXPIRED} Upcoming routines that use Codex will wait until you reconnect; they resume on their own after.`;
   }
-  return `${name}'s sign-in has expired. Reconnect ${name} in Settings → Model providers and accounts. Upcoming routines that use ${name} will wait until you reconnect; they resume on their own after.`;
+  return `${name}'s sign-in has expired. Reconnect ${name} in Settings > Account > Advanced. Upcoming routines that use ${name} will wait until you reconnect; they resume on their own after.`;
 }
 
 /** @deprecated Prefer engineReconnectAheadDetail("Claude"). */

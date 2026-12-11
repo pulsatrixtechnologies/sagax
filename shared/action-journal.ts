@@ -16,7 +16,7 @@ export type JournalOutcome = "allowed" | "asked" | "denied" | "failed" | "expire
 
 /** What decided it, in the person's terms. */
 export type JournalDecider =
-  /** one of the person's own rules in their words (Settings > Security) */
+  /** one of the person's own rules in their words (Settings > Permissions) */
   | "custom-rule"
   /** an organization rule (Refuser, Demander d'abord) */
   | "org-rule"

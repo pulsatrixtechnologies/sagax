@@ -8,7 +8,7 @@
 // failure of the person's own check (Try again, or Quit and reopen).
 //
 // The person's own "Check for updates" (requestUpdateCheck: account menu >
-// Help, Settings > Updates) opens the dialog at once and follows the
+// Help, Settings > General > Updates) opens the dialog at once and follows the
 // check: searching, "Sagax X.Y.Z is available" with its notes and the
 // download's progress (Later leaves it downloading in the background, the
 // sidebar's pill shows the progress), "Update ready", "Sagax is up to date",

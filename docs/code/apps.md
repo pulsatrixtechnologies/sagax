@@ -463,7 +463,7 @@ already downloaded quit the app straight into a silent NSIS install, minutes
 with no window, shortcut and pin icons blank, Sagax not reopened; and a
 relaunch during that install showed a bare "Not Found". Keep these rules:
 
-- "Check for updates" (menu, Settings > Updates) never installs: it calls
+- "Check for updates" (menu, Settings > General > Updates) never installs: it calls
   `requestUpdateCheck` (`src/lib/update-prompt.ts`) and `UpdateBanner`
   follows the check in its dialog: searching, "Sagax X.Y.Z is available"
   (notes, progress, Later keeps it downloading), "Update ready" (Later,

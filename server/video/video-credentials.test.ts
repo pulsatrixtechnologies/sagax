@@ -12,7 +12,7 @@ describe("video credentials", () => {
     const d = { ...deps(), organization: false };
     expect(await videoCredential(d)).toEqual({ key: "synthetic-solo", payer: "solo" });
     expect(d.personal).not.toHaveBeenCalled();
-    await expect(videoCredential({ ...d, solo: async () => undefined })).rejects.toThrow("Settings > Providers");
+    await expect(videoCredential({ ...d, solo: async () => undefined })).rejects.toThrow("Settings > Account > Connected accounts");
   });
   it("reads the org key only after an explicit grant and a confirmed absence of a personal key", async () => {
     const d = { ...deps(), personal: vi.fn(async () => ({ ok: false as const, error: "no_key" as const })) };

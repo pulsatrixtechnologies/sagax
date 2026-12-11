@@ -13,7 +13,7 @@
 // Voice, Speed and Language go to xAI's speech request and to the person's
 // server preferences. First without any xAI key: the call button shows the
 // speaker's access card (never the legacy "This computer" gate); then the
-// admin adds the organization's key (Settings > Connections) and the same
+// admin adds the organization's key (Settings > Account > Connected accounts) and the same
 // button opens the bar. The key (a fake) must never reach the page.
 // Isolated: temporary home and Electron profile, free ports.
 //
@@ -71,7 +71,7 @@ const server: ChildProcess = spawn(process.execPath, ["--experimental-strip-type
   env: {
     PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, SAGAX_PORT: String(port), SAGAX_WEBHOOK_PORT: String(port + 1),
     SAGAX_STATIC_DIR: decoy, SAGAX_IDENTITY: "perspicax", SAGAX_PERSPICAX_ISSUER: idp.issuer, SAGAX_PUBLIC_URL: origin,
-    // the fake xAI; the organization's key is added in Settings > Connections during the run
+    // the fake xAI; the organization's key is added in Settings > Account > Connected accounts during the run
     SAGAX_XAI_TTS_API: `${xai.url}/v1`,
   },
   stdio: ["ignore", "pipe", "pipe"],

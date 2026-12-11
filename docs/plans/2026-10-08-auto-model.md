@@ -116,7 +116,7 @@ the picker say it on the first turn. A person's pin always wins: Auto never runs
   an Auto row with that one sentence (`GET /api/bots/:id/auto-model`).
 - The worker thread gets an activity row "Auto: worker Codex · GPT-5.6 Sol (coding)", and
   `check_delegation` / `wait_delegation` receipts carry the worker model and class.
-- Settings > Model providers explains Auto in one paragraph.
+- Settings > Account > Advanced explains Auto in one paragraph.
 
 ## Out of scope
 

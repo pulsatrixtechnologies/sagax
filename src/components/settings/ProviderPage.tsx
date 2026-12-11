@@ -894,7 +894,7 @@ function ServerSection({ group, list }: { group: ProviderGroup; list: ProviderLi
   );
 }
 
-/** This computer's page: its models settings (from Settings > Computer). */
+/** This computer's page: its models settings (from Settings > Bot > Bots' computer). */
 function ComputerPage({ group }: { group: ProviderGroup }) {
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-2" data-provider-page={group.id}>

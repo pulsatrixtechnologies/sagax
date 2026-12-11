@@ -87,7 +87,7 @@ describe("device settings in the person's open app (#1545)", () => {
     expect(set).not.toHaveBeenCalled();
   });
 
-  // #6385: the Remote access switches of Settings > Computer > Devices, over
+  // #6385: the Remote access switches of Settings > Permissions > My devices, over
   // the same companion IPC as the screen (RemoteAccessGroup)
   it("keeps awake and the two direct ways in through the companion IPC, like the switches", async () => {
     const state = { enabled: true, keepAwake: false, routes: { wifi: true, tailscale: false } };

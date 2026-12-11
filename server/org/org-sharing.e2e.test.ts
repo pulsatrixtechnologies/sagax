@@ -7,7 +7,7 @@
 //   S3-4  B: an admin shares a bot with bob; bob sees it, writes, gets a reply
 //         produced with the organization key; dave sees nothing of it
 //   S3-5  C: the grant removed, bob's stream ends and the bot is gone at once
-//   S3-6  F: no org key (an admin cleared it in Settings > Connections; the
+//   S3-6  F: no org key (an admin cleared it in Settings > Account > Connected accounts; the
 //         org key switch is gone since 2026-10-01) or no installed engine
 //         gives an access card to the person who spoke, no turn
 //   S3-6b F on every path a person reaches: a queued send, an edit, a bot hop
@@ -342,7 +342,7 @@ posixOnly("Perspicax organization, slice 3: directory, sharing with a user, acce
   });
 
   it("S3-6 (F): without the org key or an installed engine, the send is accepted and the card says why", async () => {
-    // an admin clears the organization's key in Settings > Connections
+    // an admin clears the organization's key in Settings > Account > Connected accounts
     expect((await api("PATCH", "/api/config", alice, { anthropic: { key: "" } })).status).toBe(200);
     await waitFor(async () => (await api("GET", "/api/org", alice)).body.settings?.orgKeyConfigured === false);
     expect((await api("POST", `/api/bots/${shared.id}/direct-grants`, alice, { userId: bobId })).status).toBe(200);

@@ -131,7 +131,7 @@ export function botHasOwnVoice(settings: VoiceModeSettings, botId: string): bool
  * that bot's own setting (the same `bots[id].voices` the phone and the call
  * read), so no other bot changes; a bot that never chose one keeps hearing
  * the person's voice until now (effectiveVoiceChoice), which is the
- * migration. Without a bot it is the person's default (Settings > Voice). */
+ * migration. Without a bot it is the person's default (Settings > Bot > Voice). */
 export function writeVoiceForBot(botId: string | undefined, voice: string, store: Storage | null = storage(), resolvedProvider?: VoiceTtsProvider): VoiceModeSettings {
   const settings = readVoiceModeSettings(store);
   const choice = effectiveVoiceChoice(settings, botId);
@@ -146,7 +146,7 @@ export function writeVoiceForBot(botId: string | undefined, voice: string, store
   return writeVoiceModeSettings({ voices: { ...settings.voices, [provider]: savedVoice } }, store);
 }
 
-/** Change the person's own providers (Settings > Voice). */
+/** Change the person's own providers (Settings > Bot > Voice). */
 export function writeVoiceProviders(patch: { tts?: VoiceTtsChoice; stt?: VoiceSttChoice }, store: Storage | null = storage()): VoiceModeSettings {
   return writeVoiceModeSettings(patch, store);
 }

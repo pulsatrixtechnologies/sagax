@@ -158,7 +158,7 @@ Voice mode (calls, read aloud, dictation) is no longer xAI only. A person
 picks who speaks (xAI, OpenAI, ElevenLabs) and who listens (xAI, OpenAI:
 Realtime transcription `gpt-live-transcribe` for a call and the dictation,
 16 kHz resampled to 24 kHz, a commit per turn; `gpt-transcribe` for a whole
-recording, `server/tts/openai-stt.ts`) in Settings > Voice (`VoiceProviderSettings`) and, per bot, in
+recording, `server/tts/openai-stt.ts`) in Settings > Bot > Voice (`VoiceProviderSettings`) and, per bot, in
 Edit bot > Voice ("Same as my settings" by default). The choice lives in
 the synced `omb.voiceMode.v1` (`tts`, `stt`, `voices`, `bots[botId]`,
 `shared/voice-providers.ts`); every request sends it (`src/lib/voice-mode/api.ts`
@@ -290,7 +290,7 @@ covered by `server/meetings/*.test.ts` and `server/routes/meetings.test.ts`:
   the text lives in memory, then in the bot's summary turn. Only
   `DATA_DIR/meetings/live.json` (ids of running meetings, 0600) is kept.
 - The transcript reaches the bot's summary turn behind `wrapUntrusted`.
-- Speech to text follows the person's Settings > Voice `stt` choice (and the
+- Speech to text follows the person's Settings > Bot > Voice `stt` choice (and the
   bot's own), with the same key order and fallback as dictation
   (`resolveMeetingTranscriber` in `server/voice/voice-mode.ts`, #5416): xAI,
   OpenAI and a connected Grok account. A refusal names the provider that was
@@ -330,7 +330,7 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   `src/lib/voice-mode/call-end.test.ts`,
   `server/voice/voice-call-reliability.e2e.test.ts`.
 - Who pays (`resolveVoiceKey`): on an organization server the speaker's own
-  `xai` key in Perspicax, else the organization's (Settings > Connections),
+  `xai` key in Perspicax, else the organization's (Settings > Account > Connected accounts),
   else an access card in that person's bar only (the audience rule of every
   access card, `accessCardAudience`: the speaker; the organization's key hint
   only for an admin; never stored in a thread or sent as a live frame); a
@@ -588,7 +588,7 @@ needs no admin right. Tests: `scripts/voice-probe/probe.test.ts`.
   desktop; the first microphone prompt turns a hold into a toggle. A sent
   `voice-note-*.wav` plays in the person's bubble through the message file
   route. Tests: `VoiceNoteRecordingTests.swift`.
-- Microphone (Settings > Models and voice > Audio, `src/lib/audio-input.ts`):
+- Microphone (Settings > Account > Advanced > Audio, `src/lib/audio-input.ts`):
   one choice on this computer (`sagax.audioInput.v1`, never in the
   preferences that travel) for dictation, voice notes, Live calls and voice
   mode calls; a missing device falls back to the default, a refusal never
@@ -757,7 +757,7 @@ own) into utterances and sends their audio to `GET /voice/listen` with
 (`src/lib/voice-mode/stt-stream.ts`); the page then posts the lines
 (`POST /api/listening/:id/lines`). Both routes are the call's and the
 dictation's (`server/voice/voice-mode.ts`): `requestedChoice` reads `stt`
-(Settings > Voice, or the bot's own), `voiceKeysFor` orders the keys (the
+(Settings > Bot > Voice, or the bot's own), `voiceKeysFor` orders the keys (the
 chosen provider first, then the catalog transcription vendors the
 person has a key for), and a key refused for credits or for itself gives way
 to the next, another provider included. The phone line's voice service of
@@ -779,7 +779,7 @@ by its own provider (`voiceKeyLabel` and `voiceErrorNote` in
 `src/lib/voice-mode/failure.ts`; an OpenAI or ElevenLabs key was called an
 xAI key, on the call and the dictation too), and Listening adds
 `listening.otherProvider` when a catalog transcription vendor was not
-tried: a key of that provider, added in Settings > Providers, transcribes
+tried: a key of that provider, added in Settings > Account > Connected accounts, transcribes
 without anything else to change.
 
 Tests: `server/voice/listening-stt-provider.e2e.test.ts` (loopback xAI and

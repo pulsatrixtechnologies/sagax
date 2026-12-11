@@ -89,7 +89,7 @@ export function useShellEffects(shell: ShellNavigation) {
     viewHashFrom.current = state.activeView;
     if (from !== state.activeView && (from === "approvals" || from === "code")) clearLeftViewHash(state.activeView);
   }, [state.activeView]);
-  // Back from a sign-in a Settings page asked for (Settings > Security: the
+  // Back from a sign-in a Settings page asked for (Settings > Permissions: the
   // first key needs a fresh one): that page opens again.
   useEffect(() => {
     const section = takeSettingsReturn();

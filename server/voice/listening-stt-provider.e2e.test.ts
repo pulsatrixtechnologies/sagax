@@ -143,7 +143,7 @@ beforeAll(async () => {
       transcribe: openAiStt.transcribe,
       openTranscription: openAiStt.openTranscription,
     },
-    // the person's own OpenAI key (Settings > Providers)
+    // the person's own OpenAI key (Settings > Account > Connected accounts)
     providerKeys: (provider) => (provider === "openai" && hasOpenAiKey
       ? [{ key: OPENAI_KEY, via: "speaker-key", source: "perspicax-key", last4: OPENAI_KEY.slice(-4), payerPrincipalId: person }]
       : []),
@@ -369,7 +369,7 @@ describe("who transcribes a Listening session (#5377)", () => {
     expect(((await res.json()) as { text: string }).text).toBe("heard by the other provider");
   });
 
-  it("never asks xAI when the person chose OpenAI to hear (Settings > Voice)", async () => {
+  it("never asks xAI when the person chose OpenAI to hear (Settings > Bot > Voice)", async () => {
     preference = { voice: "", speed: 1, language: "auto", stt: "openai" };
     const before = sttSocketsAtXai();
     const opened = await listen();

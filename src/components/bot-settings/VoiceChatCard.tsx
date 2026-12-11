@@ -1,8 +1,8 @@
 // Activity > Voice chat (reference design, #2125): three rows with a pill
 // select on the right. Voice is the person's own pick for this bot (the same
-// one Settings > Voice & alerts writes, useVoicePicker); Speed and Language
+// one Settings > Bot > Voice & alerts writes, useVoicePicker); Speed and Language
 // are the bot's own fields (voiceSpeed, voiceLanguage), synced by the server
-// and applied to the bot's speech. Notifications stay in Settings > Voice & alerts.
+// and applied to the bot's speech. Notifications stay in Settings > Bot > Voice & alerts.
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Play } from "lucide-react";
 import type { Bot } from "@/state/store";

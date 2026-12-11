@@ -308,7 +308,7 @@ Covered by `src/components/SettingsModal.orgCleanup.test.ts`,
 - Connected apps is experimental (`features.connectedApps`, off):
   off hides the sidebar entry, the Settings > Connected apps page and the tour's
   apps steps. The connectors of the person's provider accounts then show in
-  Settings > Providers > Advanced, one section per provider
+  Settings > Account > Connected accounts > Advanced, one section per provider
   (`HarnessConnectorsSection`).
 - A person's own access lives on each engine card of Settings > Model
   providers (organization server only, 2026-10-02) and is minimal
@@ -326,7 +326,7 @@ Covered by `src/components/SettingsModal.orgCleanup.test.ts`,
 - A member (not an admin) reads `GET /api/instances` (client scope on an
   organization server, `memberInstanceView`): the engines and their models
   without the server's account, sign-in, CLI paths or install details, so
-  Settings > Model providers and the model picker draw for them. Their
+  Settings > Account > Advanced and the model picker draw for them. Their
   cards hold only their own access (`data-member-engine`); changing an
   engine stays admin. Before 2026-10-02 that route was admin-only and a
   member saw an empty Model providers page, hence no sign-in
@@ -717,7 +717,7 @@ by version and SHA-256). Each person pays with their own credentials
 - Grok Build (`grokAgent`): their own `grok login --device-auth`
   (`server/drivers/device-login.ts`, HOME `principals/<pid>/grok`), else
   their xAI key in Perspicax (authenticate `xai.api_key`), else the xAI key
-  of Settings > Connections as the organization key.
+  of Settings > Account > Connected accounts as the organization key.
 - Kimi Code (`kimiAgent`): their own `kimi login` device code
   (KIMI_CODE_HOME `principals/<pid>/kimi`), else their Moonshot key
   (provider `moonshot`; the key home's config.toml names `api_key_env`,
@@ -913,12 +913,12 @@ pays for but has not given the person (`sagax_server_engines`,
 - App: `useOfferedInstances` (`src/lib/offered-instances.ts`) feeds the
   model menu and window (search and favorites follow: a favorite whose
   engine is hidden is not shown and comes back with it), New bot, a bot's
-  backups and recovery; Settings > Models and voice keeps `notGiven` rows
+  backups and recovery; Settings > Account > Advanced keeps `notGiven` rows
   so the person can connect their own account.
 - A bot moved off a hidden engine (`applyOrgEngineAllowList`) gets one
   status notice in its conversation (`tool.engineMove`, drawn in the
   reader's language by `statusActivity`; the sidebar preview too).
-- Keys rows (Settings > Models and voice) stay: a key can serve voice or
+- Keys rows (Settings > Account > Advanced) stay: a key can serve voice or
   another engine. Real check: `scripts/verify/dev/verify-org-hidden-providers.ts`.
   Tests: `shared/offered-engines.test.ts`, `ModelPicker.interaction.test.ts`,
   `src/lib/activity-runs.test.ts`, C5 in `server/org/org-admin-console.e2e.test.ts`.

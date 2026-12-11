@@ -793,12 +793,12 @@ add({
   classes: (value, ctx) => carriesSecret(value) ? ["secret"] : serverWide(value, { ...ctx, organization: false }),
 });
 add({
-  key: "account.timeZone", family: "account", target: "none", value: "string", label: "Your time zone (an IANA zone such as America/Toronto; turns automatic detection off)", where: "Settings > General > Appearance > Time zone",
+  key: "account.timeZone", family: "account", target: "none", value: "string", label: "Your time zone (an IANA zone such as America/Toronto; turns automatic detection off)", where: "Settings > Bot > Personalization",
   read: () => ({ path: "/api/settings/bot", field: "settings.timeZone" }),
   write: (_ids, v) => ({ method: "PUT", path: "/api/settings/bot", body: { timeZone: v, timeZoneAuto: false } }),
 });
 add({
-  key: "account.timeZoneAuto", family: "account", target: "none", value: "boolean", label: "Detect your time zone automatically (the app then follows this computer's zone)", where: "Settings > General > Appearance > Time zone",
+  key: "account.timeZoneAuto", family: "account", target: "none", value: "boolean", label: "Detect your time zone automatically (the app then follows this computer's zone)", where: "Settings > Bot > Personalization",
   read: () => ({ path: "/api/settings/bot", field: "settings.timeZoneAuto" }),
   write: (_ids, v) => ({ method: "PUT", path: "/api/settings/bot", body: { timeZoneAuto: v } }),
 });
@@ -879,30 +879,30 @@ pref("notifications.nudgeShake", "notifications", "omb-nudge-shake", "boolean", 
 pref("notifications.readReceipts", "notifications", "sagax.readReceipts.v1", "boolean", "Read receipts", "Settings > General > Notifications > Privacy");
 pref("notifications.presence", "notifications", "sagax.presenceVisible.v1", "boolean", "Show when online", "Settings > General > Notifications > Privacy");
 pref("notifications.analyticsOptOut", "notifications", "omb-analytics-opt-out", "boolean", "Analytics opt-out", "Settings > Permissions > Privacy");
-pref("models.voiceMode", "models", "omb.voiceMode.v1", "object", "Voice mode (voice, speed, language)", "Settings > Providers > Voice > Voice mode");
+pref("models.voiceMode", "models", USER_PREFERENCE_KEYS.find((key) => key.endsWith("voiceMode.v1")) ?? "", "object", "Voice mode (voice, speed, language)", "Settings > Bot > Voice > Voice mode");
 // where bots run for the person (their own computer, routines, network): a
 // widening of where work goes, the person's Allow
 // #1545: read back as {place, network}, the default filled in
-pref("computer.botWorkplace", "computer", "sagax.botWorkplace.v1", "object", "Where bots work for you ({place: computer|server, network: all|lan|off}; organization server)", "Settings > Computer > Bot workplace", always("rule-change"),
+pref("computer.botWorkplace", "computer", "sagax.botWorkplace.v1", "object", "Where bots work for you ({place: computer|server, network: all|lan|off}; organization server)", "Settings > Bot > Advanced", always("rule-change"),
   (value) => parseBotWorkplace(value === undefined || value === null ? null : typeof value === "string" ? value : JSON.stringify(value)));
 // the person's other computers (organization server; server/desktop/desktop-bridge.ts):
 // named by the computer's name or id, never offline-only for a rename
 add({
-  key: "computer.rename", family: "computer", target: "none", value: "object", label: "Rename one of your other computers ({computer: its name, name: the new name})", where: "Settings > Computer > Other computers",
+  key: "computer.rename", family: "computer", target: "none", value: "object", label: "Rename one of your other computers ({computer: its name, name: the new name})", where: "Settings > Permissions > My devices",
   write: (_ids, v) => {
     const { computer, name } = (v ?? {}) as { computer?: unknown; name?: unknown };
     return { method: "POST", path: "/api/me/desktop-bridge/computers/rename", body: { computer, name } };
   },
 });
 add({
-  key: "computer.remove", family: "computer", target: "none", value: "string", label: "Remove one of your other computers from the list (its name; refused while it is online)", where: "Settings > Computer > Other computers",
+  key: "computer.remove", family: "computer", target: "none", value: "string", label: "Remove one of your other computers from the list (its name; refused while it is online)", where: "Settings > Permissions > My devices",
   write: (_ids, v) => ({ method: "POST", path: "/api/me/desktop-bridge/computers/remove", body: { computer: v } }),
   classes: always("delete"),
 });
 add({
   key: "computer.messages", family: "computer", target: "none", value: "boolean",
   label: "Use Messages on this Mac (read and send iMessage or SMS; solo desktop only)",
-  where: "Settings > Computer > Messages",
+  where: "Connections > This Mac > Messages",
   read: () => ({ path: "/api/messages", field: "useMessages" }),
   write: (_ids, v) => ({ method: "PUT", path: "/api/messages", body: { useMessages: v === true } }),
   classes: always("rule-change"),
@@ -934,12 +934,12 @@ config("server.feature", "server", "features", "object", "Experimental features 
 config("server.routinesInConversation", "server", "features.routinesInConversation", "boolean", "Routines in conversation", "Settings > Organization > Bots");
 config("server.roomTurnTimeout", "server", "rooms.turnTimeoutMinutes", "number", "Room turn limit", "Settings > Organization > Rooms");
 config("server.mcpCallTimeout", "server", "mcp.callTimeoutMinutes", "number", "MCP call time limit", "Settings > Organization");
-config("server.localVm", "computer", "localVm", "object", "Local VM ({mode, maxInstances, idleTimeoutMinutes})", "Settings > Computer");
-config("models.fishModel", "models", "tts.fishModel", "string", "Fish Audio model", "Settings > Providers > Voice");
-config("models.imageGen", "models", "imageGen", "object", "Image generation", "Settings > Providers > Models > Images", secretWhenKeyed);
-config("models.decider", "models", "decider", "object", "Decision model", "Settings > Providers > Models > Decision model", secretWhenKeyed);
+config("server.localVm", "computer", "localVm", "object", "Local VM ({mode, maxInstances, idleTimeoutMinutes})", "Settings > Bot > Advanced");
+config("models.fishModel", "models", "tts.fishModel", "string", "Fish Audio model", "Settings > Bot > Voice");
+config("models.imageGen", "models", "imageGen", "object", "Image generation", "Settings > Account > Connected accounts > Other services", secretWhenKeyed);
+config("models.decider", "models", "decider", "object", "Decision model", "Settings > Account > Advanced > Decision model", secretWhenKeyed);
 add({
-  key: "models.providerKey", family: "credentials", target: "none", value: "object", label: "A provider key ({<provider>: {key}}; get says which are saved, never a key)", where: "Settings > Providers",
+  key: "models.providerKey", family: "credentials", target: "none", value: "object", label: "A provider key ({<provider>: {key}}; get says which are saved, never a key)", where: "Settings > Account > Connected accounts",
   read: () => ({ path: "/api/config", shape: savedKeys }),
   // known providers, each holding its key only: nothing else rides along;
   // each goes where the screen writes it
@@ -960,24 +960,24 @@ add({
   classes: (_v, ctx) => ctx.organization ? ["secret", "org"] : ["secret"],
 });
 add({
-  key: "models.liveCalls", family: "models", target: "none", value: "object", label: "Live call settings", where: "Settings > Providers > Voice > Live calls",
+  key: "models.liveCalls", family: "models", target: "none", value: "object", label: "Live call settings", where: "Settings > Bot > Live calls",
   read: () => ({ path: "/api/live/settings" }),
   write: (_ids, v) => ({ method: "PATCH", path: "/api/live/settings", body: v }), classes: secretWhenKeyed,
 });
 
-// ── engines (Settings > Providers > Models; #1545) ──────────────────────────────────
-// The engines of this server and their accounts, as Settings > Providers > Models lists
+// ── engines (Settings > Account > Advanced; #1545) ──────────────────────────────────
+// The engines of this server and their accounts, as Settings > Account > Advanced lists
 // them: GET /api/instances answers each person what they may see (an admin
 // or a person who manages engines, every detail; a member, their copy).
 add({
   key: "models.engines", family: "models", target: "none", value: "object",
-  label: "Engines and their accounts (read only: instanceId, name, driver, signedIn, account)", where: "Settings > Providers > Models > Engines",
+  label: "Engines and their accounts (read only: instanceId, name, driver, signedIn, account)", where: "Settings > Account > Advanced > Engines",
   read: () => ({ path: "/api/instances", field: "instances", shape: (rows) => Array.isArray(rows) ? rows.map((row) => engineRow((row ?? {}) as EngineRow)) : rows }),
   write: () => "models.engines is read only: add an account with models.claudeAccount or models.chatgptAccount, change one with models.engine.",
 });
 add({
   key: "models.engine", family: "models", target: "engine", value: "object",
-  label: "An engine's settings ({displayName, configDir: a Claude account's folder, cli: the program's path, '' for the default, tools})", where: "Settings > Providers > Models > Engines > engine",
+  label: "An engine's settings ({displayName, configDir: a Claude account's folder, cli: the program's path, '' for the default, tools})", where: "Settings > Account > Advanced > Engines > engine",
   read: () => ({ path: "/api/instances", list: "instances", match: "instanceId", shape: (row) => engineRow((row ?? {}) as EngineRow) }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/instances/${enc(ids.target!)}`, body: v }),
   // a new name only: the person's own; the program, folder or tools: others' work too
@@ -987,7 +987,7 @@ add({
 // on a provider's page); bots with an engine of their own keep it
 add({
   key: "models.harnessDefault", family: "models", target: "none", value: "object",
-  label: "Runs with, per provider ({<provider id>: <engine kind> or null}; provider ids from GET /api/me/providers/catalog)", where: "Settings > Providers > provider > Runs with",
+  label: "Runs with, per provider ({<provider id>: <engine kind> or null}; provider ids from GET /api/me/providers/catalog)", where: "Settings > Account > Connected accounts > provider > Runs with",
   read: () => ({ path: "/api/me/models", field: "harnessByProvider" }),
   write: (_ids, v) => v && typeof v === "object" && !Array.isArray(v) ? { method: "PUT", path: "/api/me/models", body: { harnessByProvider: v } } : "value is {<provider id>: <engine kind> or null}.",
 });
@@ -995,7 +995,7 @@ add({
 // section of a provider's page); a bot's own size wins
 add({
   key: "models.contextDefault", family: "models", target: "none", value: "object",
-  label: "Context size, per provider ({<provider id>: <tokens> or null}; provider ids from GET /api/me/providers/catalog)", where: "Settings > Providers > provider > Models > Context size",
+  label: "Context size, per provider ({<provider id>: <tokens> or null}; provider ids from GET /api/me/providers/catalog)", where: "Settings > Account > Connected accounts > provider > Models > Context size",
   read: () => ({ path: "/api/me/models", field: "contextByProvider" }),
   write: (_ids, v) => v && typeof v === "object" && !Array.isArray(v) ? { method: "PUT", path: "/api/me/models", body: { contextByProvider: v } } : "value is {<provider id>: <tokens> or null}.",
 });
@@ -1008,7 +1008,7 @@ add({
 });
 add({
   key: "models.claudeAccount", family: "models", target: "none", value: "object",
-  label: "Add a Claude account ({name, configDir?}); then models.engineSignIn posts its sign-in card", where: "Settings > Providers > Models > Claude > Add account",
+  label: "Add a Claude account ({name, configDir?}); then models.engineSignIn posts its sign-in card", where: "Settings > Account > Advanced > Claude > Add account",
   write: (_ids, v) => {
     const { name, configDir } = (v ?? {}) as { name?: unknown; configDir?: unknown };
     if (typeof name !== "string" || !name.trim()) return "value is {name, configDir?}.";
@@ -1018,7 +1018,7 @@ add({
 });
 add({
   key: "models.chatgptAccount", family: "models", target: "none", value: "object",
-  label: "Add a ChatGPT account for Codex ({name}); then models.engineSignIn posts its sign-in card", where: "Settings > Providers > Models > Codex > Add account",
+  label: "Add a ChatGPT account for Codex ({name}); then models.engineSignIn posts its sign-in card", where: "Settings > Account > Advanced > Codex > Add account",
   write: (_ids, v) => {
     const { name } = (v ?? {}) as { name?: unknown };
     if (typeof name !== "string" || !name.trim()) return "value is {name}.";
@@ -1028,24 +1028,24 @@ add({
 });
 add({
   key: "models.engineSignIn", family: "models", target: "engine", value: "boolean",
-  label: "Post the sign-in card of an engine or account (value true): the person signs in themselves, the bot never sees the sign-in", where: "Settings > Providers > Models > engine > Sign in",
+  label: "Post the sign-in card of an engine or account (value true): the person signs in themselves, the bot never sees the sign-in", where: "Settings > Account > Advanced > engine > Sign in",
   write: (ids, v) => v === true ? { card: "engineSignIn", input: { instanceId: ids.target! } } : "value is true.",
 });
 add({
   key: "models.engineSignOut", family: "models", target: "engine", value: "boolean",
-  label: "Sign an engine or account out (value true)", where: "Settings > Providers > Models > engine > Sign out",
+  label: "Sign an engine or account out (value true)", where: "Settings > Account > Advanced > engine > Sign out",
   write: (ids, v) => v === true ? { method: "POST", path: `/api/instances/${enc(ids.target!)}/auth/sign-out`, body: {} } : "value is true.",
   classes: (v, ctx) => [...engineReach(v, ctx), "delete"],
 });
 add({
   key: "models.engineRemove", family: "models", target: "engine", value: "boolean",
-  label: "Remove an added account (value true)", where: "Settings > Providers > Models > account > Remove",
+  label: "Remove an added account (value true)", where: "Settings > Account > Advanced > account > Remove",
   write: (ids, v) => v === true ? { method: "DELETE", path: `/api/instances/${enc(ids.target!)}` } : "value is true.",
   classes: (v, ctx) => [...engineReach(v, ctx), "delete"],
 });
 add({
   key: "models.engineKeySaved", family: "models", target: "engine", value: "object",
-  label: "An engine's access key (get says whether one is saved, never the key; set {key} saves one, key a reference: {$secret: generate|copy})", where: "Settings > Providers > Models > engine > Access key",
+  label: "An engine's access key (get says whether one is saved, never the key; set {key} saves one, key a reference: {$secret: generate|copy})", where: "Settings > Account > Advanced > engine > Access key",
   read: (ids) => ({ path: `/api/instances/${enc(ids.target!)}/api-key`, field: "configured" }),
   write: (ids, v) => {
     const key = (v as { key?: unknown } | null)?.key;
@@ -1061,12 +1061,12 @@ function engineAction(key: string, action: string, label: string, where: string)
     classes: engineOwn,
   });
 }
-engineAction("models.engineInstall", "install", "Install an engine", "Settings > Providers > Models > engine > Install");
-engineAction("models.engineRefresh", "refresh-models", "Check an engine again (its models)", "Settings > Providers > Models > Check again");
-engineAction("models.claudeUpdate", "claude-update", "Update Claude Code", "Settings > Providers > Models > Claude > Advanced > Update");
+engineAction("models.engineInstall", "install", "Install an engine", "Settings > Account > Advanced > engine > Install");
+engineAction("models.engineRefresh", "refresh-models", "Check an engine again (its models)", "Settings > Account > Advanced > Check again");
+engineAction("models.claudeUpdate", "claude-update", "Update Claude Code", "Settings > Account > Advanced > Claude > Advanced > Update");
 add({
   key: "models.antigravityAccount", family: "models", target: "none", value: "object",
-  label: "Add an Antigravity account ({name, source: the Antigravity engine's instanceId}); then models.engineSignIn", where: "Settings > Providers > Models > Antigravity > Add account",
+  label: "Add an Antigravity account ({name, source: the Antigravity engine's instanceId}); then models.engineSignIn", where: "Settings > Account > Advanced > Antigravity > Add account",
   write: (_ids, v) => {
     const { name, source } = (v ?? {}) as { name?: unknown; source?: unknown };
     if (typeof name !== "string" || !name.trim() || typeof source !== "string" || !source) return "value is {name, source}.";
@@ -1074,16 +1074,16 @@ add({
   },
   classes: engineOwn,
 });
-// an organization member's own subscriptions (Settings > Providers > Models, organization server)
+// an organization member's own subscriptions (Settings > Account > Advanced, organization server)
 add({
   key: "models.myEngines", family: "models", target: "none", value: "object",
-  label: "The person's own engine access (organization server: subscription signed in, own key, organization key; read only)", where: "Settings > Providers > Models > My engines",
+  label: "The person's own engine access (organization server: subscription signed in, own key, organization key; read only)", where: "Settings > Account > Advanced > My engines",
   read: () => ({ path: "/api/me/engines", field: "engines" }),
   write: () => "models.myEngines is read only: models.engineSignIn posts a sign-in card, models.mySignOut signs the person's own subscription out.",
 });
 add({
   key: "models.mySignOut", family: "models", target: "engine", value: "boolean",
-  label: "Sign the person's own subscription out of an engine (organization server; value true)", where: "Settings > Providers > Models > My engines > Disconnect",
+  label: "Sign the person's own subscription out of an engine (organization server; value true)", where: "Settings > Account > Advanced > My engines > Disconnect",
   write: (ids, v) => v === true ? { method: "POST", path: `/api/me/engines/${enc(ids.target!)}/login/sign-out`, body: {} } : "value is true.",
   classes: always("delete"),
 });
@@ -1187,7 +1187,7 @@ add({
   write: (_ids, v) => v === true ? { method: "DELETE", path: "/api/me/github" } : "value is true.", classes: always("delete", "secret"),
 });
 add({
-  key: "connections.cloudAgentKey", family: "credentials", target: "none", value: "object", label: "Cloud coding agent key ({provider: cursor|claude|codex, token}, token null removes; get says which are saved)", where: "Settings > Providers > Models > Cloud coding agents",
+  key: "connections.cloudAgentKey", family: "credentials", target: "none", value: "object", label: "Cloud coding agent key ({provider: cursor|claude|codex, token}, token null removes; get says which are saved)", where: "Settings > Account > Connected accounts > Cloud coding agents",
   read: () => ({ path: "/api/me/cloud-agent-providers", field: "providers" }),
   write: (_ids, v) => {
     const k = v as { provider?: unknown; token?: unknown } | null;
@@ -1202,7 +1202,7 @@ add({
 add({
   key: "connections.webSearch", family: "connections", target: "none", value: "object",
   label: "Your web search provider ({provider: brave|exa|parallel|firecrawl|searxng, baseUrl, key?}; null forgets it). get says whether a key is saved, never the key",
-  where: "Settings > Providers > Other services > Web search",
+  where: "Settings > Account > Connected accounts > Other services > Web search",
   read: () => ({ path: "/api/me/web-search" }),
   classes: (v) => v && typeof v === "object" && "key" in v ? ["secret"] : ["own"],
   write: (_ids, v) => {
@@ -1216,7 +1216,7 @@ add({
 add({
   key: "connections.memes", family: "connections", target: "none", value: "object",
   label: "Your meme provider ({provider: tenor|giphy, key?}; null forgets it). get says whether a key is saved, never the key",
-  where: "Settings > Providers > Other services > Memes",
+  where: "Settings > Account > Connected accounts > Other services > Memes",
   read: () => ({ path: "/api/me/memes" }),
   classes: (v) => v && typeof v === "object" && "key" in v ? ["secret"] : ["own"],
   write: (_ids, v) => {
@@ -1276,12 +1276,12 @@ const device = (key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, lab
 // #6385: the Remote access switches keep their rows in shared/remote-access-settings.ts
 addRemoteAccessSettings(add); addComputerOrderSettings(add);
   device("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
-  device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
-  device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");
+  device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > General > Updates > Update channel");
+  device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > General > Updates");
   device("device.appIcon", "string", "App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown)", "Settings > General > Appearance > More appearance > App icon");
-  device("device.microphone", "string", "Microphone used for voice on this device (get lists them; set an id, a name, or default)", "Settings > Providers > Voice > Microphone");
+  device("device.microphone", "string", "Microphone used for voice on this device (get lists them; set an id, a name, or default)", "Settings > General > Input");
   device("device.keepAwake", "boolean", "Keep this computer awake for scheduled routines (desktop app)", "Settings > Routines > Keep awake");
-  device("device.remoteAccess", "boolean", "Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices)", "Settings > Computer > Devices > Remote access");
+  device("device.remoteAccess", "boolean", "Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices)", "Settings > Permissions > Devices > Remote access");
   device("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
   device("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
   device("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
@@ -1365,12 +1365,12 @@ add({
 // the person's other computers (organization server)
 add({
   key: "computer.computers", family: "computer", target: "none", value: "object",
-  label: "The person's computers and where bots work (read only: connected, desktops, workplace)", where: "Settings > Computer > Other computers",
+  label: "The person's computers and where bots work (read only: connected, desktops, workplace)", where: "Settings > Permissions > My devices",
   read: () => ({ path: "/api/me/desktop-bridge", shape: (v) => { const r = (v ?? {}) as Record<string, unknown>; return { connected: r.connected, tunnel: r.tunnel, desktops: r.desktops, workplace: r.workplace }; } }),
   write: () => "computer.computers is read only: computer.rename, computer.remove, computer.botWorkplace change it.",
 });
 add({
-  key: "computer.localModels", family: "computer", target: "none", value: "object", label: "This Mac's models for the person's bots ({expose, share, endpoints})", where: "Settings > Computer > Mac models",
+  key: "computer.localModels", family: "computer", target: "none", value: "object", label: "This Mac's models for the person's bots ({expose, share, endpoints})", where: "Settings > Account > Connected accounts > This computer",
   read: () => ({ path: "/api/me/local-models" }),
   write: (_ids, v) => ({ method: "PUT", path: "/api/me/local-models", body: v }),
   classes: (v) => (v as { share?: unknown } | null)?.share === true ? ["others"] : ["own"],
@@ -1378,7 +1378,7 @@ add({
 // Personal provider keys and named endpoints use the signed-in person's store.
 add({
   key: "models.myProviderKey", family: "credentials", target: "none", value: "object",
-  label: "A personal provider key ({provider, key}; null removes; get returns metadata only)", where: "Settings > Providers",
+  label: "A personal provider key ({provider, key}; null removes; get returns metadata only)", where: "Settings > Account > Connected accounts",
   read: () => ({ path: "/api/me/providers", field: "keys" }),
   write: (_ids, v) => {
     const { provider, key } = (v ?? {}) as { provider?: unknown; key?: unknown };
@@ -1391,7 +1391,7 @@ add({
 });
 add({
   key: "models.myProviderServer", family: "models", target: "none", value: "object",
-  label: "A personal OpenAI or Anthropic server ({instanceId, name, url, protocol, models}; {instanceId, remove:true} removes)", where: "Settings > Providers > Add a provider",
+  label: "A personal OpenAI or Anthropic server ({instanceId, name, url, protocol, models}; {instanceId, remove:true} removes)", where: "Settings > Account > Connected accounts > Add a provider",
   read: () => ({ path: "/api/me/providers", field: "servers" }),
   write: (_ids, v) => {
     const record = (v ?? {}) as Record<string, unknown>;
@@ -1405,7 +1405,7 @@ add({
 // voice: the person's own keys (organization server), a custom TTS server, the Live key
 add({
   key: "models.myVoiceKeys", family: "credentials", target: "none", value: "object",
-  label: "The person's own voice keys ({<elevenlabs|fish|xai>: {key}}, key null removes; get says which are saved, never a key)", where: "Settings > Providers",
+  label: "The person's own voice keys ({<elevenlabs|fish|xai>: {key}}, key null removes; get says which are saved, never a key)", where: "Settings > Account > Connected accounts",
   read: () => ({ path: "/api/me/voice-keys" }),
   write: (_ids, v) => {
     const entries = Object.entries((v ?? {}) as Record<string, unknown>);
@@ -1419,16 +1419,16 @@ add({
   },
   classes: (v) => Object.values((v ?? {}) as Record<string, { key?: unknown }>)[0]?.key === null ? ["delete"] : ["secret"],
 });
-config("models.ttsServer", "models", "tts.baseUrl", "string", "Custom voice server address (the voice engine's own server)", "Settings > Providers > Voice > Advanced", secretWhenKeyed);
-config("models.ttsModel", "models", "tts.model", "string", "Custom voice server model", "Settings > Providers > Voice > Advanced");
-config("server.vpsAlias", "server", "vps.sshAlias", "string", "VPS computer SSH alias", "Settings > Providers > Models > Integrations > VPS");
+config("models.ttsServer", "models", "tts.baseUrl", "string", "Custom voice server address (the voice engine's own server)", "Settings > Bot > Voice > Advanced", secretWhenKeyed);
+config("models.ttsModel", "models", "tts.model", "string", "Custom voice server model", "Settings > Bot > Voice > Advanced");
+config("server.vpsAlias", "server", "vps.sshAlias", "string", "VPS computer SSH alias", "Settings > Bot > Advanced");
 // tests the screen offers: one real call, nothing saved
 add({
-  key: "models.deciderTest", family: "models", target: "none", value: "boolean", label: "Test the decision model (value true)", where: "Settings > Providers > Models > Decision model > Test",
+  key: "models.deciderTest", family: "models", target: "none", value: "boolean", label: "Test the decision model (value true)", where: "Settings > Account > Advanced > Decision model > Test",
   write: (_ids, v) => v === true ? { method: "POST", path: "/api/decider/test", body: {} } : "value is true.",
 });
 add({
-  key: "connections.webSearchTest", family: "connections", target: "none", value: "boolean", label: "Test web search with the saved settings (value true)", where: "Settings > Providers > Other services > Web search > Test",
+  key: "connections.webSearchTest", family: "connections", target: "none", value: "boolean", label: "Test web search with the saved settings (value true)", where: "Settings > Account > Connected accounts > Other services > Web search > Test",
   write: (_ids, v) => v === true ? { method: "POST", path: "/api/me/web-search/test", body: {} } : "value is true.",
 });
 // account
@@ -1490,7 +1490,7 @@ add({
 });
 // organization
 add({
-  key: "org.phoneCalls", family: "organization", target: "none", value: "object", label: "Phone calls ({enabled, addDoNotCall, removeDoNotCall})", where: "Settings > Providers > Voice > Phone calls",
+  key: "org.phoneCalls", family: "organization", target: "none", value: "object", label: "Phone calls ({enabled, addDoNotCall, removeDoNotCall})", where: "Settings > Bot > Voice > Phone calls",
   read: () => ({ path: "/api/org/phone-calls", field: "settings" }),
   write: (_ids, v) => ({ method: "PUT", path: "/api/org/phone-calls", body: v }),
   classes: always("org"),
@@ -1533,44 +1533,44 @@ function action(key: string, family: SettingFamily, target: SettingTarget, path:
 // the bot computer, whatever it is (an organization member's server
 // environment, or this computer's Local VM): status, update, reset
 add({
-  key: "computer.status", family: "computer", target: "none", value: "object", label: "The bot computer's state (read only: kind, state, disk, version)", where: "Settings > Computer > Bot's computer",
+  key: "computer.status", family: "computer", target: "none", value: "object", label: "The bot computer's state (read only: kind, state, disk, version)", where: "Settings > Bot > Bots' computer",
   read: () => ({ path: "/api/computer/status" }),
   write: () => "computer.status is read only: computer.update, computer.reset, computer.power change it.",
 });
-action("computer.update", "computer", "none", () => "/api/computer/update", "Update the bot computer from the current image (the workspace is kept)", "Settings > Computer > Bot's computer > Update");
-action("computer.reset", "computer", "none", () => "/api/computer/reset", "Reset the bot computer (erased, created again; the workspace folder on a personal computer is kept)", "Settings > Computer > Bot's computer > Reset", always("delete"), { confirm: true });
+action("computer.update", "computer", "none", () => "/api/computer/update", "Update the bot computer from the current image (the workspace is kept)", "Settings > Bot > Bots' computer > Update");
+action("computer.reset", "computer", "none", () => "/api/computer/reset", "Reset the bot computer (erased, created again; the workspace folder on a personal computer is kept)", "Settings > Bot > Bots' computer > Reset", always("delete"), { confirm: true });
 add({
-  key: "computer.power", family: "computer", target: "none", value: "enum:start|stop", label: "Start or stop your server computer (organization server)", where: "Settings > Computer > Server environment",
+  key: "computer.power", family: "computer", target: "none", value: "enum:start|stop", label: "Start or stop your server computer (organization server)", where: "Settings > Bot > Advanced",
   write: (_ids, v) => ({ method: "POST", path: "/api/me/server-environment/power", body: { action: v, ...(v === "stop" ? { confirm: true } : {}) } }),
 });
 // this computer's Local VM (personal server)
 add({
-  key: "computer.localVm", family: "computer", target: "none", value: "object", label: "This computer's Local VMs (read only: status and instances)", where: "Settings > Computer > Bot's computer",
+  key: "computer.localVm", family: "computer", target: "none", value: "object", label: "This computer's Local VMs (read only: status and instances)", where: "Settings > Bot > Advanced",
   read: () => ({ path: "/api/local-computer" }),
   write: () => "computer.localVm is read only: computer.localVmAction changes it.",
 });
 add({
-  key: "computer.localVmAction", family: "computer", target: "none", value: "enum:pull|run|start|stop|remove|ensure", label: "A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up)", where: "Settings > Computer > Bot's computer",
+  key: "computer.localVmAction", family: "computer", target: "none", value: "enum:pull|run|start|stop|remove|ensure", label: "A Local VM step (pull: prepare, run: create, start, stop, remove, ensure: set it up)", where: "Settings > Bot > Advanced",
   write: (_ids, v) => ({ method: "POST", path: `/api/local-computer/${String(v)}`, body: v === "ensure" ? { reason: "person" } : {} }),
   classes: (v, ctx) => v === "remove" ? [...serverWide(v, ctx), "delete"] : serverWide(v, ctx),
 });
 action("bot.localVmRemove", "bot", "bot", (ids) => `/api/bots/${enc(ids.target!)}/local-computer/remove`, "Delete this bot's own Local VM", "Bot panel > Computer > Delete", always("delete"));
 // computer care (admin, host.shell)
 add({
-  key: "server.maintenance", family: "server", target: "none", value: "object", label: "Scheduled computer update ({enabled, days, hour, windowHours, timeZone})", where: "Settings > Computer > Computer care",
+  key: "server.maintenance", family: "server", target: "none", value: "object", label: "Scheduled computer update ({enabled, days, hour, windowHours, timeZone})", where: "Settings > General > Advanced > Scheduled update",
   read: () => ({ path: "/api/computer/maintenance" }),
   write: (_ids, v) => ({ method: "PUT", path: "/api/computer/maintenance", body: v }),
   classes: serverWide,
 });
 add({
-  key: "server.diskSaver", family: "server", target: "none", value: "object", label: "Disk saver ({categories: [ids from get], confirmUserFiles?}; get lists what it frees)", where: "Settings > Computer > Computer care > Disk saver",
+  key: "server.diskSaver", family: "server", target: "none", value: "object", label: "Disk saver ({categories: [ids from get], confirmUserFiles?}; get lists what it frees)", where: "Settings > Bot > Advanced > Disk saver",
   read: () => ({ path: "/api/computer/disk-saver" }),
   write: (_ids, v) => ({ method: "POST", path: "/api/computer/disk-saver", body: v }),
   classes: (v, ctx) => [...serverWide(v, ctx), "delete"],
 });
 // cloud and VPS computers
 add({
-  key: "server.boxes", family: "server", target: "none", value: "object", label: "Cloud computers ({sleep: id} or {delete: id}; get lists them)", where: "Settings > Computer > Cloud computers",
+  key: "server.boxes", family: "server", target: "none", value: "object", label: "Cloud computers ({sleep: id} or {delete: id}; get lists them)", where: "Settings > Bot > Advanced",
   read: () => ({ path: "/api/computers/boxes" }),
   write: (_ids, v) => {
     const r = (v ?? {}) as { sleep?: unknown; delete?: unknown };
@@ -1581,13 +1581,13 @@ add({
   classes: (v, ctx) => typeof (v as { delete?: unknown } | null)?.delete === "string" ? [...serverWide(v, ctx), "delete"] : serverWide(v, ctx),
 });
 add({
-  key: "server.vpsComputers", family: "server", target: "none", value: "string", label: "VPS computers (get lists them; set with a name removes it)", where: "Settings > Computer > VPS computers",
+  key: "server.vpsComputers", family: "server", target: "none", value: "string", label: "VPS computers (get lists them; set with a name removes it)", where: "Settings > Bot > Advanced",
   read: () => ({ path: "/api/computers/vps" }),
   write: (_ids, v) => typeof v === "string" && v ? { method: "POST", path: `/api/computers/vps/${enc(v)}/remove`, body: {} } : "value is a VPS computer's name.",
   classes: (v, ctx) => [...serverWide(v, ctx), "delete"],
 });
 add({
-  key: "models.antigravityLeftovers", family: "models", target: "engine", value: "boolean", label: "Free up space: delete Antigravity's leftover files (get lists them; value true deletes)", where: "Settings > Providers > Models > Antigravity > Free up space",
+  key: "models.antigravityLeftovers", family: "models", target: "engine", value: "boolean", label: "Free up space: delete Antigravity's leftover files (get lists them; value true deletes)", where: "Settings > Account > Advanced > Antigravity > Free up space",
   read: (ids) => ({ path: `/api/instances/${enc(ids.target!)}/leftover-files` }),
   write: (ids, v) => v === true ? { method: "POST", path: `/api/instances/${enc(ids.target!)}/leftover-files/remove`, body: {} } : "value is true.",
   // files no engine uses any more: the person's own clean-up

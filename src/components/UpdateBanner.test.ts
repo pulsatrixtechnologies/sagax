@@ -248,12 +248,12 @@ describe("the person's own check, followed in the dialog", () => {
     }
   });
 
-  // 2026-10-22 (owner's screenshot): Settings > Updates showed the "Quit and
+  // 2026-10-22 (owner's screenshot): Settings > General > Updates showed the "Quit and
   // reopen" label on a disabled button, so the remedy could not be clicked.
   // The row's whole import graph is too heavy to mount here, so pin the fix at
   // the source: the restart-required state must not disable the button, and it
   // must relaunch rather than re-check.
-  it("the Settings > Updates button is clickable and relaunches in the restart-required state", () => {
+  it("the Settings > General > Updates button is clickable and relaunches in the restart-required state", () => {
     const source = readFileSync(new URL("./SettingsModal.tsx", import.meta.url), "utf8");
     const row = source.slice(source.indexOf("export function UpdatesRow"));
     const body = row.slice(0, row.indexOf("\n}"));

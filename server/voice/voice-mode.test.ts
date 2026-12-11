@@ -1149,7 +1149,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
     };
     const elevenlabs = {
       listVoices: vi.fn(async () => []),
-      synthesize: vi.fn(async (): Promise<{ bytes: Uint8Array; mime: string }> => { throw new Error("ElevenLabs rejected the key or its permissions (Voices and Text to Speech). Check the ElevenLabs key in Settings > Voice."); }),
+      synthesize: vi.fn(async (): Promise<{ bytes: Uint8Array; mime: string }> => { throw new Error("ElevenLabs rejected the key or its permissions (Voices and Text to Speech). Check the ElevenLabs key in Settings > Bot > Voice."); }),
     };
     const { call, xai } = harness({
       grokAccount: async () => ACCOUNT,
@@ -1175,7 +1175,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
     expect(xai.synthesize.mock.calls.slice(2).map((args) => args[2])).toEqual([ORG_KEY, ACCOUNT]);
     expect(out.status).toBe(502);
     expect(out.body.error).toBe(
-      "Aucun appel : ton compte Grok connecté a été refusé. Vérifie ton compte Grok dans Réglages > Fournisseurs. Les clés xAI et OpenAI de ton organisation n'ont plus de crédits, et la clé ElevenLabs de ton organisation a été refusée.",
+      "Aucun appel : ton compte Grok connecté a été refusé. Vérifie ton compte Grok dans Réglages > Compte > Comptes connectés. Les clés xAI et OpenAI de ton organisation n'ont plus de crédits, et la clé ElevenLabs de ton organisation a été refusée.",
     );
     // the card and the bar are about the first cause, never the last refusal
     expect(out.body).toMatchObject({ code: "voice_provider", failure: "key", key: { source: "grok-account", last4: "c4Dd" } });
@@ -1185,7 +1185,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
     ]);
     const english = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak?locale=en", body: { text: "Hello." } });
     expect(english.body.error).toBe(
-      "No call was placed: your connected Grok account was refused. Check your Grok account in Settings > Providers. Your organization's xAI and OpenAI keys are out of credits, and your organization's ElevenLabs key was refused.",
+      "No call was placed: your connected Grok account was refused. Check your Grok account in Settings > Account > Connected accounts. Your organization's xAI and OpenAI keys are out of credits, and your organization's ElevenLabs key was refused.",
     );
     expect(leaks(out.body) || leaks(english.body) || leaks(lines)).toBe(false);
     for (const secret of [ACCOUNT, OPENAI_ORG, ELEVEN_ORG]) expect(JSON.stringify([out.body, english.body, lines])).not.toContain(secret.slice(4, 14));

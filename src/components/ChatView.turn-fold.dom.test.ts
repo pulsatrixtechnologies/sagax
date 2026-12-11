@@ -116,15 +116,48 @@ describe("every text of a turn is its own bubble in the person's chat (#4437)", 
     expect(host.querySelectorAll("[data-step-row]")).toHaveLength(0);
   });
 
-  it("with Tool calls on, the steps between two texts fold behind a row of their own, the texts stay out of it", () => {
+  // The latest turn now uses the in-bubble tool card. Keep the narration order assertion.
+  it("with Tool calls on, the latest stretches fold into tool cards while narration stays in order", () => {
     fixture.showToolCalls = true;
     render({ ...bot, messages: settled });
     expect(runs()).toHaveLength(2);
     for (const run of runs()) {
-      expect(run.querySelector("button")!.textContent).toMatch(/^Worked/);
+      expect(run.querySelector("button")!.textContent).toMatch(/^1 tool used/);
+      expect(run.closest("[data-chat-bubble]")).not.toBeNull();
       for (const text of NOTES) expect(run.textContent).not.toContain(text);
     }
     for (const text of NOTES) expect(inBubble(text)).toBe(true);
+  });
+
+  it("pairs latest calls with their adjacent reply and leaves historical turns folded", () => {
+    fixture.showToolCalls = true;
+    const older = { ...step("old", 2_000, "Read"), turnId: "older" };
+    const olderReply = { ...note("old-reply", 2_500, "Previous answer"), turnId: "older", turnTerminal: true };
+    const failed = { ...step("fail", 4_000, "Read"), tool: { name: "Read", ok: false, output: "The file was unavailable." } };
+    const answer = { ...note("answer", 7_000, "Current answer"), turnTerminal: true };
+    render({ ...bot, messages: [ask, older, olderReply, { ...ask, id: "ask-again", at: 3_000 }, failed, step("ok", 5_000, "Read"), answer] });
+    expect(runs()).toHaveLength(2);
+    expect(runs()[0]!.querySelector("button")!.textContent).toMatch(/^Worked/);
+    const card = runs()[1]!;
+    expect(card.closest("[data-chat-bubble]")?.textContent).toContain("Current answer");
+    expect(card.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
+    expect(card.querySelectorAll('[data-testid="tool-activity"]')).toHaveLength(2);
+    expect(card.textContent).toContain("The file was unavailable.");
+    expect(card.textContent).not.toContain("Retry");
+
+    const task = bot.tasks![0]!;
+    render({
+      ...bot, busy: true,
+      tasks: [{ ...task, busy: true, activity: "working", turnStartedAt: 8_000 }],
+      messages: [
+        ask, older, olderReply, { ...ask, id: "ask-again", at: 3_000 }, failed, step("ok", 5_000, "Read"), answer,
+        { ...ask, id: "next-ask", at: 8_000 },
+        { ...step("pending", 9_000, "Grep"), turnId: "next", tool: { name: "Grep" } },
+      ],
+    });
+    expect(runs()).toHaveLength(3);
+    expect(runs()[1]!.closest("[data-chat-bubble]")?.textContent).toContain("Current answer");
+    expect(runs()[2]!.getAttribute("data-live")).toBe("true");
   });
 
   it("while the turn runs, a sentence it wrote is a bubble, never under Working; only the open stretch says Working", () => {

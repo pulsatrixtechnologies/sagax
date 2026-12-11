@@ -3,6 +3,7 @@
  * "Could not use mcp" ten times over) and after (one group per turn, the
  * steps inside, the same step merged with a count). Not shipped in the app.
  * ?skin=<id>&lang=<code>&view=before|after|after-open|after-live|handoff|handoff-open
+ * tool-calls: running, failed and successful calls in the newest chat bubbles.
  * after-live: the turn still runs; its row says "Working" and never names the
  * step (#3581: the working line does). The chat itself: gallery turn-fold.
  * handoff: a bot-to-bot hand-off in the unified chat (2026-11-09), the
@@ -25,8 +26,9 @@ import { SendReceiptRow } from "../components/SendReceiptRow";
 import { ChatRowsContext, type ChatRows } from "../components/ChatView.tsx-parts/types";
 import { createStoreSource, StoreSourceContext } from "../state/store-selector";
 import { initialState, type AppState, type Bot } from "../state/store";
-import { loadLocale, t } from "../lib/i18n";
+import { activeLocale, loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
+import { LiveToolsContext } from "../hooks/use-live-tool-ids";
 import { stepLabel, stepDuration } from "../lib/step-label";
 import type { Message } from "../state/store";
 import { MCP_CREDENTIALS_REFUSED } from "../../shared/connector-refusal";
@@ -287,7 +289,42 @@ function McpProblem() {
   );
 }
 
+function ToolCalls() {
+  const fr = activeLocale() === "fr";
+  const at = Date.now();
+  const item = (id: string, tool: Tool): Message => ({ id, at: at - 2400, role: "bot", kind: "activity", tool });
+  const calls = [
+    item("company", { ...tickets, input: JSON.stringify({ conditions: "company/identifier='LUMEN'", fields: ["id", "summary", "status", "priority", "owner", "updatedAt", "board", "type"], limit: 25 }), output: JSON.stringify({ count: 1, items: [{ id: 48213, summary: fr ? "Imprimante du 3e étage hors ligne" : "Third-floor printer offline", status: fr ? "Ouvert" : "Open" }] }) }),
+    item("file", { name: "Read", input: JSON.stringify({ file_path: "notes/48213.md" }), output: fr ? "Pilote mis à jour." : "Driver updated.", durationMs: 830, ok: true }),
+    item("notes", { name: "Grep", input: JSON.stringify({ pattern: fr ? "imprimante" : "printer", path: "notes/" }), output: "3 notes", durationMs: 1400, ok: true }),
+    item("update", { name: "mcp__example__acme_desk__update_ticket", product: "Acme Desk", input: JSON.stringify({ ticketId: 48213, notes: fr ? "Pilote mis à jour." : "Driver updated." }), ok: false, durationMs: 2300, output: fr ? "Le service n’a pas répondu à temps (504)." : "The service timed out (504)." }),
+    item("search", { ...web, ok: undefined, durationMs: undefined, output: undefined }),
+  ];
+  const render = (messages: Message[], live: boolean) => (
+    <ActivityRun toolCard messages={messages} live={live} renderStep={(message) => (
+      <ToolActivity tool={message.tool!} cardAt={message.at} live={live} />
+    )} />
+  );
+  return (
+    <div className="min-h-screen bg-app p-6 text-ink">
+      <main className="mx-auto flex max-w-xl flex-col items-start gap-3" data-gallery={view}>
+        <div className="self-end rounded-[18px] bg-bubble-user px-3 py-2">
+          {fr ? "Vérifie le billet 48213 et mets les notes à jour." : "Check ticket 48213 and update the notes."}
+        </div>
+        <div className="w-full min-w-0 rounded-[18px] bg-bubble-bot px-3 py-2" data-chat-bubble>
+          <LiveToolsContext.Provider value={new Set(["search"])}>{render(calls, true)}</LiveToolsContext.Provider>
+        </div>
+        <div className="w-full min-w-0 rounded-[18px] bg-bubble-bot px-3 py-2" data-chat-bubble>
+          {render(calls.map((message) => ({ ...message, tool: { ...message.tool!, ok: true, durationMs: message.tool?.durationMs ?? 800, output: message.tool?.ok ? message.tool.output : JSON.stringify({ ok: true }) } })), false)}
+          {fr ? "J’ai résumé le billet 48213 et mis les notes à jour." : "I summarized ticket 48213 and updated the notes."}
+        </div>
+      </main>
+    </div>
+  );
+}
+
 function Gallery() {
+  if (view === "tool-calls") return <ToolCalls />;
   return (
     <div className="min-h-screen bg-app p-8 text-ink">
       <div className="mx-auto flex max-w-xl flex-col gap-5" data-gallery={view}>

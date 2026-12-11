@@ -7,10 +7,10 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { isAppleMobileWebClient } from "@/lib/tool-activity-rows";
 import { useAccessNoticePlaces } from "@/lib/access-notice";
 import { repeatedFailureIds } from "../../../shared/failure-dedup";
-import { groupTranscript, isHiddenStatusActivity, isTurnStoppedNotice } from "@/lib/activity-runs";
+import { groupTranscript, isHiddenStatusActivity, isTurnStoppedNotice, recentToolSteps } from "@/lib/activity-runs";
 import { inputRequestsDrawnElsewhere } from "@/lib/pending-question";
 import { pinnedJumpTarget, usePinnedHeld } from "@/lib/pinned-waiting";
-import { collapseBotExchanges } from "@/lib/bot-exchange";
+import { collapseBotExchanges, startsNewStretch } from "@/lib/bot-exchange";
 import { foldCollapsedEntry, voiceCallPlan } from "@/lib/voice-call-transcript";
 import { withoutDeadThreadChips } from "@/lib/dead-thread-chips";
 import { isTransientChatNotice } from "../../../shared/transient-notices";
@@ -32,6 +32,7 @@ import { DRAWN_TAIL_ROWS, TranscriptRow, TRANSCRIPT_ROW_ESTIMATE, transcriptRowK
 import { listedItemMessages, transcriptRowNeighbours } from "./transcript-row-neighbours";
 import { LiveTurnsContext } from "@/hooks/use-live-tool-ids";
 import { foldsLiveTurn } from "@/lib/tool-liveness";
+import { shownCwWidget } from "../cw/CwWidgetView";
 import { isOnboardingCard } from "../OptionCard";
 import { SANDBOX_WAKE_NOTICE } from "../../../shared/sandbox-wake";
 import { eagerTailStart } from "../VirtualRow";
@@ -160,10 +161,11 @@ export const MessagesList = memo(function MessagesList({
       lookup: transcript,
     });
     const listed: ListedItem[] = [];
+    const toolCard = showToolCalls && !appleMobileWeb ? recentToolSteps(transcript, liveTurns) : undefined;
     let pending: Message[] = [];
     const flush = () => {
       if (!pending.length) return;
-      listed.push(...groupTranscript(pending));
+      listed.push(...groupTranscript(pending, toolCard));
       pending = [];
     };
     for (const entry of collapsed) {
@@ -201,9 +203,10 @@ export const MessagesList = memo(function MessagesList({
       ...(showThreads ? { copiesOnly: true } : {}),
     }) as ListedItem[];
     // Two or more "Go to conversation" lines in a row become one chip.
-    return collapseGotoLines(incoming, (item) => silentChatItem(item, showToolCalls),
+    const rows = collapseGotoLines(incoming, (item) => silentChatItem(item, showToolCalls),
       showThreads ? gotoTargetOf : unifiedGotoTargetOf) as ListedItem[];
-  }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held, accessPlaces]);
+    return joinReplyToolRun(rows, lastBotTextId, unreadDividerId);
+  }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held, accessPlaces, appleMobileWeb, liveTurns, lastBotTextId, unreadDividerId]);
   const windowIds = useMemo(() => new Set(messages.map((message) => message.id)), [messages]);
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
@@ -344,3 +347,25 @@ export const MessagesList = memo(function MessagesList({
     </>
   );
 });
+
+/** Keep a stretch in its place unless it directly precedes the final reply.
+ * The list owns both ids so jumps and unread dividers see the same messages. */
+function joinReplyToolRun(items: ListedItem[], lastBotTextId?: string, unreadDividerId?: string | null): ListedItem[] {
+  const rows: ListedItem[] = [];
+  for (const item of items) {
+    const run = rows.at(-1);
+    if (item.kind === "message" && run?.kind === "run" && run.toolCard && canJoinToolRun(run, item.message, lastBotTextId, unreadDividerId)) {
+      rows[rows.length - 1] = { ...item, toolRun: run };
+    } else rows.push(item);
+  }
+  return rows;
+}
+
+function canJoinToolRun(run: Extract<ListedItem, { kind: "run" }>, message: Message, lastBotTextId?: string, unreadDividerId?: string | null): boolean {
+  if (message.role !== "bot" || message.kind !== "text" || message.id === unreadDividerId) return false;
+  if (!message.turnTerminal && message.id !== lastBotTextId) return false;
+  const last = run.messages.at(-1)!;
+  if (last.turnId !== message.turnId || startsNewStretch(last.at, message.at)) return false;
+  if (message.parallelTask || message.relayVia || message.from?.botId !== last.from?.botId) return false;
+  return !run.messages.some((step) => shownCwWidget(step.tool));
+}

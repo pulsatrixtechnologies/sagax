@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { Check, ChevronDown, Copy } from "lucide-react";
+import { Check, ChevronDown, CircleX, Copy, Minus } from "lucide-react";
 import type { Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { placeLabelKey, type Place } from "@/lib/place";
-import { copyText } from "@/lib/copy-text";
-import { readStep, stepArgs, stepDuration, stepFailureText, stepJson, stepPhase, stepResult, stepToolName, type StepNameOf } from "@/lib/step-label";
+import { useCopyFeedback } from "@/lib/copy-text";
+import { readStep, stepArgs, stepDuration, stepFailureText, stepJson, stepPhase, stepRecord, stepResult, stepToolName, type StepNameOf } from "@/lib/step-label";
 import { parseArgs } from "@/lib/approval-describe";
 import { computerSelectTarget, toolExecutionTarget } from "../../shared/execution-target";
 import { PlaceIcon } from "./PlaceIcon";
+import { ToolDetailBlock } from "./ToolDetailBlock";
+import { toolClockDuration, useToolClock } from "@/hooks/use-tool-clock";
 import { StepRow } from "./StepRow";
 import { CustomRuleNoticeLine } from "./CustomRuleNotice";
 import { autoApprovalReason, type AutoApprovalReason } from "../../shared/auto-approval-reason";
@@ -49,10 +51,14 @@ export function botNames(bots: ReadonlyArray<{ id: string; name: string }> | und
  * `place` names where a screen or page tool ran, so a transcript shows the
  * place of every step, not just the current one. Absent for tools that touch
  * no screen. */
-export function ToolActivity({ tool, place = null, nameOf, defaultOpen = false, live = false, askedBy }: { tool: Tool; place?: Place | null; nameOf?: StepNameOf; defaultOpen?: boolean; /** false for a historical incomplete receipt after a restart */ live?: boolean; /** who asked for this step, on the same row */ askedBy?: string }) {
+export function ToolActivity({ tool, place = null, nameOf, defaultOpen = false, live = false, askedBy, cardAt }: { tool: Tool; place?: Place | null; nameOf?: StepNameOf; defaultOpen?: boolean; /** false for a historical incomplete receipt after a restart */ live?: boolean; /** who asked for this step, on the same row */ askedBy?: string; /** Timestamp of the transcript step when drawn in the tool card. */ cardAt?: number }) {
+  const phase = stepPhase(tool, live);
+  const card = cardAt !== undefined;
+  const running = phase === "running";
+  const now = useToolClock(card && running);
   // Auto Works on: the bot chose where it works from this step on.
   const switched = tool.ok === true ? computerSelectTarget(tool.name, tool.input) : null;
-  if (switched) {
+  if (switched && !card) {
     const label = t(switched === "cloud" ? "toolTarget.cloud" : switched === "local_vm" ? "toolTarget.localVm" : switched === "browser" ? "place.browser" : "toolTarget.myComputer");
     const icon: Place = switched === "cloud" ? "cloud" : switched === "local_vm" ? "vm" : switched === "browser" ? "browser" : "local";
     return (
@@ -62,40 +68,51 @@ export function ToolActivity({ tool, place = null, nameOf, defaultOpen = false, 
       </span>
     );
   }
-  const phase = stepPhase(tool, live);
   const reading = readStep(tool, nameOf, live);
   const problem = mcpProblemLine(tool, phase);
   // Where the tool ran: the person's server environment or their own computer.
   const target = toolExecutionTarget(tool.name, place);
   const status = phase === "running" ? t("toolDetail.running") : phase === "unverified" ? t("toolDetail.unverified") : phase === "failed" ? t("toolDetail.failed") : t("toolDetail.completed");
   const asker = askedBy?.trim();
+  const switchLabel = switched && t(switched === "cloud" ? "toolTarget.cloud" : switched === "local_vm" ? "toolTarget.localVm" : switched === "browser" ? "place.browser" : "toolTarget.myComputer");
+  const label = switchLabel ? t("toolTarget.workingOn", { place: switchLabel }) : reading.label;
+  const failure = phase === "failed" && card ? stepResult(toolDetailOutput(tool, true), 1)?.text ?? t("toolDetail.failedNoOutput") : undefined;
+  const duration = card
+    ? toolClockDuration(running ? Math.max(0, now - cardAt) : tool.durationMs)
+    : running ? undefined : stepDuration(tool.durationMs);
+  const source = tool.product || (place ? t(placeLabelKey(place)) : undefined);
+  const asked = asker ? `${t("chat.incoming.askedBy")} ${asker}` : undefined;
   const row = (
     <StepRow
       testId="tool-activity"
-      label={problem ?? reading.label}
-      target={problem ? undefined : reading.target}
+      label={card ? label : problem ?? label}
+      target={problem && !card ? undefined : reading.target}
       phase={phase}
       defaultOpen={defaultOpen}
-      duration={phase === "running" ? undefined : stepDuration(tool.durationMs)}
+      duration={duration}
+      tone={card ? "tool-call" : undefined}
+      shimmer={!card && running}
+      source={card ? source : undefined}
+      below={card && (problem || failure) ? <p className="m-0 w-full break-words ps-9 pe-3 pb-2 text-xs text-danger" role="status">{problem ?? failure}</p> : undefined}
       title={reading.title}
-      ariaLabel={t("toolDetail.label", { name: problem ?? reading.label, status })}
-      icon={place ? <PlaceIcon place={place} size={13} className="shrink-0" role="img" aria-label={t(placeLabelKey(place))} data-testid="tool-place" /> : undefined}
+      ariaLabel={t("toolDetail.label", { name: card ? [label, reading.target, source, asked].filter(Boolean).join(" · ") : problem ?? label, status })}
+      icon={card ? <ToolStateIcon phase={phase} /> : place ? <PlaceIcon place={place} size={13} className="shrink-0" role="img" aria-label={t(placeLabelKey(place))} data-testid="tool-place" /> : undefined}
       extra={target || asker ? (
         <>
-          {target ? (
+          {!card && target ? (
             <span className="shrink-0 text-[11px] text-ink-tertiary" data-testid="tool-target" data-target={target}>
               · {t(target === "user-sandbox" ? "toolTarget.userSandbox" : "toolTarget.userDesktop")}
             </span>
           ) : null}
           {asker ? (
             <span className="min-w-0 shrink truncate text-[11px] text-ink-tertiary" data-step-asked-by={asker}>
-              {t("chat.incoming.askedBy")} {asker}
+              {card && reading.target ? " · " : ""}{asked}
             </span>
           ) : null}
         </>
       ) : undefined}
     >
-      {() => <ToolStepDetail tool={tool} status={status} nameOf={nameOf} place={place} live={live} />}
+      {() => <ToolStepDetail tool={tool} status={status} nameOf={nameOf} place={place} live={live} card={card} source={card ? source : undefined} />}
     </StepRow>
   );
   // 2026-11-05 (JC): no role in the chat, the role lives on Flow routines only
@@ -110,6 +127,19 @@ export function ToolActivity({ tool, place = null, nameOf, defaultOpen = false, 
       <CustomRuleNoticeLine notice={tool.ruleNotice} compact />
     </div>
   );
+}
+
+export function ToolStateIcon({ phase }: { phase: ReturnType<typeof stepPhase> }) {
+  if (phase === "running") return <span aria-hidden="true" className="tool-call-spinner" />;
+  if (phase === "failed") return <CircleX size={14} aria-hidden="true" className="text-danger" />;
+  const Icon = phase === "done" ? Check : Minus;
+  return <Icon size={14} aria-hidden="true" className="text-ink-tertiary" />;
+}
+
+function toolDetailOutput(tool: Tool, failed: boolean): string | undefined {
+  if (!failed) return tool.output;
+  const failure = stepFailureText(tool);
+  return failure ? connectorRefusalIn(failure, (key) => t(key as LocaleKey)) ?? failure : undefined;
 }
 
 const AUTO_APPROVAL_TEXT: Record<AutoApprovalReason, LocaleKey> = {
@@ -134,7 +164,7 @@ const MONO_BLOCK = "max-h-52 overflow-auto rounded-md bg-inset px-2 py-1.5 font-
 /** What the open row shows, top to bottom: the tool's name in words with its
  * status and duration, the arguments in a few readable lines, the start of
  * the result, then the whole record as JSON, folded and copyable. */
-export function ToolStepDetail({ tool, status, nameOf, place = null, live = false }: { tool: Tool; status: string; nameOf?: StepNameOf; place?: Place | null; live?: boolean }) {
+export function ToolStepDetail({ tool, status, nameOf, place = null, live = false, card = false, source }: { tool: Tool; status: string; nameOf?: StepNameOf; place?: Place | null; live?: boolean; card?: boolean; source?: string }) {
   const phase = stepPhase(tool, live);
   const args = stepArgs(tool.input, nameOf);
   // 2026-11-02: the tool in words and where it ran ("List files · Your
@@ -146,27 +176,23 @@ export function ToolStepDetail({ tool, status, nameOf, place = null, live = fals
   const parsed = parseArgs(tool.input);
   const command = typeof parsed?.command === "string" ? parsed.command : undefined;
   const plainInput = !parsed && (tool.input ?? tool.summary);
-  // 2026-11-03: a failure shows its own words, whatever envelope the engine
-  // wrapped them in (shared/tool-failure-text.ts); "no error message" only
-  // when there are none.
-  // #4711: a failed turn's row ("error: <cause>", shared/failed-turn.ts)
-  // carries its cause in its name and no output: the Result shows that cause.
-  const failure = phase === "failed" ? stepFailureText(tool) : tool.output;
-  // #3515: a connector's refused sign-in reads in the app's language, whole,
-  // with its step to take (shared/connector-refusal.ts, as the thread API says it)
-  const said = phase === "failed" && failure ? connectorRefusalIn(failure, (key) => t(key as LocaleKey)) : undefined;
-  const result = stepResult(said ?? failure);
+  const output = toolDetailOutput(tool, phase === "failed");
+  const result = stepResult(output);
+  const noResult = t(phase === "running" ? "toolDetail.waiting" : phase === "unverified" ? "toolDetail.unverified" : phase === "failed" ? "toolDetail.failedNoOutput" : "toolDetail.noOutput");
   const duration = stepDuration(tool.durationMs);
   const problem = mcpProblemLine(tool, phase);
+  const record = card ? stepRecord(tool) : undefined;
+  const resultValue = phase === "failed" ? output : detailValue(record?.output);
   return (
-    <div className="space-y-2 py-1 text-[12px] text-ink-secondary" data-testid="tool-step-detail">
+    <div className={cn("min-w-0 space-y-2 py-1 text-[12px] text-ink-secondary", card && "ps-9 pe-3 pb-2.5")} data-testid="tool-step-detail">
       {problem && <p className="text-[12px] text-ink" data-testid="tool-mcp-problem">{t("step.mcpProblem.fix")}</p>}
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className={KEY}>{t("step.detail.tool")}</span>
         <span className="min-w-0 break-words text-[12px] text-ink" data-testid="tool-step-name">{toolName}</span>
-        <span className={cn("text-[11px]", phase === "failed" ? "text-danger" : "text-ink-tertiary")}>
+        {source && !toolName.includes(source) && <span className={KEY}>{source}</span>}
+        {!card && <span className={cn("text-[11px]", phase === "failed" ? "text-danger" : "text-ink-tertiary")}>
           {status}{duration && phase !== "running" ? ` · ${duration}` : ""}
-        </span>
+        </span>}
       </div>
       {(tool.autoApproval || tool.ruleNotice?.outcome === "approved") && (
         <div data-testid="tool-auto-approval" data-source={tool.autoApproval?.source}>
@@ -176,7 +202,13 @@ export function ToolStepDetail({ tool, status, nameOf, place = null, live = fals
             : <p className="text-[12px] text-ink">{autoApprovalText(tool.autoApproval)}</p>}
         </div>
       )}
-      {(args.length > 0 || plainInput) && (
+      {record && (
+        <>
+          <ToolDetailBlock label={t("step.detail.arguments")} tool={record.tool} value={detailValue(record.input)} json={typeof record.input === "object"} placeholder={t("step.detail.noArguments")} />
+          <ToolDetailBlock label={t(phase === "failed" ? "computerScreen.state.error" : "step.detail.result")} value={resultValue} json={phase !== "failed" && typeof record.output === "object"} placeholder={noResult} />
+        </>
+      )}
+      {!card && (args.length > 0 || plainInput) && (
         <div>
           <div className={cn(KEY, "mb-0.5")}>{t("step.detail.arguments")}</div>
           {command ? (
@@ -195,7 +227,7 @@ export function ToolStepDetail({ tool, status, nameOf, place = null, live = fals
           )}
         </div>
       )}
-      <div>
+      {!card && <div>
         <div className={cn(KEY, "mb-0.5")}>{t("step.detail.result")}</div>
         {result ? (
           <>
@@ -203,24 +235,22 @@ export function ToolStepDetail({ tool, status, nameOf, place = null, live = fals
             {result.cut && <p className="mt-0.5 text-[11px] text-ink-tertiary">{t("step.detail.truncated")}</p>}
           </>
         ) : (
-          <p className="text-[12px]">{phase === "running" ? t("toolDetail.waiting") : phase === "unverified" ? t("toolDetail.unverified") : phase === "failed" ? t("toolDetail.failedNoOutput") : t("toolDetail.noOutput")}</p>
+          <p className="text-[12px]">{noResult}</p>
         )}
-      </div>
+      </div>}
       <JsonFold json={stepJson(tool)} />
       <p className="text-[11px] text-ink-tertiary">{t("toolDetail.previewHint")}</p>
     </div>
   );
 }
 
+function detailValue(value: unknown): string | undefined {
+  return typeof value === "string" ? (value.trim() ? value : undefined) : JSON.stringify(value, null, 2);
+}
+
 function JsonFold({ json }: { json: string }) {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
-  const copy = async () => {
-    const outcome = await copyText(json);
-    if (outcome === "empty") return;
-    setCopied(outcome);
-    setTimeout(() => setCopied("idle"), 1_200);
-  };
+  const { state: copied, copy } = useCopyFeedback(json);
   return (
     <div>
       <div className="flex items-center gap-2">

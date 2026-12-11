@@ -67,9 +67,12 @@ import type { Dispatch } from "react";
 import type { AppState } from "@/state/store";
 import { ActivityChip, AttentionRow, RoutineRunRow, WaitingHistoryLine } from "./chips";
 import { usePinnedHeld } from "@/lib/pinned-waiting";
+import { cn } from "@/lib/cn";
+import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
+import { useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { Bubble } from "./Bubble";
 import { FailedTurnRow } from "./ErrorRows";
-import type { ListedItem } from "./types";
+import type { ChatToolRun, ListedItem } from "./types";
 import { VirtualRow } from "../VirtualRow";
 
 import { listedItemMessages } from "./transcript-row-neighbours";
@@ -83,7 +86,6 @@ export const TRANSCRIPT_ROW_ESTIMATE = 160;
 export function transcriptRowKey(item: ListedItem): string {
   return `${item.kind}:${listedItemMessages(item)[0]?.id ?? (item.kind === "voiceCall" ? item.callId : "")}`;
 }
-
 
 export const DRAWN_TAIL_ROWS = 3;
 
@@ -298,18 +300,7 @@ function MessagesListItem({
         <CwActivityWidgets messages={item.messages} threadId={threadId} botId={botId} />
         {shown.length > 0 && (
           <StepBoundary stepId={item.id} fallbackText={stepFallbackText(shown[0])}>
-            <ActivityRun
-              messages={shown}
-              elapsedMs={item.elapsedMs}
-              // #4437: a stretch the bot wrote after is over, even mid-turn
-              live={liveRun}
-              focusedId={focusedId}
-              nameOf={botNames(bots)}
-              renderStep={(step) => (
-                <div className="contents" data-mid={step.id}>
-                  <ActivityChip message={step} place={place} askedBy={item.kind === "run" ? item.askedBy?.[step.id] : undefined} />
-                </div>
-              )}
+            <ChatActivityRun item={item} messages={shown} liveRun={liveRun} place={place} focusedId={focusedId} nameOf={botNames(bots)}
               renderMessage={(message) => (
                 <div className="contents" data-mid={message.id}>
                   <Bubble
@@ -589,6 +580,7 @@ function MessagesListItem({
             onRegenerate={regenerate}
             replyTarget={replyTargets?.[0]}
             onReply={onReply}
+            toolRun={item.toolRun && <ChatActivityRun item={item.toolRun} messages={item.toolRun.messages} place={place} focusedId={focusedId} nameOf={botNames(bots)} insideReply />}
           />
           {/* #2694: each point of a brief, rated where it was said */}
           {!user && m.briefItems?.length ? <BriefItemsFeedback message={m} botId={botId} threadId={threadId} /> : null}
@@ -680,4 +672,42 @@ function BusyCallRecordRow(props: Omit<Parameters<typeof CallRecordRow>[0], "bus
 
 function BusyStatusActivityRow(props: Omit<Parameters<typeof StatusActivityRow>[0], "busy">) {
   return <StatusActivityRow {...props} busy={use(ChatBusyContext)} />;
+}
+
+function ChatActivityRun({ item, messages, place, focusedId, nameOf, liveRun, renderMessage, insideReply = false }: {
+  item: ChatToolRun;
+  messages: Message[];
+  place: EffectivePlace;
+  focusedId?: string | null;
+  nameOf: ReturnType<typeof botNames>;
+  /** the turn this row folds still runs, derived from the live turns (#4437) */
+  liveRun: boolean;
+  renderMessage?: (message: Message) => ReactNode;
+  insideReply?: boolean;
+}) {
+  const busy = use(ChatBusyContext);
+  // A legacy turn has no id to look up. Only its latest, unclosed card
+  // follows Busy, so an incomplete historical receipt never starts ticking.
+  const legacyLive = Boolean(item.toolCard && !insideReply && !item.closed && !messages[0]?.turnId && busy);
+  const bubbleClass = useBotReplyBubbleClass();
+  const widths = useChatBubbleWidthClasses();
+  const run = (
+    <ActivityRun
+      messages={messages}
+      elapsedMs={item.elapsedMs}
+      live={legacyLive || liveRun}
+      toolCard={item.toolCard}
+      focusedId={focusedId}
+      nameOf={nameOf}
+      renderStep={(step) => (
+        <div className="contents" data-mid={step.id}>
+          <ActivityChip message={step} place={place} askedBy={item.askedBy?.[step.id]} card={item.toolCard} cardLive={legacyLive} />
+        </div>
+      )}
+      renderMessage={renderMessage}
+    />
+  );
+  return item.toolCard && !insideReply
+    ? <div className={cn("min-w-0 self-start rounded-[18px]", widths.wide, bubbleClass)} data-chat-bubble>{run}</div>
+    : run;
 }

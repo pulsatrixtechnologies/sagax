@@ -44,7 +44,7 @@ vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => fixture.calls.pu
 import { useInboxNotices } from "@/lib/inbox-notices";
 import { WelcomeViewerContext } from "./onboarding/welcome-viewer";
 import { InboxNoticesSource } from "./approvals/InboxNotices";
-import { SidebarNoticeStack } from "./SidebarNoticeStack";
+import { NoticeCards, SidebarNoticeStack } from "./SidebarNoticeStack";
 
 let inboxTitles: string[] = [];
 function InboxReader() {
@@ -173,6 +173,25 @@ it("keeps the notices behind one button on the collapsed rail, never a second be
   await act(async () => button.click());
   expect(host.querySelector("[data-sidebar-notice-stack]")).not.toBeNull();
   expect(host.textContent).toContain("Update ready");
+});
+
+it("shows the first change's image on a What's new card", async () => {
+  await act(async () => root.render(createElement(NoticeCards, {
+    notices: [{
+      id: "release:0.9.0",
+      family: "new",
+      title: "What's new in 0.9.0",
+      body: "2 changes, including Tools, in the reply.",
+      thumb: "data:image/svg+xml,thumb",
+      action: { label: "See what's new", run: () => {} },
+      dismiss: () => {},
+    }],
+  })));
+  const img = host.querySelector<HTMLImageElement>(".sb-notice-thumb img");
+  expect(img).not.toBeNull();
+  expect(img?.getAttribute("src")).toBe("data:image/svg+xml,thumb");
+  expect(img?.getAttribute("alt")).toBe("");
+  expect(host.textContent).toContain("See what's new");
 });
 
 it("shows nothing when there is nothing to remind", async () => {

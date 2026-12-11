@@ -29,6 +29,7 @@ export function NoticeCards({ notices, afterAction }: { notices: readonly InboxN
         </header>
         <h3 className="sb-notice-title" role="status">{top.title}</h3>
         {top.body && <p className="sb-notice-body">{top.body}</p>}
+        {top.thumb && <div className="sb-notice-thumb"><img src={top.thumb} alt="" /></div>}
         {(top.action || rest.length > 0) && (
           <footer className="sb-notice-foot mt-2">
             {top.action && <button type="button" className="sb-notice-action focus-visible:ring-2 focus-visible:ring-focus" onClick={() => { top.action?.run(); afterAction?.(); }}>{top.action.label}</button>}

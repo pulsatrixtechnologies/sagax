@@ -42,7 +42,7 @@ struct ReleaseNotesPage: View {
             let shown = since && previous != nil ? ReleaseNotes.since(previous ?? "", current: current, catalog: catalog) : [version]
             ForEach(shown.filter { catalog[$0] != nil }, id: \.self) { item in
                 Section {
-                    MarkdownText(source: ReleaseNotes.section(catalog[item] ?? "", language: language))
+                    MarkdownText(source: ReleaseNotes.shown(catalog[item] ?? "", language: language))
                         .accessibilityIdentifier("release-notes-text.\(item)")
                 } header: {
                     Text(verbatim: "Sagax \(item)")

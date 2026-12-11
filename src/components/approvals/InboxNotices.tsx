@@ -109,7 +109,9 @@ function useNoticeSource(): InboxNotice[] {
   }
   if (release) {
     notices.push({ id: `release:${release.version}`, family: "new", sidebar: true, title: t("releaseNotes.whatsNew", { version: release.version }),
-      action: { label: t("releaseNotes.browseTitle"), run: release.open }, dismiss: release.dismiss });
+      body: release.summary, thumb: release.thumb,
+      action: { label: t(release.summary ? "releaseNotes.seeHighlights" : "releaseNotes.browseTitle"), run: release.open },
+      dismiss: release.dismiss });
   }
   if (viewer && hostedMember(viewer) && !window.ogb?.remoteClient?.active && !tipSeen && !replay && !sharedHintDismissed()) {
     const dismiss = () => { rememberSharedHintDismissed(); setTipSeen(true); };

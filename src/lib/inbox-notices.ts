@@ -18,6 +18,8 @@ export interface InboxNotice {
   family: InboxNoticeFamily;
   title: string;
   body?: string;
+  /** First highlighted change, when this release has pages. */
+  thumb?: string | null;
   action?: { label: string; run: () => void };
   dismiss: () => void;
   /** [M-20261210-022] drawn in the sidebar's stack, not in the Inbox */
@@ -33,7 +35,7 @@ const listeners = new Set<() => void>();
 
 /** What a person reads of a notice: a change there is a change of the list. */
 function signatureOf(notices: readonly InboxNotice[]): string {
-  return JSON.stringify(notices.map((notice) => [notice.id, notice.family, notice.title, notice.body ?? "", notice.action?.label ?? ""]));
+  return JSON.stringify(notices.map((notice) => [notice.id, notice.family, notice.title, notice.body ?? "", notice.thumb ?? "", notice.action?.label ?? ""]));
 }
 
 /** A reader's copy whose action and close always run the source's latest. */
@@ -43,6 +45,7 @@ function forReaders(notice: InboxNotice): InboxNotice {
     family: notice.family,
     title: notice.title,
     ...(notice.body ? { body: notice.body } : {}),
+    ...(notice.thumb ? { thumb: notice.thumb } : {}),
     ...(notice.action ? { action: { label: notice.action.label, run: () => latest.get(notice.id)?.action?.run() } } : {}),
     dismiss: () => latest.get(notice.id)?.dismiss(),
     ...(notice.sidebar ? { sidebar: true } : {}),

@@ -42,4 +42,8 @@ describe("fitPinnedChips", () => {
     const used = wider.widths.reduce((sum, width) => sum + width, 0) + 4 * (wider.visible - 1) + 4 + 48;
     expect(used).toBeLessThanOrEqual(438);
   });
+  it("folds every page when the initial budget is narrower than the trigger", () => {
+    // A centered title can initially leave 20px for a 32.84px overflow trigger.
+    expect(fitPinnedChips(20, [100, 100, 100], 32.84)).toEqual({ visible: 0, widths: [] });
+  });
 });

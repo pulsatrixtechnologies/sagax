@@ -24,6 +24,8 @@ export const PINNED_CHIP_MIN_PX = 72;
 export const PINNED_CHIP_GAP_PX = 4;
 /** Clearance so a chip never touches the title pill or the controls. */
 export const PINNED_BAR_GAP_PX = 8;
+/** Set on the chat bar. The centered title's max width reads it. */
+export const PINNED_TRIGGER_RESERVE_VAR = "--pinned-trigger-reserve";
 
 export type PinnedChipFit = {
   /** How many leading pages stay as chips. The rest fold into "+N", in order. */
@@ -108,6 +110,21 @@ function sameSlot(left: Slot, right: Slot): boolean {
     && left.widths.every((width, index) => width === right.widths[index]);
 }
 
+/** Ask a centered title to start far enough right that the overflow trigger
+ * is not clipped. A title in the flow keeps its own width. */
+function applyPinnedTriggerReserve(bar: HTMLElement, center: HTMLElement | null, start: HTMLElement, overflowWidth: number): void {
+  if (!center || center.getAttribute("data-chat-header-align") === "start") {
+    bar.style.removeProperty(PINNED_TRIGGER_RESERVE_VAR);
+    return;
+  }
+  const barBox = bar.getBoundingClientRect();
+  const reserve = Math.ceil(Math.max(0, start.getBoundingClientRect().left - barBox.left) + overflowWidth + PINNED_BAR_GAP_PX);
+  const value = barBox.width > 0 ? `${reserve}px` : "";
+  if (bar.style.getPropertyValue(PINNED_TRIGGER_RESERVE_VAR) !== value) {
+    bar.style.setProperty(PINNED_TRIGGER_RESERVE_VAR, value);
+  }
+}
+
 /** Room before the title pill and the controls. A title in the flow (align
  * start) gives the row its own flex width instead, so the two do not chase
  * each other. */
@@ -152,25 +169,32 @@ export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[
     const wrap = wrapRef.current;
     const measure = measureRef.current;
     if (!wrap || !measure) return;
+    const bar = wrap.closest<HTMLElement>("[data-chat-header-bar]");
+    const center = bar?.querySelector<HTMLElement>("[data-chat-header-center]") ?? null;
+    const start = wrap.closest<HTMLElement>("[data-chat-header-start]") ?? wrap;
     const decide = () => {
-      const { budget, lockWidth } = pinnedRowBudget(wrap);
       const { natural, overflowWidth } = measuredWidths(measure);
+      if (bar) applyPinnedTriggerReserve(bar, center, start, overflowWidth);
+      const { budget, lockWidth } = pinnedRowBudget(wrap);
       const fit = fitPinnedChips(budget, natural, overflowWidth);
       const next: Slot = { ...fit, budget, lockWidth, overflowWidth };
       setSlot((current) => (sameSlot(current, next) ? current : next));
     };
     decide();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(decide);
-    const bar = wrap.closest("[data-chat-header-bar]");
-    if (bar) observer.observe(bar);
-    const center = bar?.querySelector("[data-chat-header-center]");
-    if (center) observer.observe(center);
-    const controls = bar?.querySelector("[data-chathead-controls]");
-    if (controls) observer.observe(controls);
-    observer.observe(measure);
-    observer.observe(wrap);
-    return () => observer.disconnect();
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(decide);
+      if (bar) observer.observe(bar);
+      if (center) observer.observe(center);
+      const controls = bar?.querySelector("[data-chathead-controls]");
+      if (controls) observer.observe(controls);
+      observer.observe(measure);
+      observer.observe(wrap);
+    }
+    return () => {
+      observer?.disconnect();
+      bar?.style.removeProperty(PINNED_TRIGGER_RESERVE_VAR);
+    };
   }, [panels]);
 
   if (!panels.length) return null;
@@ -194,6 +218,11 @@ export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[
     onSelect: () => openPanel(panel),
   }));
   const more = hidden.length;
+  // The header yields this much for a centered title. If the measured slot is
+  // still under the trigger, the row does not lock to that shorter width:
+  // overflow-hidden would clip the control.
+  const triggerWidth = more > 0 ? slot.overflowWidth : 0;
+  const rowWidth = slot.lockWidth ? Math.max(slot.budget, triggerWidth) : 0;
 
   return (
     <div
@@ -202,7 +231,7 @@ export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[
       data-chat-pinned-layout="fit"
       data-pinned-visible={shown.length}
       className="relative flex min-w-0 items-center gap-1 overflow-hidden"
-      style={slot.lockWidth && slot.budget > 0 ? { width: slot.budget, maxWidth: slot.budget } : undefined}
+      style={rowWidth > 0 ? { width: rowWidth, maxWidth: rowWidth, minWidth: triggerWidth > 0 ? triggerWidth : undefined } : undefined}
     >
       {shown.map((panel, index) => (
         <button

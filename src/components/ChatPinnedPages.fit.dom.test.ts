@@ -18,7 +18,7 @@ vi.mock("@/lib/web-panel-preferences", () => ({
 }));
 
 import { ChatHeaderBar } from "./ChatHeaderBar";
-import { ChatPinnedPages, PINNED_BAR_GAP_PX, PINNED_CHIP_GAP_PX, fitPinnedChips } from "./ChatPinnedPages";
+import { ChatPinnedPages, PINNED_BAR_GAP_PX, PINNED_CHIP_GAP_PX, PINNED_TRIGGER_RESERVE_VAR, fitPinnedChips } from "./ChatPinnedPages";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,7 +36,7 @@ const CONTROLS = 72;
 const START = 44;
 const PAD = 20;
 
-const scene = { width: 1180 };
+const scene = { width: 1180, pill: 0, startLeft: START, overflow: OVERFLOW_W, honorReserve: false };
 const observers: Array<{ fire: () => void }> = [];
 
 class StandInResizeObserver {
@@ -66,10 +66,11 @@ function box(left: number, top: number, width: number, height: number): DOMRect 
 }
 
 function budgetFor(width: number): number {
-  const pillLeft = (width - PILL) / 2;
+  const pill = scene.pill > 0 ? scene.pill : PILL;
+  const pillLeft = (width - pill) / 2;
   const controlsLeft = width - PAD - CONTROLS;
   const right = Math.min(width, pillLeft, controlsLeft);
-  return Math.max(0, right - START - PINNED_BAR_GAP_PX);
+  return Math.max(0, right - scene.startLeft - PINNED_BAR_GAP_PX);
 }
 
 let host: HTMLDivElement;
@@ -89,15 +90,29 @@ function render() {
 beforeEach(() => {
   observers.length = 0;
   scene.width = 1180;
+  scene.pill = 0;
+  scene.startLeft = START;
+  scene.overflow = OVERFLOW_W;
+  scene.honorReserve = false;
   openPage.mockReset();
   vi.stubGlobal("ResizeObserver", StandInResizeObserver);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.hasAttribute("data-chat-header-bar")) return box(0, 0, scene.width, 52);
-    if (this.hasAttribute("data-chat-header-center")) return box((scene.width - PILL) / 2, 8, PILL, 36);
+    if (this.hasAttribute("data-chat-header-center")) {
+      // happy-dom does not apply the bar's max-width. When honorReserve is
+      // set, this stands in for that rule: min(60%, 100% - 2 * reserve).
+      let pill = scene.pill > 0 ? scene.pill : PILL;
+      if (scene.honorReserve) {
+        const bar = this.closest<HTMLElement>("[data-chat-header-bar]");
+        const reserve = Number.parseFloat(bar?.style.getPropertyValue(PINNED_TRIGGER_RESERVE_VAR) ?? "");
+        if (reserve > 0) pill = Math.max(0, Math.min(pill, scene.width * 0.6, scene.width - 2 * reserve));
+      }
+      return box((scene.width - pill) / 2, 8, pill, 36);
+    }
     if (this.hasAttribute("data-chathead-controls")) return box(scene.width - PAD - CONTROLS, 8, CONTROLS, 36);
-    if (this.hasAttribute("data-chat-header-start") || this.hasAttribute("data-chat-pinned-pages")) return box(START, 8, 120, 36);
+    if (this.hasAttribute("data-chat-header-start") || this.hasAttribute("data-chat-pinned-pages")) return box(scene.startLeft, 8, 120, 36);
     if (this.hasAttribute("data-pinned-measure")) return box(0, 0, NATURAL, 36);
-    if (this.hasAttribute("data-pinned-overflow-measure")) return box(0, 0, OVERFLOW_W, 36);
+    if (this.hasAttribute("data-pinned-overflow-measure")) return box(0, 0, scene.overflow, 36);
     const width = Number.parseFloat(this.style.width) || 0;
     return box(0, 0, width, 36);
   });
@@ -114,7 +129,7 @@ afterEach(() => {
 });
 
 function placed(): { id: string; right: number }[] {
-  let x = START;
+  let x = scene.startLeft;
   const rows: { id: string; right: number }[] = [];
   for (const chip of host.querySelectorAll<HTMLElement>("[data-chat-pinned-page]")) {
     const width = Number.parseFloat(chip.style.width);
@@ -180,6 +195,36 @@ describe.each([1, 3, 8])("%i pinned pages", (count) => {
         title: hidden[0]!.name,
       });
     });
+  });
+});
+
+describe("a long centered title", () => {
+  it("keeps the overflow trigger usable when the free slot starts under the trigger", () => {
+    // 360px, title at the 60% cap (216px, left 72), drawer inset 44. The free
+    // slot was 20px (72 - 44 - 8) and the trigger measured 32.84px, so the
+    // row clipped it. The header yields and the slot stays at least that wide.
+    panels.list = makePanels(8);
+    scene.width = 360;
+    scene.pill = 216;
+    scene.startLeft = 44;
+    scene.overflow = 32.84;
+    scene.honorReserve = true;
+    render();
+    const bar = host.querySelector<HTMLElement>("[data-chat-header-bar]")!;
+    const reserve = Number.parseFloat(bar.style.getPropertyValue(PINNED_TRIGGER_RESERVE_VAR));
+    expect(reserve).toBe(Math.ceil(44 + 32.84 + PINNED_BAR_GAP_PX));
+    const slot = host.querySelector<HTMLElement>("[data-pinned-overflow-slot]")!;
+    const slotWidth = Number.parseFloat(slot.style.width);
+    expect(slotWidth).toBeGreaterThanOrEqual(32.84);
+    const row = host.querySelector<HTMLElement>("[data-chat-pinned-pages]")!;
+    const rowWidth = Number.parseFloat(row.style.width);
+    expect(rowWidth).toBeGreaterThanOrEqual(slotWidth);
+    expect(host.querySelectorAll("[data-chat-pinned-page]")).toHaveLength(0);
+    const titleWidth = Math.max(0, Math.min(scene.pill, scene.width * 0.6, scene.width - 2 * reserve));
+    const titleLeft = (scene.width - titleWidth) / 2;
+    expect(scene.startLeft + slotWidth + PINNED_BAR_GAP_PX).toBeLessThanOrEqual(titleLeft + 0.01);
+    const trigger = host.querySelector<HTMLElement>("[data-chat-pinned-overflow]")!.closest("button");
+    expect(trigger?.tagName).toBe("BUTTON");
   });
 });
 

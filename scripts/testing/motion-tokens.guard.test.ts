@@ -164,5 +164,9 @@ describe("the scale", () => {
       expect(css.slice(at, at + 400)).toContain("animation: motion-fade-in var(--transition-duration-fade) linear both !important;");
     }
     expect(css).toMatch(/@keyframes motion-fade-in \{ from \{ opacity: 0; \} to \{ opacity: 1; \} \}/);
+    // the in-app switch's fades come after the rule of the same weight that stops every surface animation
+    const stops = css.indexOf(':root[data-reduced-motion="true"] .welcome-card * {');
+    expect(stops).toBeGreaterThan(-1);
+    expect(css.indexOf(':root[data-reduced-motion="true"] :is(.animate-pop-in')).toBeGreaterThan(stops);
   });
 });

@@ -3949,16 +3949,8 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     transition-duration: var(--transition-duration-fade) !important;
   }
 }
-:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
-  animation: motion-fade-in var(--transition-duration-fade) linear both !important;
-}
-:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-card-fade-out, .hover-card-out) {
-  animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
-}
-:root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
-  transition-property: opacity !important;
-  transition-duration: var(--transition-duration-fade) !important;
-}
+/* The in-app switch's short fades follow the onboarding preview's block
+   below, which they must outrank (same weight, so later). */
 /* A panel revealed under the edge above it (MenuMotion.tsx useReveal): a
    one-row grid whose row grows from 0fr to 1fr while it fades in, and folds
    back quicker. The browser interpolates the track; no height is measured or
@@ -4349,6 +4341,17 @@ html[data-animations-paused] *::after {
 :root[data-reduced-motion="true"] .welcome-card * {
   animation: none !important;
   transition: none !important;
+}
+/* The in-app switch keeps the short fades of reduced motion (above). */
+:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+  animation: motion-fade-in var(--transition-duration-fade) linear both !important;
+}
+:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-card-fade-out, .hover-card-out) {
+  animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
+}
+:root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
+  transition-property: opacity !important;
+  transition-duration: var(--transition-duration-fade) !important;
 }
 
 /* Sidebar shortcuts (SidebarPlaces): the row's icon plays once on hover or

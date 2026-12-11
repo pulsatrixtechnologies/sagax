@@ -158,6 +158,35 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    exactly `## English` starts the English section. Its first line is the
    release date as a hidden comment, `<!-- date: YYYY-MM-DD -->` (the
    release notes window shows it under the version; GitHub hides it).
+   A release may also mark a few changes as highlighted. Each one is an
+   optional block the What's new card pages through: a title, exactly two
+   lines, and an image shipped beside the notes. Write the same changes, in
+   the same order, in the French section and again after `## English`. A
+   file with no block is unchanged: the card still opens the long notes, and
+   the feeds embed the file as before. The long notes window hides the
+   block (it is an HTML comment, like the date). The block is:
+
+   ```
+   <!-- une
+   title: Tools, in the reply
+   line: Each tool call has its own row, its timer and its state.
+   line: Open it to read the arguments and the result.
+   image: images/X.Y.Z/tools.svg
+   -->
+   ```
+
+   `title` is at most 100 characters. Each `line` is at most 200. `image`
+   is a path relative to `docs/releases/` (`images/...`), svg, png, webp or
+   jpg, with no parent segment and no URL. The file must be in the
+   repository so the app bundles it with the notes. The checker rejects a
+   block that is missing a field, that is not in that order, whose two
+   languages disagree on the count, or whose image is missing.
+   The desktop and the web app show one page per block (arrows and Escape,
+   and All release notes opens this long notes window). iPhone and iPad keep
+   the long notes until a later build. That build should page the same
+   blocks in a sheet: the title, the two lines, the image, the dots,
+   Previous and Next, and All release notes opening the notes sheet that
+   already exists.
    That file is the GitHub
    release body (`pulsa-vX.Y.Z`) and the notes the app shows before and
    after the update. `node scripts/check-release-notes.mjs` fails with a

@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { releaseHighlightProblems } from "../src/lib/release-highlights.ts";
 
 const VERSION = /^\d+\.\d+\.\d+$/;
 const ENGLISH = /^## English[ \t]*$/m;
@@ -45,6 +46,13 @@ export function checkReleaseNotes({ root, version, exists = existsSync, read = (
     return {
       ok: false,
       message: `Cannot tag pulsa-v${got}: ${label} has no French notes before "## English".`,
+    };
+  }
+  const highlights = releaseHighlightProblems(body, (relative) => exists(join(root, "docs", "releases", relative)));
+  if (highlights.length) {
+    return {
+      ok: false,
+      message: `Cannot tag pulsa-v${got}: ${label} ${highlights[0]}`,
     };
   }
   return { ok: true, file };

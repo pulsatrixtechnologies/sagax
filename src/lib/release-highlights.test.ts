@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { releaseHighlights } from "./release-highlights";
+import { readReleaseHighlights, releaseHighlightProblems, releaseHighlights } from "./release-highlights";
 
 // The shape of this repository's releases (v0.1.102), as Markdown and as the
 // HTML the GitHub update feed carries.
@@ -60,5 +60,67 @@ describe("releaseHighlights", () => {
     const long = releaseHighlights(`- ${"word ".repeat(40)}`)[0]!;
     expect(long.length).toBeLessThanOrEqual(110);
     expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+const BLOCK = (title: string, image = "images/0.9.0/tools.svg") => `<!-- une
+title: ${title}
+line: Each tool call has its own row, its timer and its state.
+line: Open it to read the arguments and the result.
+image: ${image}
+-->`;
+
+const NOTES = `${BLOCK("Les outils, dans la réponse")}
+
+Du texte.
+
+## English
+
+${BLOCK("Tools, in the reply")}
+
+Some text.
+`;
+
+describe("release highlight blocks", () => {
+  it("reads a title, two lines and an image, and ignores a notes file with none", () => {
+    const read = readReleaseHighlights(BLOCK("Tools, in the reply"), "English");
+    expect(read.problems).toEqual([]);
+    expect(read.highlights).toEqual([{
+      title: "Tools, in the reply",
+      lines: [
+        "Each tool call has its own row, its timer and its state.",
+        "Open it to read the arguments and the result.",
+      ],
+      image: "images/0.9.0/tools.svg",
+    }]);
+    expect(releaseHighlightProblems("Bonjour\n\n## English\n\nHello\n", () => false)).toEqual([]);
+    expect(releaseHighlightProblems("<!-- date: 2026-12-10 -->\nBonjour\n\n## English\n\nHello\n", () => false)).toEqual([]);
+  });
+
+  it("rejects a block that is missing a title, has one line, or points outside the notes folder", () => {
+    expect(readReleaseHighlights("<!-- une\nline: Only one.\nimage: images/0.9.0/tools.svg\n-->", "French").problems[0])
+      .toBe("French highlight block 1 must be title, line, line, image, in that order.");
+    expect(readReleaseHighlights("<!-- une\ntitle: Tools\nline: Only one.\nimage: images/0.9.0/tools.svg\n-->", "English").problems[0])
+      .toBe("English highlight block 1 must be title, line, line, image, in that order.");
+    expect(readReleaseHighlights("<!-- une\ntitle: Tools\nline: One.\nline: Two.\nimage: https://cdn.example/a.png\n-->").problems[0])
+      .toContain("outside the notes folder");
+    expect(readReleaseHighlights("<!-- une\ntitle: Tools\nline: One.\nline: Two.\nimage: images/../secret.svg\n-->").problems[0])
+      .toContain("outside the notes folder");
+  });
+
+  it("requires the same count on both sides and a file that exists for each image", () => {
+    const oneSide = `${BLOCK("Les outils")}\n\n## English\n\nHello\n`;
+    expect(releaseHighlightProblems(oneSide, () => true)[0]).toBe(
+      "has 1 French highlight and 0 English highlights. Write the same changes on both sides.",
+    );
+    const calls: string[] = [];
+    expect(releaseHighlightProblems(NOTES, (path) => {
+      calls.push(path);
+      return true;
+    })).toEqual([]);
+    expect(calls).toEqual(["images/0.9.0/tools.svg"]);
+    expect(releaseHighlightProblems(NOTES, () => false)[0]).toBe(
+      "highlight image images/0.9.0/tools.svg is missing. Ship the file under docs/releases/.",
+    );
   });
 });

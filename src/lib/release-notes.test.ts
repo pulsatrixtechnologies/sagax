@@ -32,6 +32,14 @@ describe("sanitizeReleaseMarkdown", () => {
     expect(sanitizeReleaseMarkdown("Fixed <!-- note --> the sync.")).toBe("Fixed  the sync.");
   });
 
+  it("hides a highlight block the way it hides any other comment", () => {
+    const cleaned = sanitizeReleaseMarkdown("Before\n<!-- une\ntitle: Tools\nline: One.\nline: Two.\nimage: images/0.9.0/tools.svg\n-->\nAfter");
+    expect(cleaned).not.toContain("<!--");
+    expect(cleaned).not.toContain("images/");
+    expect(cleaned).toContain("Before");
+    expect(cleaned).toContain("After");
+  });
+
   it("keeps https links and strips javascript, data and bare autolinks", () => {
     const cleaned = sanitizeReleaseMarkdown(
       "[docs](https://example.com/notes) [bad](javascript:alert(1)) [data](data:text/html,hi) <javascript:alert(1)> <https://example.com/ok>",

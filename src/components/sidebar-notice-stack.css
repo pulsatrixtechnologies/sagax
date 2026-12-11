@@ -15,6 +15,9 @@
 .sb-notice-close:hover { background: color-mix(in srgb, var(--color-ink) 10%, transparent); color: var(--color-sidebar-ink, var(--color-ink)); }
 .sb-notice-title { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--color-sidebar-ink, var(--color-ink)); }
 .sb-notice-body { margin: 3px 0 11px; font-size: 13px; line-height: 18px; color: var(--color-sidebar-ink-secondary, var(--color-ink-secondary)); overflow-wrap: anywhere; }
+.sb-notice-thumb { margin: 8px 0 0; overflow: hidden; border-radius: 8px; border: 0.5px solid color-mix(in srgb, var(--color-sidebar-ink, var(--color-ink)) 10%, transparent); }
+.sb-notice-thumb img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.sb-notice-card:has(.sb-notice-thumb) .sb-notice-body { margin-bottom: 0; }
 .sb-notice-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sb-notice-action { height: 26px; padding: 0 11px; border-radius: 999px; background: color-mix(in srgb, var(--color-ink) 10%, transparent); color: var(--color-sidebar-ink, var(--color-ink)); font-size: 12px; cursor: pointer; transition: background-color var(--transition-duration-fast, 100ms), scale var(--transition-duration-fast, 100ms); }
 .sb-notice-action:hover { background: color-mix(in srgb, var(--color-ink) 16%, transparent); }

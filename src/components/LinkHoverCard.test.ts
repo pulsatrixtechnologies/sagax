@@ -126,4 +126,102 @@ describe("LinkPreviewCard", () => {
     expect(html).toContain("Commit 68189cf");
     expect(html).toContain("a/app");
   });
+
+  it("puts a copy control on the card", () => {
+    // A click opens the link, and a drag or a double-click stops at a slash, a dot or a dash, so the card itself copies the whole address.
+    setLocale("en");
+    const html = renderToStaticMarkup(createElement(LinkPreviewCard, { href: "https://files.example/share/q3-report.pdf" }));
+    expect(html).toContain("data-copy-link");
+    expect(html).toContain("Copy link");
+  });
+});
+
+describe("copying a chat link from its card", () => {
+  let host: HTMLDivElement;
+  let mount: HTMLDivElement;
+  let root: Root;
+  let writeText: ReturnType<typeof vi.fn>;
+  const href = "https://files.example/share/q3-report.pdf";
+  const link = () => mount.querySelector("a")!;
+  const card = () => document.querySelector<HTMLElement>("[data-link-preview]");
+  const copyButton = () => document.querySelector<HTMLButtonElement>("[data-copy-link]");
+  const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
+    act(() => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse", ...init })); });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    setLocale("en");
+    writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    host = document.createElement("div");
+    mount = document.createElement("div");
+    const after = document.createElement("button");
+    after.type = "button";
+    after.dataset.after = "";
+    after.textContent = "Next";
+    host.append(mount, after);
+    document.body.append(host);
+    root = createRoot(mount);
+    act(() => root.render(createElement(LinkHoverCard, {
+      href,
+      children: (anchor) => createElement("a", { ...anchor, href }, "report"),
+    })));
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    vi.useRealTimers();
+  });
+
+  // happy-dom never matches :focus-visible. A keyboard focus is what the card already treats as an open.
+  function openFromKeyboard() {
+    const node = link();
+    const original = Element.prototype.matches;
+    Element.prototype.matches = function (this: Element, selector: string) {
+      if (selector === ":focus-visible" && this === node) return true;
+      return original.call(this, selector);
+    } as typeof Element.prototype.matches;
+    act(() => {
+      node.focus();
+      node.dispatchEvent(new FocusEvent("focus", { bubbles: false }));
+      node.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    Element.prototype.matches = original;
+  }
+
+  it("copies the whole address from the open card and still lets a click open the link", async () => {
+    // A click follows the link, so the copy control is the way to take the address without opening it.
+    fire(link(), "pointerover");
+    act(() => { vi.advanceTimersByTime(HOVER_OPEN_DELAY_MS); });
+    expect(copyButton()?.textContent).toContain("Copy link");
+    await act(async () => { copyButton()!.click(); });
+    expect(writeText).toHaveBeenCalledWith(href);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    act(() => { link().dispatchEvent(click); });
+    expect(click.defaultPrevented).toBe(false);
+  });
+
+  it("reaches copy from the keyboard, then leaves the card", async () => {
+    // Tab from the focused link has to reach copy. Escape and a further Tab have to leave, without opening the address.
+    openFromKeyboard();
+    expect(card()?.getAttribute("role")).toBe("tooltip");
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    act(() => { link().dispatchEvent(tab); });
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(copyButton());
+    expect(card()?.getAttribute("role")).toBe("dialog");
+    await act(async () => { copyButton()!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    expect(writeText).toHaveBeenCalledWith(href);
+    act(() => { copyButton()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(link());
+
+    openFromKeyboard();
+    act(() => { link().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); });
+    act(() => { copyButton()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); });
+    act(() => { vi.advanceTimersByTime(0); });
+    expect(document.activeElement).toBe(host.querySelector("[data-after]"));
+    expect(card()).toBeNull();
+  });
 });

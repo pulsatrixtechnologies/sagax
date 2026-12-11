@@ -1,6 +1,8 @@
 // A preview card that floats above a link in a bot reply. It opens when the
 // pointer rests on the link, on keyboard focus, or on a long press, and
-// shows what the app knows about the link without fetching it. HoverCard is
+// shows what the app knows about the link without fetching it. Copy on the
+// card writes the whole address without opening the link. Tab from the
+// focused link reaches that control. HoverCard is
 // also the mechanics of the bot library's files and of record cards
 // (RecordLink.tsx), which ask for its optional intent, pin, warm switch and
 // motion.
@@ -11,8 +13,9 @@
 // the MIT License (third_party/arc-library/LICENSE).
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, CircleDot, GitCommitHorizontal, GitBranch, GitPullRequest, Globe, Hash } from "lucide-react";
+import { ArrowUpRight, Check, CircleDot, Copy, GitCommitHorizontal, GitBranch, GitPullRequest, Globe, Hash, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useMenuMotion } from "@/components/MenuMotion";
 import { githubRefLabel, type GithubRef, type GithubRefKind } from "@/lib/github-refs";
@@ -57,8 +60,31 @@ function pathOf(url: URL): string {
   }
 }
 
-/** The card itself: a title, a short muted description, and the site with
- * an outward arrow, in the composer's surface and radius. */
+/** Copies the whole address. The link itself opens on click, and a selection
+ * stops at a slash, a dot or a dash, so this is the way to take the address. */
+function CopyLinkAction({ href }: { href: string }) {
+  const { state, copy } = useCopyFeedback(href);
+  const failed = state === "failed";
+  const copied = state === "copied";
+  const label = t(copied ? "chatMarkdown.copied" : failed ? "common.copyFailed" : "task.copyLink");
+  const Icon = copied ? Check : failed ? X : Copy;
+  return (
+    <button
+      type="button"
+      data-copy-link=""
+      data-hover-card-first=""
+      onClick={copy}
+      aria-label={label}
+      className="mt-3 flex w-full items-center gap-2 rounded-2xl px-1 py-1 text-[13px] leading-5 text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      <Icon size={14} aria-hidden="true" className={cn("shrink-0", failed && "text-danger", copied && "text-success")} />
+      <span className={cn(failed && "text-danger", copied && "text-success")}>{label}</span>
+    </button>
+  );
+}
+
+/** The card itself: a title, a short muted description, the site with an
+ * outward arrow, and a control that copies the whole address. */
 export function LinkPreviewCard({ href, github }: { href: string; github?: GithubRef | null }) {
   let url: URL | null = null;
   try {
@@ -90,6 +116,7 @@ export function LinkPreviewCard({ href, github }: { href: string; github?: Githu
         <span dir="ltr" className="min-w-0 flex-1 truncate [unicode-bidi:isolate]">{host}</span>
         <ArrowUpRight size={14} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />
       </div>
+      <CopyLinkAction href={href} />
     </div>
   );
 }
@@ -98,7 +125,7 @@ export function LinkPreviewCard({ href, github }: { href: string; github?: Githu
  * opens the card, leaving closes it after a grace period that lets the
  * pointer move into the card. */
 export function LinkHoverCard({ href, github, children }: { href: string; github?: GithubRef | null; children: (anchor: AnchorProps) => ReactNode }) {
-  return <HoverCard card={() => <LinkPreviewCard href={href} github={github} />} kind="link-preview">{children}</HoverCard>;
+  return <HoverCard card={() => <LinkPreviewCard href={href} github={github} />} kind="link-preview" label={href}>{children}</HoverCard>;
 }
 
 /** The pointer must rest this long on an anchor before `onIntent` runs (a
@@ -136,6 +163,82 @@ let warmClosedAt = Number.NEGATIVE_INFINITY;
 let pinnedHolder: ((answered: (taken: boolean) => void) => void) | null = null;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function cardHolds(next: EventTarget | null, card: HTMLElement | null, anchor: HTMLElement | null): boolean {
+  return next instanceof Node && (card?.contains(next) === true || next === anchor || anchor?.contains(next) === true);
+}
+
+/** The first control a person can Tab to. A button kept out of the tab order
+ * (`tabIndex` -1, as on an unpinned record card) is not one. */
+function firstTabStop(card: HTMLElement | null): HTMLElement | null {
+  if (!card) return null;
+  return [...card.querySelectorAll<HTMLElement>(FOCUSABLE)].find((item) => item.tabIndex >= 0) ?? null;
+}
+
+function focusAfterAnchor(anchor: HTMLElement | null, card: HTMLElement | null) {
+  if (!anchor) return;
+  const next = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].find((item) =>
+    item.tabIndex >= 0 && item !== anchor && card?.contains(item) !== true
+    && (anchor.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+  if (next) next.focus();
+  else anchor.focus();
+}
+
+function dismissOpenCard(options: {
+  clear: () => void;
+  holds: boolean;
+  mark: () => void;
+  close: () => void;
+  guard: ((go: (taken?: boolean) => void) => void) | undefined;
+  returnFocus: () => void;
+}) {
+  options.clear();
+  const proceed = (taken?: boolean) => {
+    if (taken === false) return;
+    options.mark();
+    options.close();
+    if (options.holds) options.returnFocus();
+  };
+  if (options.guard) options.guard(proceed);
+  else proceed();
+}
+
+function hoverCardKeyDown(
+  event: React.KeyboardEvent<HTMLDivElement>,
+  card: HTMLElement | null,
+  pinned: boolean,
+  onEscape: () => void,
+  onShiftTabOut: () => void,
+  onTabOut: () => void,
+) {
+  if (event.key === "Escape") {
+    if (pinned) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onEscape();
+    return;
+  }
+  if (event.key !== "Tab" || !card) return;
+  const items = [...card.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((item) => item.tabIndex >= 0);
+  if (!items.length) {
+    if (pinned) event.preventDefault();
+    return;
+  }
+  const first = items[0]!;
+  const last = items[items.length - 1]!;
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !card.contains(active))) {
+    event.preventDefault();
+    if (pinned) last.focus();
+    else onShiftTabOut();
+    return;
+  }
+  if (!event.shiftKey && (active === last || !card.contains(active))) {
+    event.preventDefault();
+    if (pinned) first.focus();
+    else onTabOut();
+  }
+}
 
 type HoverCardPlacement = (card: { width: number; height: number }, view: { width: number; height: number }) => { left: number; top: number; room?: number };
 type HoverCardOffset = { dx: number; dy: number };
@@ -298,6 +401,9 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
 }) {
   const byClick = trigger === "click";
   const [mode, setMode] = useState<Mode>("closed");
+  // a copy control inside the card has focus: the card is a dialog then, so
+  // Tab can stay there without the link's blur closing it
+  const [actionFocused, setActionFocused] = useState(false);
   // a card waiting on another card's answer is not open: none of this card is on screen
   const open = mode === "hover" || mode === "pinned";
   const pinned = mode === "pinned";
@@ -423,7 +529,10 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   useEffect(() => {
     if (wasOpen.current && !open && warm) warmClosedAt = Date.now();
     wasOpen.current = open;
-    if (!open) lock.current = null;
+    if (!open) {
+      lock.current = null;
+      setActionFocused(false);
+    }
   }, [open, warm]);
 
   // one pinned card at a time: the place changes hands in takePin, which asks the card
@@ -489,7 +598,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
 
   const anchor: AnchorProps = {
     ref: (node) => { anchorRef.current = node; },
-    "aria-describedby": open && !pinned ? id : undefined,
+    "aria-describedby": open && !pinned && !actionFocused ? id : undefined,
     ...(pinnable ? { "aria-haspopup": "dialog" as const, "aria-expanded": pinned } : {}),
     onPointerEnter: (event) => {
       if (event.pointerType === "touch") return;
@@ -518,11 +627,20 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
         setMode((current) => current === "closed" ? "hover" : current);
       }
     },
-    onBlur: () => {
+    onBlur: (event) => {
       if (pinned || byClick) return;
+      if (cardHolds(event.relatedTarget, cardRef.current, null)) return;
       later(false, 0);
     },
     onKeyDown: (event) => {
+      if (event.key === "Tab" && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && open && !pinned) {
+        const action = firstTabStop(cardRef.current);
+        if (action) {
+          event.preventDefault();
+          action.focus();
+          return;
+        }
+      }
       if (event.key === "Escape" && open) {
         event.stopPropagation();
         clear();
@@ -585,26 +703,6 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     },
   };
 
-  const onCardKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!pinned || event.key !== "Tab") return;
-    const box = cardRef.current;
-    if (!box) return;
-    const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((item) => item.tabIndex >= 0);
-    if (!items.length) {
-      event.preventDefault();
-      return;
-    }
-    const first = items[0]!, last = items[items.length - 1]!;
-    const active = document.activeElement;
-    if (event.shiftKey && (active === first || !box.contains(active))) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && (active === last || !box.contains(active))) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   const motionClass = !motion ? "" : anim.closing ? "hover-card-out" : openedWarm.current ? "hover-card-warm" : "hover-card-in";
 
   return (
@@ -614,16 +712,28 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
         <div
           ref={cardRef}
           id={id}
-          role={pinned ? "dialog" : "tooltip"}
-          aria-label={pinned ? label : undefined}
+          role={pinned || actionFocused ? "dialog" : "tooltip"}
+          aria-label={pinned || actionFocused ? label : undefined}
           {...{ [`data-${kind}`]: "" }}
           data-pinned={pinned ? "" : undefined}
           className={cn("fixed z-50", motionClass)}
           style={{ left: 0, top: 0, visibility: "hidden" }}
           {...(motion ? anim.exitProps : {})}
-          onKeyDown={onCardKeyDown}
+          onKeyDown={(event) => hoverCardKeyDown(event, cardRef.current, pinned, () => dismissOpenCard({
+            clear, holds: cardRef.current?.contains(document.activeElement) ?? false,
+            mark: () => { dismissed.current = pinnable && pointerOver.current; }, close: () => setMode("closed"),
+            guard: guard.current, returnFocus,
+          }), () => anchorRef.current?.focus(), () => focusAfterAnchor(anchorRef.current, cardRef.current))}
+          onFocus={(event) => { const target = event.target; if (target instanceof HTMLElement && target !== event.currentTarget && target.tabIndex >= 0) setActionFocused(true); }}
+          onBlur={(event) => { if (pinned || byClick || cardHolds(event.relatedTarget, cardRef.current, anchorRef.current)) return; setActionFocused(false); later(false, 0); }}
           onPointerEnter={(event) => { if (event.pointerType !== "touch") { pointerOver.current = true; clear(); } }}
-          onPointerLeave={(event) => { if (event.pointerType !== "touch") { pointerOver.current = false; dismissed.current = false; later(false, HOVER_CLOSE_GRACE_MS); } }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "touch") return;
+            pointerOver.current = false;
+            dismissed.current = false;
+            if (cardRef.current?.contains(document.activeElement)) return;
+            later(false, HOVER_CLOSE_GRACE_MS);
+          }}
         >
           {card({
             pinned,

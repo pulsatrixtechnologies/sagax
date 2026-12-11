@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type Set
 import { track } from "@/lib/analytics";
 import { currentOpenPage } from "@/lib/open-page";
 import { takePageCiteDraft } from "@/lib/page-cite-draft";
-import { ApiError, type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
+import { type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { consumeRetroCommand, retroSignal } from "@/lib/retro98";
 import { reportAchievement } from "@/lib/achievements";
@@ -12,16 +12,15 @@ import {
   draftRevision,
   changeDraftAttachmentPending,
   failedComposerSends,
-  forgetFailedComposerSend,
   useNetworkOnline,
-  rememberFailedComposerSend,
   sendFailedUnanswered,
-  isNetworkOffline,
   restoredSendId,
   restoredRequestText,
   type FailedComposerSend,
 } from "@/lib/drafts";
-import { reserveFailedSendRetry } from "@/lib/failed-send-keep";
+import { releaseFailedSendRetry, reserveFailedSendRetry } from "@/lib/failed-send-keep";
+import { buildFailedSendRetry, sendRefusalReason, type RetryRoute } from "@/lib/failed-send-retry";
+import { viewerActorId } from "@/lib/viewer";
 import { pathForFile } from "../ComposerAttachments";
 import {
   clipboardHasImages,
@@ -187,9 +186,7 @@ export function useComposerSend({
   const sendTitleFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queueHint") : `${t("chat.send")} (${sendLabel})`;
   const retroSkin = useRetroSkin();
   const showSendRefusal = (reason: string, failure: unknown) => {
-    setAttachmentNotice(failure instanceof ApiError && failure.body?.code === "body_too_large"
-      ? t("composer.error.bodyTooLarge")
-      : reason);
+    setAttachmentNotice(sendRefusalReason(reason, failure));
     return true;
   };
   // #6578: the app's live connection to the server dropped (it had one).
@@ -197,61 +194,42 @@ export function useComposerSend({
     const current = getState();
     return current.everConnected && !current.connected;
   };
-  const retryFailedSend = (failed: FailedComposerSend) => {
-    const failedMode = failed.channelMode ?? "chat";
-    if (failed.requestText.includes("<attached-image ") && !imageTargetsSupport(failed.requestText, failedMode)) {
-      dispatch({ type: "error", message: t("composer.error.noImages") });
-      return;
-    }
+  const retryFailedSend = (failed: FailedComposerSend, automatic = false) => {
+    const route: RetryRoute | null = group ? { type: "sendGroup", groupId: group.id } : bot ? { type: "send", botId: bot.id } : null;
+    if (!route) return;
+    const person = viewerActorId(config);
     setAttachmentNotice(null);
-    forgetFailedComposerSend(draftId, failed.id);
-    const retry = {
-      sendId: failed.sendId,
-      text: failed.requestText,
-      replyToId: failed.replyToId,
-      threadId: failed.threadId,
-      onSent: () => forgetAttachmentUploads(failed.attachmentIds ?? []),
-      onError: (reason: string, failure?: unknown) => {
-        // Still no server: back in the outbox, sent again on its return.
-        const serverDown = sendFailedUnanswered(failure, streamDown()) && !isNetworkOffline();
-        rememberFailedComposerSend(draftId, {
-          ...(serverDown ? { offline: true, serverDown: true as const } : {}),
-          sendId: failed.sendId,
-          text: failed.text,
-          requestText: failed.requestText,
-          replyToId: failed.replyToId,
-          threadId: failed.threadId,
-          channelMode: failed.channelMode,
-          attachmentIds: failed.attachmentIds,
-        });
-        return serverDown || showSendRefusal(reason, failure);
+    const retry = buildFailedSendRetry(route, draftId, failed, {
+      imageTargetsSupport: (message, mode) =>
+        automatic && !group?.peopleDm && !getState().instances.length ? undefined : imageTargetsSupport(message, mode),
+      streamDown,
+      isCurrentPerson: () => {
+        const current = getState().config;
+        return current !== null && viewerActorId(current) === person;
       },
-    };
-    if (group) {
-      dispatch({ type: "sendGroup", groupId: group.id, mode: failedMode, ...retry });
-    } else if (bot) {
-      dispatch({ type: "send", botId: bot.id, ...retry });
-    }
+      showRefusal: (reason) => setAttachmentNotice(reason),
+      onDeferred: () => releaseFailedSendRetry(failed.id),
+    });
+    if (retry) dispatch(retry);
   };
   // A message queued with no network, or while the server did not answer
   // (#6578), goes out by itself once the network and the app's live
   // connection to the server are both back. The send id rides along, so a
   // send the server had already taken is not doubled.
   const online = useNetworkOnline();
-  const serverConnected = useStoreSelector((current) => current.connected);
+  const serverConnected = useStoreSelector((current) => current.connected && current.hydrated === true);
+  const person = config ? viewerActorId(config) : null;
   const retryFailedSendRef = useRef(retryFailedSend);
   retryFailedSendRef.current = retryFailedSend;
   useEffect(() => {
-    if (!online || !serverConnected) return;
+    if (!online || !serverConnected || !person) return;
     for (const queued of failedComposerSends(draftId)) {
       if (!queued.offline) continue;
       // The page flush may already be sending this one (#6615).
       if (!reserveFailedSendRetry(queued.id)) continue;
-      // Hand it to the manual retry first, so a refusal never loops on reconnect.
-      queued.offline = false;
-      retryFailedSendRef.current(queued);
+      retryFailedSendRef.current(queued, true);
     }
-  }, [online, serverConnected, draftId]);
+  }, [online, serverConnected, person, draftId]);
   const sendFeedback = useSendFeedback();
   const send = () => {
     // The Hibou 98 easter egg: the secret command toggles the retro owl and

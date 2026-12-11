@@ -4,8 +4,13 @@
 // existing draft queue to the page's draft storage.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LaunchWaitingSends } from "@/components/LaunchWaitingSends";
+import { createStoreSource, StoreSourceContext } from "@/state/store-selector";
+import { initialState, type Action, type AppState, type ConfigStatus } from "@/state/store/model";
+import { useFailedSendKeep } from "./use-failed-send-keep";
+import type { RetryAction } from "./failed-send-retry";
 import {
   failedComposerSends,
   forgetFailedComposerSend,
@@ -21,7 +26,7 @@ import {
   restoreDurableQueue,
   waitingLabel,
 } from "./failed-send-keep";
-import { loadFailedSends } from "./failed-send-storage";
+import { FAILED_SEND_PERSON_KEY, loadFailedSends, removeFailedSend } from "./failed-send-storage";
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -34,6 +39,12 @@ function memoryStorage(): Storage {
     setItem: (key, value) => { values.set(key, value); },
   };
 }
+
+const retryDeps = {
+  streamDown: () => false,
+  imageTargetsSupport: () => true,
+  showRefusal: () => undefined,
+};
 
 function queued(over: Partial<FailedComposerSend> = {}): Parameters<typeof rememberFailedComposerSend>[1] {
   return {
@@ -123,14 +134,14 @@ describe("failed send keeper", () => {
     installFailedSendPersistence("ada", store);
     restoreDurableQueue(store, "ada");
 
-    const sent: { type: string; sendId?: string; botId?: string; text?: string; mode?: string }[] = [];
-    const flush = () => flushDurableQueue(store, "ada", (action) => { sent.push(action); }, {
-      streamDown: () => false,
-      onSent: () => undefined,
-    });
+    const sent: RetryAction[] = [];
+    // A quit before acknowledgment must leave the same send available to retry.
+    const flush = () => flushDurableQueue(store, "ada", (action) => { sent.push(action); }, retryDeps);
     flush();
     expect(sent).toEqual([expect.objectContaining({ type: "send", botId: "ada-bot", sendId: "send-1", text: "Hello there" })]);
     expect(sent[0]).not.toHaveProperty("mode");
+    expect(loadFailedSends(store, "ada")[draftId]).toHaveLength(1);
+    sent[0]?.onSent?.();
     expect(loadFailedSends(store, "ada")).toEqual({});
     flush();
     expect(sent).toHaveLength(1);
@@ -138,7 +149,7 @@ describe("failed send keeper", () => {
     // A new page load (the claimed set is gone) still has nothing to send.
     resetFailedSendKeepForTests();
     installFailedSendPersistence("ada", store);
-    flushDurableQueue(store, "ada", (action) => { sent.push(action); }, { streamDown: () => false, onSent: () => undefined });
+    flushDurableQueue(store, "ada", (action) => { sent.push(action); }, retryDeps);
     expect(sent).toHaveLength(1);
   });
 
@@ -146,12 +157,12 @@ describe("failed send keeper", () => {
     const store = memoryStorage();
     installFailedSendPersistence("ada", store);
     rememberFailedComposerSend("group:room-1:thread-9", queued({ threadId: "thread-9", channelMode: "goal" }));
-    const sent: { type: string; groupId?: string; mode?: string }[] = [];
-    flushDurableQueue(store, "nimbus", (action) => { sent.push(action); }, { streamDown: () => false, onSent: () => undefined });
+    const sent: RetryAction[] = [];
+    flushDurableQueue(store, "nimbus", (action) => { sent.push(action); }, retryDeps);
     expect(sent).toEqual([]);
     expect(loadFailedSends(store, "ada")["group:room-1:thread-9"]).toHaveLength(1);
 
-    flushDurableQueue(store, "ada", (action) => { sent.push(action); }, { streamDown: () => false, onSent: () => undefined });
+    flushDurableQueue(store, "ada", (action) => { sent.push(action); }, retryDeps);
     expect(sent).toEqual([expect.objectContaining({ type: "sendGroup", groupId: "room-1", mode: "goal", sendId: "send-1" })]);
   });
 
@@ -160,18 +171,50 @@ describe("failed send keeper", () => {
     const draftId = "bot:ada-bot:thread-1";
     installFailedSendPersistence("ada", store);
     rememberFailedComposerSend(draftId, queued());
-    const sent: { onError?: (reason: string, failure?: unknown) => boolean | void }[] = [];
-    flushDurableQueue(store, "ada", (action) => { sent.push(action); }, { streamDown: () => true, onSent: () => undefined });
+    // A retry refusal must explain the failure and stop automatic resends.
+    const showRefusal = vi.fn();
+    const deps = { ...retryDeps, streamDown: () => true, showRefusal };
+    const sent: RetryAction[] = [];
+    flushDurableQueue(store, "ada", (action) => { sent.push(action); }, deps);
     expect(sent[0]?.onError?.("down", new TypeError("failed"))).toBe(true);
     const again = loadFailedSends(store, "ada")[draftId];
     expect(again).toHaveLength(1);
     expect(again?.[0]?.sendId).toBe("send-1");
     expect(again?.[0]?.serverDown).toBe(true);
+    expect(showRefusal).not.toHaveBeenCalled();
 
-    flushDurableQueue(store, "ada", (action) => { sent.push(action); }, { streamDown: () => true, onSent: () => undefined });
+    flushDurableQueue(store, "ada", (action) => { sent.push(action); }, deps);
     expect(sent).toHaveLength(2);
     expect(sent[1]?.onError?.("no", { status: 400 })).toBe(true);
+    expect(showRefusal).toHaveBeenCalledWith("no");
     expect(loadFailedSends(store, "ada")).toEqual({});
+  });
+
+  it("keeps an image in the queue when the retry target cannot open it", () => {
+    const store = memoryStorage();
+    installFailedSendPersistence("ada", store);
+    const draftId = "bot:ada-bot:thread-1";
+    const kept = rememberFailedComposerSend(draftId, queued({ requestText: 'Hello <attached-image name="demo.png" />' }));
+    const dispatch = vi.fn();
+    const showRefusal = vi.fn();
+    flushDurableQueue(store, "ada", dispatch, { ...retryDeps, imageTargetsSupport: () => false, showRefusal });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(showRefusal).toHaveBeenCalledOnce();
+    expect(loadFailedSends(store, "ada")[draftId]).toEqual([kept]);
+  });
+
+  it("keeps a second window's send when the first window adds or removes a send in the same conversation", () => {
+    const store = memoryStorage();
+    const draftId = "bot:ada-bot:thread-1";
+    installFailedSendPersistence("ada", store);
+    const first = rememberFailedComposerSend(draftId, queued());
+    dropMemory(draftId);
+    installFailedSendPersistence("ada", store);
+    const second = rememberFailedComposerSend(draftId, queued({ sendId: "send-2" }));
+    dropMemory(draftId);
+    installFailedSendPersistence("ada", store);
+    forgetFailedComposerSend(draftId, first.id);
+    expect(loadFailedSends(store, "ada")[draftId]).toEqual([second]);
   });
 });
 
@@ -202,6 +245,60 @@ describe("connecting screen", () => {
     expect(dismiss).not.toBeNull();
     await act(async () => { dismiss!.click(); });
     expect(host.textContent ?? "").not.toContain("Still here");
-    expect(launchWaitingRows(window.localStorage, null)).toEqual([]);
+    // Check the owner's queue, since an unknown viewer always sees nothing.
+    expect(launchWaitingRows(window.localStorage, "ada")).toEqual([]);
+  });
+
+  it("shows nothing for Nimbus after Ada quits, rejects a stale dismiss, and shows Ada her send", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const store = window.localStorage;
+    const draftId = "bot:ada-bot:thread-1";
+    installFailedSendPersistence("ada", store);
+    const send = rememberFailedComposerSend(draftId, queued({ text: "Ada's message" }));
+    resetFailedSendKeepForTests();
+    store.removeItem(FAILED_SEND_PERSON_KEY);
+    expect(launchWaitingRows(store, null)).toEqual([]);
+
+    const source = createStoreSource<AppState, Action>(initialState, vi.fn());
+    function Connecting() {
+      useFailedSendKeep();
+      return createElement(LaunchWaitingSends);
+    }
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const signIn = async (email: string) => act(async () => {
+      source.publish({ ...initialState, config: { profile: { email } } as ConfigStatus });
+      source.notify();
+    });
+
+    const view = createElement(StoreSourceContext.Provider, { value: source }, createElement(Connecting));
+    source.publish({ ...initialState, config: { profile: { email: "ada" } } as ConfigStatus });
+    renderToString(view);
+    expect(store.getItem(FAILED_SEND_PERSON_KEY)).toBeNull();
+    expect(failedComposerSends(draftId)).toEqual([]);
+    source.publish(initialState);
+
+    await act(async () => { root.render(view); });
+    expect(host.textContent).toBe("");
+    await signIn("nimbus");
+    expect(store.getItem(FAILED_SEND_PERSON_KEY)).toBe("nimbus");
+    expect(host.textContent).toBe("");
+    expect(host.querySelector("button")).toBeNull();
+    dismissQueuedSend(store, "ada", draftId, send.id);
+    expect(loadFailedSends(store, "ada")[draftId]).toEqual([send]);
+
+    await act(async () => { source.publish(initialState); source.notify(); });
+    expect(host.textContent).toBe("");
+    await signIn("ada");
+    expect(host.textContent).toContain("Ada's message");
+    const key = Array.from({ length: store.length }, (_, index) => store.key(index)).find((entry) => entry?.endsWith(send.id));
+    expect(key).toBeDefined();
+    await act(async () => {
+      removeFailedSend(store, "ada", draftId, send.id);
+      window.dispatchEvent(new StorageEvent("storage", { key, storageArea: store }));
+    });
+    expect(failedComposerSends(draftId)).toEqual([]);
+    expect(host.textContent).toBe("");
   });
 });

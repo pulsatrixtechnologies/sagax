@@ -1,63 +1,44 @@
-// Wires the in-memory composer queue to the page's draft storage (#6615),
-// so a message queued while the network or the server is down survives a
-// quit or a restart. Sending still goes through the composer's usual retry:
-// the same route, the same send id, the same conversation and bot.
+// Wires the composer's failed sends to the page's durable queue (#6615).
 import { t } from "@/lib/i18n";
 import {
   bindFailedSendPersistence,
+  clearFailedComposerSends,
   failedComposerSends,
   forgetFailedComposerSend,
-  isNetworkOffline,
-  rememberFailedComposerSend,
   restoreFailedComposerSends,
-  sendFailedUnanswered,
   type FailedComposerSend,
 } from "./drafts";
-import { claimSendsToResend, type SendToResend } from "./failed-send-return";
-import { failedSendOwners, loadFailedSends, removeFailedSend, saveFailedSends } from "./failed-send-storage";
+import { claimSendsToResend } from "./failed-send-return";
+import { buildFailedSendRetry, type RetryAction, type RetryRoute } from "./failed-send-retry";
+import {
+  failedSendLastPerson,
+  failedSendRemoval,
+  loadFailedSends,
+  rememberFailedSendPerson,
+  removeFailedSend,
+  saveFailedSends,
+  type FailedSendStore,
+} from "./failed-send-storage";
 
-type Store = Pick<Storage, "getItem" | "setItem">;
-
-type RetryCommon = {
-  text: string;
-  sendId: string;
-  replyToId?: string;
-  threadId?: string;
-  onSent?: () => void;
-  onError?: (reason: string, failure?: unknown) => boolean | void;
-};
-export type RetryAction =
-  | (RetryCommon & { type: "send"; botId: string })
-  | (RetryCommon & { type: "sendGroup"; groupId: string; mode: "chat" | "goal" });
-
-export type LaunchRow = { personKey: string; draftId: string; send: FailedComposerSend };
+type LaunchRow = { personKey: string; draftId: string; send: FailedComposerSend };
 
 type FlushDeps = {
   streamDown: () => boolean;
-  onSent: (send: FailedComposerSend) => void;
+  imageTargetsSupport: (route: RetryRoute, send: FailedComposerSend, message: string, mode: "chat" | "goal") => boolean | undefined;
+  showRefusal: (reason: string) => void;
 };
 
 const claimed = new Set<string>();
 const reserved = new Set<string>();
-const restoredPersons = new Set<string>();
 const listeners = new Set<() => void>();
+let activePerson: string | null = null;
 let cachedRows: LaunchRow[] = [];
 let cachedKey = "";
+let cachedPerson: string | null = null;
 let snapshotDirty = true;
 
-function durable(sends: readonly FailedComposerSend[]): FailedComposerSend[] {
-  return sends.filter((send) => send.offline === true || send.serverDown === true);
-}
-
-function writeDurable(store: Store, personKey: string, draftId: string, sends: readonly FailedComposerSend[]): void {
-  const kept = durable(sends);
-  if (kept.length === 0) {
-    for (const send of loadFailedSends(store, personKey)[draftId] ?? []) {
-      removeFailedSend(store, personKey, draftId, send.id);
-    }
-    return;
-  }
-  saveFailedSends(store, personKey, draftId, kept);
+function durable(send: FailedComposerSend): boolean {
+  return send.offline === true || send.serverDown === true;
 }
 
 function notify(): void {
@@ -65,29 +46,44 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-/** Remember and forget write this person's queue. A null person stops writing. */
-export function installFailedSendPersistence(personKey: string | null, store: Store | null): void {
+/** Bind this page's live queue to the identity supplied by its config. */
+export function installFailedSendPersistence(personKey: string | null, store: FailedSendStore | null): void {
+  if (activePerson !== personKey) {
+    if (activePerson) clearFailedComposerSends();
+    claimed.clear();
+    reserved.clear();
+    activePerson = personKey;
+  }
   if (!personKey || !store) {
     bindFailedSendPersistence(null);
     return;
   }
-  bindFailedSendPersistence((draftId, sends) => {
-    writeDurable(store, personKey, draftId, sends);
+  rememberFailedSendPerson(store, personKey);
+  bindFailedSendPersistence((draftId, change) => {
+    if ("removed" in change) removeFailedSend(store, personKey, draftId, change.removed);
+    else if (durable(change.added)) saveFailedSends(store, personKey, draftId, [change.added]);
     notify();
   });
+  notify();
 }
 
-/** One person, once per page load: a later call must not put back a line
- * the person already removed. */
-export function restoreDurableQueue(store: Store, personKey: string): void {
-  if (!personKey || restoredPersons.has(personKey)) return;
-  restoredPersons.add(personKey);
+export function restoreDurableQueue(store: FailedSendStore, personKey: string): void {
   for (const [draftId, sends] of Object.entries(loadFailedSends(store, personKey))) {
-    restoreFailedComposerSends(draftId, durable(sends));
+    restoreFailedComposerSends(draftId, sends.filter((send) => durable(send) && !reserved.has(send.id)));
   }
 }
 
-export function localDraftStore(): Store | null {
+export function followFailedSendDismissals(store: FailedSendStore, personKey: string): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.storageArea !== store || activePerson !== personKey) return;
+    const removed = failedSendRemoval(personKey, event);
+    if (removed) forgetFailedComposerSend(removed.draftId, removed.id, true);
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+export function localDraftStore(): FailedSendStore | null {
   try {
     return typeof localStorage === "undefined" ? null : localStorage;
   } catch {
@@ -103,28 +99,19 @@ export function waitingLabel(send: FailedComposerSend): string {
   return t("composer.failed.notSent", { text });
 }
 
-/** Rows to show before the server has answered. With no signed-in person,
- * only a page that holds a single person's queue shows it: two people on
- * the same page stay hidden until the server says who is signed in.
- * A different signed-in person gets nothing. */
-export function launchWaitingRows(store: Store, signedInKey: string | null): LaunchRow[] {
-  const owners = failedSendOwners(store);
-  const person = signedInKey
-    ? (owners.includes(signedInKey) ? signedInKey : null)
-    : (owners.length === 1 ? owners[0] ?? null : null);
-  if (!person) return [];
-  const rows: LaunchRow[] = [];
-  for (const [draftId, sends] of Object.entries(loadFailedSends(store, person))) {
-    for (const send of durable(sends)) rows.push({ personKey: person, draftId, send });
-  }
-  return rows;
+export function launchWaitingRows(store: FailedSendStore, personKey: string | null): LaunchRow[] {
+  if (!personKey) return [];
+  return Object.entries(loadFailedSends(store, personKey)).flatMap(([draftId, sends]) =>
+    sends.filter(durable).map((send) => ({ personKey, draftId, send })));
 }
 
 export function launchWaitingSnapshot(): LaunchRow[] {
-  if (!snapshotDirty) return cachedRows;
   const store = localDraftStore();
-  const rows = store ? launchWaitingRows(store, null) : [];
-  const key = rows.map((row) => `${row.personKey}\t${row.draftId}\t${row.send.id}`).join("\n");
+  const person = store && (activePerson ?? failedSendLastPerson(store));
+  if (!snapshotDirty && person === cachedPerson) return cachedRows;
+  cachedPerson = person;
+  const rows = store ? launchWaitingRows(store, person) : [];
+  const key = JSON.stringify(rows);
   snapshotDirty = false;
   if (key === cachedKey) return cachedRows;
   cachedKey = key;
@@ -133,89 +120,74 @@ export function launchWaitingSnapshot(): LaunchRow[] {
 }
 
 export function subscribeLaunchQueue(listener: () => void): () => void {
+  if (listeners.size === 0) snapshotDirty = true;
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  const onStorage = (event: StorageEvent) => {
+    if (event.storageArea === localDraftStore()) {
+      snapshotDirty = true;
+      listener();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    listeners.delete(listener);
+  };
 }
 
-/** Removes one queued send from storage and, when it is on screen, from the
- * composer queue too. */
-export function dismissQueuedSend(store: Store, personKey: string, draftId: string, id: string): void {
-  if (failedComposerSends(draftId).some((send) => send.id === id)) forgetFailedComposerSend(draftId, id);
+export function dismissQueuedSend(store: FailedSendStore, personKey: string, draftId: string, id: string): void {
+  if ((activePerson ?? failedSendLastPerson(store)) !== personKey) return;
+  if (activePerson === personKey && failedComposerSends(draftId).some((send) => send.id === id)) {
+    forgetFailedComposerSend(draftId, id, true);
+  }
   removeFailedSend(store, personKey, draftId, id);
   notify();
 }
 
-/** First caller sends this id. The composer and the page flush share it, so
- * a reconnect does not post the same send twice. */
+/** The composer and the page flush share a reservation for each retry. */
 export function reserveFailedSendRetry(id: string): boolean {
   if (reserved.has(id)) return false;
   reserved.add(id);
   return true;
 }
 
-function routeOf(draftId: string): { kind: "bot" | "group"; id: string } | null {
+export function releaseFailedSendRetry(id: string): void {
+  claimed.delete(id);
+  reserved.delete(id);
+}
+
+function routeOf(draftId: string): RetryRoute | null {
   const match = /^(bot|group):([^:]+):/.exec(draftId);
-  if (!match?.[1] || !match[2]) return null;
-  return { kind: match[1] as "bot" | "group", id: match[2] };
+  if (!match?.[2]) return null;
+  return match[1] === "group" ? { type: "sendGroup", groupId: match[2] } : { type: "send", botId: match[2] };
 }
 
-function retryAction(item: SendToResend, deps: FlushDeps): RetryAction | null {
-  const route = routeOf(item.draftId);
-  if (!route) return null;
-  const send = item.send;
-  const common = {
-    text: send.requestText,
-    sendId: send.sendId,
-    ...(send.replyToId ? { replyToId: send.replyToId } : {}),
-    threadId: send.threadId,
-    onSent: () => deps.onSent(send),
-    onError: (_reason: string, failure?: unknown) => {
-      const serverDown = sendFailedUnanswered(failure, deps.streamDown()) && !isNetworkOffline();
-      rememberFailedComposerSend(item.draftId, {
-        ...(serverDown ? { offline: true, serverDown: true as const } : {}),
-        sendId: send.sendId,
-        text: send.text,
-        requestText: send.requestText,
-        replyToId: send.replyToId,
-        threadId: send.threadId,
-        channelMode: send.channelMode,
-        attachmentIds: send.attachmentIds,
-      });
-      // The composer owns the line. A server that is still down stays quiet;
-      // any other refusal is the "not sent" line, not a second toast.
-      return true;
-    },
-  };
-  if (route.kind === "group") {
-    return { type: "sendGroup", groupId: route.id, mode: send.channelMode ?? "chat", ...common };
-  }
-  return { type: "send", botId: route.id, ...common };
-}
-
-/** Hands this person's still-unclaimed queue to the usual retry, once. */
 export function flushDurableQueue(
-  store: Store,
+  store: FailedSendStore,
   personKey: string,
   dispatch: (action: RetryAction) => void,
   deps: FlushDeps,
 ): void {
-  if (!personKey) return;
-  for (const item of claimSendsToResend(store, personKey, personKey, claimed)) {
-    if (!reserveFailedSendRetry(item.send.id)) continue;
-    const action = retryAction(item, deps);
-    if (!action) continue;
-    forgetFailedComposerSend(item.draftId, item.send.id);
-    dispatch(action);
+  if (!personKey || personKey !== activePerson) return;
+  for (const { draftId, send } of claimSendsToResend(store, personKey, personKey, claimed)) {
+    const route = routeOf(draftId);
+    if (!route || !durable(send) || !reserveFailedSendRetry(send.id)) continue;
+    const action = buildFailedSendRetry(route, draftId, send, {
+      streamDown: deps.streamDown,
+      isCurrentPerson: () => activePerson === personKey,
+      imageTargetsSupport: (message, mode) => deps.imageTargetsSupport(route, send, message, mode),
+      showRefusal: deps.showRefusal,
+      onDeferred: () => releaseFailedSendRetry(send.id),
+    });
+    if (action) dispatch(action);
   }
 }
 
 export function resetFailedSendKeepForTests(): void {
-  claimed.clear();
-  reserved.clear();
-  restoredPersons.clear();
+  installFailedSendPersistence(null, null);
   listeners.clear();
   cachedRows = [];
   cachedKey = "";
+  cachedPerson = null;
   snapshotDirty = true;
-  bindFailedSendPersistence(null);
 }

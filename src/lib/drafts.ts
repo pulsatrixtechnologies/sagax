@@ -54,7 +54,6 @@ const failedSends = new Map<string, FailedComposerSend[]>();
 const failedSendListeners = new Map<string, Set<(sends: FailedComposerSend[]) => void>>();
 type RestoredSend = { sendId: string; requestText?: string };
 const restoredSends = new Map<string, RestoredSend>();
-let failedSendSequence = 0;
 
 type Values = Record<string, unknown>;
 type Store = Pick<Storage, "getItem" | "setItem"> | undefined;
@@ -477,18 +476,19 @@ function publishFailedSends(id: string): void {
   for (const listener of failedSendListeners.get(id) ?? []) listener(sends);
 }
 
-type FailedSendPersistence = (draftId: string, sends: FailedComposerSend[]) => void;
+type FailedSendChange = { added: FailedComposerSend } | { removed: string };
+type FailedSendPersistence = (draftId: string, change: FailedSendChange) => void;
 let failedSendPersistence: FailedSendPersistence | null = null;
 
-/** The copy of the queue that survives a restart (#6615). Absent, the queue
- * stays in memory only, which is what this file's own tests rely on. */
+/** The copy of the queue that survives a restart (#6615). */
 export function bindFailedSendPersistence(listener: FailedSendPersistence | null): void {
   failedSendPersistence = listener;
 }
 
-function noteFailedSends(id: string): void {
-  publishFailedSends(id);
-  failedSendPersistence?.(id, failedComposerSends(id));
+export function clearFailedComposerSends(): void {
+  const ids = [...failedSends.keys()];
+  failedSends.clear();
+  for (const id of ids) publishFailedSends(id);
 }
 
 export function failedComposerSends(id: string): FailedComposerSend[] {
@@ -502,11 +502,17 @@ export function rememberFailedComposerSend(
   const failed = {
     ...input,
     offline: input.offline ?? (isNetworkOffline() || undefined),
-    id: `${Date.now().toString(36)}-${++failedSendSequence}`,
+    id: crypto.randomUUID(),
   };
-  failedSends.set(id, [...failedComposerSends(id), failed]);
-  noteFailedSends(id);
+  requeueFailedComposerSend(id, failed);
   return failed;
+}
+
+export function requeueFailedComposerSend(draftId: string, send: FailedComposerSend): void {
+  const others = failedComposerSends(draftId).filter((failed) => failed.id !== send.id);
+  failedSends.set(draftId, [...others, send]);
+  failedSendPersistence?.(draftId, { added: send });
+  publishFailedSends(draftId);
 }
 
 /** True when the browser knows it has no network. Unknown reads as online. */
@@ -582,11 +588,19 @@ export function recoverFailedComposerSend(sent: ComposerSendSnapshot, options: {
   return "restored";
 }
 
-export function forgetFailedComposerSend(id: string, failedId: string): void {
+export function forgetFailedComposerSend(id: string, failedId: string, keepStored = false): void {
   const remaining = failedComposerSends(id).filter((failed) => failed.id !== failedId);
   if (remaining.length > 0) failedSends.set(id, remaining);
   else failedSends.delete(id);
-  noteFailedSends(id);
+  if (!keepStored) failedSendPersistence?.(id, { removed: failedId });
+  publishFailedSends(id);
+}
+
+/** Hide an in-flight retry, keeping its durable copy until the server answers. */
+export function takeFailedComposerSendForRetry(draftId: string, id: string): () => void {
+  const persist = failedSendPersistence;
+  forgetFailedComposerSend(draftId, id, true);
+  return () => persist?.(draftId, { removed: id });
 }
 
 /** Puts one conversation's queue back after a restart. A queue already live

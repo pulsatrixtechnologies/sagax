@@ -93,7 +93,7 @@ export function ComposerShell({
   const pickerBot = viewerLocal && bot ? botWithViewerSettings(bot, viewerOverride) : bot;
   // A pinned question can take an answer typed in the composer.
   const pinnedQuestions = pinned.current?.kind === "question" ? openQuestions : [];
-  const { draftId: draftIdValue, text, attachments, attachmentPending, failedSends, channelMode,
+  const { draftId: draftIdValue, attachments, attachmentPending, failedSends, channelMode,
     editText, editAttachments, addAttachments, removeAttachment, displayPasteInChatBox,
     attachmentNotice, setAttachmentNotice, engineSupportsImages } = draft;
   const {
@@ -111,7 +111,7 @@ export function ComposerShell({
     queuedMessages, canSteerQueued, steering, interruptTurn, steerQueued, editQueued, roomSteers,
   } = queue;
   const {
-    pickFiles, hasContent, sendLabelFor, sendTitleFor, retroSkin, retryFailedSend,
+    pickFiles, sendLabelFor, sendTitleFor, retroSkin, retryFailedSend,
     send, handlePaste, uploadImage, uploadFile,
   } = sendApi;
   const {
@@ -359,7 +359,7 @@ export function ComposerShell({
             goalModeOn={goalModeOn}
             leaveGoalMode={leaveGoalMode}
             inputRef={inputRef}
-            text={text}
+            draftId={draftIdValue}
             onEditText={editText}
             setCaret={setCaret}
             setDismissedAt={setDismissedAt}
@@ -404,7 +404,7 @@ export function ComposerShell({
               retroSkin={retroSkin}
               send={send}
               attachmentPending={attachmentPending}
-              hasContent={hasContent}
+              draftId={draftIdValue}
               sendBlock={sendBlock}
               busy={busy}
               canSteer={canSteer}

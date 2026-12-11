@@ -1,3 +1,4 @@
+import { memo, useEffect, useState } from "react";
 import { MessageSquareQuote, Reply, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -54,26 +55,88 @@ export function ReplyQuote({
   );
 }
 
-/** The message being replied to, as one soft strip at the top of the
- * composer box: the reply arrow, a one-line excerpt and a small x. Who it
- * answers is in its accessible name and tooltip. */
-export function ComposerReplyStrip({
-  message,
-  fallbackName,
-  onClear,
-}: {
+function observedAttr(name: string): string {
+  if (typeof document === "undefined") return "";
+  return document.documentElement.getAttribute(name) ?? "";
+}
+
+/** The document's skin or language. A memoized row cannot see a module
+ * variable, and the shell does not re-render for a skin or a catalog change. */
+function useObservedAttr(name: string): string {
+  const [value, setValue] = useState(() => observedAttr(name));
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+    const element = document.documentElement;
+    const pull = () => {
+      const next = element.getAttribute(name) ?? "";
+      setValue((current) => (current === next ? current : next));
+    };
+    const observer = new MutationObserver(pull);
+    observer.observe(element, { attributes: true, attributeFilter: [name] });
+    return () => observer.disconnect();
+  }, [name]);
+  return value;
+}
+
+interface ReplyStripProps {
   message: Message;
   fallbackName?: string;
   onClear?: () => void;
-}) {
+  /** The row's own state (kind and channel). A change draws the strip again. */
+  rowState?: string;
+  /** Active skin. A change draws the strip again. */
+  theme?: string;
+  /** Active catalog language. A change draws the strip again. */
+  locale?: string;
+  /** The person's profile name. A change draws the strip again. */
+  settingsName?: string;
+  /** Called on each render so a test can see a skipped one. */
+  onPaint?: () => void;
+}
+
+function sameReplyStrip(prev: ReplyStripProps, next: ReplyStripProps): boolean {
+  return prev.message === next.message
+    && prev.rowState === next.rowState
+    && prev.theme === next.theme
+    && prev.locale === next.locale
+    && prev.settingsName === next.settingsName
+    && prev.fallbackName === next.fallbackName
+    && prev.onClear === next.onClear
+    && prev.onPaint === next.onPaint;
+}
+
+/** The message being replied to, as one soft strip at the top of the
+ * composer box: the reply arrow, a one-line excerpt and a small x. Who it
+ * answers is in its accessible name and tooltip. Memoized: a keystroke in
+ * the field does not redraw it, and its own message, state, theme, language
+ * or the person's settings still do. */
+export const ComposerReplyStrip = memo(function ComposerReplyStrip({
+  message,
+  fallbackName,
+  onClear,
+  rowState,
+  theme,
+  locale,
+  settingsName,
+  onPaint,
+}: ReplyStripProps) {
+  const skin = useObservedAttr("data-skin");
+  const lang = useObservedAttr("lang");
+  onPaint?.();
   const who = t("chat.reply.replyingTo", { name: replyAuthor(message, fallbackName) });
   const excerpt = replySnippet(peerLine(message)?.body ?? message.text ?? "");
+  const shownTheme = theme || observedAttr("data-skin") || skin;
+  const shownLocale = locale || observedAttr("lang") || lang;
   return (
     <div
       role="group"
       aria-label={who}
       title={who}
       data-composer-reply=""
+      data-reply-state={rowState ?? ""}
+      data-reply-theme={shownTheme}
+      data-reply-locale={shownLocale}
+      data-reply-settings={settingsName ?? ""}
       className="mb-1 flex min-w-0 items-center gap-2 rounded-2xl bg-ink/[0.06] py-1.5 ps-3 pe-1.5 text-[13px] leading-5 text-ink-secondary"
     >
       <Reply size={15} strokeWidth={1.5} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />
@@ -92,4 +155,4 @@ export function ComposerReplyStrip({
       )}
     </div>
   );
-}
+}, sameReplyStrip);

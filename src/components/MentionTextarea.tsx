@@ -1,16 +1,20 @@
 import { cn } from "@/lib/cn";
-import { useCallback, useLayoutEffect, useRef, type RefObject, type TextareaHTMLAttributes } from "react";
+import { useCallback, useRef, type RefObject, type TextareaHTMLAttributes } from "react";
 import { type MentionPeer } from "@/lib/mentions";
 import { MentionText } from "./MentionText";
 
-/** Whether the browser sizes a textarea to its text (`field-sizing: content`,
- * styles.css `.mention-editor textarea`). Then a keystroke costs no forced
- * layout: nothing is measured or written from script. Otherwise the field is
- * measured (height auto, then scrollHeight) as before. */
-export const FIELD_SIZING = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content");
+/** The in-flow text that reserves the field's height. A trailing newline
+ * needs a mark after it or the last line collapses. An empty draft is one
+ * line, the same as the placeholder. */
+function sizerText(value: string): string {
+  if (!value) return "\u200b";
+  return value.endsWith("\n") ? `${value}\u200b` : value;
+}
 
 /** A native textarea retains selection, undo, IME and accessibility. Its
- * aria-hidden mirror paints mentions without changing wrapping or caret offsets. */
+ * aria-hidden mirror paints mentions without changing wrapping or caret offsets.
+ * Height comes from an in-flow sizer, not from the textarea: sizing the field
+ * to its text from inside text insertion lays out the whole window on every key. */
 export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClassName, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   /** Classes for the flex child around the editor: the composer uses it to
    * move the editor onto its own line when the row is too narrow. */
@@ -20,48 +24,22 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   everyone?: boolean;
 }) {
   const mirrorRef = useRef<HTMLDivElement>(null);
+  const value = String(props.value ?? "");
   const sync = useCallback(() => {
     const input = inputRef.current;
     const mirror = mirrorRef.current;
     if (!input || !mirror) return;
-    mirror.style.width = `${input.clientWidth}px`;
     mirror.scrollTop = input.scrollTop;
     mirror.scrollLeft = input.scrollLeft;
   }, [inputRef]);
-  const resize = useCallback(() => {
-    // the browser grows the field (up to six lines) and scrolls it; the
-    // mirror follows the scroll through onScroll and the width through the
-    // observer below
-    if (FIELD_SIZING) return;
-    const input = inputRef.current;
-    if (!input) return;
-    const scrollTop = input.scrollTop;
-    const line = parseFloat(getComputedStyle(input).lineHeight) || 24;
-    input.style.height = "auto";
-    input.style.height = `${Math.min(input.scrollHeight, line * 6)}px`;
-    input.scrollTop = scrollTop;
-    sync();
-  }, [inputRef, sync]);
-  useLayoutEffect(resize, [props.value, resize]);
-  useLayoutEffect(() => {
-    let width = inputRef.current?.clientWidth;
-    const observer = new ResizeObserver(() => {
-      // Width changes can wrap an unchanged draft onto more lines. Observe
-      // width only so setting the measured height cannot create a resize loop.
-      const nextWidth = inputRef.current?.clientWidth;
-      if (nextWidth !== width && !FIELD_SIZING) { width = nextWidth; resize(); }
-      else { width = nextWidth; sync(); }
-    });
-    if (inputRef.current) observer.observe(inputRef.current);
-    return () => observer.disconnect();
-  }, [inputRef, resize, sync]);
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
+    <div aria-hidden="true" className="mention-editor-sizer">{sizerText(value)}</div>
     <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
       {/* Chrome will not ellipsize a textarea's own placeholder, so the
           mirror paints it on one line while the field is empty. */}
-      {!props.value && props.placeholder
+      {!value && props.placeholder
         ? <span className="mention-editor-placeholder">{props.placeholder}</span>
-        : <MentionText text={String(props.value ?? "")} peers={peers} everyone={everyone} />}{"\n"}
+        : <MentionText text={value} peers={peers} everyone={everyone} />}{"\n"}
     </div>
     <textarea {...props} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />
   </div>;

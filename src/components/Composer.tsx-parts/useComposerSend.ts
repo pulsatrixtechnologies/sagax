@@ -19,6 +19,7 @@ import {
   isNetworkOffline,
   restoredSendId,
   restoredRequestText,
+  currentDraftText,
   type FailedComposerSend,
 } from "@/lib/drafts";
 import { pathForFile } from "../ComposerAttachments";
@@ -42,7 +43,8 @@ import { isFeedbackCommand } from "../../../shared/feedback";
 import { useSendFeedback } from "@/lib/use-send-feedback";
 import { dataWindowEnabled } from "@/lib/feature-flags";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
-import { goalSubcommandBlock, goalSubcommandFromComposer, type GoalSubcommand } from "@/lib/composer-commands";
+import { goalSubcommandBlock, goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "@/lib/composer-commands";
+import { pinnedQuestionAnswer } from "@/lib/pending-question";
 import { parseLoopCommand, type LoopCommand } from "@/lib/composer-loop";
 import { useRetroSkin } from "../RetroChromeHost";
 import type { ComposerDraftSnapshot } from "./types";
@@ -50,14 +52,12 @@ import { useStoreSelector } from "@/state/store-selector";
 
 export function useComposerSend({
   draftId,
-  text,
   setText,
   attachments,
   setAttachments,
   editText,
   editAttachments,
   effectiveText,
-  effectiveChannelMode,
   channelMode: _channelMode,
   setChannelMode,
   attachmentPending,
@@ -92,7 +92,7 @@ export function useComposerSend({
   setCaret,
   setAttachmentNotice,
   refocusInput,
-  pinnedQuestion,
+  pinned,
 }: {
   draftId: string;
   text: string;
@@ -138,9 +138,9 @@ export function useComposerSend({
   setCaret: Dispatch<SetStateAction<number>>;
   setAttachmentNotice: Dispatch<SetStateAction<string | null>>;
   refocusInput: () => void;
-  /** #3214: the pinned question the typed text answers, when one waits
-   * and takes a free answer (src/lib/pending-question.ts). */
-  pinnedQuestion: { requestId: string; answer: string; threadId?: string } | null;
+  /** #3214: the pinned card. Read at send time so the answer is the text
+   * the field holds now, not the text from the last chrome render. */
+  pinned: { current: Parameters<typeof pinnedQuestionAnswer>[0] };
 }) {
   const uploadImage = useCallback(async (file: File): Promise<Attachment | null> => {
     await startAttachmentUpload(draftId, file, true);
@@ -250,7 +250,18 @@ export function useComposerSend({
     }
   }, [online, serverConnected, draftId]);
   const sendFeedback = useSendFeedback();
+  // The shell skips rendering on a plain key, so send and paste read the
+  // store instead of the text captured on the last render.
+  const liveDraft = () => {
+    const text = currentDraftText(draftId);
+    const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;
+    const effectiveText = typedGoalText ?? text;
+    const effectiveChannelMode = typedGoalText !== null ? "goal" : _channelMode;
+    const pinnedQuestion = pinnedQuestionAnswer(pinned.current, text);
+    return { text, effectiveText, effectiveChannelMode, pinnedQuestion };
+  };
   const send = () => {
+    const { text, effectiveText, effectiveChannelMode, pinnedQuestion } = liveDraft();
     // The Hibou 98 easter egg: the secret command toggles the retro owl and
     // is never sent to anyone.
     if (consumeRetroCommand(text, attachments.length)) {
@@ -453,6 +464,8 @@ export function useComposerSend({
    * @param e - Clipboard event from the composer textarea.
    */
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const { text, effectiveText, effectiveChannelMode } = liveDraft();
+    const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
     // an image from the clipboard becomes an uploaded attachment —
     // but only for engines that can open one; a grok bot politely
     // refuses instead of receiving a path it cannot read

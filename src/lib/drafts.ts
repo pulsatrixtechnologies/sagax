@@ -109,6 +109,36 @@ export function getDraft(store: Store, id: string): string {
 export function setDraft(store: Store, id: string, text: string): void {
   memoryFor(store, textDraftsByStore, fallbackTextDrafts).set(id, text);
   if (store) saveDraftLater(store, id);
+  // The field reads this. The composer shell does not: a keystroke must not
+  // render the model chip, the menus, or the rest of the bar.
+  publishDraftText(id);
+}
+
+const draftTextListeners = new Map<string, Set<() => void>>();
+
+function publishDraftText(id: string): void {
+  const listeners = draftTextListeners.get(id);
+  if (!listeners) return;
+  for (const listener of listeners) listener();
+}
+
+/** Writes the keyed draft the same way the composer does, and tells the field. */
+export function commitDraftText(id: string, text: string): void {
+  setDraft(getStore(), id, text);
+}
+
+export function currentDraftText(id: string): string {
+  return getDraft(getStore(), id);
+}
+
+export function subscribeDraftText(id: string, listener: () => void): () => void {
+  const listeners = draftTextListeners.get(id) ?? new Set();
+  listeners.add(listener);
+  draftTextListeners.set(id, listeners);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) draftTextListeners.delete(id);
+  };
 }
 
 // Every keystroke changes the draft, but storage holds all drafts as one JSON
@@ -615,6 +645,24 @@ export function useComposerChannelMode(id: string): [ChannelMode, (next: SetStat
     setMode(value);
   }, [id, store]);
   return [mode, set];
+}
+
+/** The draft text, and nothing else. The field subscribes; the shell does not. */
+export function useDraftText(id: string): string {
+  return useSyncExternalStore(
+    (listener) => subscribeDraftText(id, listener),
+    () => currentDraftText(id),
+    () => "",
+  );
+}
+
+/** True when the draft has words or a chip. Flips once, not on every key. */
+export function useDraftFilled(id: string): boolean {
+  return useSyncExternalStore(
+    (listener) => subscribeDraftText(id, listener),
+    () => currentDraftText(id).trim().length > 0 || currentDraftAttachments(id).length > 0,
+    () => false,
+  );
 }
 
 /** useState for the composer text, persisted under `id` (a bot or room). */

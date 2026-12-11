@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from "react";
+import { useDraftFilled } from "@/lib/drafts";
 import { ArrowUp, Clock } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { sendBlockStops, type SendBlock } from "@/lib/send-state";
@@ -22,6 +23,65 @@ import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize"
 
 type CtaTone = ReturnType<typeof botCtaColors> | null;
 type DictationEngine = "native" | "xai" | null;
+
+/** Send, and the voice seat it shares. This is the only bar piece that
+ * reads whether the draft is empty, so the model chip stays put on each key
+ * and on the first character. */
+function ComposerLiveSend({
+  draftId,
+  retro = false,
+  voice,
+  send,
+  attachmentPending,
+  sendBlock,
+  busy,
+  canSteer,
+  ctaTone,
+  sendLabelFor,
+  sendTitleFor,
+}: {
+  draftId: string;
+  retro?: boolean;
+  voice?: ReactNode;
+  send: () => void;
+  attachmentPending: boolean;
+  sendBlock: unknown;
+  busy: boolean;
+  canSteer: boolean;
+  ctaTone: CtaTone;
+  sendLabelFor: () => string;
+  sendTitleFor: () => string;
+}) {
+  const filled = useDraftFilled(draftId);
+  const blocked = sendBlockStops(sendBlock as SendBlock | null);
+  if (retro) {
+    return (
+      <button
+        onClick={() => send()}
+        disabled={attachmentPending || !filled}
+        data-r98-send=""
+        aria-label={sendLabelFor()}
+        title={sendTitleFor()}
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink hover:brightness-110"
+      >
+        {busy && !canSteer ? <Clock size={15} /> : <ArrowUp size={17} />}
+        <span className="r98-send-label">{t("chat.send")}</span>
+      </button>
+    );
+  }
+  const button = (
+    <ComposerSendButton
+      onClick={() => send()}
+      disabled={attachmentPending || !filled || blocked}
+      tone={ctaTone}
+      queued={busy && !canSteer}
+      label={sendLabelFor()}
+      title={sendTitleFor()}
+    />
+  );
+  if (voice) return <ComposerCtaSeat typed={filled} send={button} voice={voice} />;
+  return button;
+}
 
 export function ComposerActionBar({
   bot,
@@ -47,7 +107,7 @@ export function ComposerActionBar({
   retroSkin,
   send,
   attachmentPending,
-  hasContent,
+  draftId,
   sendBlock,
   busy,
   canSteer,
@@ -96,7 +156,7 @@ export function ComposerActionBar({
   retroSkin: boolean;
   send: () => void;
   attachmentPending: boolean;
-  hasContent: boolean;
+  draftId: string;
   sendBlock: unknown;
   busy: boolean;
   canSteer: boolean;
@@ -137,17 +197,21 @@ export function ComposerActionBar({
 
   const usage = meter ? <span data-composer-meter-slot="">{meter}</span> : null;
 
-  const sendButton = !retroSkin && !locked ? (
-    <ComposerSendButton
-      onClick={() => send()}
-      disabled={attachmentPending || !hasContent || sendBlockStops(sendBlock as SendBlock | null)}
-      tone={ctaTone}
-      queued={busy && !canSteer}
-      label={sendLabelFor()}
-      title={sendTitleFor()}
+  const liveSend = (voice?: ReactNode, retro = false) => (
+    <ComposerLiveSend
+      draftId={draftId}
+      retro={retro}
+      voice={voice}
+      send={send}
+      attachmentPending={attachmentPending}
+      sendBlock={sendBlock}
+      busy={busy}
+      canSteer={canSteer}
+      ctaTone={ctaTone}
+      sendLabelFor={sendLabelFor}
+      sendTitleFor={sendTitleFor}
     />
-  ) : null;
-  const typed = Boolean(sendButton && hasContent);
+  );
   const voiceControl = locked || dictating || voiceNoting ? null : (
     <ComposerVoiceButton
       engine={engine}
@@ -169,7 +233,7 @@ export function ComposerActionBar({
       case "voice":
         if (!voiceControl) return null;
         if (voiceIsLast) {
-          return <ComposerCtaSeat typed={typed} send={sendButton} voice={wrap("voice", voiceControl)} />;
+          return liveSend(wrap("voice", voiceControl));
         }
         return wrap("voice", voiceControl);
       default: return null;
@@ -205,21 +269,9 @@ export function ComposerActionBar({
       sendTone={ctaTone}
     />
   )}
-  {retroSkin && !locked && (
-    <button
-      onClick={() => send()}
-      disabled={attachmentPending || !hasContent}
-      data-r98-send=""
-      aria-label={sendLabelFor()}
-      title={sendTitleFor()}
-      className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink hover:brightness-110"
-    >
-      {busy && !canSteer ? <Clock size={15} /> : <ArrowUp size={17} />}
-      <span className="r98-send-label">{t("chat.send")}</span>
-    </button>
-  )}
+  {retroSkin && !locked && liveSend(undefined, true)}
   {/* Send fixed at the end when voice is absent from this side or not last. */}
-  {!dictating && !voiceNoting && !retroSkin && !voiceIsLast ? sendButton : null}
+  {!dictating && !voiceNoting && !retroSkin && !voiceIsLast && !locked ? liveSend() : null}
     {nudgePeer && <NudgeButton principalId={nudgePeer.id} name={nudgePeer.name} threadId={nudgePeer.threadId} />}
     {!nudgePeer && nudgeGroup && <NudgeButton groupId={nudgeGroup.id} name={nudgeGroup.name} />}
     </div>

@@ -162,13 +162,15 @@
    mirror is in the same rule so it can never drift from the textarea it
    paints over. */
 .chat-input-text,
-.mention-editor-mirror {
+.mention-editor-mirror,
+.mention-editor-sizer {
   font-size: 14px;
   line-height: 20px;
 }
 @media (pointer: coarse) {
   .chat-input-text,
-  .mention-editor-mirror {
+  .mention-editor-mirror,
+  .mention-editor-sizer {
     font-size: 16px;
     line-height: 24px;
   }
@@ -212,19 +214,30 @@
     min-height: 36px;
   }
 }
+/* The sizer is the only in-flow box. It reserves the text's height, up to six
+   lines, so a keystroke never sizes the textarea from inside text insertion
+   (that laid out the whole window). The textarea and the highlight mirror
+   are stretched over it. */
+.mention-editor-sizer {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 6lh;
+  overflow: hidden;
+  padding: 6px 4px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  visibility: hidden;
+  pointer-events: none;
+}
 .mention-editor textarea {
-  position: relative;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   color: transparent;
   caret-color: var(--color-ink);
-}
-/* The field grows with its text up to six lines, then scrolls: sized by the
-   browser, so typing never forces a layout from script (MentionTextarea.tsx
-   FIELD_SIZING; without support the script measures it as before). */
-@supports (field-sizing: content) {
-  .mention-editor textarea {
-    field-sizing: content;
-    max-height: 6lh;
-  }
+  scrollbar-width: none;
 }
 /* On a phone the composer's buttons leave the field narrow, and a wrapped
    hint broke mid-word ("Messag / e Pepper"). While the field is empty the
@@ -257,7 +270,8 @@
    the native editor and its mention mirror at the same readable touch size. */
 @media (pointer: coarse) {
   .mention-editor textarea,
-  .mention-editor-mirror { font-size: 16px; }
+  .mention-editor-mirror,
+  .mention-editor-sizer { font-size: 16px; }
 }
 @media (forced-colors: active) {
   .mention-editor-mirror { display: none; }

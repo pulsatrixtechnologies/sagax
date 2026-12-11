@@ -88,7 +88,7 @@ import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
 import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
 import { Layers, LogOut, PanelLeft, UserRound } from "lucide-react";
-import { backgroundThreads, isListedBotThread, listedRows, personThreads, type ThreadListChoice } from "../../shared/background-threads";
+import { backgroundThreads, isListedBotThread, listedRows, nextThreadListMode, personThreads, type ThreadListChoice, type ThreadListMode } from "../../shared/background-threads";
 import { hideFromSidebar } from "@/lib/sidebar-hidden";
 import { PersonAvatar } from "./MessageAuthor";
 import { useGroupPicture } from "@/hooks/use-group-picture";
@@ -1197,7 +1197,7 @@ type ThreadTreeActions = Omit<Parameters<typeof SidebarThreadRow>[0], "task" | "
  * One tree for every owner of threads: a bot (BotThreadList) and a
  * conversation with a person (PersonThreadList); the owner decides only
  * where its actions go. */
-function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, tasks: ownTasks, projects, selected, density, query, hidden, actions, rowState, activeActivityLabel, onNew, onNewKind, onNewInFolder, onReorder, canMarkRead, markRead, bulk, background, apartRows, children }: {
+function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, tasks: ownTasks, projects, selected, density, query, hidden, actions, rowState, activeActivityLabel, onNew, onNewKind, onNewInFolder, onReorder, canMarkRead, markRead, bulk, background, apartRows, listChoice, children }: {
   ownerId: string;
   ownerName: string;
   owner: FolderOwnerKind;
@@ -1234,12 +1234,18 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   /** Rows that count toward six of their own in the folded list (the
    * threads bots opened, with Show Bot threads on, #5289). */
   apartRows?: (task: ThreadTreeTask) => boolean;
+  /** Present for a bot: the default list draws a swept thread open, and the
+   * archived view classifies the same rows before that projection. */
+  listChoice?: ThreadListChoice;
   children?: React.ReactNode;
 }) {
   const confirm = useConfirm();
-  const [showBackground, setShowBackground] = useState(false);
-  const backgroundShown = showBackground && Boolean(background?.length);
-  const tasks = backgroundShown ? background! : ownTasks;
+  const [listMode, setListMode] = useState<ThreadListMode>("default");
+  const backgroundShown = listMode === "background" && Boolean(background?.length);
+  const settledView = listMode === "archived";
+  // Archived wins over Show background. It reads the original rows, not the
+  // default list's copy that clears a sweep archive.
+  const tasks = settledView ? ownTasks : backgroundShown ? background! : listChoice ? listedRows(ownTasks, listChoice) : ownTasks;
   const revealThread = useStoreSelector((current) => current.revealThread);
   const dispatch = useStoreDispatch();
   const now = useRelativeNow();
@@ -1255,7 +1261,6 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   const draggingFolder = useRef<string | null>(null);
   const [threadDrop, setThreadDrop] = useState<string | "out" | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const [settledView, setSettledView] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
   const [iconProject, setIconProject] = useState<string | null>(null);
@@ -1279,7 +1284,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   // server archives them once they are done. Hiding settled threads folds
   // archived and closed rows, including on show all (#7159).
   const hideSettled = useHideSettledThreads();
-  const visibleTasks = orderedThreadList(visibleSidebarThreads(tasks, openThreadId, query, projects, showAll || backgroundShown, backgroundShown ? undefined : apartRows, hideSettled && !backgroundShown, settledView && !backgroundShown));
+  const visibleTasks = orderedThreadList(visibleSidebarThreads(tasks, openThreadId, query, projects, showAll || backgroundShown, backgroundShown ? undefined : apartRows, hideSettled && !backgroundShown && !settledView, settledView));
   const listCount = hideSettled && !backgroundShown ? tasks.filter((task) => keepWhenHidingSettled(task, openThreadId)).length : tasks.length;
   // A folder rises with the thread of its that sits highest in that order.
   // An empty index sorts last. Saved order breaks ties, and still governs
@@ -1480,19 +1485,19 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
       <span role="status" className="sr-only">{reorderStatus}</span>
       {readError && <p role="alert" className="px-2.5 py-1 text-[12px] text-danger">{readError}</p>}
       <span role="status" className="sr-only">{readStatus}</span>
-      {settledView && !backgroundShown && <div data-settled-view="" className="flex items-center gap-1.5 pl-6 pr-3 pt-1 pb-0.5 text-[11px] text-sidebar-ink-secondary"><span className="min-w-0 flex-1 truncate">{t("task.archived")}</span><button type="button" onClick={() => setSettledView(false)} className="shrink-0 hover:text-sidebar-ink">{t("task.settled.hide")}</button></div>}
+      {settledView && <div data-settled-view="" className="flex items-center gap-1.5 pl-6 pr-3 pt-1 pb-0.5 text-[11px] text-sidebar-ink-secondary"><span className="min-w-0 flex-1 truncate">{t("task.archived")}</span><button type="button" onClick={() => setListMode("default")} className="shrink-0 hover:text-sidebar-ink">{t("task.settled.hide")}</button></div>}
       {backgroundShown && <div data-background-threads="" className="flex items-center gap-1.5 pl-6 pr-3 pt-1 pb-0.5 text-[11px] text-sidebar-ink-secondary">
         <Layers size={11} aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{t("task.background.heading", { count: background!.length })}</span>
-        <button type="button" onClick={() => setShowBackground(false)} className="shrink-0 hover:text-sidebar-ink">{t("task.background.hide")}</button>
+        <button type="button" onClick={() => setListMode("default")} className="shrink-0 hover:text-sidebar-ink">{t("task.background.hide")}</button>
       </div>}
       {ungrouped.map(renderThread)}
       {!query && !showAll && !backgroundShown && !settledView && listCount > visibleTasks.length && <button type="button" onClick={() => setShowAll(true)} className="pl-6 pr-3 py-1.5 text-[11px] text-sidebar-ink-secondary hover:text-sidebar-ink">{t("task.showAll", { count: listCount })}</button>}
       {children}
       {listMenuMotion.shown && listMenuPosition && <ThreadListMenu menuRef={listMenuRef} position={listMenuPosition} motion={listMenuMotion} ownerName={ownerName}
         onClose={() => setListMenu(null)} onNew={onNew} onNewKind={onNewKind} onNewInFolder={onNewInFolder} onNewFolder={() => setCreatingProject(true)}
-        backgroundCount={background ? background.length : undefined} backgroundShown={backgroundShown} onToggleBackground={() => setShowBackground(!backgroundShown)} bulk={bulk}
+        backgroundCount={background ? background.length : undefined} backgroundShown={backgroundShown} onToggleBackground={() => setListMode((mode) => nextThreadListMode(mode, "background"))} bulk={bulk}
         hideSettled={hideSettled} onToggleSettled={() => hideSettledThreads.set(hideSettled ? "off" : "on")}
-        settledView={settledView} onToggleSettledView={() => setSettledView((on) => !on)} />}
+        settledView={settledView} onToggleSettledView={() => setListMode((mode) => nextThreadListMode(mode, "archived"))} />}
       <div ref={createAnchorRef} className="pointer-events-none absolute left-2 top-2 size-0" aria-hidden="true" />
       {creatingProject && <BotProjectDialog bot={folderOwner} owner={owner} anchorRef={createAnchorRef} onClose={() => setCreatingProject(false)} />}
       {projectForIcon && (
@@ -1526,9 +1531,9 @@ export function BotThreadList({ bot, selected, density = "comfortable", query = 
   // are rows here (#5289, D-20261127-040). Person-work alone lists them as
   // regular rows; Show Bot threads alone keeps them in their own six (apart).
   const listChoice: ThreadListChoice = { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads(), hideSettled: useHideSettledThreads() };
-  // A row the background sweep archived is drawn open (listedRows); Archive
-  // all and Delete all keep to the person's own threads (botListedThreads).
-  const tasks = listedRows(personThreads(bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }], bot.threadId, listChoice), listChoice)
+  // Original rows. The tree's default list still clears a sweep archive.
+  // Archive all keeps to the person's own threads (botListedThreads).
+  const tasks = personThreads(bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }], bot.threadId, listChoice)
     .map((task) => ({ ...task, queued: Boolean(pendingQueued[task.threadId]?.length) }));
   const apartRows = listChoice.botThreads ? (task: ThreadTreeTask) => isListedBotThread(task, listChoice) : undefined;
   const background = backgroundThreads(bot.tasks ?? [], listChoice);
@@ -1588,7 +1593,7 @@ export function BotThreadList({ bot, selected, density = "comfortable", query = 
   return (
     <ThreadTree ownerId={bot.id} ownerName={bot.name} owner="bot" folderOwner={bot} openThreadId={bot.threadId} tasks={tasks} projects={bot.projects ?? []}
       selected={selected} density={density} query={query} hidden={hidden} actions={actions} rowState={rowState} activeActivityLabel={activeActivityLabel} bulk={bulk}
-      background={background} apartRows={apartRows}
+      background={background} apartRows={apartRows} listChoice={listChoice}
       onNew={(projectId) => dispatch({ type: "newTask", botId: bot.id, ...(projectId ? { projectId } : {}) })}
       onNewKind={{ choices: newThreadChoices(confidentialByDefault), create: (confidential) => dispatch({ type: "newTask", botId: bot.id, confidential }) }}
       onNewInFolder={canChooseFolder && advanced ? () => setFolderDialog(true) : undefined}

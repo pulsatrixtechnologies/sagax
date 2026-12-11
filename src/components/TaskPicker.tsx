@@ -8,7 +8,7 @@ import { copyText } from "@/lib/copy-text";
 import { openTeamBotFromThread, teamBotSourceAllowed } from "@/lib/teambot-from-thread";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Archive, Check, ChevronLeft, Layers, MessagesSquare, MoreHorizontal, Plus, Search } from "lucide-react";
-import { backgroundThreads, listedRows, personThreads, type ThreadListChoice } from "../../shared/background-threads";
+import { backgroundThreads, listedRows, nextThreadListMode, personThreads, type ThreadListChoice, type ThreadListMode } from "../../shared/background-threads";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-threads";
 import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
@@ -129,9 +129,10 @@ export function pickerCandidates(
 ): PickerTask[] {
   const looking = options.query.trim();
   return tasks.filter((task) => {
-    if (options.backgroundShown) return true;
-    if (looking.length > 0 && !options.settledView) return true;
+    // Archived is its own list. Show background must not keep these rows out of it.
     if (options.settledView) return isSettledThread(task);
+    if (options.backgroundShown) return true;
+    if (looking.length > 0) return true;
     if (!options.hideSettled) return true;
     return keepWhenHidingSettled(task, options.threadId);
   });
@@ -198,6 +199,7 @@ function ConversationTaskPicker({
   threadActions,
   folderActions,
   background,
+  settledTasks,
   initialOpen = false,
   workingElsewhere = 0,
 }: {
@@ -206,6 +208,9 @@ function ConversationTaskPicker({
   /** A bot's background threads (shared/background-threads.ts): out of the
    * list, listed instead of it by "Show background". Absent: no such filter. */
   background?: PickerTask[];
+  /** Scoped rows before the default list clears a sweep archive. The archived
+   * view classifies finished threads from these. Absent: the default rows. */
+  settledTasks?: PickerTask[];
   busy: boolean;
   /** The owner's folders (a bot's, or a conversation with a person's): the
    * list groups by them and a row can move between them. Absent: no folders. */
@@ -235,11 +240,11 @@ function ConversationTaskPicker({
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
-  const [showBackground, setShowBackground] = useState(false);
-  const [settledView, setSettledView] = useState(false);
+  const [listMode, setListMode] = useState<ThreadListMode>("default");
   const hideSettled = useHideSettledThreads();
-  const backgroundShown = showBackground && Boolean(background?.length);
-  const tasks = backgroundShown ? background! : ownTasks;
+  const settledView = listMode === "archived";
+  const backgroundShown = listMode === "background" && Boolean(background?.length);
+  const tasks = settledView ? (settledTasks ?? ownTasks) : backgroundShown ? background! : ownTasks;
   const [rowMenu, setRowMenu] = useState<{ threadId: string; left: number; top: number } | null>(null);
   const rowMenuAnchor = useRef<HTMLElement | null>(null);
   const [folderMenu, setFolderMenu] = useState<{ projectId: string; left: number; top: number } | null>(null);
@@ -559,9 +564,9 @@ function ConversationTaskPicker({
               );
             })}
           </div>
-          <PickerMenuFooter background={background} backgroundShown={backgroundShown} onToggleBackground={() => { clearDismiss(); setShowBackground(!backgroundShown); }}
+          <PickerMenuFooter background={background} backgroundShown={backgroundShown} onToggleBackground={() => { clearDismiss(); setListMode((mode) => nextThreadListMode(mode, "background")); }}
             hideSettled={hideSettled} onToggleSettled={() => { clearDismiss(); hideSettledThreads.set(hideSettled ? "off" : "on"); }}
-            settledView={settledView} onToggleSettledView={() => { clearDismiss(); setSettledView((on) => !on); }}
+            settledView={settledView} onToggleSettledView={() => { clearDismiss(); setListMode((mode) => nextThreadListMode(mode, "archived")); }}
             newButton={newButton} closeMenu={closeMenu} onNew={onNew} busy={busy} />
         </AnchoredPopover>
       )}
@@ -676,8 +681,11 @@ export function ThreadsOffReturnLink({ bot }: { bot: Bot }) {
  * routine run, a hand-off, a thread a bot opened or an AI client's, unless it
  * is the one on screen), newest first. With Person-work threads or Show Bot
  * threads on, the threads bots opened are listed too (#5289, D-20261127-040). */
-export function botPickerThreads(bot: Pick<Bot, "tasks" | "threadId">, choice?: ThreadListChoice): Task[] {
-  return orderedThreadList(listedRows(personThreads(bot.tasks ?? [], bot.threadId, choice), choice));
+export function botPickerThreads(bot: Pick<Bot, "tasks" | "threadId">, choice?: ThreadListChoice, view: "default" | "archived" = "default"): Task[] {
+  const scoped = personThreads(bot.tasks ?? [], bot.threadId, choice);
+  // The default list still draws a swept bot thread open. Archived classifies
+  // that thread from the scoped rows, before the sweep archive is cleared.
+  return orderedThreadList(view === "archived" ? scoped : listedRows(scoped, choice));
 }
 
 /** The header picker's "Show background" list: newest first. */
@@ -747,6 +755,7 @@ export function TaskPicker({ bot, initialOpen = false }: { bot: Bot; initialOpen
     <ConversationTaskPicker
       threadId={bot.threadId}
       tasks={botPickerThreads(bot, listChoice)}
+      settledTasks={botPickerThreads(bot, listChoice, "archived")}
       background={botPickerBackground(bot, listChoice)}
       busy={false}
       folders={bot.projects ?? []}

@@ -46,10 +46,11 @@ describe("hide archived and closed threads (#7159)", () => {
     const menu = readFileSync(new URL("../components/Sidebar.tsx-parts/ThreadListMenu.tsx", import.meta.url), "utf8");
     expect(menu).toContain('data-menu-item="settled-view"');
     const sidebar = readFileSync(new URL("../components/Sidebar.tsx", import.meta.url), "utf8");
-    expect(sidebar).toContain("onToggleSettledView={() => setSettledView((on) => !on)}");
+    // Choosing Archived leaves Show background. A plain toggle left the box checked while background stayed on screen.
+    expect(sidebar).toContain('onToggleSettledView={() => setListMode((mode) => nextThreadListMode(mode, "archived"))}');
     expect(sidebar).toContain('data-settled-view=""');
     const picker = readFileSync(new URL("../components/TaskPicker.tsx", import.meta.url), "utf8");
     expect(picker).toContain('data-picker-settled-view=""');
-    expect(picker).toContain("onToggleSettledView={() => { clearDismiss(); setSettledView((on) => !on); }}");
+    expect(picker).toContain('onToggleSettledView={() => { clearDismiss(); setListMode((mode) => nextThreadListMode(mode, "archived")); }}');
   });
 });

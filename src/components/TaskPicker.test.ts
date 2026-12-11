@@ -51,6 +51,12 @@ describe("picker rows before grouping", () => {
     const hidden = pickerCandidates(tasks, { query: "", threadId: "open", hideSettled: true, settledView: false, backgroundShown: false });
     expect(hidden.map((task) => task.threadId)).toEqual(["open"]);
   });
+  it("lists finished threads when Archived is chosen during Show background", () => {
+    // Show background used to accept every row before the archived check, so the checked Archived control still showed background work.
+    const background = [...tasks, { threadId: "client", title: "From a client", createdAt: 4 }];
+    const view = pickerCandidates(background, { query: "", threadId: "open", hideSettled: false, settledView: true, backgroundShown: true });
+    expect(view.map((task) => task.threadId)).toEqual(["done"]);
+  });
 });
 
 describe("project thread grouping", () => {

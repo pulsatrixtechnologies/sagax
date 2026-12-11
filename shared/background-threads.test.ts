@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { backgroundOrigin, backgroundThreads, isBackgroundThread, isListedBotThread, listedRows, personThreads, type BackgroundTaskFacts } from "./background-threads.ts";
+import { backgroundOrigin, backgroundThreads, isBackgroundThread, isListedBotThread, listedRows, nextThreadListMode, personThreads, type BackgroundTaskFacts } from "./background-threads.ts";
 
 const vectors = JSON.parse(readFileSync(new URL("./background-threads.vectors.json", import.meta.url), "utf8")) as {
   cases: Array<{ name: string; task: BackgroundTaskFacts & { threadId: string }; origin: string | null; listed: boolean; background: boolean }>;
@@ -136,5 +136,15 @@ describe("background threads (shared vectors, also run by the phone)", () => {
       expect(personThreads(all, undefined, { personWorkThreads: true }).map((task) => task.threadId)).toEqual(["own", "ticket", "pair", "self"]);
       expect(personThreads(all, undefined, { botThreads: true }).map((task) => task.threadId)).toEqual(["own", "ticket", "pair", "self"]);
     });
+  });
+});
+
+describe("thread list modes", () => {
+  it("opens Archived when it is chosen during Show background", () => {
+    // The two filters are one list each. Choosing Archived has to leave Show background, or the checked control changes nothing.
+    expect(nextThreadListMode("background", "archived")).toBe("archived");
+    expect(nextThreadListMode("archived", "background")).toBe("background");
+    expect(nextThreadListMode("archived", "archived")).toBe("default");
+    expect(nextThreadListMode("default", "archived")).toBe("archived");
   });
 });

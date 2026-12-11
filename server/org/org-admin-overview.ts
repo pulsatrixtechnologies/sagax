@@ -186,8 +186,8 @@ export function buildOverview(ctx: Pick<ConsoleContext, "reach" | "inReach" | "l
     }
   }
   const latency = [...turnsByEngine.entries()].map(([engine, turns]) => {
-    const sorted = (durations.get(engine) ?? []).sort((a, b) => a - b);
-    return { engine, turns, p50Ms: percentile(sorted, 50), p90Ms: percentile(sorted, 90) };
+    const samples = durations.get(engine) ?? [];
+    return { engine, turns, p50Ms: percentile(samples, 50), p90Ms: percentile(samples, 90) };
   }).sort((a, b) => b.turns - a.turns || a.engine.localeCompare(b.engine));
 
   const runs = deps.routineRuns(now - DAY_MS).filter((run) => admin || ctx.inReach(run.runAsPrincipalId) || ctx.inReach(run.ownerPrincipalId));

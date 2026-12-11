@@ -10,10 +10,15 @@ export interface LineEdit {
 export function lineEdits(before: readonly string[], after: readonly string[]): LineEdit[] {
   const n = before.length;
   const m = after.length;
-  const lcs: number[][] = Array.from({ length: n + 1 }, () => Array.from({ length: m + 1 }, () => 0));
+  // One flat table, the same shape the memory journal used. A nested
+  // number[][] of this size stalls the caller; the walk and the tie stay.
+  const cols = m + 1;
+  const lcs = new Uint32Array((n + 1) * cols);
   for (let i = n - 1; i >= 0; i--) {
+    const row = i * cols;
+    const next = row + cols;
     for (let j = m - 1; j >= 0; j--) {
-      lcs[i]![j] = before[i] === after[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
+      lcs[row + j] = before[i] === after[j] ? lcs[next + j + 1] + 1 : Math.max(lcs[next + j], lcs[row + j + 1]);
     }
   }
   const out: LineEdit[] = [];
@@ -24,7 +29,7 @@ export function lineEdits(before: readonly string[], after: readonly string[]): 
       out.push({ tag: " ", line: before[i]! });
       i++;
       j++;
-    } else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) {
+    } else if (lcs[(i + 1) * cols + j] >= lcs[i * cols + j + 1]) {
       out.push({ tag: "-", line: before[i]! });
       i++;
     } else {

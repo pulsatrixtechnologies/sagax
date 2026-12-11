@@ -112,7 +112,7 @@ struct HandoffLateAnswerView: View {
                     tint: MausPalette.color(bot?.color ?? "blue"),
                     reply: reading.answered ? nil : { text in
                         try await SessionHub.session.answerAttention(card, text: text)
-                        await questions.answered(id)
+                        questions.answered(id)
                     },
                     messageId: id
                 )

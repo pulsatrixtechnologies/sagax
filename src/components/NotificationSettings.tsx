@@ -26,7 +26,7 @@ import {
   useNotificationSounds,
   useNudgeSound,
 } from "@/lib/notification-preferences";
-import { NOTIFICATION_SOUND_CHOICES, notificationSoundChoice, playNotificationSound, type NotificationSound } from "@/lib/notification-sound";
+import { NOTIFICATION_SOUND_CHOICES, notificationSoundChoice, notificationSoundVolume, playNotificationSound, type NotificationSound } from "@/lib/notification-sound";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "./SettingsPrimitives";
 import { PrivacySettings } from "./PrivacySettings";
 import { NotificationInvite } from "./NotificationInvite";
@@ -63,6 +63,41 @@ function SoundRow() {
           ...NOTIFICATION_SOUND_CHOICES.map((id) => ({ value: id, label: t(`settings.notificationSound.${id}`) })),
         ]}
       />
+    </CompactRow>
+  );
+}
+
+/** Same player as every tone (src/lib/notification-sound.ts). None mutes;
+ * the system sound is the computer's own alert, so this row is for the tones. */
+function VolumeRow() {
+  const sounds = useNotificationSounds();
+  const choice = notificationSoundChoice.use();
+  const volume = notificationSoundVolume.use();
+  const percent = Number(volume);
+  const preview = () => {
+    if (!sounds || choice === "system") return;
+    playNotificationSound(choice);
+  };
+  return (
+    <CompactRow label={t("settings.notificationSound.volume")} rowId="notificationSoundVolume">
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={percent}
+        disabled={!sounds}
+        aria-label={t("settings.notificationSound.volume")}
+        aria-valuetext={t("settings.notificationSound.volumeValue", { percent })}
+        data-notification-volume=""
+        onChange={(event) => { notificationSoundVolume.set(event.target.value); }}
+        onPointerUp={preview}
+        onKeyUp={preview}
+        className="w-28 accent-[var(--color-accent)] disabled:opacity-40"
+      />
+      <span className="w-10 text-right text-[13px] tabular-nums text-ink-secondary" data-notification-volume-value="">
+        {t("settings.notificationSound.volumeValue", { percent })}
+      </span>
     </CompactRow>
   );
 }
@@ -164,6 +199,7 @@ export function NotificationSettings({ organization = false }: { organization?: 
       <ProactiveReceiveSettings />
       <SettingsGroup title={t("settings.group.alerts")} groupId="alerts">
         <SoundRow />
+        <VolumeRow />
         <DescribedRow label={t("settings.notifications.persistent.title")} description={t("settings.notifications.persistent.mac")} rowId="persistentNotifications">
           <Switch checked={persistent} aria-label={t("settings.notifications.persistent.title")} onClick={() => persistentNotifications.set(!persistent)} />
         </DescribedRow>

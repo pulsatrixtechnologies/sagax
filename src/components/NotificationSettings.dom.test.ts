@@ -13,6 +13,8 @@ const fixture = vi.hoisted(() => ({
   setSounds: vi.fn(),
   soundChoice: "system" as string,
   setSoundChoice: vi.fn(),
+  volume: "40",
+  setVolume: vi.fn(),
   play: vi.fn(),
   blocked: [] as Array<{ id: string; name: string }>,
   admin: false,
@@ -55,6 +57,12 @@ vi.mock("@/lib/notification-sound", () => ({
     set: (next: string) => fixture.setSoundChoice(next),
     get: () => fixture.soundChoice,
   },
+  // The volume row reads the same module as the sound menu (#7032).
+  notificationSoundVolume: {
+    use: () => fixture.volume,
+    set: (next: string) => fixture.setVolume(next),
+    get: () => fixture.volume,
+  },
   playNotificationSound: (...args: unknown[]) => fixture.play(...args),
 }));
 
@@ -92,11 +100,13 @@ let root: Root;
 beforeEach(() => {
   fixture.sounds = true;
   fixture.soundChoice = "system";
+  fixture.volume = "40";
   fixture.blocked = [];
   fixture.admin = false;
   fixture.alone = false;
   fixture.setSounds.mockClear();
   fixture.setSoundChoice.mockClear();
+  fixture.setVolume.mockClear();
   fixture.play.mockClear();
   setLocale("en");
   host = document.createElement("div");
@@ -125,6 +135,31 @@ describe("NotificationSettings (#2080)", () => {
     expect(host.querySelector('[data-row-id="notifyRoutines"], [data-settings-row="notifyRoutines"], #notifyRoutines')).toBeNull();
     expect(host.querySelector('[role="switch"][aria-label="Routines"], button[aria-label="Routines"]')).toBeNull();
     expect(host.querySelector('[aria-label="Approvals"]')).not.toBeNull();
+  });
+
+  // #7032: the tones had no volume. The row has to be here, quieter than full
+  // by default, and a change has to reach the one player.
+  it("shows a sound volume under the default, and previews a tone through the player", () => {
+    mount();
+    const slider = host.querySelector<HTMLInputElement>("[data-notification-volume]")!;
+    expect(slider.value).toBe("40");
+    expect(host.querySelector("[data-notification-volume-value]")?.textContent).toBe("40%");
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setValue.call(slider, "70");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(fixture.setVolume).toHaveBeenCalledWith("70");
+    // System is the computer's alert: the slider does not invent a tone.
+    expect(fixture.play).not.toHaveBeenCalled();
+    fixture.soundChoice = "tick";
+    fixture.volume = "70";
+    act(() => {
+      root.render(createElement(Fragment, null, createElement(NotificationSettings, { organization: false })));
+    });
+    const again = host.querySelector<HTMLInputElement>("[data-notification-volume]")!;
+    act(() => { again.dispatchEvent(new Event("pointerup", { bubbles: true })); });
+    expect(fixture.play).toHaveBeenCalledWith("tick");
   });
 
   it("selecting None turns notification sounds off", () => {

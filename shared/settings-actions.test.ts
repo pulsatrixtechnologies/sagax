@@ -149,6 +149,15 @@ describe("the settings registry", () => {
     expect(settingSpec("appearance.textSize")!.write({}, "large")).toEqual({ ui: "setPreference", input: { key: "sagax.a11y.textSize.v1", value: "large" } });
   });
 
+  it("keeps the notification volume with the sound, synced, quieter than full by default in the label (#7032)", () => {
+    expect(settingSpec("notifications.soundVolume")!.value).toBe("string");
+    expect(settingSpec("notifications.soundVolume")!.label).toContain("40");
+    expect(settingSpec("notifications.soundVolume")!.where).toBe("Settings > General > Notifications");
+    expect(settingSpec("notifications.soundVolume")!.write({}, "40")).toEqual({ ui: "setPreference", input: { key: "sagax.notificationSoundVolume.v1", value: "40" } });
+    expect(DEVICE_PREFERENCE_KEYS.has("sagax.notificationSoundVolume.v1")).toBe(true);
+    expect((USER_PREFERENCE_KEYS as readonly string[]).includes("sagax.notificationSoundVolume.v1")).toBe(true);
+  });
+
   it("exposes the Primary Bot sidebar style so a bot can read and set it (#4853)", () => {
     expect(settingSpec("appearance.primaryBotStyle")!.value).toBe("enum:tile|row");
     expect(settingSpec("appearance.primaryBotStyle")!.write({}, "row")).toEqual({ ui: "setPreference", input: { key: "sagax.primaryBotStyle.v1", value: "row" } });

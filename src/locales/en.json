@@ -11395,6 +11395,8 @@
   "settings.notificationSound.chime-a": "Chime A",
   "settings.notificationSound.chime-b": "Chime B",
   "settings.notificationSound.blip": "Blip",
+  "settings.notificationSound.volume": "Sound volume",
+  "settings.notificationSound.volumeValue": "{percent}%",
   "settings.timeZone.title": "Time zone",
   "settings.timeZone.failed": "Could not save the time zone.",
   "computer.rename": "Rename",

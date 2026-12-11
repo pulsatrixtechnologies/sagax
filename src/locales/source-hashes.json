@@ -15143,6 +15143,8 @@
       "settings.notificationSound.chime-a": "c491fbc2c0f2478542144a557bec47f74442ead5473130030fa07d305544f61f",
       "settings.notificationSound.chime-b": "91dda50c332df328f8256813ec4dcda3e1aabbb7dfba666073bbf4a6ff66c720",
       "settings.notificationSound.blip": "d41440d3490c4cb22f6cb6e5e7267dc6fae66c4a464366e71eee9048140fe920",
+      "settings.notificationSound.volume": "30b92ce79166ed1d95fa7c58034b3c497253377d5535c1dfd0803afce0213372",
+      "settings.notificationSound.volumeValue": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
       "settings.timeZone.title": "b9fe1464783e1c0d3a12dbde2686e883482a4fa03f33351af3e576d7a9d32fe0",
       "settings.timeZone.failed": "83111ebb8bc094f42279eb80309cbf54bb144ee1fab02317008ddc2df8ead42e",
       "computer.rename": "3064d79a295cefe4b384b8fe5cb29fd6b06d7eb1ad94b8895f4148039d06b330",

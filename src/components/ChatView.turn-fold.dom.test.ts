@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadLocale, setLocale } from "@/lib/i18n";
 import { applySkin, readSkin } from "@/lib/skins";
 import { setColorUserBubbles } from "@/lib/user-bubble-preference";
+import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { StepBoundary } from "./MessageBoundary";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { createStoreSource, StoreSourceContext } from "@/state/store-selector";

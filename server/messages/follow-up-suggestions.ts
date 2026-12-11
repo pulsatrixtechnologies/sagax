@@ -13,20 +13,45 @@ export function followUpPromptPart(enabled: boolean) {
   return { id: "follow-up-suggestions", label: "Follow-up suggestions", text: enabled ? FOLLOW_UP_PROMPT : "" };
 }
 
+/** No row means the default (on). A paired chat token speaks as a legacy
+ * person key, and the preference store refuses that key. The refusal must
+ * not escape: it is read while the turn's prompt is built, and a throw
+ * there stops the engine before it starts. */
+function storedPreferences(read: (person: string) => UserPreferences, person: string): UserPreferences | undefined {
+  try {
+    return read(person);
+  } catch {
+    return undefined;
+  }
+}
+
 export function followUpPreferenceAccess(deps: {
   localPrincipal: () => string;
   read: (person: string) => UserPreferences;
   save: (person: string, update: UserPreferences) => void;
 }) {
+  const personOf = (speaker: TurnSpeaker): string | undefined => {
+    if (speaker.origin === "person") return speaker.principalId;
+    if (speaker.origin !== "operator") return undefined;
+    try {
+      return deps.localPrincipal();
+    } catch {
+      return undefined;
+    }
+  };
   return {
     enabled(person: string | undefined) {
-      return deps.read(person || deps.localPrincipal())[FOLLOW_UP_SUGGESTIONS_KEY] !== "off";
+      const id = person || personOf({ origin: "operator" });
+      if (!id) return true;
+      const stored = storedPreferences(deps.read, id);
+      return !stored || stored[FOLLOW_UP_SUGGESTIONS_KEY] !== "off";
     },
     note(speaker: TurnSpeaker, value: unknown) {
       if (value !== "on" && value !== "off") return;
-      const person = speaker.origin === "person" ? speaker.principalId
-        : speaker.origin === "operator" ? deps.localPrincipal() : undefined;
-      if (!person || (deps.read(person)[FOLLOW_UP_SUGGESTIONS_KEY] ?? "on") === value) return;
+      const person = personOf(speaker);
+      if (!person) return;
+      const stored = storedPreferences(deps.read, person);
+      if (!stored || (stored[FOLLOW_UP_SUGGESTIONS_KEY] ?? "on") === value) return;
       deps.save(person, { [FOLLOW_UP_SUGGESTIONS_KEY]: value });
     },
   };

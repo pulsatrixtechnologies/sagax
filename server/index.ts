@@ -2088,7 +2088,7 @@ import { createViewerIsOperator } from "./index-leaves/viewerIsOperator.ts";
 import { createTeamMemoryMemberMayAnswer } from "./index-leaves/teamMemoryMemberMayAnswer.ts";
 import { createTakeOwnerContinuation } from "./index-leaves/takeOwnerContinuation.ts";
 import { createShouldIgnoreProviderEvent } from "./index-leaves/shouldIgnoreProviderEvent.ts";
-import { followUpPreferenceAccess } from "./messages/follow-up-suggestions.ts";
+import { createFollowUpPreferenceHost } from "./index-leaves/followUpPreferenceHost.ts";
 import { createSavePersonPreferences } from "./index-leaves/savePersonPreferences.ts";
 import { createRunAsChooserFor } from "./index-leaves/runAsChooserFor.ts";
 import { createRoutineEngineForBot } from "./index-leaves/routineEngineForBot.ts";
@@ -8361,11 +8361,7 @@ const botMailOwner = createBotMailOwner(getLeafHost);
 const botmailConfined = createBotmailConfined(getLeafHost);
 const smsReplyAfter = createSmsReplyAfter(getLeafHost);
 const savePersonPreferences = createSavePersonPreferences(getLeafHost);
-const followUpPreference = followUpPreferenceAccess({
-  localPrincipal: localPrincipalId,
-  read: (person) => userPreferenceStore.get(person).preferences,
-  save: (person, set) => savePersonPreferences(person, () => userPreferenceStore.merge(person, set, [])),
-});
+const followUpPreference = createFollowUpPreferenceHost(getLeafHost);
 const botMemoryReachable = createBotMemoryReachable(getLeafHost);
 const botSkillsRefusal = createBotSkillsRefusal(getLeafHost);
 const botComputerShell = createBotComputerShell(getLeafHost);

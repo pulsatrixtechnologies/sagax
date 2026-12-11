@@ -91,4 +91,21 @@ describe("the person's follow-up prompt preference", () => {
     expect(pref.enabled("wren")).toBe(false);
     expect(pref.enabled(undefined)).toBe(true);
   });
+
+  it("keeps the default when the speaker has no preference record", () => {
+    // A paired member with chat access only speaks as a legacy person key.
+    // The preference store refuses that key. Reading it while the prompt is
+    // built used to throw, so the turn never started its engine.
+    const save = vi.fn(() => { throw new Error("should not save"); });
+    const pref = followUpPreferenceAccess({
+      localPrincipal: () => { throw new Error("not a person"); },
+      read: () => { throw Object.assign(new Error("not a person"), { status: 403 }); },
+      save,
+    });
+    expect(pref.enabled("p_legacy")).toBe(true);
+    expect(pref.enabled(undefined)).toBe(true);
+    expect(() => pref.note({ origin: "person", principalId: "p_legacy" }, "off")).not.toThrow();
+    expect(() => pref.note({ origin: "operator" }, "off")).not.toThrow();
+    expect(save).not.toHaveBeenCalled();
+  });
 });

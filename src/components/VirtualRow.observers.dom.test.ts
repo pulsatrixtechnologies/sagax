@@ -67,8 +67,9 @@ describe("virtualized rows keep their observers (#2791)", () => {
 // "near" mounted it again, and the row flipped every frame: the chat shook
 // once the reader scrolled up from the bottom.
 describe("a row without a box is never dropped as far (#3122)", () => {
-  const entry = (target: Element, isIntersecting: boolean) =>
-    ({ target, isIntersecting, boundingClientRect: { height: 0 } }) as unknown as IntersectionObserverEntry;
+  // IO supplies a width for a zero-height box, but neither dimension for contents.
+  const entry = (target: Element, isIntersecting: boolean, width = 0) =>
+    ({ target, isIntersecting, boundingClientRect: { width, height: 0 } }) as unknown as IntersectionObserverEntry;
 
   async function mountRow(className: string) {
     const VirtualRow = await load();
@@ -96,7 +97,7 @@ describe("a row without a box is never dropped as far (#3122)", () => {
     const { near, far, row } = await mountRow("transcript-row");
     act(() => near.callback([entry(row, true)], near as unknown as IntersectionObserver));
     expect(row.getAttribute("data-virtual-row")).toBe("live");
-    act(() => far.callback([entry(row, false)], far as unknown as IntersectionObserver));
+    act(() => far.callback([entry(row, false, 400)], far as unknown as IntersectionObserver));
     expect(row.getAttribute("data-virtual-row")).toBe("held");
   });
 });

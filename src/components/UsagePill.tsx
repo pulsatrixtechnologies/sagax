@@ -12,6 +12,7 @@
 // danger only when every account is blocked as the server says (#5421): a
 // week at 100% that Extra Usage still serves is a warning. The context is
 // danger once its window is full. The inks are the skin's.
+import { RollingNumber } from "@/components/RollingNumber";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { contextTone, measureTone, windowFigure, type MeasureTone, type UsagePillValues } from "@/lib/usage-pill";
@@ -40,7 +41,7 @@ function Bars({ measures }: { measures: Measure[] }) {
         return (
           <g key={index}>
             <rect x={0} y={y} width={34} height={3.6} rx={1.2} fill="currentColor" fillOpacity={TRACK} />
-            {share(percent) > 0 && <rect x={0} y={y} width={34 * share(percent)} height={3.6} rx={1.2} fill="currentColor" className={FILL[tone]} />}
+            {share(percent) > 0 && <rect x={0} y={y} width={34 * share(percent)} height={3.6} rx={1.2} fill="currentColor" className={cn(FILL[tone], "rolling-meter")} />}
           </g>
         );
       })}
@@ -60,7 +61,7 @@ function Circles({ measures }: { measures: Measure[] }) {
           <g key={index}>
             <circle cx={12} cy={12} r={radius} stroke="currentColor" strokeOpacity={TRACK} strokeWidth={2.2} />
             {share(percent) > 0 && (
-              <circle cx={12} cy={12} r={radius} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" className={FILL[tone]}
+              <circle cx={12} cy={12} r={radius} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" className={cn(FILL[tone], "rolling-meter")}
                 strokeDasharray={`${share(percent) * around} ${around}`} transform="rotate(-90 12 12)" />
             )}
           </g>
@@ -144,19 +145,19 @@ export function UsagePill({ values, shape, showContext = true, className, textCl
       {shape === "text" ? (
         // the words are the whole pill here: they never fold away
         <span data-usage-pill-text="" className="inline-flex items-center gap-2">
-          {words(values, showContext).map((word) => <span key={word.key} data-measure={word.key} className={FILL[word.tone]}>{word.text}</span>)}
+          {words(values, showContext).map((word) => <span key={word.key} data-measure={word.key} className={FILL[word.tone]}><RollingNumber value={word.text} /></span>)}
           {tail(values) && <span className={values.blocked ? "text-danger" : INK[values.tone]}>{tail(values)}</span>}
         </span>
-      ) : (values.text || (showContext && values.context !== null)) ? (
+) : (values.text || (showContext && values.context !== null)) ? (
         // #7162: name the context beside the account limit. A shape that is
         // not "text" used to show only the fuller limit, and the context's
         // own ring showed a bare percentage when that limit was absent.
         <span data-usage-pill-text="" className={cn("inline-flex items-center", textClassName)}>
           {showContext && values.context !== null && (
-            <span data-measure="context" className={FILL[contextTone(values.context)]}>{t("usagePill.context", { percent: values.context })}</span>
+            <span data-measure="context" className={FILL[contextTone(values.context)]}><RollingNumber value={t("usagePill.context", { percent: values.context })} /></span>
           )}
           {showContext && values.context !== null && values.text ? <span className={INK[values.tone]}> · </span> : null}
-          {values.text ? <span className={INK[values.tone]}>{values.text}</span> : null}
+          {values.text ? <span className={INK[values.tone]}><RollingNumber value={values.text} /></span> : null}
         </span>
       ) : null}
     </span>

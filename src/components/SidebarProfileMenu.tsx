@@ -81,6 +81,7 @@ import { openExternalLink } from "@/lib/app-links";
 import { canViewUsage } from "@/lib/viewer";
 import { ShortcutHint } from "./ShortcutHint";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { RollingNumber } from "./RollingNumber";
 import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import { useUpdaterState, type UpdaterState } from "@/lib/updater";
 import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
@@ -453,7 +454,7 @@ export function profileMenuItems(input: {
         key: "inbox",
         label: t("sidebar.account.inbox"),
         icon: <Inbox size={18} />,
-        value: input.pendingCount > 0 ? String(input.pendingCount) : undefined,
+        value: input.pendingCount > 0 ? <RollingNumber value={input.pendingCount} /> : undefined,
         onSelect: input.handlers.onInbox,
       },
     ],

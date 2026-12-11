@@ -96,7 +96,7 @@ describe("when the read is asked (D-20261210-013)", () => {
     expect(lines).toEqual(["[prefix-read] near: read"]);
   });
 
-  it("runs once per start, and again after the version changed", async () => {
+  it("reads on every start, and a second call in that start does not", async () => {
     const instances = [engine("near", { thisNetwork: true, reads: () => "read" })];
     const first = harness({ instances: () => instances, bots: () => [bot("a", "near", 100)] });
     await first.read.run();

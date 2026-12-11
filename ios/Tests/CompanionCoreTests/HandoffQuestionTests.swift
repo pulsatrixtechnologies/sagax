@@ -206,4 +206,94 @@ final class HandoffQuestionTests: XCTestCase {
             XCTAssertEqual(native(key, "fr"), Self.french[key], "\(key) (fr)")
         }
     }
+
+    // MARK: a question does not outlive the right to read it
+
+    private func awaitedOutcome() -> HandoffOutcome {
+        HandoffOutcome(
+            status: "expired", reason: "no_answer", waitMs: 14_400_000, threadId: "w1",
+            questionMessageId: "q1", askedBy: .init(botId: "wren", name: "Wren")
+        )
+    }
+
+    private func askedQuestion() -> Message {
+        decode(#"{"id":"q1","role":"bot","kind":"text","at":5,"text":"NEEDS INPUT: Should I count the back room too?"}"#)
+    }
+
+    /// A refused read drops the question an earlier read kept. The store is
+    /// keyed by message id only, and reopening the conversation reads again
+    /// while keeping the words so the line does not flash empty. Without
+    /// clearing on a refusal, a person who can no longer read the work
+    /// thread still sees the question and Answer now.
+    @MainActor
+    func testARefusedReadClearsTheQuestionAnEarlierReadKept() async {
+        let store = HandoffQuestions()
+        let outcome = awaitedOutcome()
+        let question = askedQuestion()
+        await store.load(outcome, viewerId: "pr_me", client: FixedHandoffPage(messages: [question]))
+        XCTAssertEqual(store.readings["q1"]?.question, "Should I count the back room too?")
+        store.reopen("q1")
+        await store.load(outcome, viewerId: "pr_me", client: FixedHandoffPage(status: 403))
+        XCTAssertNil(store.readings["q1"])
+        // a refusal is not tried again until the conversation reopens
+        let again = CountingHandoffPage(messages: [question])
+        await store.load(outcome, viewerId: "pr_me", client: again)
+        XCTAssertEqual(again.calls, 0)
+    }
+
+    /// A page that no longer holds the question drops the words kept from
+    /// the earlier read. Without that, the line keeps showing them.
+    @MainActor
+    func testAPageWithNoQuestionClearsTheQuestionAnEarlierReadKept() async {
+        let store = HandoffQuestions()
+        let outcome = awaitedOutcome()
+        await store.load(outcome, viewerId: "pr_me", client: FixedHandoffPage(messages: [askedQuestion()]))
+        XCTAssertNotNil(store.readings["q1"])
+        store.reopen("q1")
+        let gone = decode(#"{"id":"q1","role":"bot","kind":"text","at":5,"text":"Done."}"#)
+        await store.load(outcome, viewerId: "pr_me", client: FixedHandoffPage(messages: [gone]))
+        XCTAssertNil(store.readings["q1"])
+    }
+
+    /// clear() drops every stored question and the already-read marks. Without
+    /// it the words stay for the life of the process, and the next person on
+    /// the device still sees the question. A later read is allowed again.
+    @MainActor
+    func testClearDropsTheQuestionsAndAllowsAnotherRead() async {
+        let store = HandoffQuestions()
+        let outcome = awaitedOutcome()
+        let question = askedQuestion()
+        await store.load(outcome, viewerId: "pr_me", client: FixedHandoffPage(messages: [question]))
+        XCTAssertNotNil(store.readings["q1"])
+        store.clear()
+        XCTAssertNil(store.readings["q1"])
+        let again = CountingHandoffPage(messages: [question])
+        await store.load(outcome, viewerId: "pr_me", client: again)
+        XCTAssertEqual(again.calls, 1)
+        XCTAssertEqual(store.readings["q1"]?.question, "Should I count the back room too?")
+    }
+}
+
+/// One page, or a refusal, of the work thread.
+private struct FixedHandoffPage: HandoffQuestionClient {
+    var messages: [Message] = []
+    var status: Int?
+
+    func messagesAround(threadId: String, messageId: String) async throws -> [Message] {
+        if let status { throw APIError.status(code: status, message: nil) }
+        return messages
+    }
+}
+
+/// Counts how many times the work thread is read.
+private final class CountingHandoffPage: HandoffQuestionClient, @unchecked Sendable {
+    let messages: [Message]
+    var calls = 0
+
+    init(messages: [Message]) { self.messages = messages }
+
+    func messagesAround(threadId: String, messageId: String) async throws -> [Message] {
+        calls += 1
+        return messages
+    }
 }

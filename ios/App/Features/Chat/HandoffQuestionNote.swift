@@ -14,44 +14,13 @@
 import SwiftUI
 import CompanionCore
 
-/// The questions read so far, by the id of their message, shared by every
-/// line and sheet that shows one. Held while the conversation is on screen.
-/// Leaving it drops the "already read" mark, so the next open reads again
-/// and an answer given on another device shows without relaunching.
-@MainActor
-final class HandoffQuestions: ObservableObject {
-    static let shared = HandoffQuestions()
-
-    @Published private(set) var readings: [String: HandoffQuestion.Reading] = [:]
-    private var read: Set<String> = []
-
-    /// Reads the question through the work thread's route. A thread the
-    /// person cannot read (refused, gone) leaves nothing and is not tried
-    /// again until the conversation reopens; only a connection that failed
-    /// is tried again on the next appearance.
+extension HandoffQuestions {
+    /// The signed-in session's client and viewer. No client yet: the next
+    /// time the line shows tries again, and nothing is marked read.
     func load(_ outcome: HandoffOutcome) async {
-        guard let id = outcome.questionMessageId, !read.contains(id), let client = SessionHub.session.settingsClient else { return }
-        read.insert(id)
+        guard let client = SessionHub.session.settingsClient else { return }
         let viewerId = SessionHub.session.viewer?.principalId ?? SessionHub.session.roomViewer.principalId
-        do {
-            let page = try await client.messages(threadId: outcome.threadId, around: id, limit: 20)
-            if let reading = HandoffQuestion.reading(page.messages, questionMessageId: id, viewerId: viewerId) { readings[id] = reading }
-        } catch APIError.status {
-            return
-        } catch {
-            read.remove(id)
-        }
-    }
-
-    /// The conversation left the screen. The reading stays so the line does
-    /// not flash empty; the next open reads the work thread again.
-    func reopen(_ questionMessageId: String) {
-        read.remove(questionMessageId)
-    }
-
-    /// The person's late answer went out: the action is not offered twice.
-    func answered(_ id: String) {
-        readings[id]?.answered = true
+        await load(outcome, viewerId: viewerId, client: client)
     }
 }
 

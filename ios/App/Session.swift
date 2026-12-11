@@ -1242,6 +1242,7 @@ final class Session: ObservableObject {
         )
         self.state = CompanionState()
         ScreenStore.shared.clear()
+        HandoffQuestions.shared.clear()
         // A fresh pairing settles any restore that was still waiting on the
         // keychain — the token is in hand, so there is nothing left to retry.
         restorePending = false
@@ -1658,6 +1659,7 @@ final class Session: ObservableObject {
         rotation = CandidateRotation(hosts: [])
         state = CompanionState()
         ScreenStore.shared.clear()
+        HandoffQuestions.shared.clear()
         resetAvatarCache()
         sendBadge(0)
         restoreSelectedConnection()
@@ -1711,6 +1713,7 @@ final class Session: ObservableObject {
         rotation = CandidateRotation(hosts: [])
         state = CompanionState()
         ScreenStore.shared.clear()
+        HandoffQuestions.shared.clear()
         forgetParkedStates()
         showAccount(of: nil)
         resetAvatarCache()
@@ -1758,6 +1761,7 @@ final class Session: ObservableObject {
         token = nil
         state = CompanionState()
         ScreenStore.shared.clear()
+        HandoffQuestions.shared.clear()
         if keepingAvatars { cancelAvatarFetches() } else { resetAvatarCache() }
         resetAttachmentCache()
         attachmentSendIDs.removeAll()

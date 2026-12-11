@@ -22,6 +22,7 @@ struct GroupPanelLibrary: View {
     let docked: Bool
 
     @StateObject private var library = BotLibraryModel()
+    @Namespace private var pageZoom
     @State private var openedPage: PublishedPageSummary?
     @State private var sharingPage: PublishedPageSummary?
     @State private var deletingPage: PublishedPageSummary?
@@ -64,6 +65,7 @@ struct GroupPanelLibrary: View {
         .fullScreenCover(item: $openedPage) { page in
             PageFullScreen(pageId: page.id, title: page.title) { library.replace($0) }
                 .environmentObject(session)
+                .modifier(CardZoomNavigation(sourceID: LibraryEntry.page(page).id, namespace: pageZoom))
         }
         .sheet(item: $sharingPage) { page in
             if let version = PageViewRules.versionToShow(page: page, asked: nil) {
@@ -188,6 +190,7 @@ struct GroupPanelLibrary: View {
                 .contentShape(Rectangle())
                 .opacity(available ? 1 : 0.6)
             }
+            .modifier(CardZoomSource(sourceID: entry.id, namespace: pageZoom))
             .buttonStyle(.plain)
             .disabled(!available)
             .accessibilityLabel(Text("Open \(name)"))

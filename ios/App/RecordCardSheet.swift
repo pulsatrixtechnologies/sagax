@@ -35,6 +35,7 @@ struct RecordSheetItem: Identifiable, Equatable {
     let ref: RecordRef
     /// The words the chip wore (nil: the kind's name alone)
     let label: String?
+    var sourceMessageID: String? = nil
 }
 
 struct RecordCardSheet: View {

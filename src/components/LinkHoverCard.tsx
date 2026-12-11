@@ -12,6 +12,8 @@
 // entrance) are adapted from Arc, Copyright (c) 2026 Elia Kuratli, used under
 // the MIT License (third_party/arc-library/LICENSE).
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { morphRecordSwitch } from "@/lib/morph-transition";
+import { MOTION_MS } from "@/lib/motion";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, CircleDot, Copy, GitCommitHorizontal, GitBranch, GitPullRequest, Globe, Hash, X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -136,7 +138,7 @@ export const HOVER_WARM_WINDOW_MS = 300;
 /** ...which then opens after this long instead of HOVER_OPEN_DELAY_MS. */
 export const HOVER_WARM_OPEN_MS = 80;
 /** The exit of a card that animates (`motion`). */
-export const HOVER_EXIT_MS = 120;
+export const HOVER_EXIT_MS = MOTION_MS.instant;
 
 /** What a card's render function is told while it is open. */
 export interface HoverCardState {
@@ -417,7 +419,7 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
  *   (a record put back from its own window, M-20261210-006), and `onClosed`
  *   hears when a card that was open went away.
  */
-export function HoverCard({ card, kind, children, onIntent, pinnable = false, label, warm = false, motion = false, disabled = false, trigger = "hover", place, guardClose, openPinned = false, onClosed }: {
+export function HoverCard({ card, kind, children, onIntent, pinnable = false, label, warm = false, motion = false, disabled = false, trigger = "hover", place, guardClose, openPinned = false, onClosed, morphId }: {
   card: (state: HoverCardState) => ReactNode;
   kind: string;
   children: (anchor: AnchorProps) => ReactNode;
@@ -440,12 +442,17 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   openPinned?: boolean;
   /** a card that was open went away */
   onClosed?: () => void;
+  /** A record chip: its pinned window morphs from the chip. Hover does not. */
+  morphId?: string;
 }) {
   const byClick = trigger === "click";
   const [mode, setMode] = useState<Mode>("closed");
   // a copy control inside the card has focus: the card is a dialog then, so
   // Tab can stay there without the link's blur closing it
   const [actionFocused, setActionFocused] = useState(false);
+  const [inert, setInert] = useState(false);
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
   // a card waiting on another card's answer is not open: none of this card is on screen
   const open = mode === "hover" || mode === "pinned";
   const pinned = mode === "pinned";
@@ -483,8 +490,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   }, []);
   const closeNow = useCallback(() => {
     clear();
-    setMode("closed");
-  }, []);
+    morphRecordSwitch(morphId, modeNow.current, "closed", anchorRef.current, () => cardRef.current, () => setMode("closed"));
+  }, [morphId]);
   // the guard read as it is now, so the document listeners never re-attach for it
   const guard = useRef(guardClose);
   guard.current = guardClose;
@@ -506,15 +513,21 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   const handOffWait = useRef<((taken: boolean) => void) | null>(null);
   const pendingFrom = useRef<Mode>("closed");
   const pinTry = useRef(0);
-  const modeNow = useRef(mode);
-  modeNow.current = mode;
-
   /** this card's place in the one-card-at-a-time registry, for as long as it is pinned:
    * the card that wants that place calls it instead of taking it, and hears the answer
    * when the person gives it. No guard: the place is handed over at once, as before. */
   const handOff = useCallback((answered: (taken: boolean) => void) => {
+    // The old dialog leaves the tab order before the next pin mounts. The morph fade
+    // keeps it painted until the close commits, and it must not stay interactive.
+    const yieldPin = () => {
+      const node = cardRef.current;
+      if (node) node.inert = true;
+      setInert(true);
+      if (pinnedHolder === handOff) pinnedHolder = null;
+    };
     const ask = guard.current;
     if (!ask) {
+      yieldPin();
       closeNow();
       answered(true);
       return;
@@ -526,6 +539,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
         answered(false);
         return;
       }
+      yieldPin();
       closeNow();
       answered(true);
     });
@@ -545,7 +559,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   const takePin = () => {
     const other = pinnedHolder;
     if (!other || other === handOff) {
-      setMode("pinned");
+      morphRecordSwitch(morphId, modeNow.current, "pinned", anchorRef.current, () => cardRef.current, () => setMode("pinned"));
       return;
     }
     pendingFrom.current = modeNow.current;
@@ -555,7 +569,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
       answered = true;
       // an answer to a pin this card gave up on, or asked for again, changes nothing here
       if (hand !== pinTry.current) return;
-      setMode(taken ? "pinned" : pendingFrom.current);
+      const next = taken ? "pinned" : pendingFrom.current;
+      morphRecordSwitch(morphId, modeNow.current, next, anchorRef.current, () => cardRef.current, () => setMode(next));
     });
     if (!answered) setMode("pending");
   };
@@ -567,8 +582,17 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   };
   useEffect(() => () => { clear(); clearIntent(); }, []);
 
-  const anim = useMenuMotion(motion && open, HOVER_EXIT_MS);
-  const rendered = motion ? anim.shown : open;
+  // Hover motion stays for a record preview. Only the pinned morph owns the motion.
+  const lastOpenMode = useRef<Mode>("closed");
+  if (open) lastOpenMode.current = morphId && pinned ? "pinned" : "hover";
+  const pinnedMorph = Boolean(morphId && pinned);
+  const anim = useMenuMotion(Boolean(motion && open && !pinnedMorph), HOVER_EXIT_MS);
+  const previewExit = anim.closing && !pinnedMorph && lastOpenMode.current !== "pinned";
+  const rendered = open || (motion && previewExit);
+  useEffect(() => {
+    if (open) return;
+    setInert(false);
+  }, [open]);
 
   const closedHook = useRef(onClosed);
   closedHook.current = onClosed;
@@ -586,21 +610,28 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   // one pinned card at a time: the place changes hands in takePin, which asks the card
   // holding it first, and the registry only ever names the card that is really pinned
   useEffect(() => {
-    if (!pinned) return;
+    if (!pinned || inert) return;
     pinnedHolder = handOff;
     return () => {
       if (pinnedHolder !== handOff) return;
       pinnedHolder = null;
       releaseHandOff();
     };
-  }, [pinned, handOff]);
+  }, [pinned, handOff, inert]);
 
   // a card asked for open: it takes the pinned place as a click on its anchor does
   const openedOnMount = useRef(false);
   useEffect(() => {
     if (!openPinned || !pinnable || openedOnMount.current) return;
-    openedOnMount.current = true;
-    takePin();
+    // Returning from a separate window can start a synchronous fade.
+    // Wait until React has finished the effects of this mount.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      openedOnMount.current = true;
+      takePin();
+    });
+    return () => { cancelled = true; };
   });
 
   usePinnedHoverCardFocus(pinned, cardRef);
@@ -617,7 +648,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
         if (taken === false) return;
         dismissed.current = pointerOver.current;
         clear();
-        setMode("closed");
+        morphRecordSwitch(morphId, modeNow.current, "closed", anchorRef.current, () => cardRef.current, () => setMode("closed"));
         if (holdsFocus || pinned) returnFocus();
       };
       const ask = guard.current;
@@ -640,11 +671,11 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     // the anchor's own click closes like any other: a card that holds its close is asked first
     const ask = guard.current;
     if (mode === "pinned" && ask) {
-      ask((taken = true) => { if (taken) setMode("closed"); });
+      ask((taken = true) => { if (taken) morphRecordSwitch(morphId, modeNow.current, "closed", anchorRef.current, () => cardRef.current, () => setMode("closed")); });
       return;
     }
     if (mode === "pinned") {
-      setMode("closed");
+      morphRecordSwitch(morphId, modeNow.current, "closed", anchorRef.current, () => cardRef.current, () => setMode("closed"));
       return;
     }
     // a pin still waiting on another card's question, pressed again: that pin is given up
@@ -707,7 +738,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
         const proceed = (taken?: boolean) => {
           if (taken === false) return;
           dismissed.current = pinnable && pointerOver.current;
-          setMode("closed");
+          morphRecordSwitch(morphId, modeNow.current, "closed", anchorRef.current, () => cardRef.current, () => setMode("closed"));
         };
         const ask = guard.current;
         if (ask) ask(proceed);
@@ -763,7 +794,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     },
   };
 
-  const motionClass = !motion ? "" : anim.closing ? "hover-card-out" : openedWarm.current ? "hover-card-warm" : "hover-card-in";
+  const motionClass = !motion || pinnedMorph ? "" : anim.closing ? "hover-card-out" : openedWarm.current ? "hover-card-warm" : "hover-card-in";
 
   return (
     <>
@@ -774,11 +805,12 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
           id={id}
           role={pinned || actionFocused ? "dialog" : "tooltip"}
           aria-label={pinned || actionFocused ? label : undefined}
+          inert={inert ? true : undefined}
           {...{ [`data-${kind}`]: "" }}
           data-pinned={pinned ? "" : undefined}
           className={cn("fixed z-50", motionClass)}
           style={{ left: 0, top: 0, visibility: "hidden" }}
-          {...(motion ? anim.exitProps : {})}
+          {...(motion && !pinnedMorph ? anim.exitProps : {})}
           onKeyDown={(event) => hoverCardKeyDown(event, cardRef.current, pinned, () => dismissOpenCard({
             clear, holds: cardRef.current?.contains(document.activeElement) ?? false,
             mark: () => { dismissed.current = pinnable && pointerOver.current; }, close: () => setMode("closed"),

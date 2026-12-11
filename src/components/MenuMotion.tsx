@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
-/** A menu pops in over `--animate-pop-in` (100ms, opacity and a tiny scale)
- * and out over `--animate-pop-out`, quicker still; it stays mounted that long. */
+/** A menu pops in over `--animate-pop-in` (`fast`, opacity and a tiny scale)
+ * and out over `--animate-pop-out` (`instant`); it stays mounted that long. */
 export const MENU_ENTER_MS = MOTION_MS.fast;
-export const MENU_EXIT_MS = 75;
+export const MENU_EXIT_MS = MOTION_MS.instant;
 
 /** A revealed panel (useReveal) opens over `moderate` and folds away over `base`. */
 export const REVEAL_MOTION_MS = MOTION_MS.moderate;
@@ -29,7 +29,7 @@ export interface MenuMotion {
 
 /** Keep a menu mounted through its exit pop (`exitMs`), so close is the open
  * motion played backwards, faster. */
-export function useMenuMotion(open: boolean, exitMs: number = MENU_EXIT_MS): MenuMotion {
+export function useMenuMotion(open: boolean, exitMs: number = MENU_EXIT_MS, fadeOnReduce = true): MenuMotion {
   // True from the menu's first open until its close has finished playing.
   const [mounted, setMounted] = useState(open);
 
@@ -39,13 +39,14 @@ export function useMenuMotion(open: boolean, exitMs: number = MENU_EXIT_MS): Men
       return;
     }
     if (!mounted) return;
-    if (reducedMotion()) {
+    const reduced = reducedMotion();
+    if (reduced && !fadeOnReduce) {
       setMounted(false);
       return;
     }
-    const timer = window.setTimeout(() => setMounted(false), exitMs);
+    const timer = window.setTimeout(() => setMounted(false), reduced ? MOTION_MS.micro : exitMs);
     return () => window.clearTimeout(timer);
-  }, [open, mounted, exitMs]);
+  }, [open, mounted, exitMs, fadeOnReduce]);
 
   // Read `open` itself, not only the state that trails it, so the menu shows
   // on the render its trigger flips and goes inert on the render it closes.
@@ -91,7 +92,7 @@ export interface RevealMotion extends MenuMotion {
  * last line there). No height is animated from script and the content never
  * reflows. Under the reduced-motion rule the panel simply appears and goes. */
 export function useReveal(open: boolean, contentKey?: string | null, beforeReveal?: () => void): RevealMotion {
-  const motion = useMenuMotion(open, REVEAL_EXIT_MS);
+  const motion = useMenuMotion(open, REVEAL_EXIT_MS, false);
   const was = useRef<{ open: boolean; key: string | null | undefined }>({ open: false, key: contentKey });
   const before = useRef(beforeReveal);
   before.current = beforeReveal;

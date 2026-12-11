@@ -28,6 +28,7 @@ import { FileGlyph, PageRowGlyph } from "./LibraryGlyph";
 import { PageSharePopover } from "../PageShare";
 import { pageReadingUrl, usePagesPolicy } from "../page-controls";
 import { setLibraryPage } from "@/lib/library-page";
+import { armPageMorph } from "@/lib/morph-transition";
 import { fetchPageCatalog, patchFormerArtifact } from "@/lib/page-catalog";
 import { formerArtifactPage } from "../../../shared/page-catalog";
 import type { PublishedPageSummary } from "../../../shared/published-pages";
@@ -410,8 +411,8 @@ function LibraryRow({ attr, icon, name, trail, pinned, pinLabel, onTogglePin, me
     <li {...attr} className="group flex min-w-0 items-center gap-1 border-b border-hairline-weak px-2.5 py-1.5 last:border-b-0">
       {children(
         <>
-          <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden text-ink-secondary">{icon}</span>
-          <span className="min-w-0 flex-1 truncate text-[13px] text-ink" title={name}>{name}</span>
+          <span data-morph-image="" className="flex size-6 shrink-0 items-center justify-center overflow-hidden text-ink-secondary">{icon}</span>
+          <span data-morph-title="" className="min-w-0 flex-1 truncate text-[13px] text-ink" title={name}>{name}</span>
           {trail}
         </>,
       )}
@@ -493,7 +494,8 @@ function FileRow({ threadId, file, advanced, openMenus, onOpen, onJump, onDownlo
  * frame, refresh and window. */
 function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: ArtifactSummary; actions: ArtifactActions; now?: number; openMenus: boolean }) {
   const opener = useRef<HTMLButtonElement>(null);
-  const open = () => {
+  const open = (fromRow = false) => {
+    if (fromRow) armPageMorph("library", artifact.id, opener.current, null, false);
     if (artifact.popped) actions.closeWindow(artifact);
     setLibraryPage({ kind: "artifact", artifactId: artifact.id, botId: artifact.botId, title: artifact.title, threadId: artifact.threadId, opener: opener.current });
   };
@@ -530,7 +532,7 @@ function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: A
       )}
     >
       {(content) => (
-        <button ref={opener} type="button" onClick={open} aria-label={t("artifacts.openAria", { title: artifact.title })} className={OPEN_BUTTON}>
+        <button ref={opener} type="button" onClick={() => open(true)} aria-label={t("artifacts.openAria", { title: artifact.title })} className={OPEN_BUTTON}>
           {content}
         </button>
       )}
@@ -581,7 +583,10 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
   const pinned = page.pinned === true;
   const pinLabel = pinned ? t("botPanel.library.unpin") : t("botPanel.library.pin");
   const opener = useRef<HTMLButtonElement>(null);
-  const open = () => setLibraryPage({ kind: "page", pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title, opener: opener.current });
+  const open = (fromRow = false) => {
+    if (fromRow) armPageMorph("library", page.id, opener.current, null, false);
+    setLibraryPage({ kind: "page", pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title, opener: opener.current });
+  };
   return (
     <LibraryRow
       attr={{ "data-library-page": page.id }}
@@ -612,7 +617,7 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
       )}
     >
       {(content) => (
-        <button ref={opener} type="button" data-page-open onClick={open} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
+        <button ref={opener} type="button" data-page-open onClick={() => open(true)} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
           {content}
         </button>
       )}

@@ -44,7 +44,8 @@ const advance = async (ms: number) => { await act(async () => { await vi.advance
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   setLocale("fr");
-  // reduced motion: a closed card leaves at once (its exit is not what is tested)
+  // reduced motion: no morph. A pinned window fades on the short step, so a close
+  // waits that step out before the next card is the one left on screen.
   document.documentElement.dataset.reducedMotion = "true";
   resetRecordCards();
   resetRecordDetail();
@@ -432,7 +433,8 @@ describe("the card", () => {
       await advance(50);
       expect(box()).toEqual({ left: "60px", top: "32px", width: "1290px", height: "852px" });
       await act(async () => { chips()[1]!.click(); });
-      await advance(50);
+      // the ticket window is still on screen for the short fade, then this card is the one left
+      await advance(200);
       expect(card()!.textContent).toContain("Entreprise");
       expect(box()).toEqual({ left: "100px", top: "32px", width: "1240px", height: "852px" });
     });

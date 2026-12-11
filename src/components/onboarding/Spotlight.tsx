@@ -184,13 +184,13 @@ export function Spotlight({
       aria-live="polite"
     >
       <div
-        className="absolute inset-0 bg-black/55 transition-[clip-path] duration-[320ms] ease-out-quint motion-reduce:transition-none"
+        className="absolute inset-0 bg-black/55 transition-[clip-path] duration-enter ease-out-quint motion-reduce:transition-none"
         style={{ clipPath: cutout(settled ? rect : null) }}
         aria-hidden="true"
       />
       {rect && (
         <div
-          className="absolute ring-2 ring-accent transition-opacity duration-300"
+          className="absolute ring-2 ring-accent transition-opacity duration-enter"
           style={{
             left: rect.x,
             top: rect.y,
@@ -210,7 +210,7 @@ export function Spotlight({
           the two never fight over the same property */}
       <div
         data-tour-card
-        className="pointer-events-auto absolute left-0 top-0 w-[320px] transition-transform duration-[320ms] ease-out-quint motion-reduce:transition-none"
+        className="pointer-events-auto absolute left-0 top-0 w-[320px] transition-transform duration-enter ease-out-quint motion-reduce:transition-none"
         style={{ transform, width: cardWidth }}
       >
         <div
@@ -243,7 +243,7 @@ export function Spotlight({
                   type="button"
                   autoFocus
                   onClick={primary.onClick}
-                  className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink transition-transform duration-150 active:scale-[0.98]"
+                  className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink transition-transform duration-micro active:scale-[0.98]"
                 >
                   {primary.label}
                 </button>

@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { armPageMorph } from "@/lib/morph-transition";
 import { openPage, useOpenPage } from "@/lib/open-page";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import type { WebPanel } from "@/lib/web-panels";
@@ -70,7 +71,8 @@ export function ChatPinnedPages() {
   if (!panels.length) return null;
 
   const activeId = open?.pageId;
-  const openPanel = (panel: WebPanel) => {
+  const openPanel = (panel: WebPanel, source?: HTMLElement | null) => {
+    if (source) armPageMorph("pinned-page", panel.page.pageId, source, source, true);
     void openPage({
       pageId: panel.page.pageId,
       botId: panel.page.botId,
@@ -97,11 +99,11 @@ export function ChatPinnedPages() {
             aria-label={panel.name}
             title={panel.name}
             aria-pressed={panel.page.pageId === activeId}
-            onClick={() => openPanel(panel)}
+            onClick={(event) => openPanel(panel, event.currentTarget)}
             className={cn(PAGE_CHIP, panel.page.pageId === activeId && "text-accent")}
           >
             <AppWindow size={14} aria-hidden="true" />
-            <span className="min-w-0 truncate">{panel.name}</span>
+            <span data-morph-title="" className="min-w-0 truncate">{panel.name}</span>
           </button>
         ))
       ) : (

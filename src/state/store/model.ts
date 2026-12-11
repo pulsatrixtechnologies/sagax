@@ -1414,7 +1414,7 @@ export interface AppState {
   /** The persona editor (src/components/persona/PersonaEditorModal.tsx): one
    * bot's whole profile in a modal shaped like Achievements, opened from the
    * mascot's menu in the bot panel. Null when closed. */
-  personaEditor: { botId: string; section: BotSettingsSection; panel?: ProfilePanelSnapshot } | null;
+  personaEditor: { botId: string; section: BotSettingsSection; panel?: ProfilePanelSnapshot; returnToTeamMap?: boolean } | null;
   /** A settings sub-page pushed inside the section (src/components/
    * SettingsSubPage.tsx), e.g. General > About me; null shows the section.
    * Any toggleAppSettings that names none (another section, closing) clears it. */
@@ -1895,7 +1895,7 @@ export type Action =
   | { type: "toggleAppSettings"; open?: boolean; section?: AppSettingsSection; subPage?: string; phonePairing?: boolean; inProfile?: boolean }
   | { type: "openBotCatalog"; section?: "templates"; installUrl?: string }
   | { type: "closeBotCatalog" }
-  | { type: "openPersonaEditor"; botId: string; section?: BotSettingsSection }
+  | { type: "openPersonaEditor"; botId: string; section?: BotSettingsSection; fromTeamMap?: boolean }
   | { type: "personaEditorSection"; section: BotSettingsSection }
   | { type: "closePersonaEditor" }
   | { type: "toggleShortcuts"; open?: boolean }

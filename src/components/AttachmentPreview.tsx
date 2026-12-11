@@ -531,7 +531,7 @@ export function AttachmentPreviewDialog({
                 onPointerCancel={() => { drag.current = null; }}
                 style={zoom !== 1 ? { transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)` } : undefined}
                 className={cn(
-                  "block max-h-full max-w-full rounded-lg object-contain shadow-2xl transition-[opacity,transform] duration-150 motion-reduce:transition-none",
+                  "block max-h-full max-w-full rounded-lg object-contain shadow-2xl transition-[opacity,transform] duration-micro motion-reduce:transition-none",
                   zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in",
                   loaded ? "opacity-100" : "opacity-0",
                 )}
@@ -701,7 +701,7 @@ export function AttachmentThumbnail({
               if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
             }}
             className={cn(
-              whole ? "block size-full object-contain" : "block size-full object-cover transition duration-200 group-hover/image:scale-[1.015]",
+              whole ? "block size-full object-contain" : "block size-full object-cover transition duration-ui group-hover/image:scale-[1.015]",
               state === "ready" ? "opacity-100" : "opacity-0",
             )}
           />

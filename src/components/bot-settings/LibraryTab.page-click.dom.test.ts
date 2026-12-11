@@ -183,7 +183,7 @@ function MainConversation({ state, dispatch, showThreads, rows }: {
   );
 }
 
-function mountNavigation({ pages = [page], withArtifact = false, selectedId = "bot1", showThreads = false, availableBots = bots, openMenus = false } = {}) {
+function mountNavigation({ pages = [page], withArtifact = false, selectedId = "bot1", showThreads = false, availableBots = bots, openMenus = false, settingsOpen = false } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -192,7 +192,7 @@ function mountNavigation({ pages = [page], withArtifact = false, selectedId = "b
     list: { artifacts: withArtifact ? [artifact] : [], error: false, reload: () => {}, patch: () => {} },
   });
   function Harness() {
-    const [state, dispatch] = useReducer(reducer, { ...initialState, selectedId, bots: availableBots });
+    const [state, dispatch] = useReducer(reducer, { ...initialState, selectedId, bots: availableBots, settingsOpen });
     applyNavigation = dispatch;
     const value = { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
     return createElement(BotEditorStore, { value, children: createElement(MainConversation, { state, dispatch, showThreads, rows }) });
@@ -217,6 +217,46 @@ describe("Library conversation navigation", () => {
     await act(async () => { close.click(); });
     await frames();
     expect(document.activeElement).toBe(row);
+    expect(host.querySelector("[data-target]")).toBeNull();
+  });
+
+  it("keeps the current bot's page closable when a narrow screen closes settings before the morph publishes", async () => {
+    // A settings close on a narrow screen re-renders before the deferred panel exists.
+    // The visit stays pending until that panel is published, so Close still closes it.
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query.includes("max-width: 1023px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+      onchange: null,
+    }) as MediaQueryList);
+    try {
+      const host = mountNavigation({ settingsOpen: true });
+      const row = host.querySelector<HTMLButtonElement>("[data-page-open]")!;
+      await act(async () => { row.click(); });
+      expect(host.querySelector("[data-target=t1][data-kind=page]")).not.toBeNull();
+      await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-close]")!.click(); });
+      expect(host.querySelector("[data-target]")).toBeNull();
+    } finally {
+      matchMedia.mockRestore();
+    }
+  });
+
+  it("replaces an open Library page with a second visit in the same chat", async () => {
+    const next = { ...page, id: "pageBBBB2222", title: "Next report" };
+    const host = mountNavigation({ pages: [page, next] });
+    const open = async (id: string) => {
+      const row = host.querySelector<HTMLButtonElement>(`[data-library-page="${id}"] [data-page-open]`)!;
+      await act(async () => { row.click(); });
+    };
+    await open(page.id);
+    expect(host.querySelector("[data-page-surface] h2")?.textContent).toContain(page.title);
+    await open(next.id);
+    expect(host.querySelector("[data-page-surface] h2")?.textContent).toContain(next.title);
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-close]")!.click(); });
     expect(host.querySelector("[data-target]")).toBeNull();
   });
 

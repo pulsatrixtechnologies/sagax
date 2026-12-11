@@ -39,6 +39,7 @@ function ComposerLiveSend({
   ctaTone,
   sendLabelFor,
   sendTitleFor,
+  parsesGoal,
 }: {
   draftId: string;
   retro?: boolean;
@@ -51,8 +52,10 @@ function ComposerLiveSend({
   ctaTone: CtaTone;
   sendLabelFor: () => string;
   sendTitleFor: () => string;
+  /** False in a direct message, where `/goal` is ordinary text. */
+  parsesGoal: boolean;
 }) {
-  const filled = useDraftFilled(draftId);
+  const filled = useDraftFilled(draftId, parsesGoal);
   const blocked = sendBlockStops(sendBlock as SendBlock | null);
   if (retro) {
     return (
@@ -210,6 +213,7 @@ export function ComposerActionBar({
       ctaTone={ctaTone}
       sendLabelFor={sendLabelFor}
       sendTitleFor={sendTitleFor}
+      parsesGoal={!group?.dm}
     />
   );
   const voiceControl = locked || dictating || voiceNoting ? null : (

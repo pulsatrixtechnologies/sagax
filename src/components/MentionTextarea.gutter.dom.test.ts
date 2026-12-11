@@ -124,6 +124,50 @@ it("clears the gutter when keys shrink a long draft and a short key does not rea
   expect(clientWidth).not.toHaveBeenCalled();
 });
 
+it("keeps the classic bar when 118 characters still overflow a narrow field", async () => {
+  // Reason: shrinking from 128 to 118 wide characters with no newline left the
+  // 16 px bar on the textarea and cleared the mirror, because 118 is under the
+  // wide-field guess. The gutter follows the measured bar.
+  bar = 16;
+  paint("W".repeat(128));
+  expect(mirror().style.getPropertyValue("--mention-bar-end")).toBe("16px");
+  offsetWidth.mockClear();
+  clientWidth.mockClear();
+  type("W".repeat(118));
+  await frames(2);
+  expect(mirror().style.getPropertyValue("--mention-bar-end")).toBe("16px");
+  expect(offsetWidth).toHaveBeenCalled();
+});
+
+it("pads a narrow field from the measured bar before 120 characters", async () => {
+  // Reason: typing in a 160 px field overflows without a newline and without
+  // reaching 120 characters. The old guess left the mirror pad at 0 while the
+  // textarea kept its classic bar.
+  bar = 16;
+  paint("");
+  offsetWidth.mockClear();
+  clientWidth.mockClear();
+  type("W".repeat(118));
+  await frames(2);
+  expect(mirror().style.getPropertyValue("--mention-bar-end")).toBe("16px");
+  expect(offsetWidth).toHaveBeenCalled();
+});
+
+it("measures the bar on a width change under 120 characters", () => {
+  // Reason: narrowing the field can show the classic bar with no key. A draft
+  // under 120 characters used to clear the pad instead of measuring.
+  bar = 0;
+  paint("W".repeat(118));
+  expect(mirror().style.getPropertyValue("--mention-bar-end")).toBe("0px");
+  offsetWidth.mockClear();
+  bar = 16;
+  resizeTo(400);
+  expect(offsetWidth).not.toHaveBeenCalled();
+  resizeTo(160);
+  expect(mirror().style.getPropertyValue("--mention-bar-end")).toBe("16px");
+  expect(offsetWidth).toHaveBeenCalled();
+});
+
 it("measures the classic bar again when the field width changes", () => {
   bar = 15;
   paint(LONG);

@@ -40,15 +40,17 @@ it("sizes the composer, its mirror and its sizer from one rule, 14 px, 16 px on 
 // (padding-bottom plus 1 px), so the scrolled text sat too high. That correction reads
 // scrollHeight. It runs only when the draft contains a line break, on the
 // frame after the text write, never on the plain-key path.
-// The classic bar is the other read, and the reason is the same spot: Hibou 98
+// The classic bar is the other read, and the reason is written here: Hibou 98
 // keeps its native bar, which narrows the textarea, so the mirror's end padding
-// follows that width. The read is offsetWidth. It runs only for a line break
-// or a draft long enough to reach the six-line cap, never on a short one-line key.
-// A draft that shrinks back under that cap used to leave the old bar width on
-// the mirror, so the highlight wrapped before the caret. The short path clears
-// the variables and does not read the box. A later width change measures again,
-// because the bar can appear or vanish without a key. The mount observation is
-// not a change: the layout effect already padded a long draft.
+// follows that width. The read is offsetWidth. A short one-line key (under
+// GUTTER_SKIP_UNDER, no line break) clears and does not read the box.
+// A 160 px field still overflows at 118 wide characters with no newline, which
+// is under the wide-field guess of 120. Leaving the pad at 0 wrapped the
+// highlight off the caret. The base gutter and a width change measure the bar
+// for any longer draft. A key reads the box once the draft can overflow the
+// observed width, or a bar is already padded, and otherwise keeps the
+// wide-field guess so an ordinary line does not lay the window out. The mount
+// observation is not a change: the layout effect already padded that draft.
 it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHeight read", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -72,6 +74,8 @@ it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHei
   expect(source).toContain("offsetWidth");
   expect(source).toContain("text.includes(\"\\n\")");
   expect(source).toContain("GUTTER_READ_AT");
+  expect(source).toContain("GUTTER_SKIP_UNDER");
+  expect(source).toContain("NARROW_FIELD_PX");
   expect(source).toContain("clearMirrorGutter");
   expect(source).toContain("ResizeObserver");
 });

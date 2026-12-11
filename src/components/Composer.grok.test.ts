@@ -126,6 +126,16 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", text: "hello" }));
   });
 
+  it("keeps Voice when the draft is a bare /goal", () => {
+    // Reason: a bare /goal parses to an empty goal body. Send used to enable
+    // and take the Voice seat. A goal with a body still sends.
+    render(createElement(Composer, { bot: bot("pink") }));
+    type("/goal");
+    expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("voice");
+    type("/goal ship it");
+    expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("send");
+  });
+
   // Hibou 98 draws its own Send. The voice seat used to take a standard Send
   // as well once the draft filled, so a typed field showed two. The seat stays
   // on voice and the standard button is absent, under that skin and while locked.

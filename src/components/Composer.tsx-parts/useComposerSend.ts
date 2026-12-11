@@ -44,6 +44,7 @@ import { useSendFeedback } from "@/lib/use-send-feedback";
 import { dataWindowEnabled } from "@/lib/feature-flags";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
 import { goalSubcommandBlock, goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "@/lib/composer-commands";
+import { composerHasEffectiveContent } from "@/lib/composer-effective-content";
 import { pinnedQuestionAnswer } from "@/lib/pending-question";
 import { parseLoopCommand, type LoopCommand } from "@/lib/composer-loop";
 import { useRetroSkin } from "../RetroChromeHost";
@@ -52,12 +53,13 @@ import { useStoreSelector } from "@/state/store-selector";
 
 export function useComposerSend({
   draftId,
+  text,
   setText,
   attachments,
   setAttachments,
   editText,
   editAttachments,
-  effectiveText,
+  effectiveText: _effectiveText,
   channelMode: _channelMode,
   setChannelMode,
   attachmentPending,
@@ -181,7 +183,7 @@ export function useComposerSend({
     }
     editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
   };
-  const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
+  const hasContent = composerHasEffectiveContent(text, attachments.length, !group?.dm);
   const sendLabelFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queue") : t("composer.send.message");
   const sendTitleFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queueHint") : `${t("chat.send")} (${sendLabel})`;
   const retroSkin = useRetroSkin();

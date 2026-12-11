@@ -214,6 +214,7 @@ export function Composer({
     draftId,
     editText: draft.editText,
     setCaret: focus.setCaret,
+    parsesGoal: !group?.dm,
   });
 
   return (

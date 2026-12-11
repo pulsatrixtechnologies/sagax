@@ -3,6 +3,7 @@
 // coming back to a task — in this session or after a restart — finds what you
 // were typing still there.
 import { useCallback, useEffect, useState, useSyncExternalStore, type SetStateAction } from "react";
+import { composerHasEffectiveContent } from "./composer-effective-content.js";
 import { isAttachment, type Attachment } from "./composer-attachments.js";
 
 const KEY = "omb-drafts";
@@ -647,11 +648,12 @@ export function useComposerChannelMode(id: string): [ChannelMode, (next: SetStat
   return [mode, set];
 }
 
-/** True when the draft has words or a chip. Flips once, not on every key. */
-export function useDraftFilled(id: string): boolean {
+/** True when the draft has words the send would carry, or a chip. Flips once, not on every key.
+ * `parsesGoal` is false in a direct message, where `/goal` is ordinary text. */
+export function useDraftFilled(id: string, parsesGoal: boolean): boolean {
   return useSyncExternalStore(
     (listener) => subscribeDraftText(id, listener),
-    () => currentDraftText(id).trim().length > 0 || currentDraftAttachments(id).length > 0,
+    () => composerHasEffectiveContent(currentDraftText(id), currentDraftAttachments(id).length, parsesGoal),
     () => false,
   );
 }

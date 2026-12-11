@@ -24,12 +24,54 @@ function parkCaret(input: HTMLTextAreaElement): void {
   if (input.scrollTop > reveal) input.scrollTop = reveal;
 }
 
-/** Past this, a draft can fill the six-line cap and grow a classic bar.
- * A short one-line key stays under it and does not read the box. */
+/** Past this, a wide field can fill the six-line cap and grow a classic bar.
+ * A shorter one-line key still skips the read, unless the field is narrow
+ * enough that this many characters already overflow, or a bar is padded. */
 const GUTTER_READ_AT = 120;
 
-function draftMayScroll(text: string): boolean {
-  return text.includes("\n") || text.length >= GUTTER_READ_AT;
+/** A handful of letters cannot fill six lines, even in a 160 px field.
+ * Clearing that draft does not read the box. */
+const GUTTER_SKIP_UNDER = 8;
+
+/** One em at the composer's 14 px size. The guess starts a line early, so a
+ * wider glyph still measures before the bar appears. */
+const WIDE_CHAR_PX = 14;
+
+/** Horizontal padding on both sides (px-1) plus the classic bar. A 160 px
+ * field still overflows at 118 characters, so the guess subtracts this
+ * before it lets a key skip the read. */
+const GUTTER_CHROME_PX = 4 + 4 + 16;
+
+/** Width used until the field is observed. 160 px is the narrow field that
+ * still shows a classic bar under 120 characters. */
+const NARROW_FIELD_PX = 160;
+
+function genuinelyShort(text: string): boolean {
+  return !text.includes("\n") && text.length < GUTTER_SKIP_UNDER;
+}
+
+/** Characters that still fit in five lines at this width. The sixth line is
+ * the cap, and the bar appears as that line fills. */
+function charsBeforeScroll(width: number): number {
+  const textWidth = Math.max(WIDE_CHAR_PX, width - GUTTER_CHROME_PX);
+  const perLine = Math.max(1, Math.floor(textWidth / WIDE_CHAR_PX));
+  return perLine * 5;
+}
+
+function gutterIsSet(mirror: HTMLElement): boolean {
+  for (const name of ["--mention-bar-end", "--mention-bar-start"]) {
+    const current = mirror.style.getPropertyValue(name);
+    if (current && current !== "0px") return true;
+  }
+  return false;
+}
+
+function draftMayScroll(text: string, width: number, gutterSet: boolean): boolean {
+  if (genuinelyShort(text)) return false;
+  if (text.includes("\n") || text.length >= GUTTER_READ_AT) return true;
+  if (gutterSet) return true;
+  const known = width >= 0 ? width : NARROW_FIELD_PX;
+  return text.length >= charsBeforeScroll(known);
 }
 
 /** Hibou 98's classic bar narrows the textarea. The mirror does not scroll,
@@ -57,8 +99,10 @@ function clearMirrorGutter(mirror: HTMLElement): void {
   }
 }
 
+/** The base gutter and a later width change follow the measured bar. A short
+ * one-line draft clears and does not read the box. */
 function applyMirrorGutter(input: HTMLTextAreaElement, mirror: HTMLElement): void {
-  if (!draftMayScroll(input.value)) {
+  if (genuinelyShort(input.value)) {
     clearMirrorGutter(mirror);
     return;
   }
@@ -66,9 +110,14 @@ function applyMirrorGutter(input: HTMLTextAreaElement, mirror: HTMLElement): voi
 }
 
 /** The first observation is the mount size; the layout effect already
- * measured a long draft. A later width change can show or hide a classic
- * bar with no key. A short draft clears and does not read the box. */
-function watchMirrorWidth(input: HTMLTextAreaElement, mirror: HTMLElement): () => void {
+ * measured a draft that can overflow. A later width change can show or hide
+ * a classic bar with no key. A short draft clears and does not read the box.
+ * The observed width is kept either way, so a key can decide without reading. */
+function watchMirrorWidth(
+  input: HTMLTextAreaElement,
+  mirror: HTMLElement,
+  onWidth: (width: number) => void,
+): () => void {
   if (typeof ResizeObserver === "undefined") return () => {};
   let width = -1;
   const observer = new ResizeObserver((entries) => {
@@ -76,6 +125,7 @@ function watchMirrorWidth(input: HTMLTextAreaElement, mirror: HTMLElement): () =
     if (next < 0 || next === width) return;
     const initial = width < 0;
     width = next;
+    onWidth(width);
     if (initial) return;
     applyMirrorGutter(input, mirror);
   });
@@ -122,9 +172,10 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     if (!input || !sizer || !mirror) return;
     let frame = 0;
     let follow = 0;
+    let fieldWidth = -1;
     const onInput = () => {
       // A shrink must not let the previous frame measure the bar back on.
-      if (!draftMayScroll(input.value) && follow) {
+      if (!draftMayScroll(input.value, fieldWidth, gutterIsSet(mirror)) && follow) {
         cancelAnimationFrame(follow);
         follow = 0;
       }
@@ -151,17 +202,16 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
         } else {
           renderShape((n) => n + 1);
         }
-        // One line never scrolls, and reading the box there would lay the
-        // window out on the plain-key path. A line break parks the caret.
-        // A draft long enough to grow a classic bar pads the mirror. When
-        // that draft shrinks, the bar goes away and the old pad would wrap
-        // the highlight before the caret, so the short path clears it and
-        // does not read the box.
-        if (draftMayScroll(text)) {
+        // A short one-line key never scrolls, and reading the box there would
+        // lay the window out. A line break parks the caret. A draft that can
+        // overflow, including 118 characters in a 160 px field, pads the
+        // mirror from the measured bar. When that bar is gone the pad clears.
+        // The short path does not read the box.
+        if (draftMayScroll(text, fieldWidth, gutterIsSet(mirror))) {
           if (follow) cancelAnimationFrame(follow);
           follow = requestAnimationFrame(() => {
             follow = 0;
-            if (!draftMayScroll(input.value)) {
+            if (!draftMayScroll(input.value, fieldWidth, gutterIsSet(mirror))) {
               clearMirrorGutter(mirror);
               return;
             }
@@ -176,7 +226,7 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
       });
     };
     input.addEventListener("input", onInput);
-    const stopWidth = watchMirrorWidth(input, mirror);
+    const stopWidth = watchMirrorWidth(input, mirror, (next) => { fieldWidth = next; });
     return () => {
       input.removeEventListener("input", onInput);
       stopWidth();
@@ -193,8 +243,8 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   }, [inputRef]);
   const shown = latest.current;
   // A saved draft, or a shell render while text is already there, does not
-  // go through the key path. Pad the mirror once then. A short draft clears
-  // a gutter left by a longer one and does not read the box.
+  // go through the key path. Pad the mirror from the measured bar once then.
+  // A short draft clears a gutter left by a longer one and does not read the box.
   useLayoutEffect(() => {
     const input = inputRef.current;
     const mirror = mirrorRef.current;

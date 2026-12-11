@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { composerHasEffectiveContent } from "@/lib/composer-effective-content";
 import { currentDraftAttachments } from "@/lib/drafts";
 import { continueListOnEnter } from "@/lib/composer-list-continue";
 import { imeComposing, sendsMessage, type SendKey } from "@/lib/send-key";
@@ -42,6 +43,7 @@ export function useComposerKeyDown({
   draftId,
   editText,
   setCaret,
+  parsesGoal,
 }: {
   commandPickerOpen: boolean;
   mentionPickerOpen: boolean;
@@ -75,12 +77,14 @@ export function useComposerKeyDown({
   editText: (next: string) => void;
   setCaret: (caret: number) => void;
   draftId: string;
+  /** False in a direct message, where `/goal` is ordinary text. */
+  parsesGoal: boolean;
 }) {
   return (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // The shell does not re-render on a plain key, so the draft is whatever
     // the field holds right now, plus chips that live beside it.
     const liveText = e.currentTarget.value;
-    const liveHas = liveText.trim().length > 0 || currentDraftAttachments(draftId).length > 0;
+    const liveHas = composerHasEffectiveContent(liveText, currentDraftAttachments(draftId).length, parsesGoal);
     // an input method's keys pick its own candidates: its confirming
     // Enter must not pick a mention or command, nor its arrows move them
     if (imeComposing(e.nativeEvent)) return;

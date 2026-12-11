@@ -19,7 +19,10 @@
 //   "page", so the list keeps telling which strings are not about this object;
 // - new with the decision: no string calls a thing made in Sagax an
 //   "Artifact" as a separate kind. The word stays for a Claude artifact and
-//   for the outputs of a coding run, each listed below with its reason.
+//   for the outputs of a coding run, each listed below with its reason;
+// - [D-20261210-020] "Page partout": a page's card (its label, its screen
+//   reader name) and the Library list say "Page", as the iPhone does; screen
+//   names such as "My apps" keep theirs.
 import { readFileSync } from "node:fs";
 
 import { expect, it } from "vitest";
@@ -93,6 +96,17 @@ it("the word page names what a bot makes in Sagax, in English and in French (D-2
   expect([en["palette.group.artifacts"], fr["palette.group.artifacts"]]).toEqual(["Pages", "Pages"]);
   expect([en["pageTarget.sagax_page.name"], fr["pageTarget.sagax_page.name"]]).toEqual(["Sagax page", "Page Sagax"]);
   expect([en["pageTarget.claude_artifact.name"], fr["pageTarget.claude_artifact.name"]]).toEqual(["Claude artifact", "Artefact Claude"]);
+});
+
+it("a page's card and the Library call it a Page, on the desktop as on the iPhone (D-20261210-020)", () => {
+  // the small label under the card's title, and what a screen reader hears
+  const card = ["pages.label", "pages.cardAria", "pages.card.deleted", "pages.cardOpen", "pages.untitled", "rich.artifact.title", "rich.artifact.aria"];
+  expect(card.map((key) => en[key])).toEqual(["Page", "Page proposed: {title}", "Page deleted", "Open the page {title}", "Untitled page", "Page", "Page: {title}"]);
+  expect(card.map((key) => fr[key])).toEqual(["Page", "Page proposée : {title}", "Page supprimée", "Ouvrir la page {title}", "Page sans titre", "Page", "Page : {title}"]);
+  // the Library list: a row's tooltip, the shared section and the empty line
+  const library = ["botPanel.library.pageTitle", "botPanel.library.sharedPages", "botPanel.library.empty"];
+  expect(library.map((key) => en[key])).toEqual(["Page: {state}", "Shared pages", "Files and pages from this chat show up here."]);
+  expect(library.map((key) => fr[key])).toEqual(["Page : {state}", "Pages partagées", "Les fichiers et les pages de cette discussion apparaissent ici."]);
 });
 
 it("no string a person reads calls a thing made in Sagax an artifact, in English or in French", () => {

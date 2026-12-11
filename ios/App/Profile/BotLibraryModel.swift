@@ -97,7 +97,7 @@ struct BotArtifactSheet: View {
                     ) {}
                     .ignoresSafeArea(edges: .bottom)
                 } else if failed {
-                    Text("Couldn't open this artifact.")
+                    Text("Couldn't open this page.")
                         .font(Theme.Font.body)
                         .foregroundStyle(Theme.textSecondary)
                 } else {

@@ -552,6 +552,30 @@ describe("a link from the home folder", () => {
     expect((await listMessageFolder("~/Desktop", [workspace], { home })).entries.map((entry) => entry.name)).toEqual(["drawing.svg"]);
   });
 
+  it("refuses a credential store under the home, and a symlink that only looks ordinary [D-20261211-007]", async () => {
+    // D-20261211-007 keeps credentials refused while the rest of the home stays
+    // open. These stores have ordinary names, so the hidden-name rule does not
+    // see them. The desktop already refuses this same list. The canonical path
+    // is what is judged, so a symlink with an ordinary name does not launder one.
+    mkdirSync(join(home, "Library", "Cookies"), { recursive: true });
+    mkdirSync(join(home, "Library", "Application Support", "sagax"), { recursive: true });
+    mkdirSync(join(home, "Documents"), { recursive: true });
+    writeFileSync(join(home, "Library", "Cookies", "Cookies.binarycookies"), "cookies");
+    writeFileSync(join(home, "Library", "Application Support", "sagax", "credentials.bin"), "store");
+    writeFileSync(join(home, "Documents", "letter.txt"), "hello");
+    const refused = { status: 403, code: "secret_file" };
+    const cookies = "~/Library/Cookies/Cookies.binarycookies";
+    await expect(openMessageFile(cookies, [workspace], { home })).rejects.toMatchObject(refused);
+    await expect(statMessageFile(cookies, [workspace], { home })).resolves.toBeNull();
+    await expect(openMessageFile(join(home, "Library", "Application Support", "sagax", "credentials.bin"), [workspace], { home })).rejects.toMatchObject(refused);
+    symlinkSync(join(home, "Library", "Cookies", "Cookies.binarycookies"), join(home, "Desktop", "c.bin"));
+    await expect(openMessageFile("~/Desktop/c.bin", [workspace], { home })).rejects.toMatchObject(refused);
+    await expect(listMessageFolder("~/Library/Cookies", [workspace], { home })).rejects.toMatchObject(refused);
+    const opened = await openMessageFile("~/Documents/letter.txt", [workspace], { home });
+    expect((await opened.read()).toString()).toBe("hello");
+    await opened.handle.close();
+  });
+
   it("leaves a conversation folder that is the home itself as it was", async () => {
     const opened = await openMessageFile("~/Desktop/.hidden-note.txt", [home], { home });
     expect((await opened.read()).toString()).toBe("hidden");

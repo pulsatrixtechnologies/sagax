@@ -8,30 +8,16 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { lentScreenArguments, lentScreenToolListing } from "./lent-screen-tools.mjs";
+import { personalSecretPaths, PROTECTED_PATH_REFUSAL as PROTECTED } from "../shared/personal-secret-paths.mjs";
 
 const LIMIT = 256 * 1024;
-const PROTECTED = "Desktop credentials and sharing settings cannot be accessed through a shared folder";
 const GIT_INTERNALS = "Files inside .git cannot be changed through a shared folder: git runs commands from its configuration and hooks";
 
-/** Where a person keeps the keys that open a shell or an account (SSH, cloud
- * and package CLIs, the coding engines, keychains and browser cookie stores)
- * and the places that run code by themselves (login items, git and shell
- * configuration, ~/.local/bin). No folder grant reaches these, read-only or
- * not, however the shared folder around them was chosen. Relative to home;
- * entries that do not exist on this machine protect nothing. */
-const PERSONAL_SECRETS = [
-  ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".netrc", ".git-credentials", ".npmrc", ".pypirc",
-  ".claude", ".claude.json", ".codex", ".mozilla", ".local/share/keyrings", ".local/bin",
-  ".config/gh", ".config/gcloud", ".config/op", ".config/git", ".config/fish", ".config/autostart", ".config/systemd",
-  ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".config/microsoft-edge",
-  "Library/Keychains", "Library/Cookies", "Library/LaunchAgents", "Library/Safari",
-  "Library/Application Support/Google/Chrome", "Library/Application Support/Chromium",
-  "Library/Application Support/BraveSoftware", "Library/Application Support/Microsoft Edge",
-  "Library/Application Support/Firefox", "Library/Application Support/Arc",
-];
-export function personalSecretPaths(home) {
-  return typeof home === "string" && home ? PERSONAL_SECRETS.map(entry => path.join(home, ...entry.split("/"))) : [];
-}
+/** Where a person keeps the keys that open a shell or an account, and the
+ * places that run code by themselves. One list (shared/personal-secret-paths.mjs):
+ * no folder grant reaches these, read-only or not. Entries that do not exist
+ * on this machine protect nothing. */
+export { personalSecretPaths };
 
 /** The computer-control tools a lent screen offers, and the arguments each
  * accepts: observing windows and operating apps the way a person at the

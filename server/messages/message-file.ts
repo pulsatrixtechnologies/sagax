@@ -16,6 +16,7 @@ import { windowsPathDestinations } from "../../shared/markdown-windows-paths.ts"
 import { linkPlainPaths } from "../../shared/markdown-plain-paths.ts";
 import { ARCHIVE_MIME_BY_EXTENSION } from "../attachments/attachment-mimes.ts";
 import { isSharedHost } from "../host-kind.ts";
+import { personalSecretRelative } from "../../shared/personal-secret-paths.mjs";
 import { sensitiveReadPath } from "../safety/sensitive-path.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "../secret-folder.ts";
 
@@ -468,11 +469,15 @@ function holdingRoot(lookup: LinkLookup, canonical: string): { root: string; via
 }
 
 /** Refused in that root: the secret folder anywhere, and under the home only,
- * a hidden or credential name. */
+ * a hidden name or a credential store. The store list is the desktop's
+ * (shared/personal-secret-paths.mjs), matched on this canonical path, so a
+ * symlink is judged by where it leads. */
 function refusal(held: { root: string; viaHome: boolean }, canonical: string): Error | null {
   if (inSecretFolder(canonical)) return statusError(403, SECRET_FILE_REFUSAL, "secret_file");
   const rest = held.viaHome ? relative(held.root, canonical) : "";
-  return rest && sensitiveReadPath(rest) ? statusError(403, HOME_SENSITIVE_REFUSAL, "secret_file") : null;
+  return rest && (sensitiveReadPath(rest) || personalSecretRelative(rest))
+    ? statusError(403, HOME_SENSITIVE_REFUSAL, "secret_file")
+    : null;
 }
 
 export function mimeFor(path: string): string {

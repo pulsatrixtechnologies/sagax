@@ -2,6 +2,7 @@
 // the person whose computer it is, and for no one else.
 import { describe, expect, it, vi } from "vitest";
 
+import { PROTECTED_PATH_REFUSAL } from "../../shared/personal-secret-paths.mjs";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
 import { computerFilesFor, type ComputerFilesHost } from "./computer-files.ts";
 
@@ -74,5 +75,16 @@ describe("the computer a bot's file link opens on", () => {
     const gone = computerFilesFor(dropped.value, "pr_ada", "t-ada");
     if (gone?.kind !== "desktop") throw new Error("expected the person's computer");
     await expect(gone.read("~/Desktop/drawing.svg")).rejects.toMatchObject({ status: 503, code: "computer_offline" });
+  });
+
+  it("maps a desktop refusal of a protected path to 403", async () => {
+    // The desktop answers this sentence with no HTTP status. Rethrowing it
+    // made the chat link a 500. It is the same credential refusal (secret_file).
+    const refused = host({
+      request: vi.fn(async () => ({ content: [{ type: "text", text: PROTECTED_PATH_REFUSAL }], isError: true })),
+    });
+    const own = computerFilesFor(refused.value, "pr_ada", "t-ada");
+    if (own?.kind !== "desktop") throw new Error("expected the person's computer");
+    await expect(own.read("~/Library/Cookies/Cookies.binarycookies")).rejects.toMatchObject({ status: 403, code: "secret_file" });
   });
 });

@@ -14,6 +14,7 @@ import { posix, win32 } from "node:path";
 
 import { pullDesktopFile } from "../desktop/desktop-bridge-tools.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
+import { PROTECTED_PATH_REFUSAL } from "../../shared/personal-secret-paths.mjs";
 import { sensitiveReadPath } from "../safety/sensitive-path.ts";
 import { inSecretFolder } from "../secret-folder.ts";
 import { homeRelativePath, messageFileMaxBytes, mimeFor } from "./message-file.ts";
@@ -77,6 +78,11 @@ async function readOnComputer(host: ComputerFilesHost, reader: string, path: str
     if (code === "not_connected") throw failure(503, "the computer that holds this file is offline", "computer_offline");
     if (status === undefined && /ENOENT|no such file|not a file|cannot find/i.test((error as Error).message)) {
       throw failure(404, "the linked file is unavailable");
+    }
+    // The desktop refuses a protected path with this sentence and no status.
+    // Leaving that error as it arrived answered 500.
+    if ((error as Error).message === PROTECTED_PATH_REFUSAL) {
+      throw failure(403, "hidden and credential files are not opened from a chat link", "secret_file");
     }
     throw error;
   }

@@ -327,10 +327,11 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
       {list.accounts.error && <p role="alert" className="text-[12px] text-danger">{list.accounts.error}</p>}
       {list.piServers.loadError && <p role="alert" className="text-[12px] text-danger">{list.piServers.loadError}</p>}
       <div data-settings-card="providers.list">
+        {/* D-20261211-004: Account > Connected accounts; the list's sentence opens its help */}
         <SettingsGroup
-          title={t("providers.listTitle")}
+          title={t("settings.group.connectedAccounts")}
           groupId="providers"
-          accessory={<HelpTip label={t("settings.moreAbout", { title: t("providers.title") })}>{t("providers.help")}</HelpTip>}
+          accessory={<HelpTip label={t("settings.moreAbout", { title: t("providers.title") })}>{t("providers.listTitle")} {t("providers.help")}</HelpTip>}
         >
           {list.organization && list.issuer && (
             <div data-providers-console="" className="px-3.5 pt-2.5">

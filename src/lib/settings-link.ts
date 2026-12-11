@@ -14,6 +14,8 @@ export { currentSettingsSection, mergedSettingsCard };
 const SECTION_LABEL = {
   account: "settings.section.account",
   general: "settings.section.general",
+  // D-20261211-004: the reference's Bot page
+  bot: "settings.section.bot",
   organization: "settings.section.organization",
   appearance: "settings.section.appearance",
   experimental: "settings.section.developer",
@@ -22,18 +24,21 @@ const SECTION_LABEL = {
   // (2026-10-14, "Models and voice" until 2026-10-28, when Voice became a
   // page of its own); Privacy and Memory are cards of Notifications and
   // Organization. A pointer names the page that shows them.
-  connections: "settings.section.providers",
+  // D-20261211-004: the provider list is Account > Connected accounts
+  connections: "settings.section.account",
   connectedApps: "settings.section.models",
   decisionModel: "settings.section.models",
   engines: "settings.section.models",
-  providers: "settings.section.providers",
+  providers: "settings.section.account",
   voice: "settings.section.voice",
   // Pair devices, Activity and Email are hidden (2026-10-14), People and
   // Installations too (2026-10-15): a pointer names the page an old link opens.
   // #6086: Remote access came back as the Devices page, one page further on
   // Computer, so its old id names Computer.
-  companion: "settings.section.computer",
-  computer: "settings.section.computer",
+  // D-20261211-004: the Devices page is one page further on Permissions, the
+  // bots' computer is on Bot.
+  companion: "settings.sub.devices",
+  computer: "settings.section.bot",
   permissions: "settings.sub.systemPermissions",
   usage: "settings.section.usage",
   // 2026-10-28: Security and Vault are pages again.

@@ -6063,3 +6063,66 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
 }
+
+/* M-20261211-002, D-20261211-004: the Settings window as the reference app draws it, measured on its
+   screenshots (2x): cards with a large corner (the skin's xl corner x 1.5, so 18px on the default skin
+   and square where the skin is square), a hairline between the rows of a card inset by the rows' text
+   margin, 14px row text in rows about 60px tall, 14px section labels, the dropdown and button pills 32px
+   tall, the switch 40 x 24. Scoped to the window ([data-settings-window], SettingsModal.tsx): the bot
+   panel and the other dialogs that share SettingsPrimitives keep their own measures. */
+:root {
+  --settings-card-radius: calc(var(--radius-xl) * 1.5);
+}
+[data-settings-window] [data-settings-surface] {
+  border-radius: var(--settings-card-radius);
+}
+[data-settings-window] [data-settings-surface] > :not(:empty):not(:nth-child(1 of :not(:empty))),
+[data-settings-window] [data-settings-surface] [data-settings-rowkind] + [data-settings-rowkind] {
+  background-image: linear-gradient(var(--settings-card-line), var(--settings-card-line));
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: calc(100% - 28px) 1px;
+}
+[data-settings-window] [data-settings-group] > div > h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-settings-window] [data-settings-surface] .text-\[13px\] {
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-settings-window] [data-settings-surface] :is(.text-\[12px\], .text-\[12\.5px\]) {
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-settings-window] [data-settings-surface] :is([data-settings-rowkind="setting"], [data-settings-rowkind="described"]) {
+  padding-block: 14px;
+}
+[data-settings-window] [data-settings-surface] [data-settings-rowkind="compact"] {
+  min-height: 60px;
+}
+[data-settings-window] [data-settings-surface] [data-settings-subpage-row] > button {
+  padding-block: 14px;
+}
+[data-settings-window] [data-settings-surface] [data-pill-select].border {
+  height: 32px;
+  padding-inline: 10px;
+  border-radius: var(--radius-xl);
+  font-size: 14px;
+}
+[data-settings-window] [data-settings-surface] .ui-button {
+  height: 32px;
+  padding-inline: 14px;
+  font-size: 14px;
+}
+[data-settings-window] .ui-switch {
+  width: 40px;
+  height: 24px;
+}
+[data-settings-window] .ui-switch-thumb {
+  width: 20px;
+  height: 20px;
+}
+[data-settings-window] .ui-switch[aria-checked="true"] > .ui-switch-thumb {
+  --tw-translate-x: 16px;
+}

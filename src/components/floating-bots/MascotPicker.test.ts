@@ -95,6 +95,8 @@ describe("the mascot picker", () => {
     const html = render({ character: "shape", shape: "cup" });
     expect(count(html, "data-mascot-color=")).toBe(12);
     expect(html).toMatch(/data-mascot-color="green"[^>]*aria-pressed="true"/);
+    // The free colour opens the shared picker instead of the platform colour control,
+    // so the input is gone and the ring is a dialog [M-20261119-073] [D-20261206-088].
     expect(html).not.toContain('type="color"');
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain("data-mascot-picker-reset");

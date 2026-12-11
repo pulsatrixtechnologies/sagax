@@ -1,22 +1,28 @@
 // The one colour picker: a saturation area, a hue slider, a hex field that
-// also accepts rgb(), and the skin and mascot swatches. The name under the
-// area is painted with toneForSurface so it stays readable, and a line warns
-// when the colour itself is under 4.5:1 on the surface.
-import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+// also accepts rgb(), and the skin and mascot swatches. The preview draws
+// the mascot in the colour, the name in the tone toneForSurface picks above
+// a reply bubble, and a white-text chip deepened to 4.5:1.
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { OwlAvatar } from "@/components/OwlAvatar";
 import { FIELD } from "./SettingsPrimitives";
 import {
   clamp,
   colourReadout,
   formatRatio,
+  HEX_APPLY_PAUSE_MS,
   hexToHsv,
   hsvToHex,
   parseColourInput,
+  type ColourReadout,
   type Hsv,
 } from "@/lib/colour-parse";
 import { mascotPresetGroups, SKIN_COLOUR_PRESETS, type ColourPreset } from "@/lib/colour-presets";
 import "./colour-picker.css";
+
+const HEX_PREFIX = /^#?[0-9a-f]{0,6}$/i;
+const HEX_COMPLETE = /^#?[0-9a-f]{3}$|^#?[0-9a-f]{6}$/i;
 
 const APP_SURFACE = "#121212";
 const MASCOT_GROUPS = mascotPresetGroups();
@@ -68,6 +74,35 @@ export function ColourPicker({ value, onChange, label, previewName, surface, fie
   const [hsv, setHsv] = useState<Hsv>(() => safeHsv(canonicalValue));
   const [draft, setDraft] = useState(canonicalValue);
   const [bad, setBad] = useState(false);
+  const pauseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef({ onChange, canonicalValue });
+  latest.current = { onChange, canonicalValue };
+
+  const clearPause = () => {
+    if (pauseTimer.current !== null) {
+      clearTimeout(pauseTimer.current);
+      pauseTimer.current = null;
+    }
+  };
+
+  const commitText = (text: string) => {
+    const parsed = parseColourInput(text);
+    if (!parsed) return false;
+    setBad(false);
+    if (parsed !== latest.current.canonicalValue) latest.current.onChange(parsed);
+    return true;
+  };
+
+  // A 3-digit hex is also the start of a 6-digit one, so it waits. Enter applies at once.
+  const armHexPause = (text: string) => {
+    clearPause();
+    const trimmed = text.trim();
+    if (!HEX_COMPLETE.test(trimmed)) return;
+    pauseTimer.current = setTimeout(() => {
+      pauseTimer.current = null;
+      commitText(trimmed);
+    }, HEX_APPLY_PAUSE_MS);
+  };
 
   // A grey has no hue. Keep the hue the person last used while the hex the
   // sliders would produce is still the value they hold.
@@ -79,13 +114,17 @@ export function ColourPicker({ value, onChange, label, previewName, surface, fie
   }, [canonicalValue]);
 
   useEffect(() => {
+    clearPause();
     setDraft((current) => (parseColourInput(current) === canonicalValue ? current : canonicalValue));
     setBad(false);
   }, [canonicalValue]);
 
+  useEffect(() => clearPause, []);
+
   const surfaceHex = surface ?? readAppSurface();
   const readout = colourReadout(canonicalValue, surfaceHex);
   const locale = activeLocale();
+  const title = previewName !== label ? t("mascotPicker.color.group", { name: previewName }) : label;
   const commit = (next: Hsv) => {
     const rounded = { h: wrapHue(next.h), s: roundUnit(next.s), v: roundUnit(next.v) };
     setHsv(rounded);
@@ -160,8 +199,8 @@ export function ColourPicker({ value, onChange, label, previewName, surface, fie
   const brightness = Math.round(hsv.v * 100);
 
   return (
-    <div className={cn("flex flex-col gap-2", className)} data-colour-picker="" data-colour-value={canonicalValue} role="group" aria-label={label}>
-      <span className="text-[13px] leading-[18px] text-ink">{label}</span>
+    <div className={cn("flex flex-col gap-2", className)} data-colour-picker="" data-colour-value={canonicalValue} role="group" aria-label={title}>
+      <span data-colour-heading="" className="text-[13px] font-semibold leading-[18px] text-ink">{title}</span>
       <div
         className="colour-sv"
         data-colour-sv=""
@@ -195,40 +234,65 @@ export function ColourPicker({ value, onChange, label, previewName, surface, fie
       >
         <span className="colour-thumb" style={{ left: `${(wrapHue(hsv.h) / 360) * 100}%` }} />
       </div>
-      <input
-        id={hexId}
-        type="text"
-        value={draft}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        aria-label={t("settings.skin.custom.hex", { name: label })}
-        aria-invalid={bad || undefined}
-        aria-describedby={hintId}
-        disabled={disabled}
-        {...(fieldKey ? { "data-custom-hex": fieldKey, "data-custom-colour": fieldKey } : {})}
-        onChange={(event) => {
-          const text = event.target.value;
-          setDraft(text);
-          if (!text.trim()) {
+      <div className="flex items-center gap-2">
+        <span data-colour-current="" aria-hidden="true" className="size-8 shrink-0 rounded-full border-[0.5px] border-border" style={{ background: canonicalValue }} />
+        <input
+          id={hexId}
+          type="text"
+          value={draft}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          aria-label={t("settings.skin.custom.hex", { name: label })}
+          aria-invalid={bad || undefined}
+          aria-describedby={hintId}
+          disabled={disabled}
+          {...(fieldKey ? { "data-custom-hex": fieldKey, "data-custom-colour": fieldKey } : {})}
+          onChange={(event) => {
+            const text = event.target.value;
+            setDraft(text);
+            const trimmed = text.trim();
+            if (!trimmed) {
+              clearPause();
+              setBad(false);
+              return;
+            }
+            // A hex waits until it is 3 or 6 digits and the person pauses, or presses Enter.
+            if (HEX_PREFIX.test(trimmed)) {
+              setBad(false);
+              armHexPause(trimmed);
+              return;
+            }
+            clearPause();
+            const parsed = parseColourInput(text);
+            if (!parsed) {
+              setBad(true);
+              return;
+            }
             setBad(false);
-            return;
-          }
-          const parsed = parseColourInput(text);
-          if (!parsed) {
-            setBad(true);
-            return;
-          }
-          setBad(false);
-          if (parsed !== canonicalValue) onChange(parsed);
-        }}
-        onBlur={() => {
-          const parsed = parseColourInput(draft);
-          setDraft(parsed ?? canonicalValue);
-          setBad(false);
-        }}
-        className={cn(FIELD, "font-mono")}
-      />
+            if (parsed !== canonicalValue) onChange(parsed);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            clearPause();
+            if (!commitText(draft)) setBad(Boolean(draft.trim()));
+          }}
+          onBlur={() => {
+            clearPause();
+            const parsed = parseColourInput(draft);
+            if (parsed) {
+              setBad(false);
+              if (parsed !== canonicalValue) onChange(parsed);
+              setDraft(parsed);
+              return;
+            }
+            setDraft(canonicalValue);
+            setBad(false);
+          }}
+          className={cn(FIELD, "min-w-0 flex-1 font-mono")}
+        />
+      </div>
       <p id={hintId} className={cn("m-0 text-[12px] leading-4", bad ? "text-danger" : "text-ink-secondary")} aria-live="polite">{hint}</p>
       <PresetRow title={t("colourPicker.presets.skins")} presets={SKIN_COLOUR_PRESETS} current={canonicalValue} disabled={disabled} onPick={pick} />
       <div className="flex flex-col gap-1.5">
@@ -237,25 +301,45 @@ export function ColourPicker({ value, onChange, label, previewName, surface, fie
           {MASCOT_GROUPS.map((group) => (
             <div key={group.group} className="flex flex-wrap gap-1.5" role="group" aria-label={t(group.label)}>
               {group.swatches.map((swatch) => (
-                <Swatch key={swatch.id} id={swatch.id} hex={swatch.hex} name={swatch.label ? t(swatch.label) : swatch.name} pressed={swatch.hex === canonicalValue} disabled={disabled} onPick={pick} />
+                <Swatch key={swatch.id} id={swatch.id} hex={swatch.hex} name={t(swatch.label)} pressed={swatch.hex === canonicalValue} disabled={disabled} onPick={pick} />
               ))}
             </div>
           ))}
         </div>
       </div>
-      <div className="flex flex-col gap-1">
-        <span className="text-[12px] leading-4 text-ink-secondary">{t("colourPicker.preview")}</span>
-        <div className="rounded-lg px-3 py-2" style={{ background: surfaceHex }}>
-          <span data-colour-name="" data-colour-tone={readout.tone} className="text-[14px] font-medium leading-5" style={{ color: readout.tone }}>{previewName}</span>
-        </div>
-        <p className="m-0 text-[12px] leading-4 text-ink-secondary">{t("colourPicker.tone", { tone: readout.tone, ratio: formatRatio(readout.toneOnSurface, locale) })}</p>
-        {readout.surfaceWarns && (
-          <p className="m-0 text-[12px] leading-4 text-warning" data-colour-warn="">{t("colourPicker.warn", { ratio: formatRatio(readout.onSurface, locale), tone: readout.tone })}</p>
-        )}
-        <p className={cn("m-0 text-[12px] leading-4", readout.whiteWarns ? "text-warning" : "text-ink-secondary")} data-colour-white="" {...(readout.whiteWarns ? { "data-colour-white-warn": "" } : {})}>
-          {t(readout.whiteWarns ? "colourPicker.whiteWarn" : "colourPicker.whiteOk", { ratio: formatRatio(readout.whiteOn, locale) })}
-        </p>
+      <ColourPreview name={previewName} hex={canonicalValue} surface={surfaceHex} readout={readout} locale={locale} />
+    </div>
+  );
+}
+
+function ColourPreview({ name, hex, surface, readout, locale }: {
+  name: string;
+  hex: string;
+  surface: string;
+  readout: ColourReadout;
+  locale: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border-[0.5px] border-hairline-weak p-3.5" style={{ background: surface }} data-colour-preview="">
+      <span className="text-[12px] leading-4 text-ink-secondary">{t("colourPicker.preview")}</span>
+      <div className="flex items-center gap-2.5" data-colour-mascot="">
+        <OwlAvatar color={hex} size={40} animated={false} trackPointer={false} label={null} />
+        <span className="text-[14px] font-semibold leading-5 text-ink">{name}</span>
       </div>
+      <div className="flex flex-col gap-1">
+        <span data-colour-name="" data-colour-tone={readout.tone} className="text-[12px] font-semibold leading-4" style={{ color: readout.tone }}>{name}</span>
+        <p data-colour-bubble="" className="m-0 w-fit max-w-full rounded-[18px] bg-bubble-bot px-3 py-[7px] text-[14px] leading-5 text-ink">{t("colourPicker.sample")}</p>
+      </div>
+      <span data-colour-chip="" data-colour-chip-value={readout.chip} className="inline-flex h-[26px] w-fit items-center rounded-full px-2.5 text-[12.5px] font-medium" style={{ background: readout.chip, color: "#ffffff" }}>{name}</span>
+      <p className="m-0 text-[12px] leading-4 text-ink-secondary">{t("colourPicker.tone", { tone: readout.tone, ratio: formatRatio(readout.toneOnSurface, locale) })}</p>
+      {readout.surfaceWarns && (
+        <p className="m-0 text-[12px] leading-4 text-warning" data-colour-warn="">{t("colourPicker.warn", { ratio: formatRatio(readout.onSurface, locale), tone: readout.tone })}</p>
+      )}
+      <p className={cn("m-0 text-[12px] leading-4", readout.whiteWarns ? "text-warning" : "text-ink-secondary")} data-colour-white="" {...(readout.whiteWarns ? { "data-colour-white-warn": "" } : {})}>
+        {readout.whiteWarns
+          ? t("colourPicker.whiteWarn", { ratio: formatRatio(readout.whiteOn, locale), chip: readout.chip, chipRatio: formatRatio(readout.whiteOnChip, locale) })
+          : t("colourPicker.whiteOk", { ratio: formatRatio(readout.whiteOn, locale) })}
+      </p>
     </div>
   );
 }

@@ -5,6 +5,9 @@ import { contrastRatio, parseHex, toHex, toneForSurface, type Rgb } from "./colo
 
 export const TEXT_CONTRAST = 4.5;
 
+/** A typed hex of 3 or 6 digits is applied after this pause, or at once on Enter. */
+export const HEX_APPLY_PAUSE_MS = 400;
+
 const HEX6 = /^#?([0-9a-f]{6})$/i;
 const HEX3 = /^#?([0-9a-f]{3})$/i;
 const RGB = /^rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/i;
@@ -73,8 +76,21 @@ export interface ColourReadout {
   onSurface: number;
   toneOnSurface: number;
   whiteOn: number;
+  /** The chip fill: the colour, or that colour deepened until white text clears 4.5:1. */
+  chip: string;
+  whiteOnChip: number;
   surfaceWarns: boolean;
   whiteWarns: boolean;
+}
+
+/**
+ * A fill white text can sit on. The colour itself when white already clears
+ * 4.5:1, otherwise the same hue deepened with toneForSurface until it does.
+ */
+export function chipForWhite(hex: string): string {
+  const canonical = parseColourInput(hex) ?? hex;
+  if (contrastRatio("#ffffff", canonical) >= TEXT_CONTRAST) return canonical;
+  return toneForSurface(canonical, "#ffffff", TEXT_CONTRAST);
 }
 
 /** How the chosen colour reads: the name tone on the surface, and white on the colour. */
@@ -83,11 +99,14 @@ export function colourReadout(hex: string, surface: string): ColourReadout {
   const onSurface = contrastRatio(hex, surface);
   const toneOnSurface = contrastRatio(tone, surface);
   const whiteOn = contrastRatio("#ffffff", hex);
+  const chip = chipForWhite(hex);
   return {
     tone,
     onSurface,
     toneOnSurface,
     whiteOn,
+    chip,
+    whiteOnChip: contrastRatio("#ffffff", chip),
     surfaceWarns: onSurface < TEXT_CONTRAST,
     whiteWarns: whiteOn < TEXT_CONTRAST,
   };

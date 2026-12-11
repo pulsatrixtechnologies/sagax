@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { toneForSurface } from "@/lib/color-contrast";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { contrastRatio, toneForSurface } from "@/lib/color-contrast";
+import { HEX_APPLY_PAUSE_MS } from "@/lib/colour-parse";
 import { loadLocale } from "@/lib/i18n";
 import { ColourPicker } from "./ColourPicker";
 
@@ -104,5 +105,62 @@ describe("ColourPicker", () => {
     expect(host.querySelector("[data-colour-warn]")).not.toBeNull();
     expect(host.querySelector("[data-colour-white-warn]")).toBeNull();
     expect(host.querySelector("[data-colour-white]")).not.toBeNull();
+  });
+
+  it("draws the mascot, the name over a bubble, and a chip darkened to 4.5:1", () => {
+    mount("#eab308", { surface: "#ffffff" });
+    expect(host.querySelector("[data-colour-heading]")!.textContent).toBe("Ada's color");
+    expect(host.querySelector("[data-colour-current]")).not.toBeNull();
+    expect(host.querySelector("[data-colour-mascot]")).not.toBeNull();
+    expect(host.querySelector("[data-colour-bubble]")).not.toBeNull();
+    const name = host.querySelector<HTMLElement>("[data-colour-name]")!;
+    expect(name.style.color.toLowerCase()).toBe(toneForSurface("#eab308", "#ffffff"));
+    const chip = host.querySelector<HTMLElement>("[data-colour-chip]")!;
+    const chipHex = chip.getAttribute("data-colour-chip-value")!;
+    expect(chipHex).not.toBe("#eab308");
+    expect(contrastRatio("#ffffff", chipHex)).toBeGreaterThanOrEqual(4.5);
+    expect(chip.textContent).toBe("Ada");
+    expect(host.querySelector("[data-colour-white-warn]")!.textContent).toContain(chipHex);
+  });
+
+  it("applies a typed hex only when 3 or 6 digits are complete", () => {
+    vi.useFakeTimers();
+    try {
+      mount("#000000");
+      const input = host.querySelector<HTMLInputElement>('[data-custom-hex="from"]') ?? host.querySelector("input")!;
+      const type = (text: string) => {
+        act(() => {
+          const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+          set.call(input, text);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      };
+      type("#e7");
+      act(() => { vi.advanceTimersByTime(HEX_APPLY_PAUSE_MS); });
+      expect(picker().getAttribute("data-colour-value")).toBe("#000000");
+      type("#e78");
+      expect(picker().getAttribute("data-colour-value")).toBe("#000000");
+      act(() => { vi.advanceTimersByTime(HEX_APPLY_PAUSE_MS); });
+      expect(picker().getAttribute("data-colour-value")).toBe("#ee7788");
+      type("#e78531");
+      expect(picker().getAttribute("data-colour-value")).toBe("#ee7788");
+      act(() => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+      expect(picker().getAttribute("data-colour-value")).toBe("#e78531");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names a mascot swatch in the catalog, in English and in French", async () => {
+    mount("#000000");
+    const coral = host.querySelector<HTMLButtonElement>('[data-colour-preset="vivid-coral"]')!;
+    expect(coral.getAttribute("aria-label")).toBe("Coral");
+    expect(coral.getAttribute("title")).toBe("Coral");
+    await loadLocale("fr");
+    mount("#000000");
+    const french = host.querySelector<HTMLButtonElement>('[data-colour-preset="vivid-coral"]')!;
+    expect(french.getAttribute("aria-label")).toBe("Corail");
+    expect(french.getAttribute("title")).toBe("Corail");
+    expect(host.querySelector("[data-colour-heading]")!.textContent).toBe("Couleur d'Ada");
   });
 });

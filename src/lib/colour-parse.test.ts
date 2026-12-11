@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio } from "./color-contrast";
-import { colourReadout, formatRatio, hexToHsv, hsvToHex, parseColourInput } from "./colour-parse";
+import { chipForWhite, colourReadout, formatRatio, hexToHsv, hsvToHex, parseColourInput } from "./colour-parse";
 
 describe("parseColourInput", () => {
   it("reads a 6-digit hex, a 3-digit hex and rgb()", () => {
@@ -40,5 +40,10 @@ describe("parseColourInput", () => {
     expect(black.surfaceWarns).toBe(true);
     expect(black.whiteWarns).toBe(false);
     expect(contrastRatio("#ffffff", "#000000")).toBeGreaterThan(4.5);
+    // Yellow is too light for white text, so the chip is deepened to 4.5:1. Black already clears it.
+    expect(contrastRatio("#ffffff", yellow.chip)).toBeGreaterThanOrEqual(4.5);
+    expect(yellow.chip).not.toBe("#eab308");
+    expect(chipForWhite("#000000")).toBe("#000000");
+    expect(black.chip).toBe("#000000");
   });
 });

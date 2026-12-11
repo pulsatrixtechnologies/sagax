@@ -102,9 +102,11 @@ describe("Library tab", () => {
   it("keeps a short empty message", () => {
     const html = render([], list([]));
     expect(html).toContain("data-library-empty");
-    // D-20261209-036: an artifact and a page are one thing, so the line names one
-    expect(html).toContain("Files and apps from this chat show up here.");
+    // D-20261209-036: an artifact and a page are one thing, so the line names one;
+    // D-20261210-020: that one word is "Page", as on the iPhone's Library
+    expect(html).toContain("Files and pages from this chat show up here.");
     expect(html).not.toMatch(/artifact/i);
+    expect(html).not.toContain("Files and apps");
     expect(html).not.toContain("data-library-group");
   });
 
@@ -252,14 +254,14 @@ describe("Library tab: a former artifact is a page (D-20261209-036, was #1922)",
       const row = rowAt(html, `data-artifact-row="${id}"`);
       expect(glyphOf(row)).toBe("page");
       expect(row).toContain('data-page-state="draft"');
-      expect(row).toContain('title="App: draft"');
+      expect(row).toContain('title="Page: draft"');
       expect(svgOf(row)).toBe(svgOf(draft));
       expect(row).not.toMatch(/Artifact|lucide-app-window/);
     }
     for (const id of ["pageAAAA1111", "pageBBBB2222"]) {
       const row = rowAt(html, `data-library-page="${id}"`);
       expect(glyphOf(row)).toBe("page");
-      expect(row).toMatch(/title="App: [^"]+"/);
+      expect(row).toMatch(/title="Page: [^"]+"/);
       expect(svgOf(row)).toContain("lucide-globe");
     }
   });
@@ -308,8 +310,8 @@ describe("Library tab: a former artifact is a page (D-20261209-036, was #1922)",
       .toEqual(["draft", "private", "org", "link", "revoked", "expired"]);
     const draft = rowAt(html, 'data-library-page="pageDRAFT001"');
     const live = rowAt(html, 'data-library-page="pageLINK0001"');
-    expect(draft).toContain('title="App: draft"');
-    expect(live).toContain('title="App: published for anyone with the link"');
+    expect(draft).toContain('title="Page: draft"');
+    expect(live).toContain('title="Page: published for anyone with the link"');
     expect(draft).toContain("opacity-60");
     expect(live).not.toContain("opacity-60");
     expect(draft).toContain("lucide-pencil-line");

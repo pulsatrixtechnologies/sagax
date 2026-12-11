@@ -240,7 +240,7 @@ import { BriefRoutines } from "./proactive/brief-routine.ts";
 import { personReviewData, REVIEW_KINDS, reviewCheckKind, reviewNoPersonReason, ReviewRoutines, runReview, type ReviewKind } from "./proactive/review-routines.ts";
 import { DAILY_SUGGESTIONS_WINDOW_MS, dailySuggestionCard, dailySuggestionEvent, pickDailySuggestions, suggestionsPostedSince } from "./proactive/daily-suggestions.ts";
 import { createMemoryUpkeep, upkeepEnabled } from "./memory/memory-upkeep.ts";
-import { createSkillReview, looksLikeStop, turnSignal, turnToolSteps } from "./skills/skill-review.ts";
+import { createSkillReview, looksLikeStop, skillReviewRuns, turnSignal, turnToolSteps } from "./skills/skill-review.ts";
 import { summarizeSessions } from "./recall/session-summary.ts";
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
 import { CompanyMemoryCache, companyTextForBots } from "./memory/memory-company.ts";
@@ -1937,6 +1937,7 @@ import { createWriteWorkerTurn } from "./index-leaves/writeWorkerTurn.ts";
 import { createInstancesForViewer } from "./index-leaves/instancesForViewer.ts";
 import { createViewerAccountModels } from "./index-leaves/viewerAccountModels.ts";
 import { createBookTurnUsage } from "./index-leaves/bookTurnUsage.ts";
+import { createBackgroundUsage, createBookedOneShot } from "./index-leaves/backgroundUsage.ts";
 import { createResendUserMessage } from "./index-leaves/resendUserMessage.ts";
 import { createPiKitIdentityFor } from "./index-leaves/piKitIdentityFor.ts";
 import { createSendStateFor } from "./index-leaves/sendStateFor.ts";
@@ -7188,6 +7189,8 @@ bindLeafHost({
   get auditCredentialDecision() { return auditCredentialDecisionFor; },
   get noteCredentialServed() { return noteCredentialServed; },
   get botOneShotText() { return botOneShotText; },
+  get backgroundUsage() { return backgroundUsage; },
+  get bookedOneShot() { return bookedOneShot; },
   get botTitleEngine() { return botTitleEngine; },
   get piTurnPerson() { return piTurnPerson; },
   get withPiModelServers() { return withPiModelServers; },
@@ -7752,6 +7755,7 @@ const adminAuditRows = createAdminAuditRows(getLeafHost);
 const usageTriggerFor = createUsageTriggerFor(getLeafHost);
 const orgUsageFacts = createOrgUsageFacts(getLeafHost);
 const bookTurnUsage = createBookTurnUsage(getLeafHost);
+const backgroundUsage = createBackgroundUsage(getLeafHost), bookedOneShot = createBookedOneShot(getLeafHost);
 const resyncOpenCodeProviderKeys = createResyncOpenCodeProviderKeys(getLeafHost);
 const postDesktopPrivateMessage = createPostDesktopPrivateMessage(getLeafHost);
 const applyDesktopMutationTokenMessage = createApplyDesktopMutationTokenMessage(getLeafHost);
@@ -18272,9 +18276,9 @@ function botOneShotText<O extends TextGenerationOptions>(bot: BotRecord, instanc
   return (prompt, options) => oneShotSignIn.run(bot, instance, (access) => call(prompt, { ...options, ...(access ? { access } : {}) } as O));
 }
 /** A thread title's one-shot (generateThreadTitle) on the bot's own engine,
- * signed in as its turn is (#3519). */
+ * signed in as its turn is (#3519), its usage booked (D-20261210-017). */
 function botTitleEngine(bot: BotRecord, instance: ProviderInstance): Pick<ProviderInstance, "generateText"> {
-  return instance.generateText ? { generateText: botOneShotText(bot, instance, instance.generateText.bind(instance)) } : instance;
+  return instance.generateText ? { generateText: bookedOneShot(bot, instance, "title") } : instance;
 }
 function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens" | "background">) => Promise<string> } | null {
   const bot = store.bot(botId);
@@ -18289,20 +18293,7 @@ function botTextEngine(botId: string, purpose: string): { generateText: (prompt:
     generateText: async (prompt, options) => {
       // a workspace at its spend limit runs no review
       assertWithinBudget(cfg, DATA_DIR);
-      const threadId = `${purpose}-${randomUUID()}`;
-      return generate(prompt, { ...options, ...(purpose === "skill-review" || purpose === "soul-sort" ? { background: true } : {}), model: options?.model ?? defaultModel, onUsage: (usage) => bookTurnUsage({
-        botId: bot.id,
-        botName: bot.name,
-        threadId,
-        instanceId: instance.instanceId,
-        driverKind: instance.driverKind,
-        model: usage.model,
-        input: usage.input ?? 0,
-        output: usage.output ?? 0,
-        ...(usage.cachedInput !== undefined ? { cachedInput: usage.cachedInput } : {}),
-        costUsd: usage.costUsd ?? null,
-        trigger: { kind: "bot", botId: bot.id },
-      }, usage.input !== undefined && usage.output !== undefined) });
+      return generate(prompt, { ...options, ...(purpose === "skill-review" || purpose === "soul-sort" ? { background: true } : {}), model: options?.model ?? defaultModel, onUsage: backgroundUsage(bot, instance, purpose) });
     },
   };
 }
@@ -18350,8 +18341,8 @@ store.onSoulWrite((write) => soulSorter.noted(write));
 // agents tools, a turn the person started (not a peer hop, routine or
 // unattended run), and a conversation that is the bot's own.
 const skillReview = createSkillReview({
-  // One switch per bot, in its Skills page (#2610): on unless turned off.
-  enabled: (botId) => skillAuthoringEnabled(cfg) && store.bot(botId)?.skillLearning !== false,
+  // D-20261210-017: Settings' switch (features.skillReview, off by default), then the bot's own (#2610).
+  enabled: (botId) => skillReviewRuns(cfg, store.bot(botId)),
   threshold: () => skillReviewSteps(cfg),
   bot: (botId) => store.bot(botId) ?? undefined,
   engine: (botId) => botTextEngine(botId, "skill-review"),
@@ -18441,7 +18432,7 @@ bus.subscribe((event: RuntimeEvent) => {
     if (counts && !looksLikeStop(opening?.text)) skillReview.noteTurn(bot.id, event.threadId, turnToolSteps(messages, event.turnId, bot.id, Boolean(room)));
     // A failure or a correction while a skill was in play brings the review
     // forward, focused on that skill (#2610).
-    if (attended && skillAuthoringEnabled(cfg) && bot.skillLearning !== false) {
+    if (attended && skillReviewRuns(cfg, bot)) {
       const signal = turnSignal(messages, event.turnId, bot.id, Boolean(room), listSkills(bot.id).map((skill) => skill.name));
       if (signal) skillReview.noteSignal(bot.id, event.threadId, signal);
     }

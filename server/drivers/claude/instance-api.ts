@@ -16,6 +16,8 @@ import type {
 import { runKeepWarmPing } from "../claude-keepwarm.ts";
 import { claudeSignInExpired } from "../claude-errors.ts";
 import { DRIVER_KIND, NO_ANTHROPIC_KEY, resolveClaudeConfigDir } from "./config.ts";
+import { claudeOneShotModel } from "./one-shot-model.ts";
+import { OneShotSkipped } from "../../engines/one-shot-skipped.ts";
 
 export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstance {
   const {
@@ -25,7 +27,7 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
     listeners, listCommands, active, sessions, warmContracts, warmHolds, heldVolatile,
     sessionFileBytes, closeSession, armIdle, writeUser,
     applyApprovalMode, authRecovery, stopRenewWatch, sendTurn, supportModule,
-    modelsForAccess, noteModelSeen,
+    modelsForAccess, noteModelSeen, refreshSubscriptionHome,
   } = bag;
   const {
     claudeUserMessage,
@@ -115,19 +117,20 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
    * servers are mounted in this isolated process. `access` is the account
    * the bot's turn signs in with (#3519): the same environment a turn
    * builds, so a one-shot never falls back on the server's own sign-in. */
-  const generateReview = (prompt: string, signal?: AbortSignal, onUsage?: TextGenerationOptions["onUsage"], noThinking = false, access?: TurnAccessInput): Promise<string> =>
-    new Promise((resolve, reject) => {
-      if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) {
-        reject(new Error(NO_ANTHROPIC_KEY));
-        return;
-      }
-      // A person's subscription with no login directory must not start on
-      // this server's own Claude folder. That folder cannot renew.
-      if (access?.via === "subscription" && !access.claudeConfigDir?.trim()) {
-        reject(new Error(claudeSignInExpired("this account has no Claude login directory")));
-        return;
-      }
-      const model = config.managedModels?.[0] ?? "claude-haiku-4-5";
+  const generateReview = async (prompt: string, signal?: AbortSignal, onUsage?: TextGenerationOptions["onUsage"], noThinking = false, access?: TurnAccessInput): Promise<string> => {
+    if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) throw new Error(NO_ANTHROPIC_KEY);
+    // A person's subscription with no login directory must not start on
+    // this server's own Claude folder. That folder cannot renew.
+    if (access?.via === "subscription" && !access.claudeConfigDir?.trim()) {
+      throw new Error(claudeSignInExpired("this account has no Claude login directory"));
+    }
+    // D-20261210-017: the small model of the list this account offers (one-shot-model.ts); none, no call
+    const listed = access && modelsForAccess ? await modelsForAccess(access).catch(() => getModels()) : getModels();
+    const model = claudeOneShotModel(listed, config.managedModels);
+    if (!model) throw new OneShotSkipped("no small model is listed for this account");
+    // the one shared renewal a turn makes first (#1768): a one-shot never races a turn to rotate the sign-in
+    if (access?.via === "subscription") await refreshSubscriptionHome({ access, model });
+    return new Promise((resolve, reject) => {
       const env = environment(model, access);
       if (noThinking) env.MAX_THINKING_TOKENS = "0";
       // Isolated unless this machine's own setup must come along: the
@@ -222,6 +225,7 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         child.stdin.end(prompt);
       }
     });
+  };
 
   return {
     instanceId,

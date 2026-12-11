@@ -20,7 +20,9 @@ async function resolveBotEngineAccess(host: Host, bot: BotRecord, instance: { in
   // when they differ) has no key to fetch; it still runs in a pi home of its
   // person's own, never the server's shared one (piLocalTurnAccess).
   // #2024: so does a Perspicax model server's, whose key comes with it.
-  if (host.piLocalModel({ instanceId: instance.instanceId, model })) return { access: host.withPiModelServers(host.piLocalTurnAccess(bot, speaker), instance, bot, speaker), ranOn: undefined };
+  // withPiModelServers is async: awaited here, or a one-shot reads a pending
+  // value as its access and runs on this server's own sign-in (D-20261210-017)
+  if (host.piLocalModel({ instanceId: instance.instanceId, model })) return { access: await host.withPiModelServers(host.piLocalTurnAccess(bot, speaker), instance, bot, speaker), ranOn: undefined };
   const input = host.orgEngineInput(bot, instance, speaker);
   const policy = await host.credentialPolicyFor?.(threadId, turnPayer(input).principalId, bot.id);
   const governedInput = policy ? { ...input, policy } : input;
@@ -42,7 +44,7 @@ async function resolveBotEngineAccess(host: Host, bot: BotRecord, instance: { in
   const payerSub = plan.payerPrincipalId ? (plan.payer === "owner" ? input.owner.sub : input.person?.(plan.payerPrincipalId)?.sub) : undefined;
   if (threadId && plan.credential?.ok) host.noteCredentialServed?.(bot.id, threadId, plan.credential);
   return {
-    access: host.withPiModelServers(outcome.access, instance, bot, speaker),
+    access: await host.withPiModelServers(outcome.access, instance, bot, speaker),
     ranOn: {
       // D-20261207-039: a turn on an organization account for bots runs from
       // a sign-in folder (access.via subscription) and is recorded as org-account

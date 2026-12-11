@@ -35,8 +35,9 @@ import { dirname } from "node:path";
 
 import type { WireMessage } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { MAX_SKILL_REVIEW_STEPS } from "../config.ts";
+import { MAX_SKILL_REVIEW_STEPS, skillReviewEnabled, type AppConfig } from "../config.ts";
 import { subscriptionSignInRefused } from "../engines/engine-access.ts";
+import { oneShotSkipped } from "../engines/one-shot-skipped.ts";
 import { AUTHORING_STANDARDS } from "./skill-learn.ts";
 
 export const SKILL_REVIEW_MARKER = "You are the SKILL REVIEW step";
@@ -537,6 +538,14 @@ export interface SkillReview {
 
 const key = (botId: string, threadId: string) => `${botId}\u0000${threadId}`;
 
+/** D-20261210-017: whether the automatic review runs for this bot. Only while
+ * Settings has it on (features.skillReview: off unless explicitly enabled,
+ * and never while skill authoring is off: skillReviewEnabled), and the bot's
+ * own Learn from use switch (#2610) is not off. */
+export function skillReviewRuns(cfg: AppConfig, bot: { skillLearning?: boolean } | null | undefined): boolean {
+  return skillReviewEnabled(cfg) && bot?.skillLearning !== false;
+}
+
 export function createSkillReview(deps: SkillReviewDeps): SkillReview {
   const now = () => deps.now?.() ?? Date.now();
   const log = (line: string) => deps.log?.(`skill review: ${line}`);
@@ -618,6 +627,16 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
     return { state: "failed", applied: [], note };
   };
 
+  /** No model to review on (OneShotSkipped): wait as after a failure, and say nothing. */
+  const skippedQuietly = (botId: string, threadId: string): ReviewReport => {
+    const counter = counters.get(key(botId, threadId));
+    if (counter) {
+      counter.failedAt = now();
+      save();
+    }
+    return { state: "skipped", applied: [], note: "no small model is listed for this account" };
+  };
+
   /** The account already needs a sign-in. Hold the review and say it once. */
   const signInFailed = (botId: string, threadId: string, message: string): ReviewReport => {
     const counter = counters.get(key(botId, threadId));
@@ -681,6 +700,8 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
       ]);
     } catch (error) {
       if (controller.signal.aborted) return { state: "cancelled", applied: [] };
+      // D-20261210-017: the account lists no small model: no call, no log, tried again later
+      if (oneShotSkipped(error)) return skippedQuietly(botId, threadId);
       const message = error instanceof Error ? error.message : "unknown";
       if (subscriptionSignInRefused(message)) return signInFailed(botId, threadId, message);
       return failed(botId, threadId, `the review call failed (${message})`);

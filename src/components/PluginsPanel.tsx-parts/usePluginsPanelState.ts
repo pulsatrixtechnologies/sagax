@@ -71,12 +71,14 @@ export function usePluginsPanelState() {
   const [kind, setKindState] = useState<ConnectAppsKind>("connectors");
   const [connectedOnly, setConnectedOnly] = useState(false);
   const toggleConnected = () => setConnectedOnly((value) => !value);
-  const [tab, setTab] = useState<ConnectAppsTab>("installed");
+  // [M-20261211-003] the window opens on the catalog, as the reference does;
+  // "N connected ›" opens the manage page (the tab "installed")
+  const [tab, setTab] = useState<ConnectAppsTab>("discover");
   /** the person (or a link) chose Yours or Discover: no automatic move */
   const viewChosen = useRef(state.pluginsSurface === "mcp");
   /** the last of Yours and Discover shown: where "< Connect Apps" of Bots,
    * Pages and Sources leads back */
-  const homeView = useRef<"installed" | "discover">("installed");
+  const homeView = useRef<"installed" | "discover">("discover");
   if (tab === "installed" || tab === "discover") homeView.current = tab;
   const harness = useHarnessConnectors();
   const claudeConnectors = harness.connected;
@@ -339,6 +341,8 @@ export function usePluginsPanelState() {
   pageRef.current = page;
   const botsTabRef = useRef(false);
   botsTabRef.current = tab === "bots" && page.page === "main" && search.trim() === "";
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
   const depthRef = useRef(stack.length - 1);
   depthRef.current = stack.length - 1;
   useEffect(() => {
@@ -355,7 +359,16 @@ export function usePluginsPanelState() {
         if (event.defaultPrevented || (nested && nested.getClientRects().length > 0)) return;
         if (document.body.querySelector("[data-data-center-dialog]")) return;
         event.preventDefault();
-        const action = pageKeyAction(event, { depth: depthRef.current, innerBack: botsTabRef.current ? () => botsBack.current?.() ?? false : undefined });
+        // [M-20261211-003] Escape goes back, then closes: a view past the
+        // catalog (the manage page, Pages, Sources, Bots at its home) goes
+        // back to it first
+        const innerBack = () => {
+          if (botsTabRef.current && (botsBack.current?.() ?? false)) return true;
+          if (depthRef.current > 0 || tabRef.current === "discover") return false;
+          setTab(tabRef.current === "pages" || tabRef.current === "sources" || tabRef.current === "bots" ? homeView.current : "discover");
+          return true;
+        };
+        const action = pageKeyAction(event, { depth: depthRef.current, innerBack });
         if (action === "back") back();
         else if (action === "close") close();
         return;

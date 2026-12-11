@@ -4,7 +4,7 @@
 // Solo reads the local server; an organization server reads this Mac over IPC.
 // Never blank: loading, then the page or a readable error with Retry.
 import { useCallback, useEffect, useState } from "react";
-import { Check, Loader2, RotateCw, Shield, X } from "lucide-react";
+import { Loader2, RotateCw } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -26,9 +26,9 @@ import {
   type MacAppPermissionNeed,
   type MacAppSetupAction,
 } from "../../../shared/mac-apps-setup.ts";
-import { SwitchRow } from "../SettingsPrimitives";
 import { PluginPageHeader } from "./PluginParts";
-import { MAC_APP_LOOK, macAppName } from "./MacAppsView";
+import { macAppName } from "./MacAppsView";
+import { MacAccessRow, MacAppHead, MacCard, MacRow, macPill } from "./MacAppPageParts";
 import type { Crumb } from "../Breadcrumb";
 
 type SetupApp = Exclude<MacAppSetupId, "messages">;
@@ -122,9 +122,9 @@ export function MacAppActionList({ actions }: { actions: MacAppSetupAction[] }) 
   const lines = actionLines(actions);
   if (lines.length === 0) return null;
   return (
-    <ul className="mt-4 space-y-1.5" data-mac-app-actions="">
+    <ul className="flex flex-col" data-mac-app-actions="">
       {lines.map((line) => (
-        <li key={line.tool} className="text-[13px] leading-snug text-ink">{line.text}</li>
+        <li key={line.tool} className="flex min-h-[48px] items-center py-2 text-[14px] leading-5 text-ink">{line.text}</li>
       ))}
     </ul>
   );
@@ -138,23 +138,14 @@ export function MacAppGrantAdds({ actions }: { actions: MacAppSetupAction[] }) {
   });
   if (lines.length === 0) return null;
   return (
-    <div className="mt-2" data-mac-app-grant-adds="">
-      <p className="text-[12px] leading-relaxed text-ink-secondary">{t("connectApps.mac.grantAdds")}</p>
+    <div className="pb-2" data-mac-app-grant-adds="">
+      <p className="text-[13px] leading-[18px] text-ink-secondary">{t("connectApps.mac.grantAdds")}</p>
       <ul className="mt-1 space-y-1">
         {lines.map((line) => (
-          <li key={line.tool} className="text-[13px] leading-snug text-ink">{line.text}</li>
+          <li key={line.tool} className="text-[14px] leading-5 text-ink">{line.text}</li>
         ))}
       </ul>
     </div>
-  );
-}
-
-function StatusDot({ tone }: { tone: "ok" | "warn" | "todo" }) {
-  const cls = tone === "ok" ? "bg-success text-white" : tone === "warn" ? "bg-danger text-white" : "border border-hairline/60 bg-panel text-ink-secondary";
-  return (
-    <span className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px]", cls)} aria-hidden="true">
-      {tone === "ok" ? <Check size={12} strokeWidth={3} /> : tone === "warn" ? <X size={12} strokeWidth={3} /> : null}
-    </span>
   );
 }
 
@@ -179,6 +170,8 @@ export function MacAppSetupView({ app, onBack, trail, initial }: {
   const [testError, setTestError] = useState<string | null>(null);
   const [test, setTest] = useState<MacAppTestResult | null>(null);
   const [testFailed, setTestFailed] = useState(false);
+  // the small centred title once the head scrolled away
+  const [scrolled, setScrolled] = useState(false);
 
   const load = useCallback(async (quiet: boolean) => {
     if (!quiet) { setBusy("load"); setError(null); }
@@ -212,8 +205,6 @@ export function MacAppSetupView({ app, onBack, trail, initial }: {
   const detail = macAppDetailActions(row?.actions);
   const permissionNeeds: readonly MacAppPermissionNeed[] = detail ? detail.byNeed : ["automation"];
   const copy = COPY[app];
-  const look = MAC_APP_LOOK[app];
-  const Icon = look.icon;
   const name = macAppName(app);
 
   const run = async (kind: "enable" | "test" | "open" | "ask", work: () => Promise<void>) => {
@@ -261,12 +252,12 @@ export function MacAppSetupView({ app, onBack, trail, initial }: {
   });
 
   const testTone = test ? "ok" : testFailed ? "warn" : "todo";
-  const button = "mt-2 inline-flex items-center gap-1.5 rounded-lg border border-hairline/50 bg-panel px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-50";
+  const pill = macPill();
 
   return (
     <>
-      <PluginPageHeader title={macAppTitle(app)} trail={trail} onBack={onBack} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-7 pt-3 sm:px-8" data-mac-app-setup={app}>
+      <PluginPageHeader title={macAppTitle(app)} trail={trail} onBack={onBack} stuckTitle={scrolled ? name : null} />
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 pb-8 pt-1 sm:px-[34px]" data-mac-app-setup={app} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 64)}>
         {busy === "load" && !status && (
           <div className="flex items-center gap-2 text-[13px] text-ink-secondary" data-mac-app-loading="">
             <Loader2 size={14} className="animate-spin" /> {t("connectApps.mac.app.loading", { app: name })}
@@ -274,143 +265,100 @@ export function MacAppSetupView({ app, onBack, trail, initial }: {
         )}
 
         {!status && busy !== "load" && error && (
-          <div className="rounded-[14px] border-[0.5px] border-ink/10 bg-ink/[0.015] px-4 py-4" data-mac-app-load-error="">
-            <p className="text-[13px] font-medium text-ink">{t("connectApps.mac.loadFailed")}</p>
+          <div className="rounded-xl border-[0.5px] border-ink/10 bg-ink/[0.02] px-4 py-4" data-mac-app-load-error="">
+            <p className="text-[14px] text-ink">{t("connectApps.mac.loadFailed")}</p>
             <p role="alert" className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{error}</p>
-            <button type="button" className={button} onClick={() => void load(false)}>
+            <button type="button" className={cn(pill, "mt-3")} onClick={() => void load(false)}>
               <RotateCw size={13} aria-hidden="true" /> {t("connectApps.mac.retry")}
             </button>
           </div>
         )}
 
         {status && !status.available && (
-          <div className="rounded-[14px] border-[0.5px] border-ink/10 bg-ink/[0.015] px-4 py-4" data-mac-app-unavailable="">
-            <p className="text-[13px] font-medium text-ink">{t("connectApps.mac.app.unavailableTitle", { app: name })}</p>
+          <div className="rounded-xl border-[0.5px] border-ink/10 bg-ink/[0.02] px-4 py-4" data-mac-app-unavailable="">
+            <p className="text-[14px] text-ink">{t("connectApps.mac.app.unavailableTitle", { app: name })}</p>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("connectApps.mac.app.unavailableBody")}</p>
           </div>
         )}
 
         {status?.available && (
-          <div className="flex flex-col gap-5">
-            <section className="rounded-[14px] border-[0.5px] border-ink/10 bg-ink/[0.015] px-4 py-4" data-mac-app-intro="">
-              <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: look.tile }}>
-                  <Icon size={20} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-[14px] font-semibold text-ink">{t("connectApps.mac.app.headline", { app: name })}</h2>
-                  <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t(copy.intro)}</p>
-                </div>
-              </div>
-              {detail ? (
-                <MacAppActionList actions={detail.offered} />
-              ) : (
-                <ul className="mt-4 space-y-3">
-                  <li className="rounded-xl bg-inset px-3 py-2.5">
-                    <p className="text-[13px] font-medium text-ink">{t(copy.readTitle)}</p>
-                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{t(copy.readBody)}</p>
-                  </li>
-                  {copy.writeTitle && copy.writeBody && (
-                    <li className="rounded-xl bg-inset px-3 py-2.5">
-                      <p className="text-[13px] font-medium text-ink">{t(copy.writeTitle)}</p>
-                      <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{t(copy.writeBody)}</p>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </section>
+          <>
+            <MacAppHead app={app} intro={t(copy.intro)} />
 
-            <section className="rounded-[14px] border-[0.5px] border-ink/10 bg-ink/[0.015] px-4 py-4" data-mac-app-steps="">
-              <div className="mb-3 flex items-center gap-2">
-                <Shield size={15} className="text-ink-secondary" aria-hidden="true" />
-                <h3 className="text-[13px] font-semibold text-ink">{t("connectApps.mac.messages.stepsTitle")}</h3>
-              </div>
-              <p className="mb-3 text-[12px] leading-relaxed text-ink-secondary">{t("connectApps.mac.messages.stepsHelp")}</p>
+            <MacCard title={t("connectApps.mac.access")} note={t("connectApps.mac.app.enableNote")}>
+              <MacAccessRow enabled={enabled} busy={busy === "enable"} onChange={(next) => void toggle(next)}
+                help={t("connectApps.mac.app.enableHelp", { app: name })}
+                attrs={{ "data-mac-app-step": "enable", "data-mac-app-step-state": enabled ? "ok" : "todo" }} />
+            </MacCard>
 
-              <ol className="space-y-3">
-                {permissionNeeds.map((need) => {
-                  const state = row?.permissions[need] ?? "unknown";
-                  const tone = state === "granted" ? "ok" : state === "denied" ? "warn" : "todo";
-                  const words = macAppPermissionCopy(need, name, "app");
-                  return (
-                    <li key={need} className="flex gap-3" data-mac-app-step={need} data-mac-app-step-state={tone}>
-                      <StatusDot tone={tone} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-[13px] font-medium text-ink">{words.title}</p>
-                          <span className={cn("text-[12px]", permissionTone(state) === "ok" ? "text-success" : permissionTone(state) === "warn" ? "text-danger" : "text-ink-secondary")}>
-                            {permissionLabel(state)}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{words.body}</p>
-                        {need === "automation" && automationAction(state) === "ask" && (
-                          <>
-                            <button type="button" data-mac-app-ask-automation disabled={busy !== null} onClick={() => void askAccess()} className={button}>
-                              {busy === "ask" && <Loader2 size={13} className="animate-spin" />}
-                              {t("connectApps.mac.askAccess")}
-                            </button>
-                            <p className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">{t("connectApps.mac.askAccessHelp")}</p>
-                          </>
-                        )}
-                        {need === "automation" && automationAction(state) === "openSettings" && (
-                          <>
-                            <p className="mt-1.5 text-[12px] leading-relaxed text-danger" data-mac-app-automation-denied="">{t("connectApps.mac.deniedHelp")}</p>
-                            <button type="button" data-mac-app-open-automation disabled={busy !== null} onClick={() => void run("open", () => openMacAppPermissionPane("automation"))} className={button}>
-                              {busy === "open" && <Loader2 size={13} className="animate-spin" />}
-                              {t("connectApps.mac.messages.openSettings")}
-                            </button>
-                          </>
-                        )}
-                        {need !== "automation" && state !== "granted" && state !== "unsupported" && (
-                          <button type="button" data-mac-app-open-permission={need} disabled={busy !== null} onClick={() => void run("open", () => openMacAppPermissionPane(need))} className={button}>
-                            {busy === "open" && <Loader2 size={13} className="animate-spin" />}
-                            {t("connectApps.mac.messages.openSettings")}
-                          </button>
-                        )}
-                        {detail && <MacAppGrantAdds actions={detail.waiting[need] ?? []} />}
-                      </div>
-                    </li>
-                  );
-                })}
+            {(!detail || detail.offered.some((action) => macAppActionText(action.tool))) && (
+              <MacCard title={t("connectApps.detail.tools")} attrs={{ "data-mac-app-intro": "" }}>
+                {detail ? <MacAppActionList actions={detail.offered} /> : (
+                  <>
+                    <MacRow label={t(copy.readTitle)} sub={t(copy.readBody)} />
+                    {copy.writeTitle && copy.writeBody && <MacRow label={t(copy.writeTitle)} sub={t(copy.writeBody)} />}
+                  </>
+                )}
+              </MacCard>
+            )}
 
-                <li className="flex gap-3" data-mac-app-step="test" data-mac-app-step-state={testTone}>
-                  <StatusDot tone={testTone} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium text-ink">{t("connectApps.mac.messages.testTitle")}</p>
-                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{t("connectApps.mac.app.testBody", { app: name })}</p>
-                    <button type="button" data-mac-app-test disabled={busy !== null} onClick={() => void runTest()} className={button}>
-                      {busy === "test" && <Loader2 size={13} className="animate-spin" />}
-                      {t("connectApps.mac.messages.testRun")}
-                    </button>
-                    {testError && (
-                      <p role="alert" className="mt-2 text-[12px] leading-relaxed text-danger" data-mac-app-test-error="">
-                        {t("connectApps.mac.readFailed", { error: testError })}
-                      </p>
-                    )}
-                    {test && (
-                      <p className="mt-2 text-[13px] text-ink" data-mac-app-test-result="" data-mac-app-test-count={test.count}>
-                        {test.count === 1 ? t("connectApps.mac.app.testResultOne") : t("connectApps.mac.app.testResultMany", { count: test.count })}
-                      </p>
-                    )}
+            <MacCard title={t("connectApps.mac.messages.stepsTitle")} note={t("connectApps.mac.messages.stepsHelp")} attrs={{ "data-mac-app-steps": "" }}>
+              {permissionNeeds.map((need) => {
+                const state = row?.permissions[need] ?? "unknown";
+                const tone = state === "granted" ? "ok" : state === "denied" ? "warn" : "todo";
+                const words = macAppPermissionCopy(need, name, "app");
+                return (
+                  <div key={need} data-mac-app-step={need} data-mac-app-step-state={tone} className="py-1">
+                    <MacRow label={words.title} title={words.body} sub={(
+                      <span className={cn(permissionTone(state) === "ok" ? "text-success" : permissionTone(state) === "warn" ? "text-danger" : "text-ink-secondary")}>{permissionLabel(state)}</span>
+                    )}>
+                      {need === "automation" && automationAction(state) === "ask" && (
+                        <button type="button" data-mac-app-ask-automation disabled={busy !== null} onClick={() => void askAccess()} className={pill}>
+                          {busy === "ask" && <Loader2 size={13} className="animate-spin" />}
+                          {t("connectApps.mac.askAccess")}
+                        </button>
+                      )}
+                      {need === "automation" && automationAction(state) === "openSettings" && (
+                        <button type="button" data-mac-app-open-automation disabled={busy !== null} onClick={() => void run("open", () => openMacAppPermissionPane("automation"))} className={pill}>
+                          {busy === "open" && <Loader2 size={13} className="animate-spin" />}
+                          {t("connectApps.mac.openSettings")}
+                        </button>
+                      )}
+                      {need !== "automation" && state !== "granted" && state !== "unsupported" && (
+                        <button type="button" data-mac-app-open-permission={need} disabled={busy !== null} onClick={() => void run("open", () => openMacAppPermissionPane(need))} className={pill}>
+                          {busy === "open" && <Loader2 size={13} className="animate-spin" />}
+                          {t("connectApps.mac.openSettings")}
+                        </button>
+                      )}
+                    </MacRow>
+                    <p className="-mt-1 pb-1 text-[13px] leading-[18px] text-ink-secondary">{words.body}</p>
+                    {need === "automation" && automationAction(state) === "ask" && <p className="pb-1 text-[13px] leading-[18px] text-ink-secondary">{t("connectApps.mac.askAccessHelp")}</p>}
+                    {need === "automation" && automationAction(state) === "openSettings" && <p className="pb-1 text-[13px] leading-[18px] text-danger" data-mac-app-automation-denied="">{t("connectApps.mac.deniedHelp")}</p>}
+                    {detail && <MacAppGrantAdds actions={detail.waiting[need] ?? []} />}
                   </div>
-                </li>
+                );
+              })}
 
-                <li className="flex gap-3" data-mac-app-step="enable" data-mac-app-step-state={enabled ? "ok" : "todo"}>
-                  <StatusDot tone={enabled ? "ok" : "todo"} />
-                  <div className="min-w-0 flex-1">
-                    <SwitchRow
-                      label={t("connectApps.mac.app.enable", { app: name })}
-                      description={t("connectApps.mac.app.enableHelp", { app: name })}
-                      checked={enabled}
-                      disabled={busy === "enable"}
-                      onChange={(next) => void toggle(next)}
-                    />
-                    <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("connectApps.mac.app.enableNote")}</p>
-                  </div>
-                </li>
-              </ol>
-            </section>
-          </div>
+              <div data-mac-app-step="test" data-mac-app-step-state={testTone} className="border-t-[0.5px] border-ink/10 py-1">
+                <MacRow label={t("connectApps.mac.messages.testTitle")} sub={t("connectApps.mac.app.testBody", { app: name })}>
+                  <button type="button" data-mac-app-test disabled={busy !== null} onClick={() => void runTest()} className={pill}>
+                    {busy === "test" && <Loader2 size={13} className="animate-spin" />}
+                    {t("connectApps.mac.messages.testRun")}
+                  </button>
+                </MacRow>
+                {testError && (
+                  <p role="alert" className="pb-2 text-[13px] leading-[18px] text-danger" data-mac-app-test-error="">
+                    {t("connectApps.mac.readFailed", { error: testError })}
+                  </p>
+                )}
+                {test && (
+                  <p className="pb-2 text-[13px] text-ink" data-mac-app-test-result="" data-mac-app-test-count={test.count}>
+                    {test.count === 1 ? t("connectApps.mac.app.testResultOne") : t("connectApps.mac.app.testResultMany", { count: test.count })}
+                  </p>
+                )}
+              </div>
+            </MacCard>
+          </>
         )}
 
         {status && error && <p role="alert" className="mt-3 text-[12px] text-danger">{error}</p>}

@@ -3,6 +3,18 @@ import XCTest
 @testable import CompanionCore
 
 final class MessageAttachmentsTests: XCTestCase {
+    // M-20261210-026: a link the server could not open says why in the app's
+    // words; the server's English reason is never what the person reads.
+    func testFileLinkFailureReadsOnlyTheServerStatus() {
+        let reason = "the linked file is unavailable"
+        XCTAssertEqual(FileLinkFailure(APIError.status(code: 404, message: reason)), .missing)
+        XCTAssertEqual(FileLinkFailure(APIError.status(code: 503, message: reason)), .computerOffline)
+        XCTAssertEqual(FileLinkFailure(APIError.status(code: 403, message: reason)), .refused)
+        XCTAssertEqual(FileLinkFailure(APIError.status(code: 500, message: nil)), .refused)
+        XCTAssertEqual(FileLinkFailure(APIError.transport("too large")), .other("too large"))
+        XCTAssertEqual(LocalMessageLink.resolve("~/Desktop/drawing.svg"), .desktopFile(path: "~/Desktop/drawing.svg"))
+    }
+
     func testClassifiesWebAndAbsoluteDesktopLinks() throws {
         let web = try XCTUnwrap(LocalMessageLink.resolve("https://example.com/report.md?q=1"))
         XCTAssertEqual(web, .web(try XCTUnwrap(URL(string: "https://example.com/report.md?q=1"))))

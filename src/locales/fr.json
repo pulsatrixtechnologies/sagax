@@ -8763,6 +8763,7 @@
   "fileLink.copyPath": "Copier le chemin",
   "fileLink.missing": "Ce fichier n'est plus là.",
   "fileLink.openFailed": "Impossible d'ouvrir ce fichier.",
+  "fileLink.computerOffline": "Ton ordinateur est hors ligne pour l'instant.",
   "attach.showLess": "Afficher moins",
   "attach.video": "Vidéo",
   "attach.videoHint": "Lecture en continu sur demande · jusqu’à 1 Go",

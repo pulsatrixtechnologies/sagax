@@ -14,6 +14,7 @@ import {
   messageFileRoots,
   messageImageTargetAt,
   messageReferencesFile,
+  homeRelativePath,
   listMessageFolder,
   messageFolderEntryName,
   openMessageFile,
@@ -489,5 +490,104 @@ describe("message-linked files", () => {
     expect(messageFileDownloadName("Quarterly report.pdf", "4e8d.pdf")).toBe("Quarterly report.pdf");
     expect(messageFileDownloadName("setup.exe", "4e8d.pdf")).toBe("setup.pdf");
     expect(messageFileDownloadName("preview.jpg", "4e8d.png")).toBe("preview.png");
+  });
+});
+
+// M-20261210-026: a bot on the person's own computer wrote a file to the
+// Desktop and linked it as `~/Desktop/…`. The link named a folder called `~`
+// under each root and was never found ("the linked file is unavailable").
+describe("a link from the home folder", () => {
+  const home = join(suite, "home");
+  const drawing = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
+  beforeEach(() => {
+    rmSync(home, { recursive: true, force: true });
+    mkdirSync(join(home, "Desktop"), { recursive: true });
+    mkdirSync(join(home, ".ssh"), { recursive: true });
+    mkdirSync(join(home, "notes", ".sagax-secrets"), { recursive: true });
+    writeFileSync(join(home, "Desktop", "drawing.svg"), drawing);
+    writeFileSync(join(home, "Desktop", ".hidden-note.txt"), "hidden");
+    writeFileSync(join(home, ".ssh", "id_test"), "key");
+    writeFileSync(join(home, "notes", ".sagax-secrets", "token.txt"), "secret");
+  });
+
+  it("reads `~/` and `~\\` as the home, and nothing else", () => {
+    expect(homeRelativePath("~/Desktop/drawing.svg")).toBe("Desktop/drawing.svg");
+    expect(homeRelativePath("~\\Desktop\\drawing.svg")).toBe("Desktop\\drawing.svg");
+    expect(homeRelativePath("~")).toBe("");
+    for (const path of ["~user/x.svg", "Desktop/~/x.svg", "/srv/x.svg", "x.svg"]) expect(homeRelativePath(path)).toBeNull();
+  });
+
+  it("opens it in the home of the person's own computer, the absolute spelling too", async () => {
+    for (const href of ["~/Desktop/drawing.svg", "~/Desktop/drawing.svg?raw=1", join(home, "Desktop", "drawing.svg")]) {
+      const opened = await openMessageFile(href, [workspace], { home });
+      expect((await opened.read()).toString()).toBe(drawing);
+      expect(opened.name).toBe("drawing.svg");
+      await opened.handle.close();
+    }
+    await expect(statMessageFile("~/Desktop/drawing.svg", [workspace], { home })).resolves.toMatchObject({ name: "drawing.svg" });
+    await expect(listMessageFolder("~/Desktop", [workspace], { home }))
+      .resolves.toMatchObject({ name: "Desktop", entries: [{ name: "drawing.svg" }] });
+  });
+
+  it("never looks for it under a root, and without the person's home it is not on this computer", async () => {
+    mkdirSync(join(workspace, "~", "Desktop"), { recursive: true });
+    writeFileSync(join(workspace, "~", "Desktop", "drawing.svg"), "decoy");
+    await expect(openMessageFile("~/Desktop/drawing.svg", [workspace])).rejects.toMatchObject({ status: 404 });
+    await expect(statMessageFile("~/Desktop/drawing.svg", [workspace])).resolves.toBeNull();
+    // the absolute spelling stays a refusal outside the conversation's folders
+    await expect(openMessageFile(join(home, "Desktop", "drawing.svg"), [workspace]))
+      .rejects.toMatchObject({ status: 403, code: "outside_workspace" });
+  });
+
+  it("keeps the secret folder, hidden files and credential files of the home refused", async () => {
+    const refused = { status: 403, code: "secret_file" };
+    for (const href of ["~/.ssh/id_test", "~/notes/.sagax-secrets/token.txt", "~/Desktop/.hidden-note.txt", join(home, ".ssh", "id_test")]) {
+      await expect(openMessageFile(href, [workspace], { home })).rejects.toMatchObject(refused);
+      await expect(statMessageFile(href, [workspace], { home })).resolves.toBeNull();
+    }
+    await expect(listMessageFolder("~/.ssh", [workspace], { home })).rejects.toMatchObject(refused);
+    // a symbolic link with an ordinary name does not launder a credential file
+    symlinkSync(join(home, ".ssh", "id_test"), join(home, "Desktop", "key.txt"));
+    await expect(openMessageFile("~/Desktop/key.txt", [workspace], { home })).rejects.toMatchObject(refused);
+    expect((await listMessageFolder("~/Desktop", [workspace], { home })).entries.map((entry) => entry.name)).toEqual(["drawing.svg"]);
+  });
+
+  it("refuses a credential store under the home, and a symlink that only looks ordinary [D-20261211-007]", async () => {
+    // D-20261211-007 keeps credentials refused while the rest of the home stays
+    // open. These stores have ordinary names, so the hidden-name rule does not
+    // see them. The desktop already refuses this same list. The canonical path
+    // is what is judged, so a symlink with an ordinary name does not launder one.
+    mkdirSync(join(home, "Library", "Cookies"), { recursive: true });
+    mkdirSync(join(home, "Library", "Application Support", "sagax"), { recursive: true });
+    mkdirSync(join(home, "Documents"), { recursive: true });
+    writeFileSync(join(home, "Library", "Cookies", "Cookies.binarycookies"), "cookies");
+    writeFileSync(join(home, "Library", "Application Support", "sagax", "credentials.bin"), "store");
+    writeFileSync(join(home, "Documents", "letter.txt"), "hello");
+    const refused = { status: 403, code: "secret_file" };
+    const cookies = "~/Library/Cookies/Cookies.binarycookies";
+    await expect(openMessageFile(cookies, [workspace], { home })).rejects.toMatchObject(refused);
+    await expect(statMessageFile(cookies, [workspace], { home })).resolves.toBeNull();
+    await expect(openMessageFile(join(home, "Library", "Application Support", "sagax", "credentials.bin"), [workspace], { home })).rejects.toMatchObject(refused);
+    symlinkSync(join(home, "Library", "Cookies", "Cookies.binarycookies"), join(home, "Desktop", "c.bin"));
+    await expect(openMessageFile("~/Desktop/c.bin", [workspace], { home })).rejects.toMatchObject(refused);
+    await expect(listMessageFolder("~/Library/Cookies", [workspace], { home })).rejects.toMatchObject(refused);
+    const opened = await openMessageFile("~/Documents/letter.txt", [workspace], { home });
+    expect((await opened.read()).toString()).toBe("hello");
+    await opened.handle.close();
+    // A start-up place is not a credential store. The desktop still refuses
+    // Library/LaunchAgents. The home link opens an ordinary file there for
+    // this person [D-20261211-007].
+    mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
+    writeFileSync(join(home, "Library", "LaunchAgents", "com.example.agent.plist"), "agent");
+    const agent = await openMessageFile("~/Library/LaunchAgents/com.example.agent.plist", [workspace], { home });
+    expect((await agent.read()).toString()).toBe("agent");
+    await agent.handle.close();
+  });
+
+  it("leaves a conversation folder that is the home itself as it was", async () => {
+    const opened = await openMessageFile("~/Desktop/.hidden-note.txt", [home], { home });
+    expect((await opened.read()).toString()).toBe("hidden");
+    await opened.handle.close();
+    await expect(openMessageFile("~/notes/.sagax-secrets/token.txt", [home], { home })).rejects.toMatchObject({ status: 403, code: "secret_file" });
   });
 });

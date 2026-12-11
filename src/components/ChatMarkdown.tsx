@@ -48,7 +48,7 @@ export {
 } from "./CodeBlock";
 export type { CodeBlockProps } from "./CodeBlock";
 import { ChatCodeSpan, ChatFileHref, LocalFileLink } from "./ChatFileLink";
-import { useThreadCitationAccess } from "@/lib/thread-file-links";
+import { canOpenLocalPath, useThreadCitationAccess } from "@/lib/thread-file-links";
 import { repairMarkdownTables } from "../lib/markdown-tables";
 import { TRANSCRIPT_WINDOW_SIZE } from "../lib/transcript-window";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths";
@@ -66,7 +66,7 @@ import type { PreviewImage } from "./AttachmentPreview";
 import { MemeImage } from "./MemeImage";
 import { MarkdownImageContext } from "./markdown-image-context";
 import { provideMarkdownRenderer } from "./markdown-renderer";
-import { AttachmentPreviewDialog, MarkdownImagePreview, canRevealLocalPath, type MessageAttachmentContext } from "./AttachmentPreview";
+import { AttachmentPreviewDialog, MarkdownImagePreview, type MessageAttachmentContext } from "./AttachmentPreview";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
 import { t } from "../lib/i18n";
 import {
@@ -572,7 +572,7 @@ function CitedFileLink({ filePath, botId, message, node, inlinePath, children }:
   const label = fileLabelText(node) || filePath;
   const plain = code ? <code dir="ltr" className="ui-code-chip break-words">{label}</code> : label;
   return <CitedFileAccess filePath={filePath} botId={botId} message={message} fallback={plain}>
-    {inlinePath && canRevealLocalPath(label)
+    {inlinePath && canOpenLocalPath(label)
       ? <ChatCodeSpan threadId={message.threadId}>{label}</ChatCodeSpan>
       : <LocalFileLink filePath={filePath} message={message}>{code ? plain : children}</LocalFileLink>}
   </CitedFileAccess>;

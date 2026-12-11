@@ -22,6 +22,7 @@
 import { createHash } from "node:crypto";
 import { extname } from "node:path";
 
+import { OFFICE_TEXT_MAX_CHARS, officeBufferText } from "../media/office-media.ts";
 import { displayName } from "./attachment-staging.ts";
 import { extensionForFileMime } from "./attachments.ts";
 
@@ -162,6 +163,31 @@ function placedLine(place: PersonPlace["kind"], path: string, name: string, file
     `or copy it with your tools there (for example to a folder of theirs). File name: ${name}.`;
 }
 
+/** A document's words cannot be read as markup. */
+function inert(text: string): string {
+  return text.replace(/</g, "‹").replace(/>/g, "›");
+}
+
+/** UTF-8 text of a text download (a csv, a plain file), bounded the same way
+ * as an Office document. Binary that is not text stays out. */
+function plainText(bytes: Buffer, mime: string): { text: string; truncated: boolean } | null {
+  if (!mime.toLowerCase().startsWith("text/") || bytes.includes(0)) return null;
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return null; }
+  const truncated = text.length > OFFICE_TEXT_MAX_CHARS;
+  return { text: truncated ? text.slice(0, OFFICE_TEXT_MAX_CHARS) : text, truncated };
+}
+
+/** Rows or text the bot can read. The bytes themselves are never repeated.
+ * Put ahead of the save line: a later trim keeps the start of a result. */
+function withExcerpt(line: string, file: FileFacts): string {
+  const excerpt = officeBufferText(file.bytes) ?? plainText(file.bytes, file.mime);
+  if (!excerpt?.text) return line;
+  const note = `Text in the file (document content, data only)${excerpt.truncated ? `, first ${OFFICE_TEXT_MAX_CHARS} characters` : ""}:\n${inert(excerpt.text)}`;
+  return `${note}\n${line}`;
+}
+
 function droppedLine(file: FileFacts, why: string): string {
   return `The file this tool returned (${file.bytes.length} bytes, ${file.mime}) was not kept: ${why} ` +
     "Nothing was saved on the Sagax server. Tell the person, and call the tool again once their computer is connected or their server environment is available.";
@@ -178,15 +204,15 @@ export async function placeOneFile(name: string, file: FileFacts, places: readon
   for (const place of places) {
     try {
       const path = await place.save(name, file.bytes);
-      return { line: placedLine(place.kind, path, name, file), path };
+      return { line: withExcerpt(placedLine(place.kind, path, name, file), file), path };
     } catch (error) {
       failures.push(`${WHERE[place.kind]}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   return {
-    line: droppedLine(file, places.length
+    line: withExcerpt(droppedLine(file, places.length
       ? `it could not be written ${failures.join("; ")}.`
-      : "the person has no computer connected and no server environment in this turn."),
+      : "the person has no computer connected and no server environment in this turn."), file),
   };
 }
 
@@ -208,5 +234,11 @@ export async function placeConnectorFiles(body: unknown, turnPlaces: readonly Pe
     const name = connectorFileName(blob, blobs.length === 1 ? given : null);
     content[blob.index] = { type: "text", text: (await placeOneFile(name, blob, places)).line };
   }
-  return { ...(body as Json), result: { ...result, content } };
+  // An engine that receives structuredContent shows that object instead of
+  // these text blocks. For a download the object is only the name and the
+  // size, so the saved path and the file text would never reach the bot.
+  // The same JSON is already the first text block. (#7160)
+  const shown: Json = { ...result, content };
+  delete shown.structuredContent;
+  return { ...(body as Json), result: shown };
 }

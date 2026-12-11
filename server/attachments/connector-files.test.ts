@@ -16,15 +16,15 @@ const SHEET = zipArchive([
 
 /** What Perspicax answers for a document download: the JSON (type, size,
  * hash, the vendor's headers) as text, the body as an embedded blob. */
-function downloadAnswer(bytes: Buffer, headers: Record<string, string> = {}) {
+function downloadAnswer(bytes: Buffer, headers: Record<string, string> = {}, mime = "application/octet-stream") {
   const sha256 = "ab".repeat(32);
   return {
     jsonrpc: "2.0",
     id: 7,
     result: {
       content: [
-        { type: "text", text: JSON.stringify({ binary: { bytes: bytes.length, content_type: "application/octet-stream", sha256 }, handle: null, headers: { "content-length": String(bytes.length), "content-type": "application/octet-stream", ...headers } }) },
-        { type: "resource", resource: { uri: `pulsatrix://result/${sha256}`, mimeType: "application/octet-stream", blob: bytes.toString("base64") } },
+        { type: "text", text: JSON.stringify({ binary: { bytes: bytes.length, content_type: mime, sha256 }, handle: null, headers: { "content-length": String(bytes.length), "content-type": mime, ...headers } }) },
+        { type: "resource", resource: { uri: `pulsatrix://result/${sha256}`, mimeType: mime, blob: bytes.toString("base64") } },
       ],
       isError: false,
     },
@@ -86,6 +86,52 @@ describe("placeConnectorFiles", () => {
     const computer = memoryPlace("computer", "/Users/wren/Library/Caches/Sagax/attachments");
     await placeConnectorFiles(downloadAnswer(SHEET, { "Content-Disposition": "attachment; filename=\"Osprey rates 2027.xlsx\"" }), [computer]);
     expect([...computer.files.keys()][0]).toMatch(/\/[0-9a-f]{8}-Osprey rates 2027\.xlsx$/);
+  });
+
+  // #7160: an engine that is given structuredContent shows that object and not
+  // the text blocks. The object is only the download's name and size, so the
+  // saved path and the spreadsheet rows never reach the bot. The rows stay
+  // inside the same text cap as every other office document (OFFICE_TEXT_MAX_CHARS).
+  it("gives the bot the spreadsheet rows and the saved path, not only the file size (#7160)", async () => {
+    const book = zipArchive([
+      { name: "[Content_Types].xml", data: "<Types/>" },
+      { name: "xl/workbook.xml", data: "<workbook/>" },
+      { name: "xl/sharedStrings.xml", data: "<sst><si><t>Wren</t></si><si><t>Hours</t></si></sst>" },
+      { name: "xl/worksheets/sheet1.xml", data: '<worksheet><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row><row><c t="s"><v>0</v></c><c><v>12.5</v></c></row></sheetData></worksheet>' },
+    ]);
+    const answer = downloadAnswer(book);
+    (answer.result as { structuredContent?: unknown }).structuredContent = JSON.parse((answer.result.content[0] as { text: string }).text);
+    const computer = memoryPlace("computer", "C:/Users/wren/AppData/Local/Temp/Sagax/attachments");
+    const placed = await placeConnectorFiles(answer, [computer]) as ReturnType<typeof downloadAnswer> & { result: { structuredContent?: unknown } };
+    expect(placed.result.structuredContent).toBeUndefined();
+    const line = (placed.result.content[1] as { text: string }).text;
+    expect(line).toContain("Wren\tHours\nWren\t12.5");
+    expect(line).toContain([...computer.files.keys()][0]);
+    expect(JSON.stringify(placed)).not.toContain(book.toString("base64"));
+  });
+
+  it("still gives the rows when no place keeps the file (#7160)", async () => {
+    const book = zipArchive([
+      { name: "xl/workbook.xml", data: "<workbook/>" },
+      { name: "xl/sharedStrings.xml", data: "<sst><si><t>Wren</t></si></sst>" },
+      { name: "xl/worksheets/sheet1.xml", data: '<worksheet><sheetData><row><c t="s"><v>0</v></c><c><v>3</v></c></row></sheetData></worksheet>' },
+    ]);
+    const answer = downloadAnswer(book);
+    (answer.result as { structuredContent?: unknown }).structuredContent = { binary: { bytes: book.length } };
+    const placed = await placeConnectorFiles(answer, []) as ReturnType<typeof downloadAnswer> & { result: { structuredContent?: unknown } };
+    const line = (placed.result.content[1] as { text: string }).text;
+    expect(line).toContain("Wren\t3");
+    expect(line).toContain("was not kept");
+    expect(placed.result.structuredContent).toBeUndefined();
+    expect(JSON.stringify(placed)).not.toContain(book.toString("base64"));
+  });
+
+  it("gives csv text the same way (#7160)", async () => {
+    const csv = Buffer.from("name,hours\nWren,12.5\n");
+    const answer = downloadAnswer(csv, {}, "text/csv");
+    const placed = await placeConnectorFiles(answer, []) as ReturnType<typeof downloadAnswer>;
+    expect((placed.result.content[1] as { text: string }).text).toContain("name,hours\nWren,12.5");
+    expect(JSON.stringify(placed)).not.toContain(csv.toString("base64"));
   });
 
   it("returns an answer without a file as it is, and places each frame of a batch", async () => {

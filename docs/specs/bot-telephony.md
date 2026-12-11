@@ -117,7 +117,7 @@ approbations et ses règles de payeur.
 | Appel Live (GPT-Live) | `server/voice/live-call.ts` | OpenAI Realtime en « client delegation » : la voix mène la conversation, chaque vraie demande devient un tour du bot | Oui en phase avancée (OpenAI Realtime accepte aussi SIP) |
 | Moteurs TTS | `server/tts/` : `grok.ts`, `elevenlabs.ts`, `fish.ts`, `chatterbox.ts` (local), `system-voices.ts` (Mac) | Synthèse par fournisseur, clé côté serveur | xAI, ElevenLabs, Fish : oui. Chatterbox et voix Mac : non pour un serveur d'org |
 | Détection de tour | Silero VAD v5 dans la page (`turns.ts`), CAM++ « Seulement ma voix » | Tour, barge-in, écho | À porter côté serveur pour Media Streams (ou laisser Twilio le faire avec ConversationRelay) |
-| Clés de voix (#533) | Réglages > Modèles et voix > Clés | Une seule gestion des clés : `xai.key`, `tts.key` (ElevenLabs), `tts.fishKey` | Oui : la voix du téléphone choisit parmi les clés déjà saisies |
+| Clés de voix (#533) | Réglages > Compte > Comptes connectés | Une seule gestion des clés : `xai.key`, `tts.key` (ElevenLabs), `tts.fishKey` | Oui : la voix du téléphone choisit parmi les clés déjà saisies |
 | Approbations parlées | `docs/voice-mode.md` | Une carte `request.opened` est lue et répondue « oui » ou « non » ; rien d'ambigu n'est accepté | Oui, avec un NIP pour les actions sensibles (voir 5.6) |
 
 Ce que Sagax ne pilote **pas** aujourd'hui : Twilio Media Streams,
@@ -356,7 +356,7 @@ divulgation, interdiction d'acheter un numéro.
 ### 3.3 La voix du bot (décision 4)
 
 La voix au téléphone est celle du bot : le fournisseur de voix de l'espace
-(`tts`, Réglages > Modèles et voix) et l'identifiant `bot.voice` de la page
+(`tts`, Réglages > Compte > Comptes connectés) et l'identifiant `bot.voice` de la page
 Voix de l'éditeur du bot (pour xAI, la voix du mode Voix). Aucun réglage de
 voix dans la page Téléphone : celle-ci affiche seulement « Au téléphone :
 voix de Rocket (ElevenLabs, Rachel) » ou l'état de repli (6.2), avec un lien

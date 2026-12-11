@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { voiceDashesEnabled, VOICE_DASHES_PREFERENCE } from "../../shared/voice-dashes";
 
-// Settings > Models and voice > Voice > "No em or en dashes in replies"
+// Settings > Bot > Voice > "No em or en dashes in replies"
 // (shared/voice-dashes.ts). One of USER_PREFERENCE_KEYS: on an organization
 // server it follows the person to the server, which cleans the replies.
 // Absent means the person never chose: on for French, off otherwise.

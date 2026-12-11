@@ -1,5 +1,5 @@
 // M-20261207-051 on the real organization server: a person adds a Claude
-// account in Settings > Providers > Claude and nothing shows. The account is
+// account in Settings > Account > Connected accounts > Claude and nothing shows. The account is
 // created, but the app draws a person's accounts from the organization's list
 // in its settings (`allowedEngines`, which names their own added accounts for
 // them alone), read when the app opened. The add must tell the person's open

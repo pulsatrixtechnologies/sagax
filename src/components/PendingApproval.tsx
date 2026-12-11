@@ -459,7 +459,7 @@ export function PendingApprovalActions({
   // offers it too, to the admin who answers it (Always allow only).
   const ownerRule = pending.message.card?.ownerRule;
   // 2026-10-20 : the card offers Deny, Always allow and Allow once
-  // only; Always deny and the detailed editor live in Settings > Security.
+  // only; Always deny and the detailed editor live in Settings > Permissions.
   const canRememberCommand = ownerOrAdmin === true && !durableRequest && !ownerRule && !pending.allowKey && Boolean(pending.commandAllowlist);
   const reviewedSha256 = pending.message.card?.skillRequest
     ? reviewedSkillSha256(pending.message.card.skillRequest)
@@ -542,7 +542,7 @@ export function PendingApprovalActions({
   // 2026-10-20 (after the reference design): one "Always allow", one click. It
   // keeps the card's default rule (this bot, this kind of action or this
   // program, never a second panel), answers this request and closes the
-  // card. The detailed rule editor lives in Settings > Security only.
+  // card. The detailed rule editor lives in Settings > Permissions only.
   // A send card's Always allow adds the recipient to this bot's list
   // (shared/allowed-recipients.ts), instead of a wider rule.
   const recipientKeys = !durableRequest && orgPolicy.alwaysAllow && bot
@@ -780,7 +780,7 @@ function AlwaysAllowRecipients({ bot, keys, className, onStart, onSaved, onFaile
 /** "Always allow" for a card whose rule is the person's own words (a custom
  * rule the server proposed, 2026-10-16): one click saves it for this bot,
  * as proposed, then answers this request. No editor on the card
- * (2026-10-20): the rule can be changed in Settings > Security. */
+ * (2026-10-20): the rule can be changed in Settings > Permissions. */
 function AlwaysAllowCandidate({ candidate, bot, threadId, requestId, className, onStart, onSaved, onFailed }: {
   candidate: NonNullable<NonNullable<Message["card"]>["customRuleCandidate"]>;
   bot: Pick<Bot, "id" | "name" | "allowedRecipients">;

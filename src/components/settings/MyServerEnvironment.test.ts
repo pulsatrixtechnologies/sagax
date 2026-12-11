@@ -8,7 +8,7 @@ import { CloudBackendPicker } from "../CloudBackendPicker";
 import { ToolActivity } from "../ToolActivity";
 import { ServerEnvironmentCard } from "./OrgComputerSettings";
 
-describe("Server environment card (Settings > Computer)", () => {
+describe("Server environment card (Settings > Bot > Bots' computer)", () => {
   it("shows the state, resources and the screen button, then Reset as its own row with a red pill", () => {
     const markup = renderToStaticMarkup(createElement(ServerEnvironmentCard, {
       initial: {

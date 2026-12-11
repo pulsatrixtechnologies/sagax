@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Settings > Providers > Models > Modes (owner 2026-11-25, M-20261125-074,
+// Settings > Account > Advanced > Modes (owner 2026-11-25, M-20261125-074,
 // M-20261125-075, #5372): a person chooses the model (and the reasoning)
 // Fast and Expert use, and Heavy's experts. Each list offers the favorites
 // first. One button puts the defaults back. Auto has no setting: one true

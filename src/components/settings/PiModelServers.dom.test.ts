@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // #2983: the person's model servers for pi. #4329 lot 1: each server is a
-// provider of Settings > Providers; its page draws PiServerDetail (models,
+// provider of Settings > Account > Connected accounts; its page draws PiServerDetail (models,
 // Test, Edit, Remove on the first level; address, provider name, context
 // sizes in Advanced). Never loaded without the pi engine.
 import { act, createElement, useState, type ReactNode } from "react";

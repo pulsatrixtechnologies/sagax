@@ -1,5 +1,5 @@
 // A pointer elsewhere in the app (a claude.ai card's "Reconnect the account")
-// asks Settings > Providers to open one provider row. The request waits here
+// asks Settings > Account > Connected accounts to open one provider row. The request waits here
 // until the page mounts and takes it, so it works whether the page was open.
 import { useSyncExternalStore } from "react";
 

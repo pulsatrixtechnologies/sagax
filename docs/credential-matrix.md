@@ -20,7 +20,7 @@ Live surfaces stay the ones that already exist. Turn access names the
 text form of a turn. `GET /api/bots/<id>/voice/status` names the voice
 list. `GET /api/me/credential-serves` reuses those resolver verdicts
 (and `personImageCredentials`) and never invents a second order. Its
-block of Settings > Providers ("What serves what", `WhatServesWhat.tsx`)
+block of Settings > Account > Connected accounts ("What serves what", `WhatServesWhat.tsx`)
 is hidden since #5987 (the owner, 2026-11-30); the route and the
 component stay.
 

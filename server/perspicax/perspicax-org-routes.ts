@@ -30,7 +30,7 @@ import { PASS, type RouteHandler } from "../routes/table.ts";
 import { personAvatarUrl, personDisplayName } from "../people/viewer-identity.ts";
 
 export interface OrgSettings {
-  /** The server has a key for at least one engine (Settings > Connections):
+  /** The server has a key for at least one engine (Settings > Account > Connected accounts):
    * the organization's key, used after the speaker's own subscription and
    * key (2026-10-01; the old memberBotsUseOrgKey switch is gone). */
   orgKeyConfigured: boolean;

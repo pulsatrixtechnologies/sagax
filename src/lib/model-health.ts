@@ -53,7 +53,7 @@ export const engineSignedOut: (instance: InstanceInfo | undefined) => boolean = 
 
 /** M-20261129-085: "Sign-in required" has one source. On an organization
  * server it is the person's own access to the engine (GET /api/me/engines,
- * what Settings > Providers says): connected as soon as one of their
+ * what Settings > Account > Connected accounts says): connected as soon as one of their
  * accounts, their key or the organization's key given to them pays, whatever
  * the server's own sign-in says (it serves no turn there). Their engines
  * not loaded yet, or an engine their list does not carry: no claim. */

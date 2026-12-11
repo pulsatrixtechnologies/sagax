@@ -210,7 +210,7 @@ export async function checkRoutineReadiness(routine: ReadinessRoutine, run: Read
             // D-20261207-043: the run waits for the bot's organization account, never on its owner's own
             checks.push({ kind, ok: false, code: "engine_org_account", params: { engine: engine.name, account: engine.orgAccount }, line: `${engine.orgAccount}, the organization's ${engine.name} account for this bot's routines, cannot serve now. The run waits for it and never uses its owner's own account; an admin signs it in again.` });
           } else if (refusal?.cause === "signed_out") {
-            checks.push({ kind, ok: false, code: "engine_signed_out", params: { engine: engine.name }, line: `${engine.name} is signed out for this bot. Reconnect it in Settings > Model providers.`, ...(engine.detail ? { detail: clean(engine.detail) } : {}) });
+            checks.push({ kind, ok: false, code: "engine_signed_out", params: { engine: engine.name }, line: `${engine.name} is signed out for this bot. Reconnect it in Settings > Account > Advanced.`, ...(engine.detail ? { detail: clean(engine.detail) } : {}) });
           } else if (refusal) {
             const at = new Date(refusal.at).toISOString();
             const until = new Date(refusal.resetsAt ?? refusal.at + 30 * 60_000).toISOString();

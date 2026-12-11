@@ -1,5 +1,5 @@
 // Web search with the person's own key (2026-10-26): the providers a person
-// may pick in Settings > Models and voice > Web search, shared by the server
+// may pick in Settings > Account > Connected accounts > Other services > Web search, shared by the server
 // (server/web-search/) and the settings page. The key itself never leaves the
 // server once saved: the page only learns whether one is saved.
 

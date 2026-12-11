@@ -1,4 +1,4 @@
-// Settings > Providers (#4329 lot 1, the owner 2026-11-14: "You select a
+// Settings > Account > Connected accounts (#4329 lot 1, the owner 2026-11-14: "You select a
 // provider, you log in, done"): one short list, one row per provider in the
 // order and under the names of the shared providers (shared/model-provider.ts),
 // its accounts as lines, one button each. A click on the row opens the
@@ -255,7 +255,7 @@ function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => voi
   );
 }
 
-/** Settings > Providers (#4457): Accounts, then `children` (the Models and
+/** Settings > Account > Connected accounts (#4457): Accounts, then `children` (the Models and
  * Voice cards of the page), then Advanced (other services, the cloud agent
  * keys, the account connectors). */
 /** The cards of Other services (under Advanced since #4457). */

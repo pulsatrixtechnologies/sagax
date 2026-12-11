@@ -1,6 +1,6 @@
 /** Isolated gallery for headless screenshots of what an organization member
  * sets in their own environment (#1098, 2026-10-28): their own voice keys
- * next to their own web search key (Settings > Models and voice), and their
+ * next to their own web search key (Settings > Account > Connected accounts > Other services), and their
  * own Show tool calls (Settings > Appearance), their own My bots' files
  * (Settings > Privacy, never chosen: on), and the working folder of a
  * group they own (group panel > Advanced). Not shipped. A mocked fetch

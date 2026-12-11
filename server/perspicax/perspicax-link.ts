@@ -135,7 +135,7 @@ const personSchema = z.object({
   // here. The Sagax permission `apps.ownIntegrations` is the only rule.
   /** Perspicax migration 0063 (2026-10-16): the engine instance ids this
    * person may run on the accounts the organization provides (the org key
-   * of Settings > Connections). [] = none, the default for every member.
+   * of Settings > Account > Connected accounts). [] = none, the default for every member.
    * Absent from an older Perspicax: none too (serverEngines). `*` gives
    * every engine (the admin API may send it; the console does not offer it). */
   sagax_server_engines: z.array(z.string().regex(/^(?:\*|[A-Za-z0-9_-]{1,80})$/)).max(100).optional().catch(undefined),

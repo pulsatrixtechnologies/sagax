@@ -9,7 +9,7 @@
 //     unused quota at a near reset.
 //   - Most-free: each new conversation takes the account with the most
 //     quota left; a conversation already started keeps its account.
-//   - Fill-up: fill the accounts in the order of the Providers list.
+//   - Fill-up: fill the accounts in the order of the Connected accounts list.
 //
 // The rules live on the server (server/usage/account-strategy.ts and the
 // planner, server/usage/account-planner.ts); this file holds the shapes the
@@ -79,11 +79,11 @@ export type AccountPickWhy =
   | { kind: "expiring"; resetsAt: number; unused: number }
   /** Among the accounts under their threshold, its 5-hour window resets first. */
   | { kind: "expiresFirst"; resetsAt: number }
-  /** No account has a window open yet: the first one of the Providers list. */
+  /** No account has a window open yet: the first one of the Connected accounts list. */
   | { kind: "first" }
   /** Most-free: the most quota left. */
   | { kind: "mostFree"; remaining: number }
-  /** Fill-up: the first account with room, in the order of the Providers list. */
+  /** Fill-up: the first account with room, in the order of the Connected accounts list. */
   | { kind: "fillUp" }
   /** The other accounts use their week faster than time passes. */
   | { kind: "weekly" }
@@ -162,9 +162,9 @@ export const ACCOUNT_PICK_ENGLISH: Readonly<Record<string, string>> = {
   "accountSwitch.why.threshold": "{account}: {from} reached {used}% of its 5-hour window (threshold {threshold}%)",
   "accountSwitch.why.expiring": "{account}: its window resets in {in} with {unused}% unused",
   "accountSwitch.why.expiresFirst": "{account}: its 5-hour window resets first, in {in}",
-  "accountSwitch.why.first": "{account}: no window open yet, first account of the Providers list",
+  "accountSwitch.why.first": "{account}: no window open yet, first account of the Connected accounts list",
   "accountSwitch.why.mostFree": "{account}: the most quota left, {remaining}%",
-  "accountSwitch.why.fillUp": "{account}: first account with room, in the order of the Providers list",
+  "accountSwitch.why.fillUp": "{account}: first account with room, in the order of the Connected accounts list",
   "accountSwitch.why.weekly": "{account}: the other accounts use their week faster than time passes",
   "accountSwitch.why.mostRoom": "{account}: every account is past {threshold}% of its 5-hour window, this one has the most room",
   "accountSwitch.why.full": "{account}: {from} has no room left",

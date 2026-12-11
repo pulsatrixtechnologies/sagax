@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Settings > Providers after #4329 lot 1 (the owner 2026-11-14: "You select a
+// Settings > Account > Connected accounts after #4329 lot 1 (the owner 2026-11-14: "You select a
 // provider, you log in, done"): one short list, one row per provider, a
 // second account as a second line with its own button, no group that
 // unfolds; a row opens the provider's page (Accounts, Runs with, Models,
@@ -197,7 +197,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe("Settings > Providers: the short list (#4329 B1)", () => {
+describe("Settings > Account > Connected accounts: the short list (#4329 B1)", () => {
   it("draws Other services directly and keeps the Advanced models row in Accounts after Add a provider", async () => {
     fixture.instances = [instance("mistral", "mistral", "Mistral")];
     await render();
@@ -717,7 +717,7 @@ describe("One provider's page (#4329 B3)", () => {
     expect(advanced.querySelectorAll("[data-provider-copy-id]")).toHaveLength(2);
   });
 
-  it("this computer's page holds its full models settings (from Settings > Computer)", async () => {
+  it("this computer's page holds its full models settings (from Settings > Bot > Bots' computer)", async () => {
     fixture.local = { expose: true, share: false, connected: true, endpoints: [], published: [], probes: [] };
     await page("computer");
     const settings = host.querySelector<HTMLElement>('[data-provider-page="computer"] [data-settings-card="providers.localModels"]')!;
@@ -811,7 +811,7 @@ describe("A provider's accounts (#4376: named, renamed in place, the key never o
   });
 });
 
-describe("Settings > Providers, in an organization", () => {
+describe("Settings > Account > Connected accounts, in an organization", () => {
   beforeEach(() => {
     fixture.org = ORG;
     fixture.config = { viewer: { operator: false, role: "admin" } };

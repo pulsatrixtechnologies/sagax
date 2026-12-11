@@ -1,4 +1,4 @@
-// The Remote access switches of Settings > Computer > Devices (#6385), read
+// The Remote access switches of Settings > Permissions > My devices (#6385), read
 // and changed for a bot by the person's open app
 // (src/lib/device-settings.ts) over the desktop app's companion IPC, the way
 // the screen does. The registry names them here, next to the IPC they use
@@ -66,9 +66,9 @@ export async function answerRemoteSwitch(key: string, op: "get" | "set", value: 
 export function addRemoteAccessSettings(add: (spec: SettingSpec) => void): void {
   const asText = (v: unknown): string => typeof v === "string" ? v : JSON.stringify(v);
   const rows: Array<[key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, label: string, where: string]> = [
-    ["device.remoteKeepAwake", "boolean", "Keep this computer awake while Remote access is on (desktop app)", "Settings > Computer > Devices > Remote access > Keep this computer awake"],
-    ["device.remoteRoute", "object", "One direct way in for phones: {route: wifi|tailscale, on}. get returns both switches ({wifi, tailscale})", "Settings > Computer > Devices > Remote access > Same Wi-Fi / Private network"],
-    ["device.remoteRoutes", "object", "Both direct ways in for phones at once ({wifi, tailscale}; read only: device.remoteRoute changes them)", "Settings > Computer > Devices > Remote access"],
+    ["device.remoteKeepAwake", "boolean", "Keep this computer awake while Remote access is on (desktop app)", "Settings > Permissions > Devices > Remote access > Keep this computer awake"],
+    ["device.remoteRoute", "object", "One direct way in for phones: {route: wifi|tailscale, on}. get returns both switches ({wifi, tailscale})", "Settings > Permissions > Devices > Remote access > Same Wi-Fi / Private network"],
+    ["device.remoteRoutes", "object", "Both direct ways in for phones at once ({wifi, tailscale}; read only: device.remoteRoute changes them)", "Settings > Permissions > Devices > Remote access"],
   ];
   for (const [key, value, label, where] of rows) add({
     key, family: "device", target: "none", label, where, value,

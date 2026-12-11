@@ -468,7 +468,7 @@ async function main() {
           "omb-skin": item.skin,
           "openmausbot.sidebarDensity": item.surface.density ?? "comfortable",
           "omb-language": item.surface.language ?? languageArg ?? "en",
-          // --advanced, or a surface Simple would hide (Settings > Voice, …).
+          // --advanced, or a surface Simple would hide (Settings > Bot > Voice, …).
           ...((advancedMode || item.surface.advanced) ? { "sagax.interfaceMode.v1": "advanced" } : {}),
           // "What's new" for the running version counts as seen: it would cover the surface.
           "sagax.releaseNotes.seen.v1": JSON.stringify({ version: RELEASE_VERSION }),

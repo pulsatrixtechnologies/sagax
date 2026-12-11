@@ -97,11 +97,11 @@ export function voiceNameCallReason(language: NoCallLanguage): string {
  * path inside a French sentence is a sentence a French person cannot follow.
  * One place for the path, so a renamed page moves every sentence at once, and
  * it is the same address the app's own key rows and the other refusal lines
- * already use ("Réglages > Fournisseurs", src/locales fr.json
+ * already use ("Réglages > Compte > Comptes connectés", src/locales fr.json
  * voiceMode.noAccess.xaiKey and friends). */
 const VOICE_SETTINGS: Record<NoCallLanguage, string> = {
-  fr: "Réglages > Fournisseurs",
-  en: "Settings > Providers",
+  fr: "Réglages > Compte > Comptes connectés",
+  en: "Settings > Account > Connected accounts",
 };
 
 /** Nothing to call on this installation (`realtime_unavailable`, #5222): the

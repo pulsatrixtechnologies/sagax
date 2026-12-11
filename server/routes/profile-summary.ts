@@ -10,7 +10,7 @@
 // on a loopback request); a service or an unsigned caller is refused. Every
 // figure comes from a reader that already exists and is already scoped to
 // that person: the team memory the Memory page lists, and the devices list of
-// Settings > Computer. Nothing is stored here and nothing is written.
+// Settings > Bot > Bots' computer. Nothing is stored here and nothing is written.
 //
 // memory.notes counts the accepted entries of this server's own memory that
 // the person may list, memory.proposals those waiting for a yes. Notes kept
@@ -35,7 +35,7 @@ export interface ProfileSummaryDeps {
   organization: () => boolean;
   /** The memory entries this caller may list, as the Memory page lists them. */
   memory: (auth: RequestAuth) => Array<{ status: "accepted" | "proposed" }>;
-  /** This caller's own computers and phones (the Settings > Computer list). */
+  /** This caller's own computers and phones (the Settings > Bot > Bots' computer list). */
   devices: (auth: RequestAuth) => ProfileSummaryDevice[];
 }
 

@@ -113,7 +113,7 @@ export function deriveSidebarPhoneStatus(
   };
 }
 
-/** The Devices page (Settings > Computer > Devices), at the phone pairing (lib/phone-pairing.ts). */
+/** The Devices page (Settings > Permissions > My devices), at the phone pairing (lib/phone-pairing.ts). */
 export const phoneSettingsAction = phonePairingSettingsAction;
 
 /** An unchanged snapshot does not render the sidebar phone button again. */

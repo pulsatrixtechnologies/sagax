@@ -1,4 +1,4 @@
-// Settings > Models and voice (2026-10-14): one page instead of Integrations
+// Settings > Account > Advanced (2026-10-14): one page instead of Integrations
 // and Models and accounts. 2026-10-28: split in two pages, Models (engines,
 // every key, web search, images) and Voice (voice engine, Live calls,
 // microphone, the person's voice keys). One list of keys, model, voice and image alike,
@@ -96,7 +96,7 @@ afterEach(() => {
   setLocale("en");
 });
 
-describe("Settings > Models and voice", () => {
+describe("Settings > Account > Advanced", () => {
   it.each(["integrations", "Intégrations", "modèle de décision"])("is found by searching for %s", async (typed) => {
     const { SECTIONS, sectionMatches } = await import("./SettingsModal");
     // #4457: Models is Providers > Models and context size. Updated for D-20261211-004: Account > Connected accounts

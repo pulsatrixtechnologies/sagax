@@ -69,7 +69,7 @@ export function createPlanUsageRoutes(deps: PlanUsageRouteDeps): RouteHandler {
     const cfg = deps.cfg();
     const instances = instanceConfigs(cfg);
     // A key row (no plan windows) is listed only when a key is kept for
-    // that provider: the workspace key of Settings > Connections, or one in
+    // that provider: the workspace key of Settings > Account > Connected accounts, or one in
     // the engine's own environment.
     const planKeyConfigured = (driver: string, instanceId: string): boolean => {
       const workspace = driver === "claudeAgent" ? cfg.anthropic?.key : driver === "codex" ? cfg.openai?.key : driver === "grokAgent" ? cfg.xai?.key : undefined;

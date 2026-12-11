@@ -1,4 +1,4 @@
-// Settings > Security: a person's security keys and passkeys, the classes of
+// Settings > Permissions: a person's security keys and passkeys, the classes of
 // approval that need one, and the step-up ceremonies (server/auth/security-keys.ts,
 // shared/step-up.ts).
 //
@@ -234,7 +234,7 @@ export function createSecurityKeyRoutes(deps: SecurityKeyRouteDeps): RouteHandle
       }
       const start = await deps.keys.beginAssertion(me, { rpId: rp.rpId, origins: rp.origins, grants, label, ...(summary ? { summary } : {}) });
       if ("error" in start) {
-        return json(res, 409, { error: "You have no security key for this address. Add one in Settings > Security.", code: "no_key", rpId: rp.rpId });
+        return json(res, 409, { error: "You have no security key for this address. Add one in Settings > Permissions > Your keys.", code: "no_key", rpId: rp.rpId });
       }
       return json(res, 200, ceremonyAnswer(start, "assert", rp.rpId));
     }

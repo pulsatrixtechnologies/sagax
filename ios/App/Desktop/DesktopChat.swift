@@ -24,7 +24,7 @@ struct DesktopChatChrome {
     var showAllowlist: () -> Void = {}
     var toggleInspector: () -> Void = {}
     var openModelPicker: (CGRect) -> Void = { _ in }
-    /// Settings > Models and voice, where an engine is connected.
+    /// Settings > Account > Advanced, where an engine is connected.
     var openEngines: () -> Void = {}
     /// `/loop status`: the Automations page (`showRoutines`, the list).
     var openRoutines: (String) -> Void = { _ in }

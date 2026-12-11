@@ -10,7 +10,7 @@ export const PERSONAL_HEADER_REFUSAL =
   "Personal MCP header values cannot be saved in shared configuration. Save your key in your personal connection.";
 
 export const PERSONAL_SHARED_NAME_REFUSAL =
-  "That name is already one of your personal MCP servers. Remove it under Settings > Connections, or pick another name for the shared server.";
+  "That name is already one of your personal MCP servers. Remove it under Connections, or pick another name for the shared server.";
 
 export const SHARED_PERSONAL_NAME_REFUSAL =
   "That name is already a shared MCP server for this installation. Pick another name for your personal connection.";

@@ -383,7 +383,7 @@ public extension CompanionClient {
         try await send(beginSecurityKeyRequest(name: name), as: StepUpStart.self)
     }
 
-    /// Settings > Security > Add a key: the ceremony to run, or the
+    /// Settings > Permissions > Add a key: the ceremony to run, or the
     /// server's word that the first key needs a fresh sign-in
     /// (`reauth_required`, shown as the Sign in again row).
     func startSecurityKey(name: String) async throws -> SecurityKeyStart {

@@ -1,5 +1,5 @@
 // iPad lot 2b (2026-11-03): the routes the desktop's Settings pages read
-// that the iPad had no call for. Settings > Security (security-keys
+// that the iPad had no call for. Settings > Permissions (security-keys
 // classes, the person's approval rules, their tool access) and Settings >
 // Import (preference lines for the primary bot).
 import Foundation

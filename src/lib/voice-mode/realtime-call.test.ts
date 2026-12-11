@@ -188,12 +188,12 @@ describe("realtime call drop reasons", () => {
   it("renders the server's own sentence unchanged for every refusal code", () => {
     // a refused key, an unreachable service, a missing setup: whatever the
     // server wrote, in the person's language, is exactly what shows
-    expect(realtimeRefusalText("Aucun appel : la clé xAI a été refusée. Régle-la dans Réglages > Voix."))
-      .toBe("Aucun appel : la clé xAI a été refusée. Régle-la dans Réglages > Voix.");
+    expect(realtimeRefusalText("Aucun appel : la clé xAI a été refusée. Régle-la dans Réglages > Bot > Voix."))
+      .toBe("Aucun appel : la clé xAI a été refusée. Régle-la dans Réglages > Bot > Voix.");
     expect(realtimeRefusalText("Le service de voix n'a pas répondu. Rappelez dans un instant."))
       .toBe("Le service de voix n'a pas répondu. Rappelez dans un instant.");
-    expect(realtimeRefusalText("No realtime voice is set up. Add an xAI key in Settings > Voice."))
-      .toBe("No realtime voice is set up. Add an xAI key in Settings > Voice.");
+    expect(realtimeRefusalText("No realtime voice is set up. Add an xAI key in Settings > Bot > Voice."))
+      .toBe("No realtime voice is set up. Add an xAI key in Settings > Bot > Voice.");
   });
 
   // #5222: the four close lines are the only voice failure text the client

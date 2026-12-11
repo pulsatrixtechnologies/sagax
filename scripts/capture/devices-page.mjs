@@ -3,13 +3,13 @@
  * Headless screenshots of the Devices page (#6086), before and after, in the
  * dark and the light skin, in French and in English (Playwright, no window).
  *
- * before: what Settings > Computer held for the person's devices until now, the
+ * before: what Settings > Permissions > My devices held for the person's devices until now, the
  *         compact device list under "Your computer" (the gallery's settings-2e).
  *         Run this stage on the tree before the change: the same gallery draws
  *         the row that took the list's place afterwards.
  * after:  the same information on one Devices page (its list with the phones
  *         paired to this computer and the sessions devices hold, the way to add
- *         a device, remote access), the row Settings > Computer keeps instead of
+ *         a device, remote access), the row Settings > Permissions > My devices keeps instead of
  *         the list, and the page's other states: the "Pairing code" way to add
  *         a device, Simple mode, a browser on a solo server, the desktop app
  *         on an organization server, a failed switch, and the sidebar button.

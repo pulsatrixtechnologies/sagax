@@ -84,7 +84,7 @@ describe("Mac Messages setup surface", () => {
     expect(html).toContain("connectApps.mac.messages.loading");
   });
 
-  // #2080 L1/L3: the Settings > Computer "Messages" shortcut is gone; this
+  // #2080 L1/L3: the Settings > Bot > Bots' computer "Messages" shortcut is gone; this
   // setup holds the same switch (the same /api/messages useMessages).
   it("holds the switch that lets the bots use Messages", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

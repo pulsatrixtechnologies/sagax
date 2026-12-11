@@ -306,7 +306,7 @@ describe("renderChatImage (#2954)", () => {
     expect(out.cause).toBe("key");
     expect(out.message).toBe("xAI a refusé ton compte Grok connecté (HTTP 401). Reconnecte-le dans Réglages.");
     const key = await refused(() => new Response("no", { status: 403 }), { provider: "openai", key: "k", baseUrl: "https://api.openai.com/v1", model: OPENAI_IMAGE_MODEL });
-    expect(key.message).toBe("OpenAI a refusé la clé d'API (HTTP 403). Reconnecte-la dans Réglages > Fournisseurs.");
+    expect(key.message).toBe("OpenAI a refusé la clé d'API (HTTP 403). Reconnecte-la dans Réglages > Compte > Comptes connectés.");
     const down = await renderChatImage(account, { prompt: "x" }, (async () => { throw new Error("socket"); }) as unknown as typeof fetch, undefined, "fr").catch((e) => e);
     expect(down.cause).toBe("network");
     expect(down.message).toBe("Impossible de joindre xAI pour générer l'image");

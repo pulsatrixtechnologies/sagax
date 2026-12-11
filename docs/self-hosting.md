@@ -869,10 +869,10 @@ id).
   can write to it. Removing someone takes effect at once: their lists and
   live updates lose the bot and its thread answers 404.
 - Engine access: the person who speaks pays (2026-10-01; see "Who pays
-  for a turn" below). The keys an admin sets in Settings > Connections are
+  for a turn" below). The keys an admin sets in Settings > Account > Connected accounts are
   the organization's key, used automatically after a person's own
   subscription and key, and only on a key-backed engine (Claude, Mistral,
-  xAI, OpenAI compatible or OpenCode with a key in Settings > Connections).
+  xAI, OpenAI compatible or OpenCode with a key in Settings > Account > Connected accounts).
   The engines logged in on the server itself no longer serve anyone, admins
   included: each person signs in their own. When nothing serves a turn, or
   the bot's engine is not installed on the server, the message is kept and
@@ -932,7 +932,7 @@ id).
   never the secret, and the usage rows carry `access` and
   `payerPrincipalId`.
 - **The organization's key, per person (2026-10-16).** The accounts the
-  organization provides (a key in Settings > Connections, and voice mode on
+  organization provides (a key in Settings > Account > Connected accounts, and voice mode on
   its xAI key) serve an organization admin always, and a member only for
   the engine instances Perspicax lists on their person sheet
   (`sagax_server_engines` in the directory: engine instance ids such as

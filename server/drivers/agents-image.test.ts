@@ -29,7 +29,7 @@ describe("make_image (#2954)", () => {
     expect(IMAGE_PROMPT).toContain("make_image");
     expect(IMAGE_PROMPT).toContain("Do not search skills or tools");
     expect(IMAGE_PROMPT).toContain("at most one short sentence");
-    expect(IMAGE_PROMPT).toContain("Settings > Providers");
+    expect(IMAGE_PROMPT).toContain("Settings > Account > Connected accounts");
     expect(unknownAgentToolRefusal("imagine")).toContain("make_image");
   });
 
@@ -52,10 +52,10 @@ describe("make_image (#2954)", () => {
   it("no provider is one actionable line, as an error", async () => {
     const client = {
       api: vi.fn(),
-      apiResponse: vi.fn(async () => ({ ok: false, status: 409, body: { error: "No image provider is connected. Connect xAI (Grok Imagine) or OpenAI in Settings > Providers, then ask again.", code: "no_provider" } })),
+      apiResponse: vi.fn(async () => ({ ok: false, status: 409, body: { error: "No image provider is connected. Connect xAI (Grok Imagine) or OpenAI in Settings > Account > Connected accounts, then ask again.", code: "no_provider" } })),
     } as unknown as HarnessClient;
     const result = await callImageTool({ prompt: "x" }, client);
     expect(result.isError).toBe(true);
-    expect(result.text).toContain("Settings > Providers");
+    expect(result.text).toContain("Settings > Account > Connected accounts");
   });
 });

@@ -195,12 +195,12 @@ public enum VoiceWords {
     /// What to do about a key of that source (web `voiceMode.keyAction.*`).
     public static func keyAction(_ key: VoiceKeyInfo) -> String {
         switch key.source {
-        case "voice-key": return String(localized: "Add credits to that xAI account, or change the key in Settings > Models and voice > My voice keys on the computer.")
+        case "voice-key": return String(localized: "Add credits to that xAI account, or change the key in Settings > Account > Connected accounts > My voice keys on the computer.")
         case "perspicax-key": return String(localized: "Add credits to that xAI account, or change the key in Perspicax (Providers > Grok).")
-        case "org-key": return String(localized: "Ask an admin, or add your own xAI key in Settings > Models and voice > My voice keys on the computer.")
+        case "org-key": return String(localized: "Ask an admin, or add your own xAI key in Settings > Account > Connected accounts > My voice keys on the computer.")
         case "grok-account": return String(localized: "Add credits on the connected Grok account.")
-        case "org-account": return String(localized: "Ask an admin to check the organization's Grok account, or connect your own Grok account in Settings > Providers.")
-        default: return String(localized: "Add credits to that xAI account, or change the key in Settings > Models and voice on the computer.")
+        case "org-account": return String(localized: "Ask an admin to check the organization's Grok account, or connect your own Grok account in Settings > Account > Connected accounts.")
+        default: return String(localized: "Add credits to that xAI account, or change the key in Settings > Account > Connected accounts on the computer.")
         }
     }
 
@@ -214,7 +214,7 @@ public enum VoiceWords {
             return [String(localized: "Your organization has not given you its xAI voice. Add your own xAI key in Perspicax, or ask an admin.")]
         default:
             var lines = [String(localized: "You don't have xAI access for voice mode: add your xAI key in Perspicax.")]
-            if admin { lines.append(String(localized: "As an administrator, you can also add the organization's xAI key in Settings > Connections on the computer.")) }
+            if admin { lines.append(String(localized: "As an administrator, you can also add the organization's xAI key in Settings > Account > Connected accounts on the computer.")) }
             return lines
         }
     }
@@ -236,7 +236,7 @@ public enum VoiceWords {
             return String(localized: "The xAI account has no voice credits left, or the spend limit is reached. The answers stay in the chat.")
         case "key":
             if let key = failure.key { return String(localized: "xAI rejected \(keyLabel(key)): invalid, revoked, or without voice permission. \(keyAction(key)) The answers stay in the chat.") }
-            return String(localized: "xAI refused the voice key. Check your xAI key in Settings > Models and voice on the computer.")
+            return String(localized: "xAI refused the voice key. Check your xAI key in Settings > Account > Connected accounts on the computer.")
         case "busy":
             if let key = failure.key, failure.code == "voice_provider" { return String(localized: "xAI is rate-limiting \(keyLabel(key)). It comes back by itself; the answers stay in the chat.") }
             return String(localized: "xAI voice is busy right now. It comes back by itself; the answers stay in the chat.")

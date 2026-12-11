@@ -21,7 +21,7 @@ measured on one machine: [benchmarks](benchmarks.md).
 
    The first run downloads the model. The server is ready when it prints
    `Ready`, on `http://127.0.0.1:8000/v1`.
-2. **Add it to Sagax.** Settings > Providers > Add a provider > **Another
+2. **Add it to Sagax.** Settings > Account > Connected accounts > Add a provider > **Another
    server**. Give it a name (`Splash`), its address
    (`http://127.0.0.1:8000/v1`) and no key; a key is only for a server that
    asks for one.
@@ -59,7 +59,7 @@ network too: give its address instead of `127.0.0.1`.
 ## On an organization server
 
 The organization server cannot reach `127.0.0.1` on your computer, so your
-desktop app does it: Settings > Providers > Add a provider > **This
+desktop app does it: Settings > Account > Connected accounts > Add a provider > **This
 computer**. The desktop checks the usual local addresses, and you add any
 other one under **Loopback servers** (`http://127.0.0.1` or
 `http://localhost`, a path ending in `/v1`). A key you add there is kept

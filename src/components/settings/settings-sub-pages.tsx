@@ -99,7 +99,7 @@ const SUB_PAGE_CONTENT: Record<SettingsSubPageId, { render: (scope: SettingsPage
 };
 
 /** A sub-page by its id: a page of SETTINGS_SUB_PAGES, or one provider's
- * page of Settings > Providers ("providers.provider:<id>", #4329 lot 1). */
+ * page of Settings > Account > Connected accounts ("providers.provider:<id>", #4329 lot 1). */
 export function resolveSubPage(id: string | null | undefined, scope: () => SettingsPageScope = () => DEFAULT_PAGE_SCOPE): SettingsSubPageEntry | null {
   if (!id) return null;
   const canonical = canonicalSubPageId(id);

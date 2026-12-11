@@ -10,9 +10,9 @@ import { personWord, type PersonLanguage } from "../people/person-words.ts";
 
 const WORDS = {
   credits: ["The selected provider needs credits to generate speech.", "voiceProviders.error.credits"],
-  key: ["The selected provider rejected the key or its permissions. Check its connection in Settings > Providers.", "voiceProviders.error.key"],
+  key: ["The selected provider rejected the key or its permissions. Check its connection in Settings > Account > Connected accounts.", "voiceProviders.error.key"],
   busy: ["The selected provider is rate-limiting speech. Wait a moment and try again.", "voiceProviders.error.busy"],
-  voice: ["The selected provider could not find that voice. Pick another voice in Settings > Providers > Voice.", "voiceProviders.error.voice"],
+  voice: ["The selected provider could not find that voice. Pick another voice in Settings > Bot > Voice.", "voiceProviders.error.voice"],
   defaulted: ["The selected voice is no longer available. The speech server used its default voice.", "voiceProviders.defaulted"],
   down: ["The selected provider is not reachable (HTTP {status}). Try again later.", "voiceProviders.error.down"],
   failed: ["The selected provider failed (HTTP {status}). Try again later.", "voiceProviders.error.failed"],
@@ -25,8 +25,8 @@ const WORDS = {
   notPcm: ["The selected provider did not return PCM or WAV audio.", "voiceProviders.error.notPcm"],
   unexpectedAudio: ["The selected provider returned an unexpected audio format.", "voiceProviders.error.unexpectedAudio"],
   declined: ["The use of this computer was refused. Nothing ran.", COMPUTER_REFUSED_KEY],
-  computerUnavailable: ["The selected computer is unavailable for transcription. Check it in Settings > Providers.", "voiceProviders.error.computerUnavailable"],
-  serverUnavailable: ["The selected server is unavailable for transcription. Check it in Settings > Providers.", "voiceProviders.error.serverUnavailable"],
+  computerUnavailable: ["The selected computer is unavailable for transcription. Check it in Settings > Account > Connected accounts.", "voiceProviders.error.computerUnavailable"],
+  serverUnavailable: ["The selected server is unavailable for transcription. Check it in Settings > Account > Connected accounts.", "voiceProviders.error.serverUnavailable"],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type CatalogVoiceWord = keyof typeof WORDS;

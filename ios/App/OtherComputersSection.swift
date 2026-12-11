@@ -1,4 +1,4 @@
-// Other computers (O5): the desktop's Settings > Computer > Other computers.
+// Other computers (O5): the desktop's Settings > Permissions > My devices.
 // Rename and remove call POST /api/me/desktop-bridge/computers/rename|remove.
 // Remove stays disabled while the computer is online.
 import CompanionCore

@@ -1,4 +1,4 @@
-// Settings > Computer: who is on the bot's computer right now, so a person
+// Settings > Bot > Bots' computer: who is on the bot's computer right now, so a person
 // can stop a bot's current task and let the update through, instead of only
 // being told "a bot is working". Read-only list; the stop reuses the normal
 // task stop (POST /api/bots/:id/interrupt). Server wiring in server/index.ts,

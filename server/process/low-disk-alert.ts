@@ -1,7 +1,7 @@
 // The low-disk alert: the disk holding the data folder is nearly full, so
 // bots, memory and backups are about to fail in confusing ways. One
 // notification when it drops under 5 GiB free (or 5% of the disk), then
-// silence until it has recovered; Settings > Computer care shows what can go.
+// silence until it has recovered; Settings > Bot > Advanced shows what can go.
 import { diskSpace } from "./disk-usage.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
@@ -21,7 +21,7 @@ export function lowDiskText(disk: DiskNumbers): { title: string; body: string } 
   const left = `${((disk.freeBytes ?? 0) / GB).toFixed(1)} GB left.`;
   return {
     title: "The computer is running low on disk space",
-    body: `${left} Free some space (Settings > Computer care shows what can go) so bots can keep working.`,
+    body: `${left} Free some space (Settings > Bot > Advanced shows what can go) so bots can keep working.`,
   };
 }
 

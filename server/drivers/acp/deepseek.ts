@@ -325,7 +325,7 @@ export const deepseekSupport: AcpSupport = {
   models: DEEPSEEK_MODELS,
   defaultCli: "dsh",
   nativeSource: "deepseek.acp",
-  loginNote: "DeepSeek Harness has no DeepSeek API key. Paste one under Settings > Providers, or set DEEPSEEK_API_KEY",
+  loginNote: "DeepSeek Harness has no DeepSeek API key. Paste one under Settings > Account > Connected accounts, or set DEEPSEEK_API_KEY",
 
   install: {
     command: {

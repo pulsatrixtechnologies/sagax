@@ -132,7 +132,7 @@ computer, groups and team rooms, the vault and purchases, iPhone and iPad).
    on this computer, or with your organization.
 2. Sign in one engine, such as [Claude Code](https://claude.com/claude-code)
    or [Codex](https://github.com/openai/codex), or start a
-   [local model](#run-it-with-a-local-model). Settings > Providers shows what
+   [local model](#run-it-with-a-local-model). Settings > Account > Connected accounts shows what
    is ready and helps with the rest.
 3. Create a bot and send it a first message. The
    [10-minute quickstart](docs/quickstart-msp.md) walks through it.
@@ -140,7 +140,7 @@ computer, groups and team rooms, the vault and purchases, iPhone and iPad).
 macOS builds are signed and notarized by Apple. The Windows installer is code
 signed; if SmartScreen still warns, choose **More info**, then **Run
 anyway**. Updates come only from this repository's releases; pre-releases are
-opt in, in Settings > Updates.
+opt in, in Settings > General > Updates.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/ios-iphone-chat-light.png"><img src="docs/readme/ios-iphone-chat.png" alt="iPhone conversation with the bot Pixel: the fix it made, and its approval card to push the branch, with Deny, Always allow and Allow once" width="260"></picture>
@@ -189,7 +189,7 @@ your machine.
    ```
 
    It is ready when it prints `Ready`, on `http://127.0.0.1:8000/v1`.
-2. **Add it to Sagax.** Settings > Providers > Add a provider > Another
+2. **Add it to Sagax.** Settings > Account > Connected accounts > Add a provider > Another
    server: name `Splash`, address `http://127.0.0.1:8000/v1`, no key.
 3. **Pick the model** in the chat bar's model menu, for a bot or for one
    conversation.

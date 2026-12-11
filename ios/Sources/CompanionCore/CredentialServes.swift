@@ -1,4 +1,4 @@
-// Settings > Providers > What serves what (#5180): GET /api/me/credential-serves.
+// Settings > Account > Connected accounts > What serves what (#5180): GET /api/me/credential-serves.
 // Reuses resolver verdicts; never a secret.
 import Foundation
 

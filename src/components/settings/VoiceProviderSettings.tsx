@@ -1,6 +1,6 @@
 // Who speaks and who hears (2026-10-29, shared/voice-providers.ts): the
 // bot's voice (xAI, OpenAI or ElevenLabs), the speech to text (xAI or
-// OpenAI) and the voice itself, with "Test the voice". In Settings > Voice
+// OpenAI) and the voice itself, with "Test the voice". In Settings > Bot > Voice
 // it is the person's own choice; in Edit bot > Voice it is this bot's, for
 // this person ("Same as my settings" by default). Only the providers the
 // person has a usable key for are offered (the server's status). A

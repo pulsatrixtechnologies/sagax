@@ -183,7 +183,7 @@ const browserDeps: ListeningDeps = {
 
 /** The providers that can hear (shared/voice-providers.ts) and that no key
  * refused for credits or for itself was of: a key of one of them, added in
- * Settings > Providers, transcribes without anything else to change, since
+ * Settings > Account > Connected accounts, transcribes without anything else to change, since
  * the server gives way to it by itself (server/voice/voice-mode.ts). Empty
  * when the failure is not about a key, or once every provider was tried. */
 function untriedHearingProviders(kind: ReturnType<typeof voiceFailureKind>, cause: unknown): string[] {

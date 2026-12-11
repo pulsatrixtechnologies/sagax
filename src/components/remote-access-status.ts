@@ -1,5 +1,5 @@
 // What the Devices page says about remote access to this computer
-// (Settings > Computer > Devices, #6086), kept apart from its JSX so each rule
+// (Settings > Permissions > My devices, #6086), kept apart from its JSX so each rule
 // can be read and tested alone: the short status beside "Add a device", the
 // state of the private network (Tailscale), the name of the way in a pairing
 // uses, and the addresses a device can dial.

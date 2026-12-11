@@ -140,9 +140,9 @@ MCP server. Models on your own computer work too: see
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="readme/providers-light.png">
-  <img src="readme/providers.png" alt="Settings, Providers: the Claude and OpenAI accounts the bots use, Add a provider, and other services such as web search and images" width="100%">
+  <img src="readme/providers.png" alt="Settings, Account, Connected accounts: the Claude and OpenAI accounts the bots use, Add a provider, and other services such as web search and images" width="100%">
 </picture>
-<p align="center"><sub>Settings > Providers: the accounts your bots use.</sub></p>
+<p align="center"><sub>Settings > Account > Connected accounts: the accounts your bots use.</sub></p>
 </td>
 <td width="50%" valign="top">
 <picture>
@@ -198,9 +198,9 @@ meaning, not only by words. ([memory](memory.md))
 
 Call a bot and talk: the bot stays the brain, with its tools, memory and
 approvals, and every sentence lands in the thread as a normal message.
-Settings > Providers, under Voice, picks who speaks and who listens, and its
-Live calls page holds the key for live calls; the microphone is in Settings >
-General. Dictation and read-aloud work on the desktop and on iOS.
+Settings > Bot > Voice picks who speaks and who listens, and Settings > Bot >
+Live calls holds the key for live calls; the microphone is in Settings >
+General > Input. Dictation and read-aloud work on the desktop and on iOS.
 With a phone line, people can call your bot or text it, and a text becomes a
 turn of your conversation; with **Reach me**, a bot asks its questions
 outside the app. ([voice](voice-mode-xai.md), [Reach me](reach-me.md))
@@ -208,7 +208,7 @@ outside the app. ([voice](voice-mode-xai.md), [Reach me](reach-me.md))
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/voice-light.png">
-    <img src="readme/voice.png" alt="Settings, Providers, Voice: who speaks and who listens, and the Live calls page" width="900">
+    <img src="readme/voice.png" alt="Settings, Bot, Voice: who speaks and who listens, and the Live calls page" width="900">
   </picture>
 </p>
 
@@ -217,8 +217,9 @@ outside the app. ([voice](voice-mode-xai.md), [Reach me](reach-me.md))
 A bot's computer is an isolated Linux desktop on your machine (Local VM),
 your own computer through computer use, or an isolated server environment;
 idle desktops stop on their own. Watch the screen live and take control at
-any time. Settings > Computer sets the bots' computer, the built-in browser,
-and whether bots share one desktop or get one each. **My devices** lists
+any time. Settings > Bot > Bots' computer recovers, updates or resets the bots' computer.
+Settings > Bot > Advanced sets the built-in browser and whether bots share one desktop
+or get one each. **My devices** lists
 every Sagax install of yours, with bot access set per device, and
 unattended remote access keeps a computer reachable for its bots.
 ([computer use](computer-use-integration.md), [server environments](user-sandbox.md),
@@ -227,7 +228,7 @@ unattended remote access keeps a computer reachable for its bots.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/computer-light.png">
-    <img src="readme/computer.png" alt="Settings, Computer: the bots' computer, the disk saver, the built-in browser, and the isolation choice between one shared desktop and one per bot" width="900">
+    <img src="readme/computer.png" alt="Settings, Bot: the bots' computer, and Advanced with the disk saver, the built-in browser, and the isolation choice between one shared desktop and one per bot" width="900">
   </picture>
 </p>
 

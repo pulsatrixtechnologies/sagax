@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // #4329 lot 2: the bots link is the line "Your bots there" in the xAI
-// provider's row of Settings > Providers and a block on that provider's page
+// provider's row of Settings > Account > Connected accounts and a block on that provider's page
 // (never a screen of its own under Advanced): Connect asks the address and
 // the key once, Disconnect pauses and keeps the key, its state is said once,
 // and the first level shows no address, key, header name, dead letters or
@@ -136,7 +136,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe("Settings > Providers: the bots link is part of the xAI provider's one row (#4376)", () => {
+describe("Settings > Account > Connected accounts: the bots link is part of the xAI provider's one row (#4376)", () => {
   it("says it in the xAI provider's one line, never a second line, never in Providers > Advanced", async () => {
     fixture.instances = [grok()];
     fixture.link = linked;

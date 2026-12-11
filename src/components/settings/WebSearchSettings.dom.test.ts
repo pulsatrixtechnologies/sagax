@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Settings > Models and voice > Web search: the saved key is never shown, only
+// Settings > Account > Connected accounts > Other services > Web search: the saved key is never shown, only
 // its last four characters.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";

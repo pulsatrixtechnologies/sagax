@@ -2297,7 +2297,7 @@ const DRIVER_CREDENTIAL_VARIABLES: Record<string, readonly string[]> = {
 };
 
 /** Whether this driver's turns run on a key the workspace configured
- * (Settings > Connections): a credential variable injectedEnvironment
+ * (Settings > Account > Connected accounts): a credential variable injectedEnvironment
  * hands it, for this instance when one is named. Login-backed engines
  * (Codex, ACP agents) never are, nor grokAgent outside an organization
  * server. On an organization server such a

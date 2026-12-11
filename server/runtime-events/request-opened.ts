@@ -363,7 +363,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // key still come first (auto-approve.ts).
       // The cloud computer is isolated, so any turn reads there unasked; the
       // person's real computer only from their own turn. A deny or ask rule
-      // the person kept (Settings > Security) keeps its say.
+      // the person kept (Settings > Permissions) keeps its say.
       const readOnlyTool = /^(?:mcp__)?(sagax-environment|sagax-desktop)__run_command$/.exec((event.mcpTool ?? event.tool ?? "").trim());
       const readOnlyText = event.command?.command ?? host.runCommandOf(typeof event.input === "string" ? event.input : undefined);
       const readOnlyCommand = Boolean(ownDestination && asker && !strictCard && !guestDriven && !foreignDestination && readOnlyTool

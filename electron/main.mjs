@@ -4260,7 +4260,7 @@ ipcMain.handle("ui-snapshot:read", localOnly("ui-snapshot:read", () => uiSnapsho
 ipcMain.handle("ui-snapshot:write", localOnly("ui-snapshot:write", (_event, text) => uiSnapshotStore.write(text)));
 ipcMain.handle("ui-snapshot:clear", localOnly("ui-snapshot:clear", () => uiSnapshotStore.clear()));
 
-// Per-loopback-server API keys for local models (Settings > Computer). These
+// Per-loopback-server API keys for local models (Settings > Bot > Bots' computer). These
 // run through the desktop UI only (the local page, or this app's bundle on an
 // organization server): a key is kept encrypted on THIS computer
 // and never leaves it. The renderer only ever learns WHICH bases have a key,

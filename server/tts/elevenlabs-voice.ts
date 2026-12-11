@@ -48,9 +48,9 @@ function detailStatus(body: string): string {
 export function elevenLabsRefusal(status: number, body = ""): string {
   const said = detailStatus(body);
   if (status === 402 || /quota|credit|payment|subscription/i.test(said)) return "The ElevenLabs account needs credits to generate speech.";
-  if (/voice_not_found|voice_does_not_exist/i.test(said) || status === 404) return "ElevenLabs could not find that voice. Pick another voice in Settings > Voice.";
+  if (/voice_not_found|voice_does_not_exist/i.test(said) || status === 404) return "ElevenLabs could not find that voice. Pick another voice in Settings > Bot > Voice.";
   if (status === 401 || status === 403 || /invalid_api_key|missing_permissions|unauthorized/i.test(said)) {
-    return "ElevenLabs rejected the key or its permissions (Voices and Text to Speech). Check the ElevenLabs key in Settings > Voice.";
+    return "ElevenLabs rejected the key or its permissions (Voices and Text to Speech). Check the ElevenLabs key in Settings > Bot > Voice.";
   }
   if (status === 429 || /too_many|rate|concurrent/i.test(said)) return "ElevenLabs is rate-limiting speech. Wait a moment and try again.";
   return `ElevenLabs voice failed (HTTP ${status}). Try again later.`;
@@ -125,7 +125,7 @@ export function createElevenLabsVoice(options: ElevenLabsVoiceOptions = {}) {
   async function voiceOrDefault(voice: string | undefined, key: string): Promise<string> {
     if (voice) return voice;
     const first = (await listVoices(key))[0]?.id;
-    if (!first) throw new Error("ElevenLabs could not find that voice. Pick another voice in Settings > Voice.");
+    if (!first) throw new Error("ElevenLabs could not find that voice. Pick another voice in Settings > Bot > Voice.");
     return first;
   }
 

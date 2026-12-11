@@ -5,9 +5,9 @@
 //
 // Who pays (the order of engine-credentials.ts, for the person who speaks):
 //   organization server: the speaker's own xAI voice key saved in Sagax
-//   (Settings > Models and voice > My voice keys, server/voice/person-voice-keys.ts,
+//   (Settings > Account > Connected accounts > My voice keys, server/voice/person-voice-keys.ts,
 //   2026-10-28), else their own xAI key in Perspicax, else the
-//   organization's xAI key (Settings > Models and voice, xai.key), else
+//   organization's xAI key (Settings > Account > Advanced, xai.key), else
 //   refused with an access card shown only to that person; a disabled
 //   person is refused. Solo server: the server's xAI key. Since
 //   2026-10-14 Grok voice and bots on Grok share that one key.
@@ -209,7 +209,7 @@ export interface VoiceModeDeps {
   /** The bot and thread the person talks to, or why not (404 hides a bot
    * they may not use, like every other bot route). */
   target(auth: RequestAuth, botId: string, threadId: string | undefined): VoiceTarget | { status: number; error: string };
-  /** The organization's (or solo server's) xAI key: Settings > Models and voice. */
+  /** The organization's (or solo server's) xAI key: Settings > Account > Advanced. */
   serverKey(): string | undefined | Promise<string | undefined>;
   /** The speaker's own keys listed in Perspicax (names only). */
   hasOwnKey(sub: string): boolean;
@@ -484,7 +484,7 @@ function meetingSttRefusal(cause: VoiceModeRefusalCause, stt: VoiceSttChoice, la
   if (cause !== "no_credentials") return `Speech to text is not available for you right now (${cause}).`;
   if (isCatalogVoiceProvider(stt)) return catalogVoiceIn(stt === "computer" ? "computerUnavailable" : "serverUnavailable", language);
   const named = stt === "openai" ? "an OpenAI key" : stt === "xai" ? "an xAI key" : "an xAI or OpenAI key";
-  return `Meeting notes need speech to text: add ${named} in Settings > Providers.`;
+  return `Meeting notes need speech to text: add ${named} in Settings > Account > Connected accounts.`;
 }
 
 /** Meeting notes speech to text (#5416 point 4): same provider choice and
@@ -547,7 +547,7 @@ export async function resolveMeetingTranscriber(
 }
 
 const REFUSAL_TEXT: Record<VoiceModeRefusalCause, string> = {
-  no_credentials: "Voice mode needs an xAI or OpenAI key. Add one in Settings > Providers.",
+  no_credentials: "Voice mode needs an xAI or OpenAI key. Add one in Settings > Account > Connected accounts.",
   server_engine_not_allowed: "Your organization has not given you its xAI voice. Add your own xAI key, or ask an admin.",
   payer_disabled: "Your access is turned off in your organization.",
   perspicax_unreachable: "Perspicax could not be reached to read your xAI key. Try again in a moment.",
@@ -1093,7 +1093,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const { adapterOf, deps, sayFallback, now, refusals, speech, realtime, listen, limited } = env;
   const { req, res, url, path, method, auth, json, readBody } = ctx;
 
-  // Settings > Voice (2026-10-29): the person's providers, a provider's
+  // Settings > Bot > Voice (2026-10-29): the person's providers, a provider's
   // voices and "Test the voice", for no bot in particular
   const legacy = LEGACY_ROUTE.exec(path);
   const own = OWN_ROUTE.exec(path) ?? legacy;

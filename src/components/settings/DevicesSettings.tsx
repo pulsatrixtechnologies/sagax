@@ -1,4 +1,4 @@
-// Settings > Computer > Devices (#6086): everything about the person's devices
+// Settings > Permissions > My devices (#6086): everything about the person's devices
 // on one page, each part a component of its own.
 // - The one device list (MyDevicesList, rows from useMyDeviceRows): this
 //   computer first, what bots may do with another one, rename and remove; what
@@ -11,7 +11,7 @@
 //   awake, each direct way in, Tailscale, the secure access account, the
 //   addresses a device can reach.
 //
-// It is the home of the former Remote access controls. Settings > Computer shows
+// It is the home of the former Remote access controls. Settings > Permissions > My devices shows
 // the device list and keeps a row that opens
 // this page; an old link to Remote access, and a pairing request
 // (phonePairingSettingsAction), open it too.

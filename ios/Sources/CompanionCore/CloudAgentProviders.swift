@@ -1,4 +1,4 @@
-// Settings > Providers > Cloud coding agents (CloudAgentProvidersSettings.tsx,
+// Settings > Account > Connected accounts > Cloud coding agents (CloudAgentProvidersSettings.tsx,
 // src/lib/cloud-agent-providers.ts): the person's own keys for Cursor,
 // Claude Code and Codex cloud agents, encrypted on the server and never read
 // back (the last four characters only).

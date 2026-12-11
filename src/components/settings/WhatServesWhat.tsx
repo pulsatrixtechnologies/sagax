@@ -1,4 +1,4 @@
-// Settings > Providers > What serves what (#5180): one place that shows
+// Settings > Account > Connected accounts > What serves what (#5180): one place that shows
 // which credential form serves each aspect, in the order Sagax tries them,
 // with the live state. Reads GET /api/me/credential-serves (resolver
 // verdicts only; never a second probe, never a secret).
@@ -98,7 +98,7 @@ function AspectBlock({ aspect, forms }: { aspect: CredentialServeAspect; forms: 
 
 const LEGEND: CredentialServeState[] = ["active", "out_of_credits", "refused", "absent"];
 
-/** Settings > Providers card: which form serves which aspect, live. */
+/** Settings > Account > Connected accounts card: which form serves which aspect, live. */
 export function WhatServesWhat() {
   const [view, setView] = useState<CredentialServesView | null>(null);
   const [error, setError] = useState<string | null>(null);

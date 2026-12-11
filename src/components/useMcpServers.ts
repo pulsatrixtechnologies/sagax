@@ -134,7 +134,7 @@ export function useMcpServers() {
       const parsed = parseMcpHeaders(draft.headers, existing && isRemoteMcpListing(existing) ? existing.headerKeys : []);
       if (!parsed.ok) return parsed;
       // Lot B: person-scoped rows keep header names in shared config with
-      // blank values; the key lives under Settings > Connections. The server
+      // blank values; the key lives under Connections. The server
       // refuses non-empty or ambiguous personal headers if any slip through.
       const headers = existing?.scope === "person"
         ? Object.fromEntries(Object.keys(parsed.headers).map((key) => [key, ""]))

@@ -1,5 +1,5 @@
 // Scheduled update of the bot's computer (parity R7, O2): the desktop's
-// Settings > Computer > Scheduled update, from the phone. On or off, the
+// Settings > Bot > Bots' computer > Scheduled update, from the phone. On or off, the
 // days, the hour, the next window and how the last one went. Each change is
 // saved at once (PUT /api/computer/maintenance); a refusal puts the last
 // saved schedule back.

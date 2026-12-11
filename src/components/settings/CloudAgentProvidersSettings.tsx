@@ -1,4 +1,4 @@
-// Settings > Models and voice, keys: per-person API keys for external cloud
+// Settings > Account > Connected accounts, keys: per-person API keys for external cloud
 // coding agents (Cursor, Claude Code, Codex). Under "More providers" until
 // one is saved (src/components/EnginesSettings.tsx).
 import { cn } from "@/lib/cn";

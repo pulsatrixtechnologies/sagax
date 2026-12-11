@@ -1,5 +1,5 @@
 /** Headless gallery for Sagax UX lot 6: team DetailPanel, remote sessions
- * admin with logs panel, Settings > Providers key editor. Synthetic data
+ * admin with logs panel, Settings > Account > Connected accounts key editor. Synthetic data
  * only. ?view=team|sessions|keys&skin=<id>&lang=<code> */
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";

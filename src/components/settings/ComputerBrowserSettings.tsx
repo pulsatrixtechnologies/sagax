@@ -28,7 +28,7 @@ function BrowserProfilesBelow({ count }: { count: number }) {
   );
 }
 
-/** Settings > Computer > Browser: the built-in browser and My Chrome. */
+/** Settings > Bot > Advanced: the built-in browser and My Chrome. */
 export function ComputerBrowserSettings() {
   const { state, dispatch } = useStore();
   const browser = builtInBrowserEnabled(state.config);

@@ -1,4 +1,4 @@
-// The person's web search provider (2026-10-26), Settings > Models and voice >
+// The person's web search provider (2026-10-26), Settings > Account > Advanced >
 // Web search. A personal setting: no admin right, also on an organization
 // server, where each person has their own (server/web-search/store.ts).
 //

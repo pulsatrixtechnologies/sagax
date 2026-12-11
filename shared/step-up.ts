@@ -1,7 +1,7 @@
 // Security keys for sensitive approvals (wave 2, package E).
 //
 // A person may ask that some kinds of approval need one of their security
-// keys or passkeys (WebAuthn) on top of the tap: Settings > Security. The
+// keys or passkeys (WebAuthn) on top of the tap: Settings > Permissions. The
 // server classes the card, finds which of those classes the person chose,
 // and refuses the Allow unless it carries a step-up that this person's key
 // signed for exactly this card, its content and this answer, once, within a

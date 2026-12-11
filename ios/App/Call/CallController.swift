@@ -218,7 +218,7 @@ final class CallController: ObservableObject {
         // bot call without realtime: refuse with the same words as desktop
         // voiceMode.realtimeNeeded (never Apple/TTS to pretend)
         if CallStartGate.mustRefuse(status: status, demo: demo, room: isRoom) {
-            var lines = [String(localized: "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.")]
+            var lines = [String(localized: "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Account > Connected accounts.")]
             if let statusError {
                 lines.append(String(localized: "The server could not say whether xAI voice is available (\(statusError))."))
             } else if let refusal = status?.refusal {

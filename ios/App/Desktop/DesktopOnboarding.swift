@@ -422,7 +422,7 @@ struct DesktopGuidedFirstRun: View {
     }
 
     /// `EngineSetup`: the driver's own steps run on the computer, so the
-    /// iPad says what is wrong and opens Settings > Providers, where each
+    /// iPad says what is wrong and opens Settings > Account > Connected accounts, where each
     /// engine is connected.
     private func engineSetup(_ instance: Instance) -> some View {
         VStack(alignment: .leading, spacing: 10) {

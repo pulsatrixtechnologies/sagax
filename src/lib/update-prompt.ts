@@ -4,7 +4,7 @@
 // - openUpdatePrompt: the sidebar's update button reopens the dialog after
 //   "Later".
 // - requestUpdateCheck: the person's "Check for updates" (account menu >
-//   Help, Settings > Updates). The dialog follows that check from start to
+//   Help, Settings > General > Updates). The dialog follows that check from start to
 //   end: searching, "Sagax X.Y.Z is available" with its notes and the
 //   download's progress, "Update ready" with "Restart to install", "Sagax is
 //   up to date", or the failure. It never installs: only the dialog's

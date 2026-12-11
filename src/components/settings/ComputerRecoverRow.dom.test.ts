@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Parity R7 (system 6): Settings > Computer offers Recover for a stuck
+// Parity R7 (system 6): Settings > Bot > Bots' computer offers Recover for a stuck
 // computer (Update now otherwise), asks first, then rebuilds it with the
 // same route the phone uses (POST /api/computer/update, files kept).
 import { act, createElement } from "react";

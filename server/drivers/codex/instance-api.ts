@@ -56,7 +56,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
       providerArgs = managedCodexArgs(config.managed);
     }
     const background = codexBackgroundRoute(bag.models, options.model, openaiUnreachable);
-    if (!background) throw new Error("Codex lists no model for background calls. Refresh models in Settings → Model providers → Codex.");
+    if (!background) throw new Error("Codex lists no model for background calls. Refresh models in Settings > Account > Advanced > Codex.");
     // On the person's own sign-in the call writes where their model writes, so that provider's own table has to come
     // along: `--ignore-user-config` drops config.toml, and its providers read as "not found" (upstream #4833).
     const ownSignIn = !launch.ownerKey && !planAuth && !config.managed;

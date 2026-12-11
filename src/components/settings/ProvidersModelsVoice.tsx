@@ -1,4 +1,4 @@
-// Settings > Providers, the card after Accounts (#4457, the
+// Settings > Account > Connected accounts, the card after Accounts (#4457, the
 // owner 2026-11-16): Voice (who speaks and who listens, Live calls one page
 // further). The Models card is hidden (#5987, the owner 2026-11-30): its
 // Advanced row opens the models sub-page from the Accounts card

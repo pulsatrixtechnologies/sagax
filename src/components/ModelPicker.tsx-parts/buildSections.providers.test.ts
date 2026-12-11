@@ -272,7 +272,7 @@ describe("a person's Claude accounts in the menu (M-20261119-015)", () => {
 });
 
 // M-20261129-085: "Sign-in required" on the Models page and the model menu
-// while Settings > Providers said the person's accounts were connected. The
+// while Settings > Account > Connected accounts said the person's accounts were connected. The
 // note read the server's own sign-in; it now reads the person's own access.
 describe("sign-in required has one source: the person's own accounts (M-20261129-085)", () => {
   const signedOutOnServer = (instance: InstanceInfo): InstanceInfo => ({ ...instance, snapshot: { state: "available", authenticated: false } } as InstanceInfo);

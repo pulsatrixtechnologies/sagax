@@ -2,7 +2,7 @@
 // and any row of its catalogue: the provider it belongs to (who gives the
 // models), the provider's label and order, and the model's canonical id, so
 // one model offered by several engines is one model. Pure: the menu,
-// Settings > Providers, Active models, the model window and the phone all
+// Settings > Account > Connected accounts, Active models, the model window and the phone all
 // read this, through shared/provider-catalog.ts.
 //
 // Rules:

@@ -1,4 +1,4 @@
-// Settings > Computer > Computer care > Disk saver (ComputerCareSettings.tsx,
+// Settings > Bot > Advanced > Disk saver (ComputerCareSettings.tsx,
 // server/routes/computer-care.ts): what a cleanup of the bot's computer would
 // free, then the chosen categories only; the trash only once confirmed.
 import Foundation

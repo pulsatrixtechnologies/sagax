@@ -18,7 +18,7 @@ describe("low disk alert", () => {
   it("says how much room is left, in plain words", () => {
     expect(lowDiskText({ freeBytes: 3.2 * GB, totalBytes: 500 * GB })).toEqual({
       title: "The computer is running low on disk space",
-      body: "3.2 GB left. Free some space (Settings > Computer care shows what can go) so bots can keep working.",
+      body: "3.2 GB left. Free some space (Settings > Bot > Advanced shows what can go) so bots can keep working.",
     });
   });
 

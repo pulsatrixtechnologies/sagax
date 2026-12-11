@@ -55,7 +55,7 @@ struct DesktopComposerPill: View {
     /// The chip's frame in the shell, so the mode menu opens above it (#6163).
     @State private var modelChipFrame: CGRect = .zero
     /// The bot's realtime voice: false, the call button says "Calls need a
-    /// realtime voice" and opens Settings > Voice (CallView.tsx, 2026-11-02).
+    /// realtime voice" and opens Settings > Bot > Voice (CallView.tsx, 2026-11-02).
     @State private var realtimeReady: Bool?
     @State private var callHelpOpen = false
     /// A room: text to speech is set up on the computer.
@@ -363,7 +363,7 @@ struct DesktopComposerPill: View {
         .hoverEffect(.highlight)
         .accessibilityLabel(voiceLabel)
         .accessibilityHint(realtimeReady != false ? Text(verbatim: "")
-            : room == nil ? Text("A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.")
+            : room == nil ? Text("A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Account > Connected accounts.")
             : roomSpeechConfigured ? Text("Give every group member a voice before starting a group call.")
             : Text("Set up ElevenLabs, Fish Audio, Chatterbox, or a built-in Mac voice so the bot can speak during calls."))
         .accessibilityIdentifier("desktop-composer-voice")
@@ -407,7 +407,7 @@ struct DesktopComposerPill: View {
 
     /// The help bubble's reason (CallView.tsx `reason`).
     private var callHelpReason: Text {
-        if room == nil { return Text("A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.") }
+        if room == nil { return Text("A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Account > Connected accounts.") }
         return roomSpeechConfigured ? Text("Give every group member a voice before starting a group call.")
             : Text("Set up ElevenLabs, Fish Audio, Chatterbox, or a built-in Mac voice so the bot can speak during calls.")
     }

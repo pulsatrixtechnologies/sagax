@@ -751,7 +751,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   // avatar's dot is left for a waiting update (the reference's dot: the
   // menu's first row offers it) and a failed one.
   const footPill = avatarOnly && update !== null && footPillCovers(update.phase);
-  // the sidebar stack offers a ready update, the Inbox a failed one (M-20261210-022)
+  // the sidebar stack offers a ready update and a failed one (M-20261210-022, D-20261210-037)
   const stackOffersUpdate = noticesInStack && (update?.phase === "downloaded" || update?.phase === "error");
   const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !footPill && !stackOffersUpdate ? update : null;
   // a place in the menu asking for attention while the menu is folded away

@@ -81,8 +81,13 @@ describe("the Inbox bell in the sidebar foot", () => {
     expect(badge()).toBe("3");
     expect(bell().getAttribute("aria-label")).toBe("Inbox, 3 waiting");
     expect(bell().getAttribute("title")).toBe("Inbox, 3 waiting");
-    // the sidebar's few (update, release notes, the server's state) are not the Inbox's: never counted
-    await act(async () => { publishInboxNotices([notice("a"), { ...notice("release:9.9.9"), family: "new", sidebar: true }]); });
+    // the sidebar's few are not the Inbox's: a failed update and Perspicax unreachable never change the badge (D-20261210-037, D-20261210-038)
+    await act(async () => { publishInboxNotices([
+      notice("a"),
+      { ...notice("release:9.9.9"), family: "new", sidebar: true },
+      { ...notice("update:error:9.9.9"), sidebar: true },
+      { ...notice("perspicax_unreachable"), sidebar: true },
+    ]); });
     expect(badge()).toBe("3");
     // a notice closed leaves the count at once
     await act(async () => { publishInboxNotices([]); });

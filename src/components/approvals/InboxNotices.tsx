@@ -3,8 +3,10 @@
 // [M-20261210-019] They are Inbox items now, each with its words, its action
 // and its "closed" memory as before (M-20261209-042), counted by the sidebar's
 // bell with the requests waiting on the person. [M-20261210-022] Only these
-// stay in the sidebar's stack, as they were: the update ready and the release
-// notes, the server restarting or upgrading, the server unavailable.
+// stay in the sidebar's stack, as they were: the update ready and a failed
+// update [D-20261210-037], the release notes, the server restarting or
+// upgrading, the server unavailable, and Perspicax unreachable
+// [D-20261210-038].
 // One source (InboxNoticesSource, mounted once in the shell) computes them and
 // publishes them (src/lib/inbox-notices.ts); the Inbox's Waiting tab lists its
 // own, the sidebar stack draws the others. The requests waiting on the person
@@ -62,8 +64,8 @@ function useNoticeSource(): InboxNotice[] {
   if (connection) {
     const personal = connection.kind === "server_unreachable" && canOpenPersonalHere();
     const retry = connection.kind === "server_unreachable" || connection.kind === "perspicax_unreachable";
-    // M-20261210-022: the server's own state stays in the sidebar; Perspicax's is an Inbox item
-    notices.push({ id: connection.kind, family: retry ? "fix" : "new", sidebar: connection.kind !== "perspicax_unreachable",
+    // M-20261210-022, D-20261210-038: the server's state, including Perspicax unreachable, stays in the sidebar
+    notices.push({ id: connection.kind, family: retry ? "fix" : "new", sidebar: true,
       title: connectionNoticeText(connection.kind), dismiss: connection.dismiss,
       action: personal ? { label: t("connectionNotice.openPersonal"), run: openPersonal }
         : retry ? { label: t("chat.retry"), run: retryLiveEventsNow } : undefined });
@@ -97,8 +99,8 @@ function useNoticeSource(): InboxNotice[] {
   if ((update?.status === "downloaded" || update?.status === "error") && !(update.status === "error" && noticeDismissed(updateId))) {
     const ready = update.status === "downloaded";
     const id = updateId;
-    // M-20261210-022: an update ready stays in the sidebar; a failed one is an Inbox item
-    notices.push({ id, family: ready ? "new" : "fix", sidebar: ready,
+    // M-20261210-022, D-20261210-037: an update ready and a failed one both stay in the sidebar
+    notices.push({ id, family: ready ? "new" : "fix", sidebar: true,
       title: ready ? t("releaseNotes.readyTitle") : t("updates.problem.failedTitle"),
       body: ready ? t("releaseNotes.updateReady", { version: update.version ?? "" }) : undefined,
       action: { label: t(ready ? "releaseNotes.update" : "updates.problem.retry"),

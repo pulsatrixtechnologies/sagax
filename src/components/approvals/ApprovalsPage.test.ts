@@ -405,7 +405,7 @@ it("answers a named request at the recipient's linked card", async () => {
 
 it("shows one count on the bell and the Waiting tab, notices included, and an ignored item leaves both (M-20261210-019)", async () => {
   fixture.payload = { ...fixture.payload, pending: fixture.payload.pending.slice(0, 2) };
-  publishInboxNotices([{ id: "update:error:9.9.9", family: "fix", title: "Update failed", dismiss: () => publishInboxNotices([]) }]);
+  publishInboxNotices([{ id: "limit:sample", family: "fix", title: "Sample limit", dismiss: () => publishInboxNotices([]) }]);
   await act(async () => {
     root.render(createElement("div", null, createElement(SidebarInboxBell), createElement(ApprovalsPage)));
   });
@@ -417,7 +417,7 @@ it("shows one count on the bell and the Waiting tab, notices included, and an ig
   // the bell reads the server's waiting count once, and adds the same notices the tab lists
   expect([badge(), header()]).toEqual(["3", "Waiting (3)"]);
   expect(countReads()).toBe(1);
-  expect(host.querySelector("[data-inbox-notices]")?.textContent).toContain("Update failed");
+  expect(host.querySelector("[data-inbox-notices]")?.textContent).toContain("Sample limit");
 
   await click(host.querySelector("[data-key] [data-inbox-ignore]"));
   expect([badge(), header()]).toEqual(["2", "Waiting (2)"]);

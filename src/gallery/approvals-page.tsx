@@ -6,8 +6,8 @@
 // &routine=1 (2026-11-04: the oldest card is a routine run's, named by its routine)
 // &xpost=1 (#4638: the oldest card is a bot's own X post call, shown as the X draft card)
 // &held=1 (#4233: what waited while the person was quiet, the "While you were quiet" group)
-// &notices=1 ([M-20261210-019]: the notices the sidebar showed, now Inbox items, in the app's own words;
-// the update ready, the release notes and the server's state stay in the sidebar, M-20261210-022)
+// &notices=1 ([M-20261210-019]: the notices that moved into the Inbox, in the app's own words;
+// a ready or failed update, the release notes, and the server's state including Perspicax unreachable stay in the sidebar, M-20261210-022, D-20261210-037, D-20261210-038)
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -180,7 +180,6 @@ if (params.get("notices") === "1") {
     { id: "routines", family: "fix", title: t("myProfile.routines.failed", { count: 2 }), action: { label: t("routines.logs"), run: () => {} }, dismiss: close("routines") },
     { id: "account", family: "wait", title: FR ? "Compte exemple" : "Sample account", body: t("providers.summary.reconnect"), action: { label: t("providers.do.signInAgain"), run: () => {} }, dismiss: close("account") },
     { id: "limit", family: "fix", title: limitLine({ engine: "claude", name: "Claude", driver: "claude", window: "weekly", usedPercent: 100, resetsAt: NOW + 5 * 60 * MIN, blocked: true }), action: { label: t("settings.section.usage"), run: () => {} }, dismiss: close("limit") },
-    { id: "update", family: "fix", title: t("updates.problem.failedTitle"), action: { label: t("updates.problem.retry"), run: () => {} }, dismiss: close("update") },
     { id: "tip", family: "tip", title: t("onboarding.shared.title"), body: t("onboarding.shared.body"), action: { label: t("onboarding.spot.gotIt"), run: () => {} }, dismiss: close("tip") },
   );
   publishInboxNotices([...sample]);

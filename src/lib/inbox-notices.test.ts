@@ -1,7 +1,8 @@
 // [M-20261210-019] One number for the bell and the Inbox's Waiting tab, and
 // the badge's words; the published notices wake readers only on a change a
 // person can read, and always run the source's latest action. [M-20261210-022]
-// the sidebar's few are never Inbox items.
+// the sidebar's few (the update ready or failed, its release notes, the
+// server's state including Perspicax unreachable) are never Inbox items.
 import { afterEach, expect, it, vi } from "vitest";
 
 import { inboxBadgeText, inboxWaitingTotal, publishInboxNotices, type InboxNotice } from "./inbox-notices";

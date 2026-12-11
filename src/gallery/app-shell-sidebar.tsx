@@ -29,7 +29,10 @@
  * unread, as the server marks it (&read=1: once the person has opened it);
  * ?select=<other bot> shows its sidebar row.
  * [M-20261210-019] &inbox=<n>: n requests wait on the person (the Inbox bell's
- * badge, with the notices the shell's one source publishes, e.g. &update=1). */
+ * badge, with the notices the shell's one source publishes). &update=1 is an
+ * update ready in the sidebar; &update=error is a failed update there
+ * [D-20261210-037]. &notice=perspicax is Perspicax unreachable in the sidebar
+ * [D-20261210-038]. Neither adds to the bell. */
 import { memo, StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -75,8 +78,9 @@ try {
 // width (a table, a question card, the account menu's usage list), on an
 // organization server's page so the menu shows every item it can hold
 // (Switch account with Personal, Sign out); &update=1 adds a downloaded
-// update waiting in the desktop bridge. Get the app on mobile stays out
-// until a public link exists (SAGAX_MOBILE_URL), as in the app.
+// update in the sidebar, &update=error a failed one (D-20261210-037). Get the
+// app on mobile stays out until a public link exists (SAGAX_MOBILE_URL), as
+// in the app.
 const parity = params.get("parity") === "1";
 const handoffExpired = params.get("handoff") === "expired";
 // #4163 ?pill=long: the chat header's pill with a long name and title;
@@ -84,14 +88,18 @@ const handoffExpired = params.get("handoff") === "expired";
 const longPill = params.get("pill") === "long";
 const selectParam = params.get("select");
 if (parity) {
-  const ready = { status: "downloaded", version: "9.9.9" };
+  const updateState = params.get("update") === "error"
+    ? { status: "error", version: "9.9.9" }
+    : params.get("update") === "1"
+      ? { status: "downloaded", version: "9.9.9" }
+      : null;
   const server = { active: true, id: "org-example", name: "Example org", origin: "https://bots.example.com" };
   (window as unknown as { ogb?: Record<string, unknown> }).ogb = {
     ...(window as unknown as { ogb?: Record<string, unknown> }).ogb,
     serverMode: { state: async () => server, leave: async () => {}, setName: async () => {} },
     accounts: { openPersonal: async () => {} },
-    ...(params.get("update") === "1"
-      ? { updater: { onState: (cb: (state: typeof ready) => void) => { cb(ready); return () => {}; }, check: async () => ready, install: async () => ready } }
+    ...(updateState
+      ? { updater: { onState: (cb: (state: NonNullable<typeof updateState>) => void) => { cb(updateState); return () => {}; }, check: async () => updateState, install: async () => updateState } }
       : {}),
   };
 }
@@ -116,6 +124,10 @@ const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
   if (url.pathname === "/api/config") return reply({ profile: { name: "Alex Gagnon" } });
+  // D-20261210-038: Perspicax unreachable, already past the quiet wait, drawn in the sidebar
+  if (params.get("notice") === "perspicax" && url.pathname === "/api/connector-status") {
+    return reply({ perspicax: { state: "unreachable", since: Date.now() - 60_000 } });
+  }
   if (url.pathname === "/api/approvals" && url.searchParams.get("count") === "1") return reply({ count: Number(params.get("inbox")) || 0 });
   if (url.pathname.endsWith("/send-state") && params.get("blocked") === "connect") {
     return reply({ block: { reason: "engine_not_connected", name: "Claude", message: "Claude is not connected for you.", action: { kind: "connect", instanceId: "gallery", engine: "Claude" } } });

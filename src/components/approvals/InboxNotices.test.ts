@@ -3,8 +3,10 @@
 // kept: what is new, what waits, what to fix, a tip). Each kind the sidebar
 // stack showed is an item of the Inbox with its words, its action and its
 // close; the bell counts the same list. [M-20261210-022] Except the update
-// ready and its release notes and the server's own state (restarting,
-// upgrading, unavailable): those stay in the sidebar (SidebarNoticeStack.test.ts).
+// ready and a failed one [D-20261210-037], its release notes, and the
+// server's own state (restarting, upgrading, unavailable, Perspicax
+// unreachable [D-20261210-038]): those stay in the sidebar
+// (SidebarNoticeStack.test.ts).
 // The requests waiting on the person are the Inbox's own rows: no notice repeats them.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -81,19 +83,15 @@ afterEach(async () => {
 });
 
 it("lists every kind the sidebar stack showed as an Inbox item, with its words and its action", async () => {
-  fixture.connection = { kind: "perspicax_unreachable", dismiss: () => {} };
   fixture.state.routineRuns = [{ id: "r1", failed: true }, { id: "r2", failed: true }];
   fixture.engines = [{ instanceId: "e1", displayName: "Sample account", myTurns: "expired" }];
   fixture.limits = [{ engine: "claude", name: "Claude", window: "weekly", usedPercent: 100, resetsAt: Date.now() + 3_600_000, blocked: true }];
-  fixture.update = { status: "error", version: "9.9.9" };
   await render(true);
 
   expect(titles()).toEqual([
-    "connection perspicax_unreachable",
     "2 failed runs to look at",
     "Sample account",
     "Claude is at its limit",
-    "Update failed",
     "Your team's shared Sagax",
   ]);
   const actionOf = (title: string) => item(title)!.querySelector<HTMLButtonElement>("[data-inbox-notice-action]")!;
@@ -103,8 +101,6 @@ it("lists every kind the sidebar stack showed as an Inbox item, with its words a
   expect(item("Sample account")!.textContent).toContain("Session expired, sign in again");
   expect(item("Your team's shared Sagax")!.textContent).toContain("Tip");
 
-  expect(actionOf("connection perspicax_unreachable").textContent).toBe("Retry");
-  await click(actionOf("connection perspicax_unreachable"));
   expect(actionOf("2 failed runs to look at").textContent).toBe("Run logs");
   await click(actionOf("2 failed runs to look at"));
   expect(actionOf("Sample account").textContent).toBe("Sign in again");
@@ -116,44 +112,40 @@ it("lists every kind the sidebar stack showed as an Inbox item, with its words a
     { type: "toggleAppSettings", open: true, section: "providers" },
     { type: "toggleAppSettings", open: true, section: "usage" },
   ]);
-  expect(fixture.calls).toEqual(["retryLiveEventsNow"]);
+  expect(fixture.calls).toEqual([]);
 });
 
-it("leaves the update ready, the release notes and the server's own state to the sidebar (M-20261210-022)", async () => {
-  for (const kind of ["updating", "server_unreachable"]) {
+it("leaves the sidebar's kinds out of the Inbox (M-20261210-022, D-20261210-037, D-20261210-038)", async () => {
+  for (const kind of ["updating", "server_unreachable", "perspicax_unreachable"]) {
     fixture.connection = { kind, dismiss: () => {} };
     fixture.update = { status: "downloaded", version: "9.9.9" };
     fixture.release = { version: "9.9.8", open: () => {}, dismiss: () => {} };
     await render();
-    expect(items()).toHaveLength(0);
+    expect(items(), kind).toHaveLength(0);
     expect(host.querySelector("[data-inbox-notices]")).toBeNull();
   }
-});
-
-it("names a failed update with its retry", async () => {
+  fixture.connection = null;
+  fixture.release = null;
   fixture.update = { status: "error", version: "9.9.9" };
   await render();
-  expect(titles()).toEqual(["Update failed"]);
-  const action = items()[0]!.querySelector<HTMLButtonElement>("[data-inbox-notice-action]")!;
-  expect(action.textContent).toBe("Try again");
-  await click(action);
-  expect(fixture.calls).toEqual(["requestUpdateCheck"]);
+  expect(items()).toHaveLength(0);
+  expect(host.querySelector("[data-inbox-notices]")).toBeNull();
 });
 
 it("closes each item on its own, with a named close, and the tip for good", async () => {
-  fixture.update = { status: "error", version: "9.9.9" };
+  fixture.state.routineRuns = [{ id: "r1", failed: true }];
   await render(true);
-  expect(titles()).toEqual(["Update failed", "Your team's shared Sagax"]);
+  expect(titles()).toEqual(["1 failed run to look at", "Your team's shared Sagax"]);
   const close = items()[1]!.querySelector<HTMLButtonElement>("[data-inbox-notice-close]")!;
   expect(close.getAttribute("aria-label")).toBe("Dismiss");
   expect(close.className).toContain("ui-icon-button");
   await click(close);
-  expect(titles()).toEqual(["Update failed"]);
+  expect(titles()).toEqual(["1 failed run to look at"]);
   // the tip stays closed after a restart
   await act(async () => root.unmount());
   root = createRoot(host);
   await render(true);
-  expect(titles()).toEqual(["Update failed"]);
+  expect(titles()).toEqual(["1 failed run to look at"]);
   await click(items()[0]!.querySelector("[data-inbox-notice-close]"));
   expect(items()).toHaveLength(0);
   expect(host.querySelector("[data-inbox-notices]")).toBeNull();

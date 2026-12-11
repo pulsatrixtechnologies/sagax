@@ -1,11 +1,13 @@
 // [M-20261210-019] The app's notices are Inbox items, never drawn in the
-// sidebar, with one exception [M-20261210-022]: the update and its release
-// notes, and the server restarting, upgrading or unavailable, stay in the
-// sidebar's stack (SidebarNoticeStack). One mounted source computes them all
-// (InboxNoticesSource, in the shell) and publishes them here; the sidebar's
-// bell counts the Inbox's with the requests waiting on the person, the Inbox
-// lists them, the sidebar stack draws its own. One list, one owner of each
-// notice's "closed" memory.
+// sidebar, with one exception [M-20261210-022]: the update, ready or failed
+// [D-20261210-037], and its release notes, and the server restarting,
+// upgrading or unavailable, including Perspicax unreachable [D-20261210-038],
+// stay in the sidebar's stack (SidebarNoticeStack). One mounted source
+// computes them all (InboxNoticesSource, in the shell) and publishes them
+// here; the sidebar's bell counts the Inbox's with the requests waiting on
+// the person, the Inbox lists them, the sidebar stack draws its own. One
+// list, one owner of each notice's "closed" memory. The badge's digits keep
+// the skin's ink for text on red [D-20261210-039].
 import { useSyncExternalStore } from "react";
 
 export type InboxNoticeFamily = "wait" | "fix" | "new" | "tip";
@@ -75,8 +77,9 @@ export function useInboxNotices(): readonly InboxNotice[] {
   return useSyncExternalStore(subscribe, readInbox, readInbox);
 }
 
-/** [M-20261210-022] The few the sidebar keeps: the update and its release
- * notes, the server restarting, upgrading or unavailable. */
+/** [M-20261210-022] The few the sidebar keeps: the update, ready or failed
+ * [D-20261210-037], and its release notes, the server restarting, upgrading
+ * or unavailable, including Perspicax unreachable [D-20261210-038]. */
 export function useSidebarNotices(): readonly InboxNotice[] {
   return useSyncExternalStore(subscribe, readSidebar, readSidebar);
 }

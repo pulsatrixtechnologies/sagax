@@ -2,9 +2,11 @@
 // The notice stack (D-20261208-034, D-20261208-035): the reminders wait at
 // the foot of the sidebar and show one card at a time, the rest stacked
 // behind it, each closed on its own. The rail keeps them behind one button.
-// [M-20261210-022] Only the update ready and its release notes, the server
-// restarting or upgrading and the server unavailable stay here; every other
-// kind is an Inbox item behind the foot's bell [M-20261210-019].
+// [M-20261210-022] Only the update ready and a failed update
+// [D-20261210-037], its release notes, the server restarting or upgrading,
+// the server unavailable and Perspicax unreachable [D-20261210-038] stay
+// here; every other kind is an Inbox item behind the foot's bell
+// [M-20261210-019].
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -16,6 +18,7 @@ const fixture = vi.hoisted(() => ({
   release: null as { version: string; open: () => void; dismiss: () => void } | null,
   engines: [] as unknown[],
   limits: [] as unknown[],
+  calls: [] as string[],
 }));
 
 vi.mock("@/state/store-selector", () => ({
@@ -35,8 +38,8 @@ vi.mock("@/lib/limit-resets", () => ({ useEngineLimits: () => fixture.limits, li
 vi.mock("@/lib/perspicax-org", () => ({ useMyEngines: () => fixture.engines }));
 vi.mock("@/lib/routines", () => ({ isRoutineProblemRun: (run: { failed?: boolean }) => run.failed === true }));
 vi.mock("@/lib/onboarding", () => ({ hostedMember: () => true }));
-vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => {}, requestUpdateCheck: () => {} }));
-vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => {} }));
+vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => fixture.calls.push("openUpdatePrompt"), requestUpdateCheck: () => fixture.calls.push("requestUpdateCheck") }));
+vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => fixture.calls.push("retryLiveEventsNow") }));
 
 import { useInboxNotices } from "@/lib/inbox-notices";
 import { WelcomeViewerContext } from "./onboarding/welcome-viewer";
@@ -70,6 +73,7 @@ beforeEach(() => {
   fixture.release = null;
   fixture.engines = [];
   fixture.limits = [];
+  fixture.calls = [];
   inboxTitles = [];
   host = document.createElement("div");
   document.body.append(host);
@@ -120,25 +124,41 @@ it("keeps the server unavailable in the sidebar, with its retry", async () => {
 });
 
 it("draws no other kind in the sidebar: each is an Inbox item (M-20261210-022)", async () => {
-  fixture.connection = { kind: "perspicax_unreachable", dismiss: () => {} };
   fixture.state.bots = waitingBots(["thread-a", "thread-b"]);
   fixture.state.routineRuns = [{ id: "r1", failed: true }];
   fixture.engines = [{ instanceId: "e1", displayName: "Sample account", myTurns: "expired" }];
   fixture.limits = [{ engine: "claude", name: "Claude", window: "weekly", usedPercent: 100, resetsAt: Date.now() + 3_600_000, blocked: true }];
-  fixture.update = { status: "error", version: "9.9.9" };
   await render(false, true);
   expect(host.querySelector("[data-sidebar-notice-stack]")).toBeNull();
   expect(host.textContent).toBe("");
   expect(inboxTitles).toEqual([
-    "connection perspicax_unreachable",
     "1 failed run to look at",
     "Sample account",
     "Claude is at its limit",
-    "Update failed",
     "Your team's shared Sagax",
   ]);
   await render(true, true);
   expect(host.querySelector("button[aria-label='Notifications']")).toBeNull();
+});
+
+it("keeps a failed update in the sidebar, with its retry, and out of the bell's list (D-20261210-037)", async () => {
+  fixture.update = { status: "error", version: "9.9.9" };
+  await render(false);
+  expect(title()).toBe("Update failed");
+  expect(host.querySelector(".sb-notice-action")?.textContent).toBe("Try again");
+  expect(inboxTitles).toEqual([]);
+  await act(async () => host.querySelector<HTMLButtonElement>(".sb-notice-action")!.click());
+  expect(fixture.calls).toEqual(["requestUpdateCheck"]);
+});
+
+it("keeps Perspicax unreachable in the sidebar, with its retry, and out of the bell's list (D-20261210-038)", async () => {
+  fixture.connection = { kind: "perspicax_unreachable", dismiss: () => {} };
+  await render(false);
+  expect(title()).toBe("connection perspicax_unreachable");
+  expect(host.querySelector(".sb-notice-action")?.textContent).toBe("Retry");
+  expect(inboxTitles).toEqual([]);
+  await act(async () => host.querySelector<HTMLButtonElement>(".sb-notice-action")!.click());
+  expect(fixture.calls).toEqual(["retryLiveEventsNow"]);
 });
 
 it("keeps the notices behind one button on the collapsed rail, never a second bell", async () => {

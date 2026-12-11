@@ -1,8 +1,9 @@
 // D-20261208-034, D-20261208-035, M-20261208-040: actual reminders in the sidebar foot.
 // [M-20261210-022] Only these stay here, as they were: the update ready and
-// the release notes, the server restarting or upgrading, the server
-// unavailable. Every other notice is an Inbox item behind the foot's bell
-// [M-20261210-019]. The shell's one source computes them all
+// a failed update [D-20261210-037], the release notes, the server restarting
+// or upgrading, the server unavailable, and Perspicax unreachable
+// [D-20261210-038]. Every other notice is an Inbox item behind the foot's
+// bell [M-20261210-019]. The shell's one source computes them all
 // (approvals/InboxNotices.tsx); this stack draws the sidebar's few.
 import { useId, useRef, useState } from "react";
 import { X } from "lucide-react";

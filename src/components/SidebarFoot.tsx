@@ -10,9 +10,10 @@
 //     first row, and a dot on the avatar (#4093, the reference's menu);
 //   - [M-20261210-019] immediately before Connect apps, the same round button
 //     with a bell: the Inbox, its count in an iOS-style badge. The notices are
-//     Inbox items (approvals/InboxNotices.tsx); only the update and its release
-//     notes and the server's state stay in the stack above the foot
-//     (SidebarNoticeStack, M-20261210-022).
+//     Inbox items (approvals/InboxNotices.tsx); only the update (ready or
+//     failed) and its release notes, and the server's state including
+//     Perspicax unreachable, stay in the stack above the foot
+//     (SidebarNoticeStack, M-20261210-022, D-20261210-037, D-20261210-038).
 // No hover animation and no stacked state: the name is cut only when the row
 // really has no room left for it.
 import { useEffect, useState, type ReactNode } from "react";

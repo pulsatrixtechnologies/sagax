@@ -16981,6 +16981,8 @@
   "pages.unpinFromBarHint": "Remove this app from the chat top bar",
   "pages.pinToBarFull": "You've pinned the maximum of {max} apps. Unpin one to pin this one.",
   "chat.pinnedPages.label": "Pinned apps",
+  "chat.pinnedPages.more": "+{count}",
+  "chat.pinnedPages.moreLabel": "{count} more pinned apps",
   "ui.customize.item.title": "Conversation title",
   "ui.customize.item.botPanel": "Bot panel",
   "ui.customize.item.exportMenu": "Export and share",

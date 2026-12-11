@@ -1,5 +1,7 @@
-// Pinned published pages, one click from the chat top bar: named chips while
-// the bar has room, otherwise one menu listing them. Distinct from Library pin.
+// Pinned published pages, one click from the chat top bar. Chips shrink to an
+// ellipsis, then the ones that do not fit fold into one "+N" menu, in pin
+// order. Nothing draws over the title pill or the header controls. Distinct
+// from Library pin.
 import { AppWindow } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -12,7 +14,23 @@ import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 
 /** A page named in the bar: same height as a round control, room to read the name. */
 const PAGE_CHIP =
-  "flex h-9 max-w-[12rem] shrink-0 items-center gap-1.5 rounded-full border border-circle-ring bg-circle px-2.5 text-[12.5px] font-medium text-circle-glyph transition-colors hover:bg-circle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+  "flex h-9 max-w-[12rem] shrink-0 items-center gap-1.5 overflow-hidden rounded-full border border-circle-ring bg-circle px-2.5 text-[12.5px] font-medium text-circle-glyph transition-colors hover:bg-circle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+
+/** Widest a chip grows before its name ends in an ellipsis. 12rem. */
+export const PINNED_CHIP_MAX_PX = 192;
+/** Narrowest a chip shrinks before the next page folds into "+N". */
+export const PINNED_CHIP_MIN_PX = 72;
+/** `gap-1` between chips. */
+export const PINNED_CHIP_GAP_PX = 4;
+/** Clearance so a chip never touches the title pill or the controls. */
+export const PINNED_BAR_GAP_PX = 8;
+
+export type PinnedChipFit = {
+  /** How many leading pages stay as chips. The rest fold into "+N", in order. */
+  visible: number;
+  /** Pixel width of each visible chip. */
+  widths: number[];
+};
 
 /** Whether every pinned page's name fits in the free left side of the chat bar.
  * `pagesLeft` is where the names start inside the bar, `pagesWidth` what they need. */
@@ -26,16 +44,108 @@ export function pagesFitInBar(
   if (!(barWidth > 0) || !(pagesWidth > 0)) return false;
   const free = Math.max(0, barWidth - reservedCenter - reservedRight - pagesLeft);
   // 8 px keeps a name from touching the title pill.
-  return pagesWidth <= free - 8;
+  return pagesWidth <= free - PINNED_BAR_GAP_PX;
 }
 
-/** The pinned pages in the chat header: chips while they fit, else a menu. */
-export function ChatPinnedPages() {
-  const panels = useWebPanels();
+/** Pack a prefix of `natural` widths into `free` pixels. Chips shrink, down to
+ * `min`, before any page leaves the row. The overflow chip reserves `overflow`
+ * pixels and lists the suffix. */
+export function fitPinnedChips(
+  free: number,
+  natural: readonly number[],
+  overflow: number,
+  min = PINNED_CHIP_MIN_PX,
+  max = PINNED_CHIP_MAX_PX,
+  gap = PINNED_CHIP_GAP_PX,
+): PinnedChipFit {
+  const preferred = natural.map((width) => Math.min(Math.max(width, 0), max));
+  if (!(free > 0) || preferred.length === 0 || preferred.some((width) => !(width > 0))) {
+    return { visible: 0, widths: [] };
+  }
+  const packed = (count: number, budget: number): number[] | null => {
+    if (count <= 0) return budget >= 0 ? [] : null;
+    const slice = preferred.slice(0, count);
+    const gaps = gap * (count - 1);
+    const floors = slice.map((width) => Math.min(width, min));
+    if (floors.reduce((sum, width) => sum + width, 0) + gaps > budget + 0.5) return null;
+    const widths = slice.slice();
+    const over = widths.reduce((sum, width) => sum + width, 0) + gaps - budget;
+    if (over <= 0) return widths.map((width) => Math.round(width));
+    const slack = widths.map((width, index) => width - floors[index]!);
+    const slackSum = slack.reduce((sum, width) => sum + width, 0);
+    if (slackSum <= 0) return floors.map((width) => Math.round(width));
+    const next = widths.map((width, index) => width - over * (slack[index]! / slackSum));
+    const floored = next.map((width, index) => Math.max(floors[index]!, Math.floor(width)));
+    let drift = floored.reduce((sum, width) => sum + width, 0) + gaps - budget;
+    for (let index = floored.length - 1; index >= 0 && drift > 0; index -= 1) {
+      const cut = Math.min(drift, floored[index]! - floors[index]!);
+      floored[index] = floored[index]! - cut;
+      drift -= cut;
+    }
+    return floored;
+  };
+  const all = packed(preferred.length, free);
+  if (all) return { visible: preferred.length, widths: all };
+  const reserve = Math.max(overflow, 0);
+  for (let count = preferred.length - 1; count >= 0; count -= 1) {
+    const budget = free - reserve - (count > 0 ? gap : 0);
+    const widths = packed(count, budget);
+    if (widths) return { visible: count, widths };
+  }
+  return { visible: 0, widths: [] };
+}
+
+type Slot = PinnedChipFit & { budget: number; lockWidth: boolean; overflowWidth: number };
+
+const EMPTY_SLOT: Slot = { visible: 0, widths: [], budget: 0, lockWidth: true, overflowWidth: 44 };
+
+function sameSlot(left: Slot, right: Slot): boolean {
+  return left.visible === right.visible
+    && left.budget === right.budget
+    && left.lockWidth === right.lockWidth
+    && left.overflowWidth === right.overflowWidth
+    && left.widths.length === right.widths.length
+    && left.widths.every((width, index) => width === right.widths[index]);
+}
+
+/** Room before the title pill and the controls. A title in the flow (align
+ * start) gives the row its own flex width instead, so the two do not chase
+ * each other. */
+export function pinnedRowBudget(wrap: HTMLElement): { budget: number; lockWidth: boolean } {
+  const bar = wrap.closest<HTMLElement>("[data-chat-header-bar]");
+  if (!bar) return { budget: wrap.clientWidth, lockWidth: false };
+  const center = bar.querySelector<HTMLElement>("[data-chat-header-center]");
+  if (center?.getAttribute("data-chat-header-align") === "start") {
+    const start = wrap.closest<HTMLElement>("[data-chat-header-start]") ?? wrap;
+    return { budget: start.clientWidth, lockWidth: false };
+  }
+  const start = (wrap.closest<HTMLElement>("[data-chat-header-start]") ?? wrap).getBoundingClientRect();
+  const barBox = bar.getBoundingClientRect();
+  let right = barBox.right;
+  const limit = (box: DOMRect | undefined) => {
+    if (!box || !(box.width > 0)) return;
+    right = Math.min(right, box.left > start.left + 1 ? box.left : start.left);
+  };
+  limit(center?.getBoundingClientRect());
+  limit(bar.querySelector<HTMLElement>("[data-chathead-controls]")?.getBoundingClientRect());
+  return { budget: Math.max(0, right - start.left - PINNED_BAR_GAP_PX), lockWidth: true };
+}
+
+function measuredWidths(measure: HTMLElement): { natural: number[]; overflowWidth: number } {
+  const natural = [...measure.querySelectorAll<HTMLElement>("[data-pinned-measure]")].map((node) => node.getBoundingClientRect().width);
+  const overflowWidth = measure.querySelector<HTMLElement>("[data-pinned-overflow-measure]")?.getBoundingClientRect().width ?? 0;
+  return { natural, overflowWidth: overflowWidth > 0 ? overflowWidth : 44 };
+}
+
+/** The pinned pages in the chat header. `panels` overrides the stored list
+ * (the gallery, and any count the bar can show). */
+export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[] } = {}) {
+  const stored = useWebPanels();
+  const panels = given ?? stored;
   const open = useOpenPage();
   const wrapRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
-  const [roomy, setRoomy] = useState(false);
+  const [slot, setSlot] = useState<Slot>(EMPTY_SLOT);
 
   useLayoutEffect(() => {
     if (!panels.length) return;
@@ -43,16 +153,11 @@ export function ChatPinnedPages() {
     const measure = measureRef.current;
     if (!wrap || !measure) return;
     const decide = () => {
-      const bar = wrap.closest("[data-chat-header-bar]") as HTMLElement | null;
-      if (!bar) return setRoomy(false);
-      const barBox = bar.getBoundingClientRect();
-      const center = bar.querySelector<HTMLElement>("[data-chat-header-center]");
-      const controls = bar.querySelector<HTMLElement>("[data-chathead-controls]");
-      const centerWidth = center?.getBoundingClientRect().width ?? 0;
-      const rightWidth = controls?.getBoundingClientRect().width ?? 0;
-      const left = wrap.getBoundingClientRect().left - barBox.left;
-      const needed = measure.getBoundingClientRect().width;
-      setRoomy(pagesFitInBar(barBox.width, centerWidth, rightWidth, left, needed));
+      const { budget, lockWidth } = pinnedRowBudget(wrap);
+      const { natural, overflowWidth } = measuredWidths(measure);
+      const fit = fitPinnedChips(budget, natural, overflowWidth);
+      const next: Slot = { ...fit, budget, lockWidth, overflowWidth };
+      setSlot((current) => (sameSlot(current, next) ? current : next));
     };
     decide();
     if (typeof ResizeObserver === "undefined") return;
@@ -64,6 +169,7 @@ export function ChatPinnedPages() {
     const controls = bar?.querySelector("[data-chathead-controls]");
     if (controls) observer.observe(controls);
     observer.observe(measure);
+    observer.observe(wrap);
     return () => observer.disconnect();
   }, [panels]);
 
@@ -78,47 +184,59 @@ export function ChatPinnedPages() {
       title: panel.name,
     });
   };
-  const items: SidebarMenuItem[] = panels.map((panel) => ({
+  const shown = panels.slice(0, slot.visible);
+  const hidden = panels.slice(slot.visible);
+  const items: SidebarMenuItem[] = hidden.map((panel) => ({
     key: panel.id,
     label: panel.name,
     icon: <AppWindow size={16} aria-hidden="true" />,
     active: panel.page.pageId === activeId,
     onSelect: () => openPanel(panel),
   }));
+  const more = hidden.length;
 
   return (
-    <div ref={wrapRef} data-chat-pinned-pages className="relative flex min-w-0 items-center gap-1">
-      {roomy ? (
-        panels.map((panel) => (
-          <button
-            key={panel.id}
-            type="button"
-            data-chat-pinned-page={panel.id}
-            aria-label={panel.name}
-            title={panel.name}
-            aria-pressed={panel.page.pageId === activeId}
-            onClick={() => openPanel(panel)}
-            className={cn(PAGE_CHIP, panel.page.pageId === activeId && "text-accent")}
-          >
-            <AppWindow size={14} aria-hidden="true" />
-            <span className="min-w-0 truncate">{panel.name}</span>
-          </button>
-        ))
-      ) : (
-        <SidebarPopoverMenu
-          items={items}
-          ariaLabel={t("chat.pinnedPages.label")}
-          placement="below"
-          renderTrigger={() => (
-            <span
-              data-chat-pinned-pages-menu
-              title={t("chat.pinnedPages.label")}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full border border-circle-ring bg-circle text-circle-glyph transition-colors hover:bg-circle-hover"
-            >
-              <AppWindow size={16} aria-hidden="true" />
-            </span>
-          )}
-        />
+    <div
+      ref={wrapRef}
+      data-chat-pinned-pages
+      data-chat-pinned-layout="fit"
+      data-pinned-visible={shown.length}
+      className="relative flex min-w-0 items-center gap-1 overflow-hidden"
+      style={slot.lockWidth && slot.budget > 0 ? { width: slot.budget, maxWidth: slot.budget } : undefined}
+    >
+      {shown.map((panel, index) => (
+        <button
+          key={panel.id}
+          type="button"
+          data-chat-pinned-page={panel.id}
+          aria-label={panel.name}
+          title={panel.name}
+          aria-pressed={panel.page.pageId === activeId}
+          onClick={() => openPanel(panel)}
+          className={cn(PAGE_CHIP, panel.page.pageId === activeId && "text-accent")}
+          style={{ width: slot.widths[index], maxWidth: slot.widths[index] }}
+        >
+          <AppWindow size={14} aria-hidden="true" className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-start">{panel.name}</span>
+        </button>
+      ))}
+      {more > 0 && (
+        <div data-pinned-overflow-slot="" className="shrink-0" style={{ width: slot.overflowWidth }}>
+          <SidebarPopoverMenu
+            items={items}
+            ariaLabel={t("chat.pinnedPages.moreLabel", { count: more })}
+            placement="below"
+            renderTrigger={() => (
+              <span
+                data-chat-pinned-overflow={more}
+                title={t("chat.pinnedPages.moreLabel", { count: more })}
+                className={cn(PAGE_CHIP, "w-full justify-center px-2")}
+              >
+                {t("chat.pinnedPages.more", { count: more })}
+              </span>
+            )}
+          />
+        </div>
       )}
       <MeasureRow refEl={measureRef} panels={panels} />
     </div>
@@ -131,7 +249,7 @@ function MeasureRow({
   panels,
 }: {
   refEl: RefObject<HTMLDivElement | null>;
-  panels: WebPanel[];
+  panels: readonly WebPanel[];
 }): ReactNode {
   return (
     <div
@@ -141,11 +259,14 @@ function MeasureRow({
       className="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap"
     >
       {panels.map((panel) => (
-        <span key={panel.id} className={PAGE_CHIP}>
+        <span key={panel.id} data-pinned-measure={panel.name} className={PAGE_CHIP}>
           <AppWindow size={14} aria-hidden="true" />
           <span>{panel.name}</span>
         </span>
       ))}
+      <span data-pinned-overflow-measure="" className={cn(PAGE_CHIP, "justify-center px-2")}>
+        {t("chat.pinnedPages.more", { count: panels.length })}
+      </span>
     </div>
   );
 }

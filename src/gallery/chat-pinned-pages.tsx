@@ -1,6 +1,6 @@
 /** Isolated gallery for headless screenshots of pinned pages in the chat
  * top bar and the page viewer's Pin control. Not shipped.
- * ?lang=<code>&skin=<id>&pinned=1 */
+ * ?lang=<code>&skin=<id>&pinned=1&count=8&header=1 */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -21,23 +21,26 @@ applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? ski
 const lang = params.get("lang") ?? "fr";
 await loadLocale(lang);
 const showPinned = params.get("pinned") !== "0";
+const headerOnly = params.get("header") === "1";
+const NAMES = lang === "fr"
+  ? ["Rapport du phare", "Carte des quais", "Carnet de bord", "Liste des quarts", "Notes de cale", "Plan de route", "Sommaire du quai", "Grille des marées"]
+  : ["Harbor report", "Wharf map", "Deck log", "Watch list", "Hold notes", "Route plan", "Pier summary", "Tide grid"];
+const count = showPinned ? Math.max(1, Math.min(NAMES.length, Number(params.get("count") ?? 2) || 2)) : 0;
 
-const pageId = "galleryPinPage01";
-const title = lang === "fr" ? "Rapport mensuel" : "Monthly report";
+const pageId = "galleryPin01Page";
+const title = NAMES[0] ?? (lang === "fr" ? "Rapport du phare" : "Harbor report");
 const now = Date.UTC(2026, 9, 21, 15, 0);
 
-if (showPinned) {
-  setWebPanels([
-    { id: "panel-1", name: title, page: { pageId, botId: "bot-gallery", threadId: "thread-gallery" } },
-    {
-      id: "panel-2",
-      name: lang === "fr" ? "Carte des ventes" : "Sales map",
-      page: { pageId: "galleryPinPage02", botId: "bot-gallery", threadId: "thread-gallery" },
-    },
-  ]);
-} else {
-  setWebPanels([]);
-}
+const pinnedPanels = NAMES.slice(0, count).map((name, index) => ({
+  id: `panel-${index + 1}`,
+  name,
+  page: {
+    pageId: `galleryPin${String(index + 1).padStart(2, "0")}Page`,
+    botId: "bot-gallery",
+    threadId: "thread-gallery",
+  },
+}));
+setWebPanels(pinnedPanels);
 
 let page: PublishedPageSummary = {
   id: pageId,
@@ -88,7 +91,8 @@ function Sample() {
       <div className="relative min-h-0 flex-1">
         <ChatHeaderBar
           align="center"
-          start={showPinned ? <ChatPinnedPages /> : undefined}
+          start={count > 0 ? <ChatPinnedPages panels={pinnedPanels} /> : undefined}
+          startClassName={count > 0 ? "max-w-none overflow-hidden" : undefined}
           center={
             <span className="rounded-full border border-hairline/50 bg-raised px-3 py-1.5 text-[13px] font-medium shadow-sm">
               {lang === "fr" ? "Éclaireur" : "Scout"}
@@ -100,7 +104,7 @@ function Sample() {
           </div>
         </ChatHeaderBar>
         <div className="absolute inset-0 pt-[52px]">
-          {open ? (
+          {open && !headerOnly ? (
             <PageSurface pageId={pageId} initialTitle={title} onClose={() => setOpen(false)} />
           ) : (
             <div className="flex h-full items-center justify-center text-[13px] text-ink-secondary">

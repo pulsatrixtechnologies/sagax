@@ -13,8 +13,9 @@ import type { Bot } from "@/state/store";
 import { BotAvatar } from "../Avatar";
 import { CallWaveDots } from "./CallWaveDots";
 
-/** A round control. 44px, the reference's buttons. */
-const ROUND = "flex size-11 shrink-0 items-center justify-center rounded-full bg-raised text-ink-secondary transition-colors duration-micro ease-out-quint hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none";
+// Compact spacing leaves room for the waveform beside all five controls.
+const CONTROL_SIZE = "size-11 @max-[352px]/callpill:size-10";
+const ROUND = `${CONTROL_SIZE} flex shrink-0 items-center justify-center rounded-full bg-raised text-ink-secondary transition-colors duration-micro ease-out-quint hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none`;
 
 const ICON = 18;
 
@@ -63,7 +64,7 @@ export function CallBarRow({
   return (
     <div
       className={cn(
-        "flex h-[68px] items-center gap-2 overflow-hidden rounded-t-[34px] border border-hairline bg-elevated px-3 shadow-[0_8px_28px_rgba(0,0,0,0.28)] transition-[border-radius] duration-moderate ease-out-quint motion-reduce:transition-none",
+        "flex h-[68px] items-center gap-2 overflow-hidden rounded-t-[34px] border border-hairline bg-elevated px-3 @max-[352px]/callpill:gap-1 @max-[352px]/callpill:px-2 shadow-[0_8px_28px_rgba(0,0,0,0.28)] transition-[border-radius] duration-moderate ease-out-quint motion-reduce:transition-none",
         expanded ? "rounded-b-none border-b-0" : "rounded-b-[34px]",
       )}
       data-voice-pill-row
@@ -83,7 +84,7 @@ export function CallBarRow({
         />
       </button>
       <CallWaveDots analysers={call.analysers} quiet={quiet} muted={muted} color={accent} levels={dotLevels} />
-      <div className="ml-auto flex shrink-0 items-center gap-2" data-voice-controls>
+      <div className="ml-auto flex shrink-0 items-center gap-2 @max-[352px]/callpill:gap-1" data-voice-controls>
         {push && (
           <button
             type="button"
@@ -145,7 +146,7 @@ export function CallBarRow({
           title={t("voiceMode.end")}
           data-voice-end
           onClick={onEnd}
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-call-hangup transition-colors duration-micro ease-out-quint hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none"
+          className={cn(CONTROL_SIZE, "flex shrink-0 items-center justify-center rounded-full bg-call-hangup transition-colors duration-micro ease-out-quint hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none")}
         >
           <Phone size={ICON} strokeWidth={2.25} className="rotate-[135deg]" />
         </button>

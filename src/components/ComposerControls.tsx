@@ -399,7 +399,7 @@ export function LevelMeter({ levels }: { levels: number[] }) {
         <span
           key={index}
           // full height, scaled: the meter moves on the compositor, never by layout
-          className="h-[13px] w-[2px] rounded-full bg-ink-secondary transition-transform duration-75 motion-reduce:transition-none"
+          className="h-[13px] w-[2px] rounded-full bg-ink-secondary transition-transform duration-instant motion-reduce:transition-none"
           style={{ transform: `scaleY(${levelBarScale(level)})` }}
         />
       ))}
@@ -438,7 +438,7 @@ export function DictationChip({ seconds, levels, processing, onStop, onCancel, o
         }}
         aria-label={t("composer.dictation.stopAria", { time })}
         title={t("composer.dictation.stopHint")}
-        className="box-border inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.06] py-1 pe-2.5 ps-2.5 text-ink transition-colors duration-[120ms] hover:bg-ink/[0.1] focus-visible:outline-2 focus-visible:outline-focus"
+        className="box-border inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.06] py-1 pe-2.5 ps-2.5 text-ink transition-colors duration-micro hover:bg-ink/[0.1] focus-visible:outline-2 focus-visible:outline-focus"
       >
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[2px] bg-ink" />
         <span aria-hidden="true" className="shrink-0 text-[14px] leading-[22px] tracking-[-0.15px] tabular-nums">{time}</span>
@@ -460,7 +460,7 @@ export function VoiceNoteWaveform({ bars }: { bars: number[] }) {
         <span
           key={index}
           // full height, scaled: the waveform moves on the compositor, never by layout
-          className="h-4 w-[2px] rounded-full bg-danger/80 transition-transform duration-75 motion-reduce:transition-none"
+          className="h-4 w-[2px] rounded-full bg-danger/80 transition-transform duration-instant motion-reduce:transition-none"
           style={{ transform: `scaleY(${Math.round(3 + Math.max(0, Math.min(1, level)) * 13) / 16})` }}
         />
       ))}

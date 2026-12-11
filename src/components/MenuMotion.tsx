@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
-/** A menu pops in over `--animate-pop-in` (100ms, opacity and a tiny scale)
- * and out over `--animate-pop-out`, quicker still; it stays mounted that long. */
+/** A menu pops in over `--animate-pop-in` (`fast`, opacity and a tiny scale)
+ * and out over `--animate-pop-out` (`instant`); it stays mounted that long. */
 export const MENU_ENTER_MS = MOTION_MS.fast;
-export const MENU_EXIT_MS = 75;
+export const MENU_EXIT_MS = MOTION_MS.instant;
 
 /** A revealed panel (useReveal) opens over `moderate` and folds away over `base`. */
 export const REVEAL_MOTION_MS = MOTION_MS.moderate;

@@ -129,11 +129,13 @@ describe("menu motion", () => {
 });
 
 describe("menu timing", () => {
-  it("pops in over 100ms and out quicker, opacity and a tiny scale only", async () => {
+  it("pops in at `fast` and out quicker, opacity and a tiny scale only", async () => {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
     expect(css).toContain("--animate-pop-in: pop-in var(--transition-duration-fast) var(--ease-out-quint);");
-    expect(css).toContain(`--animate-pop-out: pop-out ${MENU_EXIT_MS}ms var(--ease-exit) forwards;`);
+    // the exit cites the token its timer reads (M-20261210-020), not a raw value
+    expect(css).toContain("--animate-pop-out: pop-out var(--transition-duration-instant) var(--ease-exit) forwards;");
+    expect(css).toContain(`--transition-duration-instant: ${MENU_EXIT_MS}ms;`);
     expect(MENU_EXIT_MS).toBeLessThan(100);
     const frames = css.match(/@keyframes pop-in \{[^@]*?\n\}/)?.[0] ?? "";
     expect(frames).toContain("scale(0.98)");

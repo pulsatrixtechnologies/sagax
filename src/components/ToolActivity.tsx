@@ -232,7 +232,7 @@ function JsonFold({ json }: { json: string }) {
           data-testid="tool-step-json-toggle"
         >
           {t("step.detail.json")}
-          <ChevronDown size={12} aria-hidden="true" className={cn("transition-transform duration-150", open && "rotate-180")} />
+          <ChevronDown size={12} aria-hidden="true" className={cn("transition-transform duration-micro", open && "rotate-180")} />
         </button>
         <button
           type="button"

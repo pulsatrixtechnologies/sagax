@@ -2440,7 +2440,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         // in the flow. Keep translate scoped to max-drawer: so the desktop
         // sidebar cannot become a containing block for fixed overlays.
         "max-drawer:absolute max-drawer:inset-y-0 max-drawer:left-0 max-drawer:z-40",
-        "max-drawer:transition-transform max-drawer:duration-200",
+        "max-drawer:transition-transform max-drawer:duration-ui",
         open ? "max-drawer:translate-x-0" : "max-drawer:-translate-x-full",
       )}
     >

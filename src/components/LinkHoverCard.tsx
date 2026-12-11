@@ -12,6 +12,7 @@
 // entrance) are adapted from Arc, Copyright (c) 2026 Elia Kuratli, used under
 // the MIT License (third_party/arc-library/LICENSE).
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { MOTION_MS } from "@/lib/motion";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, CircleDot, Copy, GitCommitHorizontal, GitBranch, GitPullRequest, Globe, Hash, X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -136,7 +137,7 @@ export const HOVER_WARM_WINDOW_MS = 300;
 /** ...which then opens after this long instead of HOVER_OPEN_DELAY_MS. */
 export const HOVER_WARM_OPEN_MS = 80;
 /** The exit of a card that animates (`motion`). */
-export const HOVER_EXIT_MS = 120;
+export const HOVER_EXIT_MS = MOTION_MS.instant;
 
 /** What a card's render function is told while it is open. */
 export interface HoverCardState {

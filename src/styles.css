@@ -401,15 +401,15 @@
      phone-down icon, the same in every skin. */
   --color-call-hangup: #d32f2f;
   --color-call-hangup-ink: #ffffff;
-  --animate-panel-in: panel-in 240ms var(--ease-out-quint);
-  --animate-workspace-in: workspace-in 180ms var(--ease-out-quint);
-  /* menus and popovers (MenuMotion.tsx): in at `fast`, out quicker still */
+  --animate-panel-in: panel-in var(--transition-duration-ui) var(--ease-out-quint);
+  --animate-workspace-in: workspace-in var(--transition-duration-ui) var(--ease-out-quint);
+  /* menus and popovers (MenuMotion.tsx): in at `fast`, out at `instant` */
   --animate-pop-in: pop-in var(--transition-duration-fast) var(--ease-out-quint);
-  --animate-pop-out: pop-out 75ms var(--ease-exit) forwards;
+  --animate-pop-out: pop-out var(--transition-duration-instant) var(--ease-exit) forwards;
   --animate-caret: caret-blink 1s step-end infinite;
-  --animate-msg-in: msg-in 180ms var(--ease-out-quint);
-  --animate-call-dock-in: call-dock-in 220ms var(--ease-out-quint);
-  --animate-call-dock-out: call-dock-out 180ms var(--ease-out-quint) forwards;
+  --animate-msg-in: msg-in var(--transition-duration-ui) var(--ease-out-quint);
+  --animate-call-dock-in: call-dock-in var(--transition-duration-ui) var(--ease-out-quint);
+  --animate-call-dock-out: call-dock-out var(--transition-duration-micro) var(--ease-exit) forwards;
   --animate-card-fade-in: card-fade-in var(--transition-duration-moderate) var(--ease-out-quint) both;
   --animate-card-fade-out: card-fade-out var(--transition-duration-moderate) var(--ease-out-quint) forwards;
   --animate-shimmer: shimmer 2s linear infinite;
@@ -417,12 +417,12 @@
   /* onboarding: a block of copy or a row arriving in a beat; `.stagger`
      spaces siblings out. Rare, first-time motion, so it may run past the
      300ms UI ceiling. */
-  --animate-rise: rise 320ms var(--ease-out-quint) both;
+  --animate-rise: rise var(--transition-duration-enter) var(--ease-out-quint) both;
   /* onboarding: a spotlight card or a first-sight hint scaling in from its
      anchor. Never from zero; nothing appears from nothing. */
-  --animate-spot-in: spot-in 240ms var(--ease-out-quint) both;
+  --animate-spot-in: spot-in var(--transition-duration-ui) var(--ease-out-quint) both;
   /* onboarding: a surface reacting once to an event (a routine firing) */
-  --animate-ripple: ripple 0.9s var(--ease-out-quint) both;
+  --animate-ripple: ripple 0.9s var(--ease-out-quint) both; /* motion: art */
   /* onboarding: a bolt travelling from a webhook address to the bot */
   --animate-bolt: bolt 0.9s var(--ease-in-out-strong) infinite;
 
@@ -531,19 +531,27 @@
    jumps to its end state. `static`: emitted whether or not a utility uses
    them yet, so CSS and JS can always read them. */
 @theme static {
+  /* One scale (D-20261207-071, M-20261210-020): short `micro` (a hover, a
+     press, a colour, a menu or popover arriving), medium `ui` (a modal, a
+     panel, the sidebar, a tab, a toast, a card landing in the conversation),
+     long `enter` (a sheet, a page, the record window). A way out is one step
+     shorter than its way in; `instant` is the way out of a menu or popover.
+     `fast`, `base`, `moderate` and `slow` are the older names of the same
+     steps, kept so nothing cites a second value. */
   --transition-duration-instant: 50ms;
-  --transition-duration-fast: 100ms;
-  --transition-duration-base: 150ms;
-  --transition-duration-moderate: 200ms;
-  --transition-duration-slow: 300ms;
-  /* The finish pass (D-20261207-071): one set of durations for the shared
-     controls and everything that lands. `micro` is a hover, a press, a colour;
-     `ui` is a menu, a tab, a switch, a window, a notice; `enter` is a row or a
-     card arriving. The five above stay while the pass runs, for the pieces
-     that have not moved yet; new code cites only these three. */
   --transition-duration-micro: 120ms;
   --transition-duration-ui: 200ms;
   --transition-duration-enter: 320ms;
+  --transition-duration-fast: 120ms;
+  --transition-duration-base: 120ms;
+  --transition-duration-moderate: 200ms;
+  --transition-duration-slow: 320ms;
+  /* The short fade reduced motion keeps in place of a move (a menu, a
+     popover, a card, a panel appearing): never collapsed, never a move. */
+  --transition-duration-fade: 120ms;
+  /* Tailwind's bare `transition`, `transition-colors`... take the scale too. */
+  --default-transition-duration: var(--transition-duration-micro);
+  --default-transition-timing-function: var(--ease-standard);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
@@ -2544,7 +2552,7 @@
 }
 .chat-md .chat-heading-anchor {
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--transition-duration-micro) var(--ease-standard);
 }
 .chat-md [role="heading"]:hover > .chat-heading-anchor {
   opacity: 0.6;
@@ -2810,7 +2818,7 @@
   width: 2px;
   border-radius: 1px;
   background-color: transparent;
-  transition: background-color 120ms ease-out;
+  transition: background-color var(--transition-duration-micro) var(--ease-standard);
 }
 .app-resize-handle:hover::after,
 .app-resize-handle:active::after,
@@ -3108,7 +3116,7 @@ body {
     height: 28px;
     border-radius: 6px;
     color: var(--color-ink-secondary);
-    transition: background-color 120ms ease, color 120ms ease;
+    transition: background-color var(--transition-duration-micro) var(--ease-standard), color var(--transition-duration-micro) var(--ease-standard);
   }
   /* Control scale (from upstream): `.ui-button` stays the 30px pill above;
      the size classes step it down for dense rows and inline actions. */
@@ -3145,7 +3153,7 @@ body {
     font-size: 13px;
     font-weight: 500;
     line-height: 1.25rem;
-    transition: background-color 120ms ease, color 120ms ease;
+    transition: background-color var(--transition-duration-micro) var(--ease-standard), color var(--transition-duration-micro) var(--ease-standard);
   }
   button.ui-pill:enabled:hover,
   a.ui-pill:hover {
@@ -3618,19 +3626,20 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   opacity: 0;
   pointer-events: none;
   touch-action: none;
-  transition: opacity 240ms ease-out;
+  transition: opacity var(--transition-duration-ui) var(--ease-exit);
 }
 .overlay-scrollbar-thumb[data-visible="true"] {
   opacity: 1;
   pointer-events: auto;
-  transition-duration: 80ms;
+  transition-duration: var(--transition-duration-instant);
+  transition-timing-function: var(--ease-out-quint);
 }
 .overlay-scrollbar-thumb::before {
   content: "";
   position: absolute;
   border-radius: 9999px;
   background: color-mix(in srgb, var(--overlay-scrollbar-ink, var(--color-ink)) 28%, transparent);
-  transition: width 120ms ease-out, height 120ms ease-out, background-color 120ms ease-out;
+  transition: width var(--transition-duration-micro) var(--ease-standard), height var(--transition-duration-micro) var(--ease-standard), background-color var(--transition-duration-micro) var(--ease-standard);
 }
 .overlay-scrollbar-thumb[data-axis="y"]::before { top: 0; bottom: 0; width: 6px; }
 .overlay-scrollbar-thumb[data-axis="y"][data-side="right"]::before { right: 0; }
@@ -3680,7 +3689,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   /* 268 ms to 298 ms across the six phases: soft, and never in lockstep. */
   animation-duration: calc(268ms + (var(--jiggle-phase) * 6ms));
   animation-delay: calc(var(--jiggle-phase) * -47ms);
-  animation-timing-function: ease-in-out;
+  animation-timing-function: var(--ease-standard);
   animation-iteration-count: infinite;
 }
 [data-composer-customize="1"] .composer-movable:active,
@@ -3807,7 +3816,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
 /* Drop zones above/below while rearranging the usage pill. */
 [data-composer-drop] {
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: border-color var(--transition-duration-micro) var(--ease-standard), background-color var(--transition-duration-micro) var(--ease-standard);
 }
 [data-composer-drop][data-composer-drop-active="1"] {
   border-color: color-mix(in oklab, var(--color-accent) 70%, var(--color-hairline));
@@ -3828,7 +3837,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
    the bot page (src/lib/open-motion.ts puts `data-open-motion` on the root
    while it opens, then drops it). The panel (`sheet`) slides in from the
    right on a light spring, as an iOS sheet: it passes its place by 4px, then
-   settles, in 340ms (a 96px travel beside the chat, the whole width where it
+   settles, in `enter` (a 96px travel beside the chat, the whole width where it
    covers the chat at phone width), while it fades in (`card-fade-in`). The
    spring's curve is on the element's `animation`, so it drives each leg of
    the keyframes (a var() timing function inside `@keyframes` is ignored).
@@ -3862,14 +3871,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-open-motion-cascade] > :last-child { --open-motion-at: var(--open-motion-i); }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduced-motion="true"]) [data-open-motion="sheet"] {
-    animation: open-motion-sheet 340ms var(--ease-spring-out) both, card-fade-in 140ms var(--ease-out-quint) both;
+    animation: open-motion-sheet var(--transition-duration-enter) var(--ease-spring-out) both, card-fade-in var(--transition-duration-micro) var(--ease-out-quint) both;
   }
   :root:not([data-reduced-motion="true"]) [data-open-motion="page"] {
-    animation: pop-in 320ms var(--ease-out-quint) both;
+    animation: pop-in var(--transition-duration-enter) var(--ease-emphasized) both;
   }
   :root:not([data-reduced-motion="true"]) [data-open-motion] [data-open-motion-cascade] > :not([data-open-motion-still]),
   :root:not([data-reduced-motion="true"]) [data-open-motion] [data-open-motion-cascade] > :last-child:not(:first-child) > :not([data-open-motion-still]) {
-    animation: rise 200ms var(--ease-out-quint) both;
+    animation: rise var(--transition-duration-ui) var(--ease-out-quint) both;
     animation-delay: calc(30ms + 20ms * min(var(--open-motion-at) + var(--open-motion-i), 6));
   }
   /* the tab's body stays; its children rise (more specific than the first rule above) */
@@ -3916,18 +3925,40 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 @keyframes hover-card-in-below { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes hover-card-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes hover-card-fade-out { from { opacity: 1; } to { opacity: 0; } }
-.hover-card-in { animation: hover-card-in 160ms var(--ease-out-quint) both; }
+.hover-card-in { animation: hover-card-in var(--transition-duration-micro) var(--ease-out-quint) both; }
 .hover-card-in[data-side="below"] { animation-name: hover-card-in-below; }
-.hover-card-warm { animation: hover-card-fade 90ms var(--ease-out-quint) both; }
-.hover-card-out { animation: hover-card-fade-out 120ms var(--ease-exit) forwards; pointer-events: none; }
+.hover-card-warm { animation: hover-card-fade var(--transition-duration-instant) var(--ease-out-quint) both; }
+.hover-card-out { animation: hover-card-fade-out var(--transition-duration-instant) var(--ease-exit) forwards; pointer-events: none; }
+/* Reduced motion (the system setting or the in-app switch, M-20261210-020):
+   nothing moves, and a surface that used to move in or out fades instead,
+   short (`--transition-duration-fade`, never collapsed): menus and popovers,
+   record and link cards, panels, cards and replies arriving in the
+   conversation, the approval rows, windows. The global reduced-motion rule
+   stops every other animation; these outrank it on purpose. */
+@keyframes motion-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes motion-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .hover-card-in, .hover-card-in[data-side="below"], .hover-card-warm { animation: hover-card-fade 150ms linear both; }
-  .hover-card-out { animation: hover-card-fade-out 150ms linear forwards; }
+  :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+    animation: motion-fade-in var(--transition-duration-fade) linear both !important;
+  }
+  :is(.animate-pop-out, .animate-card-fade-out, .hover-card-out) {
+    animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
+  }
+  :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
+    transition-property: opacity !important;
+    transition-duration: var(--transition-duration-fade) !important;
+  }
 }
-:root[data-reduced-motion="true"] .hover-card-in,
-:root[data-reduced-motion="true"] .hover-card-in[data-side="below"],
-:root[data-reduced-motion="true"] .hover-card-warm { animation: hover-card-fade 150ms linear both; }
-:root[data-reduced-motion="true"] .hover-card-out { animation: hover-card-fade-out 150ms linear forwards; }
+:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+  animation: motion-fade-in var(--transition-duration-fade) linear both !important;
+}
+:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-card-fade-out, .hover-card-out) {
+  animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
+}
+:root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
+  transition-property: opacity !important;
+  transition-duration: var(--transition-duration-fade) !important;
+}
 /* A panel revealed under the edge above it (MenuMotion.tsx useReveal): a
    one-row grid whose row grows from 0fr to 1fr while it fades in, and folds
    back quicker. The browser interpolates the track; no height is measured or
@@ -4011,15 +4042,15 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 }
 .turn-mascot-in {
   transform-origin: 10px 50%;
-  animation: turn-mascot-in 0.38s var(--ease-emphasized) both;
+  animation: turn-mascot-in var(--transition-duration-enter) var(--ease-emphasized) both;
 }
 .turn-mascot-out {
   transform-origin: 10px 50%;
-  animation: turn-mascot-out 0.28s var(--ease-emphasized) both;
+  animation: turn-mascot-out var(--transition-duration-ui) var(--ease-exit) both;
 }
 .turn-answer {
   transform-origin: 18px 100%;
-  animation: turn-answer-in 0.48s var(--ease-emphasized) both;
+  animation: turn-answer-in var(--transition-duration-enter) var(--ease-emphasized) both;
 }
 @keyframes rise {
   from { transform: translateY(10px); opacity: 0; }
@@ -4058,12 +4089,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 ::view-transition-group(welcome-card),
 ::view-transition-group(welcome-maus),
 ::view-transition-group(welcome-title) {
-  animation-duration: 0.42s;
+  animation-duration: var(--transition-duration-enter);
   animation-timing-function: var(--ease-out-quint);
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 0.28s;
+  animation-duration: var(--transition-duration-ui);
   animation-timing-function: var(--ease-out-quint);
 }
 /* Legacy background-position sheen (RoutineRunCard bar and similar). */
@@ -4107,7 +4138,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   }
   :root:not([data-reduced-motion="true"]) .live-call-dots {
     transform: scaleY(var(--live-call-dot-stretch, 1));
-    transition: transform 100ms ease-out;
+    transition: transform var(--transition-duration-micro) var(--ease-out-quint);
     will-change: transform;
   }
 }
@@ -5142,12 +5173,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 [data-owl-fx="live"] .owl-fx-pulse {
   animation-name: owl-fx-pulse;
-  animation-timing-function: ease-in-out;
+  animation-timing-function: var(--ease-standard);
   animation-iteration-count: infinite;
 }
 [data-owl-fx="live"] .owl-fx-flame {
   animation-name: owl-fx-flame;
-  animation-timing-function: ease-in-out;
+  animation-timing-function: var(--ease-standard);
   animation-iteration-count: infinite;
   animation-direction: alternate;
 }
@@ -5163,12 +5194,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 [data-owl-fx="live"] .owl-fx-sweep {
   animation-name: owl-fx-sweep;
-  animation-timing-function: ease-in-out;
+  animation-timing-function: var(--ease-standard);
   animation-iteration-count: infinite;
 }
 [data-owl-fx="live"] .owl-fx-twinkle {
   animation-name: owl-fx-twinkle;
-  animation-timing-function: ease-in-out;
+  animation-timing-function: var(--ease-standard);
   animation-iteration-count: infinite;
 }
 [data-owl-fx="live"] .owl-fx-aura-lightning {
@@ -5202,13 +5233,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    the spirit's wisps rise and fade. Slow, soft and never flashing. */
 [data-owl-fx="live"] .owl-fx-foil {
   animation-name: owl-fx-foil;
-  animation-timing-function: ease-in-out;
+  animation-timing-function: var(--ease-standard);
   animation-iteration-count: infinite;
   animation-direction: alternate;
 }
 [data-owl-fx="live"] .owl-fx-drift {
   animation-name: owl-fx-drift;
-  animation-timing-function: ease-in-out;
+  animation-timing-function: var(--ease-standard);
   animation-iteration-count: infinite;
   animation-direction: alternate;
 }
@@ -5372,10 +5403,10 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduced-motion="true"]) .sidebar-update-pill [data-update-text] {
-    transition: max-width 240ms var(--ease-out-quint), opacity 200ms var(--ease-out-quint), padding-inline-end 240ms var(--ease-out-quint);
+    transition: max-width var(--transition-duration-ui) var(--ease-out-quint), opacity var(--transition-duration-ui) var(--ease-out-quint), padding-inline-end var(--transition-duration-ui) var(--ease-out-quint);
   }
   :root:not([data-reduced-motion="true"]) .sidebar-update-pill {
-    transition: width 240ms var(--ease-out-quint), flex-grow var(--transition-duration-moderate) ease, margin var(--transition-duration-moderate) ease, opacity var(--transition-duration-moderate) ease, filter 150ms ease-out;
+    transition: width var(--transition-duration-ui) var(--ease-out-quint), flex-grow var(--transition-duration-ui) var(--ease-standard), margin var(--transition-duration-ui) var(--ease-standard), opacity var(--transition-duration-ui) var(--ease-standard), filter var(--transition-duration-micro) var(--ease-standard);
   }
 }
 
@@ -5478,9 +5509,9 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   70% { opacity: 1; transform: scale(1.08); }
   100% { opacity: 1; transform: scale(1); }
 }
-.approval-row-enter { animation: approval-row-in 220ms var(--ease-emphasized) both; }
-.approval-row-leave { animation: approval-row-out 320ms var(--ease-exit) both; overflow: hidden; pointer-events: none; }
-.approval-mark-in { animation: approval-mark-in 320ms var(--ease-emphasized) both; }
+.approval-row-enter { animation: approval-row-in var(--transition-duration-ui) var(--ease-emphasized) both; }
+.approval-row-leave { animation: approval-row-out var(--transition-duration-ui) var(--ease-exit) both; overflow: hidden; pointer-events: none; }
+.approval-mark-in { animation: approval-mark-in var(--transition-duration-enter) var(--ease-emphasized) both; }
 @media (prefers-reduced-motion: reduce) {
   .approval-row-enter, .approval-mark-in { animation: none; }
   .approval-row-leave { animation: none; display: none; }
@@ -5976,7 +6007,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 
 /* Electron uses layout coordinates for the close button's window drag exclusion. */
-.connection-notice { position: relative; animation: connection-notice-in 260ms var(--ease-out-soft) both; }
+.connection-notice { position: relative; animation: connection-notice-in var(--transition-duration-ui) var(--ease-out-soft) both; }
 @keyframes connection-notice-in {
   from { opacity: 0; top: -12px; }
   to { opacity: 1; top: 0; }
@@ -6082,7 +6113,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   to { opacity: 1; transform: scale(1); }
 }
 .page-selection-composer {
-  animation: page-selection-in 0.16s ease-out both;
+  animation: page-selection-in var(--transition-duration-micro) var(--ease-out-quint) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .page-selection-composer { animation: none; }
@@ -6125,7 +6156,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 @media (prefers-reduced-motion: no-preference) {
   .x-stack-card {
-    transition: transform 0.32s var(--ease-out-soft), opacity 0.2s ease-out;
+    transition: transform var(--transition-duration-enter) var(--ease-out-soft), opacity var(--transition-duration-ui) var(--ease-out-quint);
   }
 }
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"]) .x-post {

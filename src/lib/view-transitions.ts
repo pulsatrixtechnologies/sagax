@@ -23,7 +23,7 @@
  * updates made in a React transition, and the store's updates are urgent.
  */
 import { flushSync } from "react-dom";
-import { prefersReducedMotion } from "./motion";
+import { EASE, MOTION_MS, prefersReducedMotion } from "./motion";
 
 /** Which way the person travels: into something (forward) or back out. */
 export type NavDirection = "forward" | "back";
@@ -60,8 +60,8 @@ export function swapStandsStill(before: FrameShape | null, after: FrameShape | n
    new view is drawn at once and only it moves in (the same fade and 8px
    slide the main column used to take), on the compositor, while the old one is simply
    gone. Input is never held: the column takes clicks while it fades in. */
-const ENTER_MS = 200;
-const ENTER_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+const ENTER_MS = MOTION_MS.ui;
+const ENTER_EASE = EASE.outQuint;
 let entering: Animation | null = null;
 
 function swapMain(doc: Document, update: () => void, direction: NavDirection): void {
@@ -87,8 +87,8 @@ function swapMain(doc: Document, update: () => void, direction: NavDirection): v
    overlay fades out on the compositor, then the update runs; without one
    the update simply runs now. Any input, or another navigation, finishes the
    fade at once, so a click is never held. */
-const LEAVE_MS = 120;
-const LEAVE_EASE = "cubic-bezier(0.4, 0, 1, 1)";
+const LEAVE_MS = MOTION_MS.micro;
+const LEAVE_EASE = EASE.exit;
 let leaving: { animation: Animation; done: () => void } | null = null;
 
 function finishLeaving(): void {

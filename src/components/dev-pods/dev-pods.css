@@ -27,8 +27,8 @@
 
 .dev-pod-chevron {
   transition:
-    rotate var(--dev-pods-duration, 180ms) var(--dev-pods-ease, ease),
-    transform var(--dev-pods-duration, 180ms) var(--dev-pods-ease, ease);
+    rotate var(--transition-duration-ui) var(--ease-standard),
+    transform var(--transition-duration-ui) var(--ease-standard);
 }
 
 @media (prefers-reduced-motion: reduce) {

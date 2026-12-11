@@ -53,7 +53,7 @@ export const HOVER_ICON = { size: 16, strokeWidth: 1.5 } as const;
 
 /** A button of the row: 24px, 6px corners, muted until hovered or pressed. */
 export const HOVER_ACTION_BUTTON =
-  "inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-ink-secondary transition-colors duration-[120ms] hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-ink/[0.06] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-ink-secondary transition-colors duration-micro hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-ink/[0.06] disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Where both popups sit: fixed in a portal, placed by useAnchoredPopover. */
 const POPUP_PLACE = "fixed left-0 top-0 z-50";
@@ -64,7 +64,7 @@ const POPUP_PLACE = "fixed left-0 top-0 z-50";
 const POPUP_SURFACE = cn(POPUP_PLACE, "border-[0.5px] border-border bg-elevated popover-surface");
 
 const EMOJI_CELL =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 p-0 text-[20px] leading-none text-ink transition-colors duration-[120ms] hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 p-0 text-[20px] leading-none text-ink transition-colors duration-micro hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 
 const CloseMenu = createContext<() => void>(() => {});

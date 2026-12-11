@@ -17,8 +17,7 @@
       "file": "server/skills/skill-review.e2e.test.ts",
       "test": "reviews a Codex bot's conversation through Codex's own background call",
       "platforms": [
-        "macos-latest",
-        "windows-latest"
+        "macos-latest"
       ],
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
@@ -85,32 +84,11 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/provider-key-flow.test.ts",
-      "test": "switching the workspace endpoint moves discovery and existing chats without changing a private connection",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/thread-capacity-api.test.ts",
       "test": "per-bot thread capacity through an isolated HTTP fixture > dispatches a hand-off into a free slot without waiting for whole-bot idle, and holds the next at capacity",
       "platforms": [
         "macos-latest",
         "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/thread-capacity-api.test.ts",
-      "test": "per-bot thread capacity through an isolated HTTP fixture > counts approval waits, drains FIFO when raised or a turn finishes, and preserves active work when lowered",
-      "platforms": [
-        "macos-latest",
         "windows-latest"
       ],
       "owner": "unassigned",
@@ -396,16 +374,6 @@
       "test": "the organization's xAI key for speech and images, per person (2026-10-16) > refuses a member not given xaiVoice or xaiImage, without reaching xAI or showing the key",
       "platforms": [
         "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/antigravity-account-api.test.ts",
-      "test": "adds independent accounts, switches a bot between their models, and preserves them across server restart",
-      "platforms": [
-        "windows-latest"
       ],
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
@@ -1062,16 +1030,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/runtime-delivery-convergence.e2e.test.ts",
-      "test": "peer inbox (second pass): a teammate's notice gathered before a restart (a pulsabot roll) wakes its receiver after it, with only ids on disk",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/plugins/plugin-config.test.ts",
       "test": "a bot's plugin configuration > lists the fields, saves values into the skill, keeps them across an update, and forgets them with the plugin",
       "platforms": [
@@ -1544,16 +1502,6 @@
     {
       "file": "server/encryption/content-at-rest.test.ts",
       "test": "event logs > has every line on disk, sealed, when its append returns: a hard kill right after loses none",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/encryption/content-at-rest.test.ts",
-      "test": "migration > files: plain to sealed to plain, every byte the same",
       "platforms": [
         "windows-latest"
       ],

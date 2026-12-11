@@ -235,6 +235,7 @@ export const Bubble = memo(function Bubble({
     canSpeak: !user && message.kind === "text" && (!peer || peer.delivery === "relayed_reply"),
     viewRaw,
     onToggleRaw: () => setViewRaw((value) => !value),
+    menu: { id: message.id, text: user ? "" : text },
   });
 
   if (user && editing && !webhookView && !hasAttachments) {

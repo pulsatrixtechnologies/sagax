@@ -178,7 +178,7 @@ describe("a page that refreshes itself", () => {
     expect(pageDocument({ kind: "html", title: "t", content: html }, {})).not.toContain("onData:function");
   });
 
-  it("keeps 31 documents as the artifact store did, and counts apart from the person's other pages", () => {
+  it("keeps 31 documents as the artifact store did, and counts in the person's one cap of pages", () => {
     const { open, tick } = setup();
     const { pages, store } = open();
     const made = store.create("bot-a", "t1", { ...widget, source, interval_seconds: 30 }, "ana@example.test");
@@ -189,12 +189,13 @@ describe("a page that refreshes itself", () => {
     }
     expect(pages.get(made.artifact.id)!.versions).toHaveLength(31);
     expect(store.versions(made.artifact.id)).toHaveLength(30);
-    // the person's pages keep their own caps: 50 more pages for the same person and bot
-    for (let n = 0; n < 50; n += 1) {
-      const proposed = pages.propose({ ownerId: "ana@example.test", botId: "bot-a", threadId: `t${n}`, title: `P${n}`, kind: "markdown", content: "# x" });
+    // D-20261210-034 "Un seul plafond" (this test said the opposite, separate caps, before the
+    // owner's answer): the page that refreshes itself is one of the person's 50, so 49 more fit
+    for (let n = 0; n < 49; n += 1) {
+      const proposed = pages.propose({ ownerId: "ana@example.test", botId: "bot-b", threadId: `t${n}`, title: `P${n}`, kind: "markdown", content: "# x" });
       expect(proposed.ok, `page ${n}`).toBe(true);
     }
-    expect(pages.propose({ ownerId: "ana@example.test", botId: "bot-a", threadId: "t-last", title: "One more", kind: "markdown", content: "# x" })).toMatchObject({ ok: false });
+    expect(pages.propose({ ownerId: "ana@example.test", botId: "bot-b", threadId: "t-last", title: "One more", kind: "markdown", content: "# x" })).toMatchObject({ ok: false });
   });
 
   it("reads a page's document only when asked: the refresher and a list never do", () => {

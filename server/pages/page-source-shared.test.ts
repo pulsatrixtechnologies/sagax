@@ -159,7 +159,7 @@ function windowRunning(source: string, parent: { postMessage(message: unknown): 
   win.parent = parent === "self" ? win : parent;
   win.document = { querySelector: () => (frame ? { contentWindow: frame } : null) };
   win.dispatchEvent = () => true;
-  win.CustomEvent = class { constructor(public type: string) {} };
+  win.CustomEvent = class { type: string; constructor(type: string) { this.type = type; } };
   vm.runInNewContext(source.replace(/^<script>|<\/script>$/g, ""), Object.assign(win, { Object }));
   return { win, deliver: (from: unknown, data: unknown) => listeners.forEach((fn) => fn({ source: from, data })) };
 }

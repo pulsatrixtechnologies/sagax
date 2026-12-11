@@ -820,7 +820,22 @@ words mean the same thing, and `propose_page` is the tool. Rules:
     three failures; its pass also runs the published pages' declared data
     (`page-data-refresh.ts` has no timer of its own).
   - A self-refreshing page's frame carries the data bridge
-    (`window.sagax.data`, `onData`), its data for its own person only.
+    (`window.sagax.data`, `onData`). Shared (a link, the organization, an
+    invitation, the bot's Library), its readers read the source's stored
+    last data, read only, as of its last refresh (D-20261210-033, "Les
+    dernières données"): nothing runs for them. Its wrapper relays the new
+    data its parent app posts (`sagax-artifact-data`) down to the frame
+    (`WRAPPER_DATA_RELAY_SOURCE`).
+  - One cap (D-20261210-034, "Un seul plafond", `server/pages/page-room.ts`):
+    a self-refreshing page counts in the person's, the bot's and the
+    server's pages and bytes like any page; there is no cap of its own. A
+    store moved in above the cap keeps every page; only a new page is
+    refused.
+  - The catalogue (`?catalog=1`, `GET /api/pages/art_...`) gives a person's
+    own self-refreshing page as the page list gives any of their pages
+    (the registry's version numbers, its sharing), with its `artifact`
+    beside it; iPhone and iPad draw its row as the page card and list it in
+    the Library from the catalogue.
   - At start, `server/pages/page-source-migration.ts` moves `artifacts.json`
     into the registry once (same ids, owner, every kept document as a
     version, data, refresh state, pin, window), then renames it

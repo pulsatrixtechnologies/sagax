@@ -221,9 +221,6 @@ export function createArtifactStore(options: {
     create(botId, threadId, input, ownerPrincipalId) {
       const parsed = parseArtifactFields(input, true);
       if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
-      if (this.list(botId).length >= ARTIFACT_LIMITS.perBot) {
-        return { ok: false, status: 409, error: `You already keep ${ARTIFACT_LIMITS.perBot} of these pages. Delete one you no longer need first (list_artifacts, delete_artifact).` };
-      }
       if (parsed.value.intervalSeconds && !parsed.value.source) {
         return { ok: false, status: 400, error: "interval_seconds needs a source to re-run." };
       }

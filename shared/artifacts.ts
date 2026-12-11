@@ -12,7 +12,6 @@ export const ARTIFACT_LIMITS = {
   html: 200_000,
   /** The JSON a source answered with, kept for the next open. */
   data: 256_000,
-  perBot: 50,
   tool: 200,
   command: 2_000,
   args: 8_000,

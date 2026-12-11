@@ -26,7 +26,7 @@ import { ARTIFACT_VERSION_CAP, artifactDocument, type ArtifactVersion, type Arti
 import { pageSourceDigest } from "./page-source.ts";
 import type { PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import {
-  ARTIFACT_LIMITS, ARTIFACTS_FRAME, parseArtifactFields,
+  ARTIFACTS_FRAME, parseArtifactFields,
   type Artifact, type ArtifactRefresh, type ArtifactsFrame,
 } from "../../shared/artifacts.ts";
 
@@ -38,6 +38,8 @@ export interface PageSourceRegistry {
   remove(id: string): boolean;
   onRemoved(listener: (pageId: string) => void): void;
   change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T;
+  /** The one cap of pages (page-room.ts, D-20261210-034): null when there is room. */
+  room(input: { pageId?: string; ownerId?: string; botId: string; bytes: number }): { status: 400 | 404 | 409; error: string } | null;
 }
 
 type Data = { at: number; value: unknown };
@@ -160,6 +162,9 @@ export function createPageSourceStore(options: {
   };
   const live = () => pages.list(undefined).filter(refreshesItself);
   const one = (id: string) => asArtifact(pages.get(id));
+  /** A new document is a new version: the one cap's bytes, as for any page. */
+  const roomFor = (current: Artifact, next: Artifact) =>
+    artifactDocument(current) === artifactDocument(next) ? null : pages.room({ pageId: next.id, botId: next.botId, bytes: pageSourceDigest(next.html).bytes });
 
   /** Write the page's settings and, when its document changed, a new
    * version; keep its counter, run and data. One index write. */
@@ -220,10 +225,10 @@ export function createPageSourceStore(options: {
     create(botId, threadId, input, ownerPrincipalId): ArtifactResult {
       const parsed = parseArtifactFields(input, true);
       if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
-      if (this.list(botId).length >= ARTIFACT_LIMITS.perBot) {
-        return { ok: false, status: 409, error: `You already keep ${ARTIFACT_LIMITS.perBot} of these pages. Delete one you no longer need first (list_pages, delete_page).` };
-      }
       if (parsed.value.intervalSeconds && !parsed.value.source) return { ok: false, status: 400, error: "interval_seconds needs a source to re-run." };
+      // D-20261210-034: the person's one cap of pages, this one counted like any other
+      const full = pages.room({ ...(ownerPrincipalId ? { ownerId: ownerPrincipalId } : {}), botId, bytes: pageSourceDigest(parsed.value.html!).bytes });
+      if (full) return { ok: false, status: full.status, error: full.error };
       const at = now();
       const base: Artifact = {
         id: newSourcePageId(), botId, ...(threadId ? { threadId } : {}), ...(ownerPrincipalId ? { ownerPrincipalId } : {}),
@@ -247,6 +252,8 @@ export function createPageSourceStore(options: {
       if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
       const next = applyArtifactFields({ ...current, html: current.html }, parsed.value, now());
       if (next.intervalSeconds && !next.source) return { ok: false, status: 400, error: "interval_seconds needs a source to re-run." };
+      const full = roomFor(current, next);
+      if (full) return { ok: false, status: full.status, error: full.error };
       return { ok: true, artifact: write({ ...current, html: current.html }, next) };
     },
     setFlags(id, flags) {
@@ -337,6 +344,8 @@ export function createPageSourceStore(options: {
       else delete next.intervalSeconds;
       if (found.data) next.data = found.data;
       else delete next.data;
+      const full = roomFor(live, next);
+      if (full) return { ok: false, status: full.status, error: full.error };
       return { ok: true, artifact: write(live, next) };
     },
   };
@@ -353,12 +362,8 @@ export function joinArtifactStores(pages: ArtifactStore, earlier: ArtifactStore)
     list: (botId) => [...pages.list(botId), ...notMoved(earlier.list(botId))],
     all: () => [...pages.all(), ...notMoved(earlier.all())],
     get: (id) => pages.get(id) ?? earlier.get(id),
-    create(botId, threadId, input, owner) {
-      if (earlier.list(botId).length + pages.list(botId).length >= ARTIFACT_LIMITS.perBot) {
-        return { ok: false, status: 409, error: `You already keep ${ARTIFACT_LIMITS.perBot} of these pages. Delete one you no longer need first (list_pages, delete_page).` };
-      }
-      return pages.create(botId, threadId, input, owner);
-    },
+    // the page registry's one cap (D-20261210-034)
+    create: (botId, threadId, input, owner) => pages.create(botId, threadId, input, owner),
     update: (botId, id, input) => holder(id).update(botId, id, input),
     setFlags: (id, flags) => holder(id).setFlags(id, flags),
     remove: (id, botId) => holder(id).remove(id, botId),

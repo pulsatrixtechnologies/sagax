@@ -640,7 +640,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onClos
 
       {layer === "colour" && controls.colors && (
         <Layer anchorRef={colourRef} popoverRef={layerRef} name="colour" label={t("mascotPicker.color.custom")} className="w-[min(320px,calc(100vw-24px))] p-3" maxHeight={680}>
-          <ColourPicker value={color.hex} onChange={(hex) => onPatch(colorPatch(look, hex))} label={t("mascotPicker.color.custom")} previewName={bot.name?.trim() || t("mascotPicker.color.custom")} />
+          <ColourPicker value={color.hex} onChange={(hex) => onPatch(colorPatch(look, hex))} label={t("mascotPicker.color.custom")} previewName={bot.name?.trim() || t("mascotPicker.color.custom")} appearance={{ color: bot.color, mascotSkin: owlSkin, mascotLook: look }} />
         </Layer>
       )}
       {layer === "gear" && controls.gear && (

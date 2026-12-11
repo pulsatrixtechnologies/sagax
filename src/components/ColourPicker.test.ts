@@ -6,13 +6,14 @@ import { contrastRatio, toneForSurface } from "@/lib/color-contrast";
 import { HEX_APPLY_PAUSE_MS } from "@/lib/colour-parse";
 import { loadLocale } from "@/lib/i18n";
 import { ColourPicker } from "./ColourPicker";
+import { loadBakedStill } from "./shape-stills";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root;
 let host: HTMLDivElement;
 
-function mount(value: string, extra: { surface?: string; fieldKey?: string } = {}) {
+function mount(value: string, extra: { surface?: string; fieldKey?: string; appearance?: { color: "green"; mascotLook: { character: "shape"; shape: "cup" } } } = {}) {
   function Harness() {
     const [hex, setHex] = useState(value);
     return createElement(ColourPicker, {
@@ -22,6 +23,7 @@ function mount(value: string, extra: { surface?: string; fieldKey?: string } = {
       previewName: "Ada",
       surface: extra.surface,
       fieldKey: extra.fieldKey,
+      appearance: extra.appearance,
     });
   }
   act(() => { root.render(createElement(Harness)); });
@@ -121,6 +123,17 @@ describe("ColourPicker", () => {
     expect(contrastRatio("#ffffff", chipHex)).toBeGreaterThanOrEqual(4.5);
     expect(chip.textContent).toBe("Ada");
     expect(host.querySelector("[data-colour-white-warn]")!.textContent).toContain(chipHex);
+  });
+
+  it("draws the bot's own character in the chosen colour, not a fixed owl", async () => {
+    // A colourable character other than the owl was previewed as an owl, so the swatch showed the wrong mascot.
+    // The shape's still is loaded first: until then the body is an empty box and the colour is not in the markup.
+    await loadBakedStill("cup");
+    mount("#eab308", { appearance: { color: "green", mascotLook: { character: "shape", shape: "cup" } } });
+    const mascot = host.querySelector("[data-colour-mascot]")!;
+    expect(mascot.querySelector('[data-shape="cup"]')).not.toBeNull();
+    expect(mascot.querySelector("[data-owl]")).toBeNull();
+    expect(mascot.innerHTML.toLowerCase()).toMatch(/#eab308|%23eab308/);
   });
 
   it("applies a typed hex only when 3 or 6 digits are complete", () => {

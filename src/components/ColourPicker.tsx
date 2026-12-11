@@ -1,11 +1,15 @@
 // The one colour picker: a saturation area, a hue slider, a hex field that
 // also accepts rgb(), and the skin and mascot swatches. The preview draws
-// the mascot in the colour, the name in the tone toneForSurface picks above
-// a reply bubble, and a white-text chip deepened to 4.5:1.
+// the bot's own mascot in the colour (the owl when no appearance is passed),
+// the name in the tone toneForSurface picks above a reply bubble, and a
+// white-text chip deepened to 4.5:1.
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { OwlAvatar } from "@/components/OwlAvatar";
+import { BotAvatar, type BotAvatarProps } from "@/components/Avatar";
+import type { MausColor } from "@/lib/mascot";
+import type { MascotSkinId } from "../../shared/mascot-skins";
+import { completeMascotLook, withEngineLook, type MascotLook } from "../../shared/mascot-look";
 import { FIELD } from "./SettingsPrimitives";
 import {
   clamp,
@@ -53,7 +57,23 @@ function wrapHue(h: number): number {
   return ((h % 360) + 360) % 360;
 }
 
-export function ColourPicker({ value, onChange, label, previewName, surface, fieldKey, className, disabled }: {
+/** The bot the preview draws. Absent, the preview is the owl in the chosen colour. */
+export type ColourPreviewAppearance = {
+  color: MausColor;
+  mascotSkin?: MascotSkinId | null;
+  mascotLook?: MascotLook | null;
+};
+
+/** The shared avatar, in the colour the picker currently holds. */
+function previewBot(hex: string, appearance?: ColourPreviewAppearance): BotAvatarProps["bot"] {
+  return {
+    color: appearance?.color ?? "green",
+    mascotSkin: appearance?.mascotSkin ?? null,
+    mascotLook: withEngineLook(completeMascotLook(appearance?.mascotLook ?? { character: "owl" }), { bodyColor: hex }),
+  };
+}
+
+export function ColourPicker({ value, onChange, label, previewName, appearance, surface, fieldKey, className, disabled }: {
   /** A #rrggbb colour. */
   value: string;
   onChange: (hex: string) => void;
@@ -61,6 +81,8 @@ export function ColourPicker({ value, onChange, label, previewName, surface, fie
   label: string;
   /** The words drawn on the surface, in the tone that reads. */
   previewName: string;
+  /** The bot whose mascot the preview draws, in the colour being chosen. */
+  appearance?: ColourPreviewAppearance;
   /** The surface the name sits on. Defaults to the app ground. */
   surface?: string;
   /** When set, the hex field keeps the custom editor's data attributes. */
@@ -307,14 +329,15 @@ export function ColourPicker({ value, onChange, label, previewName, surface, fie
           ))}
         </div>
       </div>
-      <ColourPreview name={previewName} hex={canonicalValue} surface={surfaceHex} readout={readout} locale={locale} />
+      <ColourPreview name={previewName} hex={canonicalValue} appearance={appearance} surface={surfaceHex} readout={readout} locale={locale} />
     </div>
   );
 }
 
-function ColourPreview({ name, hex, surface, readout, locale }: {
+function ColourPreview({ name, hex, appearance, surface, readout, locale }: {
   name: string;
   hex: string;
+  appearance?: ColourPreviewAppearance;
   surface: string;
   readout: ColourReadout;
   locale: string;
@@ -323,7 +346,7 @@ function ColourPreview({ name, hex, surface, readout, locale }: {
     <div className="flex flex-col gap-2.5 rounded-xl border-[0.5px] border-hairline-weak p-3.5" style={{ background: surface }} data-colour-preview="">
       <span className="text-[12px] leading-4 text-ink-secondary">{t("colourPicker.preview")}</span>
       <div className="flex items-center gap-2.5" data-colour-mascot="">
-        <OwlAvatar color={hex} size={40} animated={false} trackPointer={false} label={null} />
+        <BotAvatar bot={previewBot(hex, appearance)} size={40} animated={false} trackPointer={false} />
         <span className="text-[14px] font-semibold leading-5 text-ink">{name}</span>
       </div>
       <div className="flex flex-col gap-1">

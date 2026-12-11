@@ -3,6 +3,7 @@
 // never the bytes. Neutral sample data only.
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_RESULT_BUDGET, trimResultText } from "../mcp/mcp-trim.ts";
 import { zipArchive } from "../testing/archive-fixtures.mjs";
 import { connectorBlobs, connectorFileName, placeConnectorFiles, sniffExtension, type PersonPlace } from "./connector-files.ts";
 import { sensitiveReadPath } from "../safety/sensitive-path.ts";
@@ -110,6 +111,36 @@ describe("placeConnectorFiles", () => {
     expect(JSON.stringify(placed)).not.toContain(book.toString("base64"));
   });
 
+  // The default gate splits its budget between metadata and the download block.
+  // A long excerpt used to consume that share before the path and attach_file.
+  it.each([200, 400])("keeps the saved path and attach_file for a %i-row sheet after the gate (#7160)", async (rowCount) => {
+    const rows = Array.from({ length: rowCount }, (_, index) => {
+      const name = index < 200 ? "Nimbus" : "Nimbus weekly inventory forecast";
+      return `<row><c t="inlineStr"><is><t>${name}</t></is></c><c><v>${index + 1}</v></c></row>`;
+    });
+    const book = zipArchive([
+      { name: "xl/workbook.xml", data: "<workbook/>" },
+      { name: "xl/worksheets/sheet1.xml", data: `<worksheet><sheetData>${rows.join("")}</sheetData></worksheet>` },
+    ]);
+    const answer = downloadAnswer(book);
+    const computer = memoryPlace("computer", "/workspace/attachments");
+    const placed = await placeConnectorFiles(answer, [computer]) as typeof answer;
+    const blocks = placed.result.content.map((part) => (part as { text: string }).text);
+    const share = Math.floor(DEFAULT_RESULT_BUDGET / blocks.length);
+    const download = blocks[1]!;
+    const total = blocks.reduce((sum, block) => sum + block.length, 0);
+    const shown = total > DEFAULT_RESULT_BUDGET ? trimResultText({ text: download, budget: share }).text : download;
+
+    expect(shown).toContain([...computer.files.keys()][0]);
+    expect(shown).toContain("attach_file");
+    expect(shown.split("\n")[0]).toContain("was saved");
+    expect(shown).toContain("Nimbus\t1\nNimbus\t2");
+    expect(shown).toContain("Nimbus\t200");
+    expect(shown.includes(", excerpt:")).toBe(rowCount === 400);
+    expect(download.length).toBeLessThanOrEqual(share);
+    expect(total).toBeLessThanOrEqual(DEFAULT_RESULT_BUDGET);
+  });
+
   it("still gives the rows when no place keeps the file (#7160)", async () => {
     const book = zipArchive([
       { name: "xl/workbook.xml", data: "<workbook/>" },
@@ -127,10 +158,11 @@ describe("placeConnectorFiles", () => {
   });
 
   it("gives csv text the same way (#7160)", async () => {
-    const csv = Buffer.from("name,hours\nWren,12.5\n");
+    // Download notes use the same markup escaping as attached Office documents.
+    const csv = Buffer.from("name,hours\n<Wren>,12.5\n");
     const answer = downloadAnswer(csv, {}, "text/csv");
     const placed = await placeConnectorFiles(answer, []) as ReturnType<typeof downloadAnswer>;
-    expect((placed.result.content[1] as { text: string }).text).toContain("name,hours\nWren,12.5");
+    expect((placed.result.content[1] as { text: string }).text).toContain("name,hours\n‹Wren›,12.5");
     expect(JSON.stringify(placed)).not.toContain(csv.toString("base64"));
   });
 

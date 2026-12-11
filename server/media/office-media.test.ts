@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import zlib from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OFFICE_IMAGE_MAX_COUNT, OFFICE_TEXT_MAX_CHARS, officeBufferText, officeKind, officeMediaFolder, officeNote, readOfficeMedia } from "./office-media.ts";
 import { erasePersonThreadFiles } from "../threads/person-thread-erase.ts";
@@ -128,13 +128,23 @@ describe("office documents attached to a message", () => {
     expect(media.textTruncated).toBe(false);
     expect(media.images).toHaveLength(1);
     const wide = "W".repeat(OFFICE_TEXT_MAX_CHARS + 50);
-    const cut = officeBufferText(zip({
+    const wideBook = zip({
       "xl/workbook.xml": "<workbook/>",
       "xl/sharedStrings.xml": `<sst><si><t>${wide}</t></si></sst>`,
       "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row><c t="s"><v>0</v></c></row></sheetData></worksheet>',
-    }));
-    expect(cut!.truncated).toBe(true);
-    expect(cut!.text).toHaveLength(OFFICE_TEXT_MAX_CHARS);
+      "xl/worksheets/sheet2.xml": '<worksheet><sheetData><row><c><v>3</v></c></row></sheetData></worksheet>',
+    });
+    // Once the excerpt is full, download extraction leaves later sheets unopened.
+    const inflate = vi.spyOn(zlib, "inflateRawSync");
+    try {
+      const cut = officeBufferText(wideBook);
+      expect(cut!.truncated).toBe(true);
+      expect(cut!.text).toHaveLength(OFFICE_TEXT_MAX_CHARS);
+      expect(cut!.text.startsWith("Sheet 1\n")).toBe(true);
+      expect(inflate).toHaveBeenCalledTimes(2); // Shared strings and the first worksheet.
+    } finally {
+      inflate.mockRestore();
+    }
   });
 
   it("reads stored members, and refuses what is not an Office zip", () => {

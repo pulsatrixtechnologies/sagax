@@ -311,9 +311,9 @@ export interface SendTurnInput {
    * reuses it. Drivers that cannot start without a prompt leave
    * `warmSession` unset and the harness does not send them this flag. */
   warmOnly?: boolean;
-  /** With warmOnly, on a voice call: after the session exists, send one
-   * background prompt of the system prefix so the first spoken turn can
-   * read it from the provider cache. Not awaited, and not a turn. */
+  /** With warmOnly, on a voice call: after the session exists, send one background prompt of the system prefix so the
+   * first spoken turn can read it from the provider cache. Not awaited, and not a turn. A chat engine on a model server of
+   * this network reads the request a first turn would send, once per prefix (D-20261210-013); a hosted one, nothing. */
   cachePrime?: boolean;
   /** With cachePrime: how long the first real turn waits for that prime
    * before it cancels it (default VOICE_CACHE_PRIME_JOIN_MS). A typed turn
@@ -645,6 +645,7 @@ export interface ProviderAdapter {
   releaseWarmSession?(threadId: ThreadId): void;
   /** Drop what is kept in memory of what the thread's turns sent: it was deleted or its sessions are forgotten ("thread"), or one of its messages was removed ("message"). */
   forgetThread?(threadId: ThreadId, gone: "thread" | "message"): void;
+  /** Once the prefix reads asked by `cachePrime` warms are over, how the last ended: `read`, `not-read` (failed, or a turn took its place) or `unwanted` (the server keeps no prefix). Only an engine on a model server of this network has it (drivers/openai-chat-prefix-warm.ts). */ prefixRead?(): Promise<"read" | "not-read" | "unwanted">;
   /** Size on disk of the saved session a resume of this cursor would load
    * (Claude's session file), for server/auth/stale-session.ts. Undefined when the
    * engine cannot tell, or when a live process already holds that session

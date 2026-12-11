@@ -593,6 +593,7 @@ export class PublishedPages {
     }
     page.updatedAt = now;
     this.save(pages);
+    this.tell(this.versionListeners, page.id, n, page.currentVersion === n);
     return { ok: true, page, version };
   }
 
@@ -1095,9 +1096,11 @@ export class PublishedPages {
   /** The person's Publish: make `version` the one readers get, with who can
    * see it and until when. Mints a reading link when there is none. */
   publish(id: string, input: PagePublicationInput): PageRecord | PageError {
-    return this.mutate(id, (page, now) => page.conversationOnly
+    const result = this.mutate(id, (page, now) => page.conversationOnly
       ? conversationOnlyPage()
       : publishPageVersion(page, input, now, (n) => this.capabilities(id, n)?.actions ?? []));
+    if (!("ok" in result) && result.currentVersion !== null) this.tell(this.versionListeners, id, result.currentVersion, true);
+    return result;
   }
 
   /** The person's Decline on a proposal: it can never be published. */
@@ -1147,6 +1150,9 @@ export class PublishedPages {
 
   private readonly revokedListeners: Array<(pageId: string) => void> = [];
   private readonly removedListeners: Array<(pageId: string) => void> = [];
+  private readonly versionListeners: Array<(pageId: string, version: number, published: boolean) => void> = [];
+  /** Called after a new version (a bot's, the person's edit) or a publish (shared/page-changed.ts). */
+  onVersion(listener: (pageId: string, version: number, published: boolean) => void): void { this.versionListeners.push(listener); }
 
   /** Called after a page is revoked, by any path (its person, an admin). */
   onRevoked(listener: (pageId: string) => void): void {
@@ -1159,10 +1165,10 @@ export class PublishedPages {
   }
 
   /** A listener that fails never turns a saved revoke or delete into an error. */
-  private tell(listeners: ReadonlyArray<(pageId: string) => void>, pageId: string): void {
+  private tell<A extends unknown[]>(listeners: ReadonlyArray<(pageId: string, ...rest: A) => void>, pageId: string, ...rest: A): void {
     for (const listener of listeners) {
       try {
-        listener(pageId);
+        listener(pageId, ...rest);
       } catch (error) {
         console.warn(`[pages] a listener failed for page ${pageId}: ${error instanceof Error ? error.message : String(error)}`);
       }

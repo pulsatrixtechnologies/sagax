@@ -2015,6 +2015,10 @@ final class Session: ObservableObject {
                     if case let .botTasks(botId) = frame.frame {
                         NotificationCenter.default.post(name: .sagaxBotTasksChanged, object: botId)
                     }
+                    // a page changed (D-20261210-026): its open view draws it again or tells its frame
+                    if case let .pageChanged(change) = frame.frame {
+                        NotificationCenter.default.post(name: .sagaxPageChanged, object: change)
+                    }
                     // a nudge addressed to this person: wizz, buzz and a
                     // notification that opens its conversation (#222)
                     if case let .nudge(nudge) = frame.frame {

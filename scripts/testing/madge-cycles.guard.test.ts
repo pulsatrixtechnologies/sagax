@@ -10,8 +10,9 @@
 // MAX is the post-fix count. A new cycle fails. When a cycle is removed,
 // lower the matching number in the same PR (strict equality).
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { win32 } from "node:path";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { posix, win32, type PlatformPath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
@@ -25,46 +26,72 @@ const MAX = {
   server: 0,
 } as const;
 
-// On Windows, pnpm is a .cmd shim. Spawn without a shell cannot run it
-// (#7227), and handing that shim to cmd.exe parses `%*` a second time, which
-// drops a caret escaped for only the outer parse. Node runs the shim's
-// JavaScript entry instead, with the argv madge must see. The child still
-// keeps the plumbing a Windows process needs (SystemRoot, COMSPEC, PATHEXT,
-// WINDIR, plus the temp and profile keys) and still drops node and pnpm
-// settings, which change what the madge CLI prints.
+// On Windows, spawn without a shell cannot start pnpm.cmd (#7227). An install
+// that ships pnpm.exe is spawned directly: an executable does not parse the
+// caret again. A .cmd is not handed to a shell. Node runs the JavaScript
+// entry named in the shim, whether that target is the literal `%~dp0` or the
+// `%dp0%` variable a local shim sets from `SET dp0=%~dp0`. The argv is the
+// one madge must see, with one leading caret. The child still keeps the
+// plumbing a Windows process needs (SystemRoot, COMSPEC, PATHEXT, WINDIR,
+// plus the temp and profile keys) and still drops node and pnpm settings,
+// which change what the madge CLI prints.
 const PLATFORM_KEYS = new Set(["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE"]);
 
 /** Exclude regex madge must see. One leading caret, on every platform. */
 const EXCLUDE_PATTERN = "^\\.\\./";
 
-/** The script path inside a pnpm.cmd. `%~dp0` is the shim's own directory. */
-export function pnpmJsFromShim(shimText: string, shimDir: string): string | null {
-  const match = shimText.match(/%~dp0[^"'\r\n]*\.(?:cjs|mjs|js)/i);
+/** JavaScript entry named by a pnpm.cmd. Literal `%~dp0` and the `%dp0%` variable both count. */
+export function pnpmJsFromShim(shimText: string, shimDir: string, paths: PlatformPath = win32): string | null {
+  const match = shimText.match(/%(?:~dp0|dp0%)[^"'\r\n]*\.(?:cjs|mjs|js)/i);
   if (!match) return null;
-  const relative = match[0].replace(/^%~dp0\\?/i, "");
-  return win32.normalize(win32.join(shimDir, relative));
+  const relative = match[0].replace(/^%(?:~dp0|dp0%)\\?/i, "");
+  return paths.normalize(paths.join(shimDir, relative));
 }
 
-function readWindowsPnpmShim(): { shimText: string; shimDir: string } {
-  for (const dir of (process.env.PATH ?? "").split(";")) {
+type WindowsPnpm = { kind: "exe"; command: string } | { kind: "shim"; shimText: string; shimDir: string };
+
+/** pnpm.exe wins over pnpm.cmd. A cmd-only install is read so node can run its entry. */
+function findWindowsPnpm(pathEnv: string, paths: PlatformPath): WindowsPnpm {
+  const dirs = pathEnv.split(";");
+  for (const dir of dirs) {
     if (!dir) continue;
-    const file = win32.join(dir, "pnpm.cmd");
-    if (!existsSync(file)) continue;
-    return { shimText: readFileSync(file, "utf8"), shimDir: dir };
+    const exe = paths.join(dir, "pnpm.exe");
+    if (existsSync(exe)) return { kind: "exe", command: exe };
   }
-  throw new Error("pnpm.cmd is not on PATH, so the cycle guard cannot launch its JavaScript entry");
+  for (const dir of dirs) {
+    if (!dir) continue;
+    const file = paths.join(dir, "pnpm.cmd");
+    if (!existsSync(file)) continue;
+    return { kind: "shim", shimText: readFileSync(file, "utf8"), shimDir: dir };
+  }
+  throw new Error("pnpm.exe and pnpm.cmd are not on PATH, so the cycle guard cannot launch");
 }
 
-/** Spawn plan for one root. Windows takes a shim fixture so the received argv is asserted without a Windows runner. */
+type WindowsLaunch = {
+  shimText?: string;
+  shimDir?: string;
+  nodePath?: string;
+  exePath?: string;
+  pathEnv?: string;
+  paths?: PlatformPath;
+};
+
+/** Spawn plan for one root. shell is always false, so the exclude regex keeps one caret. */
 export function madgeLaunch(
   root: string,
   platform: NodeJS.Platform = process.platform,
-  windows?: { shimText: string; shimDir: string; nodePath?: string },
+  windows?: WindowsLaunch,
 ): { command: string; args: string[]; shell: false } {
   const args = ["dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", EXCLUDE_PATTERN, root];
   if (platform !== "win32") return { command: "pnpm", args, shell: false };
-  const shim = windows ?? readWindowsPnpmShim();
-  const js = pnpmJsFromShim(shim.shimText, shim.shimDir);
+  const paths = windows?.paths ?? win32;
+  const found: WindowsPnpm = windows?.exePath
+    ? { kind: "exe", command: windows.exePath }
+    : windows?.shimText != null
+      ? { kind: "shim", shimText: windows.shimText, shimDir: windows.shimDir ?? "" }
+      : findWindowsPnpm(windows?.pathEnv ?? process.env.PATH ?? "", paths);
+  if (found.kind === "exe") return { command: found.command, args, shell: false };
+  const js = pnpmJsFromShim(found.shimText, found.shimDir, paths);
   if (!js) throw new Error("the Windows pnpm shim has no JavaScript entry; the batch shim would parse the exclude regex again");
   return { command: windows?.nodePath ?? process.execPath, args: [js, ...args], shell: false };
 }
@@ -111,9 +138,9 @@ function circularCount(root: keyof typeof MAX): number {
 }
 
 describe("madge circular dependencies", () => {
-  // cmd.exe needs SystemRoot, COMSPEC and the temp and profile keys once the
-  // Windows launch goes through the shell. Node and pnpm settings stay
-  // dropped because they change what the madge CLI prints.
+  // The launch is never a shell. The child still keeps SystemRoot, COMSPEC
+  // and the temp and profile keys a Windows process needs. Node and pnpm
+  // settings stay dropped because they change what the madge CLI prints.
   it("keeps the Windows process plumbing and drops pnpm and node settings", () => {
     const env = madgeProcessEnv({
       Path: "C:\\Tools",
@@ -165,6 +192,75 @@ describe("madge circular dependencies", () => {
       shell: false,
     });
     expect(win.args.join(" ")).not.toContain("^^");
+  });
+
+  // A Windows install that only ships pnpm.exe used to throw, and a shim that
+  // stores %~dp0 in %dp0% never resolved. Both must start, and the process
+  // must receive one caret.
+  it("starts pnpm.exe and both shim shapes with one caret", () => {
+    const dir = mkdtempSync(posix.join(tmpdir(), "madge-launch-"));
+    try {
+      const exeDir = posix.join(dir, "exe");
+      const cmdDir = posix.join(dir, "cmd");
+      const onlyExe = posix.join(dir, "only");
+      mkdirSync(exeDir);
+      mkdirSync(cmdDir);
+      mkdirSync(onlyExe);
+      const exe = posix.join(exeDir, "pnpm.exe");
+      const lone = posix.join(onlyExe, "pnpm.exe");
+      const script = "#!/bin/sh\nprintf '%s\\n' \"$@\"\n";
+      writeFileSync(exe, script);
+      writeFileSync(lone, script);
+      chmodSync(exe, 0o755);
+      chmodSync(lone, 0o755);
+      const entry = posix.join(cmdDir, "pnpm.cjs");
+      writeFileSync(entry, 'process.stdout.write(process.argv.slice(2).join("\\n"))\n');
+      const variableShim = ["@ECHO off", "SET dp0=%~dp0", '"%_prog%" "%dp0%\\pnpm.cjs" %*'].join("\r\n");
+      writeFileSync(posix.join(cmdDir, "pnpm.cmd"), variableShim);
+
+      const direct = ["dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", "^\\.\\./", "src"];
+      // The cmd directory is first. The executable still wins, and it actually starts.
+      const exePlan = madgeLaunch("src", "win32", { paths: posix, pathEnv: `${cmdDir};${exeDir}` });
+      expect(exePlan).toEqual({ command: exe, args: direct, shell: false });
+      const exeRun = spawnSync(exePlan.command, exePlan.args, { encoding: "utf8" });
+      expect(exeRun.status).toBe(0);
+      expect(exeRun.stdout).toContain("^\\.\\./");
+      expect(exeRun.stdout).not.toContain("^^");
+
+      const lonePlan = madgeLaunch("shared", "win32", { paths: posix, pathEnv: onlyExe });
+      expect(lonePlan.command).toBe(lone);
+      expect(lonePlan.shell).toBe(false);
+      expect(spawnSync(lonePlan.command, lonePlan.args, { encoding: "utf8" }).status).toBe(0);
+
+      const nested = "SET dp0=%~dp0\r\n\"%dp0%\\node_modules\\pnpm\\bin\\pnpm.cjs\" %*\r\n";
+      expect(pnpmJsFromShim(nested, "C:\\Tools")).toBe("C:\\Tools\\node_modules\\pnpm\\bin\\pnpm.cjs");
+
+      const cmdPlan = madgeLaunch("server", "win32", { paths: posix, pathEnv: cmdDir, nodePath: process.execPath });
+      expect(cmdPlan).toEqual({
+        command: process.execPath,
+        args: [entry, "dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", "^\\.\\./", "server"],
+        shell: false,
+      });
+      const cmdRun = spawnSync(cmdPlan.command, cmdPlan.args, { encoding: "utf8" });
+      expect(cmdRun.status).toBe(0);
+      expect(cmdRun.stdout).toContain("^\\.\\./");
+      expect(cmdRun.stdout).not.toContain("^^");
+
+      const literal = "node \"%~dp0\\pnpm.cjs\" %*\r\n";
+      expect(pnpmJsFromShim(literal, cmdDir, posix)).toBe(entry);
+      const literalPlan = madgeLaunch("shared", "win32", {
+        shimText: literal,
+        shimDir: cmdDir,
+        nodePath: process.execPath,
+        paths: posix,
+      });
+      const literalRun = spawnSync(literalPlan.command, literalPlan.args, { encoding: "utf8" });
+      expect(literalRun.status).toBe(0);
+      expect(literalRun.stdout).toContain("^\\.\\./");
+      expect(literalPlan.args.join(" ")).not.toContain("^^");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("shared stays at its ceiling", { timeout: hostTimeout(120_000) }, () => {

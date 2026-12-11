@@ -100,6 +100,7 @@ import type { ModelProvider, ProviderKeyResult } from "../perspicax/perspicax-li
 import type { TurnPayerMode } from "../../shared/turn-payer.ts";
 import { DRIVER_KEY_PROVIDERS } from "../../shared/harness-matrix.ts";
 import { grantOfTurn, orgBotAccountAccess, orgBotAccountStep, type OrgBotAccountsOfBot } from "../org/org-bot-accounts.ts";
+import { engineFolderOf } from "./engine-folder-access.ts";
 import { ENGINE_VENDOR_ALIAS } from "../../shared/model-provider.ts";
 import {
   formOfAccessVia,
@@ -851,8 +852,7 @@ export async function materializeEngineAccess(input: EngineCredentialInput, plan
     };
   }
   if (plan.via === "subscription" && subscriptionDriver(driver) && payer) {
-    const dir = deps.loginDir(payer, driver, input.instance.instanceId);
-    const where = driver === "claudeAgent" ? { claudeConfigDir: dir } : driver === "codex" ? { codexHome: dir } : { engineHome: dir };
+    const where = engineFolderOf(driver, deps.loginDir(payer, driver, input.instance.instanceId));
     return { ok: true, plan, access: { via: "subscription", identity: subscriptionIdentity(payer, input.instance.instanceId), ...where } };
   }
   if (keyVia(plan.via) && plan.localKey && payer) {

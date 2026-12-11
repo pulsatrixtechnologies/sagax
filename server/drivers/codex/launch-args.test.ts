@@ -24,6 +24,17 @@ describe("codexAccessLaunch", () => {
     expect(env.CODEX_HOME).toBe("/tmp/synthetic-codex-home");
   });
 
+  it("sets CODEX_HOME to the person's own folder for a computer's model whose sign-in expired [D-20261210-021]", () => {
+    const env: Record<string, string | undefined> = { OPENAI_API_KEY: undefined };
+    expect(codexAccessLaunch(env, { via: "server", identity: "local:synthetic-person", codexHome: "/tmp/synthetic-person-codex" })).toEqual({ ownerKey: false });
+    expect(env.CODEX_HOME).toBe("/tmp/synthetic-person-codex");
+    expect(env.SAGAX_OWNER_OPENAI_API_KEY).toBeUndefined();
+    // the server's own access names no folder: the instance's stays
+    const own: Record<string, string | undefined> = {};
+    codexAccessLaunch(own, { via: "server", identity: "server" });
+    expect(own.CODEX_HOME).toBeUndefined();
+  });
+
   it("injects the owner key env for owner-key access", () => {
     const env: Record<string, string | undefined> = {};
     const result = codexAccessLaunch(env, {

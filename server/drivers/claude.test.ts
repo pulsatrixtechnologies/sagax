@@ -1489,6 +1489,21 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(realpathSync(seen.env.CLAUDE_CONFIG_DIR)).toBe(realpathSync(personal));
   });
 
+  it("[D-20261210-021] a computer's model whose sign-in expired runs from the person's folder, never on the instance's key", async () => {
+    await create(undefined, { ANTHROPIC_API_KEY: "sk-ant-workspace-fixture" });
+    const personal = join(scratch, "principals", "pr_a", "claude");
+    mkdirSync(personal, { recursive: true });
+    const dump = join(scratch, "dump-local-row.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    // a model the computer no longer serves is not injected: no key may stand in for it
+    await instance.adapter.sendTurn({ threadId: "t-local-row", text: "hello", access: { via: "server", identity: "local:pr_a", claudeConfigDir: personal } });
+    await recorder.until((e) => e.type === "turn.completed" && e.threadId === "t-local-row");
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(seen.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+    expect(realpathSync(seen.env.CLAUDE_CONFIG_DIR)).toBe(realpathSync(personal));
+  });
+
   it("runs a teammate's reply resuming a person's turn in the same process, with the new token and depth", async () => {
     await create();
     const dump = join(scratch, "dump-continuation.json");

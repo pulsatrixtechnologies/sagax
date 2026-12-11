@@ -107673,6 +107673,40 @@
         }
       }
     },
+    "chat.handoffOutcome.answerNow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer now"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Répondre maintenant"
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.answerNowLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer {bot}'s question now"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Répondre maintenant à la question de {bot}"
+          }
+        }
+      }
+    },
     "chat.handoffOutcome.cancelled.plain": {
       "extractionState": "manual",
       "localizations": {
@@ -107911,6 +107945,57 @@
         }
       }
     },
+    "chat.handoffOutcome.lateAnswerNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{asker} was told this work expired and will not get your answer by itself. Your answer goes to {bot} only."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{asker} a été avisé que ce travail a expiré et ne recevra pas ta réponse par lui-même. Ta réponse va à {bot} seulement."
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.lateAnswerNoteAlone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bot that asked was told this work expired and will not get your answer by itself. Your answer goes to {bot} only."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bot qui a demandé a été avisé que ce travail a expiré et ne recevra pas ta réponse par lui-même. Ta réponse va à {bot} seulement."
+          }
+        }
+      }
+    },
+    "chat.handoffOutcome.question": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{bot} was waiting for your answer: {question}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{bot} attendait ta réponse : {question}"
+          }
+        }
+      }
+    },
     "chat.handoffOutcome.refused.plain": {
       "extractionState": "manual",
       "localizations": {
@@ -107924,6 +108009,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "a été refusé : la demande n'a pas pu passer"
+          }
+        }
+      }
+    },
+    "chat.incoming.answerFrom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer from"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réponse de"
           }
         }
       }

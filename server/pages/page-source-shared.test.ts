@@ -49,9 +49,12 @@ function world() {
 const auth = (principalId: string, admin = false): RequestAuth => ({ kind: "session", session: { principalId }, via: "cookie", scopes: admin ? ["client", "admin"] : ["client"] }) as unknown as RequestAuth;
 const viewerOf = (who: RequestAuth) => (who as unknown as { session: { principalId: string } }).session.principalId;
 
+/** What the refresher was told to watch: a watched page runs on its interval. */
+const watched: string[] = [];
 /** The server's own verdict (server/index.ts artifactRouteDeps, private conversations). */
 const artifactDeps = (store: ArtifactStore, refreshNow?: (artifact: Artifact) => Promise<Artifact | null>) => ({
   artifacts: () => store,
+  watch: (ids: string[]) => { watched.push(...ids); },
   mayUseBot: (_who: RequestAuth, botId: string) => botId === "bot-a",
   mayView: (who: RequestAuth, artifact: Artifact) => who.scopes.includes("admin") || !artifact.ownerPrincipalId || artifact.ownerPrincipalId === viewerOf(who),
   ...(refreshNow ? { refreshNow } : {}),
@@ -60,7 +63,7 @@ const artifactDeps = (store: ArtifactStore, refreshNow?: (artifact: Artifact) =>
 const pageDeps = (pages: PublishedPages) => ({ pages, isPerson: () => true, origin: () => "http://x", reachable: () => false, owner: viewerOf, reader: () => null }) as never;
 
 /** The catalogue, then the artifact routes, as the server chains them. */
-async function api(store: ArtifactStore, pages: PublishedPages, who: RequestAuth, method: string, path: string, refreshNow?: (artifact: Artifact) => Promise<Artifact | null>) {
+async function api(store: ArtifactStore, pages: PublishedPages, who: RequestAuth, method: string, path: string, refreshNow?: (artifact: Artifact) => Promise<Artifact | null>, body: unknown = {}) {
   const url = new URL(`http://x${path}`);
   for (const route of [createPageCatalogRoutes({ pages: pageDeps(pages), artifacts: () => artifactDeps(store, refreshNow) }), createArtifactRoutes(artifactDeps(store, refreshNow))]) {
     const sent: Array<{ status: number; body: any }> = [];
@@ -69,7 +72,7 @@ async function api(store: ArtifactStore, pages: PublishedPages, who: RequestAuth
       res: { setHeader: () => {} } as unknown as ServerResponse,
       url, path: url.pathname, method, auth: who,
       json: ((_res: ServerResponse, status: number, body: unknown) => { sent.push({ status, body }); }) as RouteContext["json"],
-      readBody: async () => ({}),
+      readBody: async () => body,
     } as RouteContext);
     if (out !== PASS) return sent[0]!;
   }
@@ -292,6 +295,10 @@ describe("shared by link, its reader sees its last data (D-20261210-033)", () =>
     }
     expect((await api(w.store, w.pages, auth(READER), "GET", "/api/bots/bot-a/artifacts", refreshNow)).body.artifacts).toEqual([]);
     expect((await api(w.store, w.pages, auth(READER), "GET", "/api/pages?catalog=1", refreshNow)).body.pages).toEqual([]);
+    // nor make it run on its interval by watching it
+    watched.length = 0;
+    expect((await api(w.store, w.pages, auth(READER), "POST", "/api/artifacts/watch", refreshNow, { ids: [id] })).body).toEqual({ ok: true, watching: 0 });
+    expect(watched).toEqual([]);
     expect(runs).toEqual([]);
     // its person still can
     expect((await api(w.store, w.pages, auth(OWNER), "POST", `/api/bots/bot-a/artifacts/${id}/refresh`, refreshNow)).status).toBe(200);

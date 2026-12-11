@@ -120,8 +120,9 @@ window.top.postMessage({type:"${PAGE_ANNOTATION_MESSAGE}",v:1,n:n,tag:el.localNa
 /** The app's own preview keeps its place (2026-10-28): after the page
  * loads it scrolls to `y` (the place the app last heard), and while the
  * person scrolls it posts how far down it is to the app's window
- * (window.top: the preview wrapper is framed by the app only). No network,
- * only a number. `y` is a whole number the server checked. Pure. */
+ * (window.top: the preview wrapper is framed by the app only). The same
+ * message, posted back by the app, scrolls there again when a mode ends.
+ * No network, only a number. `y` is a whole number the server checked. Pure. */
 export function keepScrollSource(y: number): string {
   const start = Number.isSafeInteger(y) && y > 0 && y <= PAGE_SCROLL_MAX ? y : 0;
   return `(function(){"use strict";var y=${start},t=0;`
@@ -129,6 +130,7 @@ export function keepScrollSource(y: number): string {
     + "if(document.readyState===\"complete\")go();else window.addEventListener(\"load\",go);"
     + `window.addEventListener("scroll",function(){clearTimeout(t);t=setTimeout(function(){try{window.top.postMessage({type:"${PAGE_SCROLL_MESSAGE}",v:1,y:Math.max(0,Math.round(window.scrollY))},"*")}catch(e){}},120)},{passive:true});`
     + TYPING_SOURCE
+    + `window.addEventListener("message",function(e){var d=e.data;if(e.source!==window.top||window===window.top||!d||d.type!=="${PAGE_SCROLL_MESSAGE}"||d.v!==1||!Number.isSafeInteger(d.y)||d.y<0||d.y>${PAGE_SCROLL_MAX})return;y=d.y;window.scrollTo(0,y);});`
     + "})();";
 }
 

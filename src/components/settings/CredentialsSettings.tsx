@@ -170,7 +170,8 @@ export function CredentialsSettings() {
         </div>
         <PageSearch compact value={query} onChange={setQuery} placeholder={t("vault.search")} label={t("vault.search")} data-vault-search="" />
         <div data-vault-new="" className="shrink-0">
-          <AddMenu items={menu} label={t("vault.new")} primary />
+          {/* M-20261211-002: the reference's words, "Add item" */}
+          <AddMenu items={menu} label={t("vault.addItem")} primary />
         </div>
       </div>
       <div id={listId} role="tabpanel" className="flex min-w-0 flex-col gap-1.5">

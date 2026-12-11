@@ -298,6 +298,12 @@ export function perspicaxKeysUrl(issuer: string): string {
   return `${issuer.replace(/\/+$/, "")}/console/credentials?kind=model`;
 }
 
+/** D-20261211-005: Settings' Invite teammates, the console's new person form
+ * (its admins invite there; Perspicax owns the organization's people). */
+export function perspicaxInviteUrl(issuer: string): string {
+  return `${issuer.replace(/\/+$/, "")}/console/org?new=1`;
+}
+
 let enginesPending: Promise<MyEngine[] | null> | null = null;
 let enginesGeneration = 0;
 const engineListeners = new Set<(engines: MyEngine[] | null) => void>();

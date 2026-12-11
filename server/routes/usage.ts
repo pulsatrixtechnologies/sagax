@@ -15,6 +15,7 @@
 // Usage reads it, so a member sees their own plan and cost; the
 // organization's totals stay in its admin console.
 import { clearPersonalCap, MIN_PERSONAL_CAP_USD, personalCapState, writePersonalCap } from "../usage/personal-spend-cap.ts";
+import { parityMeUsage, parityPlanUsageEnabled } from "../usage/parity-plan-fixture.ts";
 import type { PriceList } from "../usage/prices.ts";
 import type { SpendState } from "../usage/spend.ts";
 import {
@@ -148,6 +149,9 @@ export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
         return json(res, 400, { error: `groupBy must be one of ${USAGE_GROUPINGS.filter((group) => group !== "user").join(", ")}` });
       }
       const groupBy = requested as UsageGroupBy;
+      if (parityPlanUsageEnabled()) {
+        return json(res, 200, parityMeUsage(groupBy, range.from.toISOString().slice(0, 10), range.to.toISOString().slice(0, 10), range.from.toISOString(), range.to.toISOString()));
+      }
       const prices = deps.prices();
       res.setHeader("cache-control", "no-store");
       const rows = usageRowsFor(readUsage(deps.dataDir, range), viewer);

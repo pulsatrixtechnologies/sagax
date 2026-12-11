@@ -10,9 +10,11 @@ public struct PlanUsageReport: Decodable, Equatable, Sendable {
         public var remainingPercent: Double?
         public var usedPercent: Double?
         public var resetsAt: String?
+        /// The short window's length in hours. Absent on the week and on an older server.
+        public var hours: Int?
 
-        public init(available: Bool, remainingPercent: Double?, usedPercent: Double?, resetsAt: String?) {
-            self.available = available; self.remainingPercent = remainingPercent; self.usedPercent = usedPercent; self.resetsAt = resetsAt
+        public init(available: Bool, remainingPercent: Double?, usedPercent: Double?, resetsAt: String?, hours: Int? = nil) {
+            self.available = available; self.remainingPercent = remainingPercent; self.usedPercent = usedPercent; self.resetsAt = resetsAt; self.hours = hours
         }
     }
 
@@ -44,6 +46,10 @@ public struct PlanUsageReport: Decodable, Equatable, Sendable {
         public var state: String?
         public var access: String?
         public var instanceId: String?
+        /// The product key ("claude", "codex"). Absent on an older server.
+        public var driver: String? = nil
+        /// Every instance this row stands for. Absent on an older server.
+        public var instanceIds: [String]? = nil
 
         /// The row's state as the desktop reads it (`legacyState`).
         public var rowState: String { state ?? (ok ? "windows" : (error == nil ? "signed-out" : "error")) }
@@ -68,6 +74,115 @@ public enum PlanUsageRules {
             best = max(best ?? percent, percent)
         }
         return best
+    }
+
+    /// The pill's named window (`usagePill` / `accountsUsage`): the mean of
+    /// every windows row, the fuller of the week and the short session, the
+    /// week on a tie. 100 only when the mean is full; a mean under 100 never
+    /// rounds up to 100. Nil when no row reports a window.
+    public struct MenuWindow: Equatable, Sendable {
+        public var kind: String
+        public var percent: Int
+        public var hours: Int
+        public init(kind: String, percent: Int, hours: Int) {
+            self.kind = kind; self.percent = percent; self.hours = hours
+        }
+    }
+
+    public static func menuWindow(_ providers: [PlanUsageReport.Provider]) -> MenuWindow? {
+        let rows = providers.filter { $0.rowState == "windows" }
+        func mean(_ read: (PlanUsageReport.Provider) -> Double?) -> Double? {
+            let values = rows.compactMap(read)
+            guard !values.isEmpty else { return nil }
+            return values.reduce(0, +) / Double(values.count)
+        }
+        func shown(_ used: Double?) -> Int? {
+            guard let used, used.isFinite else { return nil }
+            let clamped = min(100, max(0, used))
+            return clamped >= 100 ? 100 : min(99, Int(clamped.rounded()))
+        }
+        let week = shown(mean { $0.weekly.available ? $0.weekly.usedPercent : nil })
+        let session = shown(mean { $0.fiveHour.available ? $0.fiveHour.usedPercent : nil })
+        let hours = rows.first { $0.fiveHour.available }?.fiveHour.hours ?? 5
+        switch (week, session) {
+        case let (week?, session?) where session > week:
+            return MenuWindow(kind: "five-hour", percent: session, hours: hours)
+        case let (week?, _):
+            return MenuWindow(kind: "weekly", percent: week, hours: hours)
+        case let (nil, session?):
+            return MenuWindow(kind: "five-hour", percent: session, hours: hours)
+        default:
+            return nil
+        }
+    }
+
+    public static func menuWindow(_ report: PlanUsageReport?) -> MenuWindow? {
+        menuWindow(report?.providers ?? [])
+    }
+
+    /// The rows one engine serves. A row with instance ids answers only for those.
+    public static func rows(for engine: String, in providers: [PlanUsageReport.Provider]) -> [PlanUsageReport.Provider] {
+        providers.filter { provider in
+            let ids = (provider.instanceIds?.isEmpty == false ? provider.instanceIds : nil) ?? (provider.instanceId.map { [$0] } ?? [])
+            return !engine.isEmpty && ids.contains(engine)
+        }
+    }
+
+    /// The weekly notice (`weeklyLimitNotice`): the fullest subscription week
+    /// at or above 80 for this engine. Nil under the line, or for another engine.
+    public static func weeklyNotice(engine: String, providers: [PlanUsageReport.Provider]) -> (name: String, percent: Int)? {
+        var best: (name: String, used: Double)?
+        for provider in rows(for: engine, in: providers) where provider.access != "api-key" && provider.weekly.available {
+            guard let used = provider.weekly.usedPercent, used.isFinite, used >= 80 else { continue }
+            if best == nil || used > best!.used { best = (provider.name, used) }
+        }
+        guard let best else { return nil }
+        return (best.name, min(100, Int(best.used.rounded())))
+    }
+
+    /// « Resets in 3 days » (`resetsIn`): days from 36 hours, hours from 90
+    /// minutes, else minutes, at least one. Nil when the renewal is past.
+    public enum ResetSpan: Equatable, Sendable {
+        case days(Int), hours(Int), minutes(Int)
+    }
+
+    public static func resetSpan(_ resetsAt: String?, now: Date) -> ResetSpan? {
+        guard let at = date(resetsAt), at > now else { return nil }
+        let hours = at.timeIntervalSince(now) / 3600
+        if hours >= 36 { return .days(Int((hours / 24).rounded())) }
+        if hours >= 1.5 { return .hours(Int(hours.rounded())) }
+        return .minutes(max(1, Int((hours * 60).rounded())))
+    }
+
+    /// The hour a blocked limit names in "Continue at {time}". Nil when past.
+    public static func continueClock(_ resetsAt: String?, now: Date) -> Date? {
+        guard let at = date(resetsAt), at > now else { return nil }
+        return at
+    }
+
+    /// The clock under an account (`resetClock`, zero minutes omitted):
+    /// "4 PM" today, "Mon 9:29 AM" on another day. Spaces are non-breaking.
+    public static func resetClock(_ resetsAt: String?, now: Date, calendar: Calendar = .current) -> String? {
+        guard let at = date(resetsAt) else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = calendar.isDate(at, inSameDayAs: now) ? "h:mm a" : "EEE h:mm a"
+        let clock = formatter.string(from: at)
+            .replacingOccurrences(of: ":00", with: "")
+            .replacingOccurrences(of: " ", with: "\u{00a0}")
+        return clock
+    }
+
+    /// The fullest window's renewal, the line under the account's name.
+    public static func rowReset(_ provider: PlanUsageReport.Provider, now: Date = Date()) -> String? {
+        var best: (percent: Double, resetsAt: String?)?
+        for window in [provider.fiveHour, provider.weekly] + provider.extra.map(\.window) {
+            guard let percent = window.usedPercent else { continue }
+            if best == nil || percent >= best!.percent { best = (percent, window.resetsAt) }
+        }
+        return resetClock(best?.resetsAt, now: now)
     }
 
     private static func date(_ iso: String?) -> Date? {

@@ -87,6 +87,9 @@ public struct UsageGroup: Decodable, Hashable, Sendable, Identifiable {
     public var cachedInput: Int
     public var costUsd: Double?
     public var estimatedUsd: Double?
+    /// Reported charges from turns attributed to an API key. The breakdown's
+    /// billed line reads this, not `costUsd`.
+    public var apiCostUsd: Double?
     public var unpriced: Int
     public var billableUsd: Double?
 
@@ -102,11 +105,12 @@ public struct UsageGroup: Decodable, Hashable, Sendable, Identifiable {
         cachedInput = (try? c.decodeIfPresent(Int.self, forKey: .cachedInput)) ?? 0
         costUsd = try? c.decodeIfPresent(Double.self, forKey: .costUsd)
         estimatedUsd = try? c.decodeIfPresent(Double.self, forKey: .estimatedUsd)
+        apiCostUsd = try? c.decodeIfPresent(Double.self, forKey: .apiCostUsd)
         unpriced = (try? c.decodeIfPresent(Int.self, forKey: .unpriced)) ?? 0
         billableUsd = try? c.decodeIfPresent(Double.self, forKey: .billableUsd)
     }
 
-    private enum CodingKeys: String, CodingKey { case key, label, turns, input, output, cachedInput, costUsd, estimatedUsd, unpriced, billableUsd }
+    private enum CodingKeys: String, CodingKey { case key, label, turns, input, output, cachedInput, costUsd, estimatedUsd, apiCostUsd, unpriced, billableUsd }
 
     public var tokens: Int { input + output }
 

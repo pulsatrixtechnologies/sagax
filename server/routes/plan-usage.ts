@@ -18,6 +18,7 @@ import {
   type PlanUsageReport,
 } from "../usage/plan-usage.ts";
 import { PLAN_HISTORY_DEFAULT_DAYS, type PlanHistoryStore } from "../usage/plan-history.ts";
+import { parityPlanUsageEnabled, parityPlanUsageReport } from "../usage/parity-plan-fixture.ts";
 import { isPrincipalId } from "../auth/principals.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -101,6 +102,8 @@ export function createPlanUsageRoutes(deps: PlanUsageRouteDeps): RouteHandler {
       return json(res, 200, report);
     }
     if (!auth.scopes.includes("admin")) return json(res, 403, { error: "admin only" });
+    // Parity captures of the usage surfaces only. A normal read is unchanged.
+    if (parityPlanUsageEnabled()) return json(res, 200, parityPlanUsageReport());
     const accounts = planAccountsFromInstances(instances, {
       apiKeyConfigured: (_driver, instanceId) => planKeyConfigured(instances[instanceId]?.driver ?? "", instanceId),
     });

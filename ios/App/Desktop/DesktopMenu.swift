@@ -189,11 +189,27 @@ struct DesktopMenuPanel: View {
             .modifier(DesktopMenuTourAnchor(entry.tourAnchor))
             .overlay(alignment: .topLeading) {
                 if openSubmenuId == entry.id {
-                    submenuFlyout(children)
+                    usageOrFlyout(entry, children)
                         .offset(x: style.width - 7, y: -7)
                 }
             }
             .zIndex(openSubmenuId == entry.id ? 1 : 0)
+        }
+    }
+
+    /// Usage draws the accounts table when a report has windows. With none,
+    /// the one-row flyout stays, so a menu captured without the fixture is
+    /// the same menu. The flyout view owns the shell, not this panel
+    /// (My profile's toolbar menu hosts the panel too).
+    @ViewBuilder
+    private func usageOrFlyout(_ entry: DesktopMenuEntry, _ children: [DesktopMenuEntry]) -> some View {
+        if entry.id == "usage" {
+            DesktopUsageMenuGate(fallback: AnyView(submenuFlyout(children))) {
+                dismiss()
+                if case let .action(perform) = children.first?.kind { perform() }
+            }
+        } else {
+            submenuFlyout(children)
         }
     }
 
@@ -743,8 +759,10 @@ struct DesktopSidebarMenus {
         var groups: [[DesktopMenuEntry]] = []
         // group 1: Usage
         if DesktopSettingsSection.available(for: gate).contains(.usage) {
+            let figure = model.accountUsageWindow.map { DesktopUsageCopy.windowFigure($0) }
+                ?? model.accountUsagePercent.map { "\($0)%" }
             groups.append([DesktopMenuEntry(id: "usage", title: String(localized: "Usage"), icon: .gauge,
-                                            value: model.accountUsagePercent.map { "\($0)%" },
+                                            value: figure,
                                             kind: .submenu([
                 DesktopMenuEntry(id: "view-usage", title: String(localized: "View usage"), kind: .action {
                     model.settingsSection = .usage

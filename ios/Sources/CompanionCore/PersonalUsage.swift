@@ -105,6 +105,48 @@ public enum PersonalUsageRules {
         return out
     }
 
+    /// One turn count per day of `range`, oldest first. The chart plots this,
+    /// not the month's headline total.
+    public static func dailyTurns(_ summary: UsageHistory?, range: (from: String, to: String)) -> [Double] {
+        var byDay: [String: Int] = [:]
+        for group in summary?.groups ?? [] {
+            var key = group.key
+            if key.hasPrefix("day:") { key.removeFirst(4) }
+            byDay[String(key.prefix(10))] = group.turns
+        }
+        return dayKeys(summary, range: range).map { Double(byDay[$0] ?? 0) }
+    }
+
+    /// The day keys of `range` ("YYYY-MM-DD"), oldest first. `summary` fills
+    /// the list only when the range itself does not parse.
+    public static func dayKeys(_ summary: UsageHistory?, range: (from: String, to: String)) -> [String] {
+        let span = daySpan(range)
+        if !span.isEmpty { return span }
+        return (summary?.groups ?? []).map { group in
+            var key = group.key
+            if key.hasPrefix("day:") { key.removeFirst(4) }
+            return String(key.prefix(10))
+        }
+    }
+
+    private static func daySpan(_ range: (from: String, to: String)) -> [String] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let format = DateFormatter()
+        format.calendar = calendar
+        format.timeZone = calendar.timeZone
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        guard var at = format.date(from: range.from), let end = format.date(from: range.to) else { return [] }
+        var out: [String] = []
+        while at <= end {
+            out.append(format.string(from: at))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: at) else { break }
+            at = next
+        }
+        return out
+    }
+
     /// `rankedGroups`: the most cost first, then the most turns.
     public static func ranked(_ summary: UsageHistory?) -> [UsageGroup] {
         (summary?.groups ?? []).sorted { a, b in
@@ -135,6 +177,11 @@ public extension CompanionClient {
         async let byBot = send(try personalUsageRequest(periods.month, groupBy: .bot, legacy: legacy), as: UsageHistory.self)
         async let byModel = send(try personalUsageRequest(periods.month, groupBy: .model, legacy: legacy), as: UsageHistory.self)
         return try await PersonalUsage(month: month, previous: previous, days30: days30, byBot: byBot, byModel: byModel)
+    }
+
+    /// One read of `GET /api/me/usage` (the breakdown's by-provider list).
+    func usageSummary(range: (from: String, to: String), groupBy: UsageGroupBy) async throws -> UsageHistory {
+        try await send(try personalUsageRequest(range, groupBy: groupBy), as: UsageHistory.self)
     }
 
     /// `GET /api/me/usage?from=&to=&groupBy=`; `legacy`: `GET /api/usage?mine=1&…`.

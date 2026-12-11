@@ -785,61 +785,13 @@ struct DesktopDecisionModelSettings: View {
 /// installation's spend limit, other people and the history by person are
 /// Sagax Business's.
 struct DesktopUsageSettings: View {
-    @Environment(\.desktopTheme) private var theme
-    @EnvironmentObject private var session: Session
-    @StateObject private var personal = PersonalUsageModel()
-    @State private var spendCap: PersonalSpendCap?
-
     var body: some View {
-        DesktopSettingsGroup(Text("Cost"), identifier: "cost") {
-            AnyView(cost).padding(.horizontal, 14).padding(.vertical, 10)
-        }
-        .task(id: session.connection?.id) {
-            await personal.load(session.settingsClient)
-            spendCap = try? await session.settingsClient?.spendCap()
-        }
-        // UsageLayout: `flex-col gap-6` between Cost, the limit, Plan and the traces
-        if personal.usage != nil, spendCap?.supported == true { AnyView(DesktopSpendCapGroup(data: $spendCap)).padding(.top, 12) }
-        AnyView(DesktopPlanUsageCard()).padding(.top, 12)
-        AnyView(DesktopUsageTraces()).padding(.top, 12)
-        if let usage = personal.usage, !usage.isEmpty {
-            DesktopSettingsCard(Text("By bot and by model"), summary: Text("This month"), open: false, identifier: "usage.breakdown") {
-                VStack(alignment: .leading, spacing: 16) {
-                    DesktopUsageGroupList(title: Text("By bot"), groups: PersonalUsageRules.ranked(usage.byBot), kind: "bot")
-                    DesktopUsageGroupList(title: Text("By model"), groups: PersonalUsageRules.ranked(usage.byModel), kind: "model")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var cost: some View {
-        if personal.failed {
-            DesktopText("Your usage could not be loaded. Try again later.", color: \.danger)
-        } else if let usage = personal.usage {
-            if usage.isEmpty {
-                DesktopText("Nothing spent yet. Your cost shows after your bots' first turns.", color: \.inkSecondary)
-            } else {
-                HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        DesktopText(verbatim: PersonalUsageModel.cost(usage.cost), size: 22, weight: .semibold, line: 30)
-                            .monospacedDigit()
-                            .accessibilityIdentifier("desktop-settings.usage-cost")
-                        DesktopText(verbatim: PersonalUsageModel.monthLine(usage), size: 12.5, line: 17, color: \.inkSecondary)
-                        if usage.estimated {
-                            DesktopText("Part of it is estimated from public prices.", size: 12, line: 17, color: \.inkSecondary)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        UsageSparkline(values: PersonalUsageRules.dailyCosts(usage.days30, range: PersonalUsagePeriods().days30),
-                                       color: theme.accent)
-                        DesktopText("Last 30 days", size: 11.5, line: 16, color: \.inkSecondary)
-                    }
-                }
-            }
-        } else {
-            ProgressView().controlSize(.small)
+        // UsageSection.tsx: My plans, Your bots' usage, then Detail.
+        // The spend cap stays out (SHOW_SPENDING_LIMIT is false on the Mac).
+        VStack(alignment: .leading, spacing: 24) {
+            DesktopMyPlansCard()
+            DesktopUsageBreakdownCard()
+            DesktopUsageDetailCard()
         }
     }
 }

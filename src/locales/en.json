@@ -9575,7 +9575,6 @@
   "settings.account.emailCopied": "Email copied",
   "composer.plus.aria": "Composer actions",
   "composer.meter.aria": "Context and usage",
-  "composer.meter.percent": "{percent}%",
   "composer.meter.contextAria": "Context: {percent}% of the model's window used",
   "usagePill.week": "wk {percent}%",
   "usagePill.session": "{hours}h {percent}%",

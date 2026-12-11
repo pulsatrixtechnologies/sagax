@@ -111,14 +111,15 @@ describe("Library tab", () => {
     expect(html).not.toContain("data-library-group");
   });
 
-  it("offers Add a file only while that bot's composer can take it", () => {
-    // D-20261206-088: the action follows the mounted composer, not the bot id alone.
+  it("offers Add a file only while the matching thread composer can take it", () => {
+    // D-20261206-088: a same-bot composer on a different thread must not expose the action.
     expect(render([], list([]), { botId: "bot1" })).not.toContain("Add a file");
     expect(render([], list([]), { onAddFile: () => {} })).toContain("Add a file");
-    const release = registerComposerAttach("bot1");
+    const release = registerComposerAttach("bot1", "t1", () => {});
     try {
       expect(render([], list([]), { botId: "bot1" })).toContain("Add a file");
       expect(render([], list([]), { botId: "other" })).not.toContain("Add a file");
+      expect(render([], list([]), { botId: "bot1", threadId: "t2" })).not.toContain("Add a file");
       setLocale("fr");
       expect(render([], list([]), { botId: "bot1" })).toContain("Ajouter un fichier");
     } finally {

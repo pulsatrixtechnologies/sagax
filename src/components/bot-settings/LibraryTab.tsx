@@ -35,8 +35,7 @@ import { ArtifactDialogs, artifactStatus, useArtifactActions, type ArtifactActio
 import { canOpenArtifactInOwnWindow } from "../artifacts/artifact-windows";
 import { copyablePath, downloadThreadFile, FileHover, MediaPreviewDialog, MenuItem, PopoverMenu, useThreadFiles } from "./FilesSection";
 import { readableError } from "@/lib/plain-error";
-import { useComposerCanTakeFile } from "../Composer.tsx-parts/composer-attach";
-import { COMPOSER_ATTACH_EVENT } from "../Composer.tsx-parts/constants";
+import { useComposerFilePicker } from "../Composer.tsx-parts/composer-attach";
 import { EmptyState } from "../EmptyState";
 import { SkeletonRows, useArrivalFade } from "../Skeleton";
 
@@ -256,10 +255,8 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   const actions = useArtifactActions(list, setError);
   const at = (file: ThreadFile) => file.threadId ?? threadId;
 
-  const composerOpen = useComposerCanTakeFile(botId);
-  const addFile = botId
-    ? (composerOpen ? () => window.dispatchEvent(new CustomEvent(COMPOSER_ATTACH_EVENT, { detail: { botId } })) : undefined)
-    : onAddFile;
+  const composerPicker = useComposerFilePicker(botId, threadId);
+  const addFile = botId ? composerPicker : onAddFile;
   const loading = (files === null && !filesError) || (list.artifacts === null && !list.error);
   const arrive = useArrivalFade(loading);
   const failed = (files === null && filesError) && (list.artifacts === null && list.error);

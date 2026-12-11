@@ -150,12 +150,12 @@ export function useComposerQueue({
       if ((event as CustomEvent<{ botId?: string }>).detail?.botId === attachBotId) fileInput.current?.click();
     };
     window.addEventListener(COMPOSER_ATTACH_EVENT, onAttach);
-    const unregister = registerComposerAttach(attachBotId);
+    const unregister = registerComposerAttach(attachBotId, threadId, () => fileInput.current?.click());
     return () => {
       window.removeEventListener(COMPOSER_ATTACH_EVENT, onAttach);
       unregister();
     };
-  }, [attachBotId, fileInput]);
+  }, [attachBotId, fileInput, threadId]);
 
   return {
     queuedMessages, pendingCount, canSteerQueued, steering, setSteering,

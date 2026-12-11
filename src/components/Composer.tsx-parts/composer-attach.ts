@@ -1,47 +1,46 @@
-// Which bots have a composer mounted that can take a file. The same effect
-// that opens the file picker (useComposerQueue) registers the bot. The
-// library reads this so "Add a file" shows only while that composer is open.
+// The Library can open one file picker for its own conversation.
 import { useSyncExternalStore } from "react";
 
-const counts = new Map<string, number>();
+const pickers = new Map<string, Set<() => void>>();
 let snapshot: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
 
 function publish(): void {
-  const next = new Set(counts.keys());
-  if (next.size === snapshot.size && [...next].every((id) => snapshot.has(id))) return;
-  snapshot = next;
+  snapshot = new Set(pickers.keys());
   for (const listener of listeners) listener();
 }
 
-/** Count one mounted composer for this bot. The returned function drops it. */
-export function registerComposerAttach(botId: string): () => void {
-  counts.set(botId, (counts.get(botId) ?? 0) + 1);
-  publish();
-  let done = false;
-  return () => {
-    if (done) return;
-    done = true;
-    const next = (counts.get(botId) ?? 1) - 1;
-    if (next <= 0) counts.delete(botId);
-    else counts.set(botId, next);
-    publish();
-  };
-}
-
-export function composerAttachSnapshot(): ReadonlySet<string> {
-  return snapshot;
-}
-
-export function subscribeComposerAttach(listener: () => void): () => void {
+function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-/** True while a composer for this bot is mounted and can take a file. */
-export function useComposerCanTakeFile(botId: string | undefined): boolean {
-  const open = useSyncExternalStore(subscribeComposerAttach, composerAttachSnapshot, composerAttachSnapshot);
-  return Boolean(botId && open.has(botId));
+function getSnapshot(): ReadonlySet<string> {
+  return snapshot;
+}
+
+export function registerComposerAttach(botId: string, threadId: string, open: () => void): () => void {
+  const key = JSON.stringify([botId, threadId]);
+  const registered = pickers.get(key) ?? new Set<() => void>();
+  const pick = () => open();
+  registered.add(pick);
+  if (registered.size === 1) {
+    pickers.set(key, registered);
+    publish();
+  }
+  return () => {
+    if (!registered.delete(pick) || registered.size > 0) return;
+    pickers.delete(key);
+    publish();
+  };
+}
+
+export function useComposerFilePicker(botId: string | undefined, threadId: string): (() => void) | undefined {
+  const open = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  if (!botId || !threadId) return undefined;
+  const key = JSON.stringify([botId, threadId]);
+  if (!open.has(key)) return undefined;
+  return () => pickers.get(key)?.values().next().value?.();
 }

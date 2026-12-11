@@ -1,6 +1,7 @@
 // Model list sections for the picker window and composer menu (#1383).
 import { localModelSubtext } from "@/lib/local-model-label";
 import { isDesktopModelId, localModelRows, localRowUnavailable } from "@/lib/local-models";
+import { isComputerRowId } from "../../../shared/local-model-engines";
 import { modelOn } from "../../../shared/offered-models";
 import { needsCli } from "../EngineSetup";
 import type { ModelMenuRow, ModelMenuSection } from "../ModelMenu";
@@ -10,7 +11,7 @@ import { t } from "@/lib/i18n";
 import { orgEngineState, payerOrder } from "@/lib/model-payers";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { favoriteKey } from "@/lib/model-favorites";
-import { engineRuns, modelUsable, signInRequired } from "@/lib/model-health";
+import { catalogModelId, engineRuns, modelUsable, signInRequired } from "@/lib/model-health";
 import { effortLabel } from "@/lib/effort-label";
 import { formatTokens } from "@/lib/usage";
 import { effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort } from "../../../shared/model-capabilities";
@@ -64,10 +65,12 @@ export interface ModelPickerSections {
 
 export function buildModelPickerSections(input: ModelPickerSectionsInput): ModelPickerSections {
   const {
-    orgMode, accountModels, selection, switches, autoOn, follows, selectedVariantLabel,
+    orgMode, accountModels, selection: savedSelection, switches, autoOn, follows, selectedVariantLabel,
     fallback, instances, selectable, viewerLocal, keepRow, autoPreview, autoRecord, profile,
     botModelInstance, botModelName, health, myEngines, ranOnName, favoriteKeys = [], holds, limits = [],
   } = input;
+  const selectedInstance = instances.find((instance) => instance.instanceId === savedSelection.instanceId);
+  const selection = { ...savedSelection, model: catalogModelId(selectedInstance, savedSelection.model) };
   const blockedAccounts = new Set(limits.filter((limit) => limit.blocked).map((limit) => limit.engine));
   const connectionReason = (instance: InstanceInfo) => signInRequired(instance, health) ? t("model.account.signedOut")
     : !engineRuns(instance, health) ? t("model.notResponding") : undefined;
@@ -91,7 +94,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const options = instance.models.options;
     const localRows = localModelRows(options, orgMode);
     const localIds = new Set(localRows.map((option) => option.id));
-    const isLocal = (option: ModelOption) => localIds.has(option.id) || Boolean(option.custom && option.id.includes("::"));
+    const isLocal = (option: ModelOption) => localIds.has(option.id) || Boolean(option.custom && isComputerRowId(option.id));
     // The person's own session lists fewer models than the server's catalog
     // (#1154): a model it cannot run is not offered, except the one already
     // picked, which stays and says so (modelRow's warning).
@@ -299,7 +302,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   // The row a model is drawn with: the one in use, else the one on the bot's
   // engine, else one on the same kind of engine (a pick keeps what runs the
   // bot), else the vendor's own engine.
-  const selectedDriver = instances.find((instance) => instance.instanceId === selection.instanceId)?.driverKind;
+  const selectedDriver = selectedInstance?.driverKind;
   const lead = (candidates: readonly ModelMenuRow[]): ModelMenuRow => {
     const usable = candidates.filter((row) => !row.unavailable);
     const choices = usable.length ? usable : candidates;

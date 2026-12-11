@@ -82,7 +82,9 @@ describe("markHeldModes", () => {
 // [M-20261210-005] a model of a computer listed under an engine runs on no
 // account of that engine: an account-wide hold of any kind never covers it
 describe("a model of a computer under a held engine", () => {
-  const local = "demo-desk::demo-local-7b";
+  // The host is named the way a computer's row is (a desktop id). A cloud
+  // provider's prefix is a cloud row.
+  const local = "deskab12cd::demo-local-7b";
   const kinds: AccountHoldKind[] = ["subscription", "key", "credits", "disconnected", "refused"];
 
   it.each(kinds)("is not covered by the engine's %s hold, while its cloud row is", (kind) => {
@@ -106,11 +108,14 @@ describe("a model of a computer under a held engine", () => {
     expect(marked.expert?.held).toEqual({ kind: "subscription" });
   });
 
-  it("reads a host-encoded id or a row its engine marks local, nothing else", () => {
+  it("reads a computer host id or a row its engine marks local, and not a cloud provider row", () => {
     expect(runsOnNoAccount(local)).toBe(true);
+    expect(runsOnNoAccount("omlx::demo-local")).toBe(true);
     expect(runsOnNoAccount("demo-plain", true)).toBe(true);
     expect(runsOnNoAccount("demo-cloud")).toBe(false);
     expect(runsOnNoAccount("demo-cloud", false)).toBe(false);
+    expect(runsOnNoAccount("azure::demo-cloud")).toBe(false);
+    expect(runsOnNoAccount("openai::demo-cloud")).toBe(false);
     expect(runsOnNoAccount(undefined)).toBe(false);
     expect(runsOnNoAccount("")).toBe(false);
   });

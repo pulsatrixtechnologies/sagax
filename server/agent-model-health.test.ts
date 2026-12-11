@@ -36,7 +36,8 @@ describe("modelHealth", () => {
   it("kind is local for a computer model and a pi local host, with no account state", () => {
     const dead = { refusals: [refusal("credits"), refusal("signed_out")], limit: { resetsAt: 5 } };
     const signedOut = { ...claude, snapshot: { state: "available", authenticated: false } };
-    expect(modelHealth(signedOut, { id: "desk::qwen" }, dead)).toEqual({ signed_in: true, limit_reached: false, out_of_credits: false, kind: "local" });
+    expect(modelHealth(signedOut, { id: "deskab12cd::qwen" }, dead)).toEqual({ signed_in: true, limit_reached: false, out_of_credits: false, kind: "local" });
+    expect(modelHealth(signedOut, { id: "azure::demo-cloud" }, dead)).toMatchObject({ signed_in: false, limit_reached: true, out_of_credits: true, kind: "cloud" });
     expect(modelHealth(signedOut, { id: "x", local: true }, dead).kind).toBe("local");
     expect(modelHealth({ instanceId: "pi", driverKind: "piAgent" }, { id: "ollama/llama" }, NONE).kind).toBe("local");
     expect(modelHealth({ instanceId: "pi", driverKind: "piAgent" }, { id: "anthropic/claude" }, NONE).kind).toBe("cloud");

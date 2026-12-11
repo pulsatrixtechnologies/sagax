@@ -10,8 +10,10 @@
 // - a row of pi or OpenCode belongs to the vendor named before the slash of
 //   its id (OpenCode's own subscription models stay "OpenCode");
 // - a server added by address is a provider under the name the person gave it;
-// - a `host::model` row is "This computer".
+// - a `host::model` row is "This computer" when that host is a computer's
+//   server, not the provider part of a cloud row.
 import { keyProvidersOfDriver } from "./harness-matrix.ts";
+import { isComputerRowId } from "./local-model-engines.ts";
 import { isModelServerProvider } from "./model-server-option.ts";
 import { PERSONAL_PROVIDER_NAMES } from "./provider-accounts.ts";
 
@@ -156,9 +158,11 @@ export function providerOfInstance(instance: ProviderInstanceFacts): ProviderRef
   return vendor ? vendorProvider(vendor) : { id: `engine:${instance.instanceId}`, label: instance.displayName, kind: "other" };
 }
 
-/** A `host::model` row, or one the engine marks local. */
+/** A computer's `host::model` row, or one the engine marks local. The host
+ * part is how a computer's row is named. A cloud provider's qualified id is
+ * not one of those hosts, so it stays a cloud row. */
 export function isComputerModel(option: Pick<ProviderModelFacts, "id" | "local">): boolean {
-  return option.local === true || option.id.includes("::");
+  return option.local === true || isComputerRowId(option.id);
 }
 
 function vendorHead(instance: ProviderInstanceFacts, option: ProviderModelFacts): string | null {

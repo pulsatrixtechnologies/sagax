@@ -1,5 +1,9 @@
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import {
   codeFenceChrome,
   countLines,
@@ -13,6 +17,54 @@ import {
   snippetDownloadName,
 } from "./code-block";
 import { setLocale } from "./i18n";
+
+const FENCE_PARSE_DEADLINE_MS = hostTimeout(8_000);
+
+function fenceParserChildEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of ["PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "SystemRoot", "PATHEXT", "ComSpec", "LANG", "LC_ALL"]) {
+    const value = process.env[key];
+    if (value) env[key] = value;
+  }
+  return env;
+}
+
+/** Real parser, other process. The timer lives here, so a stuck range loop cannot block the suite. */
+async function parseFenceMetaInChild(metas: readonly string[]): Promise<{ title?: string; lines: number[] }[]> {
+  const child = spawn(process.execPath, [
+    "--disable-warning=ExperimentalWarning",
+    "--import",
+    fileURLToPath(new URL("./code-block-unsafe-range.hooks.mjs", import.meta.url)),
+    fileURLToPath(new URL("./code-block-unsafe-range.probe.ts", import.meta.url)),
+  ], {
+    cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    env: fenceParserChildEnv(),
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  if (!child.stdin || !child.stdout || !child.stderr) throw new Error("fence parser pipes were not created");
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+  child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+  child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+  child.stdin.on("error", () => {});
+  let killed = false;
+  const timer = setTimeout(() => {
+    killed = true;
+    child.kill("SIGKILL");
+  }, FENCE_PARSE_DEADLINE_MS);
+  child.stdin.end(JSON.stringify(metas));
+  const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (exitCode, exitSignal) => resolve([exitCode, exitSignal]));
+  });
+  clearTimeout(timer);
+  if (killed) throw new Error("fence parser did not return before the deadline");
+  if (code !== 0) {
+    const detail = Buffer.concat(stderr).toString().trim();
+    throw new Error(detail || `fence parser exited ${code ?? signal}`);
+  }
+  return JSON.parse(Buffer.concat(stdout).toString()) as { title?: string; lines: number[] }[];
+}
 
 describe("getLanguageDisplayName", () => {
   it("maps common programming language identifiers to clean names", () => {
@@ -231,17 +283,27 @@ describe("parseCodeFenceMeta", () => {
     expect(parseCodeFenceMeta("{1-5000}")).toEqual({ lines: [] });
   });
 
-  it("rejects a line number that is not a safe integer", () => {
+  it("rejects a line number that is not a safe integer", async () => {
     // Reason: at 2^53, n += 1 stays put, and a two-line gap still fits under
     // the span cap, so the range loop never finishes. Both ends and a lone
     // number have to be safe integers. The span cap is unchanged.
+    // The real parser runs in a child process. This parent kills that process
+    // when the deadline passes, so the loop cannot block the suite timeout.
     const stalled = "9007199254740992";
-    expect(parseCodeFenceMeta(`{${stalled}-${stalled}} {2-4}`)).toEqual({ lines: [2, 3, 4] });
-    expect(parseCodeFenceMeta(`{${stalled}-9007199254740994}`)).toEqual({ lines: [] });
-    expect(parseCodeFenceMeta(`{1-${stalled}}`)).toEqual({ lines: [] });
-    expect(parseCodeFenceMeta(`{${stalled}}`)).toEqual({ lines: [] });
-    expect(parseCodeFenceMeta(`{${"9".repeat(40)}}`)).toEqual({ lines: [] });
-    expect(parseCodeFenceMeta("{9007199254740989-9007199254740991}")).toEqual({
+    const [both, upper, lower, lone, huge, safe] = await parseFenceMetaInChild([
+      `{${stalled}-${stalled}} {2-4}`,
+      `{${stalled}-9007199254740994}`,
+      `{1-${stalled}}`,
+      `{${stalled}}`,
+      `{${"9".repeat(40)}}`,
+      "{9007199254740989-9007199254740991}",
+    ]);
+    expect(both).toEqual({ lines: [2, 3, 4] });
+    expect(upper).toEqual({ lines: [] });
+    expect(lower).toEqual({ lines: [] });
+    expect(lone).toEqual({ lines: [] });
+    expect(huge).toEqual({ lines: [] });
+    expect(safe).toEqual({
       lines: [9007199254740989, 9007199254740990, 9007199254740991],
     });
   });

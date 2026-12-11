@@ -48,21 +48,16 @@ function tick(now: number) {
   const dt = lastTs ? Math.min(0.1, (now - lastTs) / 1000) : 0;
   lastTs = now;
 
-  const sidebarRect = sidebarEl.getBoundingClientRect();
   const active = !reduced && pointerInside && pointer !== null;
 
   // the loop runs only while something moves: the pointer is in the sidebar,
   // or a gaze is still easing back to rest. Once every avatar rests it stops
   // (it used to run at display rate forever, rewriting every avatar's face).
+  // Easing back does not read layout: a box measurement here forced a layout
+  // on every frame of that return, including while the person was typing.
   let moving = false;
-  for (const entry of entries.values()) {
-    const box = entry.driver.getBox();
-    if (!box) {
-      if (!entry.resting) entry.driver.onRest();
-      entry.resting = true;
-      continue;
-    }
-    if (!active || !pointer) {
+  if (!active || !pointer) {
+    for (const entry of entries.values()) {
       if (entry.resting) continue;
       entry.gaze = smoothGaze(entry.gaze, { x: 0, y: 0 }, dt, 10);
       if (Math.abs(entry.gaze.x) < 0.002 && Math.abs(entry.gaze.y) < 0.002) {
@@ -74,6 +69,21 @@ function tick(now: number) {
         moving = true;
       }
       if (entry.driver.leanTarget) entry.driver.leanTarget.style.transform = "";
+    }
+    if (!moving) {
+      lastTs = 0;
+      return;
+    }
+    schedule();
+    return;
+  }
+
+  const sidebarRect = sidebarEl.getBoundingClientRect();
+  for (const entry of entries.values()) {
+    const box = entry.driver.getBox();
+    if (!box) {
+      if (!entry.resting) entry.driver.onRest();
+      entry.resting = true;
       continue;
     }
 

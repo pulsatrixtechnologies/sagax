@@ -1,7 +1,8 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Action, Bot, Group } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { markDraftEdited } from "@/lib/drafts";
+import { currentDraftText, markDraftEdited } from "@/lib/drafts";
+import { goalTextFromComposer } from "@/lib/composer-commands";
 import { type Attachment } from "@/lib/composer-attachments";
 import { ATTACH_ICON, RecordMark, type PlusMenuItem } from "../ComposerControls";
 import { useComposerDictation } from "../useComposerDictation";
@@ -27,12 +28,10 @@ export function useComposerVoice({
   threadId,
   draftId,
   text,
-  caret,
   setCaret,
   editText,
   editAttachments,
   setChannelMode,
-  typedGoalText,
   effectiveChannelMode,
   learnAvailable,
   browserTeach,
@@ -82,7 +81,10 @@ export function useComposerVoice({
     native: capabilities.dictation.available && Boolean(window.ogb),
     xai: Boolean(!group && bot && canHear),
   });
-  const dictation = useComposerDictation({ engine, botId: bot?.id, threadId, text, editText });
+  const dictation = useComposerDictation({
+    engine, botId: bot?.id, threadId, text, editText,
+    readText: () => currentDraftText(draftId),
+  });
   const recording = dictation.phase === "recording";
   const dictating = dictation.phase !== "idle";
   // A voice note (+ > Record a voice note): the clip goes as an audio
@@ -94,7 +96,7 @@ export function useComposerVoice({
     transcribe: Boolean(!group && bot && canHear),
     onReady: ({ attachment, transcript }) => {
       editAttachments((prev) => [...prev, attachment]);
-      if (transcript) editText(joinDictated(text.trim(), transcript));
+      if (transcript) editText(joinDictated(currentDraftText(draftId).trim(), transcript));
       sendAfterDictation.current = true;
     },
   });
@@ -158,7 +160,7 @@ export function useComposerVoice({
   const ctaTone = !group && bot ? botCtaColors(bot.color) : null;
   // Put a command at the start of the draft, keeping what follows it.
   const startDraftWith = (command: "/learn " | "/setup ") => {
-    const rest = text.replace(/^\/(?:learn|setup)\s*/, "");
+    const rest = currentDraftText(draftId).replace(/^\/(?:learn|setup)\s*/, "");
     editText(`${command}${rest}`);
     setChannelMode("chat");
     const at = command.length;
@@ -172,6 +174,9 @@ export function useComposerVoice({
   // Goal mode off: also what the chip does (a typed /goal loses its token).
   const leaveGoalMode = () => {
     markDraftEdited(draftId);
+    const text = currentDraftText(draftId);
+    const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;
+    const caret = inputRef.current?.selectionStart ?? 0;
     if (typedGoalText !== null) {
       const nextCaret = Math.max(0, caret - (text.length - typedGoalText.length));
       editText(typedGoalText);

@@ -68,12 +68,15 @@ export function useComposerDictation({
   threadId,
   text,
   editText,
+  readText,
 }: {
   engine: DictationEngine | null;
   botId?: string;
   threadId?: string;
   text: string;
   editText: (next: string) => void;
+  /** The draft at the moment the mic starts. The shell does not re-render per key. */
+  readText?: () => string;
 }) {
   const [phase, setPhase] = useState<DictationPhase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -191,7 +194,7 @@ export function useComposerDictation({
     if (!engine || phase !== "idle") return;
     setError(null);
     discard.current = false;
-    base.current = text.trim();
+    base.current = (readText?.() ?? text).trim();
     levelRef.current = [];
     setHistory([]);
     running.current = engine;
@@ -232,7 +235,7 @@ export function useComposerDictation({
       transcriber.close();
       if (ears.current === transcriber) ears.current = null;
     }
-  }, [engine, phase, text, botId, threadId]);
+  }, [engine, phase, text, readText, botId, threadId]);
 
   /** Stops listening; what was heard stays in the field. */
   const stop = useCallback(() => {

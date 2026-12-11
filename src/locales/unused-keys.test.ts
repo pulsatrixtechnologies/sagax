@@ -12,6 +12,10 @@ import { unreadLocaleKeys } from "./unused-keys";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 
+// 2026-12-11: chat.header.private and voiceMode.expand left the unread list
+// because the call gallery and the reduced call pill read them. call.live.badge
+// and call.visual.with were deleted from the catalogs: nothing reads them, and
+// this list does not grow to keep an unused key.
 it("does not grow the set of unread locale keys", () => {
   const allowed = readFileSync(join(import.meta.dirname, "unused-keys.allow.txt"), "utf8")
     .split("\n")

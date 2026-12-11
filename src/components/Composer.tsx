@@ -1,8 +1,8 @@
 import { api } from "@/state/store";
+import { pinnedFreeTextQuestion } from "@/lib/pending-question";
 import { COMPOSER_ATTACH_EVENT } from "./Composer.tsx-parts/constants";
 import type { ComposerProps } from "./Composer.tsx-parts/types";
 
-import { pinnedQuestionAnswer } from "@/lib/pending-question";
 import { useComposerSession } from "./Composer.tsx-parts/useComposerSession";
 import { useComposerFocus } from "./Composer.tsx-parts/useComposerFocus";
 import { useComposerDraftState } from "./Composer.tsx-parts/useComposerDraft";
@@ -12,6 +12,7 @@ import { useComposerSend } from "./Composer.tsx-parts/useComposerSend";
 import { useComposerVoice } from "./Composer.tsx-parts/useComposerVoice";
 import { useComposerKeyDown } from "./Composer.tsx-parts/useComposerKeyDown";
 import { ComposerShell } from "./Composer.tsx-parts/ComposerShell";
+import { useComposerChromeBind } from "./Composer.tsx-parts/composer-chrome";
 
 /** Asked by the desktop mascot's balloon (FloatingBots.tsx): `detail.botId`'s composer opens its file picker. */
 export { COMPOSER_ATTACH_EVENT };
@@ -36,6 +37,7 @@ export function Composer({
 }: ComposerProps) {
   const session = useComposerSession({ profile, group, members });
   const { bot, threadId } = session;
+  const acceptsPinnedAnswer = pinnedFreeTextQuestion(session.pinned.current) !== null;
 
   const draftId = group
     ? `group:${group.id}:${group.threadId}`
@@ -53,6 +55,15 @@ export function Composer({
     setDismissedAt: focus.setDismissedAt,
     imageTargetsSupport: session.imageTargetsSupport,
   });
+
+  useComposerChromeBind(draftId, () => ({
+    draftId,
+    caret: focus.caretRef.current,
+    group,
+    members: members ?? [],
+    channelMode: draft.channelMode,
+    images: session.imageTargetsSupport,
+  }));
 
   const commands = useComposerCommands({
     text: draft.text,
@@ -99,14 +110,11 @@ export function Composer({
 
   const sendApi = useComposerSend({
     draftId,
-    text: draft.text,
     setText: draft.setText,
     attachments: draft.attachments,
     setAttachments: draft.setAttachments,
     editText: draft.editText,
     editAttachments: draft.editAttachments,
-    effectiveText: draft.effectiveText,
-    effectiveChannelMode: draft.effectiveChannelMode,
     channelMode: draft.channelMode,
     setChannelMode: draft.setChannelMode,
     attachmentPending: draft.attachmentPending,
@@ -141,7 +149,7 @@ export function Composer({
     setCaret: focus.setCaret,
     setAttachmentNotice: draft.setAttachmentNotice,
     refocusInput: focus.refocusInput,
-    pinnedQuestion: pinnedQuestionAnswer(session.pinned.current, draft.text),
+    pinned: session.pinned,
   });
 
   const voice = useComposerVoice({
@@ -190,7 +198,6 @@ export function Composer({
     recording: voice.recording,
     busy: session.busy,
     locked: session.locked,
-    hasContent: sendApi.hasContent,
     onEditLast,
     interruptTurn: queue.interruptTurn,
     sendKey: session.sendKey,
@@ -203,14 +210,17 @@ export function Composer({
     micHold: voice.micHold,
     pressMic: voice.pressMic,
     toggleMic: voice.toggleMic,
-    text: draft.text,
+    draftId,
     editText: draft.editText,
     setCaret: focus.setCaret,
+    parsesGoal: !group?.dm,
+    acceptsPinnedAnswer,
   });
 
   return (
     <ComposerShell
       session={session}
+      acceptsPinnedAnswer={acceptsPinnedAnswer}
       draft={draft}
       focus={focus}
       commands={commands}

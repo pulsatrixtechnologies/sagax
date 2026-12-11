@@ -12,9 +12,9 @@ import type { GroupGoalRunStatus } from "../../shared/group-goal-run";
 import { offersSkillCommand } from "../../shared/skill-command";
 import { LOOP_SUBCOMMANDS, type LoopSubcommand } from "./composer-loop";
 
-/** What /goal does besides starting one: typed after it (`/goal stop`). */
-export const GOAL_SUBCOMMANDS = ["status", "pause", "resume", "stop"] as const;
-export type GoalSubcommand = (typeof GOAL_SUBCOMMANDS)[number];
+import { GOAL_SUBCOMMANDS, type GoalSubcommand } from "./composer-goal";
+
+export { GOAL_SUBCOMMANDS, goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "./composer-goal";
 
 export type ComposerSlashCommandId = "goal" | `goal-${GoalSubcommand}` | "loop" | `loop-${LoopSubcommand}` | "learn" | "setup" | "feedback";
 
@@ -36,13 +36,6 @@ export interface ComposerSlashCommand {
 /** The heading a Sagax command is listed under. */
 export function sagaxCommandGroup(id: ComposerSlashCommandId): ComposerSagaxGroup {
   return id === "goal" || id.startsWith("goal-") ? "goal" : "sagax";
-}
-
-/** The typed `/goal status` (or pause, resume, stop), alone in the draft. */
-export function goalSubcommandFromComposer(text: string): GoalSubcommand | null {
-  const match = /^\/goal\s+(\w+)\s*$/i.exec(text);
-  const word = match?.[1]?.toLowerCase();
-  return word && (GOAL_SUBCOMMANDS as readonly string[]).includes(word) ? (word as GoalSubcommand) : null;
 }
 
 /** A bot's enabled skill as the skills listing names it (src/lib/use-slash-skills.ts). */
@@ -96,15 +89,6 @@ export function goalSubcommandBlock(sub: GoalSubcommand, status: GroupGoalRunSta
   if (sub === "stop") return status === "working" ? null : "notRunning";
   if (status === "working") return "alreadyRunning";
   return status === "completed" ? "completed" : null;
-}
-
-/** A typed `/goal …` is equivalent to selecting Goal mode from the menu.
- * null means this is an ordinary chat message; an empty string means the
- * command is present but still needs a goal description or attachment. */
-export function goalTextFromComposer(text: string): string | null {
-  if (goalSubcommandFromComposer(text)) return null;
-  const match = /^\/goal(?:\s+([\s\S]*))?$/i.exec(text);
-  return match ? (match[1] ?? "").trimStart() : null;
 }
 
 /** Replace the active slash token and return the caret position immediately

@@ -17,6 +17,7 @@ import {
   type ComposerSlashCommand,
   type ComposerSlashCommandId,
 } from "./composer-commands";
+import { composerHasEffectiveContent } from "./composer-effective-content";
 // skillCommandInsertion is exercised for mid-message picks (no double space).
 import { enabledSlashSkills } from "./use-slash-skills";
 
@@ -64,6 +65,37 @@ describe("composer slash commands", () => {
   it("adds no second space when skill insertion already has text after it", () => {
     expect(skillCommandInsertion({ kind: "skill", key: "skill:standup", group: "skills", label: "/standup", description: "", skill: { name: "standup", description: "" } }, " later")).toBe("/standup");
     expect(skillCommandInsertion({ kind: "skill", key: "skill:standup", group: "skills", label: "/standup", description: "", skill: { name: "standup", description: "" } }, "")).toBe("/standup ");
+  });
+
+  it("does not count a bare /goal as content, and does count a goal with a body", () => {
+    // Reason: Send and the keyboard path share this check. A bare /goal parses
+    // to an empty body, so it must not enable Send or take the Voice seat.
+    // A direct message does not parse the command, so the words count. A chip
+    // counts either way. A subcommand is a real action, not an empty goal.
+    expect(composerHasEffectiveContent("/goal", 0, true)).toBe(false);
+    expect(composerHasEffectiveContent("/goal  ", 0, true)).toBe(false);
+    expect(composerHasEffectiveContent("/GOAL", 0, true)).toBe(false);
+    expect(composerHasEffectiveContent("/goal ship it", 0, true)).toBe(true);
+    expect(composerHasEffectiveContent("/goal", 1, true)).toBe(true);
+    expect(composerHasEffectiveContent("/goal stop", 0, true)).toBe(true);
+    expect(composerHasEffectiveContent("hello", 0, true)).toBe(true);
+    expect(composerHasEffectiveContent("  ", 0, true)).toBe(false);
+    expect(composerHasEffectiveContent("/goal", 0, false)).toBe(true);
+    // Whitespace in an empty goal still leaves it waiting for a description.
+    expect(composerHasEffectiveContent("/goal\n\t", 0, true)).toBe(false);
+    expect(composerHasEffectiveContent("/goal stop the server", 0, true)).toBe(true);
+    expect(composerHasEffectiveContent("/goalie", 0, true)).toBe(true);
+  });
+
+  it("shares that check between Send and the keyboard path", async () => {
+    // Reason: the button and the key handler each had their own trim, so a
+    // bare /goal filled one and not the other. The button subscription and
+    // keyboard path use the helper. The send handler builds the actual payload.
+    const { readFileSync } = await import("node:fs");
+    const drafts = readFileSync(new URL("./drafts.ts", import.meta.url), "utf8");
+    const keys = readFileSync(new URL("../components/Composer.tsx-parts/useComposerKeyDown.ts", import.meta.url), "utf8");
+    expect(drafts).toContain("composerHasEffectiveContent(");
+    expect(keys).toContain("composerHasEffectiveContent(");
   });
 
   it("turns a manually typed goal command into a goal request", () => {

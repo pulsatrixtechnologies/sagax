@@ -1,4 +1,6 @@
-import type { ClipboardEvent, KeyboardEvent, ReactNode, RefObject } from "react";
+import { useEffect, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { currentDraftText, subscribeDraftText } from "@/lib/drafts";
+import { activeLocale } from "@/lib/i18n";
 import type { DictationEngine } from "@/lib/composer-dictation";
 import type { ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -21,6 +23,52 @@ import { useUiZoneProps } from "@/components/ui-customize";
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
 export const COMPOSER_PILL = "@container/composer relative z-[1] min-h-11 rounded-[22px] menu-edge bg-composer px-2 py-[5px] transition-colors focus-within:border-[var(--composer-focus-edge)]";
+
+/** The field alone subscribes to the draft. The editor around it does not,
+ * so a key does not render the action bar. */
+function ComposerDraftField({
+  draftId,
+  inputRef,
+  onEditText,
+  setCaret,
+  setDismissedAt,
+  setDismissedSlashAt,
+  ...props
+}: {
+  draftId: string;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  onEditText: (next: string) => void;
+  setCaret: (n: number | ((prev: number) => number)) => void;
+  setDismissedAt: (v: number | null) => void;
+  setDismissedSlashAt: (v: number | null) => void;
+} & Omit<Parameters<typeof MentionTextarea>[0], "value" | "inputRef" | "onChange">) {
+  // Read on this render only. A key must not re-render the field: the
+  // textarea keeps what the person typed, and the sizer catches up next frame.
+  // An edit that did not come from the field (dictation, a slash command, a
+  // cleared send) writes the textarea here. The listener bails out when the
+  // field already shows the text, so a key does not render.
+  const text = currentDraftText(draftId);
+  useEffect(() => subscribeDraftText(draftId, () => {
+    const input = inputRef.current;
+    const next = currentDraftText(draftId);
+    if (!input || input.value === next) return;
+    input.value = next;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }), [draftId, inputRef]);
+  return (
+    <MentionTextarea
+      {...props}
+      inputRef={inputRef}
+      value={text}
+      onChange={(e) => {
+        onEditText(e.target.value);
+        setCaret(e.target.selectionStart ?? e.target.value.length);
+        setDismissedAt(null);
+        setDismissedSlashAt(null);
+      }}
+    />
+  );
+}
 
 export function ComposerEditor({
   bot,
@@ -52,7 +100,7 @@ export function ComposerEditor({
   goalModeOn,
   leaveGoalMode,
   inputRef,
-  text,
+  draftId,
   onEditText,
   setCaret,
   setDismissedAt,
@@ -106,7 +154,7 @@ export function ComposerEditor({
   goalModeOn: boolean;
   leaveGoalMode: () => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
-  text: string;
+  draftId: string;
   onEditText: (next: string) => void;
   setCaret: (n: number | ((prev: number) => number)) => void;
   setDismissedAt: (v: number | null) => void;
@@ -173,7 +221,17 @@ export function ComposerEditor({
         bot && ultracodeFromSelection(bot.modelSelection) && "ultracode-chrome",
       )}
     >
-    {replyTo && <ComposerReplyStrip message={replyTo} fallbackName={bot?.name} onClear={onClearReply} />}
+    {replyTo && (
+      <ComposerReplyStrip
+        message={replyTo}
+        fallbackName={bot?.name}
+        onClear={onClearReply}
+        rowState={`${replyTo.kind}:${replyTo.channelMode ?? ""}`}
+        theme={typeof document === "undefined" ? "" : (document.documentElement.dataset.skin ?? "")}
+        locale={activeLocale()}
+        settingsName={config?.profile?.name ?? ""}
+      />
+    )}
     {pageCite && <ComposerPageCiteStrip cite={pageCite} onClear={onClearPageCite} />}
     <div ref={composerRowRef} data-composer-row className="flex items-end gap-1 @max-[30rem]/composer:flex-wrap">
       <input
@@ -192,7 +250,8 @@ export function ComposerEditor({
           {leading}
         </div>
       )}
-      <MentionTextarea
+      <ComposerDraftField
+      draftId={draftId}
       wrapperClassName="@max-[30rem]/composer:order-first @max-[30rem]/composer:basis-full"
       inputRef={inputRef}
       peers={group ? [...(members ?? []), ...roomPeople.map((person) => ({ name: person.name, person: true as const }))] : storeBots.filter((member) => member.id !== bot?.id)}
@@ -200,13 +259,10 @@ export function ComposerEditor({
       // the message is composed in the writer's language, not the UI's
       dir="auto"
       rows={1}
-      value={text}
-      onChange={(e) => {
-        onEditText(e.target.value);
-        setCaret(e.target.selectionStart ?? e.target.value.length);
-        setDismissedAt(null);
-        setDismissedSlashAt(null);
-      }}
+      onEditText={onEditText}
+      setCaret={setCaret}
+      setDismissedAt={setDismissedAt}
+      setDismissedSlashAt={setDismissedSlashAt}
       onPaste={handlePaste}
       onKeyUp={(e) => {
         setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0);
@@ -239,7 +295,7 @@ export function ComposerEditor({
         botTitle: bot?.title,
       })}
       aria-label={composerAria}
-        className="block max-h-[7.5rem] min-h-6 w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"
+        className="block h-full w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"
       />
       {children}
     </div>

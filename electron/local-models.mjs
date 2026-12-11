@@ -165,8 +165,8 @@ const ANTHROPIC_PROBE_BODY = "{}";
  * is not an answer: it keeps the last definite one, so a busy server is not
  * reported as one that does not speak the protocol (2026-10-18).
  */
-export async function probeAnthropicMessages(base, fetchImpl = globalThis.fetch, now = Date.now, apiKey) {
-  const normalized = normalizeLoopbackBase(base);
+export async function probeAnthropicMessages(base, fetchImpl = globalThis.fetch, now = Date.now, apiKey, normalize = normalizeLoopbackBase) {
+  const normalized = normalize(base);
   if (!normalized) return false;
   const hit = anthropicCache.get(normalized);
   if (hit && now() - hit.at < (hit.ok ? ANTHROPIC_YES_FRESH_MS : ANTHROPIC_FRESH_MS)) return hit.ok;
@@ -223,8 +223,8 @@ export function resetAnthropicProbeCache() {
  * requires a key reads as "needs_key" rather than being silently dropped as
  * "not responding"; with the right key that same server answers "answered".
  */
-export async function probeLoopbackCatalog(base, fetchImpl = globalThis.fetch, apiKey) {
-  const normalized = normalizeLoopbackBase(base);
+export async function probeLoopbackCatalog(base, fetchImpl = globalThis.fetch, apiKey, normalize = normalizeLoopbackBase) {
+  const normalized = normalize(base);
   if (!normalized) return null;
   try {
     const response = await fetchImpl(`${normalized}/models`, {
@@ -243,7 +243,7 @@ export async function probeLoopbackCatalog(base, fetchImpl = globalThis.fetch, a
     return {
       models,
       details: modelDetailsFromPayload(payload),
-      anthropic: models.length ? await probeAnthropicMessages(normalized, fetchImpl, undefined, apiKey) : false,
+      anthropic: models.length ? await probeAnthropicMessages(normalized, fetchImpl, undefined, apiKey, normalize) : false,
       status: models.length ? "answered" : "empty",
     };
   } catch {

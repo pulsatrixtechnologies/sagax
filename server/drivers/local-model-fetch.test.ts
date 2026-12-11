@@ -1,0 +1,46 @@
+import { createServer } from "node:http";
+import { describe, expect, it, vi } from "vitest";
+import { normalizeEndpointBase } from "../../shared/desktop-local-models.ts";
+import { fetchLocalModel } from "./local-model-fetch.ts";
+
+describe("local model destinations", () => {
+  it("requires complete address literals for private prefixes", () => {
+    for (const name of ["10.example.test", "192.168.example.test", "172.16.example.test", "127.example.test"]) {
+      expect(normalizeEndpointBase(`http://${name}:9001/v1`, true)).toBeNull();
+    }
+  });
+
+  it("pins the validated address and disables redirects even if the caller would follow them", async () => {
+    const send = vi.fn(async () => new Response());
+    const resolve = vi.fn(async () => [{ address: "127.0.0.1", family: 4 }]);
+    await fetchLocalModel("http://demo.local:9001/v1/models", { redirect: "follow" }, send, resolve);
+    expect(resolve).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith("http://127.0.0.1:9001/v1/models", { redirect: "error" });
+  });
+
+  it("does not send the request if any answer is outside this network", async () => {
+    const send = vi.fn(async () => new Response());
+    const resolve = async () => [{ address: "::1", family: 6 }, { address: "203.0.113.1", family: 4 }];
+    await expect(fetchLocalModel("http://demo.local:9001/v1/messages", {}, send, resolve)).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("stops at the first redirect on a real loopback connection", async () => {
+    const seen: string[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req.url ?? "");
+      if (req.url === "/v1/models") res.writeHead(302, { location: "/other" });
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const socket = server.address();
+      if (!socket || typeof socket === "string") throw new Error("missing port");
+      await expect(fetchLocalModel(`http://localhost:${socket.port}/v1/models`, {})).rejects.toThrow();
+      expect(seen).toEqual(["/v1/models"]);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});

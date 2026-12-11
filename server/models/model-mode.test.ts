@@ -241,6 +241,18 @@ describe("modes with only local models (D-20261119-027)", () => {
     expect(heavy.some((id) => id.startsWith("incoai--"))).toBe(false);
   });
 
+  it("never picks a row this server probes itself", () => {
+    // An address added on a solo server is host::model with local: true.
+    // Modes skip it the same way they skip every other local row (D-20261119-027).
+    const own = claudeOpus();
+    own.models = {
+      ...own.models,
+      options: [{ id: "ownabc123::demo-chat", label: "Demo chat", local: true, custom: true }, ...own.models.options],
+    };
+    expect(pickModeModel(request([own]), "expert")!.selection.model).toBe("claude-opus-5-5");
+    expect(models(pickModeModel(request([own]), "heavy")!.team).includes("ownabc123::demo-chat")).toBe(false);
+  });
+
   // A loopback Another-server list whose ids match the catalogue (the red
   // before the mark on its rows): modes still skip every row of that server,
   // which carries the mark of a server on this network, not the one for a

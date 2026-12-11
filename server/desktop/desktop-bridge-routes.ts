@@ -141,7 +141,8 @@ export function createDesktopBridgeRoutes(deps: {
   /** This person's Mac models. Absent in tests that only exercise the Local VM. */
   localModels?: {
     read(person: string): unknown;
-    update(person: string, body: unknown): { ok: true; value: unknown } | { ok: false; error: string };
+    update(person: string, body: unknown): { ok: true; value: unknown } | { ok: false; error: string } | Promise<{ ok: true; value: unknown } | { ok: false; error: string }>;
+    prepare?(person: string): unknown | Promise<unknown>;
     publish(person: string, body: unknown, desktopId?: string): { ok: true } | { ok: false; error: string };
   };
   /** The person's phones with Sagax (push registrations): listed among their
@@ -185,12 +186,16 @@ export function createDesktopBridgeRoutes(deps: {
     }
     if (path === LOCAL_MODELS_ROUTE) {
       if (!deps.localModels) return json(res, 404, { error: `no route: ${method} ${path}` });
-      if (method === "GET") return json(res, 200, deps.localModels.read(person));
+      if (method === "GET") {
+        const value = deps.localModels.prepare ? await deps.localModels.prepare(person) : deps.localModels.read(person);
+        return json(res, 200, value);
+      }
       if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
       if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });
-      const updated = deps.localModels.update(person, await readBody(req, 64_000));
+      const updated = await deps.localModels.update(person, await readBody(req, 64_000));
       if (!updated.ok) return json(res, 400, { error: updated.error });
-      return json(res, 200, updated.value);
+      const value = deps.localModels.prepare ? await deps.localModels.prepare(person) : updated.value;
+      return json(res, 200, value);
     }
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });

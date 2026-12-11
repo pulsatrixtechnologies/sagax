@@ -1507,6 +1507,7 @@ import { enginePluginCommandRefusal } from "./people/person-integrations.ts";
 import { SandboxControlHolds } from "./sandbox/sandbox-control.ts";
 import { DESKTOP_DEVICE_OFFLINE, DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./desktop/desktop-bridge.ts";
 import { DesktopLocalModels } from "./desktop/desktop-local-models.ts";
+import { LocalModelEndpointKeys } from "./desktop/local-model-endpoint-keys.ts";
 import { withDesktopModelPerson } from "./desktop/desktop-model-grant.ts";
 import { isDesktopInjectModel, isLocalModelId, setDesktopInjectModels } from "./drivers/local-inject.ts";
 import { isPiServedModel, piLocalKeyRefusalLifted } from "./models/pi-local-model.ts";
@@ -8914,7 +8915,8 @@ const roomTurnRuns = new Map<string, { botId: string; run: TurnRun }>();
 const turnModelRequested = new Map<string, ModelSelection>();
 const desktopLocalModels = new DesktopLocalModels(DATA_DIR, desktopBridges, (person) => personDisplayName(principals.byId(person)) || "",
   // D-20261123-023: a person's Perspicax teams, for a share that names teams; the proxy's own lines in the person's language
-  (person) => (principals.byId(person)?.teams ?? []).map((team) => team.id), Date.now, (person) => personLanguageCode(languageOfPerson(person)));
+  (person) => (principals.byId(person)?.teams ?? []).map((team) => team.id), Date.now, (person) => personLanguageCode(languageOfPerson(person)),
+  { solo: IDENTITY.kind !== "perspicax", keys: new LocalModelEndpointKeys(DATA_DIR) });
 setDesktopInjectModels(() => desktopLocalModels.modelsFor(null));
 const desktopTunnels = new DesktopTunnels(liveSessionPerson, (person) => {
   const key = workplacePreference(person).networkDevice;
@@ -35545,6 +35547,10 @@ ROUTES.push(createOpenAiCompatServerRoutes({
   principalId: (auth) => auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() || null : null,
   instances: () => persistableInstanceConfigs(cfg),
   keys: () => cfg.openaiCompatServers,
+  takeOver: IDENTITY.kind === "perspicax" ? undefined : async (auth, url, name, key, persist) => {
+    const person = bridgePerson(auth, false);
+    return person ? desktopLocalModels.takeOver(person, url, name, key, persist) : null;
+  },
   persist: async (instanceId, instances, keys) => {
     providerInstancesChanging.add(instanceId);
     try {
@@ -38375,12 +38381,13 @@ if (IDENTITY.kind === "perspicax") {
       kind: "network", detail: `${entry.host}:${entry.port}`, ok: entry.ok, error: entry.error
     })
   });
-  try {
-    await desktopLocalModels.listen();
-  } catch (error) {
-    console.error(`[desktop-local-models] proxy did not start: ${error instanceof Error ? error.message : "unavailable"}`);
-  }
 }
+try {
+  await desktopLocalModels.listen();
+} catch (error) {
+  console.error(`[desktop-local-models] proxy did not start: ${error instanceof Error ? error.message : "unavailable"}`);
+}
+if (IDENTITY.kind !== "perspicax") desktopLocalModels.wakeSolo();
 
 calendarCalls.start();
 

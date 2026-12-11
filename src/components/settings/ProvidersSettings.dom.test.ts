@@ -115,6 +115,7 @@ vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
 vi.mock("@/lib/desktop-local-models", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/desktop-local-models")>(),
   loadLocalModels: vi.fn(async () => fixture.local),
+  saveLocalModels: vi.fn(async () => fixture.local),
 }));
 // #4415: the vendor's sign-in page a browser sign-in opens at once
 const opened = vi.hoisted(() => ({ links: [] as string[] }));
@@ -718,6 +719,63 @@ describe("One provider's page (#4329 B3)", () => {
     expect(advanced.querySelectorAll('[data-settings-card^="providers.advanced."]')).toHaveLength(1);
     // each account still has its own identifier
     expect(advanced.querySelectorAll("[data-provider-copy-id]")).toHaveLength(2);
+  });
+
+  it("on a solo computer page, an offline probe is named and a network server can move into this list", async () => {
+    fixture.local = {
+      // The settings response knows who probes even while organization data loads.
+      transport: "server",
+      expose: true, share: false, connected: true,
+      endpoints: [
+        { id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" },
+        { id: "desk9002", label: "Quiet", baseUrl: "http://demo.local:8081/v1" },
+      ],
+      published: [{ id: "desk9001", label: "Demo", models: ["demo-chat"] }],
+      probes: [{ id: "desk9001", status: "answered" }, { id: "desk9002", status: "offline" }],
+    };
+    fixture.config = {
+      ...fixture.config,
+      openaiCompatServers: [{ instanceId: "compat-lan", name: "Lab box", url: "http://lab.local:8081/v1", configured: false }],
+    };
+    await page("computer");
+    const settings = host.querySelector<HTMLElement>('[data-provider-page="computer"] [data-settings-card="providers.localModels"]')!;
+    expect(settings.textContent).toContain("Not responding");
+    expect(settings.textContent).toContain("1 model");
+    const move = settings.querySelector<HTMLButtonElement>('[data-local-models-takeover="compat-lan"]')!;
+    expect(settings.textContent).toContain("even when the desktop app is closed");
+    expect(move.textContent).toBe("Move Lab box into this computer's list");
+    // A refused move must keep a retry action. A retry uses one server operation.
+    const path = "/api/instances/openai-compat-servers/compat-lan";
+    fixture.answer = (url) => { if (url === path) throw new Error("write failed"); };
+    await click(move);
+    expect(move.isConnected).toBe(true);
+    fixture.answer = (url) => url === path ? fixture.local : undefined;
+    await click(move);
+    expect(settings.querySelector("[data-local-models-takeover]")).toBeNull();
+    expect(apiCalls("PATCH").filter(([url, body]) => url === path && body === JSON.stringify({ takeOver: true }))).toHaveLength(2);
+    expect(apiCalls("DELETE")).toEqual([]);
+  });
+
+  it("saves a solo key on the server even inside Electron", async () => {
+    const { saveLocalModels } = await import("@/lib/desktop-local-models");
+    const setKey = vi.fn();
+    const previous = window.ogb;
+    window.ogb = { localModels: { keyBases: async () => [], setKey } } as unknown as typeof window.ogb;
+    try {
+      fixture.local = { transport: "server", expose: true, share: false, connected: true,
+        endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }],
+        published: [], probes: [], keyed: [] };
+      await page("computer");
+      await click(host.querySelector("[data-loopback-key] button"));
+      const input = host.querySelector<HTMLInputElement>("[data-loopback-key-editing] input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "fixture");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+      expect(saveLocalModels).toHaveBeenCalledWith({ keys: { desk9001: "fixture" } });
+      expect(setKey).not.toHaveBeenCalled();
+    } finally { window.ogb = previous; }
   });
 
   it("this computer's page holds its full models settings (from Settings > Computer)", async () => {

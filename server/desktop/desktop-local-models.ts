@@ -1,15 +1,13 @@
-// Mac local models for organization bots. The desktop probes its own loopback
-// servers and publishes endpoint ids. This process binds a proxy on 127.0.0.1
-// and injects that proxy through the existing local-host table. It never
-// fetches the Mac address, and a client cannot supply the proxy URL.
+// Desktop publications stay on the bridge. A solo installation also probes
+// saved endpoints itself. Both transports use the same model capabilities.
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { COMPUTER_REFUSED_KEY, isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
-import { announcedModels, chatCapable, localModelLabels, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
+import { COMPUTER_REFUSED_KEY, isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeEndpointBase, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
+import { localModelLabels, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { desktopModelGrant, deviceAskContext } from "./desktop-model-grant.ts";
 import { jsonObject, readLimited, requestedModel, safeType, tokenFrom } from "./desktop-proxy-request.ts";
@@ -20,12 +18,16 @@ import {
   decodeInjectId,
   encodeInjectId,
   isDesktopInjectModel,
+  ownInjectHostId,
   removeDesktopInjectHost,
   upsertDesktopInjectHost,
   type InjectedModel,
 } from "../drivers/local-inject.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
+import { chatModels, cleanLabel, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
+import { mergeCatalogs, SoloLocalModels } from "./solo-local-models.ts";
+import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
 import { personWord, type PersonLanguage } from "../people/person-words.ts";
 
@@ -46,8 +48,8 @@ const MAX_RECIPIENTS = 200;
 const RECIPIENT_ID = /^[^\s\p{Cc}]{1,120}$/u;
 export const DESKTOP_MODEL_REFUSED = "Sagax did not forward this request to the local model on your computer: the engine asked for an address Sagax does not allow. Update Sagax on your computer and on the organization server, then try again.";
 const INVALID_BASE = "Use http://127.0.0.1 or http://localhost, and a path ending in /v1.";
+const INVALID_SOLO = "Use http://127.0.0.1, http://localhost, or an address on this network, and a path ending in /v1.";
 const RESPONSE_CAP = 1_500_000;
-const MODEL_ID = /^[\w][\w./:+-]*$/;
 /** A transcription's audio, sent whole: the desktop's own cap for that body
  * (MULTIPART_CAP in electron/local-models.mjs), which is what the bridge
  * protocol lets through in base64 (3 MB of audio, 4 MB of base64). */
@@ -85,16 +87,6 @@ interface PersonSettings {
   endpoints: LoopbackEndpoint[];
 }
 
-interface PublishedEndpoint {
-  id: string;
-  label: string;
-  models: string[];
-  /** The desktop's probe saw /v1/messages answer on this server (Claude Code can run it). */
-  anthropic?: boolean;
-  /** Display name and context window per model id, when the server reports them. */
-  details?: Record<string, { name?: string; contextWindow?: number; capabilities?: string[]; ready?: boolean }>;
-}
-
 interface Publication {
   desktopId?: string;
   endpoints: PublishedEndpoint[];
@@ -117,6 +109,9 @@ export interface DesktopLocalModelView {
   /** The desktop's last probe outcome per endpoint (Settings panel only). */
   probes: LoopbackProbe[];
   connected: boolean;
+  /** Endpoint ids that have a sealed key. Never the secret. */
+  keyed: string[];
+  transport: "server" | "desktop";
 }
 
 type ModelOption = { id: string; label: string; custom?: boolean; local?: boolean; anthropic?: boolean; contextWindow?: number; server?: string; sharedBy?: string };
@@ -148,41 +143,6 @@ function parseRecipients(value: unknown): LocalModelRecipients | null {
   return people && teams ? { people, teams } : null;
 }
 
-function parseDetails(value: unknown, models: readonly string[]): PublishedEndpoint["details"] | null {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length > 200) return null;
-  const out: NonNullable<PublishedEndpoint["details"]> = {};
-  for (const item of value) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-    const row = item as Record<string, unknown>;
-    if (Object.keys(row).some((name) => name !== "id" && name !== "name" && name !== "contextLength" && name !== "capabilities" && name !== "ready")) return null;
-    if (typeof row.id !== "string" || !models.includes(row.id)) continue;
-    const name = cleanLabel(row.name, "");
-    const raw = row.contextLength;
-    const contextWindow = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 && raw <= 100_000_000 ? raw : undefined;
-    const capabilities = Array.isArray(row.capabilities)
-      ? [...new Set(row.capabilities.filter((item): item is string => typeof item === "string" && item.length <= 40))].slice(0, 8)
-      : [];
-    out[row.id] = {
-      ...(name && name !== row.id ? { name } : {}),
-      ...(contextWindow ? { contextWindow } : {}),
-      ...(capabilities.length ? { capabilities } : {}),
-      ...(typeof row.ready === "boolean" ? { ready: row.ready } : {}),
-    };
-  }
-  return out;
-}
-
-/** Models of one published server that talk (a model with no announced use stays). */
-function chatModels(endpoint: PublishedEndpoint): string[] {
-  return endpoint.models.filter((model) => chatCapable(endpoint.details?.[model]));
-}
-
-function readyMedia(endpoint: PublishedEndpoint): AnnouncedModels {
-  const ready = endpoint.models.filter((id) => endpoint.details?.[id]?.ready !== false);
-  return announcedModels(ready.map((id) => ({ id, ...endpoint.details?.[id] })));
-}
-
 /** Validate the optional per-endpoint probe list a desktop publishes for the
  * Settings panel. `undefined` means an older desktop that sends none (leave
  * the stored probes untouched elsewhere). Only ids the person still keeps are
@@ -206,18 +166,6 @@ function parseProbes(value: unknown, endpoints: readonly LoopbackEndpoint[]): Lo
   return out;
 }
 
-function usableModel(id: string): boolean {
-  if (!MODEL_ID.test(id)) return false;
-  const low = id.toLowerCase();
-  return !low.includes("embed") && !low.includes("bge-") && !low.includes("nomic");
-}
-
-function cleanLabel(value: unknown, fallback: string): string {
-  // oxlint-disable-next-line no-control-regex -- strip control characters from a model label
-  const text = typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
-  return text || fallback;
-}
-
 /** Stable inject host id for one person and one desktop endpoint. The proxy port is not in the id. */
 export function injectHostId(person: string, endpointId: string): string {
   const hash = createHash("sha256").update(person.trim().toLowerCase()).digest("hex").slice(0, 6);
@@ -226,20 +174,21 @@ export function injectHostId(person: string, endpointId: string): string {
   return isDesktopHostId(id) ? id : "";
 }
 
-function assignEndpoints(items: unknown): { ok: true; endpoints: LoopbackEndpoint[] } | { ok: false; error: string } {
-  if (!Array.isArray(items)) return { ok: false, error: INVALID_BASE };
+function assignEndpoints(items: unknown, lan = false): { ok: true; endpoints: LoopbackEndpoint[] } | { ok: false; error: string } {
+  const refused = lan ? INVALID_SOLO : INVALID_BASE;
+  if (!Array.isArray(items)) return { ok: false, error: refused };
   if (items.length > 20) return { ok: false, error: "At most 20 loopback servers." };
   const endpoints: LoopbackEndpoint[] = [];
   const seenUrl = new Set<string>();
   const usedId = new Set<string>();
   for (const item of items) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return { ok: false, error: INVALID_BASE };
+    if (!item || typeof item !== "object" || Array.isArray(item)) return { ok: false, error: refused };
     const record = item as Record<string, unknown>;
     for (const key of Object.keys(record)) {
-      if (key !== "id" && key !== "label" && key !== "baseUrl") return { ok: false, error: INVALID_BASE };
+      if (key !== "id" && key !== "label" && key !== "baseUrl") return { ok: false, error: refused };
     }
-    const baseUrl = normalizeLoopbackBase(record.baseUrl);
-    if (!baseUrl) return { ok: false, error: INVALID_BASE };
+    const baseUrl = lan ? normalizeEndpointBase(record.baseUrl, true) : normalizeLoopbackBase(record.baseUrl);
+    if (!baseUrl) return { ok: false, error: refused };
     if (seenUrl.has(baseUrl)) continue;
     seenUrl.add(baseUrl);
     let id = typeof record.id === "string" ? record.id.trim().toLowerCase() : "";
@@ -248,6 +197,22 @@ function assignEndpoints(items: unknown): { ok: true; endpoints: LoopbackEndpoin
     endpoints.push({ id, label: cleanLabel(record.label, `:${new URL(baseUrl).port}`), baseUrl });
   }
   return { ok: true, endpoints };
+}
+
+/** Write-only keys for endpoints in the saved list. null deletes. The secret is not returned. */
+function parseEndpointKeys(value: unknown, endpoints: readonly LoopbackEndpoint[]): Array<[string, string | null]> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > 20) return null;
+  const allowed = new Set(endpoints.map((row) => row.id));
+  const out: Array<[string, string | null]> = [];
+  for (const [id, item] of entries) {
+    if (!allowed.has(id)) return null;
+    if (item === null) { out.push([id, null]); continue; }
+    if (typeof item !== "string" || item.length < 1 || item.length > 500 || /[\r\n]/.test(item)) return null;
+    out.push([id, item]);
+  }
+  return out;
 }
 
 const textHeaders = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
@@ -269,15 +234,21 @@ export class DesktopLocalModels {
   private server: Server | null = null;
   private port = 0;
   private loaded = false;
-
-  /** `languageOf`: the language a person reads the proxy's own sentences in. */
-  constructor(dataDir: string, bridges: BridgeClient, ownerName: (person: string) => string = () => "", teamsOf: (person: string) => readonly string[] = () => [], now: () => number = Date.now, languageOf: (person: string) => PersonLanguage = () => "en") {
+  private moving = false;
+  /** A solo server probes saved addresses itself. An organization server does not. */
+  private solo?: SoloLocalModels;
+  private keys: LocalModelEndpointKeys | null = null;
+  /** `languageOf`: the language a person reads the proxy's own sentences in.
+   * `options.solo`: this server is not an organization, so it may probe loopback and LAN addresses. */
+  constructor(dataDir: string, bridges: BridgeClient, ownerName: (person: string) => string = () => "", teamsOf: (person: string) => readonly string[] = () => [], now: () => number = Date.now, languageOf: (person: string) => PersonLanguage = () => "en", options?: { solo?: boolean; keys?: LocalModelEndpointKeys; fetchImpl?: typeof fetch }) {
     this.ownerName = ownerName;
     this.teamsOf = teamsOf;
     this.now = now;
     this.languageOf = languageOf;
     this.file = join(dataDir, "desktop-local-models.json");
     this.bridges = bridges;
+    this.keys = options?.keys ?? null;
+    if (options?.solo) this.solo = new SoloLocalModels(this.keys, options.fetchImpl);
   }
 
   /** Bind 127.0.0.1 only. The port is chosen by the OS. */
@@ -320,6 +291,7 @@ export class DesktopLocalModels {
     this.port = 0;
     for (const id of this.hostMeta.keys()) removeDesktopInjectHost(id);
     this.hostMeta.clear();
+    this.solo?.close();
   }
 
   /** Whether `who` may use the models of `owner`'s computer: the owner, the
@@ -340,15 +312,18 @@ export class DesktopLocalModels {
     const stored = key ? this.people.get(key) : undefined;
     const settings = stored ?? defaultSettings();
     const pub = key && settings.expose ? this.published.get(key)?.[0] : undefined;
-    const probes = key && settings.expose ? this.probes.get(key) : undefined;
+    const { endpoints, probes } = mergeCatalogs(pub?.endpoints ?? [], this.probes.get(key) ?? [], this.solo?.catalogs.get(key));
     return {
       expose: settings.expose,
       share: settings.share,
       shareWith: { people: [...settings.shareWith.people], teams: [...settings.shareWith.teams] },
       endpoints: settings.endpoints.map((row) => ({ ...row })),
-      published: (pub?.endpoints ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row, models: chatModels(row) })),
-      probes: (probes ?? []).filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row })),
-      connected: key ? this.bridges.connected(key) : false,
+      published: endpoints.filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row })),
+      probes: probes.filter((row) => settings.endpoints.some((endpoint) => endpoint.id === row.id)).map((row) => ({ ...row })),
+      // A solo server probes the addresses itself, so the card is not "offline" while the bridge is down.
+      connected: this.solo ? Boolean(key) : (key ? this.bridges.connected(key) : false),
+      transport: this.solo ? "server" : "desktop",
+      keyed: this.solo && key ? (this.keys?.ids(key) ?? []).filter((id) => settings.endpoints.some((row) => row.id === id)) : [],
     };
   }
 
@@ -386,12 +361,15 @@ export class DesktopLocalModels {
     for (const owner of new Set([who, ...this.people.keys()])) {
       const settings = this.people.get(owner);
       if (!settings?.expose || !this.reaches(owner, settings, who)) continue;
-      for (const publication of this.mediaPublications(owner)) {
+      const own = owner === who ? this.solo?.catalogs.get(owner) : undefined;
+      const sources = this.mediaPublications(owner).map((publication) => ({ publication, route: "d" }));
+      if (own) sources.unshift({ publication: own, route: "solo" });
+      for (const { publication, route } of sources) {
         for (const endpoint of publication.endpoints) {
           const hostId = injectHostId(owner, endpoint.id);
           if (!hostId || !this.hostMeta.has(hostId) || publication.probes?.some((probe) => probe.id === endpoint.id && probe.status === "offline")) continue;
           const uses = readyMedia(endpoint);
-          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/d/${hostId}/v1`, uses, desktopId: publication.desktopId });
+          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/${route}/${hostId}/v1`, uses, desktopId: publication.desktopId });
         }
       }
     }
@@ -401,22 +379,27 @@ export class DesktopLocalModels {
   /** The catalog advertises the same media this person can actually reach. */
   announced(person: string): AnnouncedModels | null {
     const all: AnnouncedModels = {};
-    for (const { uses } of this.mediaEndpoints(person)) {
+    const add = (uses: AnnouncedModels) => {
       for (const use of Object.keys(uses) as (keyof AnnouncedModels)[]) {
         all[use] = [...new Set([...(all[use] ?? []), ...uses[use]!])];
       }
-    }
+    };
+    for (const { uses } of this.mediaEndpoints(person)) add(uses);
     return Object.keys(all).length ? all : null;
   }
 
   update(person: string, body: unknown): { ok: true; value: DesktopLocalModelView } | { ok: false; error: string } {
     this.load();
     const key = person.trim().toLowerCase();
+    if (this.moving) return { ok: false, error: "Provider settings are already being updated." };
     if (!key) return { ok: false, error: "Sign in first." };
     if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, error: INVALID_BASE };
     const record = body as Record<string, unknown>;
+    const allowedNames = this.solo
+      ? ["expose", "share", "shareWith", "endpoints", "keys"]
+      : ["expose", "share", "shareWith", "endpoints"];
     for (const name of Object.keys(record)) {
-      if (name !== "expose" && name !== "share" && name !== "shareWith" && name !== "endpoints") return { ok: false, error: INVALID_BASE };
+      if (!allowedNames.includes(name)) return { ok: false, error: this.solo ? INVALID_SOLO : INVALID_BASE };
     }
     const current = this.people.get(key) ?? defaultSettings();
     let expose = current.expose;
@@ -438,15 +421,87 @@ export class DesktopLocalModels {
       shareWith = { people: parsed.people.filter((id) => id !== key), teams: parsed.teams };
     }
     if (record.endpoints !== undefined) {
-      const assigned = assignEndpoints(record.endpoints);
+      const assigned = assignEndpoints(record.endpoints, !!this.solo);
       if (!assigned.ok) return assigned;
       endpoints = assigned.endpoints;
     }
-    this.people.set(key, { expose, share, shareWith, endpoints });
+    let keyChanges: Array<[string, string | null]> | null = null;
+    if (record.keys !== undefined) {
+      const parsed = parseEndpointKeys(record.keys, endpoints);
+      if (!parsed) return { ok: false, error: INVALID_SOLO };
+      keyChanges = parsed;
+    }
+    // A removed or repointed endpoint must never pass its key to a new address.
+    const changes = new Map(keyChanges);
+    if (this.solo && record.endpoints !== undefined) {
+      for (const id of this.keys?.ids(key) ?? []) {
+        const old = current.endpoints.find((row) => row.id === id);
+        if (!changes.has(id) && !endpoints.some((row) => row.id === id && row.baseUrl === old?.baseUrl)) changes.set(id, null);
+      }
+    }
+    const previous = this.people.get(key);
+    try {
+      if (changes.size && !this.keys) throw new Error("No key store");
+      const undo = changes.size ? this.keys?.apply(key, [...changes]) : undefined;
+      this.people.set(key, { expose, share, shareWith, endpoints });
+      try { this.save(); } catch (error) {
+        if (previous) this.people.set(key, previous);
+        else this.people.delete(key);
+        undo?.();
+        throw error;
+      }
+    } catch { return { ok: false, error: "Could not save these settings." }; }
+    this.solo?.invalidate(key);
     if (!expose) { this.published.delete(key); this.probes.delete(key); }
-    this.save();
     this.syncPerson(key);
+    this.solo?.sync(this.people);
     return { ok: true, value: this.read(key) };
+  }
+
+  /** The provider lock protects its instance. Keep concurrent local edits
+   * out until the provider write or its rollback has finished too. */
+  async takeOver(person: string, url: string, label: string, secret: string | undefined, persist: (host: string) => Promise<void>) {
+    const baseUrl = normalizeEndpointBase(url, true);
+    if (!this.solo || !baseUrl || this.moving) return null;
+    const { expose, endpoints } = this.read(person);
+    const catalog = this.solo.catalogs.get(person);
+    const existing = endpoints.find((row) => row.baseUrl === baseUrl);
+    const id = existing?.id ?? `desku${randomBytes(4).toString("hex")}`;
+    const prior = this.keys?.get(person, id);
+    const updated = this.update(person, {
+      expose: true, endpoints: existing ? endpoints : [...endpoints, { id, label, baseUrl }],
+      ...(secret ? { keys: { [id]: secret } } : {}),
+    });
+    if (!updated.ok) return null;
+    this.moving = true;
+    try { await persist(ownInjectHostId(person, id)); }
+    catch (error) {
+      this.moving = false;
+      const restored = this.update(person, { expose, endpoints, ...(existing && secret ? { keys: { [id]: prior ?? null } } : {}) });
+      if (!restored.ok) throw new Error("Local model rollback failed");
+      if (catalog) this.solo.catalogs.set(person, catalog);
+      throw error;
+    } finally { this.moving = false; }
+    return this.prepare(person);
+  }
+
+  /** Settings GET and the PUT that follows a save. A solo server probes then. */
+  async prepare(person: string): Promise<DesktopLocalModelView> {
+    this.load();
+    const key = person.trim().toLowerCase();
+    if (this.solo && key) {
+      if (!this.people.has(key)) { this.people.set(key, defaultSettings()); this.syncPerson(key); }
+      await this.solo.probe(key, this.people.get(key)!);
+    }
+    return this.read(person);
+  }
+
+  /** Load saved addresses and register them even when the proxy did not bind. */
+  wakeSolo(): void {
+    if (!this.solo) return;
+    this.load();
+    this.solo.sync(this.people);
+    for (const person of this.people.keys()) void this.prepare(person).catch(reportBackgroundError);
   }
 
   /** Catalog from the owning desktop: ids, labels, and model ids. No URLs. */
@@ -624,7 +679,7 @@ export class DesktopLocalModels {
       if (!res.headersSent) {
         res.writeHead(503, textHeaders);
         res.end(DESKTOP_MODEL_UNAVAILABLE);
-      }
+      } else res.destroy();
     }
   }
 
@@ -647,7 +702,8 @@ export class DesktopLocalModels {
       res.end(DESKTOP_MODEL_REFUSED);
       return;
     }
-    const match = /^\/d\/(desk[a-z0-9]{3,24})\/v1(\/.*)$/.exec(url.pathname);
+    const soloRequest = url.pathname.startsWith("/solo/");
+    const match = /^\/(?:d|solo)\/(desk[a-z0-9]{3,24})\/v1(\/.*)$/.exec(url.pathname);
     // A path outside the allowlist is 404 whatever its query, so an SDK call
     // the proxy does not carry (count_tokens?beta=true, HEAD /api/hello, an
     // edit the computer never announced) gets the "not here" an engine or a
@@ -737,6 +793,15 @@ export class DesktopLocalModels {
       const voiceList = httpPath === "/voices" || httpPath === "/audio/voices";
       return voiceList ? published.length > 0 : model !== undefined && published.includes(model);
     };
+    if (soloRequest) {
+      const catalog = this.solo?.catalogs.get(caller);
+      const endpoint = this.people.get(caller)?.endpoints.find((row) => row.id === meta.endpointId);
+      if (!media || caller !== meta.person || grant.desktopId || !this.solo || !catalog || !endpoint || !lists(catalog)) {
+        res.writeHead(403, unavailableHeaders).end(DESKTOP_MODEL_UNAVAILABLE);
+        return;
+      }
+      return this.solo.forward(caller, endpoint, httpPath, raw, contentType, carried.cap, res);
+    }
     // The computer the grant named, or the person's chat computer; when it
     // sleeps or is set to Never, another online computer of theirs that
     // publishes the same model takes the request.
@@ -897,10 +962,11 @@ export class DesktopLocalModels {
       const raw = JSON.parse(readFileSync(this.file, "utf8")) as { people?: unknown };
       if (!raw || typeof raw !== "object" || !raw.people || typeof raw.people !== "object") return;
       for (const [person, value] of Object.entries(raw.people as Record<string, unknown>)) {
-        const parsed = parseStored(value);
+        const parsed = parseStored(value, !!this.solo);
         const key = person.trim().toLowerCase();
         if (parsed && key) this.people.set(key, parsed);
       }
+      this.solo?.sync(this.people);
     } catch { /* missing or unreadable: both switches stay off */ }
   }
 
@@ -911,11 +977,11 @@ export class DesktopLocalModels {
   }
 }
 
-function parseStored(value: unknown): PersonSettings | null {
+function parseStored(value: unknown, lan = false): PersonSettings | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
   if (typeof record.expose !== "boolean" || typeof record.share !== "boolean" || !Array.isArray(record.endpoints)) return null;
-  const assigned = assignEndpoints(record.endpoints);
+  const assigned = assignEndpoints(record.endpoints, lan);
   // a share saved before the recipients existed is the whole organization's, as it was
   const shareWith = parseRecipients(record.shareWith ?? {}) ?? { people: [], teams: [] };
   if (!assigned.ok) return { expose: record.expose, share: record.share, shareWith, endpoints: [] };

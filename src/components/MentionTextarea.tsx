@@ -47,6 +47,42 @@ function syncMirrorGutter(input: HTMLTextAreaElement, mirror: HTMLElement): void
   if (mirror.style.getPropertyValue("--mention-bar-start") !== start) mirror.style.setProperty("--mention-bar-start", start);
 }
 
+/** A draft that used to scroll and no longer does. The bar is gone, so a
+ * leftover pad would wrap the highlight before the caret. Clearing does not
+ * read the box: a short key must not lay the window out. */
+function clearMirrorGutter(mirror: HTMLElement): void {
+  for (const name of ["--mention-bar-end", "--mention-bar-start"]) {
+    const current = mirror.style.getPropertyValue(name);
+    if (current && current !== "0px") mirror.style.setProperty(name, "0px");
+  }
+}
+
+function applyMirrorGutter(input: HTMLTextAreaElement, mirror: HTMLElement): void {
+  if (!draftMayScroll(input.value)) {
+    clearMirrorGutter(mirror);
+    return;
+  }
+  syncMirrorGutter(input, mirror);
+}
+
+/** The first observation is the mount size; the layout effect already
+ * measured a long draft. A later width change can show or hide a classic
+ * bar with no key. A short draft clears and does not read the box. */
+function watchMirrorWidth(input: HTMLTextAreaElement, mirror: HTMLElement): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
+  let width = -1;
+  const observer = new ResizeObserver((entries) => {
+    const next = Math.round(entries[0]?.contentRect.width ?? -1);
+    if (next < 0 || next === width) return;
+    const initial = width < 0;
+    width = next;
+    if (initial) return;
+    applyMirrorGutter(input, mirror);
+  });
+  observer.observe(input);
+  return () => observer.disconnect();
+}
+
 /** A native textarea retains selection, undo, IME and accessibility. Its
  * aria-hidden mirror paints mentions without changing wrapping or caret offsets.
  * Height comes from an in-flow sizer, not from the textarea. A plain key only
@@ -87,6 +123,11 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     let frame = 0;
     let follow = 0;
     const onInput = () => {
+      // A shrink must not let the previous frame measure the bar back on.
+      if (!draftMayScroll(input.value) && follow) {
+        cancelAnimationFrame(follow);
+        follow = 0;
+      }
       if (frame) cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -112,23 +153,33 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
         }
         // One line never scrolls, and reading the box there would lay the
         // window out on the plain-key path. A line break parks the caret.
-        // A draft long enough to grow a classic bar pads the mirror. A short
-        // one-line key takes neither read.
-        if (text.includes("\n") || text.length >= GUTTER_READ_AT) {
+        // A draft long enough to grow a classic bar pads the mirror. When
+        // that draft shrinks, the bar goes away and the old pad would wrap
+        // the highlight before the caret, so the short path clears it and
+        // does not read the box.
+        if (draftMayScroll(text)) {
           if (follow) cancelAnimationFrame(follow);
           follow = requestAnimationFrame(() => {
             follow = 0;
-            if (text.includes("\n")) parkCaret(input);
+            if (!draftMayScroll(input.value)) {
+              clearMirrorGutter(mirror);
+              return;
+            }
+            if (input.value.includes("\n")) parkCaret(input);
             syncMirrorGutter(input, mirror);
             mirror.scrollTop = input.scrollTop;
             mirror.scrollLeft = input.scrollLeft;
           });
+        } else {
+          clearMirrorGutter(mirror);
         }
       });
     };
     input.addEventListener("input", onInput);
+    const stopWidth = watchMirrorWidth(input, mirror);
     return () => {
       input.removeEventListener("input", onInput);
+      stopWidth();
       if (frame) cancelAnimationFrame(frame);
       if (follow) cancelAnimationFrame(follow);
     };
@@ -142,13 +193,13 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   }, [inputRef]);
   const shown = latest.current;
   // A saved draft, or a shell render while text is already there, does not
-  // go through the key path. Pad the mirror once then. A short draft does
-  // not read the box.
+  // go through the key path. Pad the mirror once then. A short draft clears
+  // a gutter left by a longer one and does not read the box.
   useLayoutEffect(() => {
     const input = inputRef.current;
     const mirror = mirrorRef.current;
-    if (!input || !mirror || !draftMayScroll(input.value)) return;
-    syncMirrorGutter(input, mirror);
+    if (!input || !mirror) return;
+    applyMirrorGutter(input, mirror);
   }, [shown, inputRef]);
   const plainShown = mentionRanges(shown, peers, everyone).length === 0;
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>

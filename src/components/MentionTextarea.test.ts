@@ -44,6 +44,11 @@ it("sizes the composer, its mirror and its sizer from one rule, 14 px, 16 px on 
 // keeps its native bar, which narrows the textarea, so the mirror's end padding
 // follows that width. The read is offsetWidth. It runs only for a line break
 // or a draft long enough to reach the six-line cap, never on a short one-line key.
+// A draft that shrinks back under that cap used to leave the old bar width on
+// the mirror, so the highlight wrapped before the caret. The short path clears
+// the variables and does not read the box. A later width change measures again,
+// because the bar can appear or vanish without a key. The mount observation is
+// not a change: the layout effect already padded a long draft.
 it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHeight read", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -59,7 +64,7 @@ it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHei
   expect(source).not.toContain("field-sizing");
   expect(source).toContain("mention-editor-sizer");
   const plainStart = source.indexOf("sizerNode.nodeValue");
-  const plain = source.slice(plainStart, source.indexOf("text.includes", plainStart));
+  const plain = source.slice(plainStart, source.indexOf("draftMayScroll", plainStart));
   expect(plain).not.toContain("scrollHeight");
   expect(plain).not.toContain("offsetWidth");
   expect(plain).not.toContain("clientWidth");
@@ -67,4 +72,6 @@ it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHei
   expect(source).toContain("offsetWidth");
   expect(source).toContain("text.includes(\"\\n\")");
   expect(source).toContain("GUTTER_READ_AT");
+  expect(source).toContain("clearMirrorGutter");
+  expect(source).toContain("ResizeObserver");
 });

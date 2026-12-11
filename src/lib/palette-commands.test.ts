@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 
 describe("buildPaletteSections", () => {
-  it("lists every bot's favorite artifacts under Artifacts, the bot's name beside each", () => {
+  it("lists every bot's favorite artifacts under Pages, the bot's name beside each", () => {
     const sections = buildPaletteSections(context({ artifacts: [
       { id: "art_cpu0001", botId: "b2", title: "CPU load", favorite: true },
       { id: "art_tix0001", botId: "b1", title: "Open tickets", favorite: false },
@@ -54,7 +54,11 @@ describe("buildPaletteSections", () => {
     ] }));
     expect(sections.map((section) => section.group)).toEqual(["conversations", "bots", "artifacts", "navigation", "settings", "help"]);
     const artifacts = sections.find((section) => section.group === "artifacts")!;
-    expect(artifacts.label).toBe("Artifacts");
+    // The heading reads "Pages" on purpose (D-20261210-009): what a bot makes
+    // is a page, and the command palette group uses that word. The rows stay
+    // the favorites of the bots this viewer sees, the bot's name beside each.
+    // The old expectation "Artifacts" is what broke this test after that rename.
+    expect(artifacts.label).toBe("Pages");
     expect(artifacts.items).toEqual([expect.objectContaining({ id: "artifact:art_cpu0001", label: "CPU load", detail: "Moss", action: { kind: "artifact", botId: "b2", artifactId: "art_cpu0001", title: "CPU load" } })]);
     const searched = buildPaletteSections(context({ query: "cpu", artifacts: [{ id: "art_cpu0001", botId: "b2", title: "CPU load", favorite: true }] }));
     expect(searched.find((section) => section.group === "artifacts")?.items.map((item) => item.id)).toEqual(["artifact:art_cpu0001"]);

@@ -607,8 +607,7 @@ export interface ProviderAdapter {
     decision: {
       behavior: "allow" | "deny" | "answer";
       message?: string;
-      /** "Always allow this session": hand the provider its own remembered
-       * approval (Claude's suggested permission rules, ACP `allow_always`)
+      /** "Always allow this session": hand the provider its own remembered approval (Claude's suggested permission rules, ACP `allow_always`)
        * so it stops asking about this operation for the rest of the
        * session. The app keeps no grant of its own. source "auto": Sagax itself (an approval rule); absent: the person. */
       always?: boolean; source?: "auto";

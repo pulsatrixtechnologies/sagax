@@ -79,15 +79,23 @@ describe("own page window: chrome until hover (#2336)", () => {
   it("shows the header on keyboard focus and hides it when focus leaves", async () => {
     render({ follow: true });
     await flush();
-    // no × here (M-20261207-067: the system's buttons close the window):
-    // the pin stands in for the hidden controls, hidden ones
-    // stay in the tab order and reveal the header when focused
-    const control = host.querySelector("[data-page-pin-bar]") as HTMLButtonElement;
+    // no × here (M-20261207-067: the system's buttons close the window).
+    // The icon actions fold into one button (D-20261210-029): that button
+    // stays in the tab order and reveals the header. The icons inside stay
+    // out of the tab order until the button opens, then a focused one
+    // reveals the header too.
+    const control = host.querySelector("[data-page-actions]") as HTMLButtonElement;
+    const pin = host.querySelector("[data-page-pin-bar]") as HTMLButtonElement;
     expect(control.tabIndex).toBe(0);
+    expect(pin.tabIndex).toBe(-1);
     act(() => { control.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
     expect(surface().dataset.pageChrome).toBe("shown");
     act(() => { control.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null })); });
     expect(surface().dataset.pageChrome).toBe("hidden");
+    act(() => { control.click(); });
+    expect(pin.tabIndex).toBe(0);
+    act(() => { pin.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
+    expect(surface().dataset.pageChrome).toBe("shown");
   });
 
   it("no × in the bar: the system's window buttons already close the window (M-20261207-067)", async () => {

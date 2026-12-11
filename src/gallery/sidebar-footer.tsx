@@ -9,6 +9,9 @@
  * update button out (the foot as it was before it); &width=<px> (280) and
  * &name=<text> (a long one by default); &apps=<0-3> connected apps; &points=0 / &title=0 switch "Show my
  * points" / "Show my title" off.
+ * [M-20261210-019] &inbox=<n>: n requests wait on the person, the Inbox bell's
+ * badge; &notices=<n> adds n sample notices to it (the shell's one source
+ * publishes the real ones).
  * ?skin=<id>&lang=<code> */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -21,6 +24,7 @@ import { resetAchievementsForTests } from "../lib/achievements";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { StoreProvider } from "../state/store";
+import { publishInboxNotices } from "../lib/inbox-notices";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -73,6 +77,7 @@ if (params.get("view") === "foot") {
     const path = new URL(url, location.href).pathname;
     const apps = [["Gmail", "mail.google.com"], ["Notion", "notion.so"], ["Google Drive", "drive.google.com"]].slice(0, Math.min(3, Math.max(0, Number(params.get("apps") ?? 3))));
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    if (path === "/api/approvals" && new URL(url, location.href).searchParams.get("count") === "1") return json({ count: Number(params.get("inbox")) || 0 });
     // &data=real: the shape an organization server really answers
     // (2026-10-26): its own servers on MCP hosts (headers, no sign-in state;
     // one of them twice, once from a marketplace plugin), and the person's
@@ -106,6 +111,10 @@ if (params.get("view") === "foot") {
     return realFetch(input, init);
   }) as typeof window.fetch;
 }
+
+publishInboxNotices(Array.from({ length: Math.max(0, Number(params.get("notices")) || 0) }, (_, index) => ({
+  id: `sample-${index}`, family: "fix" as const, title: `${index + 1}`, dismiss: () => {},
+})));
 
 const places: SidebarPlace[] = [
   { key: "plugins", tourId: "nav-apps", label: t("connectApps.title"), icon: Puzzle, animation: "puzzle", onSelect: () => {} },

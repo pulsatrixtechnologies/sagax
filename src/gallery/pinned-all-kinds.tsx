@@ -18,6 +18,9 @@
  * form now carries the widget row the conversation draws (a checklist with
  * its two actions): the pinned card draws it, never words and a text box.
  * qchecklist | qform | qchoice: a question card of that kind, pinned.
+ * asked (D-20261210-019): the conversation of the bot that handed the work
+ * over (Kiro), when both bots are the same person's: the parked work's
+ * input request alone, answered in place, and pinned.
  * Every action is recorded in window.__decisions. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -67,9 +70,12 @@ window.fetch = async (input, init) => {
 const DAY = 86_400_000;
 const now = Date.now();
 const fr = lang === "fr";
-const bot = { id: "bot-orla", name: "Orla", color: "violet", threadId: "thread-main", messages: [], tasks: [] } as unknown as Bot;
+const orla = { id: "bot-orla", name: "Orla", color: "violet", threadId: "thread-main", messages: [], tasks: [] } as unknown as Bot;
+const kiro = { id: "bot-kiro", name: "Kiro", color: "blue", threadId: "thread-main", messages: [], tasks: [] } as unknown as Bot;
+// the conversation's bot: Kiro's own when it handed the work over (asked)
+const bot = which === "asked" ? kiro : orla;
 const store = {
-  state: { bots: [bot], instances: [], groups: [], routines: [] },
+  state: { bots: [orla, kiro], instances: [], groups: [], routines: [] },
   dispatch: (action: unknown) => { window.__decisions.push(action); },
   flushBotPatches: async () => null,
 } as unknown as ReturnType<typeof useStore>;
@@ -80,9 +86,9 @@ const handoff = {
   attention: { kind: "question", botId: bot.id, botName: bot.name, threadId: "work-1", sourceMessageId: "src-1", openedBy: { botId: "bot-kiro", name: "Kiro" }, items: [{ text: QUESTION }] },
 } as unknown as Message;
 const inputRequest = {
-  id: "input-1", role: "bot", kind: "activity", at: now - 39 * 60_000, text: "", from: { botId: bot.id, name: bot.name, color: "violet" },
+  id: "input-1", role: "bot", kind: "activity", at: now - 39 * 60_000, text: "", from: { botId: orla.id, name: orla.name, color: "violet" },
   tool: { name: `Orla needs your input: ${QUESTION}`, ok: true },
-  inputRequest: { botId: bot.id, threadId: "work-1", botName: bot.name, title: fr ? "Travail d'équipe" : "Teammate work", question: QUESTION },
+  inputRequest: { botId: orla.id, threadId: "work-1", botName: orla.name, title: fr ? "Travail d'équipe" : "Teammate work", question: QUESTION },
 } as unknown as Message;
 const oldChoice = {
   id: "old-q", role: "bot", kind: "options", at: now - 2 * DAY, text: "", from: { botId: bot.id, name: bot.name, color: "violet" },
@@ -107,15 +113,15 @@ const briefOffer = {
     : { title: "Keep today's brief?", subtitle: "Today's brief was on by default, without you choosing it: I stopped it. If you say yes, I send it to you every day at 08:00, as one of my routines, which you can pause, edit or delete.", options: ["Yes", "Not now"], proactiveProposal: { id: "proposal-brief" } },
 } as unknown as Message;
 
-const current = which === "offer" || which === "form" || which.startsWith("q") ? [] : [handoff, inputRequest];
+const current = which === "offer" || which === "form" || which.startsWith("q") ? [] : which === "asked" ? [inputRequest] : [handoff, inputRequest];
 const earlier = which === "two" ? [oldChoice] : which === "approval" ? [oldApproval] : which === "offer" ? [briefOffer] : [];
 const hidden = pending.inputRequestsDrawnElsewhere(current);
 
 /** One item as the server serves it, with its message. */
 function served(message: Message, threadId: string): ServedWaitingItem {
-  const words = message.attention?.items[0]?.text ?? message.card?.questionRequest?.questions[0]?.question ?? message.card?.title ?? "";
-  const kind: ServedWaitingItem["kind"] = message.attention ? "request" : message.card?.proactiveProposal ? "proposal" : message.card?.questionRequest ? "question" : "approval";
-  const id = message.attention ? `attention:${message.id}` : message.card?.proactiveProposal ? `proactive:${message.card.proactiveProposal.id}` : message.card?.requestId ?? message.id;
+  const words = message.attention?.items[0]?.text ?? message.inputRequest?.question ?? message.card?.questionRequest?.questions[0]?.question ?? message.card?.title ?? "";
+  const kind: ServedWaitingItem["kind"] = message.attention || message.inputRequest ? "request" : message.card?.proactiveProposal ? "proposal" : message.card?.questionRequest ? "question" : "approval";
+  const id = message.attention || message.inputRequest ? `attention:${message.id}` : message.card?.proactiveProposal ? `proactive:${message.card.proactiveProposal.id}` : message.card?.requestId ?? message.id;
   return {
     id, kind, botId: bot.id, botName: bot.name, threadId, messageId: message.id, at: message.at, ageMs: now - message.at, title: words, text: words, options: [],
     answerWith: "text", freeText: true, skippable: true, message, ...(message.card?.proactiveProposal ? { proactiveId: message.card.proactiveProposal.id } : {}),
@@ -202,6 +208,11 @@ function Gallery() {
           <Bubble>{fr ? "Orla : la routine du soir a préparé tes brouillons." : "Orla: the evening routine prepared your drafts."}</Bubble>
         ) : which === "offer" ? (
           <Bubble>{fr ? "Orla : la migration du siège est terminée." : "Orla: the head office migration is done."}</Bubble>
+        ) : which === "asked" ? (
+          <>
+            <Bubble>{fr ? "Kiro : j'ai confié la migration à Orla." : "Kiro: I handed the migration to Orla."}</Bubble>
+            <InputRequestCard message={inputRequest} threadId="thread-main" conversationBotId={kiro.id} />
+          </>
         ) : (
           <>
             <Bubble>{fr ? "Orla : Kiro m'a passé la migration, il reste une décision pour toi." : "Orla: Kiro handed me the migration, one decision is left for you."}</Bubble>
@@ -212,7 +223,7 @@ function Gallery() {
         <div className="h-10" />
       </div>
       <div data-composer-dock className={`mx-auto w-full ${narrow ? "px-3 pb-3" : "max-w-[760px] px-6 pb-6"}`}>
-        <ComposerPendingStrip bot={bot} pinned={pinned} threadId="thread-main" storeBots={[bot]} approvalBotFor={() => bot} onCancelTurn={() => window.__decisions.push({ type: "cancelTurn" })} />
+        <ComposerPendingStrip bot={bot} pinned={pinned} threadId="thread-main" storeBots={[orla, kiro]} approvalBotFor={() => bot} onCancelTurn={() => window.__decisions.push({ type: "cancelTurn" })} />
         <div className="rounded-2xl border border-hairline bg-card px-4 py-3 text-[14px] text-ink-secondary">
           {t("composer.placeholder.bot", { name: bot.name })}
         </div>

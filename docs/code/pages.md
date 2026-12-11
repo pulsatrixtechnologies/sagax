@@ -806,8 +806,32 @@ words mean the same thing, and `propose_page` is the tool. Rules:
 - The words (`src/locales/apps-naming.test.ts`): what a bot makes in Sagax is
   a "page" ("Sagax page" beside a Claude artifact); strings that say "app"
   stay; no string calls it an "Artifact".
-- Next lots: move the stored artifacts into the page registry, one refresh
-  mechanism, the same bar and share on every entry, the native surfaces.
+- 2026-12-10 (M-20261210-003, "only pages"): one store, the page registry.
+  - A page that refreshes itself is a record of `published-pages.json` under
+    an `art_` id, private to its person (draft, no link), with `selfRefresh`
+    (source, interval), `pinned` (the favorite) and `window` (popped,
+    bounds). `server/pages/page-source-store.ts` answers the artifact store's
+    interface over the registry, so the routes of older clients
+    (`/api/artifacts`, `/api/bots/:id/artifacts/...`), the chat card, the
+    stills and the refresher read and write pages. Its last run and data sit
+    beside the index (`page-sources.json`).
+  - One refresher: `server/pages/page-source-refresh.ts` (moved from
+    `server/artifacts/artifact-refresh.ts`), the artifact store's pause after
+    three failures; its pass also runs the published pages' declared data
+    (`page-data-refresh.ts` has no timer of its own).
+  - A self-refreshing page's frame carries the data bridge
+    (`window.sagax.data`, `onData`), its data for its own person only.
+  - At start, `server/pages/page-source-migration.ts` moves `artifacts.json`
+    into the registry once (same ids, owner, every kept document as a
+    version, data, refresh state, pin, window), then renames it
+    `artifacts.json.moved`. Idempotent and resumable.
+  - Tools: `propose_page` takes `source`, `interval_seconds`, `paused` (and
+    revises an `art_` page by its `page_id`); `list_pages` and `delete_page`
+    reach this bot's pages for this conversation's person only
+    (`server/routes/page-list-tools.ts`). `save_artifact`, `update_artifact`,
+    `list_artifacts` and `delete_artifact` left the list and stay callable
+    (`RETIRED_AGENT_TOOLS`). In a room, `propose_page` (html) makes the page
+    with the page store, private to whoever asked.
 
 ## Artifacts: saved widgets that refresh without a turn (2026-10-16)
 

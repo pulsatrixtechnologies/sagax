@@ -122,3 +122,78 @@ describe("a page made from a room", () => {
     ]);
   });
 });
+
+describe("a bot lists, revises and deletes its pages for this person, never another person's", () => {
+  async function call(store: ArtifactStore, pages: PublishedPages, threadId: string, botId: string, tool: string, args: Record<string, unknown> = {}, person: (threadId: string) => string | null | undefined = (thread) => (thread === "t-ana" ? "ana" : "ben")) {
+    const route = createArtifactInternalRoutes({
+      artifacts: () => store, pages, ownsThread: () => true,
+      speaker: (thread) => person(thread) ?? undefined,
+      person: (_bot, thread) => person(thread),
+    });
+    const sent: Array<{ status: number; body: any }> = [];
+    await route({
+      res: {} as ServerResponse,
+      path: "/api/internal/artifacts",
+      method: "POST",
+      json: ((_res: ServerResponse, status: number, body: unknown) => { sent.push({ status, body }); }) as InternalRouteContext["json"],
+      capability: { botId, threadId, generation: "g" },
+      readBody: async () => ({ tool, args }),
+    });
+    return sent[0]!;
+  }
+
+  function world() {
+    const { store, pages } = stores()[1]!;
+    const propose = (ownerId: string, botId: string, threadId: string, title: string) => {
+      const made = pages.propose({ ownerId, botId, threadId, title, kind: "markdown", content: `# ${title}` });
+      if (!made.ok) throw new Error(made.error);
+      return made.page.id;
+    };
+    return { store, pages, propose };
+  }
+
+  it("two people on one team bot: each list holds only that person's pages, both kinds", async () => {
+    const { store, pages, propose } = world();
+    const anaPage = propose("ana", "team-bot", "t-ana", "Ana report");
+    const benPage = propose("ben", "team-bot", "t-ben", "Ben report");
+    propose("ana", "other-bot", "t-other", "Other bot");
+    const anaLive = (await call(store, pages, "t-ana", "team-bot", "save_artifact", { title: "Ana board", html: "<p>", source: { kind: "command", command: "x" }, interval_seconds: 60 })).body.artifact.id;
+    const benLive = (await call(store, pages, "t-ben", "team-bot", "save_artifact", { title: "Ben board", html: "<p>" })).body.artifact.id;
+    const ids = async (thread: string) => ((await call(store, pages, thread, "team-bot", "list_pages")).body.pages as Array<{ id: string }>).map((page) => page.id).sort();
+    expect(await ids("t-ana")).toEqual([anaPage, anaLive].sort());
+    expect(await ids("t-ben")).toEqual([benPage, benLive].sort());
+    // the old name answers the same pages
+    expect(((await call(store, pages, "t-ana", "team-bot", "list_artifacts")).body.pages as Array<{ id: string }>).map((page) => page.id).sort()).toEqual([anaPage, anaLive].sort());
+    // what the bot is told of a page that refreshes itself: its settings, never its document
+    const listed = (await call(store, pages, "t-ana", "team-bot", "list_pages")).body.pages.find((page: { id: string }) => page.id === anaLive);
+    expect(listed).toMatchObject({ id: anaLive, title: "Ana board", status: "draft", source: { kind: "command", command: "x" }, interval_seconds: 60, refresh: { state: "idle" } });
+    expect(JSON.stringify(listed)).not.toContain("<p>");
+  });
+
+  it("refuses to delete or revise another person's page, and deletes this person's", async () => {
+    const { store, pages, propose } = world();
+    const benPage = propose("ben", "team-bot", "t-ben", "Ben report");
+    const benLive = (await call(store, pages, "t-ben", "team-bot", "save_artifact", { title: "Ben board", html: "<p>" })).body.artifact.id;
+    const anaPage = propose("ana", "team-bot", "t-ana", "Ana report");
+    const anaLive = (await call(store, pages, "t-ana", "team-bot", "save_artifact", { title: "Ana board", html: "<p>" })).body.artifact.id;
+    for (const id of [benPage, benLive]) {
+      expect((await call(store, pages, "t-ana", "team-bot", "delete_page", { page_id: id })).status).toBe(404);
+      expect((await call(store, pages, "t-ana", "team-bot", "delete_artifact", { artifact_id: id })).status).toBe(404);
+    }
+    expect((await call(store, pages, "t-ana", "team-bot", "update_artifact", { artifact_id: benLive, title: "Taken" })).status).toBe(404);
+    expect(pages.get(benPage)).not.toBeNull();
+    expect(store.get(benLive)?.title).toBe("Ben board");
+    // another bot never reaches them either, for the same person
+    expect((await call(store, pages, "t-ana", "other-bot", "delete_page", { page_id: anaPage })).status).toBe(404);
+    // nobody known: nothing listed, nothing deleted
+    expect((await call(store, pages, "t-x", "team-bot", "list_pages", {}, () => undefined)).body.pages).toEqual([]);
+    expect((await call(store, pages, "t-x", "team-bot", "delete_page", { page_id: anaPage }, () => undefined)).status).toBe(404);
+    // this person's own, both kinds
+    expect((await call(store, pages, "t-ana", "team-bot", "delete_page", { page_id: anaPage })).status).toBe(200);
+    expect((await call(store, pages, "t-ana", "team-bot", "delete_page", { page_id: anaLive })).status).toBe(200);
+    expect(pages.get(anaPage)).toBeNull();
+    expect(store.get(anaLive)).toBeNull();
+    // a one-person server: every page of the bot is that person's
+    expect(((await call(store, pages, "t-ben", "team-bot", "list_pages", {}, () => null)).body.pages as unknown[])).toHaveLength(2);
+  });
+});

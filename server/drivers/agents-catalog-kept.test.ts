@@ -90,10 +90,14 @@ async function wireBytes(env: Record<string, string>): Promise<{ bytes: number; 
  * 107,981 and 63,018); merged 105,503 before and 60,542 after (was 105,758
  * and 63,011). The 2% band is unchanged. */
 const KEPT_BASELINE = {
+  // M-20261210-003: the four artifact tools left the list (still callable),
+  // propose_page takes a source and list_pages, delete_page join: each
+  // "before" down to its measured wire, as the wire test's BUDGET_BASELINE.
+  // Each "after" stays (measured 61,171 and 61,164, inside its 2% band).
   // ACP engines, Muse Code, Pi on a cloud model, the chat-completions engines
-  plain: { before: 107726, after: 60549 },
+  plain: { before: 105574, after: 60549 },
   // Codex: each family of what it lists is one tool
-  merged: { before: 105503, after: 60542 },
+  merged: { before: 104520, after: 60542 },
 } as const;
 
 let leftOut: string[] = [];

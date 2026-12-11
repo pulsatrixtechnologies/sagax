@@ -24504,6 +24504,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     artifacts: () => artifactStore,
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     speaker: (threadId) => safetyPrincipal(threadId).principalId,
+    // list_pages, delete_page (server/routes/page-list-tools.ts): this conversation's person, null on a one-person server
+    pages: publishedPages,
+    person: (botId, threadId) => IDENTITY.kind !== "perspicax" ? null : safetyPrincipal(threadId).principalId ?? (store.bot(botId) ? pageOwnerFor(store.taskByThread(botId, threadId), effectiveBotOwner(store.bot(botId)!)) : undefined),
     chat: {
       messagesFor: (threadId) => store.messagesFor(threadId),
       appendMessage: (threadId, message) => store.appendMessage(threadId, message),

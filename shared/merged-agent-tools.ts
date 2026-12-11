@@ -16,7 +16,10 @@ export const MERGED_AGENT_TOOLS: Readonly<Record<string, readonly string[]>> = {
     "launch_cloud_agent", "cloud_agent_follow_up", "find_cloud_agent_by_pr", "list_cloud_agents", "get_cloud_agent",
     "cloud_agent_transcript", "list_cloud_agent_artifacts", "archive_cloud_agent", "cancel_cloud_agent",
   ],
+  // M-20261210-003: no longer listed (none of its tools is offered); kept so
+  // an engine that cached the family still has its call read
   artifacts: ["save_artifact", "update_artifact", "list_artifacts", "delete_artifact"],
+  pages: ["list_pages", "delete_page"],
   // #1989: list_routines and run_routine stay listed by their own names and
   // always load (agents-catalog DEFERRED), so a bot that owns a routine can
   // check it without ToolSearch finding a merged family under another name.
@@ -33,7 +36,8 @@ export const MERGED_AGENT_TOOLS: Readonly<Record<string, readonly string[]>> = {
 /** One short line per family, before its actions. */
 export const MERGED_AGENT_TOOL_INTROS: Readonly<Record<string, string>> = {
   cloud_agents: "Cloud coding agents on external providers.",
-  artifacts: "The person's artifacts (saved widgets).",
+  artifacts: "The person's pages (saved earlier as artifacts).",
+  pages: "Your pages for this person: list and delete.",
   routines: "Routines: propose and change. Use list_routines and run_routine by name to list or run.",
   conversation_history: "Earlier conversations: search and read.",
   workspace_files: "The bot's workspace files: read and search.",

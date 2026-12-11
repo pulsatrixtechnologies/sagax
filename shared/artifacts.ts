@@ -241,6 +241,11 @@ export function artifactOnlyNeeds(input: unknown): string[] {
   return needs;
 }
 
+/** What propose_page answers in a room (server/widgets/chat-widgets.ts): the
+ * page a bot makes there is a page that refreshes itself, kept by the page
+ * store with the room's own visibility (server/drivers/agents-call-artifacts.ts). */
+export const PAGES_ROOM_REFUSAL = "Pages are not available in rooms. Propose it in a direct conversation.";
+
 /** Favorites first, then newest change first. */
 export function sortArtifacts<T extends Pick<ArtifactSummary, "favorite" | "updatedAt" | "title">>(list: readonly T[]): T[] {
   return [...list].sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.updatedAt - a.updatedAt || a.title.localeCompare(b.title));

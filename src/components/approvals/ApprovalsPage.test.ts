@@ -156,7 +156,11 @@ describe("ApprovalsPage", () => {
     await click(host.querySelector("[data-chip=question]"));
     // question AND risky: none
     expect(rows()).toHaveLength(0);
-    expect(host.querySelector("[data-approvals-empty=filtered]")).not.toBeNull();
+    const filtered = host.querySelector("[data-approvals-empty=filtered]");
+    expect(filtered).not.toBeNull();
+    // D-20261206-088: a filtered inbox stays one line. The drawing is only for an inbox that is truly empty.
+    expect(filtered?.querySelector(".empty-art")).toBeNull();
+    expect(filtered?.textContent).toContain("Clear filters");
   });
 
   it("opens with the filters an address carries", async () => {
@@ -237,6 +241,9 @@ describe("ApprovalsPage", () => {
     await render();
     const empty = host.querySelector("[data-approvals-empty=calm]");
     expect(empty?.textContent).toContain("Nothing is waiting.");
+    // D-20261206-088: the calm empty is the shared illustration, with one way to the history.
+    expect(empty?.querySelector(".empty-art")).not.toBeNull();
+    expect(empty?.textContent).toContain("See the history");
     expect(host.querySelector("[data-approval-detail]")).toBeNull();
   });
 

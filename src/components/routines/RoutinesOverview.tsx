@@ -4,9 +4,10 @@
 // figures come from runFigures (src/lib/routine-figures.ts) over the runs the
 // app already holds; the rows from routineTableRows (src/lib/routine-table.ts).
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Repeat2, Rows3 } from "lucide-react";
+import { Check, Rows3 } from "lucide-react";
 import { StatCard } from "@/components/code/StatCard";
 import { PAGE_HEADER_BUTTON, PAGE_POPOVER, PageHeading, PageSearch, PageSegment } from "@/components/content-page";
+import { EmptyState } from "@/components/EmptyState";
 import { PillSelect } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
 import type { Routine, RoutineRun } from "@/lib/routines";
@@ -76,7 +77,7 @@ function RunsSection({ runs, now, period, onPeriod, loadingFigures, onFailedRuns
   </section>;
 }
 
-export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, loading, error, filtersMenu, groupBy = "none", onGroupBy, allRoutines, onCreate, onDuplicate, onViewRuns, openRoomOf, trendRuns, now: nowGiven, onOpen, onOpenRun, onRowMenu, renamingId, onRenameStart, onRenameSave, onRenameCancel, onFailedRuns }: {
+export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, loading, error, filtersMenu, groupBy = "none", onGroupBy, allRoutines, onCreate, onDuplicate, onViewRuns, openRoomOf, trendRuns, now: nowGiven, onOpen, onOpenRun, onRowMenu, renamingId, onRenameStart, onRenameSave, onRenameCancel, onFailedRuns, onEmptyCreate }: {
   /** The routines in the page's scope and bot filter. */
   routines: readonly Routine[];
   /** The runs in the same scope: the figures read them. */
@@ -113,6 +114,8 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
   onRenameCancel?: () => void;
   /** Opens the Run logs on the problems filter, for the period the cards show. */
   onFailedRuns: (period: RunsPeriod) => void;
+  /** The empty list's one action: create a routine. A filtered miss has no action. */
+  onEmptyCreate?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<RunsPeriod>("week");
@@ -155,7 +158,9 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
             {rows.map((row) => <RoutineTableRowView key={row.routine.id} row={row} now={now} viewerPrincipalId={viewerPrincipalId} onOpen={stable.onOpen} onOpenRun={stable.onOpenRun} onRowMenu={onRowMenu ? onRowMenuStable : undefined}
               renaming={renamingId === row.routine.id} onRenameStart={onRenameStart ? stable.onRenameStart : undefined} onRenameSave={onRenameSave ? stable.onRenameSave : undefined} onRenameCancel={onRenameCancel ? stable.onRenameCancel : undefined} />)}
           </div>
-        : !loading && !error && <div className="rounded-xl border border-dashed border-hairline/50 p-6 text-center text-[13px] text-ink-secondary"><Repeat2 size={20} className="mx-auto mb-2 opacity-60" aria-hidden="true" />{routines.length === 0 ? t("routines.empty") : t("routinesOverview.noMatch")}</div>}
+        : !loading && !error && (routines.length === 0
+          ? <EmptyState art="routine" title={t("routines.empty")} action={onEmptyCreate ? { label: t("routinesOverview.new"), onClick: onEmptyCreate } : undefined}>{t("routinesProfile.emptyLine")}</EmptyState>
+          : <div className="rounded-xl border border-dashed border-hairline/50 p-6 text-center text-[13px] text-ink-secondary">{t("routinesOverview.noMatch")}</div>)}
     </section>
   </div>;
 }

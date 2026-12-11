@@ -8,9 +8,10 @@
 // are the Routines table's own (RoutineGroupedTable), so folders, drag and
 // drop and every menu behave as they do there.
 import { useCallback, useMemo, useRef, type ReactNode } from "react";
-import { ChevronRight, Plus, Video } from "lucide-react";
+import { ChevronRight, Video } from "lucide-react";
 
 import { PAGE_PRIMARY_SMALL_BUTTON, PageEmpty, PageSection } from "@/components/content-page";
+import { EmptyState } from "@/components/EmptyState";
 import { CardRow, ProfileCard } from "@/components/profile-card";
 import type { CalendarCall } from "@/lib/calendar-calls";
 import { t } from "@/lib/i18n";
@@ -138,7 +139,7 @@ export function RoutinesProfileList(props: RoutinesProfileListProps) {
                 renamingId={renamingId} onRenameStart={stable.onRenameStart} onRenameSave={stable.onRenameSave} onRenameCancel={stable.onRenameCancel} /></div>
             : table(t("routineCalendar.scheduledRoutines"), rows, "all")
         : !loading && !error && (routines.length === 0
-          ? <PageEmpty title={t("routines.empty")} action={<button type="button" data-routines-empty-new="" onClick={onCreate} className={PAGE_PRIMARY_SMALL_BUTTON}><Plus size={13} aria-hidden="true" />{t("routinesOverview.new")}</button>}>{t("routinesProfile.emptyLine")}</PageEmpty>
+          ? <EmptyState pageEmpty art="routine" title={t("routines.empty")} action={{ label: t("routinesOverview.new"), onClick: onCreate, className: PAGE_PRIMARY_SMALL_BUTTON, "data-routines-empty-new": "" }}>{t("routinesProfile.emptyLine")}</EmptyState>
           : <PageEmpty title={t("routinesOverview.noMatch")}>{t("routinesProfile.noMatchLine")}</PageEmpty>)}
     </div>
     {calls.length > 0 && <div data-routines-calls=""><ProfileCard title={t("routineCalendar.scheduledCalls")} groupId="routines-calls">

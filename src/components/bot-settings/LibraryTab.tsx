@@ -10,7 +10,7 @@
 // (docs/superpowers/specs/2026-10-16-artifacts-design.md)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, Columns2, Copy, Download, FolderOpen, LoaderCircle, MessageSquare, MoreHorizontal, Pin, PinOff, RefreshCw, RotateCcw, Share, Trash2, Users, X } from "lucide-react";
+import { AppWindow, Columns2, Copy, Download, MessageSquare, MoreHorizontal, Pin, PinOff, RefreshCw, RotateCcw, Share, Trash2, Users, X } from "lucide-react";
 
 import { api, useStore, type Bot, type Group } from "@/state/store";
 import { groupThreadIds } from "@/lib/group-panel";
@@ -35,6 +35,9 @@ import { ArtifactDialogs, artifactStatus, useArtifactActions, type ArtifactActio
 import { canOpenArtifactInOwnWindow } from "../artifacts/artifact-windows";
 import { copyablePath, downloadThreadFile, FileHover, MediaPreviewDialog, MenuItem, PopoverMenu, useThreadFiles } from "./FilesSection";
 import { readableError } from "@/lib/plain-error";
+import { useComposerFilePicker } from "../Composer.tsx-parts/composer-attach";
+import { EmptyState } from "../EmptyState";
+import { SkeletonRows, useArrivalFade } from "../Skeleton";
 
 /** Opens Connect apps in this bot's install scope. */
 export function openBotPlugins(dispatch: ReturnType<typeof useStore>["dispatch"], botId: string): void {
@@ -96,7 +99,7 @@ function usePagesWhere(owner: string, key: string, keep: (page: PublishedPageSum
 export function LibraryTab({ bot }: { bot: Bot }) {
   const pages = useBotPages(bot.id);
   const files = useThreadFiles(bot);
-  return <LibraryTabView pages={pages} files={files} />;
+  return <LibraryTabView botId={bot.id} pages={pages} files={files} />;
 }
 
 /** A group's Library (2026-11-03): the files of the group's open
@@ -178,7 +181,7 @@ export function PersonLibraryBody(props: Omit<Parameters<typeof LibraryBody>[0],
   return <LibraryBody {...props} threadId="" list={props.files === null && props.filesError ? NO_ARTIFACTS_FAILED : NO_ARTIFACTS} pages={[]} emptyText={props.emptyText ?? t("personPanel.library.empty")} />;
 }
 
-function LibraryTabView({ pages, files }: { pages: CatalogPages; files: ReturnType<typeof useThreadFiles> }) {
+function LibraryTabView({ botId, pages, files }: { botId?: string; pages: CatalogPages; files: ReturnType<typeof useThreadFiles> }) {
   const { dispatch } = useStore();
   const advanced = useAdvancedMode();
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -209,12 +212,13 @@ function LibraryTabView({ pages, files }: { pages: CatalogPages; files: ReturnTy
       onAskRefresh={(page) => dispatch({ type: "send", botId: page.botId, text: t("pages.refreshPrompt", { title: page.title }), dataContext: { page: { pageId: page.id, title: page.title } } })}
       advanced={advanced}
       status={status}
+      botId={botId}
     />
   );
 }
 
 /** Everything the tab shows, given the loaded lists (tests render it). */
-export function LibraryBody({ threadId, files, filesError = false, onRetryFiles = () => {}, onJump = () => {}, onPinFile = () => {}, list, pages = null, onPageChange = () => {}, onPageRemoved = () => {}, onAskRefresh, advanced = false, now, status = null, openMenus = false, emptyText }: {
+export function LibraryBody({ threadId, files, filesError = false, onRetryFiles = () => {}, onJump = () => {}, onPinFile = () => {}, list, pages = null, onPageChange = () => {}, onPageRemoved = () => {}, onAskRefresh, advanced = false, now, status = null, openMenus = false, emptyText, botId, onAddFile }: {
   /** The conversation of the files; a file that names its own (a person's
    * Library, several conversations) is served from that one. */
   threadId: string;
@@ -239,6 +243,10 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   openMenus?: boolean;
   /** The empty state's line; the bot's by default. */
   emptyText?: string;
+  /** This Library's bot. The file picker action appears only while a composer for this bot and thread is mounted. */
+  botId?: string;
+  /** Add a file when there is no composer to open (a gallery, a person). */
+  onAddFile?: () => void;
 }) {
   const [error, setError] = useState("");
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -247,7 +255,10 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   const actions = useArtifactActions(list, setError);
   const at = (file: ThreadFile) => file.threadId ?? threadId;
 
+  const composerPicker = useComposerFilePicker(botId, threadId);
+  const addFile = botId ? composerPicker : onAddFile;
   const loading = (files === null && !filesError) || (list.artifacts === null && !list.error);
+  const arrive = useArrivalFade(loading);
   const failed = (files === null && filesError) && (list.artifacts === null && list.error);
   // #3128: pages shared in the bot's Library (the person's own and the ones
   // others shared) have a section of their own
@@ -324,15 +335,13 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   };
 
   return (
-    <div className="flex flex-col gap-4 px-4 pb-6 pt-2" data-library="">
+    <div className={cn("flex flex-col gap-4 px-4 pb-6 pt-2", arrive)} data-library="">
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       {shownNote && (
         <p role={shownNote.tone === "error" ? "alert" : "status"} className={cn("text-[12px]", shownNote.tone === "error" ? "text-danger" : "text-success")}>{shownNote.text}</p>
       )}
       {loading ? (
-        <div role="status" className="flex items-center justify-center gap-2 py-10 text-[13px] text-ink-secondary">
-          <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> {t("botPanel.library.loading")}
-        </div>
+        <SkeletonRows label={t("botPanel.library.loading")} rows={4} />
       ) : failed ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center text-[13px] text-ink-secondary">
           <span role="alert">{t("botPanel.library.error")}</span>
@@ -341,10 +350,9 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
           </button>
         </div>
       ) : items.length === 0 && sharedItems.length === 0 ? (
-        <div data-library-empty="" className="flex flex-col items-center gap-2 px-6 py-12 text-center text-ink-secondary">
-          <FolderOpen size={20} aria-hidden="true" />
-          <span className="text-[13px]">{emptyText ?? t("botPanel.library.empty")}</span>
-        </div>
+        <EmptyState data-library-empty="" art="library" title={t("empty.library.title")} action={addFile ? { label: t("empty.library.action"), onClick: addFile } : undefined}>
+          {emptyText ?? t("botPanel.library.empty")}
+        </EmptyState>
       ) : (
         <>
           {groups.pinned.length > 0 && card("pinned", t("botPanel.library.pinned"), groups.pinned)}

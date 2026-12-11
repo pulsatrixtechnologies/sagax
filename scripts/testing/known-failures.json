@@ -18,29 +18,6 @@
       "test": "reviews a Codex bot's conversation through Codex's own background call",
       "platforms": [
         "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/boot-host-order.test.ts",
-      "test": "binds every name a leaf reads through host in that table",
-      "platforms": [
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/boot-host-order.test.ts",
-      "test": "binds only names declared at the top level of server/index.ts",
-      "platforms": [
-        "ubuntu-latest",
         "windows-latest"
       ],
       "owner": "unassigned",
@@ -62,50 +39,6 @@
     {
       "file": "server/notification-routing.e2e.test.ts",
       "test": "an approval during a routine run (#1743) > names the execution card thread so Allow and withdraw hit the card",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/components/SettingsModal.oneCardLevel.dom.test.ts",
-      "test": "Settings keep one card level (#2175) > advanced, solo: every row is a shared row in a card on every page",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/components/SettingsModal.oneCardLevel.dom.test.ts",
-      "test": "Settings keep one card level (#2175) > advanced, org: every row is a shared row in a card on every page",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/skills/skill-discovery.test.ts",
-      "test": "one skills discovery contract > bounds each capability's prompt, reports omissions and keeps every reference discoverable",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/components/DataResultChip.test.ts",
-      "test": "Data result receipt > cannot open anything while the experimental Data window is off",
       "platforms": [
         "macos-latest",
         "ubuntu-latest",
@@ -162,18 +95,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "shared/plain-time-zone.test.ts",
-      "test": "plainTimeZone in French (#2805) > says the zone in French, never Eastern time nor an abbreviation",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/thread-capacity-api.test.ts",
       "test": "per-bot thread capacity through an isolated HTTP fixture > dispatches a hand-off into a free slot without waiting for whole-bot idle, and holds the next at capacity",
       "platforms": [
@@ -190,7 +111,6 @@
       "test": "per-bot thread capacity through an isolated HTTP fixture > counts approval waits, drains FIFO when raised or a turn finishes, and preserves active work when lowered",
       "platforms": [
         "macos-latest",
-        "ubuntu-latest",
         "windows-latest"
       ],
       "owner": "unassigned",
@@ -201,8 +121,7 @@
       "file": "server/org/org-routine-run-as.e2e.test.ts",
       "test": "routine modal: Runs as > the run acts as the chosen person, through their delegation",
       "platforms": [
-        "macos-latest",
-        "ubuntu-latest"
+        "macos-latest"
       ],
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
@@ -215,16 +134,6 @@
         "macos-latest",
         "ubuntu-latest",
         "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/pages/published-pages.test.ts",
-      "test": "a reading link in its person's look > the bar and the frame wear the person's tokens, light and dark by the reader's system",
-      "platforms": [
-        "macos-latest"
       ],
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
@@ -273,16 +182,6 @@
         "macos-latest",
         "ubuntu-latest",
         "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/components/bot-settings/ProposalStatus.test.ts",
-      "test": "Edit Profile boundary markers in sections > a member manages their own bot's fields, the level without a lock (#1107, one approval level)",
-      "platforms": [
-        "macos-latest"
       ],
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
@@ -493,50 +392,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/imessage/imessage-permissions.test.ts",
-      "test": "imessage-permissions > grants Full Disk Access when chat.db opens",
-      "platforms": [
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/imessage/imessage-permissions.test.ts",
-      "test": "imessage-permissions > denies Full Disk Access when the Messages folder is missing",
-      "platforms": [
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/imessage/imessage-permissions.test.ts",
-      "test": "imessage-permissions > returns conversation name counts without message bodies",
-      "platforms": [
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/imessage/imessage-permissions.test.ts",
-      "test": "imessage-permissions > returns an empty test when chat.db cannot open",
-      "platforms": [
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/org/org-xai-media.e2e.test.ts",
       "test": "the organization's xAI key for speech and images, per person (2026-10-16) > refuses a member not given xaiVoice or xaiImage, without reaching xAI or showing the key",
       "platforms": [
@@ -557,28 +412,8 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "(whole file)",
-      "platforms": [
-        "ubuntu-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/telemetry/settings-store.test.ts",
       "test": "telemetry settings store > seals the headers, shows only their names, and an empty value keeps the saved one",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/testing/relative-urls.guard.test.ts",
-      "test": "every literal relative new URL(..., import.meta.url) of server/ and shared/ resolves",
       "platforms": [
         "windows-latest"
       ],
@@ -639,16 +474,6 @@
     {
       "file": "server/room-chat-wait.e2e.test.ts",
       "test": "(whole file)",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "src/components/SettingsModal.oneCardLevel.dom.test.ts",
-      "test": "Settings keep one card level (#2175) > advanced, providers: every row is a shared row in a card on every page",
       "platforms": [
         "windows-latest"
       ],

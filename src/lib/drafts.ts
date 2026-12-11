@@ -648,12 +648,11 @@ export function useComposerChannelMode(id: string): [ChannelMode, (next: SetStat
   return [mode, set];
 }
 
-/** True when the draft has words the send would carry, or a chip. Flips once, not on every key.
- * `parsesGoal` is false in a direct message, where `/goal` is ordinary text. */
-export function useDraftFilled(id: string, parsesGoal: boolean): boolean {
+/** True when the draft has words the send would carry, or a chip. Flips once, not on every key. */
+export function useDraftFilled(id: string, needsGoalDescription: boolean): boolean {
   return useSyncExternalStore(
     (listener) => subscribeDraftText(id, listener),
-    () => composerHasEffectiveContent(currentDraftText(id), currentDraftAttachments(id).length, parsesGoal),
+    () => composerHasEffectiveContent(currentDraftText(id), currentDraftAttachments(id).length, needsGoalDescription),
     () => false,
   );
 }

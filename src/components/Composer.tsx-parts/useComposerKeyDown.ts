@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { composerHasEffectiveContent } from "@/lib/composer-effective-content";
+import { goalTextFromComposer } from "@/lib/composer-goal";
 import { currentDraftAttachments } from "@/lib/drafts";
 import { continueListOnEnter } from "@/lib/composer-list-continue";
 import { imeComposing, sendsMessage, type SendKey } from "@/lib/send-key";
@@ -44,6 +45,7 @@ export function useComposerKeyDown({
   editText,
   setCaret,
   parsesGoal,
+  acceptsPinnedAnswer,
 }: {
   commandPickerOpen: boolean;
   mentionPickerOpen: boolean;
@@ -79,12 +81,12 @@ export function useComposerKeyDown({
   draftId: string;
   /** False in a direct message, where `/goal` is ordinary text. */
   parsesGoal: boolean;
+  acceptsPinnedAnswer: boolean;
 }) {
   return (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // The shell does not re-render on a plain key, so the draft is whatever
     // the field holds right now, plus chips that live beside it.
     const liveText = e.currentTarget.value;
-    const liveHas = composerHasEffectiveContent(liveText, currentDraftAttachments(draftId).length, parsesGoal);
     // an input method's keys pick its own candidates: its confirming
     // Enter must not pick a mention or command, nor its arrows move them
     if (imeComposing(e.nativeEvent)) return;
@@ -109,7 +111,12 @@ export function useComposerKeyDown({
         );
         return;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
+      // A bare /goal can answer the pinned card. The send shortcut can
+      // submit it while Tab still picks the highlighted slash command.
+      const sendsPinnedGoalAnswer = acceptsPinnedAnswer && parsesGoal &&
+        sendsMessage(e.nativeEvent, sendKey) && goalTextFromComposer(liveText) === "" &&
+        currentDraftAttachments(draftId).length === 0;
+      if ((e.key === "Enter" || e.key === "Tab") && !sendsPinnedGoalAnswer) {
         e.preventDefault();
         pickCommand(commandCandidates[highlight]);
         return;
@@ -144,6 +151,9 @@ export function useComposerKeyDown({
       onClearReply();
       return;
     }
+    const liveHas = composerHasEffectiveContent(
+      liveText, currentDraftAttachments(draftId).length, parsesGoal && !acceptsPinnedAnswer,
+    );
     // Escape in an empty composer stops the running turn (same path as the
     // activity line's Stop and a message that only says "stop")
     if (e.key === "Escape" && busy && !locked && !recording && !liveHas) {

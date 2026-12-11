@@ -1,4 +1,5 @@
 import { api } from "@/state/store";
+import { pinnedFreeTextQuestion } from "@/lib/pending-question";
 import { COMPOSER_ATTACH_EVENT } from "./Composer.tsx-parts/constants";
 import type { ComposerProps } from "./Composer.tsx-parts/types";
 
@@ -36,6 +37,7 @@ export function Composer({
 }: ComposerProps) {
   const session = useComposerSession({ profile, group, members });
   const { bot, threadId } = session;
+  const acceptsPinnedAnswer = pinnedFreeTextQuestion(session.pinned.current) !== null;
 
   const draftId = group
     ? `group:${group.id}:${group.threadId}`
@@ -108,14 +110,11 @@ export function Composer({
 
   const sendApi = useComposerSend({
     draftId,
-    text: draft.text,
     setText: draft.setText,
     attachments: draft.attachments,
     setAttachments: draft.setAttachments,
     editText: draft.editText,
     editAttachments: draft.editAttachments,
-    effectiveText: draft.effectiveText,
-    effectiveChannelMode: draft.effectiveChannelMode,
     channelMode: draft.channelMode,
     setChannelMode: draft.setChannelMode,
     attachmentPending: draft.attachmentPending,
@@ -215,11 +214,13 @@ export function Composer({
     editText: draft.editText,
     setCaret: focus.setCaret,
     parsesGoal: !group?.dm,
+    acceptsPinnedAnswer,
   });
 
   return (
     <ComposerShell
       session={session}
+      acceptsPinnedAnswer={acceptsPinnedAnswer}
       draft={draft}
       focus={focus}
       commands={commands}

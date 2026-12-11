@@ -81,26 +81,21 @@ describe("composer slash commands", () => {
     expect(composerHasEffectiveContent("hello", 0, true)).toBe(true);
     expect(composerHasEffectiveContent("  ", 0, true)).toBe(false);
     expect(composerHasEffectiveContent("/goal", 0, false)).toBe(true);
-    // The draft store cannot import the menu module. This list keeps the two
-    // readings of an empty goal on the same answer.
-    const samples = ["/goal", "/goal  ", "/GOAL", "/goal ship it", "/goal stop", "/goal stop the server", "hello", "  ", "/goalie"];
-    for (const sample of samples) {
-      const goal = goalTextFromComposer(sample);
-      const parsed = (goal ?? sample).trim().length > 0;
-      expect(composerHasEffectiveContent(sample, 0, true), sample).toBe(parsed);
-    }
+    // Whitespace in an empty goal still leaves it waiting for a description.
+    expect(composerHasEffectiveContent("/goal\n\t", 0, true)).toBe(false);
+    expect(composerHasEffectiveContent("/goal stop the server", 0, true)).toBe(true);
+    expect(composerHasEffectiveContent("/goalie", 0, true)).toBe(true);
   });
 
   it("shares that check between Send and the keyboard path", async () => {
     // Reason: the button and the key handler each had their own trim, so a
-    // bare /goal filled one and not the other. Both call the helper.
+    // bare /goal filled one and not the other. The button subscription and
+    // keyboard path use the helper. The send handler builds the actual payload.
     const { readFileSync } = await import("node:fs");
     const drafts = readFileSync(new URL("./drafts.ts", import.meta.url), "utf8");
     const keys = readFileSync(new URL("../components/Composer.tsx-parts/useComposerKeyDown.ts", import.meta.url), "utf8");
-    const send = readFileSync(new URL("../components/Composer.tsx-parts/useComposerSend.ts", import.meta.url), "utf8");
     expect(drafts).toContain("composerHasEffectiveContent(");
     expect(keys).toContain("composerHasEffectiveContent(");
-    expect(send).toContain("composerHasEffectiveContent(");
   });
 
   it("turns a manually typed goal command into a goal request", () => {

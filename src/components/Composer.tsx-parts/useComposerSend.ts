@@ -43,8 +43,8 @@ import { isFeedbackCommand } from "../../../shared/feedback";
 import { useSendFeedback } from "@/lib/use-send-feedback";
 import { dataWindowEnabled } from "@/lib/feature-flags";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
-import { goalSubcommandBlock, goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "@/lib/composer-commands";
-import { composerHasEffectiveContent } from "@/lib/composer-effective-content";
+import { goalSubcommandBlock } from "@/lib/composer-commands";
+import { goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "@/lib/composer-goal";
 import { pinnedQuestionAnswer } from "@/lib/pending-question";
 import { parseLoopCommand, type LoopCommand } from "@/lib/composer-loop";
 import { useRetroSkin } from "../RetroChromeHost";
@@ -53,14 +53,12 @@ import { useStoreSelector } from "@/state/store-selector";
 
 export function useComposerSend({
   draftId,
-  text,
   setText,
   attachments,
   setAttachments,
   editText,
   editAttachments,
-  effectiveText: _effectiveText,
-  channelMode: _channelMode,
+  channelMode,
   setChannelMode,
   attachmentPending,
   engineSupportsImages,
@@ -97,14 +95,11 @@ export function useComposerSend({
   pinned,
 }: {
   draftId: string;
-  text: string;
   setText: (v: string) => void;
   attachments: Attachment[];
   setAttachments: Dispatch<SetStateAction<Attachment[]>>;
   editText: (next: string) => void;
   editAttachments: (next: SetStateAction<Attachment[]>) => void;
-  effectiveText: string;
-  effectiveChannelMode: "chat" | "goal";
   channelMode: "chat" | "goal";
   setChannelMode: (mode: "chat" | "goal") => void;
   attachmentPending: boolean;
@@ -183,7 +178,6 @@ export function useComposerSend({
     }
     editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
   };
-  const hasContent = composerHasEffectiveContent(text, attachments.length, !group?.dm);
   const sendLabelFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queue") : t("composer.send.message");
   const sendTitleFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queueHint") : `${t("chat.send")} (${sendLabel})`;
   const retroSkin = useRetroSkin();
@@ -258,12 +252,11 @@ export function useComposerSend({
     const text = currentDraftText(draftId);
     const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;
     const effectiveText = typedGoalText ?? text;
-    const effectiveChannelMode = typedGoalText !== null ? "goal" : _channelMode;
-    const pinnedQuestion = pinnedQuestionAnswer(pinned.current, text);
-    return { text, effectiveText, effectiveChannelMode, pinnedQuestion };
+    const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
+    return { text, effectiveText, effectiveChannelMode };
   };
   const send = () => {
-    const { text, effectiveText, effectiveChannelMode, pinnedQuestion } = liveDraft();
+    const { text, effectiveText, effectiveChannelMode } = liveDraft();
     // The Hibou 98 easter egg: the secret command toggles the retro owl and
     // is never sent to anyone.
     if (consumeRetroCommand(text, attachments.length)) {
@@ -319,7 +312,8 @@ export function useComposerSend({
     // its answer, the same way as the card's own "other" row: the card
     // settles at once, and comes back unanswered with the words restored
     // if the server refuses (unless it was answered elsewhere meanwhile).
-    if (pinnedQuestion && attachments.length === 0) {
+    const pinnedQuestion = attachments.length === 0 ? pinnedQuestionAnswer(pinned.current, text) : null;
+    if (pinnedQuestion) {
       // #3438: a question of an earlier topic is answered in its own thread
       const { requestId, answer } = pinnedQuestion;
       const askedIn = pinnedQuestion.threadId ?? threadId;
@@ -555,7 +549,7 @@ export function useComposerSend({
   };
 
   return {
-    uploadImage, uploadFile, pickFiles, hasContent,
+    uploadImage, uploadFile, pickFiles,
     sendLabelFor, sendTitleFor, retroSkin, retryFailedSend, send, handlePaste,
   };
 }

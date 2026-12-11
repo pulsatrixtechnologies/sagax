@@ -39,7 +39,7 @@ function ComposerLiveSend({
   ctaTone,
   sendLabelFor,
   sendTitleFor,
-  parsesGoal,
+  needsGoalDescription,
 }: {
   draftId: string;
   retro?: boolean;
@@ -52,10 +52,9 @@ function ComposerLiveSend({
   ctaTone: CtaTone;
   sendLabelFor: () => string;
   sendTitleFor: () => string;
-  /** False in a direct message, where `/goal` is ordinary text. */
-  parsesGoal: boolean;
+  needsGoalDescription: boolean;
 }) {
-  const filled = useDraftFilled(draftId, parsesGoal);
+  const filled = useDraftFilled(draftId, needsGoalDescription);
   const blocked = sendBlockStops(sendBlock as SendBlock | null);
   if (retro) {
     return (
@@ -111,6 +110,7 @@ export function ComposerActionBar({
   send,
   attachmentPending,
   draftId,
+  needsGoalDescription,
   sendBlock,
   busy,
   canSteer,
@@ -160,6 +160,7 @@ export function ComposerActionBar({
   send: () => void;
   attachmentPending: boolean;
   draftId: string;
+  needsGoalDescription: boolean;
   sendBlock: unknown;
   busy: boolean;
   canSteer: boolean;
@@ -213,7 +214,7 @@ export function ComposerActionBar({
       ctaTone={ctaTone}
       sendLabelFor={sendLabelFor}
       sendTitleFor={sendTitleFor}
-      parsesGoal={!group?.dm}
+      needsGoalDescription={needsGoalDescription}
     />
   );
   const voiceControl = locked || dictating || voiceNoting ? null : (

@@ -47,6 +47,7 @@ type AnyProps = Record<string, any>;
 /** Composes the composer chrome from the extracted hooks and presentational parts. */
 export function ComposerShell({
   session,
+  acceptsPinnedAnswer,
   draft,
   focus,
   commands,
@@ -65,6 +66,7 @@ export function ComposerShell({
   onRetryLast,
 }: {
   session: AnyProps;
+  acceptsPinnedAnswer: boolean;
   draft: AnyProps;
   focus: AnyProps;
   commands: AnyProps;
@@ -117,8 +119,11 @@ export function ComposerShell({
   const {
     dictation, recording, dictating, voiceNote, voiceNoting, engine,
     pressMic, releaseMic, clickMic, sendAfterDictation,
-    dictationShortcut, ctaTone, startDraftWith, goalModeOn, leaveGoalMode, plusItems,
+    dictationShortcut, ctaTone, startDraftWith, goalModeOn: draftGoalModeOn, leaveGoalMode, plusItems,
   } = voice;
+  // Typed goal text without chips goes to the pinned card while it takes an
+  // answer. A goal mode selected explicitly still belongs to the draft.
+  const goalModeOn = draftGoalModeOn && (channelMode === "goal" || !acceptsPinnedAnswer || attachments.length > 0);
 
   // Measured Grok HTML Pages: visible placeholder stays Message <botname>.
   // Source-derived j7O9JP Message about title is the stage-chat aria-label,
@@ -405,6 +410,7 @@ export function ComposerShell({
               send={send}
               attachmentPending={attachmentPending}
               draftId={draftIdValue}
+              needsGoalDescription={!group?.dm && !acceptsPinnedAnswer}
               sendBlock={sendBlock}
               busy={busy}
               canSteer={canSteer}

@@ -21,6 +21,7 @@ import {
   restoredRequestText,
   type FailedComposerSend,
 } from "@/lib/drafts";
+import { reserveFailedSendRetry } from "@/lib/failed-send-keep";
 import { pathForFile } from "../ComposerAttachments";
 import {
   clipboardHasImages,
@@ -244,6 +245,8 @@ export function useComposerSend({
     if (!online || !serverConnected) return;
     for (const queued of failedComposerSends(draftId)) {
       if (!queued.offline) continue;
+      // The page flush may already be sending this one (#6615).
+      if (!reserveFailedSendRetry(queued.id)) continue;
       // Hand it to the manual retry first, so a refusal never loops on reconnect.
       queued.offline = false;
       retryFailedSendRef.current(queued);

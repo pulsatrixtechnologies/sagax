@@ -49,6 +49,16 @@ export function saveFailedSends(store: Store, personKey: string, draftId: string
   write(store, all);
 }
 
+/** Person keys that currently have at least one queued send on this page. */
+export function failedSendOwners(store: Store): string[] {
+  const owners: string[] = [];
+  for (const person of Object.keys(read(store, FAILED_SENDS_KEY))) {
+    const byDraft = loadFailedSends(store, person);
+    if (Object.values(byDraft).some((sends) => sends.length > 0)) owners.push(person);
+  }
+  return owners;
+}
+
 /** One person's queued sends, by conversation; never throws. */
 export function loadFailedSends(store: Store, personKey: string): FailedSendsByDraft {
   const people = read(store, FAILED_SENDS_KEY)[personKey];

@@ -477,6 +477,20 @@ function publishFailedSends(id: string): void {
   for (const listener of failedSendListeners.get(id) ?? []) listener(sends);
 }
 
+type FailedSendPersistence = (draftId: string, sends: FailedComposerSend[]) => void;
+let failedSendPersistence: FailedSendPersistence | null = null;
+
+/** The copy of the queue that survives a restart (#6615). Absent, the queue
+ * stays in memory only, which is what this file's own tests rely on. */
+export function bindFailedSendPersistence(listener: FailedSendPersistence | null): void {
+  failedSendPersistence = listener;
+}
+
+function noteFailedSends(id: string): void {
+  publishFailedSends(id);
+  failedSendPersistence?.(id, failedComposerSends(id));
+}
+
 export function failedComposerSends(id: string): FailedComposerSend[] {
   return failedSends.get(id) ?? [];
 }
@@ -491,7 +505,7 @@ export function rememberFailedComposerSend(
     id: `${Date.now().toString(36)}-${++failedSendSequence}`,
   };
   failedSends.set(id, [...failedComposerSends(id), failed]);
-  publishFailedSends(id);
+  noteFailedSends(id);
   return failed;
 }
 
@@ -572,7 +586,15 @@ export function forgetFailedComposerSend(id: string, failedId: string): void {
   const remaining = failedComposerSends(id).filter((failed) => failed.id !== failedId);
   if (remaining.length > 0) failedSends.set(id, remaining);
   else failedSends.delete(id);
-  publishFailedSends(id);
+  noteFailedSends(id);
+}
+
+/** Puts one conversation's queue back after a restart. A queue already live
+ * for that conversation is left as it is. This does not write storage. */
+export function restoreFailedComposerSends(draftId: string, sends: FailedComposerSend[]): void {
+  if (sends.length === 0 || failedComposerSends(draftId).length > 0) return;
+  failedSends.set(draftId, sends.map((send) => ({ ...send })));
+  publishFailedSends(draftId);
 }
 
 export function useFailedComposerSends(id: string): FailedComposerSend[] {

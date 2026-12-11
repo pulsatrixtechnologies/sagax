@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FailedComposerSend } from "./drafts";
-import { loadFailedSends, removeFailedSend, saveFailedSends } from "./failed-send-storage";
+import { failedSendOwners, loadFailedSends, removeFailedSend, saveFailedSends } from "./failed-send-storage";
 
 const KEY = "omb-draft-failed-sends";
 
@@ -111,5 +111,15 @@ describe("failed send storage", () => {
     removeFailedSend(store, "nimbus", "bot:x:task", "q1");
     expect(loadFailedSends(store, "ada")).toEqual({ "bot:y:task": [expect.objectContaining({ id: "q3" })] });
     expect(loadFailedSends(store, "nimbus")).toEqual({ "bot:x:task": [expect.objectContaining({ id: "q4" })] });
+  });
+
+  it("names only the people who still have a queued send", () => {
+    const store = memoryStorage();
+    expect(failedSendOwners(store)).toEqual([]);
+    saveFailedSends(store, "ada", "bot:x:task", [send()]);
+    saveFailedSends(store, "nimbus", "bot:y:task", [send({ id: "q2", sendId: "s2" })]);
+    expect(failedSendOwners(store)).toEqual(["ada", "nimbus"]);
+    removeFailedSend(store, "ada", "bot:x:task", "queued-1");
+    expect(failedSendOwners(store)).toEqual(["nimbus"]);
   });
 });

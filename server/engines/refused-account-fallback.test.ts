@@ -412,8 +412,8 @@ describe("this turn only", () => {
   });
 });
 
-// [D-20261210-016] On the fallback account, the work keeps the model it asked
-// for (its routine's own, else the turn's) when that account lists it.
+// [D-20261210-016] On the fallback account, a routine keeps its own model when
+// that account lists it. With no routine model, the bot's backup model stays.
 describe("the fallback keeps the model the work asked for [D-20261210-016]", () => {
   const north = { instanceId: "engine-north", model: "north-large" };
   const engines = (southModels: Array<{ id: string; local?: boolean }>) => [
@@ -479,19 +479,36 @@ describe("the fallback keeps the model the work asked for [D-20261210-016]", () 
     expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "south-big" });
   });
 
-  it("keeps a webhook run's model the same way", () => {
-    const { bag, notices } = host([{ id: "south-big" }, { id: "mid-model" }]);
+  it("keeps a webhook routine's own model when that account lists it", () => {
+    const { bag, notices } = host([{ id: "south-big" }, { id: "mid-model" }, { id: "north-large" }]);
     const state = routineTurn("webhook");
     noteRefusedAccountTurn(state, bag);
+    // [D-20261210-016] This webhook is a routine run set to mid-model. The
+    // backup account keeps that model, not the refused turn's (north-large).
     expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "mid-model" });
     expect(notices).toHaveLength(1);
   });
 
-  it("keeps a wake's own model when it has no routine model", () => {
+  it("uses the bot's backup model for a webhook whose routine has no model", () => {
+    const { bag, notices } = host([{ id: "south-big" }, { id: "north-large" }], {
+      activeRoutineRunForThread: () => ({ botId: "bot-a" }),
+    });
+    const state = routineTurn("webhook");
+    noteRefusedAccountTurn(state, bag);
+    // [D-20261210-016] A routine with no model of its own did not ask for one.
+    // The backup account keeps the bot's backup model, not the refused turn's,
+    // even when that account lists the turn's model.
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "south-big" });
+    expect(notices).toHaveLength(1);
+  });
+
+  it("uses the bot's backup model for a wake with no routine model", () => {
     const { bag, notices } = host([{ id: "south-big" }, { id: "north-large" }], { activeRoutineRunForThread: () => undefined });
     const state = routineTurn("proactive");
     noteRefusedAccountTurn(state, bag);
-    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "north-large" });
+    // [D-20261210-016] Changed from keeping the wake's model (north-large).
+    // Only a routine's own model stays. A wake keeps the bot's backup model.
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "south-big" });
     expect(notices).toHaveLength(1);
   });
 

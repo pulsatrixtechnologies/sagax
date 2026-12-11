@@ -111,11 +111,12 @@ function rememberSwitch(state: TurnLike, host: HostBag, requested: AccountChoice
   });
 }
 
-/** [D-20261210-016] The model this work asked for: its routine's own, else the turn's. */
+/** [D-20261210-016] Only the routine run's own model. A wake, a webhook with no
+ * routine, or a routine with no model of its own leaves the bot's backup model. */
 function askedModel(state: TurnLike, host: HostBag): string | undefined {
   const run = host.activeRoutineRunForThread?.(state.threadId);
   const own = run?.botId === state.bot.id && typeof run.model === "string" ? run.model.trim() : "";
-  return own || state.bot.modelSelection?.model || undefined;
+  return own || undefined;
 }
 
 /** The engine lists this exact id, the model is on for the bot's owner (the

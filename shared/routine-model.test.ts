@@ -23,10 +23,21 @@ describe("routine model (2026-11-04)", () => {
     expect(routineTurnModel({ ...base, offered: [] })).toEqual({ model: "fast-model" });
   });
 
-  it("does nothing without a model, after a limit takeover, or on another engine", () => {
+  it("does nothing without a model, after a limit takeover, or on another engine that does not list it", () => {
     expect(routineTurnModel({ ...base, model: undefined })).toBeNull();
     expect(routineTurnModel({ ...base, takenOver: true })).toBeNull();
-    expect(routineTurnModel({ ...base, turnInstanceId: "engine-b" })).toBeNull();
+    // [D-20261210-016] changed from "any other engine": another account now
+    // keeps the routine's model where it lists it (the next test); one that
+    // does not list it still leaves the turn's model, silently.
+    expect(routineTurnModel({ ...base, turnInstanceId: "engine-b", offered: ["big-model"] })).toBeNull();
+    expect(routineTurnModel({ ...base, turnInstanceId: "engine-b", offered: [] })).toBeNull();
+    expect(routineTurnModel({ ...base, turnInstanceId: "engine-b", takenOver: true })).toBeNull();
+  });
+
+  it("keeps the routine's model on another account that lists it and has it on [D-20261210-016]", () => {
+    expect(routineTurnModel({ ...base, turnInstanceId: "engine-b" })).toEqual({ model: "fast-model" });
+    expect(routineTurnModel({ ...base, turnInstanceId: "engine-b", refusal: "Your organization turned this model off." })).toBeNull();
+    expect(routineTurnModel({ ...base, model: "desk::fast-model", turnInstanceId: "engine-b", offered: ["desk::fast-model"] })).toBeNull();
   });
 
   it("is ignored with one line when the engine does not offer it or it is turned off", () => {

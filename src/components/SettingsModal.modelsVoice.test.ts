@@ -44,8 +44,11 @@ const baseConfig = (over: Record<string, unknown> = {}) => ({
 async function page(section?: string): Promise<string> {
   if (section) fixture.section = section;
   const { SettingsModal } = await import("./SettingsModal");
-  const { DecisionModelSettings, EnginesSettings, ProvidersModelsVoice, ProvidersSettings, VoiceSettingsPage } = await import("./lazy-settings-sections");
+  const { AccountPage, BotPage, DecisionModelSettings, EnginesSettings, ProvidersModelsVoice, ProvidersSettings, VoiceSettingsPage } = await import("./lazy-settings-sections");
   await Promise.all([
+    // D-20261211-004: Account (Connected accounts) and Bot (Voice) are lazy pages
+    AccountPage.preload(),
+    BotPage.preload(),
     DecisionModelSettings.preload(),
     EnginesSettings.preload(),
     ProvidersSettings.preload(),
@@ -96,24 +99,25 @@ afterEach(() => {
 describe("Settings > Models and voice", () => {
   it.each(["integrations", "Intégrations", "modèle de décision"])("is found by searching for %s", async (typed) => {
     const { SECTIONS, sectionMatches } = await import("./SettingsModal");
-    // #4457: Models is Providers > Models and context size
-    const page = SECTIONS.find((entry) => entry.id === "providers")!;
+    // #4457: Models is Providers > Models and context size. Updated for D-20261211-004: Account > Connected accounts
+    const page = SECTIONS.find((entry) => entry.id === "account")!;
     // the modal lowercases and trims what was typed before matching
     expect(sectionMatches(page, typed.trim().toLowerCase())).toBe(true);
   });
 
-  // 2026-10-30: every account, key and server is on Providers
+  // 2026-10-30: every account, key and server is on Providers. Updated for D-20261211-004: Providers is
+  // Account > Connected accounts, so its words are Account's.
   it.each(["router", "OpenRouter", "base URL", "API key", "OpenAI", "Anthropic", "Groq", "ElevenLabs", "Azure", "fournisseurs", "voir comme un membre"])("finds Providers by searching for %s", async (typed) => {
     const { SECTIONS, sectionMatches } = await import("./SettingsModal");
-    const page = SECTIONS.find((entry) => entry.id === "providers")!;
+    const page = SECTIONS.find((entry) => entry.id === "account")!;
     // the modal lowercases and trims what was typed before matching
     expect(sectionMatches(page, typed.trim().toLowerCase())).toBe(true);
   });
 
-  // #2080 (L0): one word, one page; #4457: Voice is Providers > Voice
+  // #2080 (L0): one word, one page; #4457: Voice is Providers > Voice. Updated for D-20261211-004: Voice is Bot's.
   it.each(["voice", "voix", "live calls", "appels en direct", "moteur de voix"])("finds Voice by searching for %s", async (typed) => {
     const { SECTIONS, sectionMatches } = await import("./SettingsModal");
-    const page = SECTIONS.find((entry) => entry.id === "providers")!;
+    const page = SECTIONS.find((entry) => entry.id === "bot")!;
     expect(sectionMatches(page, typed.trim().toLowerCase())).toBe(true);
   });
 
@@ -121,14 +125,21 @@ describe("Settings > Models and voice", () => {
   it("finds the regrouped rows of Models, Voice and Usage, and opens the folded ones", async () => {
     const { SECTIONS, sectionMatches, cardsMatching } = await import("./SettingsModal");
     // #4457: Models and Voice are sub-pages of Providers; the microphone is General > System
-    const providers = SECTIONS.find((entry) => entry.id === "providers")!;
+    // Updated for D-20261211-004: Providers is Account > Connected accounts and Voice is Bot's; Updates is
+    // no page of its own (General holds it).
+    const providers = SECTIONS.find((entry) => entry.id === "account")!;
+    const bot = SECTIONS.find((entry) => entry.id === "bot")!;
     const usage = SECTIONS.find((entry) => entry.id === "usage")!;
     // Auto's explainer, Defaults and Keep warm moved to Developer (the owner 2026-11-08); Advanced is on General (M-20261127-068)
     expect(sectionMatches(providers, "modèle auto")).toBe(false);
     expect(sectionMatches(SECTIONS.find((entry) => entry.id === "general")!, "modèle auto")).toBe(true);
-    expect(sectionMatches(SECTIONS.find((entry) => entry.id === "updates")!, "modèle auto")).toBe(false);
-    for (const typed of ["fournisseur d'images", "recherche web", "à configurer", "moteur de voix", "appels en direct"]) {
+    expect(sectionMatches(bot, "modèle auto")).toBe(false);
+    for (const typed of ["fournisseur d'images", "recherche web", "à configurer"]) {
       expect(sectionMatches(providers, typed), typed).toBe(true);
+    }
+    for (const typed of ["moteur de voix", "appels en direct"]) {
+      expect(sectionMatches(bot, typed), typed).toBe(true);
+      expect(sectionMatches(providers, typed), typed).toBe(false);
     }
     expect(sectionMatches(SECTIONS.find((entry) => entry.id === "general")!, "micro")).toBe(true);
     expect(sectionMatches(providers, "micro")).toBe(false);
@@ -140,8 +151,13 @@ describe("Settings > Models and voice", () => {
   it("keeps Voice after Accounts, with the Advanced models row inside Accounts; the Models card and What serves what are hidden (#5987): no Integrations, no Models and accounts", async () => {
     const { SECTIONS } = await import("./SettingsModal");
     expect(SECTIONS.map((entry) => entry.id)).not.toContain("connections");
+    // Updated for D-20261211-004: the accounts (with the Advanced models row) are Account > Connected accounts,
+    // the Voice card is Bot's; "providers" opens Account
     const html = await page("providers");
-    expect(html).toMatch(/data-settings-card="providers\.list"[\s\S]*data-settings-card="providers\.models"[\s\S]*data-voice-providers="person"/);
+    expect(html).toMatch(/data-settings-card="providers\.list"[\s\S]*data-settings-card="providers\.models"/);
+    expect(html).not.toContain('data-voice-providers="person"');
+    const bot = await page("bot");
+    expect(bot).toContain('data-voice-providers="person"');
     expect(part(html, 'data-settings-card="providers.models"')).toContain(">Advanced</span>");
     // #5987 (the owner, 2026-11-30): neither block is drawn on the page
     expect(html).not.toContain('data-settings-card="providers.serves"');
@@ -149,8 +165,8 @@ describe("Settings > Models and voice", () => {
     expect(html).not.toContain(">Models</h3>");
     expect(html).not.toContain('data-settings-row="models.newBotDefaults"');
     expect(html).not.toContain('data-experimental-feature="llmThreadTitles"');
-    expect(html).toContain('data-settings-card="providers.voice"');
-    expect(html).toContain(">Live calls</span>");
+    expect(bot).toContain('data-settings-card="providers.voice"');
+    expect(bot).toContain(">Live calls</span>");
     expect(html).not.toContain('data-settings-card="providers.advanced"');
     expect(html).toContain('data-settings-card="providers.services"');
     expect(html).not.toContain("Models and voice");
@@ -159,7 +175,7 @@ describe("Settings > Models and voice", () => {
     setLocale("fr");
     const fr = await page("providers");
     expect(fr).toContain(">Avancé</span>");
-    expect(fr).toContain(">Appels en direct</span>");
+    expect(await page("bot")).toContain(">Appels en direct</span>");
     expect(fr).not.toContain("Modèles et voix");
     expect(fr).not.toContain(">Intégrations<");
     expect(fr).not.toContain("Modèles et comptes");
@@ -182,8 +198,8 @@ describe("Settings > Models and voice", () => {
     expect(models).not.toContain("data-open-providers");
     expect(models).not.toContain('data-settings-card="connections.image"');
     for (const retired of ["data-engines-list", "data-keys-section", "data-legacy-toggle", "data-provider-key="]) expect(models).not.toContain(retired);
-    // #4457: who speaks and who listens is Providers' Voice card; "voice" opens its Live calls page
-    expect(await page("providers")).toContain('data-voice-providers="person"');
+    // #4457: who speaks and who listens is the Voice card (Bot's since D-20261211-004, updated); "voice" opens its Live calls page
+    expect(await page("bot")).toContain('data-voice-providers="person"');
     const voice = await page("voice");
     expect(voice).not.toContain('data-voice-providers="person"');
     // #4457: the microphone is a row of General > System

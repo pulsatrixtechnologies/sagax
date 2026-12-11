@@ -69,7 +69,8 @@ describe("Settings → Decision model", () => {
     // An old link still opens Advanced models.
     fixture.section = "decisionModel";
     const panel = await render();
-    expect(panel).toContain('<option value="providers" selected="">');
+    // Updated for D-20261211-004: the models sub-page is one page further on Account (Connected accounts).
+    expect(panel).toContain('<option value="account" selected="">');
     expect(panel).toContain('data-settings-subpage="providers.models"');
     expect(panel).not.toContain("A fast decision model that picks");
   });
@@ -100,7 +101,8 @@ describe("Settings → Decision model", () => {
 
   it("matches searches for decision, jev, typesafe, routing and auto", async () => {
     const { SECTIONS, sectionMatches } = await import("./SettingsModal");
-    const section = SECTIONS.find((entry) => entry.id === "providers")!;
+    // Updated for D-20261211-004: the former Providers page's words are Account's.
+    const section = SECTIONS.find((entry) => entry.id === "account")!;
     for (const query of ["decision", "jev", "typesafe", "routing", "auto"]) expect(sectionMatches(section, query)).toBe(true);
     expect(sectionMatches(section, "backups")).toBe(false);
   });

@@ -29,7 +29,7 @@ import { useSourceSelector, useStreamSelector } from "@/state/store-selector";
 import { StoreSourceContext, type StoreSource } from "@/state/store-source";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
 import { clearWritingLive, useWritingLive } from "@/lib/writing-live";
-import { ChatMarkdown } from "./ChatMarkdown";
+import { ChatMarkdown, CODE_BUBBLE_COLLAPSE_LINES } from "./ChatMarkdown";
 import { countWords, LiveWritingPhases } from "./LiveWritingPhases";
 
 /** What of a thread's in-flight text a reader sees: never a leaked harness line. */
@@ -133,7 +133,7 @@ export function LiveReply({
           <div className="flex min-w-0 flex-col gap-2">
             {blocks.map((block, index) => (
               // a block's index is its identity: finished blocks never change
-              <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} />
+              <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} />
             ))}
           </div>
         )}

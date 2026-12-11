@@ -12,6 +12,7 @@ import { ensureOpenCodeInjectModel } from "./acp/opencode-go.ts";
 const FAKE_ACP = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-acp-cli.ts");
 import { recordEvents } from "../testing/events.ts";
 import { ensureHermesInjectProvider } from "./acp/hermes.ts";
+import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
 import { ensureQwenInjectModel } from "./acp/qwen.ts";
 import {
   applyClaudeInject,
@@ -821,7 +822,9 @@ describe("applyKimiLocalModelEnv", () => {
 });
 
 describe("engine config files that hold a provider key", () => {
-  const privateMode = (path: string) => (statSync(path).mode & 0o077) === 0;
+  // Windows reports 0666 for a writable file, so a mode mask cannot see 0600.
+  // Owner-only there is the ACL makeEngineConfigPrivate sets (#5258).
+  const privateMode = (path: string) => isOwnerOnlyProtected(path);
 
   it("writes the Droid settings file 0600 and tightens one that was loose", () => {
     const home = mkdtempSync(join(tmpdir(), "local-inject-droid-mode-"));

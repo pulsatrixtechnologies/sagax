@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadOutboundFeatures, outboundFeatures, setOutboundFeatures, type OutboundFeatures, type OutboundLayerHooks } from "./outbound-features.ts";
+import { loadOutboundFeatures, outboundFeatures, outboundLayerDirs, setOutboundFeatures, type OutboundFeatures, type OutboundLayerHooks } from "./outbound-features.ts";
 import { PASS } from "./routes/table.ts";
 import type { ServerResponse } from "node:http";
 
@@ -166,8 +166,9 @@ describe("the outbound calls registration point (#6270)", () => {
   it("the layer is found beside the server root or inside it, and never imported from the core statically", () => {
     const root = "/srv/sagax";
     expect(loadOutboundFeatures.toString()).not.toContain("import(");
-    const dirsFor = (serverRoot: string) => [join(serverRoot, "..", "business"), join(serverRoot, "business")];
-    expect(dirsFor(root)).toEqual(["/srv/business", "/srv/sagax/business"]);
+    // path.join uses the host separator. The POSIX spellings `/srv/business`
+    // are `\srv\business` on Windows, so the contract is these two joins.
+    expect(outboundLayerDirs(root)).toEqual([join(root, "..", "business"), join(root, "business")]);
   });
 
   it("the OutboundFeatures type keeps a set whole (a missing method is an error)", () => {

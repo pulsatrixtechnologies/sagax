@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -179,11 +179,17 @@ describe("one list of GitHub credentials", () => {
     const { dir, store } = open();
     store.change("p-alice", { op: "add", label: "Mine", token: MINE });
     const file = join(dir, "github-credentials.enc");
-    chmodSync(file, 0o000);
+    const saved = readFileSync(file);
+    // chmod 000 does not deny read on Windows (only a read-only bit exists),
+    // so the stand-in for a failed read is a directory at the file's path:
+    // the read throws, and the error is not ENOENT.
+    rmSync(file);
+    mkdirSync(file);
     const later = new GithubCredentials(dir, () => key);
     expect(() => later.automatic("p-alice")).toThrow(expect.objectContaining({ code: "store_unavailable" }));
     expect(() => later.change("p-alice", { op: "add", label: "Other", token: ORG_B })).toThrow(expect.objectContaining({ code: "store_unavailable" }));
-    chmodSync(file, 0o600);
+    rmSync(file, { recursive: true, force: true });
+    writeFileSync(file, saved, { mode: 0o600 });
     expect(later.automatic("p-alice").map((entry) => entry.token)).toEqual([MINE]);
     expect(readdirSync(dir).filter((name) => name.includes("unreadable"))).toEqual([]);
   });

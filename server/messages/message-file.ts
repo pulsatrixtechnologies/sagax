@@ -96,6 +96,14 @@ function referencedPath(
   if (/^[a-z]:[\\/]/i.test(href) || href.startsWith("\\\\")) {
     return decodePathWithSuffixRemoved(href);
   }
+  // encodeURI of a drive path turns `C:\dir\file` into `C:%5Cdir%5Cfile`.
+  // That is not a drive prefix (the next character is "%"), and `C:` is then
+  // read as a one-letter URL scheme, so the citation is refused. Decode once
+  // and accept it only when the result is a drive path. `%255C` stays a scheme.
+  if (/^[a-z]:%[0-9a-f]{2}/i.test(href)) {
+    const decoded = decodePathWithSuffixRemoved(href);
+    if (/^[a-z]:[\\/]/i.test(decoded)) return decoded;
+  }
   // In Markdown, //host/path is a protocol-relative web URL. It is accepted
   // only as the normalized request spelling of an explicit file:// UNC link,
   // never as the authored capability itself.

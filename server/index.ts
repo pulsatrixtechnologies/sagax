@@ -191,6 +191,7 @@ import { validateBotCwd, validateBotCwdFor } from "./bots/bot-cwd.ts";
 import { AttachmentUploaders } from "./attachments/attachment-uploaders.ts";
 import { ATTACHMENTS_DIR, attachmentExists, cleanupStaleAttachmentPartials, cleanupResumableUploads, deleteAttachment, isArchiveAttachment, readAttachment, setAttachmentStillShown, saveAgentAttachment, saveAudio, saveFile } from "./attachments/attachments.ts";
 import { messageAttachmentTags, statMessageFile } from "./messages/message-file.ts";
+import { computerFilesFor, type ComputerFilesHost } from "./messages/computer-files.ts";
 import { createThreadFilePins } from "./threads/thread-file-pins.ts";
 import { activePath, listThreadFiles, threadFileId, threadFileRefs, visibleThreadFileRefs, type ThreadFileRef } from "./threads/thread-files.ts";
 import { avatarImageStatus } from "./media/avatar-image.ts";
@@ -36308,6 +36309,12 @@ ROUTES.push(createBotsMessagesRoutes({
   widgetPressesInFlight,
   get workspaceAccess() { return workspaceAccess; }
 }));
+// M-20261210-026: a bot's file link on the reader's own computer (server/messages/computer-files.ts).
+const computerFilesHost: ComputerFilesHost = {
+  organization: IDENTITY.kind === "perspicax", home: homedir, computerPerson: localPrincipalId, threadPerson: achievementThreadPerson,
+  desktop: (person) => desktopBridges.current(person),
+  request: (person, operation, desktopId) => desktopBridges.request(person, operation, () => true, undefined, desktopId),
+};
 ROUTES.push(createThreadsHttpRoutes({
   store,
   identityKind: IDENTITY.kind,
@@ -36335,6 +36342,7 @@ ROUTES.push(createThreadsHttpRoutes({
   threadFileRefForId,
   threadFilePins,
   botFileGrant,
+  computerFiles: (auth, threadId) => computerFilesFor(computerFilesHost, actorPrincipalId(auth), threadId),
   streamOpenedHttpFile,
   projectMessages,
   reactionPersonFor,

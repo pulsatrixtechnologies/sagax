@@ -577,6 +577,7 @@
   "fileLink.copyPath": "Copy path",
   "fileLink.missing": "This file is no longer there.",
   "fileLink.openFailed": "Couldn't open this file.",
+  "fileLink.computerOffline": "Your computer is offline right now.",
   "attach.showLess": "Show less",
   "attach.unavailable": "Unavailable",
   "attach.unavailableOld": "This older file reference is no longer available to download",

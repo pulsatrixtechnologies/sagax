@@ -11,7 +11,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { retryAttachmentDelivery } from "../bots/attachment-delivery.ts";
 import { deliveredCopy } from "../bots/bot-attachment.ts";
 import type { ApprovalViewer } from "../approvals/approval-audience.ts";
+import type { ComputerFiles } from "../messages/computer-files.ts";
 import {
+  linkedPath,
   listMessageFolder,
   messageAttachmentName,
   messageFileDisposition,
@@ -121,6 +123,9 @@ export interface ThreadsHttpRouteDeps {
    * A file the bot attached, or a person's own upload, is not a citation: its
    * message is the grant. Solo: one person, so every file is theirs. */
   botFileGrant(botId: string | undefined, auth: RequestAuth, threadId?: string): boolean;
+  /** M-20261210-026: the reader's own computer, where a bot's file link is
+   * also looked for beyond the conversation's folders (server/messages/computer-files.ts). */
+  computerFiles?(auth: RequestAuth, threadId: string): ComputerFiles | null;
   threadFilePins: { ids(threadId: string): ReadonlySet<string> | Set<string> };
   streamOpenedHttpFile(req: IncomingMessage, res: ServerResponse, file: unknown, headers: Record<string, string>): void;
   projectMessages(threadId: string, messages: readonly Message[], viewer: ApprovalViewer): Message[];
@@ -353,9 +358,10 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       // person shared it (D-20261130-003): it is not listed, so the chat draws the
       // path as plain text rather than a link that would answer 403.
       const listed = threadFileRefsFor(threadId).filter((ref) => !isBotCitation(ref) || solo || Boolean(ref.botId && granted.has(ref.botId)));
+      const onComputer = citedFileHome(deps, auth, threadId);
       const files = await listThreadFiles(
         listed,
-        (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref)),
+        (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? onComputer : {}),
       );
       const pinned = threadFilePins.ids(threadId);
       return json(res, 200, { citationAccess, files: files.map((file: any) => pinned.has(file.id) ? { ...file, pinned: true } : file) });
@@ -380,7 +386,7 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       }
       const preview = url.searchParams.get("preview") === "1";
       const thumb = url.searchParams.get("thumb") === "1";
-      const file = await openMessageFile(ref.path, threadFileRoots(threadId, ref));
+      const file = await openMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? citedFileHome(deps, auth, threadId) : {});
       if (thumb) {
         // Library row: a small square PNG, never the picture itself. Same
         // grant as the download (the listing entry and the roots above).
@@ -655,6 +661,29 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
   return;
 }
 
+/** The home a cited file may also be read from: this server's own, for the
+ * person whose computer it is (a solo server); none otherwise. */
+function citedFileHome(deps: ThreadsHttpRouteDeps, auth: RequestAuth, threadId: string): { home?: string } {
+  const computer = deps.computerFiles?.(auth, threadId);
+  return computer?.kind === "home" ? { home: computer.home } : {};
+}
+
+function messageFileHeaders(mime: string, bytes: number, inline: boolean, name: string): Record<string, string> {
+  return {
+    "content-type": mime,
+    "content-length": String(bytes),
+    "content-disposition": inline ? "inline" : messageFileDisposition(name),
+    // previews too: access to the thread can be withdrawn
+    "cache-control": "private, no-store",
+    "cdn-cache-control": "no-store",
+    "cloudflare-cdn-cache-control": "no-store",
+    pragma: "no-cache",
+    vary: "Authorization",
+    "x-content-type-options": "nosniff",
+    ...(inline ? { "cross-origin-resource-policy": "same-origin", "referrer-policy": "no-referrer" } : {}),
+  };
+}
+
 async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteContext): Promise<typeof PASS | void> {
   const {
     store,
@@ -703,6 +732,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     if (!href) return json(res, 400, { error: "path is required" });
 
     let roots: string[];
+    let computer: ComputerFiles | null = null;
     let indexedHref = href;
     let servedHref = href;
     const deliveredForReply = () => {
@@ -737,6 +767,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       if (!senderId) return json(res, 403, { error: "the file's bot author could not be verified" });
       if (deps.botFileGrant(senderId, auth, threadId)) {
         roots = messageFileRootsForThread(senderId, threadId);
+        computer = deps.computerFiles?.(auth, threadId) ?? null;
       } else {
         // Only the explicitly delivered copy is shared when the citation itself is private.
         const copy = !writtenGrant && body?.entry === undefined ? deliveredForReply() : null;
@@ -757,11 +788,12 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     if (wantsLocation && folderEntry !== undefined) {
       return json(res, 400, { error: "a folder entry has no streaming URL" });
     }
+    const onComputer = computer?.kind === "home" ? { home: computer.home } : {};
     let file: Awaited<ReturnType<typeof openMessageFile>>;
     try {
       file = folderEntry
-        ? await openMessageFolderEntry(href, folderEntry, roots)
-        : await openMessageFile(servedHref, roots);
+        ? await openMessageFolderEntry(href, folderEntry, roots, onComputer)
+        : await openMessageFile(servedHref, roots, onComputer);
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
       const status = (error as { status?: unknown } | null)?.status;
@@ -777,10 +809,20 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
         file = await openMessageFile(copy.path, [ATTACHMENTS_DIR]);
         downloadName = copy.name;
         servedHref = copy.path;
+      } else if (computer?.kind === "desktop" && servedHref === href && !folderEntry && (code === "outside_workspace" || status === 404)) {
+        // An organization server: the file is on the reader's own computer,
+        // read there through their desktop app (M-20261210-026). It has no
+        // streaming URL, so a client asking for one falls back to this POST.
+        if (wantsLocation) return json(res, 409, { error: "this file is read from your computer", code: "streaming_location_unavailable" });
+        const pulled = await computer.read(linkedPath(href));
+        if (streamsMessageImage && !pulled.mime.startsWith("image/")) return json(res, 415, { error: "only images can be previewed here" });
+        res.writeHead(200, messageFileHeaders(pulled.mime, pulled.bytes.length, streamsMessageImage, messageFileDownloadName(downloadName, pulled.name)));
+        res.end(pulled.bytes);
+        return;
       } else {
         // Only a client that asks for listings gets one; older clients keep the 400.
         if (body?.listFolder !== true || folderEntry || code !== "directory") throw error;
-        const listing = await listMessageFolder(href, roots);
+        const listing = await listMessageFolder(href, roots, onComputer);
         res.setHeader("x-openmausbot-folder", "1");
         res.setHeader("cache-control", "private, no-store");
         return json(res, 200, listing);
@@ -805,26 +847,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       await file.handle.close();
       return json(res, 200, answer);
     }
-    res.writeHead(200, {
-      "content-type": file.mime,
-      "content-length": String(file.bytes),
-      ...(streamsMessageImage
-        ? { "content-disposition": "inline" }
-        : { "content-disposition": messageFileDisposition(messageFileDownloadName(downloadName, file.name)) }),
-      // previews too: access to the thread can be withdrawn
-      "cache-control": "private, no-store",
-      "cdn-cache-control": "no-store",
-      "cloudflare-cdn-cache-control": "no-store",
-      pragma: "no-cache",
-      vary: "Authorization",
-      "x-content-type-options": "nosniff",
-      ...(streamsMessageImage
-        ? {
-            "cross-origin-resource-policy": "same-origin",
-            "referrer-policy": "no-referrer",
-          }
-        : {}),
-    });
+    res.writeHead(200, messageFileHeaders(file.mime, file.bytes, streamsMessageImage, messageFileDownloadName(downloadName, file.name)));
     if (file.bytes === 0) {
       await file.handle.close();
       res.end();

@@ -147,7 +147,7 @@ export async function requestMessageFile(
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: string; code?: string } | null;
-    throw Object.assign(new Error(body?.error ?? t("attach.downloadFailed")), { code: body?.code });
+    throw Object.assign(new Error(body?.error ?? t("attach.downloadFailed")), { code: body?.code, status: response.status });
   }
   return response;
 }
@@ -176,7 +176,7 @@ export async function requestMessageFileLocation(
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: string; code?: string } | null;
-    throw Object.assign(new Error(body?.error ?? t("attach.downloadFailed")), { code: body?.code });
+    throw Object.assign(new Error(body?.error ?? t("attach.downloadFailed")), { code: body?.code, status: response.status });
   }
   if (!response.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     await response.body?.cancel().catch(() => undefined);
@@ -328,7 +328,7 @@ export function useLocalFileSave(filePath: string, name?: string, message?: Mess
       }, 4000);
     } catch (error) {
       if (!mounted.current || controller.signal.aborted) return;
-      setReason(error instanceof Error ? error.message : t("attach.saveFailed"));
+      setReason(fileFailureText(error));
       setOutsideWorkspace((error as { code?: unknown } | null)?.code === "outside_workspace");
       setState("failed");
     } finally {
@@ -347,4 +347,15 @@ export function useLocalFileSave(filePath: string, name?: string, message?: Mess
  * than with the server's English, and is not offered as a retry. */
 export function saveFailureText(save: { reason: string; outsideWorkspace: boolean }): string {
   return save.outsideWorkspace ? t("attach.outsideWorkspace") : save.reason;
+}
+
+/** Why a file link did not open, in the person's own words for that state:
+ * never the server's reason, which is English and meant for logs
+ * (M-20261210-026). The state is read from the answer's status and code. */
+export function fileFailureText(error: unknown): string {
+  const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
+  if (code === "outside_workspace") return t("attach.outsideWorkspace");
+  if (status === 404) return t("fileLink.missing");
+  if (status === 503) return t("fileLink.computerOffline");
+  return t("attach.downloadFailed");
 }

@@ -16,6 +16,7 @@ import { windowsPathDestinations } from "../../shared/markdown-windows-paths.ts"
 import { linkPlainPaths } from "../../shared/markdown-plain-paths.ts";
 import { ARCHIVE_MIME_BY_EXTENSION } from "../attachments/attachment-mimes.ts";
 import { isSharedHost } from "../host-kind.ts";
+import { sensitiveReadPath } from "../safety/sensitive-path.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "../secret-folder.ts";
 
 /** Message-authorized downloads use the same durable transport ceilings as
@@ -151,6 +152,20 @@ function referencedPath(
   // Query strings and fragments belong to the Markdown link, not the local
   // filename. Percent-encoding is common for spaces in relative hrefs.
   return decodePathWithSuffixRemoved(href);
+}
+
+/** A link written from the home folder (`~/Desktop/x.svg`, `~\notes.txt`, or
+ * `~` alone): the rest of the path after `~`, else null. It names a file on
+ * the computer the bot works on, never a folder called `~` under a root. */
+export function homeRelativePath(path: string): string | null {
+  if (path === "~") return "";
+  return /^~[\\/]/.test(path) ? path.slice(2) : null;
+}
+
+/** The local path a file link names, decoded once: a `file://` URL as its
+ * path in any platform's spelling. Throws a 400 for a link that is not one. */
+export function linkedPath(href: string): string {
+  return referencedPath(href, true);
 }
 
 /** The file name a rendered link or image names, as attach_file records a
@@ -410,6 +425,56 @@ function containedBy(root: string, candidate: string): boolean {
   return suffix === "" || (suffix !== ".." && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix));
 }
 
+/** M-20261210-026: the home folder of the computer this server reads, given
+ * only for the person whose computer it is (server/messages/computer-files.ts).
+ * A `~/…` link resolves there and nowhere else, and the home is one more root
+ * after the conversation's, where a hidden or credential file stays refused as
+ * in the person's other places (server/safety/sensitive-path.ts). Without it,
+ * a `~/…` link is not on this computer. */
+export interface MessageFileHome { home?: string }
+
+const HOME_SENSITIVE_REFUSAL = "hidden and credential files are not opened from a chat link";
+
+async function canonicalFolders(paths: readonly string[]): Promise<string[]> {
+  return (await Promise.all(paths.map(async (path) => {
+    try {
+      const canonical = await realpath(path);
+      return (await stat(canonical)).isDirectory() ? canonical : null;
+    } catch {
+      return null;
+    }
+  }))).filter((path): path is string => Boolean(path));
+}
+
+interface LinkLookup { roots: string[]; home: string | null; candidates: string[] }
+
+/** Where one link is looked for: the canonical roots, the canonical home when
+ * given, and the paths to try. */
+async function linkLookup(requested: string, roots: readonly string[], home: string | undefined): Promise<LinkLookup> {
+  const [canonicalRoots, [canonicalHome]] = await Promise.all([canonicalFolders(roots), canonicalFolders(home ? [home] : [])]);
+  const fromHome = homeRelativePath(requested);
+  const candidates = fromHome !== null
+    ? (canonicalHome ? [resolve(canonicalHome, fromHome)] : [])
+    : isAbsolute(requested) ? [resolve(requested)] : canonicalRoots.map((root) => resolve(root, requested));
+  return { roots: canonicalRoots, home: canonicalHome ?? null, candidates };
+}
+
+/** The root that holds a canonical path, a conversation root before the home;
+ * null when none does. */
+function holdingRoot(lookup: LinkLookup, canonical: string): { root: string; viaHome: boolean } | null {
+  const root = lookup.roots.find((allowed) => containedBy(allowed, canonical));
+  if (root) return { root, viaHome: false };
+  return lookup.home && containedBy(lookup.home, canonical) ? { root: lookup.home, viaHome: true } : null;
+}
+
+/** Refused in that root: the secret folder anywhere, and under the home only,
+ * a hidden or credential name. */
+function refusal(held: { root: string; viaHome: boolean }, canonical: string): Error | null {
+  if (inSecretFolder(canonical)) return statusError(403, SECRET_FILE_REFUSAL, "secret_file");
+  const rest = held.viaHome ? relative(held.root, canonical) : "";
+  return rest && sensitiveReadPath(rest) ? statusError(403, HOME_SENSITIVE_REFUSAL, "secret_file") : null;
+}
+
 export function mimeFor(path: string): string {
   switch (extname(path).toLowerCase()) {
     case ".md": return "text/markdown; charset=utf-8";
@@ -468,36 +533,25 @@ export function mimeFor(path: string): string {
  * this rejects symlink escapes and directory swaps instead of checking a
  * path and then opening a potentially different file.
  */
-export async function openMessageFile(href: string, roots: readonly string[]): Promise<OpenedMessageFile> {
-  const requested = referencedPath(href);
-  const canonicalRoots = (await Promise.all(roots.map(async (root) => {
-    try {
-      const canonical = await realpath(root);
-      return (await stat(canonical)).isDirectory() ? canonical : null;
-    } catch {
-      return null;
-    }
-  }))).filter((root): root is string => Boolean(root));
-
-  if (canonicalRoots.length === 0) throw statusError(404, "the linked file is unavailable");
-  const candidates = isAbsolute(requested)
-    ? [resolve(requested)]
-    : canonicalRoots.map((root) => resolve(root, requested));
+export async function openMessageFile(href: string, roots: readonly string[], { home }: MessageFileHome = {}): Promise<OpenedMessageFile> {
+  const lookup = await linkLookup(referencedPath(href), roots, home);
+  if (lookup.roots.length === 0 && !lookup.home) throw statusError(404, "the linked file is unavailable");
 
   let sawOutsideRoot = false;
-  for (const candidate of new Set(candidates)) {
+  for (const candidate of new Set(lookup.candidates)) {
     let canonicalBefore: string;
     try {
       canonicalBefore = await realpath(candidate);
     } catch {
       continue;
     }
-    const root = canonicalRoots.find((allowed) => containedBy(allowed, canonicalBefore));
-    if (!root) {
+    const held = holdingRoot(lookup, canonicalBefore);
+    if (!held) {
       sawOutsideRoot = true;
       continue;
     }
-    if (inSecretFolder(canonicalBefore)) throw statusError(403, SECRET_FILE_REFUSAL, "secret_file");
+    const refusedBefore = refusal(held, canonicalBefore);
+    if (refusedBefore) throw refusedBefore;
 
     let handle: FileHandle | undefined;
     try {
@@ -509,8 +563,9 @@ export async function openMessageFile(href: string, roots: readonly string[]): P
       if (opened.isDirectory()) throw statusError(400, "the link points to a folder, not a file", "directory");
       if (!opened.isFile()) throw statusError(400, "the link does not point to a regular file");
       const canonicalAfter = await realpath(candidate);
-      if (!containedBy(root, canonicalAfter)) throw outsideWorkspace();
-      if (inSecretFolder(canonicalAfter)) throw statusError(403, SECRET_FILE_REFUSAL, "secret_file");
+      if (!containedBy(held.root, canonicalAfter)) throw outsideWorkspace();
+      const refusedAfter = refusal(held, canonicalAfter);
+      if (refusedAfter) throw refusedAfter;
       const after = await stat(canonicalAfter);
       if (opened.dev !== after.dev || opened.ino !== after.ino) {
         throw statusError(409, "the linked file changed while it was being opened");
@@ -546,28 +601,19 @@ export async function openMessageFile(href: string, roots: readonly string[]): P
 /** Size and type of a message-linked file without opening it, under the
  * same root containment as openMessageFile. Null when it is missing here
  * (a remote computer's path, a deleted file) or outside every root. */
-export async function statMessageFile(href: string, roots: readonly string[]): Promise<{ bytes: number; name: string; mime: string; path: string } | null> {
+export async function statMessageFile(href: string, roots: readonly string[], { home }: MessageFileHome = {}): Promise<{ bytes: number; name: string; mime: string; path: string } | null> {
   let requested: string;
   try {
     requested = referencedPath(href);
   } catch {
     return null;
   }
-  const canonicalRoots = (await Promise.all(roots.map(async (root) => {
-    try {
-      const canonical = await realpath(root);
-      return (await stat(canonical)).isDirectory() ? canonical : null;
-    } catch {
-      return null;
-    }
-  }))).filter((root): root is string => Boolean(root));
-  const candidates = isAbsolute(requested)
-    ? [resolve(requested)]
-    : canonicalRoots.map((root) => resolve(root, requested));
-  for (const candidate of new Set(candidates)) {
+  const lookup = await linkLookup(requested, roots, home);
+  for (const candidate of new Set(lookup.candidates)) {
     try {
       const canonical = await realpath(candidate);
-      if (!canonicalRoots.some((root) => containedBy(root, canonical))) continue;
+      const held = holdingRoot(lookup, canonical);
+      if (!held || refusal(held, canonical)) continue;
       const info = await stat(canonical);
       if (!info.isFile()) continue;
       // its plaintext size (a stored file may be sealed at rest)
@@ -644,8 +690,8 @@ export interface MessageFolderListing {
  * sockets and any entry that resolves outside the root are left out. Each
  * entry is then opened by name through openMessageFile, which re-checks it.
  */
-export async function listMessageFolder(href: string, roots: readonly string[]): Promise<MessageFolderListing> {
-  const { path: _path, ...listing } = await readMessageFolder(href, roots);
+export async function listMessageFolder(href: string, roots: readonly string[], home: MessageFileHome = {}): Promise<MessageFolderListing> {
+  const { path: _path, ...listing } = await readMessageFolder(href, roots, home);
   return listing;
 }
 
@@ -654,46 +700,38 @@ export async function openMessageFolderEntry(
   href: string,
   entry: string,
   roots: readonly string[],
+  home: MessageFileHome = {},
 ): Promise<OpenedMessageFile> {
-  const folder = await readMessageFolder(href, roots);
+  const folder = await readMessageFolder(href, roots, home);
   if (!folder.entries.some((listed) => listed.name === entry)) {
     throw statusError(404, "the linked file is unavailable");
   }
-  return openMessageFile(pathToFileURL(join(folder.path, entry)).href, roots);
+  return openMessageFile(pathToFileURL(join(folder.path, entry)).href, roots, home);
 }
 
 async function readMessageFolder(
   href: string,
   roots: readonly string[],
+  { home }: MessageFileHome,
 ): Promise<MessageFolderListing & { path: string }> {
-  const requested = referencedPath(href);
-  const canonicalRoots = (await Promise.all(roots.map(async (root) => {
-    try {
-      const canonical = await realpath(root);
-      return (await stat(canonical)).isDirectory() ? canonical : null;
-    } catch {
-      return null;
-    }
-  }))).filter((root): root is string => Boolean(root));
-  if (canonicalRoots.length === 0) throw statusError(404, "the linked folder is unavailable");
-  const candidates = isAbsolute(requested)
-    ? [resolve(requested)]
-    : canonicalRoots.map((root) => resolve(root, requested));
+  const lookup = await linkLookup(referencedPath(href), roots, home);
+  if (lookup.roots.length === 0 && !lookup.home) throw statusError(404, "the linked folder is unavailable");
 
   let sawOutsideRoot = false;
-  for (const candidate of new Set(candidates)) {
+  for (const candidate of new Set(lookup.candidates)) {
     let folder: string;
     try {
       folder = await realpath(candidate);
     } catch {
       continue;
     }
-    const root = canonicalRoots.find((allowed) => containedBy(allowed, folder));
-    if (!root) {
+    const held = holdingRoot(lookup, folder);
+    if (!held) {
       sawOutsideRoot = true;
       continue;
     }
-    if (inSecretFolder(folder)) throw statusError(403, SECRET_FILE_REFUSAL, "secret_file");
+    const refused = refusal(held, folder);
+    if (refused) throw refused;
     if (!(await stat(folder)).isDirectory()) throw statusError(400, "the link does not point to a folder");
 
     const names = (await readdir(folder)).sort((a, b) => a.localeCompare(b));
@@ -705,7 +743,7 @@ async function readMessageFolder(
         const own = await lstat(child);
         if (!own.isFile() && !own.isSymbolicLink()) continue;
         const target = await realpath(child);
-        if (!containedBy(root, target)) continue;
+        if (!containedBy(held.root, target) || refusal(held, target)) continue;
         const info = await stat(target);
         if (!info.isFile()) continue;
         const mime = mimeFor(target);

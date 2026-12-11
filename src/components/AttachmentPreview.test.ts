@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
+import { fileFailureText } from "@/lib/message-file";
 
 import {
   AttachedFileChips,
@@ -266,6 +268,25 @@ describe("a failed save", () => {
       .toBe("This file is outside this chat's working folder, so it can't be saved from here");
     expect(saveFailureText({ reason: "the linked file is unavailable", outsideWorkspace: false }))
       .toBe("the linked file is unavailable");
+  });
+
+  // M-20261210-026: the reason a save keeps is made here, never the server's words.
+  it("names each state in the person's language, never with the server's reason", async () => {
+    setLocale("fr");
+    try {
+      const server = (status: number, code?: string) => Object.assign(new Error("the linked file is unavailable"), { status, code });
+      expect(fileFailureText(server(404))).toBe("Ce fichier n'est plus là.");
+      expect(fileFailureText(server(503, "computer_offline"))).toBe("Ton ordinateur est hors ligne pour l'instant.");
+      expect(fileFailureText(server(403, "outside_workspace"))).toBe("Ce fichier est hors du dossier de travail de ce clavardage, il ne peut donc pas être enregistré d'ici");
+      for (const other of [server(403, "secret_file"), server(500), new TypeError("Failed to fetch"), null]) {
+        expect(fileFailureText(other)).toBe("Ce fichier n'a pas pu être téléchargé");
+      }
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "the linked file is unavailable" }), { status: 404 })));
+      const refused = await requestMessageFileLocation("~/Desktop/x.svg", { threadId: "t", messageId: "m" }, new AbortController().signal).catch((error: unknown) => error);
+      expect(fileFailureText(refused)).toBe("Ce fichier n'est plus là.");
+    } finally {
+      setLocale("en");
+    }
   });
 });
 

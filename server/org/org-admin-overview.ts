@@ -10,6 +10,9 @@ import type { EngineSelfCheck } from "../engines/engines-self-check.ts";
 import { ok, type ConsoleContext, type ConsoleRoute } from "./org-admin-console.ts";
 import { reasonLabel, type ProblemRow } from "./org-problem-log.ts";
 import type { UsageRow } from "../usage/usage-ledger.ts";
+import { percentile } from "../../shared/percentile.ts";
+
+export { percentile };
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -145,13 +148,6 @@ export function selfCheckEngines(check: EngineSelfCheck, checkedAt: number | nul
   }));
 }
 
-/** The p-th percentile (0 to 100) of sorted values, nearest rank. */
-export function percentile(sorted: readonly number[], p: number): number | null {
-  if (!sorted.length) return null;
-  const rank = Math.max(1, Math.ceil((p / 100) * sorted.length));
-  return sorted[Math.min(sorted.length, rank) - 1]!;
-}
-
 /** Whether a usage row counts for this caller (the usage route's rule). */
 export function usageRowInReach(row: UsageRow, inReach: (principalId: string | null | undefined) => boolean, admin: boolean): boolean {
   if (admin) return true;
@@ -190,8 +186,8 @@ export function buildOverview(ctx: Pick<ConsoleContext, "reach" | "inReach" | "l
     }
   }
   const latency = [...turnsByEngine.entries()].map(([engine, turns]) => {
-    const sorted = (durations.get(engine) ?? []).sort((a, b) => a - b);
-    return { engine, turns, p50Ms: percentile(sorted, 50), p90Ms: percentile(sorted, 90) };
+    const samples = durations.get(engine) ?? [];
+    return { engine, turns, p50Ms: percentile(samples, 50), p90Ms: percentile(samples, 90) };
   }).sort((a, b) => b.turns - a.turns || a.engine.localeCompare(b.engine));
 
   const runs = deps.routineRuns(now - DAY_MS).filter((run) => admin || ctx.inReach(run.runAsPrincipalId) || ctx.inReach(run.ownerPrincipalId));

@@ -41,6 +41,7 @@ import { redactSecretsInText } from "../redact.ts";
 import { appendLog, LogReader, registerSealedLog, sealLogLine } from "../encryption/content-at-rest.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { capThreadLog } from "../threads/thread-log-rotation.ts";
+import { lineEdits, type LineEdit } from "../../shared/line-diff.ts";
 
 /** "upkeep" is the harness itself: background capture and the tidy-up
  * (server/memory/memory-upkeep.ts) for a bot with Memory upkeep switched on. */
@@ -107,13 +108,12 @@ registerSealedLog({
 
 // ── unified diff ──────────────────────────────────────────────────────
 
-type Op = { tag: " " | "-" | "+"; line: string };
+type Op = LineEdit;
 
-/** Port de OpenMausBot #3131 : the lines both versions share at the start
- * and at the end are context as they are; only the middle that changed
- * goes through the LCS table (a memory file usually gains or loses a few
- * lines, so the table shrinks from the whole file squared to almost
- * nothing). The cell cap is judged on that middle. */
+/** Lines both versions share at the start and at the end stay as context.
+ * Only the middle that changed goes through the shared line edit. A memory
+ * file usually gains or loses a few lines, so the work shrinks from the
+ * whole file squared to almost nothing. The cell cap is judged on that middle. */
 function editScript(fullA: string[], fullB: string[]): Op[] {
   let head = 0;
   while (head < fullA.length && head < fullB.length && fullA[head] === fullB[head]) head++;
@@ -126,33 +126,7 @@ function editScript(fullA: string[], fullB: string[]): Op[] {
   if (a.length * b.length > LCS_CELL_CAP) {
     return [...ops, ...a.map((line) => ({ tag: "-" as const, line })), ...b.map((line) => ({ tag: "+" as const, line })), ...after];
   }
-  // classic LCS lengths table, then walk back from the corner
-  const rows = a.length + 1;
-  const cols = b.length + 1;
-  const table = new Uint32Array(rows * cols);
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) {
-      table[i * cols + j] = a[i] === b[j]
-        ? table[(i + 1) * cols + j + 1] + 1
-        : Math.max(table[(i + 1) * cols + j], table[i * cols + j + 1]);
-    }
-  }
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      ops.push({ tag: " ", line: a[i] });
-      i++;
-      j++;
-    } else if (table[(i + 1) * cols + j] >= table[i * cols + j + 1]) {
-      ops.push({ tag: "-", line: a[i++] });
-    } else {
-      ops.push({ tag: "+", line: b[j++] });
-    }
-  }
-  while (i < a.length) ops.push({ tag: "-", line: a[i++] });
-  while (j < b.length) ops.push({ tag: "+", line: b[j++] });
-  return ops.concat(after);
+  return [...ops, ...lineEdits(a, b), ...after];
 }
 
 function splitLines(text: string): string[] {

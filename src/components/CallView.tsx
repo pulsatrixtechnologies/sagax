@@ -21,7 +21,10 @@ import type { VoiceModeStatus } from "../../shared/voice-mode";
 import { isCatalogVoiceProvider } from "../../shared/voice-providers";
 import { useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { LiveCall, LiveCallEngine } from "./voice-mode/LiveCall";
+import { CallReducedPill } from "./LiveCallPill";
 import { useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
+import { callBarFitsHeader, useCallBarColumnPx } from "@/lib/voice-mode/call-bar-fit";
+import { useCallSettings } from "@/lib/voice-mode/call-settings";
 import { liveCallNow, type LiveCallData } from "@/lib/voice-mode/live-call-store";
 
 /** An organization server: the server says so in voice mode's status, and
@@ -290,15 +293,19 @@ export function CallOverlay(_props: { bot: Bot }) {
 /** Same length as `--animate-call-dock-out` in styles.css. */
 const CALL_DOCK_EXIT_MS = 180;
 
-/** Voice mode: on the main column the bar itself is the header center.
- * This dock only keeps a short spacer so the date sits under that 68px
- * pill. A side column has no header center, so the bar stays in the stack.
- * When the call ends, a side column's row folds away. */
+/** Voice mode: on a wide main column the bar itself is the header center.
+ * This dock keeps a short spacer so the date sits under that 68px pill.
+ * A side column, or a main column too narrow for the bar, draws the bar
+ * in the stack, in flow, never clipped. Folded, a side column keeps the
+ * reduced pill and the live call mounted. When the call ends, that row
+ * folds away. */
 export function VoiceCallDock({ bot, place = "header" }: { bot: Bot; place?: "header" | "flow" }) {
   const live = useOnCall() === bot.id;
   const folded = useCallBarFolded();
-  const inFlow = place === "flow";
-  const showing = live && !folded && inFlow;
+  const side = place === "flow";
+  const narrow = !callBarFitsHeader(useCallBarColumnPx(), useCallSettings().input === "push");
+  const flow = side || narrow;
+  const showing = live && !folded && flow;
   const motion = useMenuMotion(showing);
   const dock = useRef<HTMLDivElement>(null);
   const height = useRef(0);
@@ -309,20 +316,26 @@ export function VoiceCallDock({ bot, place = "header" }: { bot: Bot; place?: "he
     observer.observe(element);
     return () => observer.disconnect();
   }, [showing]);
-  if (live && folded) return null;
-  if (live && inFlow) {
+  if (showing) {
     return (
-      <div ref={dock} className="animate-call-dock-in relative z-20 -mt-3.5 mb-2 h-16 px-3" data-voice-call-dock>
-        <div className="pointer-events-none absolute inset-x-3 top-0">
-          <LiveCall bot={bot} />
-        </div>
+      <div ref={dock} className="animate-call-dock-in relative z-20 mb-2 w-full px-1" data-voice-call-dock data-voice-call-flow>
+        <LiveCall bot={bot} />
       </div>
     );
   }
+  if (live && folded && side) {
+    return (
+      <div className="relative z-20 mb-2 flex justify-center px-3" data-voice-call-dock data-voice-call-reduced>
+        <LiveCall bot={bot} />
+        <CallReducedPill bot={bot} />
+      </div>
+    );
+  }
+  if (live && folded) return null;
   if (live) {
     return <div className="relative z-20 h-4" data-voice-call-dock />;
   }
-  if (!inFlow || !motion.shown || height.current === 0) return null;
+  if (!flow || !motion.shown || height.current === 0) return null;
   // The call has ended: only the room it took folds away, an empty picture
   // of the bar (no controls, out of the accessibility tree).
   return (

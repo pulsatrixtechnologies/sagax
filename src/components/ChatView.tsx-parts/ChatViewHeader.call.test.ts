@@ -121,7 +121,8 @@ describe("the conversation header during a call", () => {
     publish();
     const html = markup();
     expect(html).toContain("data-voice-bar");
-    expect(html).toContain('aria-label="Call with Nova"');
+    expect(html).toContain('aria-label="Call with Nova, reduce"');
+    expect(html).toContain('data-call-bar-place="header"');
     expect(html).not.toContain("data-bot-header-pill");
     expect(html).not.toContain("data-call-reduced");
   });

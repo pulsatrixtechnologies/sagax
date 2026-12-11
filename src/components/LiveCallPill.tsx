@@ -19,8 +19,7 @@ import { useLiveCall } from "@/lib/voice-mode/live-call-store";
 import { subscribeCallLevels } from "@/lib/voice-mode/call-levels";
 import { mascotHex } from "@/lib/mascot";
 import { BotAvatar } from "./Avatar";
-import { openBotThread, useStore, type Bot } from "@/state/store";
-import { useShowThreads } from "@/lib/thread-preferences";
+import { useStore, type Bot } from "@/state/store";
 import { setCallBarFolded, useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import type { LiveCallState } from "../../shared/wire";
 
@@ -140,11 +139,10 @@ export function LiveCallRowPill({
   /** gallery / tests: freeze the clock start */
   forceStartedAt?: number;
 }) {
-  const { state, dispatch } = useStore();
+  const { state } = useStore();
   const media = useLiveMedia();
   const voice = useLiveCall();
   const onCall = useOnCall();
-  const threadsShown = useShowThreads();
   const voiceRef = voice && onCall === voice.botId ? { botId: voice.botId, startedAt: voice.startedAt } : null;
   const live = liveBadgeFor(botId, media, state.liveCall, onCall);
   const started = forceStartedAt ?? liveCallStartedAt(botId, media, state.liveCall, voiceRef);
@@ -152,24 +150,17 @@ export function LiveCallRowPill({
   if (!live && forceStartedAt === undefined) return null;
   const owner = state.bots?.find((item) => item.id === botId);
   const label = t("call.visual.withTime", { name: owner?.name ?? "", time });
+  // A span, not a button: the sidebar row is already role=button, and its
+  // own click opens this call. A button here would nest inside that row.
   return (
-    <button
-      type="button"
+    <span
       data-live-row-pill=""
-      aria-label={label}
       title={label}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (!owner) return;
-        const threadId = media.botId === botId && media.threadId ? media.threadId : owner.threadId;
-        openBotThread(dispatch, owner, threadId, threadsShown);
-      }}
-      onKeyDown={(event) => event.stopPropagation()}
       className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-success px-2 py-[3px] text-[11px] font-medium tabular-nums text-white"
     >
       <LiveActivityDots botId={botId} />
       <span data-live-row-time="">{time}</span>
-    </button>
+    </span>
   );
 }
 

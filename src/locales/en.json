@@ -1832,6 +1832,8 @@
   "call.hangUpOn": "Hang up on {name}",
   "call.live.back": "Back to the call",
   "call.live.badge": "On a Live call",
+  "call.visual.interrupt": "Call with {name}, interrupt",
+  "call.visual.reduce": "Call with {name}, reduce",
   "call.visual.with": "Call with {name}",
   "call.visual.withTime": "Call with {name}, {time}",
   "call.live.billingCredit": "This OpenAI account has no credit left for Live calls. Add credit or raise the spending limit in OpenAI's billing settings, then call again.",

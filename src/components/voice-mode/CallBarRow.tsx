@@ -72,7 +72,7 @@ export function CallBarRow({
         type="button"
         onClick={state.botAudible ? () => call.interrupt() : () => setCallBarFolded(true)}
         className="shrink-0 rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        aria-label={t("call.visual.with", { name: bot.name })}
+        aria-label={t(state.botAudible ? "call.visual.interrupt" : "call.visual.reduce", { name: bot.name })}
         title={`${bot.name} · ${time} · ${status}`}
         data-voice-avatar
       >
@@ -145,7 +145,7 @@ export function CallBarRow({
           title={t("voiceMode.end")}
           data-voice-end
           onClick={onEnd}
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-danger text-white transition-colors duration-micro ease-out-quint hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-call-hangup transition-colors duration-micro ease-out-quint hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none"
         >
           <Phone size={ICON} strokeWidth={2.25} className="rotate-[135deg]" />
         </button>

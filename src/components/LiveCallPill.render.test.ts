@@ -204,7 +204,7 @@ describe("LiveCallChip", () => {
 });
 
 describe("the sidebar row's green timer", () => {
-  it("shows the timer and opens the call only while that bot is on a call", () => {
+  it("shows the timer while that bot is on a call, and leaves opening the call to the row", () => {
     expect(renderToStaticMarkup(createElement(LiveCallRowPill, { botId: "atlas" }))).toBe("");
     callAtlas();
     const started = Date.now() - 15_000;
@@ -217,11 +217,11 @@ describe("the sidebar row's green timer", () => {
     expect(markup).toContain("bg-success");
     expect(markup).toContain("text-white");
     expect(markup).toContain(">0:15<");
-    expect(markup).toContain('aria-label="Call with Atlas, 0:15"');
+    expect(markup).toContain('title="Call with Atlas, 0:15"');
+    expect(markup).not.toContain("<button");
     expect(markup).not.toContain("data-call-reduced");
-    findElement(tree, (props) => props["data-live-row-pill"] !== undefined)?.props.onClick?.({ stopPropagation() {} });
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "select", id: "atlas" });
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "atlas", threadId: "thread-atlas" });
+    expect(findElement(tree, (props) => props["data-live-row-pill"] !== undefined)?.props.onClick).toBeUndefined();
+    expect(fixture.dispatch).not.toHaveBeenCalled();
   });
 });
 

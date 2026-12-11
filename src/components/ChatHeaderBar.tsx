@@ -7,7 +7,7 @@
 //
 // ChatBottomEdge is the matching bottom: a positioned dock whose fade rises
 // above it over the transcript, like the chat's composer dock.
-import type { CSSProperties, HTMLAttributes, MouseEventHandler, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, MouseEventHandler, ReactNode, Ref } from "react";
 
 import { cn } from "@/lib/cn";
 import { ChatEdgeFade } from "./ChatEdgeFade";
@@ -30,6 +30,7 @@ export function ChatHeaderBar({
   centerStyle,
   style,
   onClick,
+  ref,
   ...rest
 }: {
   /** Back arrow or X, the thread title: left end. */
@@ -46,10 +47,12 @@ export function ChatHeaderBar({
   centerStyle?: CSSProperties;
   style?: CSSProperties;
   onClick?: MouseEventHandler<HTMLDivElement>;
+  ref?: Ref<HTMLDivElement>;
 } & DataAttributes & Omit<HTMLAttributes<HTMLDivElement>, "children" | "className" | "style" | "onClick">) {
   return (
     <div
       {...rest}
+      ref={ref}
       data-chat-header-bar=""
       onClick={onClick}
       style={style}

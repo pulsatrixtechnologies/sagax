@@ -67,9 +67,9 @@ export function ChatViewBanners({
           none is showing so the transcript can run to the top. */}
       <div className="chat-banners empty:hidden" style={{ paddingTop: BANNERS_TOP_PAD }} data-chat-banners-pad={BANNERS_TOP_PAD}>
       {confidential && <ConfidentialBanner position="top" className="mb-2" />}
-      {/* Voice mode: on the main column the bar is the header center, so
-          this row is only the spacer under it. A side column still draws
-          the bar here. Reduced, the row is gone and the name pill returns. */}
+      {/* Voice mode: a wide main column keeps the bar in the header, so
+          this row is only the spacer under it. A side column, or a main
+          column too narrow for the bar, draws it here in flow. */}
       <VoiceCallDock bot={bot} place={side ? "flow" : "header"} />
       {/* #4100: listening to a conversation: the card floats on top of the
           transcript while it is on, in this window or on another device */}

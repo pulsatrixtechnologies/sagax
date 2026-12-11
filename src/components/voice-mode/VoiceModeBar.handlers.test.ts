@@ -149,11 +149,15 @@ describe("call bar handlers", () => {
       renderToStaticMarkup(createElement(Capture));
       return tree;
     }
-    findElement(draw(false), (props) => props["data-voice-avatar"] !== undefined)?.props.onClick?.();
+    const quiet = draw(false);
+    expect(findElement(quiet, (props) => props["data-voice-avatar"] !== undefined)?.props["aria-label"]).toBe("Call with Nova, reduce");
+    findElement(quiet, (props) => props["data-voice-avatar"] !== undefined)?.props.onClick?.();
     expect(callBarFolded()).toBe(true);
     expect(interrupt).not.toHaveBeenCalled();
     setCallBarFolded(false);
-    findElement(draw(true), (props) => props["data-voice-avatar"] !== undefined)?.props.onClick?.();
+    const audible = draw(true);
+    expect(findElement(audible, (props) => props["data-voice-avatar"] !== undefined)?.props["aria-label"]).toBe("Call with Nova, interrupt");
+    findElement(audible, (props) => props["data-voice-avatar"] !== undefined)?.props.onClick?.();
     expect(interrupt).toHaveBeenCalledOnce();
     expect(callBarFolded()).toBe(false);
   });

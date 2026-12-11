@@ -88,13 +88,14 @@ describe("the voice call pill", () => {
     // The name pill is gone during the call. The mascot keeps the name
     // for the keyboard and the screen reader [M-20261211-006].
     const avatar = /<button\b[^>]*data-voice-avatar="true"[^>]*>/.exec(html)?.[0] ?? "";
-    expect(avatar).toContain('aria-label="Call with Quasar"');
+    expect(avatar).toContain('aria-label="Call with Quasar, reduce"');
     for (const control of ["data-voice-gear", "data-voice-transcript-toggle", "data-voice-mute", "data-voice-end"]) {
       const button = new RegExp(`<button[^>]*\\b${control}(?![\\w-])[^>]*>(<svg[^>]*>)`).exec(html);
       expect(classOf(html, control), control).toContain("size-11");
       expect(button?.[1], control).toMatch(/width="18" height="18"/);
     }
-    expect(classOf(html, "data-voice-end")).toContain("bg-danger");
+    expect(classOf(html, "data-voice-end")).toContain("bg-call-hangup");
+    expect(classOf(html, "data-voice-end")).not.toContain("bg-danger");
     expect(html.match(/data-voice-wave-dot=/g)).toHaveLength(16);
     expect(classOf(html, "data-voice-wave-dot")).toContain("size-[3px]");
     expect(html).not.toContain("<canvas");
@@ -110,6 +111,7 @@ describe("the voice call pill", () => {
     expect(wave).toContain("flex-1");
     expect(wave).toContain("overflow-hidden");
     expect(classOf(html, "data-voice-controls")).toContain("shrink-0");
+    expect(html).toContain('aria-label="Call with Quasar, interrupt"');
     for (const control of ["data-voice-gear", "data-voice-transcript-toggle", "data-voice-mute", "data-voice-end"]) {
       expect(classOf(html, control), control).toContain("shrink-0");
     }
@@ -245,17 +247,18 @@ describe("where the bar lives", () => {
     // 2026-11-02: a call is a realtime voice session, never the dictation plus text to speech overlay
     expect(overlay).toContain("return null;");
     expect(overlay).not.toContain("<Call ");
-    // D-20261211-006: the main column's bar is the header center, so the
-    // dock there is a 16px spacer under the 68px pill. A side column still
-    // mounts the old in-flow bar (it has no header center). The 64px class
-    // remains for that branch only.
+    // D-20261211-006: a wide main column's bar is the header center, so the
+    // dock there is a 16px spacer under the 68px pill. A side column, or a
+    // main column narrower than the bar, mounts an in-flow row (no clip).
     const dock = view.slice(view.indexOf("export function VoiceCallDock"));
     expect(dock).toContain('className="relative z-20 h-4" data-voice-call-dock');
-    expect(dock).toMatch(/className="animate-call-dock-in relative z-20 -mt-3.5 mb-2 h-16 px-3" data-voice-call-dock/);
-    expect(dock).toContain('className="pointer-events-none absolute inset-x-3 top-0"');
+    expect(dock).toContain('className="animate-call-dock-in relative z-20 mb-2 w-full px-1" data-voice-call-dock');
+    expect(dock).toContain("data-voice-call-flow");
+    expect(dock).toContain("data-voice-call-reduced");
+    expect(dock).not.toContain("pointer-events-none absolute");
     const header = readFileSync(new URL("../ChatView.tsx-parts/ChatViewHeader.tsx", import.meta.url), "utf8");
     expect(header).toContain("<LiveCall bot={bot} />");
-    expect(header).toContain("{showBar ? null : chatHeader}");
+    expect(header).toContain("{hideName ? null : chatHeader}");
     expect(header).toContain("<CallReducedPill bot={bot} />");
     expect(header).toContain("max-w-[min(420px,calc(100%-8rem))]");
   });

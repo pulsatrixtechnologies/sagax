@@ -18,7 +18,7 @@ export type PhonePairingTarget = "computer" | "cloud" | "server";
 /** The Devices page, on the phone pairing this window can do (this
  * computer's phone flow, or the server's pairing code), with focus on the
  * button that shows the code. The old section id `companion` is that page's
- * address (SECTION_PLACE in lib/settings-sections.ts). */
+ * address (PAGE_MOVES in lib/settings-sections.ts). */
 export const phonePairingSettingsAction = (): Extract<Action, { type: "toggleAppSettings" }> => ({
   type: "toggleAppSettings",
   open: true,

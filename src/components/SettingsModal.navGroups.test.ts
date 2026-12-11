@@ -1,6 +1,7 @@
 // Settings nav (#4457, the owner 2026-11-16): the reference app's rail, seven
 // entries with no group title (General, Computer, Permissions, Vault,
-// Providers, Usage, Updates). The headed groups of 2026-10-16 are gone; every
+// Providers, Usage, Updates). Updated for D-20261211-004 (2026-12-11): the
+// reference's six entries, General, Account, Usage, Bot, Permissions, Vault. The headed groups of 2026-10-16 are gone; every
 // former page lives on one of the seven or one page further, the search
 // finds them, and Organization is off the rail (its console is linked in the
 // footer when the app is linked to one).
@@ -25,6 +26,9 @@ vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvance
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: () => {}, usageMeterEnabled: () => false, setUsageMeterEnabled: () => {} }));
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => ({ status: "idle", allowPrerelease: false }) }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
+// D-20261211-004: Permissions > This computer draws the Mac control row, which reads the desktop app's
+// capabilities (absent in this suite).
+vi.mock("./settings/ComputerMacControlRow", () => ({ ComputerMacControlRow: () => null }));
 vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/perspicax-org")>(),
   usePerspicaxOrg: () => fixture.org,
@@ -51,11 +55,12 @@ afterEach(() => {
 });
 
 describe("Settings rail (#4457)", () => {
-  it("draws the seven entries in the reference order, with no group heading", () => {
+  // Updated for D-20261211-004: the six entries in the reference's order and words
+  it("draws the six entries in the reference order, with no group heading", () => {
     const html = render();
-    expect(railRows(html)).toEqual(["general", "computer", "security", "credentials", "providers", "usage", "updates"]);
+    expect(railRows(html)).toEqual(["general", "account", "usage", "bot", "security", "credentials"]);
     const rail = nav(html);
-    for (const label of ["General", "Computer", "Permissions", "Vault", "Providers", "Usage", "Updates"]) expect(rail, label).toContain(`${label}</button>`);
+    for (const label of ["General", "Account", "Usage", "Bot", "Permissions", "Vault"]) expect(rail, label).toContain(`${label}</button>`);
     expect(rail).not.toContain("data-settings-nav-group");
     expect(rail).not.toContain(">Settings</div>");
     for (const heading of ["Personal", "AI", "Installation", "App"]) expect(rail, heading).not.toContain(`>${heading}</div>`);
@@ -64,11 +69,12 @@ describe("Settings rail (#4457)", () => {
     expect(rail).not.toContain("data-settings-automations");
   });
 
-  it("the small-screen menu lists the same seven pages, with no group", () => {
+  it("the small-screen menu lists the same six pages, with no group", () => {
     const html = render();
     expect(html).not.toContain("<optgroup");
     const options = [...html.matchAll(/<option value="(\w+)"/g)].map((match) => match[1]);
-    expect(options).toEqual(["general", "computer", "security", "credentials", "providers", "usage", "updates"]);
+    // Updated for D-20261211-004: the six pages
+    expect(options).toEqual(["general", "account", "usage", "bot", "security", "credentials"]);
   });
 
   it("links the organization console in the footer, only when the app is linked to one", () => {
@@ -81,22 +87,29 @@ describe("Settings rail (#4457)", () => {
     expect(nav(render())).toContain("Plus dans Perspicax");
   });
 
-  it("General holds Account, Appearance, Notifications and System, with its rows one page further", () => {
+  // Updated for D-20261211-004: General is Appearance, Input, Updates (the reference's), then Notifications and
+  // System; the account is Account's Profile.
+  it("General holds Appearance, Input, Updates, Notifications and System, with its rows one page further", () => {
     const html = render();
-    for (const group of ["account", "generalAppearance", "generalNotifications", "generalSystem"]) expect(html, group).toContain(`data-settings-group="${group}"`);
+    for (const group of ["generalAppearance", "generalInput", "updates", "generalNotifications", "generalSystem"]) expect(html, group).toContain(`data-settings-group="${group}"`);
+    expect(html).not.toContain('data-settings-group="account"');
     for (const row of ["general.appearance", "general.notifications", "general.backups"]) expect(html, row).toContain(`data-settings-card="${row}"`);
     expect(html).not.toContain('data-settings-card="general.mascots"');
     // the owner 2026-11-17: About me left the settings (the bots keep it)
     expect(html).not.toContain('data-settings-card="general.aboutMe"');
     // the order of the cards
-    const at = ["account", "generalAppearance", "generalNotifications", "generalSystem"].map((group) => html.indexOf(`data-settings-group="${group}"`));
+    const at = ["generalAppearance", "generalInput", "updates", "generalNotifications", "generalSystem"].map((group) => html.indexOf(`data-settings-group="${group}"`));
     expect([...at].sort((x, y) => x - y)).toEqual(at);
   });
 
-  it("Permissions holds Approvals, Privacy and Security", () => {
+  // Updated for D-20261211-004: Permissions is a lazy page holding Approvals, Exceptions, This computer,
+  // Privacy, Sign-in and purchases (the keys) and Devices.
+  it("Permissions holds Approvals, Privacy and Security", async () => {
+    const { PermissionsPage } = await import("./lazy-settings-sections");
+    await PermissionsPage.preload();
     fixture.section = "security";
     const html = render();
-    for (const group of ["approval-mode", "privacy", "permissionsSecurity"]) expect(html, group).toContain(`data-settings-group="${group}"`);
+    for (const group of ["approval-mode", "yourComputer", "privacy", "permissionsSecurity"]) expect(html, group).toContain(`data-settings-group="${group}"`);
     for (const row of ["security.rules", "security.keys"]) expect(html, row).toContain(`data-settings-card="${row}"`);
     expect(html).not.toContain('data-settings-card="security.toolGrants"');
     expect(html).not.toContain('data-settings-card="security.peopleToolAccess"');
@@ -104,16 +117,22 @@ describe("Settings rail (#4457)", () => {
     expect(html).not.toContain('data-settings-row="sidebarPeopleApart"');
   });
 
-  it("Providers holds the Models row inside Accounts, then Voice; Updates holds Release notes; Advanced is on General", async () => {
-    const { ProvidersModelsVoice, ProvidersSettings } = await import("./lazy-settings-sections");
-    await Promise.all([ProvidersModelsVoice.preload(), ProvidersSettings.preload()]);
+  // Updated for D-20261211-004: Providers is Account > Connected accounts (the Models row inside the
+  // accounts, then Other services), Voice is Bot's, Updates is a card of General.
+  it("Account holds the Models row inside Connected accounts, then Other services; Bot holds Voice; General's Updates holds Release notes; Advanced is on General", async () => {
+    const { AccountPage, BotPage, ProvidersModelsVoice, ProvidersSettings } = await import("./lazy-settings-sections");
+    await Promise.all([AccountPage.preload(), BotPage.preload(), ProvidersModelsVoice.preload(), ProvidersSettings.preload()]);
     fixture.section = "providers";
     const providers = render();
-    for (const row of ["providers.models", "providers.voice"]) expect(providers, row).toContain(`data-settings-card="${row}"`);
-    const at = ["providers.list", "providers.models", "voice.providers", "providers.services"].map((card) => providers.indexOf(`data-settings-card="${card}"`));
+    expect(providers).toContain('<option value="account" selected="">');
+    expect(providers).toContain('data-settings-card="providers.models"');
+    const at = ["providers.list", "providers.models", "providers.services"].map((card) => providers.indexOf(`data-settings-card="${card}"`));
     expect(at.every((index) => index >= 0), at.join()).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
     expect(providers).not.toContain('data-settings-card="providers.advanced"');
+    fixture.section = "bot";
+    const bot = render();
+    for (const card of ["voice.providers", "providers.voice"]) expect(bot, card).toContain(`data-settings-card="${card}"`);
     fixture.section = "updates";
     const updates = render();
     const updateCard = updates.slice(updates.indexOf('data-settings-group="updates"')).split("</section>", 1)[0];
@@ -121,8 +140,9 @@ describe("Settings rail (#4457)", () => {
     expect(updateRows.at(-1)?.[0]).toContain('data-link-row="releaseNotes"');
     expect(updates).not.toContain('data-settings-card="updates.about"');
     expect(updates).not.toContain("About and advanced options");
-    expect(updates).not.toContain('data-settings-card="updates.advanced"');
-    expect(updates).not.toContain('data-settings-card="general.advanced"');
+    // Updated for D-20261211-004: "updates" opens General, so the Advanced row is checked off the Updates card
+    expect(updateCard).not.toContain('data-settings-card="updates.advanced"');
+    expect(updateCard).not.toContain('data-settings-card="general.advanced"');
     fixture.section = "general";
     const general = render();
     expect(general).toContain('data-settings-card="general.advanced"');
@@ -131,20 +151,26 @@ describe("Settings rail (#4457)", () => {
     expect(cards.at(-1)).toBe("general.advanced");
   });
 
+  // Updated for D-20261211-004: Updates is a card of General, kept on the web with its Release notes.
   it("keeps Updates and Release notes on the web with no updater", () => {
     vi.stubGlobal("window", {});
-    expect(railRows(render())).toContain("updates");
+    const general = render();
+    expect(railRows(general)).not.toContain("updates");
+    expect(general).toContain('data-settings-group="updates"');
+    expect(general).toContain('data-link-row="releaseNotes"');
     fixture.section = "updates";
     expect(render()).toContain('data-link-row="releaseNotes"');
   });
 
   it("the search finds each moved option on the page that holds it now", () => {
     const where: Record<string, string[]> = {
-      general: ["language", "time zone", "avatar", "open at login", "hotkey", "send key", "microphone", "notification sound", "backup", "theme", "font", "diagnostic", "advanced mode"],
-      security: ["security key", "passkey", "always allow", "my tool access", "people's tool access", "read receipts", "screen recording"],
+      // Updated for D-20261211-004: the six pages (time zone and voice on Bot, the avatar and the providers
+      // on Account, Updates' words on General, devices on Permissions)
+      general: ["language", "open at login", "hotkey", "send key", "microphone", "notification sound", "backup", "theme", "font", "diagnostic", "advanced mode", "version", "licence", "send feedback"],
+      account: ["avatar", "api key", "models", "decision model"],
+      bot: ["time zone", "voice", "tts", "live calls", "disk saver"],
+      security: ["security key", "passkey", "always allow", "my tool access", "people's tool access", "read receipts", "screen recording", "devices", "pairing"],
       credentials: ["vault", "1password", "one-time card"],
-      providers: ["api key", "models", "voice", "tts", "decision model"],
-      updates: ["version", "licence", "send feedback"],
       organization: ["server", "obsidian"],
     };
     for (const [id, queries] of Object.entries(where)) {
@@ -165,18 +191,20 @@ describe("Settings rail (#4457)", () => {
     setLocale("fr");
     const html = render();
     const rail = nav(html);
-    for (const label of ["Général", "Ordinateur", "Autorisations", "Coffre", "Fournisseurs", "Utilisation", "Mises à jour"]) expect(rail, label).toContain(label);
+    // Updated for D-20261211-004: the six pages' French labels
+    for (const label of ["Général", "Compte", "Utilisation", "Bot", "Autorisations", "Coffre"]) expect(rail, label).toContain(label);
     expect(html).not.toMatch(/[\u2013\u2014]/);
   });
 
   // the owner 2026-11-07: one row carries the selection; the hover of the
   // others is a lighter fill than bg-selected, never the same token.
   it("marks exactly one row active, and the hover of the others stays lighter", () => {
-    for (const section of ["general", "updates", "security"] as AppSettingsSection[]) {
+    // Updated for D-20261211-004: six rows; Bot instead of Updates (no page of its own)
+    for (const section of ["general", "bot", "security"] as AppSettingsSection[]) {
       fixture.section = section;
       const buttons = [...nav(render()).matchAll(/<button[^>]*>/g)].map((match) => match[0]);
       const rows = buttons.filter((tag) => /data-settings-nav-row="/.test(tag));
-      expect(rows).toHaveLength(7);
+      expect(rows).toHaveLength(6);
       const active = rows.filter((tag) => tag.includes('aria-current="page"'));
       expect(active, section).toHaveLength(1);
       expect(active[0]).toContain(`data-settings-nav-row="${section}"`);

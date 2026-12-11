@@ -105,15 +105,16 @@ describe("sub-page navigation", () => {
     expect(html).not.toContain('id="profile-about-me"');
   });
 
-  // #4329 lot 1: one provider's page is a sub-page of Providers.
-  it("Providers > SpaceXSI: a provider's page opens on Providers with its name in the breadcrumb", async () => {
-    expect(resolveSubPage("providers.provider:xai")?.section).toBe("providers");
+  // #4329 lot 1: one provider's page is a sub-page of Providers. Updated for D-20261211-004: Providers is
+  // Account > Connected accounts, so the page opens on Account and its breadcrumb names Account.
+  it("Account > SpaceXSI: a provider's page opens on Account with its name in the breadcrumb", async () => {
+    expect(resolveSubPage("providers.provider:xai")?.section).toBe("account");
     expect(resolveSubPage("providers.nope")).toBeNull();
     fixture.section = "providers";
     fixture.subPage = "providers.provider:xai";
     const html = await render();
     expect(html).toContain('data-settings-subpage="providers.provider:xai"');
-    expect(html).toContain('aria-label="Back to Providers"');
+    expect(html).toContain('aria-label="Back to Account"');
     expect(html).toMatch(/aria-current="page"[^>]*>SpaceXSI</);
   });
 

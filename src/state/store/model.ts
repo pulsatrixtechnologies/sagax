@@ -2622,7 +2622,7 @@ export const initialState: AppState = {
   inspectorOpen: false,
   activityOpen: false,
   appSettingsOpen: false,
-  appSettingsSection: "account",
+  appSettingsSection: "general", // D-20261211-004: Account is a page now; Settings opens on General
   botCatalogOpen: false,
   botCatalogTarget: null,
   personaEditor: null,

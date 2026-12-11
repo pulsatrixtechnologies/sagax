@@ -134,8 +134,8 @@ describe("Settings > Developer (#2636)", () => {
       const found = SECTIONS.filter((entry) => sectionMatches(entry, query)).map((entry) => entry.id);
       expect(found, query).toEqual(["general"]);
     }
-    // Send feedback is found on Updates (its About sub-page) only
-    expect(SECTIONS.filter((entry) => sectionMatches(entry, "send feedback")).map((entry) => entry.id)).toEqual(["updates"]);
+    // Send feedback is found on one page only: Updates' About sub-page, on General since D-20261211-004 (updated)
+    expect(SECTIONS.filter((entry) => sectionMatches(entry, "send feedback")).map((entry) => entry.id)).toEqual(["general"]);
   });
 
   it("reads in French", () => {

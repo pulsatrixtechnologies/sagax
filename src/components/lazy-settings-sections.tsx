@@ -23,3 +23,7 @@ export const SecurityKeySettings = lazyScreen("SecurityKeySettings", async () =>
 export const UsageSection = lazyScreen("UsageSection", async () => (await import("./UsageSection")).UsageSection);
 export const VoiceSettingsPage = lazyScreen("VoiceSettingsPage", async () => (await import("./EnginesSettings")).VoiceSettingsPage);
 export const WorkspaceBackupSettings = lazyScreen("WorkspaceBackupSettings", async () => (await import("./WorkspaceBackupSettings")).WorkspaceBackupSettings);
+// M-20261211-002, D-20261211-004: the reference's Account, Bot and Permissions pages.
+export const AccountPage = lazyScreen("AccountPage", async () => (await import("./settings/SettingsSixPages")).AccountPage);
+export const BotPage = lazyScreen("BotPage", async () => (await import("./settings/SettingsSixPages")).BotPage);
+export const PermissionsPage = lazyScreen("PermissionsPage", async () => (await import("./settings/SettingsSixPages")).PermissionsPage);

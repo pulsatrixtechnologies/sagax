@@ -178,6 +178,9 @@ let managedBoatLastDeletionStatus: ManagedBoatDeletionStatus = "completed";
 let managedBoatDeletionTarget = "";
 let managedBoatDeleteRemovesRow = true;
 let home: string;
+/** A picture outside the throwaway home and every conversation root. */
+let outsideRoot = "";
+let farImage = "";
 let staticDir: string;
 let fakeClaudeDump: string;
 /** Every prompt a fake Claude process receives, one JSON line each: the
@@ -709,12 +712,16 @@ beforeAll(async () => {
   writeFileSync(linkedImage, "png preview bytes");
   writeFileSync(generatedImage, "generated image bytes");
   writeFileSync(userAttachment, "%PDF shared from the phone\n", { mode: 0o600 });
-  // A picture a bot saved outside the room's folders, and the copy attach_file made of it.
+  // A picture in the person's home, one outside the home and the workspace,
+  // and the copy attach_file made of that outside picture.
   const outsideImage = join(home, "Downloads", "sideboard.png");
   const deliveredImage = join(privateAttachments, "5e1dbd0a-7c3a-4f1e-9b2d-6a0c4f8e2b71.png");
+  outsideRoot = mkdtempSync(join(tmpdir(), "sagax-outside-root-"));
+  farImage = join(outsideRoot, "sideboard.png");
   mkdirSync(join(home, "Downloads"), { recursive: true });
   writeFileSync(outsideImage, "outside photo bytes");
   writeFileSync(deliveredImage, "delivered photo bytes");
+  writeFileSync(farImage, "far photo bytes");
   writeFileSync(
     join(home, ".sagax", "messages-test-linked-file-room-thread.json"),
     JSON.stringify({
@@ -778,11 +785,17 @@ beforeAll(async () => {
           kind: "text",
           text: `<attached-file path="${linkedFile}" />`,
         },
-        // A side branch: a reply showing an outside picture, alone and then
-        // after the turn delivered it with attach_file.
+        // A side branch: a reply showing a home picture, a picture outside
+        // every root, and that outside picture again after the turn
+        // delivered it with attach_file.
         {
           id: "outside-image-message", at: 9, parentId: "user-outside-file-message", role: "bot", kind: "text",
           text: `Heidi, 51 – Sideboard\n\n![Sideboard](<${pathToFileURL(outsideImage).href}>)\n\nEinschätzung`,
+          from: { botId: "test-bot-a", name: "Test bot A", color: "purple" },
+        },
+        {
+          id: "far-image-message", at: 9.1, parentId: "user-outside-file-message", role: "bot", kind: "text",
+          text: `Heidi, 51 – Sideboard\n\n![Sideboard](<${pathToFileURL(farImage).href}>)\n\nEinschätzung`,
           from: { botId: "test-bot-a", name: "Test bot A", color: "purple" },
         },
         { id: "photo-request-message", at: 10, parentId: "outside-image-message", role: "user", kind: "text", text: "Show me the photo" },
@@ -793,7 +806,7 @@ beforeAll(async () => {
         },
         {
           id: "delivered-image-reply-message", at: 12, parentId: "delivered-image-message", role: "bot", kind: "text",
-          text: `Heidi, 51 – Sideboard\n\n![Sideboard](<${pathToFileURL(outsideImage).href}>)\n\nEinschätzung`,
+          text: `Heidi, 51 – Sideboard\n\n![Sideboard](<${pathToFileURL(farImage).href}>)\n\nEinschätzung`,
           from: { botId: "test-bot-a", name: "Test bot A", color: "purple" },
         },
       ],
@@ -1331,6 +1344,7 @@ afterAll(async () => {
   // an exit that is actually waited for before the delete begins.
   await waitForExit(child, { signal: "SIGTERM" });
   await removeTempDir(home);
+  if (outsideRoot) await removeTempDir(outsideRoot);
 });
 
 describe("harness HTTP API", () => {
@@ -13229,7 +13243,24 @@ describe("message pages", () => {
   it("shows the copy a bot delivered of an outside picture, and says why one it never delivered is refused", async () => {
     const threadId = "test-linked-file-room-thread";
     const ref = "Heidi, 51 – Sideboard\n\n".length;
-    const refused = await fetch(`${BASE}/api/threads/${threadId}/messages/outside-image-message/file?preview=1&ref=${ref}`);
+    // CHANGED ON PURPOSE [D-20261211-007], the old check weakened with its
+    // written reason [D-20261206-088]. On this person's own server the home
+    // folder is a root, so a picture a bot linked there opens on this
+    // computer and on the phone. The refusal below stays for a file outside
+    // every root. A hidden file or a credential file in the home stays refused.
+    const homePicture = await fetch(`${BASE}/api/threads/${threadId}/messages/outside-image-message/file?preview=1&ref=${ref}`);
+    expect(homePicture.status).toBe(200);
+    expect(homePicture.headers.get("content-type")).toBe("image/png");
+    expect(await homePicture.text()).toBe("outside photo bytes");
+    const savedHome = await fetch(`${BASE}/api/threads/${threadId}/messages/outside-image-message/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: pathToFileURL(join(home, "Downloads", "sideboard.png")).href }),
+    });
+    expect(savedHome.status).toBe(200);
+    expect(await savedHome.text()).toBe("outside photo bytes");
+
+    const refused = await fetch(`${BASE}/api/threads/${threadId}/messages/far-image-message/file?preview=1&ref=${ref}`);
     expect(refused.status).toBe(403);
     expect(((await refused.json()) as { code?: string }).code).toBe("outside_workspace");
 
@@ -13242,7 +13273,7 @@ describe("message pages", () => {
     const saved = await fetch(`${BASE}/api/threads/${threadId}/messages/delivered-image-reply-message/file`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ path: pathToFileURL(join(home, "Downloads", "sideboard.png")).href }),
+      body: JSON.stringify({ path: pathToFileURL(farImage).href }),
     });
     expect(saved.status).toBe(200);
     expect(await saved.text()).toBe("delivered photo bytes");

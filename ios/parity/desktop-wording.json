@@ -1855,5 +1855,12 @@
   "roles.object.projects": "roles.object.projects",
   "roles.object.agreements": "roles.object.agreements",
   "roles.object.configurations": "roles.object.configurations",
-  "roles.object.invoices": "roles.object.invoices"
+  "roles.object.invoices": "roles.object.invoices",
+  "Page": "pages.label",
+  "Page proposed: %@": "pages.cardAria",
+  "Page deleted": "pages.card.deleted",
+  "Open the page %@": "pages.cardOpen",
+  "Untitled page": "pages.untitled",
+  "Page: %@": "rich.artifact.aria",
+  "Files and pages from this chat show up here.": "botPanel.library.empty"
 }

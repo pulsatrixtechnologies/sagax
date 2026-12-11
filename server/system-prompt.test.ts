@@ -359,6 +359,14 @@ describe("shared sentences", () => {
     expect(customMcpPrompt(["rea"])).not.toContain("The user also added");
   });
 
+  // M-20261210-004: the servers Sagax mounts itself for a turn are not the user's
+  it("customMcpPrompt names the servers Sagax mounts itself apart from the user's", () => {
+    const text = customMcpPrompt(["sagax-desktop", "notes", "perspicax"]);
+    expect(text).toContain('The user also added an MCP server for you: "notes".');
+    expect(text).toContain('Sagax also mounted MCP servers for this turn: "perspicax", "sagax-desktop".');
+    expect(customMcpPrompt(["sagax-computer"])).not.toContain("The user also added");
+  });
+
   it("mentionPrompt names every tagged bot with its id, and is empty for none", () => {
     expect(mentionPrompt([])).toBe("");
     expect(mentionPrompt([{ id: "a1", name: "Ana" }, { id: "b2", name: "Bo" }])).toBe(

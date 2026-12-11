@@ -51,31 +51,19 @@ export function eagerTailStart(keys: readonly string[], fill: number, estimate: 
   return 0;
 }
 
-type Listener = (entry: IntersectionObserverEntry, which: "near" | "far") => void;
+type WatchZone = "near" | "far" | "visible";
+type Listener = (entry: IntersectionObserverEntry, which: WatchZone) => void;
 
 interface Watcher {
   near: IntersectionObserver;
   far: IntersectionObserver;
+  visible: IntersectionObserver;
   listeners: Map<Element, Listener>;
+  mountWhenIdle: (mount: () => void) => () => void;
 }
 
 const watchers = new WeakMap<Element, Watcher>();
 let viewportWatcher: Watcher | null = null;
-
-// rootBounds includes the root margin. Shrink it back by the near margin
-// so a row in the lookahead is not treated as already on screen. No
-// rootBounds (the test entries) counts as on screen when it intersects.
-const inView = (entry: IntersectionObserverEntry, both: boolean) => {
-  const root = entry.rootBounds;
-  if (!root) return entry.isIntersecting;
-  const box = entry.boundingClientRect;
-  const pad = NEAR_MARGIN_PX;
-  const top = root.top + pad;
-  const bottom = root.bottom - pad;
-  const left = both ? root.left + pad : root.left;
-  const right = both ? root.right - pad : root.right;
-  return box.bottom > top && box.top < bottom && box.right > left && box.left < right;
-};
 
 function watcherFor(root: Element | null): Watcher | null {
   if (typeof IntersectionObserver === "undefined") return null;
@@ -85,20 +73,43 @@ function watcherFor(root: Element | null): Watcher | null {
   // A scroller that moves both ways (the Team map canvas pans) marks itself
   // `data-virtual-root="both"`: its margins then reach sideways too.
   const both = root?.getAttribute(VIRTUAL_ROOT_ATTRIBUTE) === "both";
-  // One batch of entries is one low-priority React update: rows that come
-  // near together mount together, without blocking the frame.
-  const deliver = (entries: IntersectionObserverEntry[], which: "near" | "far") => {
-    startTransition(() => {
-      for (const entry of entries) {
-        const listener = listeners.get(entry.target);
-        listener?.(entry, which);
+  const deliver = (entries: IntersectionObserverEntry[], zone: WatchZone) => {
+    for (const entry of entries) listeners.get(entry.target)?.(entry, zone);
+  };
+  // Deliver a scroller's lookahead mounts in one idle task and React batch.
+  const pending = new Set<() => void>();
+  let cancelIdle: (() => void) | undefined;
+  const mountWhenIdle = (mount: () => void) => {
+    pending.add(mount);
+    if (!cancelIdle) {
+      const flush = () => {
+        cancelIdle = undefined;
+        const mounts = [...pending];
+        pending.clear();
+        for (const run of mounts) run();
+      };
+      if (typeof requestIdleCallback === "function") {
+        const id = requestIdleCallback(flush, { timeout: 120 });
+        cancelIdle = () => cancelIdleCallback(id);
+      } else {
+        const id = window.setTimeout(flush, 1);
+        cancelIdle = () => window.clearTimeout(id);
       }
-    });
+    }
+    return () => {
+      pending.delete(mount);
+      if (pending.size) return;
+      cancelIdle?.();
+      cancelIdle = undefined;
+    };
   };
   const margin = (px: number) => both ? `${px}px` : `${px}px 0px`;
   const near = new IntersectionObserver((entries) => deliver(entries, "near"), { root, rootMargin: margin(NEAR_MARGIN_PX) });
-  const far = new IntersectionObserver((entries) => deliver(entries, "far"), { root, rootMargin: margin(FAR_MARGIN_PX) });
-  const watcher = { near, far, listeners };
+  const far = new IntersectionObserver((entries) => startTransition(() => deliver(entries, "far")), { root, rootMargin: margin(FAR_MARGIN_PX) });
+  // A row can cross the viewport edge without crossing the lookahead margin.
+  // Visible rows bypass the idle queue and React's transition priority.
+  const visible = new IntersectionObserver((entries) => deliver(entries, "visible"), { root, rootMargin: "0px" });
+  const watcher = { near, far, visible, listeners, mountWhenIdle };
   if (root) watchers.set(root, watcher);
   else viewportWatcher = watcher;
   return watcher;
@@ -156,6 +167,7 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
   const ref = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(() => eager || initiallyShown || typeof IntersectionObserver === "undefined");
   const live = shown || eager;
+  const requested = useRef(shown);
   const liveRef = useRef(live);
   liveRef.current = live;
   const eagerRef = useRef(eager);
@@ -168,61 +180,67 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
   keyRef.current = rowKey;
   // An eager row keeps its content once it stops being eager (a tail row
   // that newer rows pushed up is still on screen); the scroller drops it later.
-  useLayoutEffect(() => { if (eager) setShown(true); }, [eager]);
+  useLayoutEffect(() => {
+    if (!eager) return;
+    requested.current = true;
+    setShown(true);
+  }, [eager]);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     const watcher = watcherFor(element.parentElement?.closest(`[${VIRTUAL_ROOT_ATTRIBUTE}]`) ?? null);
     if (!watcher) return;
-    let idleId = 0;
-    let idleWanted = false;
-    const cancelIdle = () => {
-      idleWanted = false;
-      if (!idleId) return;
-      if (typeof cancelIdleCallback === "function") cancelIdleCallback(idleId);
-      else window.clearTimeout(idleId);
-      idleId = 0;
+    let cancelIdle: (() => void) | undefined;
+    const stopIdle = () => {
+      cancelIdle?.();
+      cancelIdle = undefined;
     };
     const mountAhead = () => {
-      if (idleId || liveRef.current) return;
-      idleWanted = true;
-      const run = () => {
-        idleId = 0;
-        if (idleWanted) setShown(true);
-        idleWanted = false;
-      };
-      if (typeof requestIdleCallback === "function") idleId = requestIdleCallback(run, { timeout: 120 });
-      else idleId = window.setTimeout(run, 1);
+      if (cancelIdle || requested.current) return;
+      cancelIdle = watcher.mountWhenIdle(() => {
+        cancelIdle = undefined;
+        requested.current = true;
+        setShown(true);
+      });
     };
-    watcher.listeners.set(element, (entry, which) => {
-      const { isIntersecting, boundingClientRect } = entry;
+    watcher.listeners.set(element, ({ isIntersecting, boundingClientRect }, zone) => {
+      if (zone === "visible") {
+        if (isIntersecting && (!liveRef.current || !requested.current)) {
+          stopIdle();
+          requested.current = true;
+          setShown(true);
+        }
+        return;
+      }
       const hasBox = hasRowBox(boundingClientRect);
       if (liveRef.current && hasBox) rememberRowHeight(keyRef.current, boundingClientRect.height);
-      if (which === "near") {
-        if (!isIntersecting) cancelIdle();
-        else if (inView(entry, element.parentElement?.closest(`[${VIRTUAL_ROOT_ATTRIBUTE}]`)?.getAttribute(VIRTUAL_ROOT_ATTRIBUTE) === "both")) {
-          cancelIdle();
-          setShown(true);
-        } else mountAhead();
+      if (zone === "near") {
+        if (isIntersecting) mountAhead();
+        else stopIdle();
       } else if (!isIntersecting && !eagerRef.current && hasBox) {
-        cancelIdle();
-        setShown(false);
+        stopIdle();
+        if (requested.current) {
+          requested.current = false;
+          setShown(false);
+        }
       }
     });
     watcher.near.observe(element);
     watcher.far.observe(element);
+    watcher.visible.observe(element);
     const sizes = sizeWatcher();
     liveHeights.set(element, (size) => {
       if (liveRef.current && hasRowBox(size)) rememberRowHeight(keyRef.current, size.height);
     });
     sizes?.observe(element);
     return () => {
-      cancelIdle();
+      stopIdle();
       sizes?.unobserve(element);
       liveHeights.delete(element);
       watcher.listeners.delete(element);
       watcher.near.unobserve(element);
       watcher.far.unobserve(element);
+      watcher.visible.unobserve(element);
     };
   }, []);
   const held = live ? undefined : rememberedRowHeight(rowKey) ?? estimate;

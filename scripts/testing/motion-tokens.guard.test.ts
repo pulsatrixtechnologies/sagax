@@ -18,14 +18,37 @@ import { MOTION_MS } from "../../src/lib/motion";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SRC = join(ROOT, "src");
+const sourceName = (path: string) => relative(ROOT, path).replaceAll("\\", "/");
 
 const OUT_OF_SCOPE = /(-mascot\.css$|\/floating-bots\/|\/skin-fx\/|\/retro-assistant\/|\/retro98\/|\/styles\/retro|\/hd-mascots\/|\/gallery\/|\/onboarding\/reel\/|\/page-samples\/|\/widget-kit\.ts$|\/design-systems-vendored\.ts$|\/page-reader\/|\/mascot-bodies\/)/;
 const CHARACTER_SELECTORS = /maus|owl|mascot|sidebar-place|bot-profile-banner/;
 const MOTION_PROPERTY = /^(transition|transition-duration|transition-timing-function|animation|animation-duration|animation-timing-function|--animate-[\w-]+)$/;
-const ANIMATION_PROPERTY = /^(animation|animation-[\w-]+|--animate-[\w-]+)$/;
-/** Shared token definitions. A custom property with any other name is motion
- * when its value is raw, so a local duration cannot hide beside them. */
-const SHARED_TOKEN = /^(--(?:transition-duration|ease|default-transition)-[\w-]+)$/;
+const SHARED_TOKEN = /^--(?:transition-duration|ease|default-transition)-[\w-]+$/;
+
+function motionList(value: string, delimiter = ","): string[] {
+  const list: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (const { 0: token, index } of value.matchAll(/\\.|[(), "'\t]/g)) {
+    if (quote) {
+      if (token === quote) quote = "";
+    } else if (token === '"' || token === "'") quote = token;
+    else if (token === "(") depth++;
+    else if (token === ")") depth--;
+    else if (token === delimiter && depth === 0) {
+      list.push(value.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  list.push(value.slice(start).trim());
+  return list;
+}
+
+function infiniteAnimation(value: string): boolean {
+  // An animation named "infinite" or a var(--infinite) is not an iteration count.
+  return motionList(value, " ").includes("infinite");
+}
 
 function files(dir: string, keep: (path: string) => boolean): string[] {
   const out: string[] = [];
@@ -69,21 +92,39 @@ function cssOffenders(css: string, file = "styles.css"): string[] {
   const check = (block: Block) => {
     const chain = [...stack.map((parent) => parent.selector), block.selector].join(" ");
     if (/@keyframes/.test(chain) || CHARACTER_SELECTORS.test(chain)) return;
-    // The loop's own animation properties (duration, delay, the shorthand)
-    // are the ambient motion. A transition or a local duration beside that
-    // loop is still a transition and still counts.
-    const loop = block.declarations.some((declaration) => /\binfinite\b/.test(declaration.text));
-    for (const declaration of block.declarations) {
-      const colon = declaration.text.indexOf(":");
-      if (colon === -1) continue;
-      const property = declaration.text.slice(0, colon).trim();
-      const value = declaration.text.slice(colon + 1).replace(/\s+/g, " ").trim();
-      const custom = property.startsWith("--") && !SHARED_TOKEN.test(property);
+    const shared = file === "src/styles.css" && stack.length === 0 && block.selector === "@theme static";
+    const entries = block.declarations.flatMap(({ text, from, to }) => {
+      const colon = text.indexOf(":");
+      return colon === -1 ? [] : [{
+        property: text.slice(0, colon).trim(),
+        value: text.slice(colon + 1).replace(/\s+/g, " ").trim(),
+        from, to,
+      }];
+    });
+    const shorthandIndex = entries.findLastIndex(({ property }) => property === "animation");
+    const iterationIndex = entries.findLastIndex(({ property }) => property === "animation-iteration-count");
+    const shorthand = entries[shorthandIndex];
+    const names = entries.findLast(({ property }) => property === "animation" || property === "animation-name");
+    const iterations = iterationIndex > shorthandIndex
+      ? motionList(entries[iterationIndex]!.value).map((entry) => entry === "infinite")
+      : shorthand ? motionList(shorthand.value).map(infiniteAnimation) : [false];
+    const loops = names ? motionList(names.value).map((_, index) => iterations[index % iterations.length]!) : iterations;
+    for (const declaration of entries) {
+      const { property, value } = declaration;
+      const custom = property.startsWith("--") && !(shared && SHARED_TOKEN.test(property));
       if (!MOTION_PROPERTY.test(property) && !custom) continue;
-      if (loop && ANIMATION_PROPERTY.test(property)) continue;
+      const values = motionList(value);
+      const finite = values.filter((entry, index) => {
+        if (property === "animation") return !(declaration === shorthand
+          ? iterations[index % iterations.length] : infiniteAnimation(entry));
+        if (property.startsWith("--animate-")) return !infiniteAnimation(entry);
+        if (!property.startsWith("animation-")) return true;
+        return !loops.some((_, i) => i % values.length === index)
+          || loops.some((loop, i) => i % values.length === index && !loop);
+      });
       let marked = false;
       for (let at = declaration.from; at <= declaration.to; at++) marked ||= art.has(at);
-      const raw = rawMotion(value);
+      const raw = finite.flatMap(rawMotion);
       if (raw.length && !marked) out.push(`${file}:${declaration.from} ${property}: ${value} (${raw.join(", ")})`);
     }
   };
@@ -123,15 +164,15 @@ function classOffenders(source: string, file: string): string[] {
 
 describe("one motion language: tokens only", () => {
   it("the app's stylesheets time every transition with the tokens", () => {
-    const sheets = files(SRC, (path) => path.endsWith(".css") && !OUT_OF_SCOPE.test(path));
+    const sheets = files(SRC, (path) => path.endsWith(".css") && !OUT_OF_SCOPE.test(sourceName(path)));
     expect(sheets.length).toBeGreaterThan(5);
-    const offenders = sheets.flatMap((path) => cssOffenders(readFileSync(path, "utf8"), relative(ROOT, path)));
+    const offenders = sheets.flatMap((path) => cssOffenders(readFileSync(path, "utf8"), sourceName(path)));
     expect(offenders).toEqual([]);
   });
 
   it("the components use the duration and curve utilities of the tokens", () => {
-    const sources = files(SRC, (path) => /\.(ts|tsx)$/.test(path) && !/\.test\.(ts|tsx)$/.test(path) && !OUT_OF_SCOPE.test(path) && !path.endsWith("/lib/motion.ts"));
-    const offenders = sources.flatMap((path) => classOffenders(readFileSync(path, "utf8"), relative(ROOT, path)));
+    const sources = files(SRC, (path) => /\.(ts|tsx)$/.test(path) && !/\.test\.(ts|tsx)$/.test(path) && !OUT_OF_SCOPE.test(sourceName(path)) && !sourceName(path).endsWith("/lib/motion.ts"));
+    const offenders = sources.flatMap((path) => classOffenders(readFileSync(path, "utf8"), sourceName(path)));
     expect(offenders).toEqual([]);
   });
 
@@ -145,8 +186,22 @@ describe("one motion language: tokens only", () => {
       "styles.css:3 transition: opacity 200ms ease-out (200ms, ease-out)",
     ]);
     expect(cssOffenders(".a { --rail-duration: 180ms; }\n")).toEqual(["styles.css:1 --rail-duration: 180ms (180ms)"]);
-    expect(cssOffenders(".a { --transition-duration-ui: 200ms; }\n")).toEqual([]);
-    expect(cssOffenders(".a { --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1); }\n")).toEqual([]);
+    // Local declarations with shared names still bypass the scale, and a loop
+    // only exempts its own timings in a comma-separated animation list.
+    expect(cssOffenders(".a { --transition-duration-ui: 200ms; }")).toHaveLength(1);
+    expect(cssOffenders(".a { --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1); }")).toHaveLength(1);
+    const token = "@theme static { --transition-duration-ui: 200ms; }";
+    expect(cssOffenders(token, "src/styles.css")).toEqual([]);
+    expect(cssOffenders(token, "src/components/modal.css")).toHaveLength(1);
+    expect(cssOffenders(".a { animation: spin 1s linear infinite, pop 200ms cubic-bezier(0, 0, 1, 1); }"))
+      .toEqual(["styles.css:1 animation: spin 1s linear infinite, pop 200ms cubic-bezier(0, 0, 1, 1) (200ms, cubic-bezier)"]);
+    expect(cssOffenders(".a { animation-name: spin, pop; animation-iteration-count: infinite, 1; animation-duration: 1s, 200ms; }")[0])
+      .toContain("(200ms)");
+    expect(cssOffenders(".a { animation-name: spin, pop; animation-iteration-count: infinite, 1; animation-duration: 1s; }"))
+      .toHaveLength(1);
+    expect(cssOffenders(".a { --animate-pair: spin 1s infinite, pop 200ms ease; }")).toHaveLength(1);
+    expect(cssOffenders(".a { animation: spin 1s infinite; animation-iteration-count: 1; }")).toHaveLength(1);
+    expect(cssOffenders(".a { animation: spin 1s var(--iterations, infinite ); }")).toHaveLength(1);
     expect(cssOffenders(".maus-eyes { transition: transform 150ms ease; }\n")).toEqual([]);
     expect(cssOffenders(".a { animation: sweep 1100ms ease-out both; /* motion: art */ }\n")).toEqual([]);
     expect(classOffenders('className="transition-opacity duration-300 ease-out"', "x.tsx")).toEqual(["x.tsx:1 duration-300", "x.tsx:1 ease-out"]);

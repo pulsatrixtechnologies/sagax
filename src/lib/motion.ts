@@ -7,8 +7,9 @@
 
 /** Durations in milliseconds: one scale (D-20261207-071, M-20261210-020).
  * Short `micro` (a hover, a press, a colour, a menu or popover arriving),
- * medium `ui` (a modal, a panel, the sidebar, a tab, a toast, a card landing
- * in the conversation), long `enter` (a sheet, a page, the record window).
+ * medium `ui` (a modal, a panel, the sidebar, a tab, a record window, a toast
+ * leaving, a card landing in the conversation), long `enter` (a sheet, a
+ * page, a toast arriving).
  * A way out is one step shorter than its way in; `instant` is the way out of
  * a menu or popover. `fast`, `base`, `moderate` and `slow` are the older
  * names of the same steps. */

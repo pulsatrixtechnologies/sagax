@@ -66,15 +66,21 @@ const LONG_REPLY = [
 
 // ------------------------------------------------------------ fixture -----
 type BenchApi = ReturnType<typeof fixtureApi>;
+type BenchMessage = { id: string; role: string; kind?: string };
+const MESSAGE_PAGE_SIZE = 200;
 
-async function threadMessages(api: BenchApi, thread: string): Promise<Array<{ role?: string }>> {
-  const body = await api("GET", `/api/threads/${thread}/messages?limit=200`);
+function isReply(message: BenchMessage): boolean {
+  return (message.role === "bot" || message.role === "assistant") && (message.kind === "text" || message.kind === undefined);
+}
+
+async function threadMessages(api: BenchApi, thread: string): Promise<BenchMessage[]> {
+  const body = await api("GET", `/api/threads/${thread}/messages?limit=${MESSAGE_PAGE_SIZE}`);
   return Array.isArray(body?.messages) ? body.messages : [];
 }
 
 /** Wait until a reply has landed and the thread is idle. A 202 can return
  * before the turn is marked busy, so the message list is the signal. */
-async function waitForTurn(api: BenchApi, botId: string, thread: string, prior: number): Promise<void> {
+async function waitForTurn(api: BenchApi, botId: string, thread: string, priorReplies: ReadonlySet<string>): Promise<void> {
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
     const listed = await api("GET", "/api/bots?messages=0");
@@ -82,22 +88,25 @@ async function waitForTurn(api: BenchApi, botId: string, thread: string, prior: 
     const tasks = (row?.tasks ?? []) as Array<{ threadId?: string; busy?: boolean }>;
     const busy = row?.busy === true || tasks.some((task) => task.threadId === thread && task.busy === true);
     const messages = await threadMessages(api, thread);
-    const answered = messages.slice(prior).some((message) => message.role === "bot" || message.role === "assistant");
+    const answered = messages.some((message) => isReply(message) && !priorReplies.has(message.id));
     if (answered && !busy) return;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   throw new Error("the reply did not finish");
 }
 
-async function startFixture() {
-  const fixture = await launchVerificationServer({
+function startFixture(signal: AbortSignal) {
+  return launchVerificationServer({
     ...process.env,
     FAKE_CLAUDE_MODE: "voice",
     FAKE_CLAUDE_VOICE_REPLY: LONG_REPLY,
     FAKE_CLAUDE_TOKEN_MS: opts["token-ms"],
     FAKE_CLAUDE_FIRST_TOKEN_MS: "0",
     FAKE_CLAUDE_COLD_MS: "0",
-  });
+  }, signal);
+}
+
+async function seedFixture(fixture: Awaited<ReturnType<typeof startFixture>>) {
   const url = fixture.info.url;
   const api = fixtureApi(url, { headers: { origin: url } });
   const bots: Record<string, { id: string; thread: string }> = {};
@@ -105,11 +114,17 @@ async function startFixture() {
     const { bot } = await api("POST", "/api/bots", { name });
     bots[name] = { id: bot.id, thread: bot.threadId };
   }
+  let reportedFullPage = false;
   const say = async (name: string, text: string) => {
     const bot = bots[name]!;
-    const prior = (await threadMessages(api, bot.thread)).length;
+    const priorMessages = await threadMessages(api, bot.thread);
+    if (!reportedFullPage && priorMessages.length === MESSAGE_PAGE_SIZE) {
+      reportedFullPage = true;
+      log(`polling a full message page (${MESSAGE_PAGE_SIZE} rows)`);
+    }
+    const priorReplies = new Set(priorMessages.filter(isReply).map((message) => message.id));
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.thread, text, singleStream: true });
-    await waitForTurn(api, bot.id, bot.thread, prior);
+    await waitForTurn(api, bot.id, bot.thread, priorReplies);
   };
   for (const name of Object.keys(bots)) if (name !== "Ada") await say(name, `Hello ${name}, what is on your plate today?`);
   const turns = Number(opts.turns);
@@ -119,7 +134,7 @@ async function startFixture() {
   }
   const terms = await api("GET", "/api/me/terms");
   if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
-  return { fixture, url, api, bots, waitForTurn };
+  return { url, say };
 }
 
 // ------------------------------------------------------------ UI server ---
@@ -131,7 +146,7 @@ async function startUi(fixtureUrl: string) {
   writeFileSync(join(benchDir, "shell.html"), HTML("/scripts/testing/threads-preview.tsx"));
   const proxy = fixtureProxy(fixtureUrl);
   if (DEV) {
-    const server = await createServer({ root: REPO_ROOT, logLevel: "error", server: { host: "127.0.0.1", port: 0, proxy } });
+    const server = await createServer({ root: REPO_ROOT, envFile: false, logLevel: "error", server: { host: "127.0.0.1", port: 0, proxy } });
     await server.listen();
     const base = server.resolvedUrls!.local[0]!;
     return { shell: new URL("proof/fluidity-bench/shell.html", base).href, record: new URL("src/gallery/record-window.html?lang=en&scene=ticket", base).href, close: () => server.close() };
@@ -140,6 +155,7 @@ async function startUi(fixtureUrl: string) {
   log("building the production bundle");
   await build({
     root: REPO_ROOT,
+    envFile: false,
     logLevel: "error",
     build: {
       outDir,
@@ -148,7 +164,7 @@ async function startUi(fixtureUrl: string) {
       rollupOptions: { input: { shell: join(benchDir, "shell.html"), record: join(REPO_ROOT, "src/gallery/record-window.html") } },
     },
   });
-  const server = await preview({ root: REPO_ROOT, logLevel: "error", build: { outDir }, preview: { host: "127.0.0.1", port: 0, proxy } });
+  const server = await preview({ root: REPO_ROOT, envFile: false, logLevel: "error", build: { outDir }, preview: { host: "127.0.0.1", port: 0, proxy } });
   const port = (server.httpServer.address() as AddressInfo).port;
   const base = `http://127.0.0.1:${port}/`;
   return { shell: new URL("proof/fluidity-bench/shell.html", base).href, record: new URL("src/gallery/record-window.html?lang=en&scene=ticket", base).href, close: () => server.close() };
@@ -330,7 +346,7 @@ function analyzeTrace(buffer: Buffer) {
 }
 
 // ----------------------------------------------------------- scenarios ----
-type Context = { page: Page; recordPage: Page; ui: { shell: string; record: string }; fixture: Awaited<ReturnType<typeof startFixture>> };
+type Context = { page: Page; recordPage: Page; ui: { shell: string; record: string }; fixture: Awaited<ReturnType<typeof seedFixture>> };
 type Scenario = { name: string; label: string; page?: "record"; prepare?: (c: Context) => Promise<void>; run: (c: Context) => Promise<void>; reset?: (c: Context) => Promise<void> };
 
 const settle = (page: Page, ms = 400) => page.waitForTimeout(ms);
@@ -370,10 +386,7 @@ const SCENARIOS: Scenario[] = [
     name: "stream", label: "Stream a long reply (long conversation)",
     prepare: async ({ page }) => { await openBot(page, "Ada"); await settle(page, 600); },
     run: async ({ page, fixture }) => {
-      const bot = fixture.bots.Ada!;
-      const prior = (await threadMessages(fixture.api, bot.thread)).length;
-      await fixture.api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.thread, text: "One more check, please.", singleStream: true });
-      await fixture.waitForTurn(fixture.api, bot.id, bot.thread, prior);
+      await fixture.say("Ada", "One more check, please.");
       await settle(page, 500);
     },
   },
@@ -473,14 +486,30 @@ async function newPage(browser: Browser, url: string, walk: boolean) {
 
 async function main() {
   log("starting the fixture");
-  const fixture = await startFixture();
-  const ui = await startUi(fixture.url);
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
-  // a stopped run still closes what it started
-  const stop = () => { void Promise.allSettled([browser.close(), ui.close(), fixture.fixture.close()]).finally(() => process.exit(130)); };
+  const startup = new AbortController();
+  let server: Awaited<ReturnType<typeof startFixture>> | undefined;
+  let ui: Awaited<ReturnType<typeof startUi>> | undefined;
+  let browser: Browser | undefined;
+  let closing: Promise<void> | undefined;
+  const close = () => closing ??= (async () => {
+    try {
+      await browser?.close();
+    } finally {
+      try { await ui?.close(); } finally { await server?.close(); }
+    }
+  })();
+  const stop = () => {
+    startup.abort();
+    process.exitCode = 130;
+    if (server) void close().finally(() => process.exit(130));
+  };
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
   try {
+    server = await startFixture(startup.signal);
+    const fixture = await seedFixture(server);
+    ui = await startUi(fixture.url);
+    browser = await chromium.launch({ channel: "chrome", headless: true });
     const page = await newPage(browser, ui.shell, DEV);
     await page.waitForSelector("textarea", { timeout: 300_000 });
     await page.waitForTimeout(1_500);
@@ -501,6 +530,7 @@ async function main() {
     const context: Context = { page, recordPage, ui, fixture };
     const wanted = opts.scenarios ? new Set(opts.scenarios.split(",")) : null;
     const results: Record<string, unknown[]> = {};
+    let failed = false;
     for (const scenario of SCENARIOS) {
       if (wanted && !wanted.has(scenario.name)) continue;
       const target = scenario.page === "record" ? recordPage : page;
@@ -520,6 +550,7 @@ async function main() {
           results[scenario.name]!.push({ wallMs, ...(frames as object), ...trace });
           log(scenario.name, round, JSON.stringify({ wallMs, ...(frames as object), ...trace }));
         } catch (error) {
+          failed = true;
           log(scenario.name, round, "failed", (error as Error).message.split("\n")[0]);
           try { await browser.stopTracing(); } catch { /* not tracing */ }
           await target.screenshot({ path: join(OUT, `${scenario.name}-${round}-failed.png`) }).catch(() => {});
@@ -530,10 +561,13 @@ async function main() {
     }
     writeFileSync(join(OUT, `results-${opts.build}.json`), JSON.stringify({ build: opts.build, rounds: ROUNDS, turns: Number(opts.turns), at: new Date().toISOString(), results }, null, 2));
     log("written", join(OUT, `results-${opts.build}.json`));
+    if (failed) process.exitCode = 1;
+  } catch (error) {
+    if (!startup.signal.aborted) throw error;
   } finally {
-    await browser.close();
-    await ui.close();
-    await fixture.fixture.close();
+    process.removeListener("SIGTERM", stop);
+    process.removeListener("SIGINT", stop);
+    await close();
   }
 }
 

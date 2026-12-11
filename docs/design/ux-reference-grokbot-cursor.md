@@ -1897,8 +1897,8 @@ quelles dans les habillages Pulsatrix, Studio et Atelier.
 - Un seul langage (M-20261210-020), des jetons seulement (`src/styles.css`,
   `src/lib/motion.ts`) : court `micro` 120 ms (survol, pression, couleur, menu ou
   popover qui apparaît), moyen `ui` 200 ms (fenêtre, panneau, barre latérale, onglet,
-  carte qui arrive dans la conversation), long `enter` 320 ms (feuille, page, fenêtre
-  d'une fiche, toast). La sortie prend le pas plus court que l'entrée ; un menu ou un
+  carte qui arrive dans la conversation), long `enter` 320 ms (feuille, page, toast
+  qui apparaît). La sortie prend le pas plus court que l'entrée. Un menu ou un
   popover sort en `instant` 50 ms. Courbes : `--ease-out-quint` (arrivée ordinaire),
   `--ease-emphasized` (arrivée qui mérite un temps de plus : fenêtre, page, réponse),
   `--ease-exit` (sortie), `--ease-standard` (changement d'état dans les deux sens),
@@ -3913,6 +3913,9 @@ with its id; the rest is an agent's choice, named as such.
 - **One window for every record of every plugin** (M-20261127-101): the head
   (the plugin's mark, the kind and number, the title renamed in place, the
   state pills, close), the tabs, the body, and the foot of the opened card.
+- **Opening and closing** (D-20261210-044). The frame grows from its source card
+  or chip in `ui` (200 ms) and fades out in `micro` (120 ms). Both directions
+  use a 120 ms fade under Reduce Motion.
 - **Moved and resized** (M-20261127-101): moved by its head (a double-click
   on its empty part puts it back in the middle), resized by its sides, its
   bottom edge and its bottom corners with the app's one handle look.

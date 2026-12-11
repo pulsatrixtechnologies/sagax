@@ -310,7 +310,7 @@ function usePinnedHoverCardFocus(pinned: boolean, cardRef: RefObject<HTMLDivElem
   }, [pinned, cardRef]);
 }
 
-function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock }: {
+function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource }: {
   open: boolean;
   pinned: boolean;
   requestClose: () => void;
@@ -318,6 +318,7 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
   anchorRef: RefObject<HTMLElement | null>;
   cardRef: RefObject<HTMLDivElement | null>;
   lock: RefObject<HoverCardOffset | null>;
+  pinSource: RefObject<DOMRect | null>;
 }) {
   useLayoutEffect(() => {
     if (!open) return;
@@ -352,6 +353,16 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
       box.style.visibility = "visible";
     };
     update();
+    const frame = pinned ? cardRef.current?.querySelector<HTMLElement>("[data-record-window]") : null;
+    const source = pinSource.current;
+    if (frame && source && frame.offsetWidth && frame.offsetHeight) {
+      const host = cardRef.current!;
+      frame.style.setProperty("--pin-x", `${source.left - host.offsetLeft - frame.offsetLeft}px`);
+      frame.style.setProperty("--pin-y", `${source.top - host.offsetTop - frame.offsetTop}px`);
+      frame.style.setProperty("--pin-scale-x", String(source.width / frame.offsetWidth));
+      frame.style.setProperty("--pin-scale-y", String(source.height / frame.offsetHeight));
+      frame.dataset.pinOrigin = "";
+    }
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (anchorRef.current?.contains(target) || cardRef.current?.contains(target)) return;
@@ -379,7 +390,7 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
       window.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [open, pinned, requestClose, place, anchorRef, cardRef, lock]);
+  }, [open, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource]);
 }
 
 /** The same mechanics around any card: `card` is called only while open
@@ -401,9 +412,9 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
  *   stays closed until the pointer has left the anchor;
  * - `warm`: a card that closed less than 300 ms ago makes the next one open
  *   after 80 ms;
- * - `motion`: the card fades in over 160 ms with a 4 px rise from the side
- *   of the anchor, and out over 120 ms; a fade only when warm or under
- *   reduced motion;
+ * - `motion`: a preview rises in over 120 ms (a 50 ms fade when warm) and
+ *   fades out over 50 ms. A record window grows from its card or chip in
+ *   200 ms and fades out in 120 ms. Reduced motion uses a 120 ms fade;
  * - `place`: the card is too large to sit against its anchor (a record card,
  *   #5053). It sits where `place` says in the window, whatever the anchor and
  *   the scroll, and `room` is the height it may take there
@@ -471,6 +482,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   // flips off before the exit plays, and the exit would otherwise fall back
   // to the hover card's 50 ms.
   const wasPinned = useRef(false);
+  const pinSource = useRef<DOMRect | null>(null);
   // where the card sits against its anchor once the person navigates inside it:
   // kept until it closes, so a card that changes height never flips or jumps
   const lock = useRef<HoverCardOffset | null>(null);
@@ -548,6 +560,11 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
    * leaves this one unseen until that close really runs, and this pin never happened at all
    * when the answer is to keep the other card, so the question is never covered. */
   const takePin = () => {
+    if (motion && modeNow.current !== "pinned") {
+      const preview = modeNow.current === "hover" ? cardRef.current?.querySelector("[data-record-card-body]") : null;
+      const source = preview ?? anchorRef.current;
+      pinSource.current = source?.getBoundingClientRect() ?? null;
+    }
     const other = pinnedHolder;
     if (!other || other === handOff) {
       setMode("pinned");
@@ -613,7 +630,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   });
 
   usePinnedHoverCardFocus(pinned, cardRef);
-  useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock });
+  useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource });
 
   // Escape anywhere closes a pinnable card and keeps it closed while the
   // pointer still rests on the anchor
@@ -772,7 +789,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     },
   };
 
-  const motionClass = !motion ? "" : anim.closing ? "hover-card-out" : openedWarm.current ? "hover-card-warm" : "hover-card-in";
+  const motionClass = !motion ? "" : anim.closing ? "hover-card-out" : !pinned && openedWarm.current ? "hover-card-warm" : "hover-card-in";
 
   return (
     <>

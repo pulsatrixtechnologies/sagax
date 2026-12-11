@@ -147,7 +147,7 @@
   /* Must match the composer textarea exactly (px-1 py-1.5, and the size of
      .chat-input-text below), or the visible text drifts from the caret.
      A classic bar narrows the textarea; --mention-bar-* is that width. */
-  padding: 6px 4px;
+  padding: var(--mention-editor-pad-y) 4px;
   padding-inline-end: calc(4px + var(--mention-bar-end, 0px));
   padding-inline-start: calc(4px + var(--mention-bar-start, 0px));
   white-space: pre-wrap;
@@ -217,44 +217,36 @@
     min-height: 36px;
   }
 }
-/* The sizer is the only in-flow box. It reserves the text's height, up to six
-   lines, so a keystroke never sizes the textarea from inside text insertion
-   (that laid out the whole window). The textarea and the highlight mirror
-   are stretched over it. */
-.mention-editor-sizer {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  max-height: 6lh;
-  overflow: hidden;
-  padding: 6px 4px;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  visibility: hidden;
-  pointer-events: none;
-}
-/* Layout stays inside the editor. A height written for a new line count
-   does not measure the transcript or the rest of the window. inline-size
-   stops the field's preferred width from dirtying the document on each
-   key: layout containment alone does not. */
+/* The visible input's intrinsic size stays inside the editor. */
 .mention-editor {
+  --mention-editor-pad-y: 0.375rem;
   contain: inline-size layout;
 }
 .mention-editor textarea {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  position: relative;
   color: transparent;
   caret-color: var(--color-ink);
-  /* The bar is the one overlay rule, and Hibou 98's own classic bar.
-     A width here would hide that classic bar. The mirror's end padding
-     follows the bar so the highlight stays on the caret. */
-  /* The field's own size, not its text, is what the row lays out from.
-     Ancestor containment did not stop text insertion from laying out the
-     document: the control's intrinsic size still walked up on each key. */
+  padding-block: var(--mention-editor-pad-y);
   contain: size layout;
-  max-height: 6lh;
+  min-height: calc(1lh + 2 * var(--mention-editor-pad-y));
+  max-height: calc(6lh + 2 * var(--mention-editor-pad-y));
+}
+.mention-editor textarea.mention-editor-sizer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  visibility: hidden;
+  overflow: hidden;
+}
+@supports (field-sizing: content) {
+  .mention-editor textarea.mention-editor-sizer {
+    contain: inline-size layout;
+    field-sizing: content;
+    height: auto;
+    min-height: calc(1lh + 2 * var(--mention-editor-pad-y));
+  }
 }
 /* On a phone the composer's buttons leave the field narrow, and a wrapped
    hint broke mid-word ("Messag / e Pepper"). While the field is empty the
@@ -277,11 +269,11 @@
   text-overflow: ellipsis;
   color: var(--composer-placeholder);
 }
-.mention-editor > textarea:placeholder-shown {
+.mention-editor textarea:placeholder-shown {
   white-space: nowrap;
   overflow: hidden;
 }
-.mention-editor > textarea:placeholder-shown::placeholder {
+.mention-editor textarea:placeholder-shown::placeholder {
   white-space: nowrap;
   color: transparent !important;
 }
@@ -300,7 +292,7 @@
 @media (forced-colors: active) {
   .mention-editor-mirror { display: none; }
   .mention-editor textarea { color: CanvasText; caret-color: CanvasText; }
-  .mention-editor > textarea:placeholder-shown::placeholder { color: GrayText !important; }
+  .mention-editor textarea:placeholder-shown::placeholder { color: GrayText !important; }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -399,7 +391,7 @@
   animation: skeleton-fade var(--transition-duration-micro) linear;
 }
 .skeleton-arrive {
-  animation: skeleton-arrive 120ms linear both;
+  animation: skeleton-arrive var(--transition-duration-micro) linear both;
 }
 .skeleton-bar {
   background-image: linear-gradient(100deg, transparent 0%, transparent calc(var(--sweep) - 12%), color-mix(in srgb, var(--color-ink) 9%, transparent) var(--sweep), transparent calc(var(--sweep) + 12%), transparent 100%);
@@ -419,13 +411,13 @@
   .skeleton-hold[data-skeleton-shown="true"],
   .skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar { animation: none; }
   .skeleton-bar { background-image: none; }
-  .skeleton-arrive { animation: skeleton-arrive 120ms linear both !important; }
+  .skeleton-arrive { animation: skeleton-arrive var(--transition-duration-fade) linear both !important; }
 }
 :root[data-reduced-motion="true"]:has(.skeleton-zone) { animation: none; }
 :root[data-reduced-motion="true"] .skeleton-hold[data-skeleton-shown="true"],
 :root[data-reduced-motion="true"] .skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar { animation: none; }
 :root[data-reduced-motion="true"] .skeleton-bar { background-image: none; }
-:root[data-reduced-motion="true"] .skeleton-arrive { animation: skeleton-arrive 120ms linear both !important; }
+:root[data-reduced-motion="true"] .skeleton-arrive { animation: skeleton-arrive var(--transition-duration-fade) linear both !important; }
 
 @theme {
   /* Confidential thread classification band (ConfidentialBanner.tsx): one
@@ -571,8 +563,9 @@
 @theme static {
   /* One scale (D-20261207-071, M-20261210-020): short `micro` (a hover, a
      press, a colour, a menu or popover arriving), medium `ui` (a modal, a
-     panel, the sidebar, a tab, a toast, a card landing in the conversation),
-     long `enter` (a sheet, a page, the record window). A way out is one step
+     panel, the sidebar, a tab, a record window, a toast leaving, a card
+     landing in the conversation), long `enter` (a sheet, a page, a toast
+     arriving). A way out is one step
      shorter than its way in; `instant` is the way out of a menu or popover.
      `fast`, `base`, `moderate` and `slow` are the older names of the same
      steps, kept so nothing cites a second value. */
@@ -3959,7 +3952,8 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale
    from 0.98, and out over `instant` (50ms). A card that opens right after
    another closed only fades (`instant`). A pinned record window opens like
-   a window: `ui` (200ms) in, `micro` (120ms) out (D-20261210-044). The side
+   a window: it grows from its card or chip in `ui` (200ms) and fades out in
+   `micro` (120ms) (D-20261210-044). The side
    is set on the card (`data-side`) when it is placed. Under reduced motion
    every one of these fades over `--transition-duration-fade`. */
 @keyframes hover-card-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
@@ -3970,8 +3964,20 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 .hover-card-in[data-side="below"] { animation-name: hover-card-in-below; }
 .hover-card-warm { animation: hover-card-fade var(--transition-duration-instant) var(--ease-out-quint) both; }
 .hover-card-out { animation: hover-card-fade-out var(--transition-duration-instant) var(--ease-exit) forwards; pointer-events: none; }
-.hover-card-in[data-pinned],
-.hover-card-warm[data-pinned] { animation-duration: var(--transition-duration-ui); }
+.hover-card-in[data-pinned] { animation: none; }
+@keyframes record-window-grow {
+  from {
+    transform: translate(var(--pin-x), var(--pin-y)) scale(var(--pin-scale-x), var(--pin-scale-y));
+    opacity: 0;
+  }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) .hover-card-in[data-pinned] [data-record-window][data-pin-origin] {
+    transform-origin: top left;
+    animation: record-window-grow var(--transition-duration-ui) var(--ease-emphasized) backwards;
+  }
+}
 .hover-card-out[data-pinned] { animation-duration: var(--transition-duration-micro); }
 /* Reduced motion (the system setting or the in-app switch, M-20261210-020):
    nothing moves, and a surface that used to move in or out fades instead,

@@ -295,7 +295,7 @@ export function ComposerEditor({
         botTitle: bot?.title,
       })}
       aria-label={composerAria}
-        className="block h-full w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"
+        className="block w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"
       />
       {children}
     </div>

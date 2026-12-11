@@ -18,6 +18,10 @@ const MERGED: Partial<Record<AppSettingsSection, { section: AppSettingsSection; 
   // #4457: Privacy is a card of Permissions
   privacy: { section: "security", cardId: "notifications.privacy" },
   memory: { section: "organization", cardId: "organization.memory" },
+  // M-20261211-002, D-20261211-004: Updates is a card of General and the
+  // provider list is Account > Connected accounts; a link opens the card.
+  updates: { section: "general", cardId: "updates" },
+  providers: { section: "account", cardId: "providers.list" },
   // #2080 (L0): Import is a card of Backups and import.
   import: { section: "backups", cardId: "backups.import" },
   // #2729 (JC 2026-11-08): Experimental is a card of Developer; an old link,
@@ -119,7 +123,7 @@ export const CARD_HOME: Readonly<Record<string, AppSettingsSection>> = {
 const HIDDEN: Partial<Record<AppSettingsSection, AppSettingsSection>> = {
   // #4457: Account is a card of General; these open General.
   // #6086: Remote access ("companion") is not hidden: it lives on the Devices
-  // page, one page further on Computer (SECTION_PLACE).
+  // page, one page further on Permissions (PAGE_MOVES).
   activity: "general",
   mail: "general",
   people: "general",
@@ -153,12 +157,14 @@ export function isMovedOrganizationCard(cardId: string | null | undefined): bool
   return Boolean(cardId) && ORGANIZATION_CARD_IDS.has(currentSettingsCard(cardId!));
 }
 
-/** #4457 (the owner, 2026-11-16): Settings has seven pages, with no group
- * titles, as the reference app: General, Computer, Permissions, Vault,
- * Providers, Usage, Updates. Permissions keeps the id "security" (its old
- * links, the keys and rules, land there); the old "permissions" page (this
- * computer's OS permissions) is one of its sub-pages. */
-export const RAIL_PAGES = ["general", "computer", "security", "credentials", "providers", "usage", "updates"] as const satisfies readonly AppSettingsSection[];
+/** M-20261211-002, D-20261211-004 (the owner, 2026-12-11): Settings has the
+ * reference app's six pages, in its order: General, Account, Usage, Bot,
+ * Permissions, Vault. Updates is a card of General, Providers is Account >
+ * Connected accounts, Computer is split between Bot (the bots' computer) and
+ * Permissions (this computer, devices). Permissions keeps the id "security"
+ * (its old links, the keys and rules, land there) and Vault the id
+ * "credentials". PAGE_MOVES below sends every former page id to its place. */
+export const RAIL_PAGES = ["general", "account", "usage", "bot", "security", "credentials"] as const satisfies readonly AppSettingsSection[];
 
 /** Organization left the rail (#4457: everything is managed in the
  * organization console). Its page stays, reached by the search and by its
@@ -180,30 +186,32 @@ export interface SettingsSubPageInfo {
  * removed, some things are one page further. */
 const SUB_PAGES_DEFINED = {
   // General
-  "account.crop": { section: "general", titleKey: "settings.profile.photoCropTitle" },
+  "account.crop": { section: "account", titleKey: "settings.profile.photoCropTitle" },
   "general.appearance": { section: "general", titleKey: "settings.sub.moreAppearance", gate: "appearance" },
   "general.notifications": { section: "general", titleKey: "settings.sub.moreNotifications", gate: "notifications" },
   "general.mascots": { section: "general", titleKey: "settings.mascotsCard.title", gate: "appearance" },
   "general.shortcuts": { section: "general", titleKey: "settings.sub.shortcuts", gate: "general" },
   "general.backups": { section: "general", titleKey: "settings.section.backupsAndStorage", gate: "backups" },
-  // Computer (#6086): the person's devices, the way to add one and remote
-  // access, one page further; it holds what the former Remote access page held
-  "computer.devices": { section: "computer", titleKey: "settings.sub.devices" },
-  // M-20261208-057, D-20261208-042: where the bots work, the disk saver and the browser, one page further
-  "computer.advanced": { section: "computer", titleKey: "organization.advanced" },
+  // Permissions > Devices (#6086, D-20261211-004): the person's devices, the
+  // way to add one and remote access, one page further; it holds what the
+  // former Remote access page held
+  "computer.devices": { section: "security", titleKey: "settings.sub.devices" },
+  // Bot > Bots' computer (M-20261208-057, D-20261208-042, D-20261211-004):
+  // where the bots work, the disk saver and the browser, one page further
+  "computer.advanced": { section: "bot", titleKey: "organization.advanced" },
   // Permissions
   "security.rules": { section: "security", titleKey: "myRules.title", gate: "security" },
   "security.toolGrants": { section: "security", titleKey: "myToolAccess.title", gate: "security" },
   "security.peopleToolAccess": { section: "security", titleKey: "settings.toolAccess.people.title", gate: "security" },
   "security.keys": { section: "security", titleKey: "security.keys.title", gate: "security" },
   "security.system": { section: "security", titleKey: "settings.sub.systemPermissions", gate: "permissions" },
-  // Providers
-  "providers.models": { section: "providers", titleKey: "settings.sub.botModels", gate: "engines" },
-  "providers.voice": { section: "providers", titleKey: "settings.sub.liveCalls", gate: "voice" },
+  // Account > Connected accounts (the former Providers page) and Bot > Voice
+  "providers.models": { section: "account", titleKey: "settings.sub.botModels", gate: "engines" },
+  "providers.voice": { section: "bot", titleKey: "settings.sub.liveCalls", gate: "voice" },
   // Usage
   "usage.traces": { section: "usage", titleKey: "usage.trace.title", gate: "usage" },
-  // Updates
-  "updates.about": { section: "updates", titleKey: "settings.section.about", gate: "about" },
+  // General > Updates
+  "updates.about": { section: "general", titleKey: "settings.section.about", gate: "about" },
   // Advanced (former Developer): on General since M-20261127-068
   "general.advanced": { section: "general", titleKey: "settings.advanced.title", gate: "developer" },
 } as const satisfies Record<string, SettingsSubPageInfo>;
@@ -222,13 +230,21 @@ export function canonicalSubPageId(id: string): string {
   return SUB_PAGE_ALIASES[id] ?? id;
 }
 
-/** #4457: where each former page lives now: a rail page, or one of its
- * sub-pages. An old link, deep link or saved section opens it there. */
-const SECTION_PLACE: Partial<Record<AppSettingsSection, { section: AppSettingsSection; subPage?: SettingsSubPageId }>> = {
-  account: { section: "general" },
+/** #4457, then M-20261211-002 and D-20261211-004 (the six pages): where each
+ * former page lives now, a rail page or one of its sub-pages. An old link,
+ * deep link, saved section, palette command or notice opens it there. This is
+ * the one table of the page moves (settings-page-moves.test.ts). */
+export const PAGE_MOVES: Readonly<Partial<Record<AppSettingsSection, { section: AppSettingsSection; subPage?: SettingsSubPageId }>>> = {
+  // D-20261211-004: Computer splits; the page id opens Bot (the bots'
+  // computer); this computer and the devices are on Permissions.
+  computer: { section: "bot" },
+  // D-20261211-004: Providers is Account > Connected accounts.
+  providers: { section: "account" },
+  // D-20261211-004: Updates is a card of General (MERGED names the card).
+  updates: { section: "general" },
   // #6086: the former Remote access page is the Devices page, one page further
-  // on Computer: a link that names it, and a pairing request, land there.
-  companion: { section: "computer", subPage: "computer.devices" },
+  // on Permissions: a link that names it, and a pairing request, land there.
+  companion: { section: "security", subPage: "computer.devices" },
   // The theme, accent and language are on General's Appearance card; the
   // rest of the former page is General > More appearance.
   appearance: { section: "general" },
@@ -237,13 +253,13 @@ const SECTION_PLACE: Partial<Record<AppSettingsSection, { section: AppSettingsSe
   // Privacy is a card of Permissions
   privacy: { section: "security" },
   permissions: { section: "security", subPage: "security.system" },
-  engines: { section: "providers", subPage: "providers.models" },
+  engines: { section: "account", subPage: "providers.models" },
   // Connected apps joined Models on 2026-10-14 (settings-link.ts names it so)
-  connectedApps: { section: "providers", subPage: "providers.models" },
-  voice: { section: "providers", subPage: "providers.voice" },
+  connectedApps: { section: "account", subPage: "providers.models" },
+  voice: { section: "bot", subPage: "providers.voice" },
   // M-20261127-068: Advanced left Updates for the end of General
   developer: { section: "general", subPage: "general.advanced" },
-  about: { section: "updates", subPage: "updates.about" },
+  about: { section: "general", subPage: "updates.about" },
 };
 
 /** Cards that sit on a sub-page of their page (#4457), by card id. A link to
@@ -284,7 +300,7 @@ export function settingsTarget(section: AppSettingsSection, cardId?: string): { 
   // A link to a card moved to Organization opens Organization.
   else if (card && isMovedOrganizationCard(card)) page = "organization";
   else page = MERGED[section]?.section ?? HIDDEN[section] ?? section;
-  return SECTION_PLACE[page] ?? { section: page };
+  return PAGE_MOVES[page] ?? { section: page };
 }
 
 export function currentSettingsSection(section: AppSettingsSection, cardId?: string): AppSettingsSection {

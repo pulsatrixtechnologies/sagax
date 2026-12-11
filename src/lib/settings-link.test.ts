@@ -22,8 +22,11 @@ describe("settings links", () => {
     expect(settingsSectionLabel("people")).toBe("General");
     expect(settingsSectionLabel("workspaces")).toBe("General");
     // #6086: the former Remote access page is the Devices page, one page
-    // further on Computer
-    expect(settingsSectionLabel("companion")).toBe("Computer");
+    // further (updated for D-20261211-004: on Permissions, and a pointer names Devices itself)
+    expect(settingsSectionLabel("companion")).toBe("Devices");
+    // D-20261211-004: Providers is Account > Connected accounts, the bots' computer is Bot's
+    expect(settingsSectionLabel("providers")).toBe("Account");
+    expect(settingsSectionLabel("computer")).toBe("Bot");
     expect(settingsSectionLabel("activity")).toBe("General");
     // Security and Vault are pages again (2026-10-28), Security named Permissions since #4457; Published pages are in Capabilities
     expect(settingsSectionLabel("security")).toBe("Permissions");
@@ -53,25 +56,27 @@ describe("settings links", () => {
   // 2026-10-14: Integrations and Models and accounts are one page; an old
   // link to Integrations opens it. Decision model, Privacy and Memory became
   // cards of that page. Connected apps stays its own section.
-  it("redirects an old section link to the page and card that hold it now (#4457: one of the seven pages)", () => {
+  // Updated for D-20261211-004 (the six pages): Providers is Account > Connected accounts, Voice is Bot's,
+  // the devices are on Permissions, Updates and About on General.
+  it("redirects an old section link to the page and card that hold it now (D-20261211-004: one of the six pages)", () => {
     // 2026-10-30: keys are on Providers; the online computers stay on Models
     // 2026-11-05: image generation and web search are Providers > Other services
-    expect(currentSettingsSection("connections")).toBe("providers");
-    expect(currentSettingsSection("connections", "connections.image")).toBe("providers");
-    expect(currentSettingsSection("connections", "connections.webSearch")).toBe("providers");
-    expect(currentSettingsSection("connections", "connections.integrations")).toBe("providers");
-    expect(currentSettingsSection("engines", "engines.keys")).toBe("providers");
+    expect(currentSettingsSection("connections")).toBe("account");
+    expect(currentSettingsSection("connections", "connections.image")).toBe("account");
+    expect(currentSettingsSection("connections", "connections.webSearch")).toBe("account");
+    expect(currentSettingsSection("connections", "connections.integrations")).toBe("account");
+    expect(currentSettingsSection("engines", "engines.keys")).toBe("account");
     // 2026-10-28: the voice card is on the Voice page
-    expect(currentSettingsSection("connections", "connections.voice")).toBe("providers");
-    expect(currentSettingsSection("connections", "connections.apps")).toBe("providers");
-    expect(currentSettingsSection("connectedApps")).toBe("providers");
-    expect(currentSettingsSection("decisionModel")).toBe("providers");
+    expect(currentSettingsSection("connections", "connections.voice")).toBe("bot");
+    expect(currentSettingsSection("connections", "connections.apps")).toBe("account");
+    expect(currentSettingsSection("connectedApps")).toBe("account");
+    expect(currentSettingsSection("decisionModel")).toBe("account");
     expect(currentSettingsSection("privacy")).toBe("security");
     expect(currentSettingsSection("memory")).toBe("organization");
     expect(currentSettingsSection("mail")).toBe("general");
     expect(currentSettingsSection("people")).toBe("general");
     expect(currentSettingsSection("workspaces")).toBe("general");
-    expect(currentSettingsSection("companion")).toBe("computer");
+    expect(currentSettingsSection("companion")).toBe("security");
     expect(currentSettingsSection("activity")).toBe("general");
     // 2026-10-28: Security and Vault are pages again
     expect(currentSettingsSection("security")).toBe("security");
@@ -87,7 +92,7 @@ describe("settings links", () => {
     expect(currentSettingsSection("about", "about.startup")).toBe("general");
     expect(currentSettingsSection("about", "about.input")).toBe("general");
     expect(currentSettingsSection("about", "about.holding")).toBe("general");
-    expect(currentSettingsSection("about", "about.help")).toBe("updates");
+    expect(currentSettingsSection("about", "about.help")).toBe("general");
     expect(mergedSettingsCard("security")).toBeUndefined();
     expect(mergedSettingsCard("credentials")).toBeUndefined();
     expect(currentSettingsSection("usage")).toBe("usage");
@@ -111,22 +116,24 @@ describe("settings links", () => {
     openSettings((action) => sent.push(action), "connections", "connections.apps");
     openSettings((action) => sent.push(action), "decisionModel");
     expect(sent).toEqual([
-      { type: "toggleAppSettings", open: true, section: "providers" },
-      { type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.models" },
+      { type: "toggleAppSettings", open: true, section: "account" },
+      { type: "toggleAppSettings", open: true, section: "account", subPage: "providers.models" },
     ]);
   });
 
-  it("opens the browser setting on Computer's Advanced page after it moves there", () => {
+  // Updated for D-20261211-004: the bots' computer's Advanced page is one page further on Bot
+  it("opens the browser setting on Bot's computer Advanced page after it moves there", () => {
     const sent: unknown[] = [];
     openSettings((action) => sent.push(action), "computer", "computer.browser");
-    expect(sent).toEqual([{ type: "toggleAppSettings", open: true, section: "computer", subPage: "computer.advanced" }]);
+    expect(sent).toEqual([{ type: "toggleAppSettings", open: true, section: "bot", subPage: "computer.advanced" }]);
   });
 
   // New bot's "no model works" button opens the list of keys (PR #478).
-  it("opens Providers for a model that needs a key", () => {
+  // Updated for D-20261211-004: the keys are Account > Connected accounts
+  it("opens Account (Connected accounts) for a model that needs a key", () => {
     const sent: unknown[] = [];
     openModelKeysSettings((action) => sent.push(action));
-    expect(sent).toEqual([{ type: "toggleAppSettings", open: true, section: "providers" }]);
+    expect(sent).toEqual([{ type: "toggleAppSettings", open: true, section: "account" }]);
   });
 
   it("opens the About modal instead of a Settings pane", () => {

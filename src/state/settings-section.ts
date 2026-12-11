@@ -8,6 +8,9 @@ export type AppSettingsSection =
    * their own again). */
   | "account"
   | "general"
+  /** Bot (M-20261211-002, D-20261211-004): the bots' personalization (time
+   * zone, voice) and the bots' computer, as the reference app's Bot page. */
+  | "bot"
   | "memory"
   | "privacy"
   | "notifications"

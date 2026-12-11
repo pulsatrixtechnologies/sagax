@@ -40,13 +40,14 @@ describe("an old Pair devices link opens the Devices page", () => {
   it.each([
     ["a browser", {}],
     ["the desktop app on its own server", { ogb: { companion: {} } }],
-  ])("is not in the menu and an old link opens Devices on Computer, in %s", (_where, win) => {
+  // Updated for D-20261211-004: the Devices page is one page further on Permissions (not Computer).
+  ])("is not in the menu and an old link opens Devices on Permissions, in %s", (_where, win) => {
     vi.stubGlobal("window", win);
     fixture.phonePairing = 2;
     const html = render();
     expect(html).not.toContain('<option value="companion"');
     expect(html).not.toContain(">Pair devices<");
-    expect(html).toContain('<option value="computer" selected="">Computer</option>');
+    expect(html).toContain('<option value="security" selected="">Permissions</option>');
     expect(html).not.toContain('<option value="general" selected');
     // the page itself, not Computer's own rows
     expect(html).toContain("DEVICES_PAGE_MARKER");
@@ -55,7 +56,8 @@ describe("an old Pair devices link opens the Devices page", () => {
   it("opens Devices from an old link on a remote client", () => {
     vi.stubGlobal("window", { ogb: { companion: {}, remoteClient: { active: true } } });
     const html = render();
-    expect(html).toContain('<option value="computer" selected="">Computer</option>');
+    // Updated for D-20261211-004: on Permissions, which a remote client keeps for its devices
+    expect(html).toContain('<option value="security" selected="">Permissions</option>');
     expect(html).toContain("DEVICES_PAGE_MARKER");
   });
 

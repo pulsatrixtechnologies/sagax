@@ -40,7 +40,7 @@ s.state = {
   usageBaseline: sameNativeThread ? s.previous?.lastUsage : undefined,
 };
 
-s.asks = new Map<string, (behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "timeout" | "system") => void>();
+s.asks = new Map<string, (behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "auto" | "timeout" | "system") => void>();
 s.nextId = s.previous?.nextId ?? 1;
 s.sensitiveResponseIds = s.previous?.sensitiveResponseIds ?? new Set<number>();
 s.lastUsage = sameNativeThread ? s.previous?.lastUsage : undefined;

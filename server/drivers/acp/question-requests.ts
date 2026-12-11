@@ -12,7 +12,7 @@ export interface AcpQuestionRequest {
   cancelled: unknown;
 }
 
-type QuestionFinish = (behavior: string, source?: "user" | "timeout" | "system", message?: string) => RequestOutcome;
+type QuestionFinish = (behavior: string, source?: "user" | "auto" | "timeout" | "system", message?: string) => RequestOutcome;
 
 /** Own keys only: a method named like an Object.prototype member is not one. */
 export function questionRequestFor(

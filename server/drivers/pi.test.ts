@@ -1548,6 +1548,24 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(rows.find((row) => row.uiResponse)?.uiResponse).toMatchObject({ id: "ask-select", cancelled: true });
   });
 
+  it("records a refusal by an approval rule as the rule, not the person", async () => {
+    // The test above is a person's decline (source user). The document form card says
+    // "Refused by an approval rule." only when this event's source is auto.
+    const dir = mkdtempSync(join(tmpdir(), "demo-pi-rule-deny-"));
+    const dump = join(dir, "dump.jsonl");
+    await create("question-select", { FAKE_PI_DUMP: dump });
+    await instance.adapter.sendTurn({ threadId: "t-pi-rule", text: "go" });
+    const opened = await recorder.until((e) => e.type === "request.opened");
+    const outcome = await instance.adapter.respondToRequest("t-pi-rule", (opened as { requestId: string }).requestId, {
+      behavior: "deny",
+      message: "Refused by the person's rule.",
+      source: "auto",
+    });
+    expect(outcome).toBe("rejected");
+    const resolved = await recorder.until((e) => e.type === "request.resolved");
+    expect(resolved).toMatchObject({ behavior: "deny", source: "auto" });
+  });
+
   it("cancels an unanswered ask after 15 minutes", async () => {
     const dir = mkdtempSync(join(tmpdir(), "demo-pi-timeout-"));
     const dump = join(dir, "dump.jsonl");

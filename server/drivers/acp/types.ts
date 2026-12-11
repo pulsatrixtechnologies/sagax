@@ -41,7 +41,7 @@ export interface AcpConfig {
  *  turn's asks map (shared shape with the runtime Turn record). */
 export type AcpAskFinish = (
   behavior: string,
-  source?: "user" | "timeout" | "system",
+  source?: "user" | "auto" | "timeout" | "system",
   message?: string,
   always?: boolean,
 ) => RequestOutcome;

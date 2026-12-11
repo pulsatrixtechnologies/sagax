@@ -230,6 +230,21 @@ describe("parseCodeFenceMeta", () => {
     expect(parseCodeFenceMeta(null)).toEqual({ lines: [] });
     expect(parseCodeFenceMeta("{1-5000}")).toEqual({ lines: [] });
   });
+
+  it("rejects a line number that is not a safe integer", () => {
+    // Reason: at 2^53, n += 1 stays put, and a two-line gap still fits under
+    // the span cap, so the range loop never finishes. Both ends and a lone
+    // number have to be safe integers. The span cap is unchanged.
+    const stalled = "9007199254740992";
+    expect(parseCodeFenceMeta(`{${stalled}-${stalled}} {2-4}`)).toEqual({ lines: [2, 3, 4] });
+    expect(parseCodeFenceMeta(`{${stalled}-9007199254740994}`)).toEqual({ lines: [] });
+    expect(parseCodeFenceMeta(`{1-${stalled}}`)).toEqual({ lines: [] });
+    expect(parseCodeFenceMeta(`{${stalled}}`)).toEqual({ lines: [] });
+    expect(parseCodeFenceMeta(`{${"9".repeat(40)}}`)).toEqual({ lines: [] });
+    expect(parseCodeFenceMeta("{9007199254740989-9007199254740991}")).toEqual({
+      lines: [9007199254740989, 9007199254740990, 9007199254740991],
+    });
+  });
 });
 
 describe("snippetDownloadName", () => {

@@ -343,6 +343,17 @@ function cleanFenceTitle(raw: string): string | undefined {
   return cleaned.length > 180 ? cleaned.slice(0, 180) : cleaned;
 }
 
+/**
+ * Whole line index the highlight loop can still step past.
+ * Past the safe integer range, `n += 1` stays put and the range never finishes.
+ */
+function acceptedHighlightLine(raw: string): number | undefined {
+  if (!/^\d+$/.test(raw)) return undefined;
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n < 1) return undefined;
+  return n;
+}
+
 /** Line numbers named in a fence info string (`{9-12}`, `{1,3-5}`). */
 export function parseHighlightedLines(meta: string | null | undefined): number[] {
   if (!meta) return [];
@@ -357,13 +368,16 @@ export function parseHighlightedLines(meta: string | null | undefined): number[]
       if (!piece) continue;
       const range = /^(\d+)\s*-\s*(\d+)$/.exec(piece);
       if (range) {
-        const lo = Math.min(Number(range[1]), Number(range[2]));
-        const hi = Math.max(Number(range[1]), Number(range[2]));
-        if (lo < 1 || hi - lo > MAX_HIGHLIGHT_SPAN) continue;
+        const start = acceptedHighlightLine(range[1]);
+        const end = acceptedHighlightLine(range[2]);
+        if (start === undefined || end === undefined) continue;
+        const lo = Math.min(start, end);
+        const hi = Math.max(start, end);
+        if (hi - lo > MAX_HIGHLIGHT_SPAN) continue;
         for (let n = lo; n <= hi && lines.size < MAX_HIGHLIGHTED_LINES; n += 1) lines.add(n);
-      } else if (/^\d+$/.test(piece)) {
-        const n = Number(piece);
-        if (n > 0) lines.add(n);
+      } else {
+        const n = acceptedHighlightLine(piece);
+        if (n !== undefined) lines.add(n);
       }
     }
   }

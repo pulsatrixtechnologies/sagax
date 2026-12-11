@@ -3,6 +3,7 @@ import type { TurnAccessInput } from "../contracts.ts";
 import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
 import { signInExpiredCard } from "./engine-access.ts";
 import { createOneShotSignIn, type OneShotAccount, type OneShotRanOn } from "./one-shot-sign-in.ts";
+import { OneShotSkipped } from "./one-shot-skipped.ts";
 
 const bot = { id: "b1" };
 const instance = { instanceId: "claude", driverKind: "claudeAgent" };
@@ -46,6 +47,15 @@ function fixture(overrides: { account?: () => Promise<OneShotAccount>; renew?: b
 }
 
 describe("one-shot sign-in (#3519, #3551)", () => {
+  it("D-20261210-017: a call skipped for want of a small model logs nothing and renews nothing", async () => {
+    const { signIn, tell, renew, log } = fixture();
+    const skipped = async () => { throw new OneShotSkipped("no small model is listed for this account"); };
+    for (let i = 0; i < 2; i += 1) await expect(signIn.run(bot, instance, skipped)).rejects.toBeInstanceOf(OneShotSkipped);
+    expect(log).not.toHaveBeenCalled();
+    expect(renew).not.toHaveBeenCalled();
+    expect(tell).not.toHaveBeenCalled();
+  });
+
   it("makes the one-shot call with the account the bot's turn resolves", async () => {
     const { signIn, account } = fixture();
     const call = vi.fn(async (access: TurnAccessInput | undefined) => access?.claudeConfigDir ?? "server");

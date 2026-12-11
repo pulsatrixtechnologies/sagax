@@ -2383,7 +2383,11 @@ describe("harness HTTP API", () => {
       const seen = JSON.parse(readFileSync(oneShotTextDump, "utf8"));
       const outputAt = seen.argv.indexOf("--output-format");
       expect(outputAt).toBeGreaterThan(-1);
-      expect(seen.argv[outputAt + 1]).toBe("text");
+      // D-20261210-017: a title books its usage, so bookedOneShot sets onUsage.
+      // The driver then asks for json and reads the title from result.result
+      // (the text format was the one before that booking). The snippet still
+      // stays when the call fails. Changed on purpose [D-20261206-088].
+      expect(seen.argv[outputAt + 1]).toBe("json");
       expect(seen.prompt).toContain("Name the conversation");
       await new Promise((resolve) => setTimeout(resolve, 150));
       const state = (await api("GET", "/api/bots?messages=0")).body.bots.find(

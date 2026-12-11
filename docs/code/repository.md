@@ -126,15 +126,14 @@ it after an upstream merge instead of renaming by hand.
 
 ## Upstream sync
 
-Last sync: 2026-10-19, upstream main at
-`34cbd59b` (0.1.107, PR #2718, the last one before upstream split
-`server/index.ts` into route files) merged into Sagax; `baseVersion` follows
-it. The rest of upstream (the route split #2740 to #2759 and the repository
-wide comment deletion #2827, through 0.1.116) still has to be merged: do it
-as a planned merge, porting our organization rules into upstream's route
-files, never by keeping both handlers. Upstream
-removed `ios/` and `android/` in 0.1.97 (#2382); Sagax keeps its own native
-apps, so those paths stay ours on every later merge. To repeat:
+Last sync: 2026-10-19, upstream 0.1.107 (the release before the route
+files were split out of `server/index.ts`) merged into Sagax; `baseVersion`
+follows it. The rest of upstream (the route split and the repository wide
+comment deletion, through 0.1.116) still has to be merged: do it as a planned
+merge, porting our organization rules into upstream's route files, never by
+keeping both handlers. Upstream removed `ios/` and `android/` in 0.1.97;
+Sagax keeps its own native apps, so those paths stay ours on every later
+merge. To repeat:
 
 - Keep the `upstream` remote fetch-only (`git remote set-url --push
   upstream no_push`). Never push, open a pull request or file an issue

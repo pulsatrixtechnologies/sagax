@@ -265,4 +265,25 @@ describe("everywhere project name", () => {
     expect(everywhereTermScanned("third_party/browser/README.md")).toBe(false);
     expect(everywhereTermScanned("docs/guide.md")).toBe(true);
   });
+
+  it("refuses a prose mention in a file that still lists the identifier", () => {
+    // Any eleven lowercase letters used to count as the identifier, so a
+    // sentence in an allowlisted file was accepted. The context now matches
+    // that identifier, and a preceding "the " is refused. A command that
+    // names the same identifier stays covered.
+    expect(blocked(`See the ${lower} notes.`, "docs/code/repository.md").map((hit) => hit.term)).toEqual(["upstream-name"]);
+    expect(blocked(`com.${lower}.app`, "docs/code/repository.md")).toEqual([]);
+    expect(blocked(`journalctl -u ${lower}`, "docs/code/repository.md")).toEqual([]);
+  });
+
+  it("masks every hit in the diagnostic window", () => {
+    // Masking only the current hit left the next one readable when two
+    // mentions sat inside the same 48 character window.
+    const hits = scanEverywhere(`${name} then ${name}`, allowlist, "docs/guide.md");
+    expect(hits).toHaveLength(2);
+    for (const hit of hits) {
+      expect(hit.context).not.toContain(name);
+      expect(hit.allowedBy).toBeUndefined();
+    }
+  });
 });

@@ -33,7 +33,7 @@ describe("LinkHoverCard", () => {
   let host: HTMLDivElement;
   let root: Root;
   // The card parses any GitHub link. This sample is a demo repository.
-  const href = "https://github.com/example/widget/pull/2547";
+  const href = "https://github.com/example/widget/pull/900001";
   const link = () => host.querySelector("a")!;
   const card = () => document.querySelector<HTMLElement>("[data-link-preview]");
   const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
@@ -45,7 +45,7 @@ describe("LinkHoverCard", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    act(() => root.render(createElement(LinkHoverCard, { href, github: parseGithubUrl(href), children: (anchor) => createElement("a", { ...anchor, href }, "#2547") })));
+    act(() => root.render(createElement(LinkHoverCard, { href, github: parseGithubUrl(href), children: (anchor) => createElement("a", { ...anchor, href }, "#900001") })));
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -59,7 +59,7 @@ describe("LinkHoverCard", () => {
     expect(card()).toBeNull();
     act(() => { vi.advanceTimersByTime(50); });
     expect(card()?.getAttribute("role")).toBe("tooltip");
-    expect(card()?.textContent).toContain("Pull request #2547");
+    expect(card()?.textContent).toContain("Pull request #900001");
     expect(card()?.textContent).toContain("example/widget");
     expect(card()?.textContent).toContain("github.com");
     expect(link().getAttribute("aria-describedby")).toBe(card()?.id);

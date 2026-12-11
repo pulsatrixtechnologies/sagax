@@ -173,16 +173,37 @@ export function everywhereTermHits(text) {
   return hits;
 }
 
-/** The same report as scanText, for the everywhere table only. The matched
- * word is masked. */
+/** Mask every everywhere-term span in the window. Masking only the current
+ * hit left an adjacent one readable in the diagnostic. */
+function maskWindow(text, start, end, hits) {
+  const spans = hits
+    .map((hit) => ({ from: hit.index, to: hit.index + hit.length }))
+    .filter((span) => span.to > start && span.from < end)
+    .sort((left, right) => left.from - right.from);
+  let out = "";
+  let cursor = start;
+  for (const span of spans) {
+    const from = Math.max(start, span.from);
+    const to = Math.min(end, span.to);
+    if (from < cursor) continue;
+    out += text.slice(cursor, from);
+    out += `${text[from] ?? ""}${"*".repeat(Math.max(0, to - from - 1))}`;
+    cursor = to;
+  }
+  return out + text.slice(cursor, end);
+}
+
+/** The same report as scanText, for the everywhere table only. Every
+ * everywhere-term span in the window is masked. */
 export function scanEverywhere(text, allowlist = [], file = "") {
-  return everywhereTermHits(text).map(({ term, index, length }) => {
+  const hits = everywhereTermHits(text);
+  return hits.map(({ term, index, length }) => {
     const start = Math.max(0, index - CONTEXT);
-    const raw = text.slice(start, index + length + CONTEXT);
+    const end = Math.min(text.length, index + length + CONTEXT);
+    const raw = text.slice(start, end);
     const at = index - start;
     const allowedBy = allowlist.find((entry) => entry.term === term && (!entry.files || entry.files.test(file)) && covers(entry.context, raw, at, at + length));
-    const context = `${raw.slice(0, at)}${text[index]}${"*".repeat(Math.max(0, length - 1))}${raw.slice(at + length)}`;
-    return { term, index, context, allowedBy };
+    return { term, index, context: maskWindow(text, start, end, hits), allowedBy };
   });
 }
 

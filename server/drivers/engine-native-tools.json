@@ -182,8 +182,8 @@
       ]
     },
     "kimi": {
-      "version": "2.9.1",
-      "captured": "2026-12-08",
+      "version": "2.10.0",
+      "captured": "2026-12-11",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "Agent",
@@ -242,8 +242,8 @@
       ]
     },
     "pi": {
-      "version": "1.9.0",
-      "captured": "2026-12-10",
+      "version": "1.9.1",
+      "captured": "2026-12-11",
       "how": "keys of createAllTools in the package; org: --no-builtin-tools",
       "solo": [
         "bash",
@@ -258,8 +258,8 @@
       "org": []
     },
     "qwen": {
-      "version": "0.29.8",
-      "captured": "2026-12-10",
+      "version": "0.29.9",
+      "captured": "2026-12-11",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "ask_user_question",

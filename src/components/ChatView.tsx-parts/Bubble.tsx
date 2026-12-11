@@ -4,8 +4,6 @@ import { memo, use, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  Code,
-  Eye,
   Pencil,
   Pin,
   PinOff,
@@ -36,7 +34,7 @@ import { AttachmentGallery, collectMessageFiles, imagePathOf, replyAttachmentGro
 import { prefersWideBubble } from "@/lib/rich-blocks";
 import { CHAT_BUBBLE_TEXT_CLASS, chatBubbleWidth, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { SentCitations } from "../CitationUI";
-import { SpeakMenuItem } from "../SpeakButton";
+import { MessageMenuEntries, useOneToOneAnswerMenu } from "../message-menu";
 import { TurnRunLine } from "../TurnRunLine";
 import { ReactionChips } from "../Reactions";
 import { myReactions, useToggleReaction } from "@/lib/reactions";
@@ -223,6 +221,21 @@ export const Bubble = memo(function Bubble({
   useEffect(() => {
     if (focusedSearch && collapsible) setExpanded(true);
   }, [focusedSearch, collapsible, focus?.nonce]);
+
+  // The room's view section (read aloud, short summary, raw markdown, report
+  // a bug), from the one list. A user line has no answer text, so the list
+  // stays empty and this row's own entries are unchanged.
+  const answerMenu = useOneToOneAnswerMenu({
+    text: user ? "" : text,
+    messageId: message.id,
+    botId,
+    voiceId,
+    tts,
+    localVoice,
+    canSpeak: !user && message.kind === "text" && (!peer || peer.delivery === "relayed_reply"),
+    viewRaw,
+    onToggleRaw: () => setViewRaw((value) => !value),
+  });
 
   if (user && editing && !webhookView && !hasAttachments) {
     return (
@@ -445,19 +458,7 @@ export const Bubble = memo(function Bubble({
             onReply={() => onReply(message)}
             requestId={message.id.startsWith("optimistic-") ? undefined : message.id}
             react={react}
-            view={<>
-              {message.kind === "text" && text && (!peer || peer.delivery === "relayed_reply") && (
-                <SpeakMenuItem text={text} botId={botId} messageId={message.id} voiceId={voiceId} tts={tts} localVoice={localVoice} />
-              )}
-              {text && (
-                <MessageMenuItem
-                  label={t(viewRaw ? "chat.showRenderedMarkdown" : "chat.showRawMarkdown")}
-                  icon={viewRaw ? <Eye {...HOVER_ICON} /> : <Code {...HOVER_ICON} />}
-                  active={viewRaw}
-                  onSelect={() => setViewRaw((r) => !r)}
-                />
-              )}
-            </>}
+            view={<MessageMenuEntries items={answerMenu} />}
           >
             {onRegenerate && (
               <IdleOnly>

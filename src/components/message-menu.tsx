@@ -1,13 +1,15 @@
 // What moves into a message's "more" menu, built the same way for 1:1 chats
 // and rooms, bot answers and the person's own bubbles.
-import { Ban, Code, Eye, Flag, Pencil, Pin, PinOff, RefreshCw, Square, UserCheck, Volume2 } from "lucide-react";
+import { Ban, Code, Eye, Flag, Loader2, Pencil, Pin, PinOff, RefreshCw, Square, UserCheck, Volume2 } from "lucide-react";
 import { confirmAsync } from "@/components/ConfirmProvider";
+import { MessageMenuItem as MenuRow } from "@/components/MessageHoverActions";
 import { t } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
 import { ACTION_ICON, type MessageMenuItem } from "@/components/MessageActions";
 import { useSpeakAction } from "@/components/SpeakButton";
 import { appVersion } from "@/lib/app-links";
 import { openBugReport } from "@/lib/bug-report";
+import { readShortSummary, reportMessageBug, type ReadableMessage } from "@/lib/message-read-report";
 import { speaker } from "@/lib/tts";
 import { voiceSummary } from "@/lib/voice-summary";
 
@@ -57,25 +59,81 @@ export function useBotMessageMenu({
   const items: MessageMenuItem[] = [];
   if (onRegenerate) items.push({ key: "regenerate", icon: <RefreshCw {...ACTION_ICON} />, label: t("chat.regenerate"), onSelect: onRegenerate });
   items.push(...pinItem(pin));
+  items.push(...botAnswerViewItems({
+    text, messageId, botId, voiceId, canSpeak, speak, viewRaw, onToggleRaw,
+    labelMode: "action",
+    markActive: false,
+    readable: [{ id: messageId, text }],
+  }));
+  return items;
+}
+
+type SpeakState = {
+  mine: boolean;
+  ready: boolean;
+  label: string;
+  toggle: () => void;
+  preparing?: boolean;
+};
+
+/** The view section of a bot answer, one list for a room and a one-to-one
+ * chat: read aloud, a short summary, raw markdown, report a bug. Summary
+ * and report call the shared handlers, which refuse a message this person
+ * cannot read. */
+export function botAnswerViewItems({
+  text,
+  messageId,
+  botId,
+  voiceId,
+  canSpeak,
+  speak,
+  labelMode,
+  markActive,
+  viewRaw,
+  onToggleRaw,
+  readable,
+}: {
+  text: string;
+  messageId: string;
+  botId?: string;
+  voiceId?: string;
+  canSpeak: boolean;
+  speak: SpeakState;
+  /** "action": the group menu's "Read this aloud". "status": the one-to-one
+   * menu, whose label says when a voice is missing. */
+  labelMode: "action" | "status";
+  markActive: boolean;
+  viewRaw: boolean;
+  onToggleRaw: () => void;
+  readable: readonly ReadableMessage[];
+}): MessageMenuItem[] {
+  const allowed = readable.some((item) => item.id === messageId);
+  const items: MessageMenuItem[] = [];
   if (canSpeak && text) {
     items.push({
       key: "speak",
-      icon: speak.mine ? <Square {...ACTION_ICON} /> : <Volume2 {...ACTION_ICON} />,
-      label: speak.mine ? t("chat.speak.stop") : t("chat.speak.read"),
-      title: speak.label,
+      icon: speakIcon(speak, markActive),
+      label: labelMode === "status" ? speak.label : (speak.mine ? t("chat.speak.stop") : t("chat.speak.read")),
+      title: labelMode === "status" ? undefined : speak.label,
       disabled: !speak.ready,
+      active: markActive && speak.mine ? true : undefined,
       onSelect: speak.toggle,
       section: "view",
     });
-    const summary = voiceSummary(text);
-    if (summary) {
+    if (allowed && voiceSummary(text)) {
       items.push({
         key: "voice-summary",
         icon: <Volume2 {...ACTION_ICON} />,
         label: t("chat.voiceSummary"),
         title: t("chat.voiceSummaryTitle"),
         disabled: !speak.ready,
-        onSelect: () => { void speaker.speak(summary, { botId, messageId: `${messageId}:summary`, voiceId }); },
+        onSelect: () => {
+          readShortSummary({
+            messageId,
+            readable,
+            speak: (summary, spokenId) => { void speaker.speak(summary, { botId, messageId: spokenId, voiceId }); },
+          });
+        },
         section: "view",
       });
     }
@@ -85,31 +143,91 @@ export function useBotMessageMenu({
       key: "raw",
       icon: viewRaw ? <Eye {...ACTION_ICON} /> : <Code {...ACTION_ICON} />,
       label: t(viewRaw ? "chat.showRenderedMarkdown" : "chat.showRawMarkdown"),
+      active: markActive ? viewRaw : undefined,
       onSelect: onToggleRaw,
       section: "view",
     });
-    items.push({
-      key: "report",
-      icon: <Flag {...ACTION_ICON} />,
-      label: t("chat.reportBug"),
-      title: t("chat.reportBugTitle"),
-      onSelect: () => {
-        void openBugReport({
-          excerpt: text,
-          version: appVersion(),
-          confirm: (preview) => confirmAsync({
-            title: t("chat.reportBugConfirm"),
-            body: preview,
-            confirmLabel: t("common.confirm"),
-            tone: "neutral",
-          }),
-          open: (url) => { window.open(url, "_blank", "noopener"); },
-        });
-      },
-      section: "view",
-    });
+    if (allowed) {
+      items.push({
+        key: "report",
+        icon: <Flag {...ACTION_ICON} />,
+        label: t("chat.reportBug"),
+        title: t("chat.reportBugTitle"),
+        onSelect: () => {
+          reportMessageBug({
+            messageId,
+            readable,
+            open: (excerpt) => {
+              void openBugReport({
+                excerpt,
+                version: appVersion(),
+                confirm: (preview) => confirmAsync({
+                  title: t("chat.reportBugConfirm"),
+                  body: preview,
+                  confirmLabel: t("common.confirm"),
+                  tone: "neutral",
+                }),
+                open: (url) => { window.open(url, "_blank", "noopener"); },
+              });
+            },
+          });
+        },
+        section: "view",
+      });
+    }
   }
   return items;
+}
+
+function speakIcon(speak: SpeakState, rich: boolean) {
+  if (rich && speak.preparing) return <Loader2 {...ACTION_ICON} className="animate-spin" />;
+  if (speak.mine) return rich ? <Square {...ACTION_ICON} className="fill-current" /> : <Square {...ACTION_ICON} />;
+  return <Volume2 {...ACTION_ICON} />;
+}
+
+/** The same view section on a one-to-one answer. */
+export function useOneToOneAnswerMenu({
+  text,
+  messageId,
+  botId,
+  voiceId,
+  tts,
+  localVoice,
+  canSpeak,
+  viewRaw,
+  onToggleRaw,
+  readable,
+}: {
+  text: string;
+  messageId: string;
+  botId?: string;
+  voiceId?: string;
+  tts: ConfigStatus["tts"];
+  localVoice: boolean;
+  canSpeak: boolean;
+  viewRaw: boolean;
+  onToggleRaw: () => void;
+  /** Messages this person can read. Defaults to the answer itself, which
+   * the conversation is already showing them. */
+  readable?: readonly ReadableMessage[];
+}): MessageMenuItem[] {
+  const speak = useSpeakAction({ text, botId, messageId, voiceId, tts, localVoice });
+  return botAnswerViewItems({
+    text, messageId, botId, voiceId, canSpeak, speak, viewRaw, onToggleRaw,
+    labelMode: "status",
+    markActive: true,
+    readable: readable ?? [{ id: messageId, text }],
+  });
+}
+
+/** Renders one menu list as rows. Shared so a one-to-one chat does not
+ * copy the room's entries. */
+export function MessageMenuEntries({ items }: { items: MessageMenuItem[] }) {
+  return <>
+    {items.map((item) => (
+      <MenuRow key={item.key} icon={item.icon} label={item.label} title={item.title} disabled={item.disabled} active={item.active} onSelect={item.onSelect} />
+    ))}
+  </>;
 }
 
 /** The person's own message: edit, pin. */

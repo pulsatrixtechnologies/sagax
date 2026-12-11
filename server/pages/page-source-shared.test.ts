@@ -2,7 +2,10 @@
 // D-20261209-036): the catalogue numbers its versions as the page registry
 // does, never by its run counter `rev`, so a card or a Library row opens the
 // version that is there; its wrapper hands its frame the new data the app
-// posts, so it opens in the page reader like any page.
+// posts, so it opens in the page reader like any page. Shared by link, its
+// reader sees "Les dernières données" (D-20261210-033): the data as of its
+// last refresh, stored, read only; the reader never runs its source, never
+// refreshes it, never reaches its person's tools.
 import { mkdtempSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
@@ -36,7 +39,7 @@ const source = { kind: "tool", tool: "tickets_count", args: {} };
 function world() {
   const dir = mkdtempSync(join(tmpdir(), "sagax-page-shared-"));
   dirs.push(dir);
-  let clock = 1_000_000;
+  let clock = 1_800_000_000_000;
   const now = () => clock;
   const pages = new PublishedPages(dir, now);
   const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json"), now });
@@ -201,5 +204,97 @@ describe("its wrapper relays the new data the app posts", () => {
     const alone = windowRunning(WRAPPER_DATA_RELAY_SOURCE, "self", frame);
     alone.deliver(alone.win, { type: ARTIFACT_DATA_MESSAGE, data: { count: 6 }, at: 60 });
     expect(toFrame).toHaveLength(1);
+  });
+});
+
+const reader: PageViewer = { principalId: READER, computerOwner: false };
+/** What the page's frame was given: window.sagax.data and its time. */
+const frameData = (frame: string) => /data:(.*?),updatedAt:(null|\d+),onData:/.exec(frame)?.slice(1, 3);
+
+describe("shared by link, its reader sees its last data (D-20261210-033)", () => {
+  /** Its person, another signed-in person and an anonymous reader, each through the reading link. */
+  async function readAll(w: ReturnType<typeof world>, path: string) {
+    const out: Record<string, { wrapper: number; frame?: string }> = {};
+    for (const [name, viewer] of [["owner", owner], ["reader", reader], ["anonymous", null]] as const) {
+      const wrapper = await hit(w, viewer, path);
+      out[name] = wrapper.status === 200 ? { wrapper: 200, frame: (await hit(w, viewer, frameOf(wrapper.body), { "sec-fetch-dest": "iframe" })).body } : { wrapper: wrapper.status };
+    }
+    return out;
+  }
+
+  it("gives every reader the stored last data, the same as its person's, then the next refresh's, and runs nothing", async () => {
+    const w = world();
+    const id = madeAndRun(w);
+    const head = w.pages.get(id)!.versions.at(-1)!.n;
+    const published = w.pages.publish(id, { version: head, access: "link", expiresAt: null });
+    if ("ok" in published) throw new Error(published.error);
+    const path = w.pages.path(published.linkId!);
+    const stored = w.store.get(id)!.data!;
+    expect(stored.value).toEqual({ count: 5 });
+    const revBefore = w.store.get(id)!.rev;
+    const first = await readAll(w, path);
+    for (const name of ["owner", "reader", "anonymous"]) {
+      expect(first[name]!.wrapper, name).toBe(200);
+      expect(frameData(first[name]!.frame!), name).toEqual([JSON.stringify(stored.value), String(stored.at)]);
+      // the source itself (its tool, its arguments) never reaches a frame
+      expect(first[name]!.frame, name).not.toContain("tickets_count");
+    }
+    // reading ran nothing and recorded nothing
+    expect(w.store.get(id)!.rev).toBe(revBefore);
+    // its person's next refresh: every reader gets the new data
+    w.tick();
+    w.store.recordRun(id, { ok: true, value: { count: 6 } });
+    const next = w.store.get(id)!.data!;
+    const second = await readAll(w, path);
+    for (const name of ["owner", "reader", "anonymous"]) {
+      expect(frameData(second[name]!.frame!), name).toEqual(['{"count":6}', String(next.at)]);
+    }
+  });
+
+  it("shared with the organization: a signed-in reader gets the same data, an anonymous one nothing", async () => {
+    const w = world();
+    const id = madeAndRun(w);
+    const head = w.pages.get(id)!.versions.at(-1)!.n;
+    const published = w.pages.publish(id, { version: head, access: "org", expiresAt: null });
+    if ("ok" in published) throw new Error(published.error);
+    const read = await readAll(w, w.pages.path(published.linkId!));
+    expect(frameData(read.reader!.frame!)).toEqual(['{"count":5}', String(w.store.get(id)!.data!.at)]);
+    expect(read.anonymous).toEqual({ wrapper: 404 });
+  });
+
+  it("not shared, no one else reads it: its preview and its frame stay its person's", async () => {
+    const w = world();
+    const id = madeAndRun(w);
+    const head = w.pages.get(id)!.versions.at(-1)!.n;
+    expect((await hit(w, reader, `/pages/preview/${id}/${head}`)).status).toBe(404);
+    expect((await hit(w, null, `/pages/preview/${id}/${head}`)).status).toBe(404);
+    const mine = await hit(w, owner, `/pages/preview/${id}/${head}`);
+    expect((await hit(w, reader, frameOf(mine.body), { "sec-fetch-dest": "iframe" })).status).toBe(404);
+  });
+
+  it("its reader cannot refresh it nor read its data through any route that runs or returns its source", async () => {
+    const w = world();
+    const id = madeAndRun(w);
+    const head = w.pages.get(id)!.versions.at(-1)!.n;
+    w.pages.publish(id, { version: head, access: "link", expiresAt: null });
+    const runs: string[] = [];
+    const refreshNow = async (artifact: Artifact) => { runs.push(artifact.id); return artifact; };
+    for (const [method, path] of [
+      ["POST", `/api/bots/bot-a/artifacts/${id}/refresh`],
+      ["GET", `/api/bots/bot-a/artifacts/${id}`],
+      ["GET", `/api/bots/bot-a/artifacts/${id}?versions=1`],
+      ["GET", `/api/bots/bot-a/artifacts/${id}/thumbnail`],
+      ["GET", `/api/pages/${id}`],
+    ] as const) {
+      const answer = await api(w.store, w.pages, auth(READER), method, path, refreshNow);
+      expect(answer.status, `${method} ${path}`).toBe(404);
+      expect(JSON.stringify(answer.body ?? {}), path).not.toContain("count");
+    }
+    expect((await api(w.store, w.pages, auth(READER), "GET", "/api/bots/bot-a/artifacts", refreshNow)).body.artifacts).toEqual([]);
+    expect((await api(w.store, w.pages, auth(READER), "GET", "/api/pages?catalog=1", refreshNow)).body.pages).toEqual([]);
+    expect(runs).toEqual([]);
+    // its person still can
+    expect((await api(w.store, w.pages, auth(OWNER), "POST", `/api/bots/bot-a/artifacts/${id}/refresh`, refreshNow)).status).toBe(200);
+    expect(runs).toEqual([id]);
   });
 });

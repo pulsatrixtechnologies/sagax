@@ -10,6 +10,7 @@ import { WHOP_KEY, type PluginItem, type PluginStatus } from "@/lib/plugins-mode
 import type { Crumb } from "../Breadcrumb";
 import { WhopIcon } from "../WhopIcon";
 import { builtinGlyph } from "@/lib/builtin-icons";
+import { SETTINGS_CARD_SURFACE } from "../SettingsPrimitives";
 
 /** A connectable app's catalog card, as the Connect apps views read it. */
 export interface ToolkitCard {
@@ -223,8 +224,9 @@ export function PluginCard({ title, children, action }: { title?: ReactNode; chi
           {action && <div className="ml-auto flex flex-wrap items-center gap-2">{action}</div>}
         </div>
       )}
-      {/* [M-20261211-003] the reference's card: 12px corners, a hairline, a faint lift off the window */}
-      <div className="rounded-xl border-[0.5px] border-ink/10 bg-ink/[0.02] px-4 py-1.5" data-plugin-card="">{children}</div>
+      {/* [M-20261211-003] the Settings window's card (M-20261211-002: one card for both windows): its
+          surface and hairline tokens, its large corner */}
+      <div className={cn(SETTINGS_CARD_SURFACE, "rounded-[var(--settings-card-radius)] px-4")} data-plugin-card="">{children}</div>
     </section>
   );
 }

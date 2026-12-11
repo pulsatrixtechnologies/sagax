@@ -9,7 +9,9 @@
 import { useId, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Users } from "lucide-react";
 
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { SETTINGS_CARD_SURFACE } from "../SettingsPrimitives";
 import type { PluginItem } from "@/lib/plugins-model";
 import { PluginIcon } from "./PluginParts";
 
@@ -92,7 +94,8 @@ export function PermissionGroup({ label, count, control, rows, defaultOpen = fal
   const [open, setOpen] = useState(defaultOpen);
   const listId = useId();
   return (
-    <div className="rounded-xl border-[0.5px] border-ink/10 bg-ink/[0.015]" data-permission-group={groupId} data-permission-open={open ? "yes" : "no"}>
+    // the Settings window's card surface (one card for both windows)
+    <div className={cn(SETTINGS_CARD_SURFACE, "rounded-[var(--settings-card-radius)] py-0")} data-permission-group={groupId} data-permission-open={open ? "yes" : "no"}>
       <div className="flex min-h-[52px] items-center gap-2 px-3.5 py-2">
         <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((value) => !value)}
           className="-ml-1 flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"

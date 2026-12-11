@@ -10,11 +10,13 @@ describe("the one card grid of Yours and Discover", () => {
     expect(CARD_BOX).toContain("items-center");
     expect(CARD_BOX).not.toContain("items-start");
   });
+  // [M-20261211-003, D-20261206-088] the reference's borderless rows are narrower than the old cards (a name,
+  // its line and one action): one column below 560px (was 760px)
   it("is one column while a card would be narrower than a typical name needs", () => {
     expect(CARD_GRID).toContain("grid-cols-2");
-    expect(CARD_GRID).toContain("*:@max-[760px]:col-span-full");
+    expect(CARD_GRID).toContain("*:@max-[560px]:col-span-full");
     // the card inside a transparent list item is the grid item: it follows the same rule
-    expect(CARD_GRID).toContain("[&>li:not([data-item-row])>*]:@max-[760px]:col-span-full");
+    expect(CARD_GRID).toContain("[&>li:not([data-item-row])>*]:@max-[560px]:col-span-full");
   });
 });
 
@@ -25,7 +27,8 @@ describe("the Claude Code block on a solo installation", () => {
     const { AccountsView } = await import("./AccountsView");
     const html = renderToStaticMarkup(createElement(AccountsView, { claudeCode: createElement("p", { className: "px-1" }, "Developer settings") }));
     expect(html).toContain("data-plugins-claude-code");
-    expect(html).toMatch(/<h3 class="[^"]*text-\[14px\][^"]*font-medium[^"]*">/);
+    // [M-20261211-003, D-20261206-088] the reference's group title: 15px regular on the catalog, the grey 14px label on the manage page
+    expect(html).toMatch(/<h3 class="[^"]*text-\[15px\][^"]*font-normal[^"]*\[\[data-plugins-manage=installed\]_&amp;\]:text-\[14px\][^"]*">/);
     expect(html).toContain("[&amp;_p]:!px-0");
     expect(html).not.toContain("mb-2 text-[13px] font-semibold");
   });

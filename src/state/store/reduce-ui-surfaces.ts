@@ -41,8 +41,9 @@ export function reduceUiSurfaces(
         // keeps it.
         pluginsSurface: action.surface ?? (state.pluginsOpen ? state.pluginsSurface : "apps"),
         // A bot panel opens it on that bot; a change of surface while it is
-        // open keeps the bot it is on.
-        pluginsBotId: action.page ? null : action.botId !== undefined ? action.botId : state.pluginsOpen ? state.pluginsBotId : null,
+        // open keeps the bot it is on. A link to a tab is the person's own,
+        // except the manage page, which a bot's "Manage" opens on that bot.
+        pluginsBotId: action.page && action.page !== "manage" ? null : action.botId !== undefined ? action.botId : state.pluginsOpen ? state.pluginsBotId : null,
         pluginsPage: action.page === "accounts" ? "providers" : action.page ?? null,
         pluginsFocusApps: action.focusApps?.length ? action.focusApps : state.pluginsOpen ? state.pluginsFocusApps : null,
         botCatalogOpen: false,

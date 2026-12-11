@@ -1,11 +1,12 @@
-// Connect Apps > Discover (#4453, decided 2026-11-16): a row's button is
+// Connect Apps > Discover (#4453, decided 2026-11-16; [M-20261211-003] the
+// reference's "Connect" pill, its menu behind the same press): a row's button is
 // "Install" with a small menu: For all my bots, For one bot... (a short list
 // of the person's bots; one press installs it there). The scope is chosen on
 // the item, never in the window's header. Opened from a bot's page the
 // button is a plain Install for that bot (no menu).
 import { useRef, useState, type ReactNode } from "react";
 import { AnchoredMenu, useAnchoredDismiss } from "../AnchoredMenu";
-import { ChevronDown, Loader2, Plus } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -66,8 +67,8 @@ export function InstallMenu({ label, busy = false, disabled = false, onAll, bots
   return (
     <div ref={ref} className="relative shrink-0" data-install-menu="">
       <button type="button" disabled={disabled || busy} aria-haspopup="menu" aria-expanded={open} aria-label={t("connectApps.install.aria", { name })}
-        data-install-button="" onClick={() => setOpen((value) => !value)} className={iconOnly ? face("") : face("gap-1 pr-2.5")}>
-        {busy ? <Loader2 size={13} className="mx-auto animate-spin" /> : iconOnly ? <Plus size={16} aria-hidden="true" /> : <>{label}<ChevronDown size={13} aria-hidden="true" /></>}
+        data-install-button="" onClick={() => setOpen((value) => !value)} className={face("")}>
+        {busy ? <Loader2 size={13} className="mx-auto animate-spin" /> : iconOnly ? <Plus size={16} aria-hidden="true" /> : label}
       </button>
       {open && (
         <AnchoredMenu anchor={ref} menuRef={menuRef} role="menu" className={cn(MENU_SURFACE, "w-max min-w-[200px] max-w-[min(300px,calc(100vw-16px))]")}>

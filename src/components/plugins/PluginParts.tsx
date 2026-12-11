@@ -10,6 +10,7 @@ import { WHOP_KEY, type PluginItem, type PluginStatus } from "@/lib/plugins-mode
 import type { Crumb } from "../Breadcrumb";
 import { WhopIcon } from "../WhopIcon";
 import { builtinGlyph } from "@/lib/builtin-icons";
+import { SETTINGS_CARD_SURFACE } from "../SettingsPrimitives";
 
 /** A connectable app's catalog card, as the Connect apps views read it. */
 export interface ToolkitCard {
@@ -123,8 +124,9 @@ const STATUS_KEY: Record<PluginStatus, LocaleKey> = {
  * 5px apart. Installed rows pass "Connected" with their own status. */
 export function ConnectedMark({ label, status = "installed" }: { label?: string; status?: string } = {}) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-[5px] py-0.5 text-[12px] leading-4 whitespace-nowrap text-ink-tertiary" data-plugin-status={status}>
-      <Check size={12} strokeWidth={2.5} className="text-success" aria-hidden="true" />
+    // [M-20261211-003] the reference's quiet "✓ Connected" tag
+    <span className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-ink/[0.05] px-2 text-[13px] leading-5 text-ink-secondary" data-plugin-status={status} data-connected-tag="quiet">
+      <Check size={12} strokeWidth={2.25} aria-hidden="true" />
       {label ?? t("connectApps.status.installed")}
     </span>
   );
@@ -154,16 +156,39 @@ export function PluginStatusLabel({ status, className }: { status: PluginStatus;
  * back link that names where the person came from ("< Skills"), so the name is
  * read once, in the page's header. Any other page keeps its name centred. The
  * pages above stay on the button's tooltip (progressive disclosure). */
-export function PluginPageHeader({ title, trail, onBack, named = false }: {
+export function PluginPageHeader({ title, trail, onBack, named = false, stuckTitle }: {
   title: string;
   /** the view it came from, then the pages above this one (absent: Connect apps) */
   trail?: readonly Crumb[];
   onBack: () => void;
   /** the page draws its own name: the bar is only the back link, naming the view it came from */
   named?: boolean;
+  /** [M-20261211-003] a page that draws its own big header: the bar is the
+   * reference's round back chevron (where it leads in its name and tooltip);
+   * once that header scrolled away (a string), its name comes back small and
+   * centred over a hairline. */
+  stuckTitle?: string | null;
 }) {
   const crumbs = trail ?? [{ label: t("connectApps.title"), onSelect: onBack }];
   const from = crumbs[crumbs.length - 1]?.label;
+  if (stuckTitle !== undefined) {
+    return (
+      <div className={cn("relative flex h-[52px] shrink-0 items-center border-b px-3 pr-14 transition-colors motion-reduce:transition-none", stuckTitle ? "border-hairline-weak" : "border-transparent")} data-plugins-page-bar data-breadcrumb="" data-plugins-page-stuck={stuckTitle ? "" : undefined}>
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={from ? t("connectApps.backTo", { name: from }) : t("breadcrumb.back")}
+          title={crumbs.map((crumb) => crumb.label).join(" / ")}
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"
+          data-breadcrumb-back=""
+          data-plugins-back=""
+        >
+          <ChevronLeft size={20} aria-hidden="true" />
+        </button>
+        {stuckTitle && <h3 className="pointer-events-none absolute inset-x-14 truncate text-center text-[15px] font-normal leading-5 text-ink" data-plugins-page-title aria-hidden="true">{stuckTitle}</h3>}
+      </div>
+    );
+  }
   return (
     // The row's centre line is the window close button's (CATEGORY_MODAL.close: top 10px, 32px tall, centre 26px):
     // a named bar sits its 32px link 10px down (pt-2.5), a titled bar is 52px tall and centres. A named bar's
@@ -199,7 +224,9 @@ export function PluginCard({ title, children, action }: { title?: ReactNode; chi
           {action && <div className="ml-auto flex flex-wrap items-center gap-2">{action}</div>}
         </div>
       )}
-      <div className="rounded-[14px] border-[0.5px] border-ink/10 px-[14px] py-2">{children}</div>
+      {/* [M-20261211-003] the Settings window's card (M-20261211-002: one card for both windows): its
+          surface and hairline tokens, its large corner */}
+      <div className={cn(SETTINGS_CARD_SURFACE, "rounded-[var(--settings-card-radius)] px-4")} data-plugin-card="">{children}</div>
     </section>
   );
 }

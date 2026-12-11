@@ -16,10 +16,10 @@ export const PLUGINS = {
   /** "From Sagax", "Recommended for you": the reference's group title
    * (#4097, measured): 14px medium, 8px over, 6px under, in line with the rows' text */
   sectionTitle: "pb-1.5 pl-3 pt-2 text-[14px] font-medium leading-5 text-ink",
-  /** a group's title in Yours and Discover (2026-11-17): the same type, on the cards' own left edge (no inset) */
-  groupTitle: "pb-1.5 pt-2 text-[14px] font-medium leading-5 text-ink",
+  /** a group's title ([M-20261211-003]): the catalog's white 15px title; on the manage page the reference's grey label */
+  groupTitle: "pb-2 pt-1 text-[15px] font-normal leading-6 text-ink [[data-plugins-manage=installed]_&]:text-[14px] [[data-plugins-manage=installed]_&]:text-ink-secondary",
   /** a group's right-hand link: its text on the cards' right edge, the hover pill leaning out */
-  groupLink: "-mr-2 rounded-full px-2 py-0.5 text-[12px] leading-4 text-ink-secondary transition-colors hover:bg-ink/[0.05] hover:text-ink motion-reduce:transition-none",
+  groupLink: "-mr-2 rounded-full px-2 py-0.5 text-[14px] leading-5 text-ink-secondary transition-colors hover:bg-ink/[0.05] hover:text-ink motion-reduce:transition-none",
   /** "View all", "Manage on ...": a quiet 12px pill at the group title's right */
   sectionLink: "mr-1 rounded-full px-2 py-0.5 text-[12px] leading-4 text-ink-secondary transition-colors hover:bg-ink/[0.05] hover:text-ink motion-reduce:transition-none",
   /** the one type scale of Connect Apps and its pages (#4453, measured on the
@@ -67,7 +67,7 @@ export const PLUGINS = {
 /** A category pill: gray, the chosen one white with dark text. */
 export function pluginChipClass(active: boolean): string {
   return cn(
-    "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[13px] leading-5 transition-colors motion-reduce:transition-none",
+    "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-3.5 text-[14px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong motion-reduce:transition-none",
     active ? "bg-ink text-app" : "bg-ink/[0.06] text-ink hover:bg-ink/10",
   );
 }
@@ -75,16 +75,25 @@ export function pluginChipClass(active: boolean): string {
 /** A row's Connect / Add / Update button: a gray pill of one width. */
 export function pluginActionClass(variant: "fill" | "outline" = "fill"): string {
   return cn(
-    "inline-flex h-[26px] min-w-[96px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-[13px] leading-5 text-ink transition-colors disabled:opacity-50 motion-reduce:transition-none",
+    "inline-flex h-8 min-w-[80px] shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[14px] leading-5 text-ink transition-colors disabled:opacity-50 motion-reduce:transition-none",
     variant === "fill" ? "bg-ink/[0.06] hover:bg-ink/10" : "border border-border hover:bg-hover",
   );
 }
 
-/** The one card of Connect Apps (Discover's, and Yours' with its controls at the right). */
-export const CARD_FRAME = "rounded-2xl border-[0.5px] border-ink/[0.1] bg-ink/[0.015] transition-colors hover:bg-ink/[0.04] motion-reduce:transition-none";
-export const CARD_BOX = `flex items-center gap-3 p-3 ${CARD_FRAME}`;
-export const CARD_ICON = "size-12 rounded-xl";
-/** Two columns of cards (one under 760px), the same grid in Yours and Discover. */
-// One column while a card would be narrower than ~380px (the width a typical name, its state, switch and "..." need on one line);
-// the cards of a row stretch to one height (a list item that only wraps a card is `display: contents`, so the card is the grid item).
-export const CARD_GRID = "@container grid grid-cols-2 gap-3 *:min-w-0 *:@max-[760px]:col-span-full [&>li:not([data-item-row])]:contents [&>li:not([data-item-row])>*]:min-w-0 [&>li:not([data-item-row])>*]:@max-[760px]:col-span-full";
+/** [M-20261211-003] Connect apps draws a row as the reference does: no
+ * border, 16px corners, 12px of side padding that the grid's negative margin
+ * gives back (the tiles line up with the section titles), a 5% wash on hover
+ * and while a control inside has the focus. The names stay CARD_* so every
+ * view of the window takes the new row at once. */
+export const CARD_FRAME = "rounded-2xl transition-colors hover:bg-ink/[0.05] focus-within:bg-ink/[0.04] motion-reduce:transition-none";
+export const CARD_BOX = `flex min-w-0 items-center gap-3 px-3 py-3 ${CARD_FRAME}`;
+/** the large rounded app tile of a row */
+export const CARD_ICON = "size-10 rounded-[10px]";
+/** Two columns of rows (one while the list is narrower than 560px); the
+ * rows of a line share one height (a list item that only wraps a row is
+ * `display: contents`, so the row is the grid item). */
+export const CARD_GRID = "@container -mx-3 grid grid-cols-2 gap-x-2 *:min-w-0 *:@max-[560px]:col-span-full [&>li:not([data-item-row])]:contents [&>li:not([data-item-row])>*]:min-w-0 [&>li:not([data-item-row])>*]:@max-[560px]:col-span-full";
+/** The bot page's Capabilities tab keeps its bordered cards (not part of this window). */
+export const CAPABILITY_CARD_FRAME = "rounded-2xl border-[0.5px] border-ink/[0.1] bg-ink/[0.015] transition-colors hover:bg-ink/[0.04] motion-reduce:transition-none";
+export const CAPABILITY_CARD_ICON = "size-12 rounded-xl";
+export const CAPABILITY_CARD_GRID = "@container grid grid-cols-2 gap-3 *:min-w-0 *:@max-[760px]:col-span-full [&>li:not([data-item-row])]:contents [&>li:not([data-item-row])>*]:min-w-0 [&>li:not([data-item-row])>*]:@max-[760px]:col-span-full";

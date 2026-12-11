@@ -4,8 +4,13 @@
 /** A link that opens Connect apps on one tab: Pages (published pages),
  * Providers (the old name "accounts" still leads there, see togglePlugins),
  * Sources or Bots (Browse Bots, 2026-10-29: openBotCatalog leads there).
- * A kind (skills, connectors, plugins) scrolls the one list to that section. */
+ * A kind (skills, connectors, plugins) scrolls the manage page to that
+ * section. [M-20261211-003] The window opens on the catalog; "manage" opens
+ * the manage page (what a "Manage" link meant), "mac-messages" the Messages
+ * page of This Mac. */
 export type PluginsPage =
+  | "manage"
+  | "mac-messages"
   | "pages"
   | "providers"
   | "sources"

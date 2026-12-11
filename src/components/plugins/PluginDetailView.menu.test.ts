@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { buildPluginItems, CATEGORY_ORDER } from "@/lib/plugins-model";
 import { PluginDetailView } from "./PluginDetailView";
-import { categoryPills, DiscoverFilter, filterChips, filterLabel, moreCategoryPills } from "./ConnectAppsView";
+import { CategoryPills, categoryPills, DiscoverFilter, filterChips, filterLabel, moreCategoryPills } from "./ConnectAppsView";
 import { DiscoverView, type DiscoverViewProps } from "./DiscoverView";
 import { Breadcrumb } from "../Breadcrumb";
 import { isBackShortcut, pageKeyAction } from "@/lib/back-shortcut";
@@ -42,14 +42,16 @@ const discover = (overrides: Partial<DiscoverViewProps>): DiscoverViewProps => (
 });
 
 describe("plugin detail menu: the uninstall of the person's or a bot's own install", () => {
-  it("says what it removes and from where, in the one \"...\" menu", () => {
+  // [M-20261211-003, D-20261206-088] was "...in the one \"...\" menu": the reference's Uninstall is its own
+  // pill at the header's right; it still says what it removes and from where
+  it("says what it removes and from where, on the header's Uninstall pill", () => {
     const onUninstall = vi.fn();
     flushSync(() => root.render(createElement(PluginDetailView, {
       item: items[0]!, subtitle: "", busy: false, onBack: noop, onUninstall, uninstallLabel: "Remove for me", details: [],
     })));
-    click(document.querySelector("[data-entry-menu]"));
-    const remove = document.querySelector('[role="menu"] [data-entry-action="remove"]');
-    expect(remove?.textContent).toContain("Remove for me");
+    const remove = document.querySelector('[data-plugin-action="uninstall"]');
+    expect(remove?.textContent).toBe("Remove for me");
+    expect(document.querySelector("[data-entry-menu]")).toBeNull();
     click(remove);
     expect(onUninstall).toHaveBeenCalledTimes(1);
   });
@@ -72,16 +74,16 @@ describe("plugin detail menu", () => {
     expect(document.querySelector("[data-plugin-update-dot]")).toBeNull();
     click(document.querySelector('[data-plugin-action="update"]'));
     expect(onUpdate).toHaveBeenCalledTimes(1);
-    // Uninstall is in the one "..." menu (the same menu as a row's, never a second pill)
-    expect(document.querySelector('[data-plugin-action="uninstall"]')).toBeNull();
+    // [M-20261211-003, D-20261206-088] Uninstall is the reference's pill at the header's right (said once:
+    // no longer in the "..." menu, which keeps Test and Edit)
+    expect(document.querySelector('[data-plugin-action="uninstall"]')?.textContent).toBe("Uninstall");
     click(document.querySelector("[data-entry-menu]"));
     const actions = [...document.querySelectorAll('[role="menu"] [data-entry-action]')].map((node) => node.getAttribute("data-entry-action"));
-    expect(actions).toEqual(["test", "edit", "remove"]);
+    expect(actions).toEqual(["test", "edit"]);
     click(document.querySelector('[data-entry-action="test"]'));
     expect(onTest).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    click(document.querySelector("[data-entry-menu]"));
-    click(document.querySelector('[role="menu"] [data-entry-action="remove"]'));
+    click(document.querySelector('[data-plugin-action="uninstall"]'));
     expect(onUninstall).toHaveBeenCalledTimes(1);
   });
 
@@ -162,6 +164,8 @@ describe("View all and the breadcrumb", () => {
     expect(document.querySelector("[data-breadcrumb]")).toBeNull();
   });
 
+  // [M-20261211-003, D-20261206-088] the chosen category is named by the catalog's own chip row (the
+  // reference's): its chip pressed, and All returns the catalog to every category; Discover draws no chip of its own
   it("a category chosen by View all stays named, and the chip returns the catalog to All", () => {
     const onFilter = vi.fn();
     const many = buildPluginItems({
@@ -172,10 +176,11 @@ describe("View all and the breadcrumb", () => {
     flushSync(() => root.render(createElement(DiscoverView, discover({ items: many, filter: "productivity", onFilter }))));
     expect(document.querySelector("[data-plugins-chip]")).toBeNull();
     expect(document.querySelectorAll("[data-plugins-section]").length).toBe(1);
-    const clear = document.querySelector<HTMLElement>('[data-plugins-filter="productivity"]');
-    expect(clear?.getAttribute("aria-pressed")).toBe("true");
-    expect(clear?.textContent).toContain("Productivity");
-    click(clear);
+    flushSync(() => root.render(createElement(CategoryPills, { chips: categoryPills(many, "productivity"), more: moreCategoryPills(many, "productivity"), filter: "productivity", onPick: onFilter, label: (chip) => filterLabel(chip) })));
+    const chosen = document.querySelector<HTMLElement>('[data-plugins-chip="productivity"]');
+    expect(chosen?.getAttribute("aria-pressed")).toBe("true");
+    expect(chosen?.textContent).toContain("Productivity");
+    click(document.querySelector('[data-plugins-chip="all"]'));
     expect(onFilter).toHaveBeenCalledWith("all");
   });
 
@@ -189,11 +194,11 @@ describe("View all and the breadcrumb", () => {
     });
     const action = (item: { action: string | null }) => (item.action ? createElement("button", { type: "button" }, "Connect") : null);
     flushSync(() => root.render(createElement(DiscoverView, discover({ items: many, onType, renderAction: action }))));
-    // the shelf previews six picks: the first three are the slides of the featured block, the other three its cards
-    expect(document.querySelector("[data-featured-banner]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-featured-dot]")).toHaveLength(3);
-    expect(document.querySelectorAll('[data-plugins-section="recommended"] [data-plugin-row]')).toHaveLength(3);
-    expect(document.querySelector('[data-plugins-section="recommended"] [data-section-count]')?.getAttribute("data-section-count")).toBe("5");
+    // [M-20261211-003, D-20261206-088] was "the first three are the slides of the featured block": no banner;
+    // the shelf previews six picks, as the reference does, and counts all eight
+    expect(document.querySelector("[data-featured-banner]")).toBeNull();
+    expect(document.querySelectorAll('[data-plugins-section="recommended"] [data-plugin-row]')).toHaveLength(6);
+    expect(document.querySelector('[data-plugins-section="recommended"] [data-section-count]')?.getAttribute("data-section-count")).toBe("8");
     const viewAll = document.querySelector("[data-plugins-view-all=\"recommended\"]");
     expect(viewAll).not.toBeNull();
     click(viewAll);

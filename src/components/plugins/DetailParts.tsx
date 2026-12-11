@@ -16,7 +16,7 @@ import { api } from "@/state/store";
 import { readableError } from "@/lib/plain-error";
 import { ChatMarkdown, CodeBlock } from "../ChatMarkdown";
 import { Switch } from "../SettingsPrimitives";
-import { PluginIcon, GlyphTile } from "./PluginParts";
+import { PluginIcon } from "./PluginParts";
 import { SEGMENT_GROUP, segmentOptionClass } from "./ScopeToggle";
 import { StateIcon, type RowState } from "./StateIcon";
 import { PLUGINS } from "./plugins-style";
@@ -185,32 +185,34 @@ export function UpdateNote({ from, to, notes }: { from?: string; to?: string; no
   );
 }
 
-/** The Skills tab: one grey line, then a card per skill (its mark, "/name", one line). */
+/** A plugin's Skills card ([M-20261211-003], the reference's): one row per
+ * skill (a book glyph, "/name", one line cut with an ellipsis), then the grey
+ * line that says how a skill is used. */
 export function SkillCards({ skills }: { skills: ReadonlyArray<{ name: string; description: string; onOpen?: () => void }> }) {
   return (
-    <div role="tabpanel" data-plugin-detail-panel="skills" className="space-y-3">
-      <p className={PLUGINS.rowSub}>{t("connectApps.detail.skillsLine")}</p>
-      <ul className="grid gap-2 md:grid-cols-2">
-        {skills.map((skill) => (
-          <li key={skill.name}>
-            {(() => {
-              const face = (
-                <>
-                  <GlyphTile glyph={BookOpen} className="size-10" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium leading-[18px] text-ink">/{skill.name}</span>
-                    {skill.description && <span className="block truncate text-[12px] leading-4 text-ink-secondary" title={skill.description}>{skill.description}</span>}
-                  </span>
-                </>
-              );
-              const box = "flex w-full min-w-0 items-center gap-3 rounded-2xl border-[0.5px] border-ink/[0.1] p-3 text-left";
-              return skill.onOpen
-                ? <button type="button" onClick={skill.onOpen} className={cn(box, "transition-colors hover:bg-ink/[0.04] motion-reduce:transition-none")}>{face}</button>
-                : <div className={box}>{face}</div>;
-            })()}
-          </li>
-        ))}
+    <div role="tabpanel" data-plugin-detail-panel="skills">
+      <ul className="flex flex-col">
+        {skills.map((skill) => {
+          const face = (
+            <>
+              <BookOpen size={18} strokeWidth={1.75} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] leading-5 text-ink">/{skill.name}</span>
+                {skill.description && <span className="block truncate text-[13px] leading-[18px] text-ink-secondary" title={skill.description}>{skill.description}</span>}
+              </span>
+            </>
+          );
+          const row = "flex w-full min-w-0 items-center gap-3.5 rounded-xl py-2.5 text-left";
+          return (
+            <li key={skill.name}>
+              {skill.onOpen
+                ? <button type="button" onClick={skill.onOpen} className={cn(row, "-mx-2 w-[calc(100%+1rem)] px-2 transition-colors hover:bg-ink/[0.04] motion-reduce:transition-none")}>{face}</button>
+                : <div className={row}>{face}</div>}
+            </li>
+          );
+        })}
       </ul>
+      <p className={cn(PLUGINS.rowSub, "pb-1.5 pt-1")}>{t("connectApps.detail.skillsLine")}</p>
     </div>
   );
 }
@@ -231,23 +233,25 @@ export function ConnectorRows({ connectors, line = t("connectApps.detail.connect
     notAdded: t("connectApps.detail.notAdded"),
   };
   return (
-    <div role="tabpanel" data-plugin-detail-panel="connectors" className="space-y-1">
-      <p className={cn(PLUGINS.rowSub, "mb-2")}>{line}</p>
-      <ul className="flex flex-col divide-y divide-hairline-weak">
+    <div role="tabpanel" data-plugin-detail-panel="connectors">
+      <ul className="flex flex-col">
         {connectors.map((connector) => (
-          <li key={connector.key} className="flex items-center gap-3 py-3" data-detail-connector={connector.word ?? "unknown"}>
+          <li key={connector.key} className="flex items-center gap-3 py-2.5" data-detail-connector={connector.word ?? "unknown"}>
             {(() => {
               const face = (
                 <>
-                  <PluginIcon item={connector.item} className="size-10 rounded-[10px]" />
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px] text-ink" title={connector.name}>{connector.name}</span>
+                  <PluginIcon item={connector.item} className="size-6 rounded-md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] leading-5 text-ink" title={connector.name}>{connector.name}</span>
+                    <span className="block truncate text-[13px] leading-[18px] text-ink-secondary">{t("connectApps.detail.connectorWord")}</span>
+                  </span>
                 </>
               );
               return connector.onOpen
                 ? <button type="button" onClick={connector.onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">{face}</button>
                 : <span className="flex min-w-0 flex-1 items-center gap-3">{face}</span>;
             })()}
-            {connector.word && <span className={cn("shrink-0 text-[12px] leading-4", connector.word === "connected" ? "text-ink-tertiary" : connector.word === "notAdded" ? "text-ink-secondary" : "text-warning")}>{label[connector.word]}</span>}
+            {connector.word && <span className={cn("shrink-0 text-[13px] leading-5", connector.word === "connected" ? "text-ink-secondary" : connector.word === "notAdded" ? "text-ink-secondary" : "text-warning")}>{label[connector.word]}</span>}
             {connector.word && connector.word !== "connected" && connector.word !== "pending" && connector.onOpen && (
               <button type="button" onClick={connector.onOpen} data-detail-connector-fix="" className={cn(PLUGINS.fillPill, "h-7 px-3 text-[12px]")}>
                 {connector.word === "needsSignIn" ? t("mcp.oauth.signIn") : t("connectApps.detail.addIt")}
@@ -256,6 +260,7 @@ export function ConnectorRows({ connectors, line = t("connectApps.detail.connect
           </li>
         ))}
       </ul>
+      <p className={cn(PLUGINS.rowSub, "pb-1.5 pt-1")}>{line}</p>
     </div>
   );
 }

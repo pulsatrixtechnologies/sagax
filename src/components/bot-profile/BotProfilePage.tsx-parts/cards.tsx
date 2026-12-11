@@ -207,8 +207,10 @@ export function ChannelsCard({ bot, slackUrl, open, onOpen }: {
               data-bot-profile-action="messages"
               aria-haspopup="dialog"
               onClick={() => {
-                // Connect apps' own window, over this page (#4420, #4470)
-                dispatch({ type: "togglePlugins", open: true, surface: "apps", inProfile: true });
+                // Connect apps' own window, over this page (#4420, #4470), on the
+                // Messages page ([M-20261211-003]: by the link itself, so a window
+                // not open yet lands there too; the event moves an open one)
+                dispatch({ type: "togglePlugins", open: true, surface: "apps", inProfile: true, page: "mac-messages" });
                 window.dispatchEvent(new CustomEvent("sagax:open-mac-messages"));
               }}
               className={cn(PILL, "shrink-0")}

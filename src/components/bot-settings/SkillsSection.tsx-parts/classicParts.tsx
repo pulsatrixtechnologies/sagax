@@ -61,7 +61,8 @@ export function renderClassicTop(p: ClassicTopProps): ReactNode {
               data-manage-in-connect-apps="skills"
               onClick={() => {
                 dispatch({ type: "toggleSettings", open: false });
-                dispatch({ type: "togglePlugins", open: true });
+                // [M-20261211-003] the manage page, on its Skills section
+                dispatch({ type: "togglePlugins", open: true, page: "skills" });
               }}
               className="flex items-center gap-1 self-start rounded-lg px-1 py-1 text-[12.5px] font-medium text-accent-text hover:underline"
             >

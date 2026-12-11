@@ -6,7 +6,7 @@
 // opened from a view takes the whole pane under its own bar. The shared
 // row parts (pills, section titles, PluginRow) live here too.
 import { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { ArrowRight, ArrowUpDown, BadgeCheck, Bot, Check, ChevronDown, ChevronLeft, FileText, Library, ListFilter, MoreHorizontal, RefreshCw } from "lucide-react";
+import { ArrowUpDown, ArrowUpRight, BadgeCheck, Bot, Check, ChevronDown, ChevronLeft, FileText, Library, ListFilter, MoreHorizontal, RefreshCw } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -25,6 +25,7 @@ import { AnchoredMenu, useAnchoredDismiss } from "../AnchoredMenu";
 import { MENU_ROW, MENU_ROW_ACTIVE, MENU_SURFACE } from "@/components/menu-look";
 import { BackButton } from "../Breadcrumb";
 import { ConnectedMark, PluginIcon, PluginStatusLabel } from "./PluginParts";
+import { APP_NAME, APP_ROW, APP_SUB, APP_TILE, ConnectedStack, ConnectedTag, TeamBadge, onGridArrows } from "./CatalogParts";
 
 export { ConnectedMark };
 import { CARD_BOX, CARD_FRAME, CARD_GRID, CARD_ICON, PLUGINS, pluginChipClass } from "./plugins-style";
@@ -113,7 +114,8 @@ export function isProvidersLink(value: string | null | undefined): boolean {
  * "providers" lead to "installed" (see isProvidersLink), Browse Bots' names
  * to "bots"; anything unknown is not a tab. */
 export function normalizeConnectAppsTab(value: string | null | undefined): ConnectAppsTab | null {
-  if (isProvidersLink(value)) return "installed";
+  // [M-20261211-003] "manage" is the manage page (the tab "installed")
+  if (isProvidersLink(value) || value === "manage") return "installed";
   if (value === "browseBots" || value === "browse-bots" || value === "botCatalog" || value === "templates") return "bots";
   return value === "installed" || value === "discover" || value === "bots" || value === "pages" || value === "sources" ? value : null;
 }
@@ -172,6 +174,8 @@ export interface ConnectAppsViewProps {
     filter: PluginFilter;
     onPick: (filter: PluginFilter) => void;
     label: (chip: PluginFilter) => string;
+    /** [M-20261211-003] the Mac chip after All (the Mac's own apps); pressed, no category is */
+    extra?: { id: string; label: string; active: boolean; onPick: () => void };
   };
   /** the sort button, after the filter */
   sortControl?: ReactNode;
@@ -237,15 +241,15 @@ const MORE_VIEWS: ReadonlyArray<{ id: Extract<ConnectAppsTab, "bots" | "pages" |
  * Sources open alone under "< Connections". A page (a plugin, a skill, a
  * custom connector) takes the whole pane under its own bar. */
 export function ConnectAppsView(props: ConnectAppsViewProps) {
-  const { tab, onTab, onBack, tabs = CONNECT_APPS_TABS, kind = "connectors", home = "installed", scopeNote, manageActions, search, results, page, notices, refreshing, onRefresh, botName, sortControl, updateControl, connected, connectedOnly = false, onToggleConnected } = props;
-  const shown = tabs.includes(tab) ? tab : tabs.includes("installed") ? "installed" : tabs[0] ?? "installed";
+  const { tab, onTab, onBack, tabs = CONNECT_APPS_TABS, kind = "connectors", home = "discover", scopeNote, manageActions, search, results, page, notices, refreshing, onRefresh, botName, sortControl, updateControl, connected, connectedOnly = false, onToggleConnected } = props;
+  const shown = tabs.includes(tab) ? tab : tabs.includes("discover") ? "discover" : tabs[0] ?? "discover";
   const [stuck, setStuck] = useState(false);
   // each view opens at its top: the hairline of a scrolled list goes with it
   useEffect(() => setStuck(false), [shown, kind]);
 
   if (page !== undefined && !results) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col" data-plugins-main={shown} data-plugins-manage={shown} data-plugins-subpage="">
+      <div className="flex min-h-0 flex-1 flex-col motion-safe:animate-card-fade-in" data-plugins-main={shown} data-plugins-manage={shown} data-plugins-subpage="">
         <h2 id="plugins-title" className="sr-only">{t("connectApps.title")}</h2>
         {notices}
         {page}
@@ -253,7 +257,11 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
     );
   }
 
-  if (shown === "installed") {
+  // [M-20261211-003] the reference's two views: the catalog (where the
+  // window opens: title, "N connected ›", the search that stays on top when
+  // the page scrolls, the category chips, then the sections) and the manage
+  // page ("‹ Connections", "Manage plugins and skills", what is installed).
+  if (shown === "discover") {
     const moreViews = MORE_VIEWS.filter((view) => tabs.includes(view.id));
     // the sort sits inside the search field, at its right end
     const controls = sortControl ? (
@@ -269,74 +277,88 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-plugins-main={shown} data-plugins-kind={kind}>
         <div
-          className={cn(PLUGINS.gutter, "shrink-0 border-b border-transparent pb-3 pt-[22px]", stuck && "border-hairline-weak")}
-          data-plugins-title-row=""
-          data-plugins-stuck={stuck ? "" : undefined}
-        >
-          {/* #5988: title + N connected (icons) + "..."; Bot templates sits by the search */}
-          <header className="flex min-h-8 items-center gap-2 pr-9" data-plugins-head="">
-            {onBack && <BackButton onBack={onBack} data={{ "data-apps-back": "" }} />}
-            <h2 id="plugins-title" className={cn(PLUGINS.title, "min-w-0 flex-1 break-words")}>
-              {botName ? t("connectApps.titleForBot", { name: botName }) : t("connectApps.title")}
-            </h2>
-            <button
-              type="button"
-              data-plugins-connected=""
-              aria-pressed={connectedOnly}
-              onClick={() => onToggleConnected?.()}
-              className={cn(
-                "flex shrink-0 items-center gap-2 rounded-full py-1 pl-1.5 pr-2.5 text-[12.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong",
-                connectedOnly ? "bg-ink text-app" : "text-ink-secondary hover:bg-hover hover:text-ink",
-              )}
-              aria-label={t("connectApps.manageAria", { count: connectedCount })}
-            >
-              {(connected?.icons.length ?? 0) > 0 && (
-                <span className="flex -space-x-1.5" aria-hidden="true">
-                  {connected!.icons.map((item) => (
-                    <span key={item.key} className={cn("rounded-lg ring-2 ring-inset", connectedOnly ? "ring-ink" : "ring-panel")}>
-                      <PluginIcon item={item} className="size-5 rounded-md" />
-                    </span>
-                  ))}
-                </span>
-              )}
-              <span>{t("connectApps.connectedCount", { count: connectedCount })}</span>
-            </button>
-            <MoreViewsMenu
-              views={moreViews.filter((view) => view.id !== "bots")}
-              onPick={onTab}
-              onRefresh={onRefresh}
-              refreshing={refreshing}
-            />
-          </header>
-          {/* #5988: search + Bot templates + Add; wraps at phone width (nothing overflows) */}
-          <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2" data-plugins-search-row="">
-            <div className="min-w-0 flex-1 basis-[12rem]" data-plugins-search-slot="">{field}</div>
-            {tabs.includes("bots") && (
-              <button
-                type="button"
-                data-plugins-bot-templates=""
-                onClick={() => onTab("bots")}
-                className={cn(PLUGINS.quietPill, "h-9 shrink-0 gap-1.5 px-3.5")}
-              >
-                {t("connectApps.botTemplates")}
-              </button>
-            )}
-            {updateControl}
-            {manageActions}
-          </div>
-        </div>
-        <div
           className="min-h-0 flex-1 overflow-y-auto outline-none"
-          onScroll={(event) => setStuck(event.currentTarget.scrollTop > 4)}
+          onScroll={(event) => setStuck(event.currentTarget.scrollTop > 56)}
+          onKeyDown={onGridArrows}
           tabIndex={-1}
           data-plugins-list=""
           data-plugins-manage={shown}
           data-plugins-results={results ? "" : undefined}
         >
+          <header className={cn(PLUGINS.gutter, "flex min-h-8 items-center gap-2 pr-14 pt-[58px]")} data-plugins-head="" data-plugins-title-row="">
+            {onBack && <BackButton onBack={onBack} data={{ "data-apps-back": "" }} />}
+            <h2 id="plugins-title" className={cn(PLUGINS.title, "min-w-0 flex-1 break-words")}>
+              {botName ? t("connectApps.titleForBot", { name: botName }) : t("connectApps.title")}
+            </h2>
+            <ConnectedStack count={connectedCount} icons={connected?.icons ?? []} onOpen={() => onTab("installed")} />
+            <MoreViewsMenu views={moreViews.filter((view) => view.id !== "bots")} onPick={onTab} onRefresh={onRefresh} refreshing={refreshing} />
+          </header>
+          {/* the search row stays on top of the scrolled catalog, beside the window's X */}
+          <div
+            className={cn(PLUGINS.gutter, "sticky top-0 z-10 border-b border-transparent bg-inset pb-3 pr-14 pt-[14px] sm:pr-14", stuck && "border-hairline-weak")}
+            data-plugins-search-row=""
+            data-plugins-stuck={stuck ? "" : undefined}
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1 basis-[12rem]" data-plugins-search-slot="">{field}</div>
+              {tabs.includes("bots") && (
+                <button type="button" data-plugins-bot-templates="" onClick={() => onTab("bots")} className={cn(PLUGINS.textLink, "h-9 shrink-0")}>
+                  <span className="flex size-5 items-center justify-center rounded-full bg-ink text-app" aria-hidden="true"><Bot size={12} /></span>
+                  {t("connectApps.botTemplates")}
+                  <ArrowUpRight size={14} className="text-ink-tertiary" aria-hidden="true" />
+                </button>
+              )}
+              {updateControl}
+              {manageActions}
+            </div>
+          </div>
           <div className={cn(PLUGINS.gutter, "pb-8")}>
+            {!results && props.categoryPills && <CategoryPills {...props.categoryPills} />}
             {scopeNote}
             {notices}
-            <div>{results ?? props.installed}</div>
+            <div>{results ?? props.discover}</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (shown === "installed") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col motion-safe:animate-card-fade-in" data-plugins-main={shown} data-plugins-kind={kind}>
+        <div className="flex h-[52px] shrink-0 items-center px-3 pr-14" data-plugins-manage-bar="">
+          <button type="button" onClick={() => onTab("discover")} data-plugins-home="" data-breadcrumb-back=""
+            className="-ml-0.5 flex h-8 items-center gap-1 rounded-full pl-1 pr-2.5 text-[14px] text-ink-secondary hover:bg-hover hover:text-ink">
+            <ChevronLeft size={18} aria-hidden="true" />
+            {t("connectApps.title")}
+          </button>
+        </div>
+        <div
+          className={cn("min-h-0 flex-1 overflow-y-auto border-t border-transparent outline-none", stuck && "border-hairline-weak")}
+          onScroll={(event) => setStuck(event.currentTarget.scrollTop > 4)}
+          onKeyDown={onGridArrows}
+          tabIndex={-1}
+          data-plugins-list=""
+          data-plugins-manage={shown}
+          data-plugins-stuck={stuck ? "" : undefined}
+        >
+          <div className={cn(PLUGINS.gutter, "pb-8")}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-2 pb-2 pt-4" data-plugins-title-row="">
+              <h2 id="plugins-title" className={cn(PLUGINS.bigTitle, "min-w-0 flex-1")}>
+                {botName ? t("connectApps.titleForBot", { name: botName }) : t("connectApps.manage.heading")}
+              </h2>
+              {onToggleConnected && (
+                <button type="button" data-plugins-connected-only="" aria-pressed={connectedOnly} onClick={onToggleConnected}
+                  className={cn("inline-flex h-7 shrink-0 items-center rounded-full px-3 text-[13px] transition-colors motion-reduce:transition-none", connectedOnly ? "bg-ink text-app" : "bg-ink/[0.06] text-ink-secondary hover:bg-ink/10 hover:text-ink")}>
+                  {t("connectApps.manage.connectedOnly")}
+                </button>
+              )}
+              {sortControl}
+              {updateControl}
+            </div>
+            {scopeNote}
+            {notices}
+            <div>{props.installed}</div>
           </div>
         </div>
       </div>
@@ -347,7 +369,7 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
     <div className="flex h-12 shrink-0 items-center px-3 pr-14" data-plugins-manage-bar>
       <button
         type="button"
-        onClick={() => onTab(shown === "discover" ? "installed" : home)}
+        onClick={() => onTab(home)}
         className="-ml-0.5 flex h-8 items-center gap-1 rounded-full pl-1 pr-2.5 text-[13px] text-ink hover:bg-hover"
         data-plugins-home=""
         data-breadcrumb-back=""
@@ -398,7 +420,6 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
           {shown !== "pages" && scopeNote}
           {notices}
           <div className="mt-3">
-            {shown === "discover" && props.discover}
             {shown === "pages" && props.pages}
             {shown === "sources" && props.sources}
           </div>
@@ -409,32 +430,41 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
 }
 
 /** #5988: All + main categories + More (the reference's chip row). */
-export function CategoryPills({ chips, more, filter, onPick, label }: {
+export function CategoryPills({ chips, more, filter: chosen, onPick, label, extra }: {
   chips: readonly PluginFilter[];
   more: readonly PluginFilter[];
   filter: PluginFilter;
   onPick: (filter: PluginFilter) => void;
   label: (chip: PluginFilter) => string;
+  extra?: { id: string; label: string; active: boolean; onPick: () => void };
 }) {
+  // the Mac chip pressed: no category is
+  const filter = extra?.active ? null : chosen;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   useAnchoredDismiss(open, ref, menuRef, () => setOpen(false));
-  const moreActive = more.includes(filter);
-  if (chips.length <= 1 && more.length === 0) return null;
+  const moreActive = filter !== null && more.includes(filter);
+  if (chips.length <= 1 && more.length === 0 && !extra) return null;
   return (
-    <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-1.5" role="toolbar" aria-label={t("connectApps.filter.category")} data-plugins-chips="">
-      {chips.map((chip) => (
-        <button
-          key={chip}
-          type="button"
-          aria-pressed={filter === chip}
-          data-plugins-chip={chip}
-          onClick={() => onPick(chip)}
-          className={pluginChipClass(filter === chip)}
-        >
-          {label(chip)}
-        </button>
+    <div className="flex min-w-0 flex-wrap items-center gap-2 pb-1" role="toolbar" aria-label={t("connectApps.filter.category")} data-plugins-chips="">
+      {chips.map((chip, index) => (
+        <span key={chip} className="contents">
+          <button
+            type="button"
+            aria-pressed={filter === chip}
+            data-plugins-chip={chip}
+            onClick={() => onPick(chip)}
+            className={pluginChipClass(filter === chip)}
+          >
+            {label(chip)}
+          </button>
+          {index === 0 && extra && (
+            <button type="button" aria-pressed={extra.active} data-plugins-chip={extra.id} onClick={extra.onPick} className={pluginChipClass(extra.active)}>
+              {extra.label}
+            </button>
+          )}
+        </span>
       ))}
       {more.length > 0 && (
         <div ref={ref} className="relative shrink-0" data-plugins-more-chips="">
@@ -447,7 +477,7 @@ export function CategoryPills({ chips, more, filter, onPick, label }: {
             onClick={() => setOpen((value) => !value)}
             className={cn(pluginChipClass(moreActive), "gap-1")}
           >
-            {moreActive ? label(filter) : t("apps.more")}
+            {moreActive && filter !== null ? label(filter) : t("apps.more")}
             <ChevronDown size={13} aria-hidden="true" className={cn("opacity-70 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
           </button>
           {open && (
@@ -607,13 +637,16 @@ function MoreViewsMenu({ views, onPick, onRefresh, refreshing }: {
 export { CARD_BOX, CARD_FRAME, CARD_GRID, CARD_ICON };
 export { CardTrail } from "./ItemTrailer";
 
-/** A group's heading: the title with its count badge, and at the right the group's link ("View all", "Manage on ..."); one component for Yours and Discover. */
-export function SectionHead({ title, id, count, onViewAll, link }: { title: string; id?: string; /** the count in a small rounded badge next to the title */ count?: number; onViewAll?: () => void; link?: { label: string; onClick: () => void; manage: string } }) {
+/** A group's heading ([M-20261211-003], the reference's): the title, its
+ * count as a quiet grey number after it (as the reference's "Skills 27"),
+ * and at the right the group's link ("View all", "Manage on ..."); one
+ * component for the catalog and the manage page. */
+export function SectionHead({ title, id, count, onViewAll, link }: { title: string; id?: string; /** the count, a grey number after the title */ count?: number; onViewAll?: () => void; link?: { label: string; onClick: () => void; manage: string } }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-baseline gap-2">
         <h3 className={PLUGINS.groupTitle}>{title}</h3>
-        {count !== undefined && count > 0 && <span className="mt-1 rounded-full bg-ink/[0.08] px-2 text-[12px] leading-4 tabular-nums text-ink-secondary" data-section-count={count}>{count}</span>}
+        {count !== undefined && count > 0 && <span className="text-[14px] leading-6 tabular-nums text-ink-tertiary" data-section-count={count}>{count}</span>}
       </div>
       {link && (
         <button type="button" data-harness-manage={link.manage} className={PLUGINS.groupLink} onClick={link.onClick}>
@@ -622,49 +655,44 @@ export function SectionHead({ title, id, count, onViewAll, link }: { title: stri
       )}
       {!link && onViewAll && (
         <button type="button" data-plugins-view-all={id ?? ""} className={PLUGINS.groupLink} onClick={onViewAll}>
-          {t("connectApps.viewAll")}<ArrowRight size={12} aria-hidden="true" className="ml-1 inline" />
+          {t("connectApps.viewAll")}
         </button>
       )}
     </div>
   );
 }
 
-/** A Discover card: a square icon tile; the name (a reviewed mark when the
- * item comes from the reviewed catalog) and, where it applies, a small
- * outlined chip; two lines of description; a last grey line (Added with a
- * check when it is installed, then where it comes from); at the top right the
- * item's action (the square "+" Install menu) or a green check. */
-export function DiscoverCard({ item, onOpen, action, from, sub, openable = false }: { item: PluginItem; onOpen: (item: PluginItem) => void; action: ReactNode; /** where it comes from, in words */ from?: string; sub?: string; /** the card opens its page though it is not installed (a bundle) */ openable?: boolean }) {
+/** A catalog row ([M-20261211-003], the reference's): the large rounded
+ * tile, the name (a reviewed mark when it comes from the reviewed catalog,
+ * the Team badge when the person's organization gives it), one grey line cut
+ * with an ellipsis, and at the right its action, or "✓ Connected" when it is
+ * there. Where it comes from and "No sign-in" stay in the row's tooltip. */
+export function DiscoverCard({ item, onOpen, action, from, sub, openable = false, team = false }: { item: PluginItem; onOpen: (item: PluginItem) => void; action: ReactNode; /** where it comes from, in words */ from?: string; sub?: string; /** the row opens its page though it is not installed (a bundle) */ openable?: boolean; /** the organization gives it: the Team badge */ team?: boolean }) {
   const opens = item.installed || openable;
   const reviewed = item.source === "catalog";
   const chip = !item.installed && item.action === "add" && (item.kind === "featured" || item.kind === "mcp" || item.kind === "app") ? t("connectApps.card.noSignIn") : null;
+  const line = sub ?? item.description;
+  const tooltip = [line, from, chip].filter(Boolean).join(" · ");
   return (
-    <div data-plugin-row={item.key} data-discover-card="" className={CARD_BOX}>
+    <div data-plugin-row={item.key} data-discover-card="" className={APP_ROW}>
       <button type="button" disabled={!opens} onClick={() => onOpen(item)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left disabled:cursor-default"
-        aria-label={opens ? t("connectApps.openAria", { name: item.name }) : undefined}>
-        <PluginIcon item={item} className={CARD_ICON} />
+        aria-label={opens ? t("connectApps.openAria", { name: item.name }) : undefined} title={tooltip || undefined}>
+        <PluginIcon item={item} className={APP_TILE} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className={cn(PLUGINS.rowName, "min-w-0")}>{item.name}</span>
-            {reviewed && <BadgeCheck size={14} className="shrink-0 text-accent-text" aria-label={t("connectApps.card.verified")} data-card-verified="" />}
-            {chip && <span className="shrink-0 rounded-full border-[0.5px] border-ink/20 px-1.5 text-[11px] leading-4 text-ink-secondary" data-card-chip="">{chip}</span>}
+            <span className={APP_NAME}>{item.name}</span>
+            {reviewed && <BadgeCheck size={13} className="shrink-0 text-accent-text" aria-label={t("connectApps.card.verified")} data-card-verified="" />}
+            {team && <TeamBadge />}
+            {chip && <span className="sr-only" data-card-chip="">{chip}</span>}
           </span>
-          <span className={PLUGINS.rowSub} title={item.description}>{sub ?? item.description}</span>
-          {(item.installed || from) && (
-            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-tertiary" data-card-meta="">
-              {item.installed && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success/10 px-1.5 text-success" data-card-added="">
-                  <Check size={11} aria-hidden="true" />{t("connectApps.card.added")}
-                </span>
-              )}
-              {from && <span className="min-w-0 truncate">{from}</span>}
-            </span>
-          )}
+          <span className={APP_SUB}>{line}</span>
+          {from && <span className="sr-only" data-card-meta="">{from}</span>}
         </span>
       </button>
       <div className="shrink-0" data-card-action="">
         {item.installed && !action ? (
-          <span className="flex size-8 items-center justify-center rounded-lg bg-success/10 text-success" data-card-installed=""><Check size={15} aria-hidden="true" /></span>
+          item.justAdded ? <span data-card-added=""><ConnectedTag label={t("connectApps.card.added")} status="added" /></span>
+            : <span data-card-installed=""><ConnectedTag /></span>
         ) : action}
       </div>
     </div>

@@ -1,5 +1,6 @@
 // Optional "à la une" blocks in docs/releases/X.Y.Z.md. Each block is one
-// highlighted change (a title, two lines, an image shipped beside the notes).
+// highlighted change (a title, two lines, an image shipped beside the notes,
+// and an optional second image for a dark theme).
 // The long notes hide the blocks: they are HTML comments, and the notes
 // window already strips comments. A file with none is unchanged.
 
@@ -9,6 +10,8 @@ export interface ReleaseHighlight {
   lines: readonly [string, string];
   /** Path relative to docs/releases/, for example images/0.9.0/tools.svg. */
   image: string;
+  /** Optional dark-theme path. Absent: the light image is used. */
+  imageDark?: string;
 }
 
 const ENGLISH = /^(?:## English|<h2[^>]*>\s*English\s*<\/h2>)[ \t]*$/m;
@@ -28,26 +31,31 @@ function readBlock(body: string): { highlight: ReleaseHighlight } | { problem: s
   const title: string[] = [];
   const lines: string[] = [];
   const image: string[] = [];
+  const imageDark: string[] = [];
   for (const row of rows) {
-    const match = /^(title|line|image):\s*(.*)$/.exec(row);
+    const match = /^(title|line|image-dark|image):\s*(.*)$/.exec(row);
     if (!match) return { problem: "has an unrecognized line" };
     const value = match[2]!.trim();
     if (!value) return { problem: `has an empty ${match[1]}` };
     if (match[1] === "title") title.push(value);
     else if (match[1] === "line") lines.push(value);
+    else if (match[1] === "image-dark") imageDark.push(value);
     else image.push(value);
   }
-  if (title.length !== 1 || lines.length !== 2 || image.length !== 1 || rows[0]?.startsWith("title:") !== true
+  const optionalDark = rows.length === 5 && rows[4]?.startsWith("image-dark:") === true;
+  if (title.length !== 1 || lines.length !== 2 || image.length !== 1 || imageDark.length > 1 || rows[0]?.startsWith("title:") !== true
     || rows[1]?.startsWith("line:") !== true || rows[2]?.startsWith("line:") !== true || rows[3]?.startsWith("image:") !== true
-    || rows.length !== 4) {
+    || (rows.length !== 4 && !optionalDark)) {
     return { problem: "must be title, line, line, image, in that order" };
   }
   if (title[0]!.length > TITLE_MAX) return { problem: `has a title longer than ${TITLE_MAX} characters` };
   if (lines.some((line) => line.length > LINE_MAX)) return { problem: `has a line longer than ${LINE_MAX} characters` };
-  if (!IMAGE_PATH.test(image[0]!)) {
-    return { problem: "has an image path outside the notes folder (images/name.svg, png, webp or jpg, no parent segment, no URL)" };
-  }
-  return { highlight: { title: title[0]!, lines: [lines[0]!, lines[1]!], image: image[0]! } };
+  const outside = "has an image path outside the notes folder (images/name.svg, png, webp or jpg, no parent segment, no URL)";
+  if (!IMAGE_PATH.test(image[0]!)) return { problem: outside };
+  if (imageDark[0] && !IMAGE_PATH.test(imageDark[0])) return { problem: outside };
+  const highlight: ReleaseHighlight = { title: title[0]!, lines: [lines[0]!, lines[1]!], image: image[0]! };
+  if (imageDark[0]) highlight.imageDark = imageDark[0];
+  return { highlight };
 }
 
 /** Highlight blocks in one language section. Invalid blocks are reported and not returned. */
@@ -87,10 +95,12 @@ export function releaseHighlightProblems(
   }
   const seen = new Set<string>();
   for (const item of [...french.highlights, ...english.highlights]) {
-    if (seen.has(item.image)) continue;
-    seen.add(item.image);
-    if (!imageExists(item.image)) {
-      return [`highlight image ${item.image} is missing. Ship the file under docs/releases/.`];
+    for (const path of [item.image, item.imageDark]) {
+      if (!path || seen.has(path)) continue;
+      seen.add(path);
+      if (!imageExists(path)) {
+        return [`highlight image ${path} is missing. Ship the file under docs/releases/.`];
+      }
     }
   }
   return [];

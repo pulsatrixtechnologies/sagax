@@ -172,18 +172,25 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    line: Each tool call has its own row, its timer and its state.
    line: Open it to read the arguments and the result.
    image: images/X.Y.Z/tools.svg
+   image-dark: images/X.Y.Z/tools-dark.svg
    -->
    ```
 
    `title` is at most 100 characters. Each `line` is at most 200. `image`
    is a path relative to `docs/releases/` (`images/...`), svg, png, webp or
    jpg, with no parent segment and no URL. The file must be in the
-   repository so the app bundles it with the notes. The checker rejects a
-   block that is missing a field, that is not in that order, whose two
-   languages disagree on the count, or whose image is missing.
+   repository so the app bundles it with the notes. `image-dark` is optional
+   and comes after `image`. Leave it out when one picture serves both
+   themes. The app shows that file when the person wears a dark theme, and
+   the `image` file otherwise (a light theme, or a dark theme with no
+   `image-dark`). The checker rejects a block that is missing a field, that
+   is not in that order, whose two languages disagree on the count, or whose
+   image or named dark image is missing.
    The desktop and the web app show one page per block (arrows and Escape,
    and All release notes opens this long notes window). iPhone and iPad keep
-   the long notes until a later build. That build should page the same
+   the long notes until a later build. The iPhone and iPad notes page strips
+   the hidden comments, so the block and the date line stay out of the text.
+   That later build should page the same
    blocks in a sheet: the title, the two lines, the image, the dots,
    Previous and Next, and All release notes opening the notes sheet that
    already exists.

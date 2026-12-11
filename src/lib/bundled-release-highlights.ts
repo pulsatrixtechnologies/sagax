@@ -27,12 +27,14 @@ export function highlightImageUrl(relativePath: string, modules: Record<string, 
   return null;
 }
 
-/** Highlight pages for one version in the app language. Empty when the file has none, or a block is malformed. */
+/** Highlight pages for one version in the app language. Empty when the file has none, or a block is malformed.
+ * A dark theme uses `imageDark` when the block names one, and the light image otherwise. */
 export function bundledHighlightPages(
   version: string,
   language: string,
   catalog: Record<string, string> = bundledReleaseCatalog(),
   modules: Record<string, string> = rawImages,
+  scheme: "light" | "dark" = "light",
 ): BundledHighlight[] {
   const body = catalog[version];
   if (!body) return [];
@@ -40,7 +42,8 @@ export function bundledHighlightPages(
   if (read.problems.length) return [];
   const pages: BundledHighlight[] = [];
   for (const item of read.highlights) {
-    const imageUrl = highlightImageUrl(item.image, modules);
+    const darkUrl = scheme === "dark" && item.imageDark ? highlightImageUrl(item.imageDark, modules) : null;
+    const imageUrl = darkUrl ?? highlightImageUrl(item.image, modules);
     // A missing picture is not a page. The card opens the long notes instead.
     if (!imageUrl) return [];
     pages.push({ ...item, imageUrl });

@@ -48,6 +48,7 @@ export function checkReleaseNotes({ root, version, exists = existsSync, read = (
       message: `Cannot tag pulsa-v${got}: ${label} has no French notes before "## English".`,
     };
   }
+  // A named image-dark is checked like image (path and file on disk).
   const highlights = releaseHighlightProblems(body, (relative) => exists(join(root, "docs", "releases", relative)));
   if (highlights.length) {
     return {

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { appVersion } from "@/lib/app-links";
 import { bundledHighlightPages } from "@/lib/bundled-release-highlights";
+import { useColorScheme } from "@/lib/color-scheme";
 import { bundledNotesFor, bundledNotesSince, bundledReleaseCatalog, bundledVersions } from "@/lib/bundled-release-notes";
 import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { activeLocale, t } from "@/lib/i18n";
@@ -51,6 +52,7 @@ function writeSeen(version: string, previous: string | null): void {
 
 /** D-20261208-035: new versions are announced in the sidebar. */
 export function useWhatsNewNotice() {
+  const scheme = useColorScheme();
   const config = useStoreSelector((state) => state.config);
   const { capabilities, ready } = useDesktopCapabilities();
   const decided = useRef(false);
@@ -70,13 +72,19 @@ export function useWhatsNewNotice() {
     else if (decision.seenVersion && decision.seenVersion !== seen) writeSeen(decision.seenVersion, seen);
   }, [config, ready, capabilities.host.packaged]);
   if (!due) return null;
-  const pages = bundledHighlightPages(due.version, activeLocale());
+  const pages = bundledHighlightPages(due.version, activeLocale(), undefined, undefined, scheme);
   const dismiss = () => { writeSeen(due.version, due.previous); setDue(null); };
   const first = pages[0];
   return {
     version: due.version,
     dismiss,
-    open: () => { dismiss(); requestReleaseNotes(releaseNotesOpenMode(pages.length)); },
+    // The card stays. Closing the pages returns focus to its button, as the
+    // mockup keeps the opener. The seen record is written now so the next
+    // launch stays quiet.
+    open: () => {
+      writeSeen(due.version, due.previous);
+      requestReleaseNotes(releaseNotesOpenMode(pages.length));
+    },
     summary: !first ? undefined : pages.length === 1
       ? t("releaseNotes.highlightSummaryOne", { title: first.title })
       : t("releaseNotes.highlightSummary", { count: pages.length, title: first.title }),
@@ -106,6 +114,7 @@ export function WhatsNewPagesDialog({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const node = typeof buttonRef === "function" ? null : buttonRef.current;
     node?.focus();
     const onKey = (event: KeyboardEvent) => {
@@ -114,7 +123,10 @@ export function WhatsNewPagesDialog({
       onCloseRef.current();
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+    };
   }, [buttonRef]);
   const language = activeLocale();
   const when = formatReleaseDate(date, language);
@@ -157,12 +169,13 @@ export function ReleaseNotesPrompt() {
   const [mode, setMode] = useState<ReleaseNotesMode>("current");
   const [picked, setPicked] = useState(appVersion());
   const [since, setSince] = useState(false);
+  const scheme = useColorScheme();
   const catalog = useMemo(() => bundledReleaseCatalog(), []);
   const running = appVersion();
   const languageNow = activeLocale();
   const highlightPages = useMemo(
-    () => bundledHighlightPages(running, languageNow, catalog),
-    [running, languageNow, catalog],
+    () => bundledHighlightPages(running, languageNow, catalog, undefined, scheme),
+    [running, languageNow, catalog, scheme],
   );
   const openWith = (next: ReleaseNotesMode) => {
     setMode(next);

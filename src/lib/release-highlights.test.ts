@@ -123,4 +123,26 @@ describe("release highlight blocks", () => {
       "highlight image images/0.9.0/tools.svg is missing. Ship the file under docs/releases/.",
     );
   });
+
+  it("reads an optional dark image after the light one and checks that file too", () => {
+    const block = `<!-- une
+title: Tools, in the reply
+line: Each tool call has its own row, its timer and its state.
+line: Open it to read the arguments and the result.
+image: images/0.9.0/tools.svg
+image-dark: images/0.9.0/tools-dark.svg
+-->`;
+    const read = readReleaseHighlights(block, "English");
+    expect(read.problems).toEqual([]);
+    expect(read.highlights[0]?.imageDark).toBe("images/0.9.0/tools-dark.svg");
+    expect(readReleaseHighlights(block.replace("image-dark: images/0.9.0/tools-dark.svg", "image-dark: https://cdn.example/dark.png"), "English").problems[0])
+      .toContain("outside the notes folder");
+    const notes = `${block}\n\nDu texte.\n\n## English\n\n${block}\n`;
+    const calls: string[] = [];
+    expect(releaseHighlightProblems(notes, (path) => {
+      calls.push(path);
+      return path !== "images/0.9.0/tools-dark.svg";
+    })[0]).toBe("highlight image images/0.9.0/tools-dark.svg is missing. Ship the file under docs/releases/.");
+    expect(calls).toEqual(["images/0.9.0/tools.svg", "images/0.9.0/tools-dark.svg"]);
+  });
 });

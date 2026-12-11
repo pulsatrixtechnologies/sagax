@@ -171,6 +171,26 @@ describe("useWhatsNewNotice", () => {
     const stop = subscribeReleaseNotes(opened);
     await act(async () => slot.notice?.open());
     expect(opened).toHaveBeenCalledWith("highlights");
+    // The card stays mounted so closing the pages can return focus to its button.
+    expect(slot.notice).not.toBeNull();
     stop();
+  });
+
+  it("returns focus to the sidebar card after the pages close", async () => {
+    const card = document.createElement("button");
+    card.className = "sb-notice-action";
+    document.body.append(card);
+    card.focus();
+    await act(async () => root.render(createElement(WhatsNewPagesDialog, {
+      pages,
+      version: "0.9.0",
+      date: "2026-12-10",
+      onClose: vi.fn(),
+      onAllNotes: vi.fn(),
+    })));
+    expect(document.activeElement).toBe(document.querySelector("[data-dialog-close]"));
+    await act(async () => root.render(null));
+    expect(document.activeElement).toBe(card);
+    card.remove();
   });
 });

@@ -79,4 +79,20 @@ image: ${image}
     writeFileSync(file, highlighted());
     expect(checkReleaseNotes({ root, version: "0.4.5" })).toEqual({ ok: true, file });
   });
+
+  it("checks an optional dark image the same way as the light one", () => {
+    const root = fixture();
+    const file = join(root, "docs", "releases", "0.4.5.md");
+    const images = join(root, "docs", "releases", "images", "0.4.5");
+    mkdirSync(images, { recursive: true });
+    writeFileSync(join(images, "tools.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+    const withDark = highlighted().replaceAll(
+      "image: images/0.4.5/tools.svg\n-->",
+      "image: images/0.4.5/tools.svg\nimage-dark: images/0.4.5/tools-dark.svg\n-->",
+    );
+    writeFileSync(file, withDark);
+    expect(checkReleaseNotes({ root, version: "0.4.5" }).message).toContain("highlight image images/0.4.5/tools-dark.svg is missing");
+    writeFileSync(join(images, "tools-dark.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+    expect(checkReleaseNotes({ root, version: "0.4.5" })).toEqual({ ok: true, file });
+  });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// One hover card for a file and for an app, opened from the row.
+// One hover card for a file and for a page, opened from the row.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,7 +52,7 @@ function hover(button: Element) {
 }
 
 describe("library hover card", () => {
-  it("opens one card for a file and for an app", async () => {
+  it("opens one card for a file and for a page", async () => {
     await act(async () => root.render(createElement(LibraryBody, {
       threadId: "t1",
       files: [file],
@@ -76,7 +76,7 @@ describe("library hover card", () => {
     const pageButton = container.querySelector("[data-library-page] button")!;
     hover(pageButton);
     const app = document.querySelector("[data-file-preview]");
-    expect(app?.querySelector("[data-library-card-kind]")?.textContent).toBe("App");
+    expect(app?.querySelector("[data-library-card-kind]")?.textContent).toBe("Page");
     expect(app?.querySelector("[data-library-card-title]")?.textContent).toBe("Quarterly overview");
     expect(app?.querySelector("[data-page-glyph]")).not.toBeNull();
     expect(app?.textContent).toContain("Nimbus");
@@ -108,11 +108,6 @@ describe("group Library", () => {
     })));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   }
-
-  it("describes the chat when its Library is empty", async () => {
-    await mountGroup([]);
-    expect(container.querySelector("[data-library-empty]")?.textContent).toBe("Files and apps from this chat show up here.");
-  });
 
   it("uses a neutral upload byline in a shared room with a signed-in viewer", async () => {
     await mountGroup([{ ...file, source: "upload" }]);

@@ -155,8 +155,8 @@ export type LibraryCardFooter = { kind: string; author: ReactNode; when: string 
 
 /** The hover card of a library file: a fixed-size card, so nothing moves
  * while its text loads. Text is read only once it opens. The Files tab keeps
- * source, size and date. A Library card passes `library` and, for a page or
- * an app, its own preview. */
+ * source, size and date. A Library card passes `library` and, for a page,
+ * its own preview. */
 export function FilePreviewCard({ threadId, file, library, preview, title }: {
   threadId?: string;
   file?: ThreadFile;
@@ -214,7 +214,7 @@ export function FilePreviewCard({ threadId, file, library, preview, title }: {
   );
 }
 
-/** A file's open button with its hover card. One card for a file, a page and an app. */
+/** A file's open button with its hover card. One card for a file and a page. */
 export function FileHover({ threadId, file, card, children }: {
   threadId?: string;
   file?: ThreadFile;

@@ -84,10 +84,10 @@ describe("library hover card", () => {
     await act(async () => root.render(createElement(FilePreviewCard, {
       title: "Quarterly overview",
       preview: createElement("span", { "data-page-preview": "" }, "preview"),
-      library: { kind: "App", author: "Nimbus", when: "lun. 7 déc., 15 h 01" },
+      library: { kind: "Page", author: "Nimbus", when: "lun. 7 déc., 15 h 01" },
     })));
     expect(container.querySelector("[data-page-preview]")).not.toBeNull();
-    expect(container.querySelector("[data-library-card-kind]")?.textContent).toBe("App");
+    expect(container.querySelector("[data-library-card-kind]")?.textContent).toBe("Page");
     expect(container.querySelector("[data-library-card-title]")?.textContent).toBe("Quarterly overview");
   });
 });

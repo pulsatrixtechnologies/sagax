@@ -6,7 +6,7 @@ import { fileGlyphKind } from "@/lib/library-glyph";
 import { pageFrameAppearance, previewSrc } from "@/components/page-controls";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 
-export type LibraryKind = "image" | "pdf" | "app" | "file" | "document" | "code" | "archive" | "video" | "audio";
+export type LibraryKind = "image" | "pdf" | "page" | "file" | "document" | "code" | "archive" | "video" | "audio";
 
 const KIND_FROM_GLYPH: Record<string, LibraryKind> = {
   thumbnail: "image",

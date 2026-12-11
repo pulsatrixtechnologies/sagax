@@ -21,7 +21,8 @@ describe("library card helpers", () => {
     expect(libraryFileKind({ name: "chart.png", mime: "image/png", available: true })).toBe("image");
     expect(libraryFileKind({ name: "report.pdf", mime: "application/pdf", available: true })).toBe("pdf");
     expect(libraryFileKind({ name: "export.zip", mime: "application/zip", available: true })).toBe("archive");
-    expect(libraryKindLabel("app")).toBe("App");
+    // D-20261210-020: a page is called "Page" on every card
+    expect(libraryKindLabel("page")).toBe("Page");
     expect(libraryAge(now - 2 * 3_600_000, now)).toBe("2 h");
     expect(libraryAge(now - 3 * 86_400_000, now)).toBe("3 d");
     setLocale("fr");

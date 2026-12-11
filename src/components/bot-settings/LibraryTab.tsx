@@ -10,7 +10,7 @@
 // (docs/superpowers/specs/2026-10-16-artifacts-design.md)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, Columns2, Copy, Download, LoaderCircle, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Share, Star, StarOff, Trash2, Users, X } from "lucide-react";
+import { AppWindow, Columns2, Copy, Download, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Share, Star, StarOff, Trash2, Users, X } from "lucide-react";
 
 import { api, useStore, useStoreOptional, type Bot, type Group } from "@/state/store";
 import { groupThreadIds } from "@/lib/group-panel";
@@ -508,7 +508,7 @@ function fileFooter(file: ThreadFile, ctx: LibraryCardContext): LibraryCardFoote
 function namedFooter(botId: string | undefined, at: number, ctx: LibraryCardContext, sharedBy?: string): LibraryCardFooter {
   const byline = libraryPageByline({ botId, sharedBy }, ctx);
   return {
-    kind: libraryKindLabel("app"),
+    kind: libraryKindLabel("page"),
     author: authorNode(byline.name, cardMascot(byline.botId, ctx)),
     when: libraryWhen(at),
   };

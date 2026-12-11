@@ -3,7 +3,8 @@
 // app's six pages as icon and label rows, the open one a soft filled pill;
 // at the bottom the link to the organization's console and the full-width
 // "Invite teammates" pill. Arrow keys, Home and End move between the pages
-// and open the one they land on; Escape in the search clears it, then closes.
+// and open the one they land on. Escape is the window's: the search clears
+// first, then the window closes and focus returns to what opened it.
 import { useRef, type KeyboardEvent } from "react";
 import { ArrowUpRight, FileText, Search, UsersRound } from "lucide-react";
 import type { AppSettingsSection } from "@/state/store";
@@ -23,11 +24,10 @@ export function railKeyTarget(ids: readonly string[], current: string, key: stri
 }
 
 export function SettingsRail({
-  query, onQuery, onClose, sections, section, onSelect, searchLabels, onSearchLabel, pagesHit, onPagesHit, consoleUrl, inviteUrl,
+  query, onQuery, sections, section, onSelect, searchLabels, onSearchLabel, pagesHit, onPagesHit, consoleUrl, inviteUrl,
 }: {
   query: string;
   onQuery: (next: string) => void;
-  onClose: () => void;
   sections: readonly SettingsSection[];
   section: AppSettingsSection;
   onSelect: (id: AppSettingsSection) => void;
@@ -43,6 +43,8 @@ export function SettingsRail({
   const navRef = useRef<HTMLElement>(null);
   const q = query.trim();
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // Escape belongs to the window (search clears first). Never claim it here.
+    if (event.key === "Escape") return;
     const row = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-settings-nav-row]") : null;
     if (!row || !navRef.current) return;
     const rows = [...navRef.current.querySelectorAll<HTMLElement>("[data-settings-nav-row]")];
@@ -61,12 +63,6 @@ export function SettingsRail({
           data-settings-search
           value={query}
           onChange={(e) => onQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            e.stopPropagation();
-            if (query) onQuery("");
-            else onClose();
-          }}
           placeholder={t("settings.search")}
           aria-label={t("settings.searchAria")}
           className="w-full bg-transparent text-[13px] leading-[18px] text-ink placeholder:text-ink-secondary focus:outline-none"

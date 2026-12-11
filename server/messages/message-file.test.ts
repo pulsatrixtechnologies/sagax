@@ -514,7 +514,7 @@ describe("a link from the home folder", () => {
     expect(homeRelativePath("~/Desktop/drawing.svg")).toBe("Desktop/drawing.svg");
     expect(homeRelativePath("~\\Desktop\\drawing.svg")).toBe("Desktop\\drawing.svg");
     expect(homeRelativePath("~")).toBe("");
-    for (const path of ["~user/x.svg", "Desktop/~/x.svg", "/Users/x.svg", "x.svg"]) expect(homeRelativePath(path)).toBeNull();
+    for (const path of ["~user/x.svg", "Desktop/~/x.svg", "/srv/x.svg", "x.svg"]) expect(homeRelativePath(path)).toBeNull();
   });
 
   it("opens it in the home of the person's own computer, the absolute spelling too", async () => {

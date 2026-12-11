@@ -58,6 +58,8 @@ export interface OrgSettings {
   /** #2193: per-person Grok bridge. On by default; an admin turns it off
    * for the org without touching anyone's link key. */
   allowGrokBridge?: boolean;
+  /** [M-20261210-018] Sagax pages can be public (anyone with the link). */
+  pagesLinkSharing?: boolean;
   /** Where bots' Claude Code plugins may come from (server/bots/bot-plugins.ts):
    * any marketplace by default, or the admin's list. */
   pluginMarketplaces?: { mode: "any" } | { mode: "list"; allow: string[] };

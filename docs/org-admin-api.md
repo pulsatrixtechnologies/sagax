@@ -1218,6 +1218,14 @@ The first time it is turned off, the levels members saved go back to Ask
 once; turning it on again brings none back. `null` in a
 policy list means any. `defaults` are the New bot defaults (engine, model,
 approval level).
+`pagesLinkSharing` (M-20261210-018, off until an admin turns it on,
+D-20261210-027): "Sagax pages can be public", whether a person may share a
+page with anyone who has the link, without signing in; written by `POST
+settings { pagesLinkSharing }`, the pages policy's `linkSharing`. On an
+organization server this console route is the only writer (D-20261210-031);
+the Sagax app shows the switch read-only ([pages](code/pages.md), "Public-link switch"). Off, the links
+of pages already public answer "no longer available" to a reader who is not
+signed in; on again, they work (D-20261210-028).
 
 ### `POST settings`
 

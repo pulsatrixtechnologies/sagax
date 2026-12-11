@@ -2269,6 +2269,7 @@ import { createSmsReplyAfter } from "./index-leaves/smsReplyAfter.ts";
 import { createSaveOrgPendingApprovalExpireDays } from "./index-leaves/saveOrgPendingApprovalExpireDays.ts";
 import { createSaveOrgMemberEnvironmentAutonomy } from "./index-leaves/saveOrgMemberEnvironmentAutonomy.ts";
 import { createSaveOrgAllowVaultExport } from "./index-leaves/saveOrgAllowVaultExport.ts";
+import { savePagesLinkSharing } from "./pages/pages-policy.ts";
 import { createSaveOrgAllowFullAccess } from "./index-leaves/saveOrgAllowFullAccess.ts";
 import { createRoutineModelRefusal } from "./index-leaves/routineModelRefusal.ts";
 import { createRoutineMemoryHint } from "./index-leaves/routineMemoryHint.ts";
@@ -8782,8 +8783,9 @@ void reapOrphanEngineGroups(join(DATA_DIR, "engine-groups.json"), { log: (line) 
   .catch((error) => console.warn(`[engines] leftover process groups not checked: ${error instanceof Error ? error.message : String(error)}`));
 /** Public share links for bot templates (server/template-links.ts). */
 const templateLinks = new TemplateLinks(DATA_DIR);
-/** Pages a bot proposed and the person published (server/pages/published-pages.ts). */
-const publishedPages = new PublishedPages(DATA_DIR);
+/** Pages a bot proposed and the person published (server/pages/published-pages.ts):
+ * on an organization server public links stay off until an admin turns them on. */
+const publishedPages = new PublishedPages(DATA_DIR, Date.now, () => IDENTITY.kind === "perspicax");
 /** Who has a published page open, and its annotations as they change. */
 const pageLive = new PageLive();
 // An open page shows its new version at once (shared/page-changed.ts, D-20261210-026).
@@ -24691,6 +24693,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       ...input,
       kind: input.kind as Parameters<typeof publishedPages.propose>[0]["kind"]
     }),
+    pagesLinkSharing: () => publishedPages.policy().linkSharing,
     validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,
@@ -33641,6 +33644,8 @@ const orgOpsDeps: OpsDeps = {
     if (changes.memberAutoApproval !== undefined) saveOrgMemberAutoApproval(changes.memberAutoApproval, actor);
     if (changes.allowVaultExport !== undefined) saveOrgAllowVaultExport(changes.allowVaultExport, actor);
     if (changes.allowGrokBridge !== undefined) saveOrgAllowGrokBridge(changes.allowGrokBridge, actor);
+    // [M-20261210-018] the pages policy the Sagax admin switch writes too (server/pages/pages-policy.ts)
+    if (changes.pagesLinkSharing !== undefined) savePagesLinkSharing(publishedPages, changes.pagesLinkSharing, (before, after) => orgAudit({ category: "org", action: "org.settings", target: { kind: "organization" }, changed: ["pagesLinkSharing"], before: { pagesLinkSharing: before }, after: { pagesLinkSharing: after }, actor }));
     if (changes.interimAttachDays !== undefined) saveOrgInterimAttachDays(changes.interimAttachDays, actor);
     if (changes.pendingApprovalExpireDays !== undefined) saveOrgPendingApprovalExpireDays(changes.pendingApprovalExpireDays, actor);
     if (changes.allowedEngines !== undefined) {

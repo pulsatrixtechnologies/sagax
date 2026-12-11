@@ -95076,22 +95076,6 @@
         }
       }
     },
-    "Turned off by your organization.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turned off by your organization."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Désactivé par votre organisation."
-          }
-        }
-      }
-    },
     "Turned off in System Settings": {
       "localizations": {
         "en": {

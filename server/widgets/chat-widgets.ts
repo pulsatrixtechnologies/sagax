@@ -169,7 +169,7 @@ export function createAgentCard(args: {
   /** propose_page (server/pages/published-pages.ts): stores a proposed version,
    * never a published one. Absent: the tool is refused. */
   proposePage?(input: { pageId?: string; title: string; kind: PageKind; content: string; path?: string; conversationOnly?: true; designSystem?: string; designTokens?: unknown; replace?: PageReplace }):
-    { ok: true; pageId: string; version: number; conversationOnly?: true; bytes?: number; sha256?: string; given?: PageSourceDigest; changedBy?: PageSourceChange[] } | { ok: false; status: 400 | 404 | 409; error: string };
+    { ok: true; pageId: string; version: number; conversationOnly?: true; bytes?: number; sha256?: string; given?: PageSourceDigest; changedBy?: PageSourceChange[]; publicLinksOff?: true } | { ok: false; status: 400 | 404 | 409; error: string };
   /** #1905: the level the calling turn runs at (index.ts sourceApprovalMode),
    * so a may-I ask_choice under Full access is answered, not drawn. */
   approvalLevel?: ApprovalMode;
@@ -685,6 +685,7 @@ function proposePageCard(args: Parameters<typeof createAgentCard>[0], input: Rec
     // #3488: the stored source's size and SHA-256, to compare with a file
     ...(proposed.sha256 ? { bytes: proposed.bytes, sha256: proposed.sha256 } : {}),
     ...(proposed.given ? { given: proposed.given, changedBy: proposed.changedBy ?? [] } : {}),
+    ...(proposed.publicLinksOff ? { publicLinksOff: true as const } : {}),
   };
 }
 

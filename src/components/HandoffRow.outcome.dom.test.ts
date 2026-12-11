@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const QUESTION = "Should I count the back room too?";
+const REQUEST = "Wren, can you restart the count thread so the totals land there?";
 
 vi.mock("@/lib/use-side-transcript", () => ({
   useSideTranscript: (threadId: string) => threadId === "locked"
@@ -19,7 +20,7 @@ vi.mock("@/lib/use-side-transcript", () => ({
     : {
       messages: [
         { id: `${threadId}-ask`, role: "user", kind: "text", at: 1, text: "Count the stock" },
-        { id: "q1", role: "bot", kind: "text", at: 2, text: `I counted the shelves.\n\nNEEDS INPUT: ${QUESTION}` },
+        { id: "q1", role: "bot", kind: "text", at: 2, text: `I counted the shelves.\n\nNEEDS INPUT: ${threadId === "asked-wren" ? REQUEST : QUESTION}` },
       ],
       failed: false,
     },
@@ -158,6 +159,14 @@ describe("a request that expired for lack of an answer", () => {
     mount(rows({ status: "expired", reason: "no_answer", waitMs: FOUR_HOURS, questionMessageId: "q1" }, { threadId: "locked" }));
     expect(tail()?.textContent).toBe("expired: no answer from you in 4 h");
     expect(note()).toBeNull();
+    expect(answerNow()).toBeNull();
+  });
+
+  it("M-20261211-008: a question that named the bot that asked was that bot's request: the expiry is said, never as the person's question", () => {
+    mount(rows({ status: "expired", reason: "no_answer", waitMs: FOUR_HOURS, questionMessageId: "q1" }, { threadId: "asked-wren" }));
+    expect(tail()?.textContent).toBe("expired: no answer from you in 4 h");
+    expect(note()).toBeNull();
+    expect(host.textContent).not.toContain(REQUEST);
     expect(answerNow()).toBeNull();
   });
 

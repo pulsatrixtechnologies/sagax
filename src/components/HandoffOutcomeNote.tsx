@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { useSideTranscript } from "@/lib/use-side-transcript";
 import { waitingQuestionText } from "@/lib/handoff-outcome-words";
 import type { Bot } from "@/state/store";
+import { addressedTo } from "../../shared/addressed-to";
 import type { HandoffOutcome } from "../../shared/handoff-outcome";
 import type { PersonAttentionCard } from "../../shared/person-attention";
 import { AttentionCard } from "./AttentionCard";
@@ -26,11 +27,14 @@ import { answerPersonRequest } from "./InputRequestCard";
 type Named = { id: string; name: string };
 
 /** The question the work waited on, once its thread is read: undefined while
- * loading, when the thread cannot be read, or when its message is not there. */
+ * loading, when the thread cannot be read, or when its message is not there.
+ * M-20261211-008: also when it named the bot that asked for the work: that
+ * was a request for that bot, never the person's question to answer now. */
 function useWaitingQuestion(outcome: HandoffOutcome & { questionMessageId: string }): string | undefined {
   const transcript = useSideTranscript(outcome.threadId);
   if (transcript.failed) return undefined;
-  return waitingQuestionText(transcript.messages.find((message) => message.id === outcome.questionMessageId));
+  const question = waitingQuestionText(transcript.messages.find((message) => message.id === outcome.questionMessageId));
+  return question && !addressedTo(question, outcome.askedBy?.name) ? question : undefined;
 }
 
 const NOTE = cn(QUIET_LINE, "min-w-0 max-w-full flex-wrap justify-center gap-y-0.5 text-center");

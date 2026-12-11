@@ -17,6 +17,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { actionFailure, type RecordChoice } from "@/lib/record-detail";
 import { RECORD_PLAN_KINDS, RECORD_SUBJECT_MAX, type RecordPlanKind } from "../../../../shared/record-actions";
 import type { RecordRef } from "../../../../shared/record-cards";
+import { scheduleOrderGuard } from "@/lib/time-block";
 import { localInput, RecordName } from "./parts";
 
 export interface PlanRow {
@@ -129,7 +130,13 @@ export function PlanForm({ kind, row, detail, onDone }: { kind: RecordPlanKind; 
     onDone();
   };
   return (
-    <RecordEntryForm data-record-plan-form={kind} fields={fields}
+    <RecordEntryForm data-record-plan-form={kind} fields={fields} guard={(values) => {
+      // A stored end that is not after its start (the server still accepts an
+      // equal end) must not block a subject or place edit. Only a new entry,
+      // or a change of the times, is refused.
+      if (row && values.start === initial.start && values.end === initial.end) return undefined;
+      return scheduleOrderGuard(values.start, values.end);
+    }}
       submitLabel={t(row ? "recordWindow.save" : "recordWindow.schedule.addKind", { kind: scheduleKindLabel(kind) })} onCancel={onDone} onSubmit={submit} />
   );
 }

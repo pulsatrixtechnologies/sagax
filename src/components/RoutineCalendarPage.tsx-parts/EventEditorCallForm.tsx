@@ -1,6 +1,7 @@
 import {
   Clock3, FileText, Paperclip, Repeat2, UserRoundPlus, UsersRound,
 } from "lucide-react";
+import { TimeField } from "@/components/TimeField";
 import { AdvancedScheduleFields, HumanScheduleFields } from "@/components/routines/HumanScheduleFields";
 import { WatchFields } from "@/components/routines/WatchFields";
 import { RoutineTimingFields } from "@/components/routines/RoutineTimingFields";
@@ -9,7 +10,7 @@ import { RoutineScheduleNote } from "@/components/RoutineScheduleNote";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { PillSelect } from "@/components/SettingsPrimitives";
 import { PICKER_FREQUENCIES } from "@/components/routines/schedule-editor";
-import { CALENDAR_SLOT_MINUTES, toLocalDateInput } from "@/lib/routine-calendar";
+import { toLocalDateInput } from "@/lib/routine-calendar";
 import { dayNames, durationLabel, niceTime } from "@/lib/schedule-label";
 import type { ScheduleFrequency } from "../../../shared/schedule-model";
 import { viewerCanCreateBots } from "@/lib/viewer";
@@ -50,8 +51,8 @@ export function EventEditorCallForm({ m }: { m: EventEditorModel }) {
               <div className="flex flex-wrap items-center gap-2">
                 {isRoutineKind && recurrence === "none" && <span className="text-[12px] font-medium text-ink-secondary">{t("routineCalendar.starts")}</span>}
                 {isRoutineKind && recurrence === "weekly" && <span className="text-[12px] font-medium text-ink-secondary">{t("routineCalendar.onDate")}</span>}
-                {(kind === "call" || recurrence === "none" || recurrence === "weekly") && <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus:border-border-strong [color-scheme:dark]" />}
-                <input type="time" step={CALENDAR_SLOT_MINUTES * 60} value={startTime} onChange={(event) => setStartTime(event.target.value)} className="rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus:border-border-strong [color-scheme:dark]" />
+                {(kind === "call" || recurrence === "none" || recurrence === "weekly") && <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus:border-border-strong [color-scheme:var(--code-color-scheme)]" />}
+                <TimeField ariaLabel={t("scheduleEditor.timeN", { n: 1 })} value={startTime} onChange={setStartTime} />
                 {kind === "call" && <>
                   <span className="text-[12px] text-ink-secondary">{t("routineCalendar.to")}</span>
                   <span className="rounded-lg border border-hairline/40 bg-inset/60 px-3 py-2 text-[13px] text-ink">{niceTime(endAt)}</span>
@@ -234,16 +235,16 @@ export function EventEditorCallForm({ m }: { m: EventEditorModel }) {
                 {intervalWindow === "custom" && (
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink">
                     <span className="font-medium text-ink-secondary">{t("routineCalendar.runBetween")}</span>
-                    <input aria-label={t("routineCalendar.windowStart")} aria-invalid={intervalWindowInvalid} aria-describedby={intervalWindowInvalid ? "routine-interval-window-error" : undefined} type="time" step={CALENDAR_SLOT_MINUTES * 60} value={intervalWindowStart} onChange={(event) => setIntervalWindowStart(event.target.value)} className={cn("rounded-lg border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus:border-border-strong [color-scheme:dark]", intervalWindowInvalid ? "border-danger/70" : "border-border")} />
+                    <TimeField ariaLabel={t("routineCalendar.windowStart")} ariaInvalid={intervalWindowInvalid} ariaDescribedBy={intervalWindowInvalid ? "routine-interval-window-error" : undefined} value={intervalWindowStart} onChange={setIntervalWindowStart} />
                     <span className="text-ink-secondary">{t("routineCalendar.and")}</span>
-                    <input aria-label={t("routineCalendar.windowEnd")} aria-invalid={intervalWindowInvalid} aria-describedby={intervalWindowInvalid ? "routine-interval-window-error" : undefined} type="time" step={CALENDAR_SLOT_MINUTES * 60} value={intervalWindowEnd} onChange={(event) => setIntervalWindowEnd(event.target.value)} className={cn("rounded-lg border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus:border-border-strong [color-scheme:dark]", intervalWindowInvalid ? "border-danger/70" : "border-border")} />
+                    <TimeField ariaLabel={t("routineCalendar.windowEnd")} ariaInvalid={intervalWindowInvalid} ariaDescribedBy={intervalWindowInvalid ? "routine-interval-window-error" : undefined} value={intervalWindowEnd} onChange={setIntervalWindowEnd} />
                   </div>
                 )}
 
                 {intervalEnd === "on-date" && (
                   <label className="flex flex-wrap items-center gap-2 text-[12px] text-ink">
                     <span className="font-medium text-ink-secondary">{t("routineCalendar.stopSchedulingAfter")}</span>
-                    <input aria-label={t("routineCalendar.intervalEndDate")} aria-invalid={intervalEndInvalid} aria-describedby={intervalEndInvalid ? "routine-interval-end-error" : undefined} type="date" min={toLocalDateInput(intervalEndMinimumAt)} value={intervalEndDate} onChange={(event) => setIntervalEndDate(event.target.value)} className={cn("rounded-lg border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus:border-border-strong [color-scheme:dark]", intervalEndInvalid ? "border-danger/70" : "border-border")} />
+                    <input aria-label={t("routineCalendar.intervalEndDate")} aria-invalid={intervalEndInvalid} aria-describedby={intervalEndInvalid ? "routine-interval-end-error" : undefined} type="date" min={toLocalDateInput(intervalEndMinimumAt)} value={intervalEndDate} onChange={(event) => setIntervalEndDate(event.target.value)} className={cn("rounded-lg border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus:border-border-strong [color-scheme:var(--code-color-scheme)]", intervalEndInvalid ? "border-danger/70" : "border-border")} />
                   </label>
                 )}
 

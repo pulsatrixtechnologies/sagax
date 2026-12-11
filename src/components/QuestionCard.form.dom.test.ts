@@ -131,7 +131,8 @@ describe("a form card is answered one question at a time (#4910)", () => {
       { question: "Rooms", kind: "multi", multiSelect: true, options: [{ label: "North" }, { label: "South" }] },
     ]);
     const body = () => host.querySelector("[data-wizard-body]")!;
-    expect(body().querySelector('input[type="time"]')).not.toBeNull();
+    // D-20261206-088: a time question is the time field, not a native time input.
+    expect(body().querySelector("[data-time-field]")).not.toBeNull();
     act(() => chips()[1]!.click());
     expect(body().querySelector('input[type="date"]')).not.toBeNull();
     expect(body().querySelector("[data-date-shown]")?.textContent).toBe("mm/dd/yyyy");

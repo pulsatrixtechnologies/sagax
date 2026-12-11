@@ -186,13 +186,15 @@ export type RecordFormValues = Record<string, string | File | undefined>;
 const INPUT = PLAIN_FIELD;
 
 /** The input zone a + (or an edit) opens: its fields, then Cancel and the primary action at the right. Enter in a one-line field saves, Escape leaves. */
-export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra, className, ...data }: {
+export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra, guard, className, ...data }: {
   fields: readonly RecordFormField[];
   submitLabel: string;
   onSubmit: (values: RecordFormValues) => Promise<void>;
   onCancel: () => void;
   /** beside the actions, at the left (a note's kind, Attach, + Time) */
   extra?: ReactNode;
+  /** Checked before the write. An error blocks the submit; a note is shown beside the actions. */
+  guard?: (values: RecordFormValues) => { error?: string; note?: string } | void;
   className?: string;
 } & Record<`data-${string}`, string | undefined>) {
   const [values, setValues] = useState<RecordFormValues>(() => Object.fromEntries(fields.map((field) => [field.key, field.kind === "file" ? undefined : ("value" in field ? field.value ?? "" : "")])));
@@ -200,9 +202,11 @@ export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra
   const [error, setError] = useState("");
   const id = useId();
   const missing = fields.some((field) => field.required && !values[field.key]);
+  const verdict = guard?.(values) ?? undefined;
+  const blocked = Boolean(verdict?.error);
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (busy || missing) return;
+    if (busy || missing || blocked) return;
     setBusy(true);
     setError("");
     onSubmit(values).catch((failure: unknown) => setError(actionFailure(failure))).finally(() => setBusy(false));
@@ -251,9 +255,10 @@ export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {extra}
         <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-          {error && <span role="alert" className="text-[13px] leading-[18px] text-danger">{error}</span>}
+          {verdict?.note && !verdict.error && <span className="text-[13px] leading-[18px] text-ink-secondary">{verdict.note}</span>}
+          {(verdict?.error || error) && <span role="alert" className="text-[13px] leading-[18px] text-danger">{verdict?.error || error}</span>}
           <button type="button" className={RECORD_ACTION} onClick={onCancel} disabled={busy}>{t("recordWindow.cancel")}</button>
-          <button type="submit" className={RECORD_PRIMARY} disabled={busy || missing} data-record-form-submit="">{submitLabel}</button>
+          <button type="submit" className={RECORD_PRIMARY} disabled={busy || missing || blocked} data-record-form-submit="">{submitLabel}</button>
         </span>
       </div>
     </form>

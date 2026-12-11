@@ -607,11 +607,10 @@ export interface ProviderAdapter {
     decision: {
       behavior: "allow" | "deny" | "answer";
       message?: string;
-      /** "Always allow this session": hand the provider its own remembered
-       * approval (Claude's suggested permission rules, ACP `allow_always`)
+      /** "Always allow this session": hand the provider its own remembered approval (Claude's suggested permission rules, ACP `allow_always`)
        * so it stops asking about this operation for the rest of the
-       * session. The app keeps no grant of its own. */
-      always?: boolean;
+       * session. The app keeps no grant of its own. source "auto": Sagax itself (an approval rule); absent: the person. */
+      always?: boolean; source?: "auto";
     },
   ): Promise<RequestOutcome>;
   /** Deliver a user message into the RUNNING turn on this thread. Only
@@ -998,3 +997,4 @@ export type AnyProviderDriver = ProviderDriver<any>;
 let eventCounter = 0;
 export const newEventId = () => `ev-${Date.now().toString(36)}-${(eventCounter++).toString(36)}`;
 export const newId = () => crypto.randomUUID();
+export const harnessAnswerSource = (decision: { source?: string | undefined }): "user" | "auto" => decision.source === "auto" ? "auto" : "user";

@@ -1,12 +1,12 @@
 // Per-turn ask gate, adapted from the approval lifecycle in #780.
 // Register before publishing: a harness listener may answer synchronously.
-import { newId, type RequestOutcome } from "../contracts.ts";
+import { harnessAnswerSource, newId, type RequestOutcome } from "../contracts.ts";
 import type { AskQuestion } from "../../shared/ask-question.ts";
 
 /** `grant`: what "Always allow this session" on this card would keep allowed
  * (ChatToolCallView.grant). Absent when the card can only allow once. */
 interface Ask { id: string; tool: string; summary: string; grant?: string; mcpTool?: string }
-type Source = "user" | "timeout" | "system";
+type Source = "user" | "auto" | "timeout" | "system";
 
 interface Card {
   kind: "permission" | "question";
@@ -85,23 +85,24 @@ export function createChatToolApproval(options: {
         options.openQuestion(ask, questions);
       });
     },
-    answer(id: string, behavior: "allow" | "deny" | "answer", message?: string, always?: boolean): RequestOutcome {
+    answer(id: string, behavior: "allow" | "deny" | "answer", message?: string, always?: boolean, source?: "auto"): RequestOutcome {
       const card = pending.get(id);
       if (!card || options.signal.aborted) return "unavailable";
+      const who = harnessAnswerSource({ source });
       if (behavior === "deny") {
-        card.finish("user");
+        card.finish(who);
         return "rejected";
       }
       if (card.kind === "permission") {
         // An answer is not a permission: only allow or deny settles it.
         if (behavior !== "allow") return "unavailable";
-        card.finish("user", { allowed: true, always: always === true });
+        card.finish(who, { allowed: true, always: always === true });
         return "allowed-once";
       }
       // And an allow is not an answer: a question settles only on a real
       // reply, never a blank the model would have to interpret.
       if (behavior === "answer" && typeof message === "string" && message.trim()) {
-        card.finish("user", { message });
+        card.finish(who, { message });
         return "answered";
       }
       return "unavailable";

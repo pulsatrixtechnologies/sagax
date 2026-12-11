@@ -65,6 +65,20 @@ describe("#3346: held requests on the bus", () => {
     expect(engineAnswers).toEqual(["engine-req-1"]);
   });
 
+  it("records a refusal by an approval rule as the rule, and a person's decline as the person", async () => {
+    // A connector call Sagax holds is decided here, never by the engine. The document form card
+    // reads request.resolved.source: auto is "Refused by an approval rule.", user is the person's decline.
+    const { held, instance, seen } = await setup();
+    const ruled = held.open(base);
+    expect(await instance.adapter.respondToRequest("thread-1", ruled.requestId, {
+      behavior: "deny", message: "Refused by the person's rule.", source: "auto",
+    })).toBe("rejected");
+    expect(seen.find((event) => event.type === "request.resolved" && event.requestId === ruled.requestId)).toMatchObject({ behavior: "deny", source: "auto" });
+    const person = held.open(base);
+    expect(await instance.adapter.respondToRequest("thread-1", person.requestId, { behavior: "deny" })).toBe("rejected");
+    expect(seen.find((event) => event.type === "request.resolved" && event.requestId === person.requestId)).toMatchObject({ behavior: "deny", source: "user" });
+  });
+
   it("deny declines; a held id answered twice, from another thread, or after a restart is unavailable", async () => {
     const { held, instance } = await setup();
     const first = held.open(base);

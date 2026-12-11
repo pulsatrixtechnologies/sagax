@@ -138,6 +138,8 @@ export interface ThreadsHttpRouteDeps {
   channelViewerId(auth: RequestAuth): string | undefined;
   localPrincipalId(): string | undefined;
   viewerIdentity(auth: RequestAuth): unknown;
+  /** Who reads pages on this stream (server/pages/page-changed-audience.ts). */
+  pageReaderFor?(auth: RequestAuth): unknown;
   sessions: { isLive(sessionId: string): boolean };
   sseClients: Set<any>;
   cursorSeq(raw: string | string[] | undefined): number | null;
@@ -593,6 +595,8 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
     client.approvalUserId = localPrincipalId();
   }
   if (!(auth.kind === "loopback" && auth.trust === "service")) client.identity = () => viewerIdentity(auth);
+  // the page.changed frames this stream hears: the page reading rules, for this reader
+  client.pageReader = deps.pageReaderFor?.(auth) ?? null;
   if (viewerId) client.viewerId = viewerId;
   if (presenceOf.ok) client.presence = true;
   res.writeHead(200, {

@@ -20,6 +20,7 @@ import { STATE_ASK_MESSAGE, STATE_MESSAGE, STATE_RESULT_MESSAGE, STATE_SET_MESSA
 import { CAP_EVENT_MESSAGE, CAP_HELLO_MESSAGE, CAP_MESSAGE, CAP_READY_MESSAGE, CAP_RESULT_MESSAGE, CAP_TAKEN_MESSAGE, CAP_WAIT_MS, PAGE_CAP_LEGACY_CARD_CALLS, pageCapabilitiesAny, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { PAGE_SELECTION_MESSAGE } from "../../shared/page-selection.ts";
 import { ANNOTATE_FOCUS_MESSAGE, ANNOTATE_FOUND_MESSAGE, ANNOTATE_MARKS_MESSAGE, ANNOTATE_MODE_MESSAGE, ANNOTATE_SELECT_MESSAGE, THREAD_LIMITS } from "../../shared/page-threads.ts";
+import { PAGE_TYPING_MESSAGE } from "../../shared/page-changed.ts";
 import { PAGE_ANNOTATION_MESSAGE, PAGE_BANNER_NAME_MAX, PAGE_HEIGHT_MAX, PAGE_LIMITS, PAGE_OPEN_MESSAGE, PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE, PAGE_SCROLL_INSET_MESSAGE, PAGE_SIZE_ASK, PAGE_SIZE_MESSAGE, pageCsp, pageFrameSandbox, pageIsHtml, type PageAppearance, type PageKind, type PageTheme, type ReaderComment } from "../../shared/published-pages.ts";
 
 /** Server side, before every HTML version is served: no element that can
@@ -127,8 +128,25 @@ export function keepScrollSource(y: number): string {
     + "function go(){if(y>0)window.scrollTo(0,y)}"
     + "if(document.readyState===\"complete\")go();else window.addEventListener(\"load\",go);"
     + `window.addEventListener("scroll",function(){clearTimeout(t);t=setTimeout(function(){try{window.top.postMessage({type:"${PAGE_SCROLL_MESSAGE}",v:1,y:Math.max(0,Math.round(window.scrollY))},"*")}catch(e){}},120)},{passive:true});`
+    + TYPING_SOURCE
     + "})();";
 }
+
+/** Inside keepScrollSource (D-20261210-026): whether the person typed in the
+ * page and it is not saved (a field that differs from what the page drew,
+ * or an edited contenteditable), posted to the app's window when it changes,
+ * so a new version waits for their click instead of wiping what they wrote.
+ * No network, only a flag. */
+const TYPING_SOURCE = "var w=false,ce=false,u=0;"
+  + "function typed(){var f=document.querySelectorAll(\"input,textarea,select\"),i,j,k,e,o,p;if(ce)return true;"
+  + "for(i=0;i<f.length;i++){e=f[i];p=(e.type||\"\").toLowerCase();"
+  + "if(e.localName===\"select\"){o=e.options;k=0;for(j=0;j<o.length;j++){if(e.multiple&&o[j].selected!==o[j].defaultSelected)return true;if(o[j].defaultSelected)k=j}if(!e.multiple&&o.length&&e.selectedIndex!==k)return true;continue}"
+  + "if(p===\"checkbox\"||p===\"radio\"){if(e.checked!==e.defaultChecked)return true;continue}"
+  + "if(p===\"file\"){if(e.files&&e.files.length)return true;continue}"
+  + "if(/^(hidden|button|submit|reset|image)$/.test(p))continue;if(e.value!==e.defaultValue)return true}return false}"
+  + `function check(){clearTimeout(u);u=setTimeout(function(){var n=typed();if(n===w)return;w=n;try{window.top.postMessage({type:"${PAGE_TYPING_MESSAGE}",v:1,typing:n},"*")}catch(e){}},150)}`
+  + "document.addEventListener(\"input\",function(e){if(e.target&&e.target.isContentEditable)ce=true;check()},true);"
+  + "[\"change\",\"click\",\"keyup\",\"submit\",\"reset\"].forEach(function(k){document.addEventListener(k,check,true)});";
 
 /** Extra scroll range for the app's docked card. Keep the part still below
  * the reader when the card shrinks or leaves, then trim it as they scroll up. */
@@ -356,15 +374,16 @@ function capWait(id,sent){var p=cpend[id];if(!p)return;clearTimeout(p.t);p.t=0;i
 function capCall(c,a,g){return new Promise(function(ok,no){var id=++cseq,m={type:"${CAP_MESSAGE}",v:1,id:id,cap:c,args:a||{}};if(typeof g==="boolean")m.gesture=g;cpend[id]={ok:ok,no:no,t:0,c:c};
 if(cready)capPost(m);else cqueue.push(m);capWait(id,cready)})}
 window.addEventListener("message",function(e){if(e.source!==CP||!e.data||e.data.v!==1)return;var d=e.data;
-if(d.type==="${CAP_READY_MESSAGE}"){if(cready)return;cready=true;ctk=d.taken===true;var q=cqueue;cqueue=[];q.forEach(function(m){if(cpend[m.id]){capPost(m);capWait(m.id,true)}})}
+if(d.type==="${CAP_READY_MESSAGE}"){if(cready)return;cready=true;ctk=d.taken===true;cwatch();var q=cqueue;cqueue=[];q.forEach(function(m){if(cpend[m.id]){capPost(m);capWait(m.id,true)}})}
 else if(d.type==="${CAP_TAKEN_MESSAGE}"&&typeof d.id==="number"&&cpend[d.id]){clearTimeout(cpend[d.id].t);cpend[d.id].t=0}
 else if(d.type==="${CAP_RESULT_MESSAGE}"&&typeof d.id==="number"&&cpend[d.id]){var p=cpend[d.id];delete cpend[d.id];clearTimeout(p.t);if(d.ok===true)p.ok(d.value);else{var er=new Error(String(d.message||d.error||"refused"));er.code=String(d.error||"");if(typeof d.reason==="string")er.reason=d.reason;p.no(er)}}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="data"&&typeof d.name==="string"&&dsubs[d.name]){var n=d.name,gs={};(dsubs[n]||[]).forEach(function(s){var k=JSON.stringify(s.q);(gs[k]=gs[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(gs).forEach(function(k){var g=gs[k];capCall("data.read",{name:n,params:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="store"&&typeof d.name==="string"&&ssubs[d.name]){var sn=d.name,sg={};(ssubs[sn]||[]).forEach(function(s){var k=JSON.stringify(s.q);(sg[k]=sg[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(sg).forEach(function(k){var g=sg[k];capCall("store.list",{collection:sn,query:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="connector"&&typeof d.name==="string"){var cn=d.name;(csubs[cn]||[]).forEach(function(s){capCall("connector.call",{connector:cn,tool:s.t,arguments:s.a},false).then(function(v){try{s.f(v)}catch(x){}},function(){})});if(cn==="perspicax")Object.values(asubs).forEach(function(s){actionRead(s.n,s.r).then(s.f,function(){})})}});
 try{CP.postMessage({type:"${CAP_HELLO_MESSAGE}",v:1},"*")}catch(x){}
+function cwatch(){function on(o){return Object.keys(o).filter(function(k){return o[k].length})}var w=on(dsubs),wc=on(csubs);if(!w.length&&!wc.length)return;try{CP.postMessage({type:"${CAP_HELLO_MESSAGE}",v:1,watch:w,watchConnectors:wc},"*")}catch(x){}}
 var cconn=Object.freeze({call:function(c,t,a){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}return capCall("connector.call",{connector:String(c),tool:String(t),arguments:a&&typeof a==="object"?a:{}},g)},
-subscribe:function(c,t,f,a){c=String(c);if(typeof f!=="function")return function(){};var s={t:String(t),f:f,a:a&&typeof a==="object"?a:{}};(csubs[c]=csubs[c]||[]).push(s);return function(){csubs[c]=(csubs[c]||[]).filter(function(g){return g!==s})}}});
+subscribe:function(c,t,f,a){c=String(c);if(typeof f!=="function")return function(){};var s={t:String(t),f:f,a:a&&typeof a==="object"?a:{}};(csubs[c]=csubs[c]||[]).push(s);cwatch();return function(){csubs[c]=(csubs[c]||[]).filter(function(g){return g!==s})}}});
 function scol(n){n=String(n);return Object.freeze({get:function(i){return capCall("store.get",{collection:n,id:String(i)})},
 list:function(q){return capCall("store.list",{collection:n,query:q&&typeof q==="object"?q:{}})},
 put:function(i,v){return capCall("store.put",{collection:n,id:i===null||i===undefined?null:String(i),value:v===undefined?null:v})},
@@ -375,7 +394,7 @@ connector:cconn,
 model:Object.freeze({ask:function(o){o=o&&typeof o==="object"?o:{};return capCall("model.ask",{prompt:o.prompt,system:o.system,schema:o.schema})}}),
 store:Object.freeze({collection:scol}),
 data:Object.freeze({read:function(n,q){return capCall("data.read",{name:String(n),params:q&&typeof q==="object"?q:{}})},
-subscribe:function(n,f,q){n=String(n);if(typeof f!=="function")return function(){};var s={f:f,q:q&&typeof q==="object"?q:{}};(dsubs[n]=dsubs[n]||[]).push(s);return function(){dsubs[n]=(dsubs[n]||[]).filter(function(g){return g!==s})}}}),
+subscribe:function(n,f,q){n=String(n);if(typeof f!=="function")return function(){};var s={f:f,q:q&&typeof q==="object"?q:{}};(dsubs[n]=dsubs[n]||[]).push(s);cwatch();return function(){dsubs[n]=(dsubs[n]||[]).filter(function(g){return g!==s})}}}),
 viewer:Object.freeze({get:function(){return capCall("viewer.get",{})}}),
 open:function(r){return capCall("open",{ref:String(r)})},files:Object.freeze({download:function(o){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}o=o&&typeof o==="object"?o:{};return capCall("files.download",{name:o.name,mime:o.mime,data:o.data},g)},
 add:function(){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}return capCall("files.add",{},g)},

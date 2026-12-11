@@ -48,7 +48,7 @@ extension ChatView {
             return .handled
         }
         guard let target = LocalMessageLink.resolve(url) else {
-            fileOpenError = "This link can't be opened securely."
+            fileOpenError = String(localized: "This link can't be opened securely.")
             return .handled
         }
         switch target {
@@ -93,11 +93,11 @@ extension ChatView {
             fileDownloadRequestID = nil
             fileDownloadTask = nil
             guard downloaded != nil else {
-                fileOpenError = session.actionError ?? "Couldn't open that file. Try again."
+                fileOpenError = session.actionError ?? String(localized: "Couldn't open this file.")
                 session.actionError = nil
                 return
             }
-            fileOpenError = "The downloaded file couldn't be previewed."
+            fileOpenError = String(localized: "The downloaded file couldn't be previewed.")
         }
         fileDownloadTask = task
     }
@@ -111,5 +111,18 @@ extension ChatView {
         fileOpenError = nil
         filePreview?.cleanUp()
         filePreview = nil
+    }
+}
+
+extension FileLinkFailure {
+    /// The words the banner shows for a file link that did not open, the
+    /// desktop's words for the same states (M-20261210-026).
+    var message: String {
+        switch self {
+        case .missing: String(localized: "This file is no longer there.")
+        case .computerOffline: String(localized: "Your computer is offline right now.")
+        case .refused: String(localized: "Couldn't open this file.")
+        case let .other(words): words
+        }
     }
 }

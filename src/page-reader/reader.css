@@ -127,8 +127,6 @@
 .sr-choice-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-top: 1px; border-radius: 999px; background: var(--sr-pop-hover); color: var(--sr-pop-muted); }
 .sr-choice-icon.sr-on { background: var(--sr-accent); color: var(--sr-accent-ink); }
 .sr-check { margin-top: 6px; color: var(--sr-accent); }
-.sr-off { opacity: .5; cursor: not-allowed; }
-.sr-off:hover { background: transparent; }
 .sr-confirm { margin-top: 8px; padding: 8px; border-radius: 8px; background: var(--sr-warn-bg); color: var(--sr-warn-ink); display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .sr-confirm-actions { display: flex; gap: 8px; }
 

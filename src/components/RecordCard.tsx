@@ -42,6 +42,8 @@
 // Copyright (c) 2026 Elia Kuratli, used under the MIT License
 // (third_party/arc-library/LICENSE).
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+
+import { SkeletonBar, SkeletonRecordBars, useArrivalFade, useSkeletonReady } from "./Skeleton";
 import { ArrowLeft, ArrowUpRight, Building2, Check, ChevronRight, CircleAlert, Copy, Globe, Lock, MessageSquareText, Pencil, RotateCw, TriangleAlert, UserCheck, UserRound, X } from "lucide-react";
 
 import { openExternalLink } from "@/lib/app-links";
@@ -239,10 +241,6 @@ const LEVEL_GLYPH: Record<RecordLevel, string> = {
 function Chip({ className, children, title, role, label }: { className: string; children: ReactNode; title?: string; role?: "img"; label?: string }) {
   const roomy = useContext(RoomyContext);
   return <span title={title} role={role} aria-label={label} className={cn(roomy ? "ui-chip text-ink" : "inline-flex h-5 min-w-0 max-w-full items-center gap-1 rounded-full px-2 text-[12px] leading-4 text-popover-ink", className)}>{children}</span>;
-}
-
-function Bar({ className }: { className: string }) {
-  return <span aria-hidden="true" className={cn("block animate-pulse rounded-md bg-popover-ink/10 motion-reduce:animate-none", className)} />;
 }
 
 /** The "N more" line is a row of the pane: 16px tall, after the 8px gap every
@@ -701,7 +699,7 @@ function Head({ card, label, kindName, product, onClose, onBack, pinned, trail, 
         {chips.map((chip, index) => (
           <Chip key={index} className={cn(TONE_CLASS[chip.tone], "shrink-0")} title={chip.label}><span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[chip.tone])} /><span className="min-w-0 truncate">{chip.label}</span></Chip>
         ))}
-        {skeleton && <Bar className={roomy ? "h-6 w-20 rounded-full" : "h-5 w-16 rounded-full"} />}
+        {skeleton && <SkeletonBar className={roomy ? "h-6 w-20 rounded-full" : "h-5 w-16 rounded-full"} />}
       </span>
       {pinned && onClose && <DialogCloseButton label={t("recordCard.close")} onClick={onClose} />}
     </div>
@@ -841,8 +839,10 @@ export function numberToCopy(card: Card | null, record: RecordRef, label: string
 /** The hovered card's outer box: it is the container the stacked layout asks
  * (the space the card has, not the window's), and carries the width. */
 function Shell({ wrap, width, frameClass, data, busy, children }: { wrap: RefObject<HTMLDivElement | null>; width: string; frameClass: string; data: Record<string, string>; busy?: boolean; children: ReactNode }) {
+  const loadingShape = data["data-record-state"] === "loading";
+  const skeletonShown = useSkeletonReady(loadingShape);
   return (
-    <div ref={wrap} className={cn("@container", width)} {...data} aria-busy={busy ? "true" : undefined}>
+    <div ref={wrap} className={cn("@container", loadingShape && "skeleton-zone", width)} {...data} data-skeleton-shown={loadingShape ? (skeletonShown ? "true" : "false") : undefined} aria-busy={busy ? "true" : undefined}>
       <div className={frameClass}>{children}</div>
     </div>
   );
@@ -891,6 +891,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
   const lang = activeLocale();
   const now = clock ?? Date.now();
   const { card, miss, loading } = read;
+  const arrive = useArrivalFade(!card && !miss);
   const productName = card?.product.name ?? product?.name;
   const schedule = useProjectScheduleDisplay(record, card);
   const copy = schedule?.fullName ?? numberToCopy(card, record, label);
@@ -963,22 +964,16 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
   if (roomy) {
     const type = recordWindowType(record);
     const chips = [...(card?.chips ?? []), ...(card ? layout?.chips ?? [] : [])];
+    const words = chipTitle(label);
     const title = card && (titleEdit
       ? <RecordTitle key={`${record.product}/${record.kind}/${record.id}`} title={card.title} edit={titleEdit} />
       : <p dir="auto" className={cn(DIALOG.title, "shrink-0 break-words px-5 pb-4 pt-2", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
     const body = (() => {
       if (missBody) return <div className="min-h-0 flex-1 overflow-y-auto">{missBody}</div>;
       if (!card) {
-        // loading: a skeleton on each side
-        const pane = "flex min-w-0 flex-col gap-4 px-6 py-5";
         return (
-          <div className="flex min-h-0 flex-1 @max-[34rem]:flex-col" data-record-panes="">
-            <div className={cn(pane, "@min-[34rem]:w-[22rem] @min-[34rem]:border-e @min-[34rem]:border-popover-hairline")}>
-              <Bar className="h-5 w-4/5" /><Bar className="h-5 w-3/5" /><Bar className="h-5 w-2/5" />
-            </div>
-            <div className={cn(pane, "@min-[34rem]:flex-1")}>
-              <Bar className="h-5 w-full" /><Bar className="h-5 w-11/12" /><Bar className="h-5 w-2/3" />
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 px-6 py-5" data-record-panes="">
+            <SkeletonRecordBars title={!words} />
             <span role="status" className="sr-only">{t("recordCard.loading")}</span>
           </div>
         );
@@ -1028,10 +1023,9 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     })();
     // while the card is on its way the head still says what the chip already says: its words when
     // they are a title, a skeleton only when the chip gives just a number (M-20261129-031)
-    const words = chipTitle(label);
     const loadingTitle = words
       ? <p dir="auto" className={cn(DIALOG.title, "shrink-0 break-words px-5 pb-4 pt-2")} title={words}>{words}</p>
-      : <div className="shrink-0 px-6 pb-5 pt-2.5"><Bar className="h-7 w-3/5" /></div>;
+      : null;
     const ancestry = schedule?.trail.map(({ label, ref }) => {
       const open = openerFor({ open: onOpenRecord, can: canOpenRecord }, ref);
       return { label, onOpen: open && ref ? () => open(ref, label) : undefined };
@@ -1046,7 +1040,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
           tabs={card ? layout?.tabs : undefined}
           foot={card ? <Actions card={card} read={read} copy={copy} copyName={Boolean(schedule)} onAsk={onAsk} split={split} roomy loading={loading} /> : undefined}
         >
-          {body}
+          {arrive ? <div className="skeleton-arrive flex min-h-0 flex-1 flex-col">{body}</div> : body}
         </RecordWindow>,
     );
   }
@@ -1055,25 +1049,13 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     // no card: the head, then one icon, one sentence and its one action
     if (missBody) return <>{head()}{missBody}</>;
 
-    // loading: the head at once, a skeleton in each pane
+    // loading: the head at once, then the one record skeleton under it
     if (!card) {
-      const pane = "flex min-w-0 flex-col gap-2 px-3 py-2.5";
-      const bar = "h-4";
       return (
         <>
           {head(true)}
-          <div className="shrink-0 px-3 pb-2.5 pt-1.5"><Bar className="h-5 w-3/5" /></div>
-          <div className="flex min-h-0 flex-1 border-t border-popover-hairline @max-[34rem]:flex-col">
-            <div className={cn(pane, "@min-[34rem]:flex-[2_1_0%] @min-[34rem]:border-e @min-[34rem]:border-popover-hairline")}>
-              <Bar className={cn(bar, "w-4/5")} />
-              <Bar className={cn(bar, "w-3/5")} />
-              <Bar className={cn(bar, "w-2/5")} />
-            </div>
-            <div className={cn(pane, "@min-[34rem]:flex-[3_1_0%] @max-[34rem]:border-t @max-[34rem]:border-popover-hairline")}>
-              <Bar className={cn(bar, "w-full")} />
-              <Bar className={cn(bar, "w-11/12")} />
-              <Bar className={cn(bar, "w-2/3")} />
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 py-2.5">
+            <SkeletonRecordBars />
           </div>
           <span role="status" className="sr-only">{t("recordCard.loading")}</span>
         </>
@@ -1098,7 +1080,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     const panes = (
       <>
         {/* side by side each pane keeps whole rows; stacked, the body does */}
-        <Pane pinned={pinned} fit={stacked} moreClass="px-3 pb-2 pt-2" moreRoom={16 + 8 + 8} className="flex flex-1 border-t border-popover-hairline @max-[34rem]:flex-col" data-record-panes="">
+        <Pane pinned={pinned} fit={stacked} moreClass="px-3 pb-2 pt-2" moreRoom={16 + 8 + 8} className={cn("flex flex-1 border-t border-popover-hairline @max-[34rem]:flex-col", arrive ? "skeleton-arrive" : "")} data-record-panes="">
           <Pane pinned={pinned} fit={!stacked} data-record-pane="left" className={cn("flex flex-col gap-2 px-3 py-2", right ? cn(sized ? "@min-[34rem]:flex-[0_1_auto] @min-[34rem]:min-w-[45%] @min-[34rem]:max-w-[60%]" : "@min-[34rem]:flex-[2_1_0%]", "@min-[34rem]:border-e @min-[34rem]:border-popover-hairline @max-[34rem]:shrink-0 @max-[34rem]:border-b @max-[34rem]:border-popover-hairline") : "flex-1", stacked && "!overflow-visible [&:not(:has([data-fit-row]:not([data-fit-hidden])))]:hidden")}>
             {showPeopleBlock && (
               <div className="flex flex-col gap-1">
@@ -1136,7 +1118,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     return (
       <>
         {head(false, headChips)}
-        <p dir="auto" className="line-clamp-2 shrink-0 break-words px-3 pb-2 pt-0.5 text-[15px] font-semibold leading-5" title={card.title}>{schedule?.task ?? card.title}</p>
+        <p dir="auto" className={cn("line-clamp-2 shrink-0 break-words px-3 pb-2 pt-0.5 text-[15px] font-semibold leading-5", arrive ? "skeleton-arrive" : "")} title={card.title}>{schedule?.task ?? card.title}</p>
         {panes}
         <Actions card={card} read={read} copy={copy} copyName={Boolean(schedule)} onAsk={onAsk} split={split} roomy={false} loading={loading} />
       </>

@@ -13,6 +13,8 @@ import {
   CHAT_WINDOW_SIZE,
   chatWindowChromeOptions,
   isChatWindowArtifactId,
+  isRecordWindowArtifactId,
+  RECORD_WINDOW_MIN,
   CLAUDE_AI_PARTITION,
   claudeAiArtifactUrl,
   claudeAiNavigationAllowed,
@@ -403,6 +405,92 @@ describe("a bot's own chat window (#4639)", () => {
     await second.open({ artifactId: "chat:dumpling", ...CHAT_WINDOW_SIZE });
     expect(second.fake.windows[0].options).toMatchObject({ x: 1600, y: 90, width: 520, height: 700 });
   });
+});
+
+describe("a record's own window (M-20261210-006)", () => {
+  const RECORD = "record:k3x9q2m7a1";
+
+  it("is keyed record:<key>, with the native title bar, the record window's least size and its title", async () => {
+    expect(isRecordWindowArtifactId(RECORD)).toBe(true);
+    expect(isRecordWindowArtifactId("page:pageAAAA1111")).toBe(false);
+    for (const platform of ["darwin", "win32"]) {
+      const { fake, open, controller } = setup({ platform });
+      expect(await open({ artifactId: RECORD, title: "Ticket #300124 · Printer jam", width: 1100, height: 700 })).toBe("created");
+      const [win] = fake.windows;
+      expect(win.options).toMatchObject({ width: 1100, height: 700, minWidth: RECORD_WINDOW_MIN.width, minHeight: RECORD_WINDOW_MIN.height, resizable: true, title: "Ticket #300124 · Printer jam" });
+      // the system's own title bar: its title, its buttons, its close shortcut
+      expect(win.options).not.toHaveProperty("titleBarStyle");
+      expect(win.options.webPreferences).toEqual({ preload: "/app/electron/artifact-window-preload.cjs", contextIsolation: true, nodeIntegration: false, sandbox: true });
+      expect(win.loadURL).toHaveBeenCalledWith(`${ORIGIN}/artifact-window#bot=bot-a&artifact=record%3Ak3x9q2m7a1`);
+      // in the Window menu under its title
+      expect(controller.entries()).toEqual([{ artifactId: RECORD, title: "Ticket #300124 · Printer jam" }]);
+    }
+  });
+
+  it("is one window per record, retitled without taking the focus, and keeps its place for next time", async () => {
+    const store = memoryStore();
+    const first = setup({ store });
+    expect(await first.open({ artifactId: RECORD, title: "Ticket #300124" })).toBe("created");
+    const [win] = first.fake.windows;
+    win.calls.length = 0;
+    expect(await first.open({ artifactId: RECORD, title: "Ticket #300124 · Printer jam", focus: false })).toBe("focused");
+    expect(first.fake.windows).toHaveLength(1);
+    expect(win.calls).toEqual([["setTitle", "Ticket #300124 · Printer jam"]]);
+    win.bounds = { x: 1700, y: 120, width: 900, height: 640 };
+    win.close();
+    expect(store.get().windows[RECORD].bounds).toEqual({ x: 1700, y: 120, width: 900, height: 640 });
+    // the next start opens it there, without the focus (D-20261209-042)
+    const second = setup({ store });
+    expect(await second.open({ artifactId: RECORD, title: "Ticket #300124", focus: false })).toBe("created");
+    const [again] = second.fake.windows;
+    expect(again.options).toMatchObject({ x: 1700, y: 120, width: 900, height: 640 });
+    again.fire("ready-to-show");
+    expect(again.calls).toContainEqual(["showInactive"]);
+    expect(again.calls).not.toContainEqual(["focus"]);
+  });
+
+  it("brings the app's window forward when the record's window asks, and only then", async () => {
+    const { fake, open, event } = setup();
+    const mainWin = { calls: [], isDestroyed: () => false, isMinimized: () => true, restore() { this.calls.push("restore"); }, show() { this.calls.push("show"); }, focus() { this.calls.push("focus"); } };
+    fake.BrowserWindow.fromWebContents = (contents) => (contents === fake.main.webContents ? mainWin : null);
+    await open({ artifactId: RECORD, title: "Ticket #300124" });
+    await open({ artifactId: "page:pageAAAA1111", title: "Rapport" });
+    const [record, page] = fake.windows;
+    const showMain = fake.handlers.get("artifact-window:show-main");
+    expect(await showMain({ sender: record.webContents })).toBe(true);
+    expect(mainWin.calls).toEqual(["restore", "show", "focus"]);
+    // a page's window, the main window itself or a stranger may not
+    expect(await showMain({ sender: page.webContents })).toBe(false);
+    expect(await showMain(event)).toBe(false);
+    expect(await showMain({ sender: {} })).toBe(false);
+    expect(mainWin.calls).toHaveLength(3);
+    delete fake.BrowserWindow.fromWebContents;
+  });
+
+  it("tells the app the person closed it, and goes quietly with a sign-out or another server", async () => {
+    const { fake, open, controller } = setup();
+    await open({ artifactId: RECORD, title: "Ticket #300124" });
+    fake.windows[0].close();
+    expect(fake.sent).toContainEqual(["artifact-window:closed", { botId: "bot-a", artifactId: RECORD }]);
+    fake.sent.length = 0;
+    await open({ artifactId: RECORD, title: "Ticket #300124" });
+    // signing out of an organization server, or switching servers, shows another origin in the main window
+    controller.mainNavigated("http://127.0.0.1:48997/");
+    expect(fake.windows[1].destroyed).toBe(true);
+    expect(fake.sent).toEqual([]);
+    expect(controller.list()).toEqual([]);
+  });
+  it("closes record windows quietly before the same server's new document signs in", async () => {
+    const { fake, open, controller } = setup();
+    const pageId = "page:pageAAAA1111";
+    await open({ artifactId: RECORD, title: "Ticket #300124" });
+    await open({ artifactId: pageId });
+    controller.mainNavigated(`${ORIGIN}/`);
+    expect(fake.windows[0].destroyed).toBe(true);
+    expect(fake.sent).toEqual([]);
+    expect(controller.list()).toEqual([pageId]);
+  });
+
 });
 
 describe("claude.ai artifact windows (#2018)", () => {

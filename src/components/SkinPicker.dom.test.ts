@@ -109,8 +109,8 @@ describe("SkinPicker", () => {
   });
 
   // M-20261119-073: the custom duo-tone at the end of its row is worn with its
-  // first colours, opens its editor, and a new colour is worn and kept at once;
-  // the mode keeps the colours and the row remembers them.
+  // first colours, opens its editor, and a complete hex is worn once Enter
+  // commits it; the mode keeps the colours and the row remembers them.
   it("wears a custom duo-tone, edits its colours in place and keeps them across a mode and a swatch", async () => {
     open("midnight");
     await act(async () => { swatch("custom-duo")!.click(); await flush(); });
@@ -124,6 +124,9 @@ describe("SkinPicker", () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
       set.call(hex, "#123456");
       hex.dispatchEvent(new Event("input", { bubbles: true }));
+      // A complete hex waits for a pause or Enter, so the field no longer
+      // applies on the input event alone [D-20261206-088].
+      hex.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await flush();
     });
     expect(localStorage.getItem(SKIN_TINT_KEY)).toBe("custom-duo:#123456,#22d3ee,135");

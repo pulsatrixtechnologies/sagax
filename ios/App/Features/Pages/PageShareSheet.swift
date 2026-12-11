@@ -7,9 +7,9 @@
 //     team id (POST /invite, the whole lists);
 //   - who has access: the page's person (Owner), then those invited (remove);
 //   - General access: People you invite (private), Anyone in your
-//     organization (org), Anyone with the link (link, off while the
-//     organization turned public links off; switching to it asks a second
-//     press);
+//     organization (org), Anyone with the link (link, hidden while the
+//     organization turned public links off, D-20261210-027; switching to it
+//     asks a second press);
 //   - until when, a newer version not shared yet, Stop sharing;
 //   - Copy link and Open in browser.
 // A page not shared yet is shared by the person's own gesture here
@@ -227,7 +227,7 @@ struct PageShareSheet: View {
             Text(String(localized: "General access"))
                 .font(Theme.Font.label.weight(.medium))
                 .foregroundStyle(Theme.textSecondary)
-            ForEach(PublishedPageAccess.allCases, id: \.self) { access in
+            ForEach(PageShareRules.offeredAccess(page: page, policy: policy), id: \.self) { access in
                 accessRow(access, checked: current == access)
             }
             if pendingLink {
@@ -258,8 +258,7 @@ struct PageShareSheet: View {
     }
 
     private func accessRow(_ access: PublishedPageAccess, checked: Bool) -> some View {
-        let off = PageShareRules.isOff(access, page: page, policy: policy)
-        return Button { choose(access) } label: {
+        Button { choose(access) } label: {
             HStack(alignment: .top, spacing: 10) {
                 Circle()
                     .fill(checked ? Theme.accent : Theme.cardRaised)
@@ -267,7 +266,7 @@ struct PageShareSheet: View {
                     .overlay(Image(systemName: icon(access)).font(.system(size: 13, weight: .medium)).foregroundStyle(checked ? Color.white : Theme.textSecondary))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(label(access)).font(Theme.Font.body).foregroundStyle(Theme.textPrimary)
-                    Text(off ? String(localized: "Turned off by your organization.") : hint(access))
+                    Text(hint(access))
                         .font(Theme.Font.label)
                         .foregroundStyle(Theme.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -281,8 +280,7 @@ struct PageShareSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(off || busy)
-        .opacity(off ? 0.5 : 1)
+        .disabled(busy)
         .accessibilityAddTraits(checked ? .isSelected : [])
         .accessibilityIdentifier("page-share-access-\(access.rawValue)")
     }

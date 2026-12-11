@@ -17,6 +17,7 @@ import { HtmlFileDialog, isHtmlFile } from "./HtmlFilePreview";
 import { isMarkdownFile, TableFileButton } from "./TableFilePreview";
 import { attachmentBasename } from "@/lib/composer-attachments";
 import { MessageFolderFiles, OutsideWorkspaceFile, canRevealLocalPath, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
+import { fileFailureText } from "@/lib/message-file";
 import { MarkdownFileDialog } from "./MarkdownFilePreview";
 import { navigateThreadMenu } from "./BotProjects";
 import { cn } from "@/lib/cn";
@@ -58,7 +59,7 @@ export function ChatFileLink({ link, children, code = true }: { link: ThreadFile
 
   const download = () => {
     if (!file.available) { setError(t("fileLink.missing")); return; }
-    void downloadThreadFile(threadId, file).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : t("attach.downloadFailed")));
+    void downloadThreadFile(threadId, file).catch((reason: unknown) => setError(fileFailureText(reason)));
   };
 
   const open = () => {
@@ -100,7 +101,7 @@ export function ChatFileLink({ link, children, code = true }: { link: ThreadFile
     >
       <FileText size={12} aria-hidden className="me-1 inline-block align-[-1px] opacity-70" />{children}
     </button>
-    {error && <span role="status" className="ms-1 text-[12px] text-danger">{error}</span>}
+    {error && <span role="status" className="ms-1 text-[12px] text-ink-secondary">{error}</span>}
     {viewer === "html" && <HtmlFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
     {viewer === "markdown" && <MarkdownFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
     {at && createPortal(<div ref={menuRef} role="menu" aria-label={file.name} style={at} data-file-link-menu=""
@@ -160,6 +161,9 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
   }
   // #5018: an absolute local path opens in the file manager at once. The
   // download is for a path this computer cannot reveal (a remote client).
+  // M-20261210-026: a link that did not open turns muted and says why in the
+  // person's words (its tooltip too), never in red inside the sentence.
+  const failed = save.state === "failed";
   const label = revealable
     ? null
     : save.state === "saving"
@@ -183,8 +187,9 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
         type="button"
         onClick={() => void save.save()}
         disabled={save.state === "saving"}
-        title={t("chatMarkdown.saveCopy")}
-        className="inline-flex items-center gap-1 break-words text-start text-accent-text underline decoration-accent/40 hover:decoration-accent disabled:cursor-wait"
+        title={failed ? saveFailureText(save) : t("chatMarkdown.saveCopy")}
+        data-file-link-failed={failed ? "" : undefined}
+        className={cn("inline-flex items-center gap-1 break-words text-start underline disabled:cursor-wait", failed ? "text-ink-secondary decoration-ink-tertiary/60 decoration-dotted" : "text-accent-text decoration-accent/40 hover:decoration-accent")}
       >
         {children}
         {save.state === "saving" ? (
@@ -200,9 +205,9 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
       )}
       {label && (
         <span
-          role={save.state === "failed" ? "alert" : "status"}
+          role="status"
           title={save.state === "saved" ? save.savedTo : undefined}
-          className={`text-[12px] ${save.state === "saved" ? "text-success" : save.state === "failed" ? "text-danger" : "text-ink-secondary"}`}
+          className={`text-[12px] ${save.state === "saved" ? "text-success" : "text-ink-secondary"}`}
         >
           {save.state === "failed" ? saveFailureText(save) : label}
         </span>

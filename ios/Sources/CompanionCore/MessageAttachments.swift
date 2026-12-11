@@ -226,6 +226,32 @@ public enum AttachmentPolicy {
     }
 }
 
+/// Why a transcript file link did not open (M-20261210-026), read from the
+/// server's status alone: the app names the state in the person's language
+/// and never shows the server's own reason, which is English and for logs.
+public enum FileLinkFailure: Equatable, Sendable {
+    /// Not on the computer the bot works on (404).
+    case missing
+    /// The person's computer that holds the file is offline (503).
+    case computerOffline
+    /// Any other answer of the server.
+    case refused
+    /// Not an answer of the server (a transfer or a size limit): the app's own words.
+    case other(String)
+
+    public init(_ error: Error) {
+        guard case let APIError.status(code, _) = error else {
+            self = .other(error.localizedDescription)
+            return
+        }
+        switch code {
+        case 404: self = .missing
+        case 503: self = .computerOffline
+        default: self = .refused
+        }
+    }
+}
+
 /// What tapping a Markdown link in a message is allowed to do. Web links go
 /// to the system. Absolute desktop paths go back through the authenticated
 /// companion file route. Relative paths are resolved by that route against

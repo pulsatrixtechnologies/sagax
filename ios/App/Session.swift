@@ -2693,7 +2693,8 @@ final class Session: ObservableObject {
         } catch is CancellationError {
             return nil
         } catch {
-            actionError = error.localizedDescription
+            // M-20261210-026: why in the person's words, never the server's.
+            actionError = FileLinkFailure(error).message
             return nil
         }
     }

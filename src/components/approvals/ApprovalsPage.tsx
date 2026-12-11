@@ -8,7 +8,7 @@
 // [M-20261210-019] This is the Inbox the sidebar's bell opens: the app's
 // notices are items of its Waiting tab (InboxNotices.tsx), counted with the
 // requests in the tab and the bell (inboxWaitingTotal), and Ignore is an icon.
-import { Eye, EyeOff, Loader2, ShieldCheck, X } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -25,6 +25,8 @@ import {
 } from "../../../shared/approvals-inbox";
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { PAGE_HEADER_BUTTON, PageHeader, PageSegment, PageTopStrip } from "../content-page";
+import { EmptyState } from "../EmptyState";
+import { SkeletonInbox, useArrivalFade } from "../Skeleton";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { bulkAnswer, inboxChatTarget, inboxTitle, setInboxIgnored, useHeldSignals, useInbox, useInboxWaitingRequest } from "@/lib/approvals-inbox";
 import { cn } from "@/lib/cn";
@@ -119,19 +121,20 @@ function BulkConfirm({ decision, selected, bots, busy, onCancel, onConfirm }: {
   );
 }
 
-function EmptyCalm({ filtered, onClear }: { filtered: boolean; onClear: () => void }) {
+function EmptyCalm({ filtered, onClear, onHistory }: { filtered: boolean; onClear: () => void; onHistory: () => void }) {
+  // A filtered inbox stays one line. The drawing is only for an inbox that is truly empty.
+  if (filtered) {
+    return (
+      <div data-approvals-empty="filtered" className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
+        <div className="text-[16px] font-medium text-ink">{t("approvals.empty.filtered")}</div>
+        <button type="button" onClick={onClear} className="ui-button mt-1">{t("approvals.filter.clear")}</button>
+      </div>
+    );
+  }
   return (
-    <div data-approvals-empty={filtered ? "filtered" : "calm"} className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
-      {!filtered && (
-        <svg width="56" height="24" viewBox="0 0 56 24" aria-hidden="true" className="mb-2 text-ink-tertiary">
-          <path d="M2 18 H54" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.5" />
-          <circle cx="28" cy="10" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.7" />
-        </svg>
-      )}
-      <div className="text-[16px] font-medium text-ink">{filtered ? t("approvals.empty.filtered") : t("approvals.empty.title")}</div>
-      <div className="max-w-sm text-[13px] text-ink-secondary">{filtered ? "" : t("approvals.empty.body")}</div>
-      {filtered && <button type="button" onClick={onClear} className="ui-button mt-1">{t("approvals.filter.clear")}</button>}
-    </div>
+    <EmptyState data-approvals-empty="calm" art="inbox" title={t("approvals.empty.title")} className="h-full justify-center" action={{ label: t("empty.inbox.history"), onClick: onHistory }}>
+      {t("approvals.empty.body")}
+    </EmptyState>
   );
 }
 
@@ -159,6 +162,7 @@ export function ApprovalsPage() {
   const viewingIgnored = filters.scope === "ignored";
   const notices = useInboxNotices();
   const { data, error, refresh, arrived } = useInbox(filters.tab === "history", signal, viewingIgnored && filters.tab === "pending");
+  const listArrive = useArrivalFade(!data && !error);
   // #4233: what waited while the person was quiet, read here (brief or not)
   const held = useHeldSignals(data?.held, filters.tab === "pending");
   // 2026-10-26: the Journal tab reads its own route, only while it is open
@@ -441,7 +445,7 @@ export function ApprovalsPage() {
           {data && all.length === 0 ? (
             // nothing waits at all: one calm line across the screen, no empty panes
             notices.length > 0 && !viewingIgnored ? null : <div className="min-h-0 flex-1 border-t border-hairline/40">
-              <EmptyCalm filtered={viewingIgnored} onClear={() => patch({ scope: "all" })} />
+              <EmptyCalm filtered={viewingIgnored} onClear={() => patch({ scope: "all" })} onHistory={() => patch({ tab: "history" })} />
             </div>
           ) : (
           <div className="flex min-h-0 flex-1 border-t border-hairline/40">
@@ -451,11 +455,11 @@ export function ApprovalsPage() {
             >
               <ApprovalsBulkBar checkedCount={checked.size} decidable={decidable} allChecked={allChecked} setChecked={setChecked} setConfirm={setConfirm} />
               {bulkNote && <div role="status" className="border-b border-hairline/30 px-3 py-1.5 text-[12px] text-ink-secondary">{bulkNote}</div>}
-              <div ref={listRef} role="listbox" tabIndex={0} aria-label={t("approvals.listLabel")} aria-activedescendant={selected ? `approval-${selected}` : undefined} className="min-h-0 flex-1 overflow-y-auto focus:outline-none">
+              <div ref={listRef} role="listbox" tabIndex={0} aria-label={t("approvals.listLabel")} aria-activedescendant={selected ? `approval-${selected}` : undefined} className={cn("min-h-0 flex-1 overflow-y-auto focus:outline-none", listArrive)}>
                 {!data && !error ? (
-                  <div className="flex justify-center py-12"><Loader2 size={18} className="animate-spin text-ink-tertiary motion-reduce:animate-none" aria-hidden="true" /></div>
+                  <SkeletonInbox label={t("approvals.loading")} />
                 ) : shown.length === 0 ? (
-                  <EmptyCalm filtered={viewingIgnored || (filtered && all.length > 0)} onClear={() => setFilters((was) => ({ ...DEFAULT_INBOX_FILTERS, tab: was.tab }))} />
+                  <EmptyCalm filtered={viewingIgnored || (filtered && all.length > 0)} onClear={() => setFilters((was) => ({ ...DEFAULT_INBOX_FILTERS, tab: was.tab }))} onHistory={() => patch({ tab: "history" })} />
                 ) : (
                   shown.map((entry) => (
                     <div key={entry.key} data-key={entry.key} className="flex items-center border-b border-hairline/30">

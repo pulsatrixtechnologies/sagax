@@ -17249,6 +17249,16 @@
         }
       }
     },
+    "Couldn't open this file.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d'ouvrir ce fichier."
+          }
+        }
+      }
+    },
     "CSV": {
       "localizations": {
         "en": {
@@ -89786,6 +89796,26 @@
         }
       }
     },
+    "This file is no longer there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier n'est plus là."
+          }
+        }
+      }
+    },
+    "This link can't be opened securely.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce lien ne peut pas être ouvert de façon sécurisée."
+          }
+        }
+      }
+    },
     "This Mac": {
       "localizations": {
         "en": {
@@ -95042,22 +95072,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activer ou désactiver le garde-fou de boucle pour cette installation"
-          }
-        }
-      }
-    },
-    "Turned off by your organization.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turned off by your organization."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Désactivé par votre organisation."
           }
         }
       }
@@ -103251,6 +103265,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "O computador do seu bot segue o fuso horário deste dispositivo."
+          }
+        }
+      }
+    },
+    "Your computer is offline right now.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ordinateur est hors ligne pour l'instant."
           }
         }
       }

@@ -46,6 +46,7 @@ import { CopyImageButton } from "./CopyImageButton";
 import { ImageLoading } from "./ImageLoading";
 import { revealLabel } from "@/lib/chat-files";
 import { useOnScreen } from "@/lib/on-screen";
+import { desktopOpensPath } from "../../shared/local-path";
 
 import {
   canonicalDownloadFilename,
@@ -201,10 +202,9 @@ export function MessageFolderFiles({ folderPath, listing, message }: {
 // A file outside the conversation's workspace is never served, but the local
 // desktop app can ask its own file manager to show where it is. A paired
 // remote client or a browser is not on the computer holding the file, so it
-// shows the path as selectable text instead. UNC and relative paths are not
-// offered for reveal: main refuses them. Shared by the inline bot link and its
-// attachment chip; the caller sets the text size.
-const REVEALABLE_PATH = /^(?:\/(?!\/)|[a-zA-Z]:[\\/])/;
+// shows the path as selectable text instead. Only the paths main takes are
+// offered (desktopOpensPath, `~/…` included). Shared by the inline bot link and
+// its attachment chip; the caller sets the text size.
 /** The local file manager bridge; none for a paired remote client or a browser. */
 export function revealBridge(): NonNullable<Window["ogb"]>["revealInFolder"] {
   const ogb = typeof window === "undefined" ? undefined : window.ogb;
@@ -212,13 +212,13 @@ export function revealBridge(): NonNullable<Window["ogb"]>["revealInFolder"] {
 }
 
 export function canRevealLocalPath(filePath: string): boolean {
-  return Boolean(revealBridge() && REVEALABLE_PATH.test(filePath));
+  return Boolean(revealBridge() && desktopOpensPath(filePath));
 }
 
 export function OutsideWorkspaceFile({ filePath }: { filePath: string }) {
   const [problem, setProblem] = useState("");
   const reveal = revealBridge();
-  if (!reveal || !REVEALABLE_PATH.test(filePath)) {
+  if (!reveal || !desktopOpensPath(filePath)) {
     return (
       <code title={t("attach.outsideWorkspacePath")} className="select-all break-all text-ink">
         {filePath}
@@ -246,7 +246,7 @@ export function OutsideWorkspaceFile({ filePath }: { filePath: string }) {
         <FolderOpen size={12} className="shrink-0" aria-hidden="true" />
         {revealLabel()}
       </button>
-      {problem && <span role="alert" className="text-danger">{problem}</span>}
+      {problem && <span role="status" className="text-ink-secondary">{problem}</span>}
     </>
   );
 }
@@ -897,7 +897,7 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
           ) : save.state === "saved" ? (
             <Check size={13} className="shrink-0 text-success" />
           ) : failed ? (
-            retryable && <RotateCcw size={13} className="shrink-0 text-danger" />
+            retryable && <RotateCcw size={13} className="shrink-0 text-ink-tertiary" />
           ) : (
             <Download size={13} className="shrink-0" />
           )}
@@ -906,10 +906,10 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
       </div>
       {save.state !== "idle" && (
         <div
-          role={failed ? "alert" : "status"}
+          role="status"
           className={cn(
             "border-t border-hairline/30 px-2.5 py-1.5 text-[10.5px]",
-            failed ? "text-danger" : save.state === "saved" ? "text-success" : "text-ink-secondary",
+            save.state === "saved" ? "text-success" : "text-ink-secondary",
           )}
         >
           {save.state === "saving"
@@ -978,7 +978,7 @@ function CompactFileChip({ file, message, linked, save, className }: {
           ) : save.state === "saved" ? (
             <Check size={13} className="shrink-0 text-success" aria-hidden="true" />
           ) : failed ? (
-            retryable && <RotateCcw size={13} className="shrink-0 text-danger" aria-hidden="true" />
+            retryable && <RotateCcw size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
           ) : (
             <Download size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
           )}
@@ -986,7 +986,7 @@ function CompactFileChip({ file, message, linked, save, className }: {
         <TableFileButton path={file.path} name={file.name} message={message} />
       </span>
       {save.state !== "idle" && save.state !== "saved" && (
-        <span role={failed ? "alert" : "status"} className={cn("px-2.5 text-[11.5px]", failed ? "text-danger" : "text-ink-secondary")}>
+        <span role="status" className="px-2.5 text-[11.5px] text-ink-secondary">
           {save.state === "saving" ? t("attach.downloading") : saveFailureText(save)}
           {failed && save.outsideWorkspace && (
             <span className="ms-1.5 inline-flex flex-wrap items-center gap-x-1.5"><OutsideWorkspaceFile filePath={file.path} /></span>

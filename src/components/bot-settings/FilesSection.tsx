@@ -102,8 +102,8 @@ export async function downloadThreadFile(threadId: string, file: ThreadFile): Pr
   });
   const emptyRange = response.status === 416 && response.headers.get("content-range") === "bytes */0";
   if (!response.ok && !emptyRange) {
-    const body = await response.json().catch(() => null) as { error?: string } | null;
-    throw new Error(body?.error ?? t("attach.downloadFailed"));
+    const body = await response.json().catch(() => null) as { error?: string; code?: string } | null;
+    throw Object.assign(new Error(body?.error ?? t("attach.downloadFailed")), { code: body?.code, status: response.status });
   }
   await response.body?.cancel().catch(() => undefined);
   const name = canonicalDownloadFilename({

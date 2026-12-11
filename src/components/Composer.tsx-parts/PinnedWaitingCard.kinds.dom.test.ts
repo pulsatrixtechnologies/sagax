@@ -63,7 +63,8 @@ const mountConversation = async (message: Message) => {
 };
 
 /** What a person can touch on the card: its controls, by kind. */
-const SELECTORS = ['[role="radiogroup"]', "[data-form-choice]", "[data-form-row]", '[role="checkbox"]', 'input[type="number"]', 'input[type="date"]', 'input[type="time"]', "[data-ask-choice]", "[data-sheet-send]", "textarea"];
+// D-20261206-088: a time question is [data-time-field], the same control on the conversation card and the pinned card.
+const SELECTORS = ['[role="radiogroup"]', "[data-form-choice]", "[data-form-row]", '[role="checkbox"]', 'input[type="number"]', 'input[type="date"]', "[data-time-field]", "[data-ask-choice]", "[data-sheet-send]", "textarea"];
 const controls = (scope: ParentNode) => SELECTORS.map((selector) => scope.querySelectorAll(selector).length);
 
 const KINDS: Record<string, AskQuestion[]> = {

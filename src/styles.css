@@ -328,6 +328,67 @@
   --transition-duration-enter: 0.01ms;
 }
 
+/* One sheen for every skeleton on the screen. The root keeps the only sweep
+   clock while a zone is up, and every bar inherits that --sweep (five enters,
+   1.6s). A hold stays invisible until the slow delay in JS; a record card
+   only hides its bars, so the head stays. Content that replaces a skeleton
+   fades in over 120ms. That fade is not a motion token: reduced motion keeps
+   it, and the rule outranks the global animation kill below. */
+@property --sweep {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: -50%;
+}
+@keyframes skeleton-sweep {
+  from { --sweep: -50%; }
+  to { --sweep: 150%; }
+}
+@keyframes skeleton-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes skeleton-arrive {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+:root:has(.skeleton-zone) {
+  animation: skeleton-sweep calc(var(--transition-duration-enter) * 5) linear infinite;
+}
+.skeleton-hold[data-skeleton-shown="true"] {
+  animation: skeleton-fade var(--transition-duration-micro) linear;
+}
+.skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar {
+  animation: skeleton-fade var(--transition-duration-micro) linear;
+}
+.skeleton-arrive {
+  animation: skeleton-arrive 120ms linear both;
+}
+.skeleton-bar {
+  background-image: linear-gradient(100deg, transparent 0%, transparent calc(var(--sweep) - 12%), color-mix(in srgb, var(--color-ink) 9%, transparent) var(--sweep), transparent calc(var(--sweep) + 12%), transparent 100%);
+  background-attachment: fixed;
+  background-size: 100vw 100vh;
+}
+.skeleton-hold:not([data-skeleton-shown="true"]) { opacity: 0; }
+.skeleton-zone:not(.skeleton-hold):not([data-skeleton-shown="true"]) .skeleton-bar { visibility: hidden; }
+.empty-art { width: 132px; height: 88px; color: var(--color-ink-tertiary); }
+.empty-art .s { stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.empty-art .a { stroke: var(--color-accent); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.empty-art .af { fill: var(--color-accent); }
+.empty-art .fw { fill: color-mix(in srgb, var(--color-ink) 5%, transparent); }
+.empty-art .d { stroke-dasharray: 3 4; }
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.skeleton-zone) { animation: none; }
+  .skeleton-hold[data-skeleton-shown="true"],
+  .skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar { animation: none; }
+  .skeleton-bar { background-image: none; }
+  .skeleton-arrive { animation: skeleton-arrive 120ms linear both !important; }
+}
+:root[data-reduced-motion="true"]:has(.skeleton-zone) { animation: none; }
+:root[data-reduced-motion="true"] .skeleton-hold[data-skeleton-shown="true"],
+:root[data-reduced-motion="true"] .skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar { animation: none; }
+:root[data-reduced-motion="true"] .skeleton-bar { background-image: none; }
+:root[data-reduced-motion="true"] .skeleton-arrive { animation: skeleton-arrive 120ms linear both !important; }
+
 @theme {
   /* Confidential thread classification band (ConfidentialBanner.tsx): one
      fixed color in every skin and theme, like a printed classification

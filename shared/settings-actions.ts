@@ -871,6 +871,7 @@ pref("models.composerVoiceMode", "models", "sagax.composerVoiceMode.v1", "enum:d
 pref("models.dictationLanguage", "models", "sagax.dictationLanguage.v1", "string", "The dictation's language (auto, the default: detected; or a language code such as fr, en)", "The chat bar > the voice button's arrow");
 pref("notifications.sounds", "notifications", "omb-notification-sounds", "boolean", "Notification sounds", "Settings > General > Notifications");
 pref("notifications.soundChoice", "notifications", "sagax.notificationSound.v1", "enum:system|tick|double-tick|chime-a|chime-b|blip", "Notification sound (the system's, Tick, Double tick, Chime A, Chime B, Blip)", "Settings > General > Notifications");
+pref("notifications.soundVolume", "notifications", "sagax.notificationSoundVolume.v1", "string", "Notification sound volume (0 to 100; 40 is the default, quieter than full; the tones share it)", "Settings > General > Notifications");
 pref("notifications.persistent", "notifications", "omb-notification-persistent", "boolean", "Persistent notifications", "Settings > General > Notifications");
 pref("notifications.dockBadge", "notifications", "omb-dock-badge", "boolean", "Dock badge", "Settings > General > Notifications");
 pref("notifications.approvalChime", "notifications", "omb-approval-chime", "boolean", "Approval chime", "Settings > General > Notifications");
@@ -1717,6 +1718,5 @@ export const DEVICE_PREFERENCE_KEYS: ReadonlySet<string> = new Set(
   SPECS.map((spec) => spec.write({}, "x")).flatMap((route) => (typeof route === "object" && "ui" in route && route.ui === "setPreference" ? [String(route.input.key)] : [])),
 );
 
-/** #1545: every key the device channel carries: the preferences kept on the
- * person's device and the settings that live only in their open app. */
+/** #1545: every key the device channel carries: device preferences and settings that live only in the open app. */
 export const DEVICE_REQUEST_KEYS: ReadonlySet<string> = new Set([...DEVICE_PREFERENCE_KEYS, ...Object.keys(DEVICE_ONLY_SETTINGS)]);

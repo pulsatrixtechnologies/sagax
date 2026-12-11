@@ -16,22 +16,53 @@ import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 // working line, and the settled message keeps the bubble. A bot writing a
 // piece in phases it declared (show_widget presentation writing) adds those
 // phases at the top of the bubble (LiveWritingPhases); they go with the turn.
-import { useLayoutEffect, useMemo, type MutableRefObject } from "react";
+import { useContext, useLayoutEffect, useMemo, type MutableRefObject } from "react";
 import { cn } from "@/lib/cn";
 import { useChatBubbleWidthClasses, useChatRoomFitClass } from "@/lib/chat-bubble-width";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
 import { prefersWideBubble } from "@/lib/rich-blocks";
+import { roomThreadWorking } from "@/lib/room-threads";
 import { useStreamReplies } from "@/lib/stream-replies-preference";
 import type { MentionPeer } from "@/lib/mentions";
-import { useStreamSelector } from "@/state/store-selector";
+import type { AppState } from "@/state/store";
+import { useSourceSelector, useStreamSelector } from "@/state/store-selector";
+import { StoreSourceContext, type StoreSource } from "@/state/store-source";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
-import { useWritingLive } from "@/lib/writing-live";
+import { clearWritingLive, useWritingLive } from "@/lib/writing-live";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { countWords, LiveWritingPhases } from "./LiveWritingPhases";
 
 /** What of a thread's in-flight text a reader sees: never a leaked harness line. */
 export function liveReplyText(raw: string | undefined): string {
   return raw ? stripLeakedSystemHarnessMessages(raw) : "";
+}
+
+/** No store (a gallery, a test): the phases stay as declared. */
+const idleSource: StoreSource<AppState, unknown> = {
+  getState: () => ({ bots: [], groups: [] }) as unknown as AppState,
+  subscribe: () => () => {},
+  dispatch: () => {},
+};
+
+/** Whether this conversation is in a turn. Undefined when this window has no store, or the thread is not in it. */
+function threadWorking(state: AppState, threadId: string): boolean | undefined {
+  for (const bot of state.bots) {
+    const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
+    if (task) return Boolean(task.busy ?? (task.activity === "working" || task.activity === "waiting-on-you"));
+    if (bot.threadId === threadId) return Boolean(bot.busy);
+  }
+  for (const group of state.groups) {
+    if (group.threadId === threadId || group.tasks?.some((task) => task.threadId === threadId)) {
+      return roomThreadWorking(group, threadId);
+    }
+  }
+  return undefined;
+}
+
+function useThreadWorking(threadId: string | null | undefined): boolean | undefined {
+  const source = useContext(StoreSourceContext) as StoreSource<AppState, unknown> | null;
+  const working = useSourceSelector(source ?? idleSource, (state) => (source && threadId ? threadWorking(state, threadId) : undefined));
+  return source ? working : undefined;
 }
 
 export function LiveReply({
@@ -66,10 +97,17 @@ export function LiveReply({
   const visible = Boolean(text.trim());
   // a piece of writing the bot declared in phases keeps its phases in the
   // bubble, from the moment they are declared (the bot declares them before
-  // its first word); any other reply is the plain bubble (D-20261209-004)
+  // its first word); any other reply is the plain bubble (D-20261209-004).
+  // A turn whose end never reaches this window leaves those phases on an
+  // empty bubble, clock still counting, until the next turn. The thread
+  // leaving its turn is that end: the phases go with it.
   const declared = useWritingLive(threadId);
-  const writing = enabled && !hidden ? declared : undefined;
+  const working = useThreadWorking(threadId);
+  const writing = enabled && !hidden && working !== false ? declared : undefined;
   const shown = visible || writing !== undefined;
+  useLayoutEffect(() => {
+    if (threadId && working === false) clearWritingLive(threadId);
+  }, [threadId, working]);
   useLayoutEffect(() => {
     if (shown && shownRef) shownRef.current = true;
   }, [shown, shownRef]);

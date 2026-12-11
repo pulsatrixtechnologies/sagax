@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { gzipSync } from "node:zlib";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -74,10 +75,64 @@ describe("guardedFetch", () => {
       const headers = { authorization: "Bearer theirs", "x-sagax-route-key": "k".repeat(32) };
       const answer = await fresh.guardedFetch("http://127.0.0.1:9001/token/mcp", { method: "POST", body: "{}", headers }, inner);
       expect(answer.status).toBe(200);
-      // the length of the body it keeps is sent with it, as the platform's fetch sends it
-      expect(sent).toEqual([{ authorization: "Bearer theirs", "content-length": "2" }]);
+      // the length of the body it keeps is sent with it, as the platform's fetch sends it,
+      // and so are the user-agent and accept-encoding that fetch adds on http
+      expect(sent).toEqual([{ authorization: "Bearer theirs", "content-length": "2", "user-agent": "node", "accept-encoding": "gzip, deflate" }]);
     } finally {
       vi.doUnmock("node:http");
+      vi.resetModules();
+    }
+  });
+
+  it("sends the platform user-agent and accept-encoding, and inflates a gzip body", async () => {
+    const sent: Array<Record<string, string>> = [];
+    const payload = Buffer.from('{"ok":true}');
+    const gzipped = gzipSync(payload);
+    const answer = (protocol: string, onAnswer: (incoming: EventEmitter) => void) => {
+      const incoming = Object.assign(new EventEmitter(), {
+        headers: protocol === "https:" ? { "content-encoding": "gzip", "content-length": String(gzipped.length), "content-type": "application/json" } : {},
+        statusCode: 200,
+        destroy() {},
+      });
+      onAnswer(incoming);
+      if (protocol === "https:") incoming.emit("data", gzipped);
+      incoming.emit("end");
+    };
+    const mock = (protocol: string) => ({
+      request: (_url: URL, options: { headers: Record<string, string> }, onAnswer: (incoming: EventEmitter) => void) => {
+        sent.push(options.headers);
+        const request = new EventEmitter() as EventEmitter & { write(): void; end(): void; destroy(): void };
+        request.write = () => {};
+        request.destroy = () => {};
+        request.end = () => { answer(protocol, onAnswer); };
+        return request;
+      },
+    });
+    vi.resetModules();
+    vi.doMock("node:http", async (original) => ({ ...(await original<typeof import("node:http")>()), ...mock("http:") }));
+    vi.doMock("node:https", async (original) => ({ ...(await original<typeof import("node:https")>()), ...mock("https:") }));
+    try {
+      const fresh = await import("./public-fetch.ts");
+      const secure = await fresh.checkedRequest(new URL("https://140.82.112.21/mcp"), { method: "POST", body: "{}" });
+      expect(secure.headers.get("content-encoding")).toBeNull();
+      expect(secure.headers.get("content-length")).toBeNull();
+      expect(secure.headers.get("content-type")).toBe("application/json");
+      expect(await secure.text()).toBe(payload.toString());
+      const plain = await fresh.checkedRequest(new URL("http://140.82.112.21/mcp"), {});
+      expect(await plain.text()).toBe("");
+      const kept = await fresh.checkedRequest(new URL("https://140.82.112.21/kept"), { headers: { "User-Agent": "kept", "Accept-Encoding": "identity" } });
+      expect(await kept.text()).toBe(payload.toString());
+      const ranged = await fresh.checkedRequest(new URL("http://140.82.112.21/range"), { headers: { Range: "bytes=0-1" } });
+      expect(await ranged.text()).toBe("");
+      expect(sent).toEqual([
+        { "content-length": "2", "user-agent": "node", "accept-encoding": "br, gzip, deflate, zstd" },
+        { "user-agent": "node", "accept-encoding": "gzip, deflate" },
+        { "User-Agent": "kept", "Accept-Encoding": "identity" },
+        { Range: "bytes=0-1", "user-agent": "node", "accept-encoding": "identity" },
+      ]);
+    } finally {
+      vi.doUnmock("node:http");
+      vi.doUnmock("node:https");
       vi.resetModules();
     }
   });

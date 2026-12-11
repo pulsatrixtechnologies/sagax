@@ -74,7 +74,8 @@ describe("guardedFetch", () => {
       const headers = { authorization: "Bearer theirs", "x-sagax-route-key": "k".repeat(32) };
       const answer = await fresh.guardedFetch("http://127.0.0.1:9001/token/mcp", { method: "POST", body: "{}", headers }, inner);
       expect(answer.status).toBe(200);
-      expect(sent).toEqual([{ authorization: "Bearer theirs" }]);
+      // the length of the body it keeps is sent with it, as the platform's fetch sends it
+      expect(sent).toEqual([{ authorization: "Bearer theirs", "content-length": "2" }]);
     } finally {
       vi.doUnmock("node:http");
       vi.resetModules();

@@ -22,6 +22,8 @@ import { personalMcpHostRefusal } from "./people/person-connections.ts";
 
 const MAX_HOPS = 3;
 const REDIRECT = new Set([301, 302, 303, 307, 308]);
+/** Answers that carry no body (a Response refuses one for them). */
+const NULL_BODY = new Set([204, 205, 304]);
 
 export async function guardedFetch(input: Parameters<typeof fetch>[0], init: RequestInit = {}, inner: typeof fetch = fetch): Promise<Response> {
   const first = await inner(input, { ...init, redirect: "manual" });
@@ -45,11 +47,9 @@ async function followRedirect(next: URL, init: RequestInit, status: number, hops
   if (stays) {
     response = await stays.inner(next, { ...nextInit, redirect: "manual" });
   } else {
-    const refusal = await personalMcpHostRefusal(next.href);
-    if (refusal) throw new Error(refusal);
     const headers = new Headers(nextInit.headers);
     headers.delete(TAILNET_ROUTE_KEY_HEADER);
-    response = await pinnedRequest(next, { ...nextInit, headers }, await pinPublicAddress(next.hostname));
+    response = await checkedRequest(next, { ...nextInit, headers });
   }
   if (!REDIRECT.has(response.status)) return response;
   const location = response.headers.get("location");
@@ -64,11 +64,45 @@ function requestUrl(input: Parameters<typeof fetch>[0]): string {
   return input.url;
 }
 
+/** The address check refused this address: its message is the check's own
+ * sentence, said to the person as it stands. */
+export class AddressRefusedError extends Error {}
+
+/** The sentence of a refusal of the address check, or undefined for any other
+ * failure (a network error keeps the words its caller has for it). */
+export function addressRefusal(error: unknown): string | undefined {
+  return error instanceof AddressRefusedError ? error.message : undefined;
+}
+
+/** One request of this host to an address it did not choose itself: the one
+ * address check (`personalMcpHostRefusal`), then the connection to a public
+ * address of that name, resolved again and pinned, so a name that answers a
+ * private address by then is refused. It never follows a redirect: the answer
+ * is returned as it came. */
+export async function checkedRequest(url: URL, init: RequestInit): Promise<Response> {
+  const refusal = await personalMcpHostRefusal(url.href);
+  if (refusal) throw new AddressRefusedError(refusal);
+  return pinnedRequest(url, init, await pinPublicAddress(url.hostname));
+}
+
+/** `checkedRequest` as a fetch, for a server shared by several people
+ * (D-20261210-018): `redirect: "error"` throws on a redirect answer, as the
+ * platform's fetch does; `manual` returns it; a followed redirect goes through
+ * `guardedFetch`, so every hop is checked and pinned too. */
+export async function checkedFetch(input: Parameters<typeof fetch>[0], init: RequestInit = {}): Promise<Response> {
+  const once = (target: Parameters<typeof fetch>[0], options: RequestInit = {}) => checkedRequest(new URL(requestUrl(target)), options);
+  if (init.redirect !== "error" && init.redirect !== "manual") return guardedFetch(input, init, once);
+  const response = await once(input, init);
+  if (init.redirect === "manual" || !REDIRECT.has(response.status)) return response;
+  await response.body?.cancel().catch(() => undefined);
+  throw new TypeError("fetch failed: redirect mode is set to error");
+}
+
 async function pinPublicAddress(hostname: string): Promise<string> {
   const host = hostname.replace(/^\[|\]$/g, "");
   const addresses = isIP(host) ? [host] : (await dnsLookup(host, { all: true, verbatim: true })).map((entry) => entry.address);
   const pinned = addresses.find((address) => isPublicDomainAddress(address));
-  if (!pinned) throw new Error("A personal MCP server must be on the public internet: this address is private to the server's network.");
+  if (!pinned) throw new AddressRefusedError("A personal MCP server must be on the public internet: this address is private to the server's network.");
   return pinned;
 }
 
@@ -93,10 +127,14 @@ function pinnedRequest(url: URL, init: RequestInit, address: string): Promise<Re
   const request = url.protocol === "https:" ? httpsRequest : httpRequest;
   const method = init.method ?? "GET";
   const payload = method === "GET" || method === "HEAD" ? undefined : bodyBuffer(init.body);
+  // the length the platform's fetch would send, so a server that refuses a
+  // chunked request (some token endpoints) reads this one as it would that one
+  const headers = headerRecord(init.headers);
+  if (payload && !Object.keys(headers).some((key) => key.toLowerCase() === "content-length")) headers["content-length"] = String(payload.byteLength);
   return new Promise((resolve, reject) => {
     const req = request(url, {
       method,
-      headers: headerRecord(init.headers),
+      headers,
       agent: false,
       lookup: (_hostname, options, callback) => {
         const done = typeof options === "function" ? options : callback;
@@ -105,18 +143,29 @@ function pinnedRequest(url: URL, init: RequestInit, address: string): Promise<Re
       },
       signal: init.signal ?? undefined,
     }, (incoming) => {
-      const chunks: Buffer[] = [];
-      incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
-      incoming.on("error", reject);
-      incoming.on("end", () => {
-        const headers = new Headers();
-        for (const [key, value] of Object.entries(incoming.headers)) {
-          if (value === undefined) continue;
-          if (Array.isArray(value)) for (const item of value) headers.append(key, item);
-          else headers.set(key, value);
-        }
-        resolve(new Response(Buffer.concat(chunks), { status: incoming.statusCode ?? 502, headers }));
+      const answered = new Headers();
+      for (const [key, value] of Object.entries(incoming.headers)) {
+        if (value === undefined) continue;
+        if (Array.isArray(value)) for (const item of value) answered.append(key, item);
+        else answered.set(key, value);
+      }
+      // The body is handed on as it arrives, so an event stream (a legacy SSE
+      // server, or a sign-in probe of one) is read as it comes, never held
+      // until an end that a stream does not have.
+      const status = incoming.statusCode ?? 502;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          // a stream its reader cancelled takes nothing more
+          const settle = (step: () => void) => { try { step(); } catch { /* cancelled */ } };
+          incoming.on("data", (chunk: Buffer) => settle(() => controller.enqueue(new Uint8Array(chunk))));
+          incoming.on("end", () => settle(() => controller.close()));
+          incoming.on("error", (error: Error) => settle(() => controller.error(error)));
+        },
+        cancel() {
+          req.destroy();
+        },
       });
+      resolve(new Response(NULL_BODY.has(status) ? null : body, { status, headers: answered }));
     });
     req.on("error", reject);
     if (payload) req.write(payload);

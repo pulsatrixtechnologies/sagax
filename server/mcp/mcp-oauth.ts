@@ -27,7 +27,7 @@ import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth, withOfflineAccess } from "./mcp-oauth-discovery.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
-import { guardedFetch } from "../public-fetch.ts";
+import { addressRefusal, guardedFetch } from "../public-fetch.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
 import { setAsideStoresSealedBeforeReset } from "../vault/vault-key-reset.ts";
 
@@ -446,8 +446,8 @@ async function fetchJson(fetcher: typeof fetch, url: string, signal: AbortSignal
   let response: Response;
   try {
     response = await fetcher(url, { headers: { accept: "application/json", "MCP-Protocol-Version": PROTOCOL_VERSION }, signal, redirect: "error" });
-  } catch {
-    return null;
+  } catch (error) {
+    return addressRefusal(error) === undefined ? null : Promise.reject(error); // a refused address ends the discovery, with its sentence
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
@@ -809,8 +809,8 @@ export class McpOAuthManager {
         signal,
         redirect: "error",
       });
-    } catch {
-      throw new McpOAuthError("Could not reach the authorization server to register Sagax.");
+    } catch (error) {
+      throw new McpOAuthError(addressRefusal(error) ?? "Could not reach the authorization server to register Sagax.");
     }
     const body = await readJsonBody(response);
     if (!response.ok || typeof body?.client_id !== "string" || !body.client_id) {
@@ -914,8 +914,8 @@ export class McpOAuthManager {
     let response: Response;
     try {
       response = await this.fetcher(record.tokenEndpoint, { method: "POST", headers, body: form.toString(), signal, redirect: "error" });
-    } catch {
-      throw new McpOAuthError("Could not reach the authorization server.", "network");
+    } catch (error) {
+      throw new McpOAuthError(addressRefusal(error) ?? "Could not reach the authorization server.", addressRefusal(error) ? "address_refused" : "network");
     }
     const body = await readJsonBody(response);
     if (!response.ok || !body) {
@@ -1260,8 +1260,8 @@ export async function probeServer(
         }),
         signal,
       }, fetcher);
-  } catch {
-    return { kind: "unreachable", error: "Could not reach this address. Check the URL and your network." };
+  } catch (error) {
+    return { kind: "unreachable", error: addressRefusal(error) ?? "Could not reach this address. Check the URL and your network." };
   }
   await response.body?.cancel().catch(() => {});
   if (response.status !== 401 && response.status !== 403) {
@@ -1277,10 +1277,9 @@ export async function probeServer(
     if (!challenge) return { kind: "unauthorized", error: "The server answered HTTP 403. Check the address and headers." };
   }
   const challenge = parseBearerChallenge(response.headers.get("www-authenticate"));
-  const discovered = await discover(fetcher, server.url, challenge, signal);
-  if (!discovered) {
-    return { kind: "unauthorized", error: `The server answered HTTP ${response.status} and does not offer OAuth sign-in. Check the headers.` };
-  }
+  const discovered = await discover(fetcher, server.url, challenge, signal).catch((error: unknown) => addressRefusal(error) ?? Promise.reject(error));
+  if (typeof discovered === "string") return { kind: "unreachable", error: discovered };
+  if (!discovered) return { kind: "unauthorized", error: `The server answered HTTP ${response.status} and does not offer OAuth sign-in. Check the headers.` };
   return { kind: "oauth", discovered };
 }
 

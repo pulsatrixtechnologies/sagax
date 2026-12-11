@@ -400,6 +400,7 @@ import { wireCodexSessionLifecycle } from "./drivers/codex/lifecycle.ts";
 import { forgetThreadInEngines, wireThreadForgetting } from "./drivers/thread-forget.ts";
 import { serveStaticUi } from "./static-ui.ts";
 import { PageLive } from "./pages/page-live.ts";
+import { pageVersionChanged } from "../shared/page-changed.ts";
 import { commentsForModel } from "../shared/page-threads.ts";
 import { coalescedRun } from "./coalesced-run.ts";
 import type { EarlyListener } from "./early-listener.ts";
@@ -2649,6 +2650,7 @@ bindLeafHost({
   get orgMemberActive() { return orgMemberActive; },
   get personalRemoteSpec() { return personalRemoteSpec; },
   get pageReaderFor() { return pageReaderFor; },
+  get publishedPageRouteDeps() { return publishedPageRouteDeps; },
   get pageThreadName() { return pageThreadName; },
   get botLoadsPlugins() { return botLoadsPlugins; },
   get linkedFlowAlias() { return linkedFlowAlias; },
@@ -8774,6 +8776,8 @@ const templateLinks = new TemplateLinks(DATA_DIR);
 const publishedPages = new PublishedPages(DATA_DIR);
 /** Who has a published page open, and its annotations as they change. */
 const pageLive = new PageLive();
+// An open page shows its new version at once (shared/page-changed.ts, D-20261210-026).
+publishedPages.onVersion((pageId, version, published) => broadcast(pageVersionChanged(pageId, version, published)));
 // The desktop parent owns the primary lease and delegates one private child
 // claim; a standalone/headless server owns the primary lease itself. Acquire
 // before any durable identity, sessions, config, or Store state is loaded.
@@ -15122,6 +15126,8 @@ interface SseClient {
   presence?: boolean;
   /** APNs token this phone sent on the stream (`x-sagax-push-token`). */
   pushToken?: string;
+  /** Who reads pages here: the page.changed frames it hears (server/pages/page-changed-audience.ts). */
+  pageReader?: PageViewer | null;
   /** Stops the heartbeat and leaves `sseClients` before ending the response;
    * every way a stream ends goes through it (sse-fanout.ts openSseHeartbeat). */
   close: () => void;
@@ -36336,6 +36342,7 @@ ROUTES.push(createThreadsHttpRoutes({
   channelViewerId,
   localPrincipalId,
   viewerIdentity,
+  pageReaderFor,
   sessions,
   sseClients,
   cursorSeq,

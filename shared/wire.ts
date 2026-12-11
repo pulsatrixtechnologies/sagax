@@ -1977,8 +1977,8 @@ export type ServerFrame =
   | { kind: "routine.run"; run: RoutineRun }
   /** A cloud coding agent record changed (server/cloud-agents/manager.ts). */
   | { kind: "cloud.agent"; botId: string; item: CloudAgentWireItem }
-  /** A bot's artifacts changed (server/artifacts/artifacts.ts): ids only, fetch again. */
-  | ArtifactsFrame
+  /** A bot's artifacts changed (server/artifacts/artifacts.ts), or a page (shared/page-changed.ts): ids only, fetch again. */
+  | ArtifactsFrame | import("./page-changed.ts").PageChangedFrame
   /** A bot's task list changed (server/bots/bot-task-list.ts): ids only, fetch again. */
   | BotTasksFrame
   /** #3461: an orchestrator's hand-overs changed state (shared/team-work.ts): ids only, fetch again. */

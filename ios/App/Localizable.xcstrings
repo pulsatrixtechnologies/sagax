@@ -91508,6 +91508,22 @@
         }
       }
     },
+    "This page changed while you were typing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This page changed while you were typing"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page a changé pendant que tu écrivais"
+          }
+        }
+      }
+    },
     "This page is no longer published. Its old link no longer works.": {
       "localizations": {
         "en": {

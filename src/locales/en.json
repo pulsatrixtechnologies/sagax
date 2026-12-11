@@ -15252,6 +15252,8 @@
   "pages.selection.clearCite": "Remove cited passage",
   "pages.edit.applied": "{name} edited this passage",
   "pages.edit.undo": "Undo",
+  "pages.live.updated": "This page changed while you were typing",
+  "pages.live.reload": "Reload",
   "outcomes.replyInChat": "Reply in chat",
   "outcomes.results": "Results",
   "outcomes.recentRuns": "Recent runs",

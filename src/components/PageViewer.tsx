@@ -36,7 +36,7 @@ import { Check, Download, Ellipsis, Highlighter, History, Loader2, MessageSquare
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
-import { PageFrame } from "./PageFrame";
+import { PageFrame, PageFrameSwap } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
 import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader, pageHandlesEscape } from "./PageHeader";
 import { ChatBottomEdge } from "./ChatHeaderBar";
@@ -68,7 +68,8 @@ import { encodeSkinTokens } from "@/lib/page-theme";
 import { MenuItem, PopoverMenu } from "./bot-settings/FilesSection";
 import { PageCapabilityStrip, useCapabilityStripVisible, usePageCapabilityBroker } from "./PageCapabilityStrip";
 import { PageSelectionAsk } from "./PageSelectionAsk";
-import { followedVersion, PageEditUndo, undoEditPlan, type PageEdit } from "./PageEditUndo";
+import { followedVersion, PageEditUndo, PageUpdatedLine, undoEditPlan, type PageEdit } from "./PageEditUndo";
+import { acceptTyping, pushPageData, usePageLiveUpdates } from "@/lib/page-live-updates";
 import type { PageContextRef } from "../../shared/data-context";
 
 export { needsLinkConfirm, pageErrorText, PageFrame };
@@ -229,10 +230,10 @@ export interface PageSurfaceProps {
    * own page over their conversation with its bot. Absent elsewhere (a
    * window of its own, a reading link). */
   ask?: PageAsk;
-  /** A window of its own, with no conversation beside it: the page is asked
-   * again now and then, so a new version from the bot is drawn in place.
-   * "quiet": followed the same way, with no last-refresh line in the bar
-   * (an app open from My apps keeps the conversation's bar, D-20261207-005). */
+  /** A window of its own, with no conversation beside it: its bar shows when
+   * the page last changed. "quiet": no last-refresh line in the bar (an app
+   * open from My apps keeps the conversation's bar, D-20261207-005). Every
+   * open page follows its new versions and data (usePageLiveUpdates). */
   follow?: boolean | "quiet";
   className?: string;
 }
@@ -257,8 +258,6 @@ export interface PageAsk {
   /** Conversation that receives the cite chip on the main composer (#5464). */
   threadId?: string;
 }
-
-export const PAGE_FOLLOW_MS = 5_000;
 
 export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, commentButton, onChange, moreItems, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
   const { dispatch } = useStore();
@@ -333,31 +332,32 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   }, [pageId, update]);
   useEffect(() => load(initialVersion ?? null), [load, initialVersion]);
 
-  // in a window of its own (or from My apps): the newest version, asked now and then
+  // a new version of this page, as the app's live stream says (D-20261210-026):
+  // the newest one this person is given, asked with their own rights
   const [followed, setFollowed] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    if (!follow) return;
-    let live = true;
-    const ask = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      api<{ page: PublishedPageSummary }>(`/api/pages/${encodeURIComponent(pageId)}`)
-        .then((answer) => { if (live) { setFollowed(answer.page.versions.at(-1)?.n); setRefreshedAt(Date.now()); } })
-        .catch(() => { /* the next ask tries again */ });
-    };
-    const timer = setInterval(ask, PAGE_FOLLOW_MS);
-    return () => { live = false; clearInterval(timer); };
-  }, [follow, pageId]);
+  const askNewest = useCallback(() => {
+    api<{ page: PublishedPageSummary }>(`/api/pages/${encodeURIComponent(pageId)}`)
+      .then((answer) => { update(answer.page); setFollowed(answer.page.versions.at(-1)?.n); })
+      .catch(() => { /* the next change asks again */ });
+  }, [pageId, update]);
+  // the person typed in the page and did not save it: a new drawing waits for their click
+  const typingRef = useRef(false);
+  const [held, setHeld] = useState<"version" | "redraw" | null>(null);
 
-  // the bot changed this page: show its new version, at the same place
+  // the bot or the person changed this page: show its new version, at the same place
   // (a version the person sent back with Undo is not drawn again)
   const skippedRef = useRef(0);
-  const newer = followedVersion(newerVersion(version, latestVersion ?? followed), skippedRef.current);
+  const newer = followedVersion(newerVersion(version, Math.max(latestVersion ?? 0, followed ?? 0) || undefined), skippedRef.current);
   // the version the person last asked about from the page, and what the bot
   // answered with: the one line that says so, with Undo
   const askedFromRef = useRef<number | null>(null);
   const [edited, setEdited] = useState<PageEdit | null>(null);
   useEffect(() => {
     if (newer === null || !page) return;
+    if (typingRef.current) {
+      setHeld("version");
+      return;
+    }
     const from = askedFromRef.current;
     if (from !== null && newer > from) {
       askedFromRef.current = null;
@@ -422,6 +422,21 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   // what the page may ask of Sagax (#3413): the same broker as the reading link's
   const broker = usePageCapabilityBroker({ pageId, drawn: `${version ?? ""}:${reloads}`, ...(version !== null ? { version } : {}), preview: () => frameRef.current, frame: innerFrame });
   const capsShown = useCapabilityStripVisible(broker);
+  // new data: into the frame when the page watches it, else drawn again at the same place
+  usePageLiveUpdates(pageId, {
+    onVersion: askNewest,
+    onData: (frame) => {
+      if (pushPageData(frame, broker)) return;
+      if (typingRef.current) setHeld((what) => what ?? "redraw");
+      else setReloads((count) => count + 1);
+    },
+  });
+  const reloadHeld = () => {
+    typingRef.current = false;
+    setHeld(null);
+    if (held === "version" && newer !== null) load(newer);
+    else setReloads((count) => count + 1);
+  };
   useEffect(() => {
     const listen = (event: MessageEvent) => {
       void broker.onMessage(event);
@@ -429,6 +444,8 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       if (broker.guardOpen(event)) return;
       if (acceptPageOpen(event)) return;
       const frame = innerFrame();
+      const typing = acceptTyping(event, frame);
+      if (typing !== null) { typingRef.current = typing; return; }
       const y = acceptScroll(event, frame);
       if (y !== null) rememberPagePlace(pageId, y);
       else if (annotating) setAnnotations((list) => acceptAnnotation(list, event, frame));
@@ -610,7 +627,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           ) : failed && !src ? (
             <PageUnavailable kind="failed" detail={error} onClose={onClose} />
           ) : src ? (
-            <PageFrame src={src} frameRef={frameRef} onLoad={sendScrollEndInset} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
+            <PageFrameSwap src={src} draw={reloads} frameRef={frameRef} onLoad={() => { typingRef.current = false; sendScrollEndInset(); }} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
           ) : (
             <div className="flex flex-1 items-center justify-center"><Loader2 size={16} className="animate-spin text-ink-secondary" /></div>
           )}
@@ -635,6 +652,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               }}
             />
           )}
+          {held && !gone && <PageUpdatedLine onReload={reloadHeld} onClose={() => setHeld(null)} />}
           {ask && edited && !gone && <PageEditUndo botName={ask.botName} busy={busy} onUndo={() => void undoEdit()} onClose={() => setEdited(null)} />}
           {/* the page's foot as a bot chat's (M-20261207-049): the docked
               composer sits below the frame's fade clearance. Without a

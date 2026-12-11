@@ -6,6 +6,7 @@ import type { SessionRecord } from "../auth/sessions.ts";
 import type { PageDataApprovals } from "../pages/page-data-approvals.ts";
 import { createPageDataRefresh, type PageConnectorRead, type PageDataRefreshTarget } from "../pages/page-data-refresh.ts";
 import type { PageLive } from "../pages/page-live.ts";
+import { pageDataChanged } from "../../shared/page-changed.ts";
 import type { PageSources } from "../pages/page-sources.ts";
 import type { PageRecord, PublishedPages } from "../pages/published-pages.ts";
 import { runPageConnectorCall, type PageCapCallDeps } from "../routes/page-cap-calls.ts";
@@ -22,6 +23,8 @@ export interface Host {
   pageSources: Pick<PageSources, "get">;
   pageDataApprovals: PageDataApprovals;
   pageLive: Pick<PageLive, "people" | "data" | "connector" | "isOpen">;
+  /** The app's live stream (/api/events): the page.changed frame (shared/page-changed.ts). */
+  broadcast?(frame: Record<string, unknown>): void;
   customRules: { orgRules(): readonly CustomRule[] };
   /** The reader's own connectors, as a page calls them (server/index.ts). */
   pageReaderConnectors: NonNullable<PageCapCallDeps["connectors"]>;
@@ -131,10 +134,14 @@ export function createPageDataRefreshHost(getHost: () => Host) {
         const page = publishedPages.get(pageId);
         const owner = (IDENTITY.kind === "perspicax" ? page?.ownerId ?? "" : "owner").toLowerCase();
         const caps = publishedPages.capabilities(pageId);
+        const sources = caps?.data ?? [];
+        const connectors = [...new Set([...Object.keys(caps?.connectors ?? {}), ...(caps?.actions?.length ? ["perspicax"] : [])])];
+        // the person's pages open in the app, its windows and the phones (D-20261210-026)
+        if (sources.length || connectors.length) host.broadcast?.({ ...pageDataChanged(pageId, { sources, connectors, ...(page?.ownerId ? { audience: page.ownerId } : {}) }) });
         for (const entry of pageLive.people(pageId)) {
           if (owner && entry.id.toLowerCase() !== owner) continue;
-          for (const name of caps?.data ?? []) pageLive.data(pageId, entry.id, name);
-          for (const connector of new Set([...Object.keys(caps?.connectors ?? {}), ...(caps?.actions?.length ? ["perspicax"] : [])])) pageLive.connector(pageId, entry.id, connector);
+          for (const name of sources) pageLive.data(pageId, entry.id, name);
+          for (const connector of connectors) pageLive.connector(pageId, entry.id, connector);
         }
       },
       log: (line) => console.warn(line),

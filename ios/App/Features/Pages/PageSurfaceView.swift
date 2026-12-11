@@ -106,6 +106,11 @@ struct PageSurfaceView: View {
     @State private var askedFrom: Int?
     @State private var edited: (from: Int, to: Int)?
     @State private var skipped = 0
+    /// The newest version the live stream led to (page.changed, D-20261210-026).
+    @State private var followed: Int?
+    /// The person typed in the page and did not save it: a new drawing waits.
+    @State private var typing = false
+    @State private var held = false
     @FocusState private var titleFocused: Bool
 
     private var theme: PageTheme { Theme.palette.isDark ? .dark : .light }
@@ -120,7 +125,7 @@ struct PageSurfaceView: View {
                         if let capabilities { PageCapabilityStrip(broker: capabilities) }
                         PageWebView(source: source, apiBase: session.pageApiBase, drawID: drawID, dark: theme == .dark, onPlace: { y in
                             PagePlaces.shared.remember(pageId, y: y)
-                        }, capabilities: capabilities, relay: relay,
+                        }, onTyping: { typing = $0 }, capabilities: capabilities, relay: relay,
                         onSelection: ask == nil ? nil : { selection = $0 },
                         askTitle: ask.map { String(localized: "Ask \($0.chat.name)") },
                         onAsk: ask == nil ? nil : { openAsk() },
@@ -147,6 +152,12 @@ struct PageSurfaceView: View {
                     .padding(.horizontal, 12)
                     .transition(.opacity)
             }
+            if held, asking == nil {
+                PageUpdatedLine(onReload: { reloadHeld() }, onClose: { held = false })
+                    .padding(.top, 58)
+                    .padding(.horizontal, 12)
+                    .transition(.opacity)
+            }
             if let error {
                 Text(verbatim: error)
                     .font(Theme.Font.label)
@@ -160,9 +171,14 @@ struct PageSurfaceView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("page-surface-\(pageId)")
         .task(id: pageId) { await load(asked: initialVersion) }
-        .task(id: PageViewRules.followedVersion(PageViewRules.newerVersion(shown: version, latest: latestVersion), skipped: skipped)) {
+        .task(id: PageViewRules.followedVersion(PageViewRules.newerVersion(shown: version, latest: newest), skipped: skipped)) {
             // the bot changed this page: its new version, at the same place
-            guard let newer = PageViewRules.followedVersion(PageViewRules.newerVersion(shown: version, latest: latestVersion), skipped: skipped), page != nil else { return }
+            guard let newer = PageViewRules.followedVersion(PageViewRules.newerVersion(shown: version, latest: newest), skipped: skipped), page != nil else { return }
+            // what the person types in the page is never wiped: the quiet line waits for their tap
+            if typing {
+                held = true
+                return
+            }
             // the answer to an ask about a passage: said once, with Undo
             if let from = askedFrom, newer > from {
                 askedFrom = nil
@@ -177,6 +193,10 @@ struct PageSurfaceView: View {
             if working { current.sawWorking = true; asking = current } else if current.sawWorking { closeAsk() }
         }
         .task(id: "\(version ?? 0)") { await loadPreview() }
+        .onReceive(NotificationCenter.default.publisher(for: .sagaxPageChanged)) { note in
+            guard let change = note.object as? PageChangedFrame, change.pageId == pageId else { return }
+            Task { await follow(change) }
+        }
         .onValueChange(of: theme) { _ in redraw() }
         .onValueChange(of: scenePhase) { phase in
             // back in the app: the page reads again what it read (no timer)
@@ -390,6 +410,7 @@ struct PageSurfaceView: View {
     private func redraw() {
         guard let previewPath else { return }
         drawID += 1
+        typing = false
         // one broker per drawing, like the desktop's: what the frame received starts over
         capabilities = version.flatMap { shown in
             session.pageCapabilityBroker(pageId: pageId, version: shown, relay: relay,
@@ -398,6 +419,42 @@ struct PageSurfaceView: View {
                                          saveFile: { name, _, bytes in hand(name: name, bytes: bytes) })
         }
         source = session.pageWebSource(pageId: pageId, previewPath: previewPath, theme: theme, y: PagePlaces.shared.place(pageId))
+    }
+
+    // MARK: Live updates (page.changed, D-20261210-026)
+
+    /// The newest version this view knows of: the conversation's or the live stream's.
+    private var newest: Int? {
+        let known = max(latestVersion ?? 0, followed ?? 0)
+        return known > 0 ? known : nil
+    }
+
+    /// A page.changed frame for this page: a new version is asked again with
+    /// this phone's rights and drawn; new data goes into the frame when it
+    /// watches it, else the page is drawn again at the same place.
+    private func follow(_ change: PageChangedFrame) async {
+        if change.change == .version {
+            guard let client = session.settingsClient, let next = try? await client.publishedPage(id: pageId) else { return }
+            page = next
+            followed = next.versions.last?.n
+            onShown?(next, version)
+            return
+        }
+        let sources = change.sources ?? capabilities?.state.caps?.data ?? []
+        let taken = sources.map { capabilities?.dataChanged($0) ?? false }
+        if PageViewRules.dataStaysInPlace(taken: taken, connectors: change.connectors) { return }
+        if typing { held = true } else { redraw() }
+    }
+
+    /// The quiet line's Reload: the newest version, or the same one drawn again.
+    private func reloadHeld() {
+        held = false
+        typing = false
+        if let newer = PageViewRules.followedVersion(PageViewRules.newerVersion(shown: version, latest: newest), skipped: skipped) {
+            Task { await load(asked: newer) }
+        } else {
+            redraw()
+        }
     }
 
     // MARK: Ask about a passage

@@ -10,12 +10,18 @@
  * The page id must be one a pages server behind /pages/ knows (the capture
  * script runs one); without it the frame shows that server's 404. Every
  * message the viewer sends to a bot lands in window.__sent and every write in
- * window.__writes, so a headless run can check what one click did. */
+ * window.__writes, so a headless run can check what one click did.
+ * &live=1 (D-20261210-026): window.__pageChanged(n) adds version n and sends
+ * the page.changed frame the app's live stream would carry; &updated=1 draws
+ * the quiet line a person typing in the page sees instead. */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { PageSurface } from "../components/PageViewer";
 import { PagePublishCard } from "../components/PublishedPages";
+import { PageUpdatedLine } from "../components/PageEditUndo";
+import { publishLiveFrame } from "../lib/live-events";
+import { pageVersionChanged } from "../../shared/page-changed";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, type Message, type useStore } from "../state/store";
@@ -136,6 +142,11 @@ window.fetch = async (input, init) => {
   return reply({ ok: true });
 };
 
+(window as unknown as { __pageChanged(n: number): void }).__pageChanged = (n: number) => {
+  page = { ...page, title: "Rapport mensuel (octobre)", versions: [...page.versions, { n, kind, title: "Rapport mensuel", createdAt: now, state: "proposed", bytes: 1500, botId: page.botId }] };
+  publishLiveFrame(pageVersionChanged(pageId, n, false));
+};
+
 const store = {
   state: {},
   dispatch: (action: unknown) => { window.__sent.push(action); },
@@ -160,6 +171,7 @@ function Gallery() {
       {open && (
         <div className="fixed inset-0 z-50 flex" data-gallery-page-surface="">
           <PageSurface pageId={pageId} follow={ownWindow} onClose={() => setOpen(false)} />
+          {params.get("updated") === "1" && <PageUpdatedLine onReload={() => {}} onClose={() => {}} />}
         </div>
       )}
     </div>

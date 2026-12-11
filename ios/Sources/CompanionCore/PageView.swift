@@ -261,6 +261,24 @@ public enum PageViewRules {
     /// A scroll report from the preview (`parseScrollMessage`): only a whole
     /// number of pixels, else nil. The page's own scripts can post the same
     /// message; it is only ever used to place the next drawing.
+    /// The page's typing flag (`sagax-page-typing`, shared/page-changed.ts):
+    /// the person typed in the page and did not save it, so a new drawing
+    /// waits for their tap. Nil for anything else.
+    public static func parseTyping(_ data: Any?) -> Bool? {
+        guard let record = data as? [String: Any], record["type"] as? String == "sagax-page-typing" else { return nil }
+        guard let v = record["v"] as? NSNumber, !isBool(v), v.doubleValue == 1 else { return nil }
+        guard let typing = record["typing"] as? NSNumber, isBool(typing) else { return nil }
+        return typing.boolValue
+    }
+
+    /// New data reached the page in place (page.changed, D-20261210-026):
+    /// every source it was told about is one its frame watches (the broker's
+    /// answers) and no connector read needs a drawing. False: draw it again,
+    /// at the same place. Pure.
+    public static func dataStaysInPlace(taken: [Bool], connectors: [String]?) -> Bool {
+        !taken.isEmpty && taken.allSatisfy { $0 } && (connectors?.isEmpty ?? true)
+    }
+
     public static func parseScroll(_ data: Any?) -> Int? {
         guard let record = data as? [String: Any] else { return nil }
         guard record["type"] as? String == scrollMessage else { return nil }

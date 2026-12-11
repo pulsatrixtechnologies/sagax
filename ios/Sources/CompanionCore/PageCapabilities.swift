@@ -146,6 +146,13 @@ public enum PageCapRules {
         return record["type"] as? String == PageCapMessage.hello && wholeNumber(record["v"]) == 1
     }
 
+    /// The data sources a page's bridge says it subscribed to, in its hello
+    /// (D-20261210-026); nil when the hello names none.
+    public static func watches(_ data: Any?) -> Set<String>? {
+        guard let record = data as? [String: Any], let list = record["watch"] as? [Any] else { return nil }
+        return Set(list.prefix(200).compactMap(validSource))
+    }
+
     /// A data source name the route takes.
     public static func validSource(_ name: Any?) -> String? {
         guard let name = name as? String, name.range(of: #"^[\w-]{1,80}$"#, options: .regularExpression) != nil else { return nil }
@@ -446,6 +453,8 @@ public final class PageCapabilityBroker: ObservableObject {
     private var links = Set<String>()
     private var refs = Set<String>()
     private var readNames: [String] = []
+    /// What the page subscribed to, as its bridge says (D-20261210-026).
+    private var watched = Set<String>()
     private var lastEvent: [String: Date] = [:]
     private var lastOpen: (url: URL, at: Date)?
     private var seq = 0
@@ -477,6 +486,7 @@ public final class PageCapabilityBroker: ObservableObject {
     @discardableResult
     public func receive(_ data: Any?, fromClick: Bool) async -> Bool {
         if PageCapRules.isHello(data) {
+            if let watches = PageCapRules.watches(data) { watched = watches }
             post(["type": PageCapMessage.ready, "taken": true])
             return true
         }
@@ -542,6 +552,16 @@ public final class PageCapabilityBroker: ObservableObject {
             _ = await askLink(url)
         }
         return true
+    }
+
+    /// The live stream says a data source was read again (page.changed,
+    /// D-20261210-026): the page is told; true when it watches that source
+    /// (it reads it again in place), false when only a new drawing shows it.
+    @discardableResult
+    public func dataChanged(_ name: String) -> Bool {
+        guard let caps = state.caps, caps.data.contains(name) else { return false }
+        post(["type": PageCapMessage.event, "cap": "data", "name": name])
+        return watched.contains(name)
     }
 
     /// The app came back to the screen: the page reads again what it read.

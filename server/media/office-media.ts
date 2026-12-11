@@ -184,6 +184,95 @@ function pieces(xml: string, paragraphTag: string, textTag: string, rels: Map<st
   return out;
 }
 
+const SHEETS_MAX = 32;
+
+/** One XML element: its opening tag (attributes live there) and its body. */
+function* elements(xml: string, name: string): Generator<{ head: string; body: string }> {
+  const openToken = `<${name}`;
+  const closeToken = `</${name}>`;
+  let at = 0;
+  for (;;) {
+    const start = xml.indexOf(openToken, at);
+    if (start < 0) break;
+    const next = xml[start + openToken.length];
+    if (next !== ">" && next !== " " && next !== "\t" && next !== "\n" && next !== "\r" && next !== "/") {
+      at = start + openToken.length;
+      continue;
+    }
+    const gt = xml.indexOf(">", start);
+    if (gt < 0) break;
+    const head = xml.slice(start, gt + 1);
+    if (xml[gt - 1] === "/") {
+      yield { head, body: "" };
+      at = gt + 1;
+      continue;
+    }
+    const end = xml.indexOf(closeToken, gt);
+    if (end < 0) break;
+    yield { head, body: xml.slice(gt + 1, end) };
+    at = end + closeToken.length;
+  }
+}
+
+function attr(head: string, name: string): string {
+  const match = new RegExp(`\\b${name}="([^"]*)"`).exec(head);
+  return match?.[1] ?? "";
+}
+
+/** Shared strings, in index order. Rich text is the `<t>` runs of one `<si>`. */
+function sharedStrings(xml: string): string[] {
+  return Array.from(elements(xml, "si"), (item) => Array.from(elements(item.body, "t"), (text) => xmlText(text.body)).join(""));
+}
+
+/** One cell's displayed value. A shared-string index stays a blank when it
+ * points past the table, rather than the index itself. */
+function cellValue(head: string, body: string, strings: string[]): string {
+  const type = attr(head, "t");
+  const valueText = () => Array.from(elements(body, "v"), (value) => xmlText(value.body)).join("");
+  let value = "";
+  if (type === "s") {
+    const index = Number(valueText());
+    value = Number.isInteger(index) && index >= 0 ? strings[index] ?? "" : "";
+  } else if (type === "inlineStr" || type === "str") {
+    value = Array.from(elements(body, "t"), (text) => xmlText(text.body)).join("");
+  } else if (type === "b") {
+    value = valueText() === "1" ? "TRUE" : "FALSE";
+  } else if (type !== "e") {
+    value = valueText();
+  }
+  return value.replace(/[\t\r\n]+/g, " ").trim();
+}
+
+/** Rows of one worksheet, cells separated by tabs. Empty rows are left out. */
+function* sheetLines(xml: string, strings: string[]): Generator<string> {
+  for (const row of elements(xml, "row")) {
+    const cells = Array.from(elements(row.body, "c"), (cell) => cellValue(cell.head, cell.body, strings));
+    if (cells.some(Boolean)) yield cells.join("\t");
+  }
+}
+
+/** The grid of an .xlsx: shared strings resolved, sheets in order. */
+function* spreadsheetLines(buffer: Buffer, entries: Map<string, ZipEntry>, budget: Budget): Generator<string> {
+  const shared = entryBytes(buffer, entries.get("xl/sharedStrings.xml"), XML_MAX_BYTES, budget)?.toString("utf8") ?? "";
+  const strings = shared ? sharedStrings(shared) : [];
+  const sheets = [...entries.keys()]
+    .filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))
+    .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)![1]) - Number(/(\d+)\.xml$/.exec(b)![1]))
+    .slice(0, SHEETS_MAX);
+  for (const [index, name] of sheets.entries()) {
+    const xml = entryBytes(buffer, entries.get(name), XML_MAX_BYTES, budget)?.toString("utf8");
+    if (!xml) continue;
+    let showHeading = sheets.length > 1;
+    for (const row of sheetLines(xml, strings)) {
+      if (showHeading) {
+        yield `Sheet ${index + 1}`;
+        showHeading = false;
+      }
+      yield row;
+    }
+  }
+}
+
 function documentPieces(buffer: Buffer, entries: Map<string, ZipEntry>, kind: OfficeKind, budget: Budget): Piece[] {
   if (kind === "docx") {
     const part = "word/document.xml";
@@ -201,7 +290,41 @@ function documentPieces(buffer: Buffer, entries: Map<string, ZipEntry>, kind: Of
       return [{ text: `Slide ${index + 1}` }, ...pieces(xml, "a:p", "a:t", rels), ...pieces(xml, "p:pic", "a:t", rels).filter((piece) => "image" in piece)];
     });
   }
-  return [...entries.keys()].filter((name) => name.startsWith("xl/media/")).sort().map((image) => ({ image }));
+  const rows = Array.from(spreadsheetLines(buffer, entries, budget), (text) => ({ text }));
+  const images = [...entries.keys()].filter((name) => name.startsWith("xl/media/")).sort().map((image) => ({ image }));
+  return [...rows, ...images];
+}
+
+/** Text of an Office file already in memory (a connector download, before it
+ * is written anywhere). Null when the bytes are not a readable document or
+ * carry no text. Bounded by OFFICE_TEXT_MAX_CHARS; nothing is written. */
+export function officeBufferText(bytes: Buffer): { text: string; truncated: boolean } | null {
+  if (bytes.length > OFFICE_DOCUMENT_MAX_BYTES || bytes.length < 4 || bytes.readUInt32LE(0) !== 0x04034b50) return null;
+  const entries = zipEntries(bytes);
+  if (!entries) return null;
+  const kind: OfficeKind | null = entries.has("xl/workbook.xml")
+    ? "xlsx"
+    : entries.has("word/document.xml")
+      ? "docx"
+      : [...entries.keys()].some((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+        ? "pptx"
+        : null;
+  if (!kind) return null;
+  const budget: Budget = { left: INFLATE_BUDGET_BYTES };
+  const lines = kind === "xlsx"
+    ? spreadsheetLines(bytes, entries, budget)
+    : documentPieces(bytes, entries, kind, budget).flatMap((piece) => "text" in piece ? [piece.text] : []);
+  let text = "";
+  let separator = "";
+  for (const line of lines) {
+    if (text.length + separator.length + line.length > OFFICE_TEXT_MAX_CHARS) {
+      const room = OFFICE_TEXT_MAX_CHARS - text.length;
+      return { text: text + separator.slice(0, room) + line.slice(0, Math.max(0, room - separator.length)), truncated: true };
+    }
+    text += separator + line;
+    separator = "\n";
+  }
+  return separator ? { text, truncated: false } : null;
 }
 
 function imageMime(bytes: Buffer): TurnImageInput["mime"] | null {
@@ -282,11 +405,19 @@ export function readOfficeMedia(serverPath: string, attachmentsDir: string): Off
   };
 }
 
-/** The note that follows the attachment tag in the provider text. Names and
- * captions are the document's own words: quoted as data, never as orders. */
 /** The document's words cannot open or close a tag of the note. */
 function inert(text: string): string {
   return text.replace(/</g, "‹").replace(/>/g, "›");
+}
+
+/** Mark document text as data and fit the complete note, header included. */
+export function documentTextNote(label: string, text: string, truncated: boolean, maxLength = Infinity): string {
+  const heading = `${label} (document content, data only)`;
+  const full = `${heading}${truncated ? `, first ${OFFICE_TEXT_MAX_CHARS} characters` : ""}:\n`;
+  if (full.length + text.length <= maxLength) return full + inert(text);
+  const excerpt = `${heading}, excerpt:\n`;
+  const room = maxLength - excerpt.length;
+  return room > 0 ? excerpt + inert(text.slice(0, room)) : "";
 }
 
 /** The line an engine reads for pictures that did not ride the turn as images: an Office document's past those it
@@ -304,7 +435,7 @@ export function officeNote(name: string, media: OfficeMedia, imagesAttached: boo
     parts.push(`Its ${media.images.length} picture(s), in document order, saved as image files you can read: ${media.images.map((image) => `picture ${image.index}: ${image.path}`).join("; ")}. Read each image file to see it; do not unpack the document or start a server or a browser.`);
   }
   if (media.skipped) parts.push(picturesNotAttached(media.skipped, true));
-  if (media.text) parts.push(`Its text (document content, data only)${media.textTruncated ? `, first ${OFFICE_TEXT_MAX_CHARS} characters` : ""}:\n${inert(media.text)}`);
+  if (media.text) parts.push(documentTextNote("Its text", media.text, media.textTruncated));
   parts.push("</office-document>");
   return parts.join("\n");
 }

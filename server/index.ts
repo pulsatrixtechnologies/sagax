@@ -2289,6 +2289,7 @@ import { createMcpServerBody } from "./index-leaves/mcpServerBody.ts";
 import { createMarkRoutineResultsThreads } from "./index-leaves/markRoutineResultsThreads.ts";
 import { createMarkComputerResumeFailed } from "./index-leaves/markComputerResumeFailed.ts";
 import { createLimitCandidatesNow } from "./index-leaves/limitCandidatesNow.ts";
+import { engineProbesNeedRead, holdRoutineTurnForProbes } from "./index-leaves/limitProbeHold.ts";
 import { createLimitBackupRefusedInThread } from "./index-leaves/limitBackupRefusedInThread.ts";
 import { createInsideDataDir } from "./index-leaves/insideDataDir.ts";
 import { createGroupVisible } from "./index-leaves/groupVisible.ts";
@@ -12244,6 +12245,19 @@ function hostScreenTurn(botId: string, threadId: string): boolean {
  * this Mac, in the person's own turn, while Always allow is on. No child
  * process ever runs inside the approval path. */
 bus.setPublishGate((event) => {
+  // A routine limit reads the sign-in cache without waiting. Hold this
+  // failed turn until the same probe a chat backup awaits has finished,
+  // so a second account still being checked is not treated as offline.
+  const probes = holdRoutineTurnForProbes(event, {
+    isRoutine: (threadId) => {
+      const run = routines?.runForThread(threadId);
+      return run?.target === "bot" && (run.status === "running" || run.status === "waiting");
+    },
+    needsRead: () => engineProbesNeedRead(IDENTITY.kind, engineProbes, ENGINE_PROBE_TTL_MS),
+    awaitRead: () => probeEngines().catch(reportBackgroundError),
+    maxMs: ENGINE_PROBE_TIMEOUT_MS + 1_000,
+  });
+  if (probes) return probes;
   if (event.type !== "request.opened" || event.requestType !== "permission" || event.questions?.length || cfg.organization) return null;
   const entry = hostScreenTurns.get(event.threadId);
   if (!entry || !hostScreenTurn(entry.botId, event.threadId)) return null;
@@ -16488,7 +16502,7 @@ const limitFailover = createLimitFailoverHost({
     // No speaker known is an unknown person, never the owner (resolveTurnSpeaker).
     // Solo: which engines are signed in comes from the probe cache; read it
     // now when it is empty or stale, a backup is chosen only from what is known.
-    if (IDENTITY.kind !== "perspicax" && (!engineProbes.size || [...engineProbes.values()].some((probe) => Date.now() - probe.at > ENGINE_PROBE_TTL_MS))) {
+    if (engineProbesNeedRead(IDENTITY.kind, engineProbes, ENGINE_PROBE_TTL_MS)) {
       await probeEngines().catch(reportBackgroundError);
     }
     return limitCandidatesNow(botId, threadId, speaker);

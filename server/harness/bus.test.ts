@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENTS_DIR, ensureDirs } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
-import { EventBus } from "./bus.ts";
+import { EventBus, GATE_MAX_MS } from "./bus.ts";
 
 const redactCalls = vi.hoisted(() => ({ texts: [] as string[] }));
 vi.mock("../redact.ts", async (importOriginal) => {
@@ -576,6 +576,53 @@ describe("publish gate (parité R10)", () => {
     bus.subscribe((event) => { seen.push(event); });
     bus.publish(opened("t1", { screenApp: { label: "Forged", bundleId: "x", team: "y" } }));
     expect("screenApp" in (seen[0] as object)).toBe(false);
+  });
+});
+
+describe("publish gate probe hold", () => {
+  // A routine limit is decided from the sign-in cache without waiting. The
+  // failed turn is held until that probe finishes. The probe's own timeout
+  // is longer than the screen-app cap, so the hold names its own cap.
+  const failed = {
+    type: "turn.completed", ok: false, threadId: "run-1", provider: "claude", eventId: "limit", createdAt: "2026-10-21T00:00:00.000Z",
+  } as unknown as RuntimeEvent;
+
+  it("still releases at the screen-app cap when the hold names nothing longer", async () => {
+    vi.useFakeTimers();
+    try {
+      const bus = new EventBus(() => {});
+      const seen: string[] = [];
+      bus.subscribe((event) => { seen.push(event.eventId); });
+      bus.setPublishGate(() => new Promise(() => {}));
+      bus.publish(failed);
+      await vi.advanceTimersByTimeAsync(GATE_MAX_MS - 1);
+      expect(seen).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(seen).toEqual(["limit"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits out a sign-in probe that takes longer than the screen-app cap", async () => {
+    vi.useFakeTimers();
+    try {
+      const bus = new EventBus(() => {});
+      const seen: string[] = [];
+      bus.subscribe((event) => { seen.push(event.eventId); });
+      bus.setPublishGate(() => {
+        const pending = new Promise<RuntimeEvent>(() => {}) as Promise<RuntimeEvent> & { maxMs?: number };
+        pending.maxMs = GATE_MAX_MS + 5_000;
+        return pending;
+      });
+      bus.publish(failed);
+      await vi.advanceTimersByTimeAsync(GATE_MAX_MS);
+      expect(seen).toEqual([]);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(seen).toEqual(["limit"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

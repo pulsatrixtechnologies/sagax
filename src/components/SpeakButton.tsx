@@ -4,11 +4,10 @@ import { speaker } from "@/lib/tts";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import type { ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { MessageMenuItem } from "./MessageBar";
 import { t } from "@/lib/i18n";
 
 /** The state and action of reading one message aloud, shared by the button
- * and the message menu entry. */
+ * and the message menus. */
 export function useSpeakControl({
   text,
   botId,
@@ -92,19 +91,5 @@ export function SpeakButton({
     >
       {preparing ? <Loader2 size={14} className="animate-spin" /> : mine ? <Square size={14} className="fill-current" /> : <Volume2 size={14} />}
     </button>
-  );
-}
-
-/** The same control as a "…" menu entry, with its words beside the icon. */
-export function SpeakMenuItem(props: Parameters<typeof useSpeakControl>[0]) {
-  const { label, ready, mine, preparing, toggle } = useSpeakControl(props);
-  return (
-    <MessageMenuItem
-      label={label}
-      disabled={!ready}
-      active={mine}
-      onSelect={toggle}
-      icon={preparing ? <Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> : mine ? <Square size={16} strokeWidth={1.5} className="fill-current" /> : <Volume2 size={16} strokeWidth={1.5} />}
-    />
   );
 }

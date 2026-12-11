@@ -37,16 +37,12 @@ vi.mock("./ToolActivity", async (importOriginal) => ({
 // to re-renders this component, so every render of it is counted.
 vi.mock("./SpeakButton", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./SpeakButton")>();
-  const { SpeakButton, SpeakMenuItem } = actual;
+  const { SpeakButton } = actual;
   return {
     ...actual,
     SpeakButton: (props: Parameters<typeof SpeakButton>[0]) => {
       renders.speak++;
       return SpeakButton(props);
-    },
-    SpeakMenuItem: (props: Parameters<typeof SpeakMenuItem>[0]) => {
-      renders.speak++;
-      return SpeakMenuItem(props);
     },
   };
 });

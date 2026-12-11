@@ -203,10 +203,13 @@ describe("skin picker", () => {
 describe("Settings → Account and General, compact", () => {
   it("keeps Account identity-only and About me as a row; cleanup lives on Backups and storage (the owner 2026-11-06)", async () => {
     device();
-    const { SettingsModal } = await import("./SettingsModal");
     const { GeneralPage } = await import("./settings/AppPage");
+    const { AccountCard } = await import("./settings/AccountCard");
     const { ThreadCleanupSettings } = await import("./ThreadCleanupSettings");
-    const html = renderToStaticMarkup(createElement(StoreProvider, null, createElement(SettingsModal)));
+    // Updated for D-20261211-004: Account is a page of its own (the store's first section opens it, a lazy
+    // screen), so General's cards are read on GeneralPage and the account card on its own.
+    const html = renderToStaticMarkup(createElement(StoreProvider, null, createElement(GeneralPage)));
+    const accountHtml = renderToStaticMarkup(createElement(StoreProvider, null, createElement(AccountCard, { lockedServer: null })));
     // M-20261127-068: Advanced is a ▸ row on General; the technical cards stay one page further
     expect(html).toContain('data-settings-card="general.advanced"');
     for (const id of ["general.threadCleanup", "general.roomTurns", "general.mcpCalls", "general.loopGuard"]) {
@@ -234,7 +237,9 @@ describe("Settings → Account and General, compact", () => {
     // #4457: General's cards wrap groups of rows (Appearance, Notifications,
     // Mascots, System); the account card is the one card of Account
     const plain = html.match(/data-settings-card="[^"]*"(?! data-open| data-settings-subpage-row)/g) ?? [];
-    expect(plain).toContain('data-settings-card="general.account"');
+    // Updated for D-20261211-004: the account card is Account's Profile card now, not one of General's
+    expect(accountHtml).toContain('data-settings-card="general.account"');
+    expect(plain).not.toContain('data-settings-card="general.account"');
     for (const card of plain) expect(['data-settings-card="general.account"', 'data-settings-card="general.input"', 'data-settings-card="appearance.skin"', 'data-settings-card="general.notifications"', 'data-settings-card="general.mascots"', 'data-settings-card="general.system"', 'data-settings-card="connections.audio"', 'data-settings-card="voice.microphone"', 'data-settings-card="general.bots"'], card).toContain(card);
   });
 });

@@ -321,9 +321,16 @@ describe("page Full screen (#2043)", () => {
     const button = host.querySelector<HTMLButtonElement>("[data-page-fullscreen]");
     const share = host.querySelector("[data-page-share]");
     const frame = host.querySelector("[data-page-viewer-frame]");
+    const cluster = host.querySelector("[data-page-action-cluster]");
     expect(button).not.toBeNull();
     expect(share).not.toBeNull();
-    expect(button!.parentElement).toBe(share!.parentElement);
+    expect(cluster).not.toBeNull();
+    // D-20261210-029: Full screen joins the other icon actions in the one
+    // expanding cluster. Share stays the next control, in the header, and
+    // the control is still not inside the page frame.
+    expect(cluster!.contains(button)).toBe(true);
+    expect(share!.parentElement).toBe(cluster!.parentElement);
+    expect(cluster!.nextElementSibling).toBe(share);
     expect(frame?.contains(button) ?? false).toBe(false);
   });
 

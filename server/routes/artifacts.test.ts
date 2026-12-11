@@ -97,7 +97,8 @@ describe("POST /api/internal/artifacts (the bot's tools)", () => {
     const id = saved.sent?.body.artifact.id as string;
     expect(store.get(id)).toMatchObject({ botId: "bot-1", threadId: "t1", ownerPrincipalId: "p-1" });
 
-    expect((await call({ tool: "list_artifacts", args: {} })).sent?.body.artifacts).toHaveLength(1);
+    // M-20261210-003: list_artifacts is list_pages under its old name; it answers pages
+    expect((await call({ tool: "list_artifacts", args: {} })).sent?.body.pages).toHaveLength(1);
     expect((await call({ tool: "update_artifact", args: { artifact_id: id, favorite: true, paused: true } })).sent)
       .toMatchObject({ status: 200, body: { artifact: { favorite: true, refresh: { state: "paused" } } } });
     expect((await call({ tool: "update_artifact", args: { artifact_id: "nope" } })).sent?.status).toBe(400);
@@ -112,7 +113,7 @@ describe("POST /api/internal/artifacts (the bot's tools)", () => {
     const other = internal(store, { botId: "bot-2" });
     expect((await other({ tool: "update_artifact", args: { artifact_id: id, title: "B" } })).sent?.status).toBe(404);
     expect((await other({ tool: "delete_artifact", args: { artifact_id: id } })).sent?.status).toBe(404);
-    expect((await other({ tool: "list_artifacts", args: {} })).sent?.body.artifacts).toEqual([]);
+    expect((await other({ tool: "list_artifacts", args: {} })).sent?.body.pages).toEqual([]);
   });
 
   it("refuses another conversation, an unknown tool, and passes other paths", async () => {

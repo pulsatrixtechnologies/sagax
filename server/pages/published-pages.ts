@@ -40,6 +40,7 @@ import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIG
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, sameOwner, sharedPagesFor } from "./page-reach.ts";
+import { pageRoom } from "./page-room.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
@@ -79,7 +80,6 @@ const CONTENT_CACHE_BYTES = 16 * 1024 * 1024;
 export function pageOwnerFor(task: { ownerPrincipalId?: string } | null | undefined, botOwnerPrincipalId: string): string {
   return threadOwner(task, botOwnerPrincipalId);
 }
-
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -530,22 +530,10 @@ export class PublishedPages {
     if (input.pageId && (!page || !botMayRevisePage(page, input))) {
       return refuse(404, "not_found", "page_id: no page of this conversation has that id. Leave it out to propose a new page.");
     }
-    const sizeOf = (entry: PageRecord) => entry.versions.reduce((inner, version) => inner + version.bytes, 0) + this.keptBytes(entry.id);
-    const total = pages.reduce((sum, entry) => sum + sizeOf(entry), 0);
-    if (total + bytes > PAGE_LIMITS.totalBytes) return refuse(409, "server_full", "Published pages are full on this server; the person must delete some first.");
-    // The person's own share, for a new page and for a new version alike
-    // (a new version counts against the page's person).
-    const person = page ? page.ownerId : input.ownerId;
-    const theirs = pages.filter((entry) => sameOwner(entry.ownerId, person)).reduce((sum, entry) => sum + sizeOf(entry), 0);
-    if (theirs + bytes > PAGE_LIMITS.bytesPerOwner) return refuse(409, "owner_full", "This person's pages are full; they must delete some first.");
+    // D-20261210-034: the one cap, every page counted (page-room.ts)
+    const full = pageRoom(pages, { page, ownerId: input.ownerId, botId: input.botId, bytes }, this.keptBytes);
+    if (full) return full;
     if (!page) {
-      if (pages.length >= PAGE_LIMITS.pages) return refuse(409, "too_many", `This server keeps at most ${PAGE_LIMITS.pages} pages; the person must delete one first.`);
-      if (pages.filter((entry) => sameOwner(entry.ownerId, input.ownerId)).length >= PAGE_LIMITS.pagesPerOwner) {
-        return refuse(409, "too_many_owner", `This person has ${PAGE_LIMITS.pagesPerOwner} pages; they must delete one first.`);
-      }
-      if (pages.filter((entry) => entry.botId === input.botId).length >= PAGE_LIMITS.pagesPerBot) {
-        return refuse(409, "too_many_bot", `This bot already proposed ${PAGE_LIMITS.pagesPerBot} pages; the person must delete one first.`);
-      }
       page = {
         id: randomBytes(12).toString("base64url"),
         ...(input.ownerId ? { ownerId: input.ownerId } : {}),
@@ -1183,6 +1171,20 @@ export class PublishedPages {
     this.dropContent(id);
     this.tell(this.removedListeners, id);
     return true;
+  }
+
+  /** page-source-store.ts: the one cap (page-room.ts) for a page that refreshes itself. */
+  room(input: { pageId?: string; ownerId?: string; botId: string; bytes: number }): PageError | null {
+    const pages = this.snapshot();
+    return pageRoom(pages, { page: input.pageId ? pages.find((entry) => entry.id === input.pageId) : undefined, ownerId: input.ownerId, botId: input.botId, bytes: input.bytes }, this.keptBytes);
+  }
+
+  /** page-source-store.ts: one change of the index and its contents (null drops one). */
+  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T {
+    const pages = this.snapshot();
+    const out = work(pages, (id, n, content) => (content === null ? this.dropContent(id, n) : this.writeContent(id, n, content)));
+    this.save(pages);
+    return out;
   }
 
   removeConversationDrafts(threadIds: readonly string[]): void {

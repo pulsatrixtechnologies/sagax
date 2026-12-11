@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // An artifact refreshes on the server while a window holds its watch lease
-// (server/artifacts/artifact-refresh.ts), and a Perspicax tool source is one
+// (server/pages/page-source-refresh.ts), and a Perspicax tool source is one
 // short MCP session per run. The window renews the lease every 45 s only while
 // it is visible: none while it is hidden (the lease lapses, the source stops),
 // and one renewal at once when it shows again.

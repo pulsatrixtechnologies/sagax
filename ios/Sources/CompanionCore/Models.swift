@@ -839,6 +839,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var callId: String? = nil
     /// Words said on a voice call. The thread draws one card per callId.
     public var voiceCall: VoiceCallMeta? = nil
+    /// A user line an external interface relayed (shared/wire.ts `relayed`):
+    /// nobody typed it in one of this workspace's clients.
+    public var relayed: Bool? = nil
     /// Which signed-in person sent a user line on a shared workspace.
     public var sender: MessageAuthor? = nil
     /// A user-role line another bot delivered into this conversation.
@@ -877,6 +880,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     /// A page the bot proposed (`propose_page`, shared/wire.ts
     /// `pagePublish`): drawn as the card the person publishes it from.
     public var pagePublish: PagePublishRef? = nil
+    /// A page that refreshes itself (`artifactCard`, shared/wire.ts): drawn
+    /// as the same page card, on its last version (M-20261210-003).
+    public var artifactCard: ArtifactCardRef? = nil
     /// User messages: the Data result or the page (`page`, 2026-10-28) the
     /// person was viewing when they sent it. The page draws as a chip over
     /// the words; the text stays exactly what they typed.

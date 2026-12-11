@@ -1,15 +1,13 @@
-// The voice call pill (voice mode): a compact rounded pill centered at the
-// top of the chat column, under the bot's name chip: the bot's avatar, a
-// dotted live waveform, then Settings, Transcript, Mic and End. Collapsed,
-// it takes only its own small row of the layout (ChatView's banner stack).
-// Settings or Transcript expand it downward into a card of the same width
-// that overlays the thread and closes on Escape or a click outside. The card
-// grows out of the pill row's bottom edge (a 0fr to 1fr grid row and opacity,
-// MenuMotion useReveal) and folds back into it; the row itself never moves. On a narrow
-// column the waveform shrinks first, then folds away; the controls never
-// shrink.
+// The voice call pill: one dark rounded bar on the conversation header.
+// Left to right: the bot's mascot, a row of dots that follow the call's
+// voice level, then Settings, Transcript, Mic and a red Hang up. Push to
+// talk, when that input is on, sits in front of Settings. The Settings card
+// (hold, alerts, enrollment, preview) and the transcript open downward over
+// the thread and close on Escape or a click outside. The card grows out of
+// the row's bottom edge (MenuMotion useReveal); the row itself never moves.
+// Clicking the mascot reduces the bar when the bot is not speaking.
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Hand, MessageSquareMore, Mic, MicOff, Pause, PhoneOff, Play, Settings } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 
 import { useStore, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -24,8 +22,8 @@ import { useVoiceModeSettings, voiceSettingsForBot, writeVoiceForBot, writeVoice
 import { providerCallOptions, shownVoiceName } from "@/lib/voice-mode/provider-options";
 import { forgetVoiceprint } from "@/lib/voice-mode/speaker-id";
 import { mascotHex } from "@/lib/mascot";
+import { CallBarRow } from "./CallBarRow";
 import { isCatalogVoiceProvider, voiceProviderLabel, type VoiceTtsProvider } from "../../../shared/voice-providers";
-import { BotAvatar } from "../Avatar";
 import { REVEAL_MOTION_MS, REVEAL_SHELL_CLASS, reducedMotion, useReveal } from "../MenuMotion";
 import type { LiveCallMetrics as CallMetrics } from "@/lib/voice-mode/live-call-store";
 import { formatCallTime, phaseLabel } from "@/lib/voice-mode/call-labels";
@@ -77,12 +75,9 @@ export interface VoiceModeBarProps {
   defaultPanel?: "settings" | "transcript";
   /** gallery / tests: voices without hitting the server */
   galleryVoices?: VoiceOption[];
+  /** gallery / tests: a frozen dot row, so a capture does not sample audio */
+  dotLevels?: readonly number[];
 }
-
-const COLUMN = 7; // px between dot columns (CSS pixels)
-const ROW = 6; // px between dots in a column
-const RADIUS = 2; // a dot is 4px wide
-const ROWS = 5; // dots in the tallest column
 
 /** Time since the call started (or the bar opened), ticking once a second. */
 function useCallElapsed(startedAt?: number): number {
@@ -95,82 +90,10 @@ function useCallElapsed(startedAt?: number): number {
   return now - started;
 }
 
-function amplitude(analyser: AnalyserNode | null, data: Uint8Array<ArrayBuffer>, bars: number): number[] {
-  if (!analyser) return Array.from({ length: bars }, () => 0);
-  analyser.getByteTimeDomainData(data);
-  const out: number[] = [];
-  const span = Math.floor(data.length / bars);
-  for (let i = 0; i < bars; i++) {
-    let peak = 0;
-    for (let j = i * span; j < (i + 1) * span; j++) peak = Math.max(peak, Math.abs((data[j] ?? 128) - 128) / 128);
-    out.push(Math.min(1, peak * 2.5));
-  }
-  return out;
-}
-
-/** Both sides of the call as a row of dots: each column grows taller and
- * brighter with the loudest side at that point (the bot's voice in the
- * accent, the person's in ink); a quiet line is one dim dot per column. */
-function Waveform({ call, state }: { call: CallControls; state: CallState }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const quiet = state.phase === "held" || state.phase === "connecting";
-  const muted = state.muted;
-  useEffect(() => {
-    const element = canvas.current;
-    const context = element?.getContext("2d");
-    if (!element || !context) return;
-    let frame = 0;
-    const data = new Uint8Array(1024);
-    const draw = (time: number) => {
-      const ratio = window.devicePixelRatio || 1;
-      const cssWidth = element.clientWidth;
-      const cssHeight = element.clientHeight;
-      if (element.width !== Math.round(cssWidth * ratio) || element.height !== Math.round(cssHeight * ratio)) {
-        element.width = Math.round(cssWidth * ratio);
-        element.height = Math.round(cssHeight * ratio);
-      }
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.clearRect(0, 0, cssWidth, cssHeight);
-      const columns = Math.max(1, Math.floor(cssWidth / COLUMN));
-      const { mic, bot } = call.analysers;
-      const theirs = quiet ? [] : amplitude(bot, data, columns);
-      const mine = quiet || muted ? [] : amplitude(mic, data, columns);
-      const style = getComputedStyle(element);
-      const ink = style.color;
-      const accent = style.getPropertyValue("--color-accent").trim() || ink;
-      const middle = cssHeight / 2;
-      const offset = (cssWidth - (columns - 1) * COLUMN) / 2;
-      for (let i = 0; i < columns; i++) {
-        const shimmer = quiet ? 0 : 0.08 * Math.abs(Math.sin(time / 600 + i * 0.45));
-        const level = Math.max(theirs[i] ?? 0, mine[i] ?? 0);
-        const reach = Math.round(level * (ROWS - 1) / 2); // dots above and below the middle
-        context.fillStyle = (theirs[i] ?? 0) >= (mine[i] ?? 0) && level > 0.05 ? accent : ink;
-        for (let row = -reach; row <= reach; row++) {
-          context.globalAlpha = Math.min(1, 0.22 + shimmer + level * 0.75 - Math.abs(row) * 0.08);
-          context.beginPath();
-          context.arc(offset + i * COLUMN, middle + row * ROW, RADIUS, 0, Math.PI * 2);
-          context.fill();
-        }
-      }
-      context.globalAlpha = 1;
-      frame = requestAnimationFrame(draw);
-    };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
-  }, [call, quiet, muted]);
-  return <canvas ref={canvas} className="block h-8 w-full text-ink" aria-hidden="true" />;
-}
-
-/** A round control of the pill. */
-const ROUND = "flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
-
-/** The icons of the round controls (px). */
-const ICON = 18;
-
 type Panel = "settings" | "transcript" | null;
 
 export function VoiceModeBar(props: VoiceModeBarProps) {
-  const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt, galleryVoices, realtime, speech } = props;
+  const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt, galleryVoices, realtime, speech, dotLevels } = props;
   const { dispatch } = useStore();
   // the voice of the provider this bot speaks with for this person
   const stored = useVoiceModeSettings();
@@ -427,12 +350,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
   return (
     <section
       ref={pill}
-      className={cn(
-        // The radius only moves between finite values (half the row, then
-        // the card's corners at the bottom), with the card's own motion.
-        "@container/callpill pointer-events-auto mx-auto w-full max-w-[420px] overflow-hidden rounded-t-[32px] border border-hairline-weak bg-elevated text-ink shadow-[0_8px_28px_rgba(0,0,0,0.28)] transition-[border-radius] duration-moderate ease-out-quint motion-reduce:transition-none",
-        expanded ? "rounded-b-[22px]" : "rounded-b-[32px]",
-      )}
+      className="@container/callpill window-no-drag pointer-events-auto relative mx-auto w-full max-w-[420px] text-ink"
       aria-label={t("voiceMode.callWith", { name: bot.name })}
       data-voice-bar
       data-voice-pill
@@ -447,96 +365,30 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
       data-voice-models={call.modelsReady ? "on-device" : "level"}
       data-voice-engine={props.realtime ? "realtime" : "pipeline"}
     >
-      <div className="flex h-16 items-center gap-2 px-3" data-voice-pill-row>
-        <button
-          type="button"
-          onClick={state.botAudible ? () => call.interrupt() : undefined}
-          className="shrink-0 rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          aria-label={state.botAudible ? t("voiceMode.interrupt") : bot.name}
-          title={`${bot.name} · ${time} · ${status}`}
-          data-voice-avatar
-        >
-          <BotAvatar
-            bot={bot}
-            size={40}
-            state={state.phase === "listening" || state.phase === "hearing" ? "listening" : state.phase === "speaking" ? "sending" : state.phase === "thinking" || state.phase === "interrupted" ? "thinking" : "working"}
-          />
-        </button>
-        <span className="sr-only" aria-live="polite" data-voice-status>{line || status}</span>
-        <div className="hidden min-w-0 flex-1 px-1 @[21rem]/callpill:block" data-voice-waveform>
-          <Waveform call={call} state={state} />
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2" data-voice-controls>
-          {push && (
-            <button
-              type="button"
-              aria-label={t("voiceMode.pushToTalk")}
-              title={t("voiceMode.pushHint")}
-              data-voice-ptt
-              disabled={muted || held}
-              onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                call.pushToTalk(true);
-              }}
-              onPointerUp={() => call.pushToTalk(false)}
-              onPointerCancel={() => call.pushToTalk(false)}
-              className={cn(ROUND, "disabled:opacity-40", state.phase === "hearing" && "bg-accent text-accent-ink")}
-            >
-              <Hand size={ICON} />
-            </button>
-          )}
-          <button
-            ref={gear}
-            type="button"
-            aria-label={t("voiceMode.settings")}
-            title={t("voiceMode.settings")}
-            aria-expanded={settingsOpen}
-            aria-controls={settingsOpen ? cardId : undefined}
-            data-voice-gear
-            onClick={() => toggle("settings")}
-            className={cn(ROUND, settingsOpen && "text-ink ring-2 ring-ink/40")}
-          >
-            <Settings size={ICON} />
-          </button>
-          <button
-            ref={bubble}
-            type="button"
-            aria-label={transcriptOpen ? t("voiceMode.hideTranscript") : t("voiceMode.showTranscript")}
-            title={transcriptOpen ? t("voiceMode.hideTranscript") : t("voiceMode.transcript")}
-            aria-expanded={transcriptOpen}
-            aria-controls={transcriptOpen ? cardId : undefined}
-            data-voice-transcript-toggle
-            onClick={() => toggle("transcript")}
-            className={cn(ROUND, transcriptOpen && "bg-ink text-panel hover:text-panel")}
-          >
-            <MessageSquareMore size={ICON} />
-          </button>
-          <button
-            type="button"
-            aria-label={muted ? t("voiceMode.unmute") : t("voiceMode.mute")}
-            title={muted ? t("voiceMode.unmute") : t("voiceMode.mute")}
-            aria-pressed={muted}
-            data-voice-mute
-            onClick={() => call.setMuted(!muted)}
-            className={cn(ROUND, muted && "text-danger hover:text-danger")}
-          >
-            {muted ? <MicOff size={ICON} /> : <Mic size={ICON} />}
-          </button>
-          <button
-            type="button"
-            aria-label={t("voiceMode.end")}
-            title={t("voiceMode.end")}
-            data-voice-end
-            onClick={onEnd}
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger text-white hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <PhoneOff size={ICON} strokeWidth={2.25} />
-          </button>
-        </div>
-      </div>
+      <span className="sr-only" aria-live="polite" data-voice-status>{line || status}</span>
+      <CallBarRow
+        bot={bot}
+        state={state}
+        call={call}
+        accent={accent}
+        time={time}
+        status={status}
+        push={push}
+        muted={muted}
+        held={held}
+        expanded={expanded}
+        settingsOpen={settingsOpen}
+        transcriptOpen={transcriptOpen}
+        gear={gear}
+        bubble={bubble}
+        cardId={cardId}
+        toggle={toggle}
+        onEnd={onEnd}
+        dotLevels={dotLevels}
+      />
       {cardMotion.shown && (
-        <div className={cn("relative overflow-hidden", REVEAL_SHELL_CLASS)} data-voice-card-motion {...cardMotion.shellProps} {...cardMotion.exitProps}>
-          <div id={cardId} className="overflow-hidden border-t border-hairline-weak" data-voice-card>
+        <div className={cn("absolute inset-x-0 top-full z-10 -mt-px overflow-hidden rounded-b-[22px]", REVEAL_SHELL_CLASS)} data-voice-card-motion {...cardMotion.shellProps} {...cardMotion.exitProps}>
+          <div id={cardId} className="overflow-hidden border border-t border-hairline bg-elevated" data-voice-card>
             <div ref={scroller} className="max-h-[min(55vh,360px)] overflow-y-auto px-3 py-2.5" data-voice-callbar-panels>
               {shownPanel && (
                 <div key={shownPanel} className={leaving ? "animate-card-fade-in" : undefined} data-voice-card-body={shownPanel}>

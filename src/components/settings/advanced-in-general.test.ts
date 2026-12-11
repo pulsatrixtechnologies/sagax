@@ -62,8 +62,12 @@ describe("Advanced on General (M-20261127-068)", () => {
     const cards = [...system.matchAll(/data-settings-card="([^"]+)"/g)].map((match) => match[1]);
     expect(cards.at(-1)).toBe("general.advanced");
 
+    // Updated for D-20261211-004: Updates is a card of General, so the old id opens General and the check reads
+    // the Updates card itself: it holds no About entry and no Advanced row.
     fixture.section = "updates";
-    const updates = render();
+    const page = render();
+    expect(page).toContain('data-settings-card="updates"');
+    const updates = page.slice(page.indexOf('data-settings-card="updates"')).split("</section>", 1)[0]!;
     expect(updates).not.toContain('data-settings-card="updates.about"');
     expect(updates).not.toContain("License, source and app tour");
     expect(updates).not.toContain('data-settings-card="updates.advanced"');
@@ -84,7 +88,8 @@ describe("Advanced on General (M-20261127-068)", () => {
     expect(general.indexOf('id="general.backups"')).toBeLessThan(general.indexOf('id="general.advanced"'));
     expect(general).toContain('summary={t("settings.sub.advanced.summary")}');
     const modal = read("../SettingsModal.tsx");
-    expect(modal).toMatch(/SHOW_UPDATES_ABOUT && \(\s+<SettingsGroup[^>]*>\s+<SubPageEntry id="updates.about"/);
+    // Updated for D-20261211-004: the hidden About entry is a row of General's Updates card, not a group of its own.
+    expect(modal).toMatch(/SHOW_UPDATES_ABOUT && <SubPageEntry id="updates.about"/);
     expect(modal).not.toContain('<SubPageEntry id="updates.advanced"');
   });
 });

@@ -115,6 +115,9 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("artifacts:delete", "own", "delete_artifact"),
   p("artifacts:claude", "own", "claude_artifact"),
   p("pages:propose", "own", "propose_page"),
+  // M-20261210-003: the bot's own pages for this person
+  p("pages:list", "read", "list_pages"),
+  p("pages:delete", "own", "delete_page"),
   // #2199 / #2048: pick which surface hosts a page or artifact the member asked for
   p("pages:choose", "own", "choose_page_target"),
   p("pages:comments", "own", "page_comments"),

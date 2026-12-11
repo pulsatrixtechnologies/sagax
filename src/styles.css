@@ -336,6 +336,10 @@
   --color-confidential: #0a3a8c;
   --color-confidential-ink: #ffffff;
   --color-confidential-edge: #f2c14e;
+  /* Hang up on the call bar: the reference's deep red and a white
+     phone-down icon, the same in every skin. */
+  --color-call-hangup: #d32f2f;
+  --color-call-hangup-ink: #ffffff;
   --animate-panel-in: panel-in 240ms var(--ease-out-quint);
   --animate-workspace-in: workspace-in 180ms var(--ease-out-quint);
   /* menus and popovers (MenuMotion.tsx): in at `fast`, out quicker still */
@@ -2571,6 +2575,11 @@
 .content-topbar {
   min-height: var(--app-topbar-height);
 }
+/* A 68px call pill centered in the 56px bar is clipped at the window top.
+   Grow this bar to the pill, and only while the pill is in it. */
+[data-chat-header-bar]:has([data-voice-pill]) {
+  min-height: 68px;
+}
 @media (min-width: 1024px) {
   .app-docked-panel {
     flex-shrink: 1;
@@ -4805,6 +4814,10 @@ html[data-animations-paused] *::after {
 .bg-danger {
   color: var(--color-danger-ink);
 }
+.bg-call-hangup {
+  background-color: var(--color-call-hangup);
+  color: var(--color-call-hangup-ink);
+}
 .bg-success {
   color: var(--color-success-ink);
 }
@@ -5974,6 +5987,10 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   min-height: 0;
   height: 52px;
 }
+.bot-chat-window [data-chat-header-bar]:has([data-voice-pill]) {
+  height: auto;
+  min-height: 68px;
+}
 .bot-chat-window[data-inset="true"] [data-chat-header-bar] {
   padding-left: 84px;
 }
@@ -6115,4 +6132,67 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 :root {
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
+}
+
+/* M-20261211-002, D-20261211-004: the Settings window as the reference app draws it, measured on its
+   screenshots (2x): cards with a large corner (the skin's xl corner x 1.5, so 18px on the default skin
+   and square where the skin is square), a hairline between the rows of a card inset by the rows' text
+   margin, 14px row text in rows about 60px tall, 14px section labels, the dropdown and button pills 32px
+   tall, the switch 40 x 24. Scoped to the window ([data-settings-window], SettingsModal.tsx): the bot
+   panel and the other dialogs that share SettingsPrimitives keep their own measures. */
+:root {
+  --settings-card-radius: calc(var(--radius-xl) * 1.5);
+}
+[data-settings-window] [data-settings-surface] {
+  border-radius: var(--settings-card-radius);
+}
+[data-settings-window] [data-settings-surface] > :not(:empty):not(:nth-child(1 of :not(:empty))),
+[data-settings-window] [data-settings-surface] [data-settings-rowkind] + [data-settings-rowkind] {
+  background-image: linear-gradient(var(--settings-card-line), var(--settings-card-line));
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: calc(100% - 28px) 1px;
+}
+[data-settings-window] [data-settings-group] > div > h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-settings-window] [data-settings-surface] .text-\[13px\] {
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-settings-window] [data-settings-surface] :is(.text-\[12px\], .text-\[12\.5px\]) {
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-settings-window] [data-settings-surface] :is([data-settings-rowkind="setting"], [data-settings-rowkind="described"]) {
+  padding-block: 14px;
+}
+[data-settings-window] [data-settings-surface] [data-settings-rowkind="compact"] {
+  min-height: 60px;
+}
+[data-settings-window] [data-settings-surface] [data-settings-subpage-row] > button {
+  padding-block: 14px;
+}
+[data-settings-window] [data-settings-surface] [data-pill-select].border {
+  height: 32px;
+  padding-inline: 10px;
+  border-radius: var(--radius-xl);
+  font-size: 14px;
+}
+[data-settings-window] [data-settings-surface] .ui-button {
+  height: 32px;
+  padding-inline: 14px;
+  font-size: 14px;
+}
+[data-settings-window] .ui-switch {
+  width: 40px;
+  height: 24px;
+}
+[data-settings-window] .ui-switch-thumb {
+  width: 20px;
+  height: 20px;
+}
+[data-settings-window] .ui-switch[aria-checked="true"] > .ui-switch-thumb {
+  --tw-translate-x: 16px;
 }

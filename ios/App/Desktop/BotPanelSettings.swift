@@ -337,7 +337,7 @@ struct BotPanelPermissions: View {
             // #3465: « Ce que ce bot suit pour toi », beside Proactive
             BotFollowsPanelCard(bot: bot, model: follows)
             // #2048: remembered publish target (page / artifact surface).
-            if edits("pageTargetDefault") {
+            if edits("pageTargetDefault") && PageTargetDefaultChoice.offersChoice {
                 PanelCard {
                     Text("Publish target").panelText(13, 19.5, .medium).foregroundStyle(theme.ink)
                     Text(PageTargetDefaultChoice.summary(for: bot.pageTargetDefault))

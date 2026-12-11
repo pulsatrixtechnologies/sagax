@@ -210,6 +210,49 @@ final class ReleaseNotesTests: XCTestCase {
         let real = ReleaseNotes.catalog(in: folder)
         if !real.isEmpty { XCTAssertTrue(real["0.4.14"]?.contains("## English") == true) }
     }
+
+    /// The date comment and an "à la une" block are hidden notes. The page
+    /// must not show them: Foundation's Markdown keeps `<!-- -->` as text.
+    func testShownNotesHideTheDateAndTheHighlightBlock() {
+        let note = """
+        <!-- date: 2026-12-10 -->
+        Bonjour.
+
+        <!-- une
+        title: Les outils
+        line: Une ligne.
+        line: Une autre.
+        image: images/0.9.0/tools.svg
+        image-dark: images/0.9.0/tools-dark.svg
+        -->
+
+        ## English
+
+        <!-- date: 2026-12-10 -->
+        Hello.
+
+        <!-- une
+        title: Tools
+        line: One line.
+        line: Another.
+        image: images/0.9.0/tools.svg
+        -->
+        """
+        let french = ReleaseNotes.shown(note, language: "fr")
+        XCTAssertFalse(french.contains("<!--"))
+        XCTAssertFalse(french.contains("date:"))
+        XCTAssertFalse(french.contains("title:"))
+        XCTAssertFalse(french.contains("image-dark:"))
+        XCTAssertTrue(french.contains("Bonjour."))
+        XCTAssertFalse(french.contains("Hello."))
+        let english = ReleaseNotes.shown(note, language: "en")
+        XCTAssertFalse(english.contains("<!--"))
+        XCTAssertFalse(english.contains("date:"))
+        XCTAssertFalse(english.contains("title:"))
+        XCTAssertFalse(english.contains("image:"))
+        XCTAssertTrue(english.contains("Hello."))
+        XCTAssertFalse(english.contains("Bonjour."))
+    }
 }
 
 final class DeadThreadChipTests: XCTestCase {

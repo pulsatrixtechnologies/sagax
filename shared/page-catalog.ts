@@ -19,8 +19,9 @@ export function formerArtifactVersion(artifact: Pick<ArtifactSummary, "botId">, 
 
 /** A former artifact as a page: private, never published, pinned when it
  * was a favorite. `earlier` are its kept documents, oldest first; the live
- * one comes last. Pure. */
-export function formerArtifactPage(artifact: ArtifactSummary, earlier: readonly PageVersionSummary[] = [], bytes = 0): PublishedPageSummary {
+ * one comes last, numbered `live`: its `rev`, or the page registry's last
+ * version for a page that refreshes itself (its `rev` counts runs). Pure. */
+export function formerArtifactPage(artifact: ArtifactSummary, earlier: readonly PageVersionSummary[] = [], bytes = 0, live = artifact.rev): PublishedPageSummary {
   return {
     id: artifact.id,
     title: artifact.title,
@@ -34,7 +35,7 @@ export function formerArtifactPage(artifact: ArtifactSummary, earlier: readonly 
     updatedAt: artifact.updatedAt,
     expired: false,
     pinned: artifact.favorite,
-    versions: [...earlier.filter((version) => version.n !== artifact.rev), formerArtifactVersion(artifact, { rev: artifact.rev, at: artifact.updatedAt, title: artifact.title, bytes })],
+    versions: [...earlier.filter((version) => version.n !== live), formerArtifactVersion(artifact, { rev: live, at: artifact.updatedAt, title: artifact.title, bytes })],
     artifact,
   };
 }

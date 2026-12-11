@@ -6,7 +6,7 @@
 // Security. #2636 (JC 2026-11-07): the loop guard, OpenTelemetry, event log
 // cleanup, the usage meter, diagnostics and logs are on Developer; each page
 // here keeps one discreet link to it.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { api, useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -29,9 +29,7 @@ import { effectiveLanguage, setLanguageChoice, useLanguageChoice } from "@/lib/l
 import { PillSelect } from "../SettingsPrimitives";
 import { useSettingsPage } from "../SettingsSubPage";
 import { NotificationQuickRows } from "../lazy-settings-sections";
-import { AccountCard, type LockedServer } from "./AccountCard";
 import { MicrophonePermissionRow, MicrophoneSettings } from "./MicrophoneSettings";
-import { TimeZoneRows } from "./TimeZoneSettings";
 import { SubPageEntry } from "./sub-page-entry";
 
 // M-20261208-049: hide the entry while keeping the Mascots page available.
@@ -94,38 +92,45 @@ function LanguageRow() {
   );
 }
 
-/** General (#4457, the owner 2026-11-16): the reference app's General.
- * Account (who is signed in; About me is kept by the bots); Appearance (theme, accent,
- * language, time zone, spell check, send key, then More appearance);
- * Notifications (desktop notifications, the approval chime, then More
- * notifications); System (microphone, hardware acceleration, open at login,
- * Shortcuts, Backups and storage, and Advanced). Each card keeps its former page's
- * rules (a remote client shows this desktop's own cards only). On a solo
- * desktop Organization is hidden, so the bot rules stay here under Advanced;
- * a remote client keeps people's tool access here. */
-export function GeneralPage({ remoteActive = false, lockedServer = null }: { remoteActive?: boolean; lockedServer?: LockedServer | null }) {
+/** General (#4457, then M-20261211-002 and D-20261211-004): the reference
+ * app's General, in its order. Appearance (theme, accent, language, then More
+ * appearance); Input (spell check, send key, microphone); Updates (this app's
+ * version and updates, drawn by SettingsModal); then Sagax's own groups:
+ * Notifications (desktop notifications, the approval chime, More
+ * notifications) and System (hardware acceleration, open at login, Shortcuts,
+ * Backups and storage, Advanced). The account moved to Account and the time
+ * zone to Bot. Each card keeps its former page's rules (a remote client shows
+ * this desktop's own cards only). On a solo desktop Organization is hidden,
+ * so the bot rules stay here under Advanced; a remote client keeps people's
+ * tool access here. */
+export function GeneralPage({ remoteActive = false, updates }: { remoteActive?: boolean; updates?: ReactNode }) {
   const { state } = useStore();
   const scope = useSettingsPage();
   const editConfig = canEditConfig(state.config);
   const solo = isSoloDesktop(state.config);
   return (
     <>
-      {scope.allowed("account") && (
-        <SettingsGroup title={t("settings.section.account")} groupId="account">
-          <AccountCard lockedServer={lockedServer} />
-        </SettingsGroup>
-      )}
+      <SettingsGroup title={t("settings.section.appearance")} groupId="generalAppearance">
+        {scope.allowed("appearance") && <AppearanceThemeRows />}
+        {scope.allowed("account") && <LanguageRow />}
+        <SubPageEntry id="general.appearance" summary={t("settings.sub.moreAppearance.summary")} />
+      </SettingsGroup>
 
       <div data-settings-card="general.input">
-        <SettingsGroup title={t("settings.section.appearance")} groupId="generalAppearance">
-          {scope.allowed("appearance") && <AppearanceThemeRows />}
-          {scope.allowed("account") && <LanguageRow />}
-          {scope.allowed("account") && <TimeZoneRows />}
+        <SettingsGroup title={t("settings.group.input")} groupId="generalInput">
           <SpellcheckRow />
           <SendKeyRow />
-          <SubPageEntry id="general.appearance" summary={t("settings.sub.moreAppearance.summary")} />
+          {/* this computer's microphone: everyone's (#4457, it sat on Voice) */}
+          {scope.allowed("voice") && (
+            <div data-settings-card="connections.audio" className="flex flex-col">
+              <MicrophonePermissionRow />
+              <MicrophoneSettings />
+            </div>
+          )}
         </SettingsGroup>
       </div>
+
+      {updates}
 
       {scope.allowed("notifications") && (
         <div data-settings-card="general.notifications">
@@ -146,13 +151,6 @@ export function GeneralPage({ remoteActive = false, lockedServer = null }: { rem
 
       <div data-settings-card="general.system">
         <SettingsGroup title={t("settings.general.system")} groupId="generalSystem">
-          {/* this computer's microphone: everyone's (#4457, it sat on Voice) */}
-          {scope.allowed("voice") && (
-            <div data-settings-card="connections.audio" className="flex flex-col">
-              <MicrophonePermissionRow />
-              <MicrophoneSettings />
-            </div>
-          )}
           <HardwareAccelerationRow />
           <OpenAtLoginRow />
           <SubPageEntry id="general.shortcuts" summary={t("settings.sub.shortcuts.summary")} />

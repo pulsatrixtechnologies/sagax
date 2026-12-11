@@ -79,11 +79,12 @@ export function queryOpenOverlays(doc: Document): NodeListOf<Element> {
 }
 
 /** Whether an open overlay that `scroller` is not part of covers `box`. */
-export function overlayCovers(doc: Document, scroller: Element, box: Box): boolean {
+function overlayCovers(doc: Document, scroller: Element, getBox: () => Box): boolean {
+  let box: Box | undefined;
   for (const overlay of queryOpenOverlays(doc)) {
     if (overlay.contains(scroller)) continue;
     const rect = overlay.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0 && crosses(rect, box)) return true;
+    if (rect.width > 0 && rect.height > 0 && crosses(rect, box ??= getBox())) return true;
   }
   return false;
 }
@@ -262,8 +263,12 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
         node.style.height = "";
       }
       node.dataset.side = t.rtl ? "left" : "right";
-      node.style.left = `${left}px`;
-      node.style.top = `${top}px`;
+      // In the page's fixed coordinate space, moving the transcript thumb
+      // with translate avoids invalidating layout as its scroll offset changes.
+      const translate = target === doc.body && el.hasAttribute("data-transcript-viewport");
+      node.style.translate = translate ? `${left}px ${top}px` : "";
+      node.style.left = translate ? "0px" : `${left}px`;
+      node.style.top = translate ? "0px" : `${top}px`;
       if (target !== doc.body) {
         const placed = node.getBoundingClientRect();
         const dx = left - placed.left;
@@ -271,8 +276,9 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
         if (Math.abs(dx) > 0.5) node.style.left = `${left + dx}px`;
         if (Math.abs(dy) > 0.5) node.style.top = `${top + dy}px`;
       }
-      // an open menu over this strip wins: the bar waits under it
-      node.dataset.visible = overlayCovers(doc, el, node.getBoundingClientRect()) ? "false" : "true";
+      // An open menu over the strip wins. With no overlay, avoid reading
+      // the thumb's box immediately after writing its position.
+      node.dataset.visible = overlayCovers(doc, el, () => node.getBoundingClientRect()) ? "false" : "true";
     }
   }
 

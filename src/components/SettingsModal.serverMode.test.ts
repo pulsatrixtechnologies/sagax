@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettingsSection } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { SettingsModal } from "./SettingsModal";
@@ -47,6 +47,12 @@ afterEach(() => {
 });
 
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
+// Updated for D-20261211-004: the account card is Account > Profile, a lazy page; it loads before the
+// static renders below (the store's "account" section opens it, as it did General before).
+beforeAll(async () => {
+  const { AccountPage } = await import("./lazy-settings-sections");
+  await AccountPage.preload();
+}, 60_000);
 
 const CONTAINER_BORDER = /[\s"]rounded-(?:\[14px\]|\[20px\]|xl|lg)(?=[\s"]).*?\s(?:border|border-\[0\.5px\])(?=[\s"])/;
 /** Bordered containers drawn inside another bordered container (a card in
@@ -156,11 +162,12 @@ describe("Settings in server mode", () => {
   // 2026-10-14: Pair devices is hidden (devices sign in with the
   // organization). #6086: an old link to it opens the Devices page on
   // Computer, in French as well.
-  it("opens Devices on Computer for an old Pair devices link", () => {
+  // Updated for D-20261211-004: the Devices page is one page further on Permissions.
+  it("opens Devices on Permissions for an old Pair devices link", () => {
     fixture.section = "companion";
     fixture.serverMode = { active: true, name: "Example", origin: "https://bot.example.test" };
     const html = render();
-    expect(html).toContain('<option value="computer" selected="">Computer</option>');
+    expect(html).toContain('<option value="security" selected="">Permissions</option>');
     expect(html).not.toContain('<option value="companion"');
   });
 
@@ -169,7 +176,8 @@ describe("Settings in server mode", () => {
     fixture.section = "companion";
     fixture.serverMode = { active: true, name: "Example", origin: "https://bot.example.test" };
     const html = render();
-    expect(html).toContain('<option value="computer" selected="">Ordinateur</option>');
+    // Updated for D-20261211-004: Devices is on Permissions (Autorisations)
+    expect(html).toContain('<option value="security" selected="">Autorisations</option>');
     expect(html).not.toContain('<option value="companion"');
   });
 });

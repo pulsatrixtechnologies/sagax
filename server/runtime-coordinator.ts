@@ -1000,9 +1000,9 @@ export class RuntimeCoordinator implements Coordinator {
     if (!result.ok) return { kind: "failed", outcome: result.stalled ? "stalled" : "provider_error", text: result.text, ...evidence(result) };
     // A root is the person's own conversation: a NEEDS INPUT line there is a
     // question in the chat, answered by a typed line that starts a new root;
-    // only cards park a root. A child's line parks it for the requester.
+    // only cards park a root. A child's line parks it, unless it names its requester (that bot's request, M-20261211-008).
     const question = root ? undefined : handoffQuestion(result);
-    if (question !== undefined) return { kind: "needs_input", question, ...evidence(result) };
+    if (question !== undefined && !this.host.forRequester?.(node, parent && this.project(parent), question)) return { kind: "needs_input", question, ...evidence(result) };
     return { kind: "completed", text: result.text, ...evidence(result) };
   }
 

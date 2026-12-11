@@ -8,12 +8,15 @@
  */
 import { StrictMode, useMemo } from "react";
 import { createRoot } from "react-dom/client";
+import { Lock } from "lucide-react";
 
 import { BotAvatar } from "../components/Avatar";
 import { CHAT_PILL_AVATAR_PX, CHAT_PILL_CLASS, CHAT_PILL_TEXT_CLASS, PillName } from "../components/BotHeaderPill";
-import { LiveCallChip, LiveCallRowPill } from "../components/LiveCallPill";
+import { CallReducedPill, LiveCallChip, LiveCallRowPill } from "../components/LiveCallPill";
 import { VoiceModeBar } from "../components/voice-mode/VoiceModeBar";
-import { loadLocale } from "../lib/i18n";
+import { startCall } from "../lib/call";
+import { t, loadLocale } from "../lib/i18n";
+import { setCallBarFolded } from "../lib/voice-mode/call-bar-fold";
 import { configureLiveMedia, startLiveCall } from "../lib/live-call-media";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import type { CallControls } from "../lib/voice-mode/live-call-store";
@@ -73,6 +76,8 @@ const state: CallState = {
   ducked: false, duplex: false, backgroundWork: false,
 };
 
+const FROZEN_DOTS = [0.12, 0.22, 0.48, 0.74, 0.96, 1, 0.8, 0.52, 0.3, 0.58, 0.9, 0.44, 0.24, 0.16, 0.1, 0.14];
+const scene = params.get("scene");
 const item = params.get("item") ?? "all";
 const panel = params.get("panel") === "none" ? undefined : "settings" as const;
 const show = (n: string) => item === "all" || item === n;
@@ -94,11 +99,81 @@ function SidebarRow({ bot, preview, forceStartedAt }: { bot: Bot; preview: strin
   );
 }
 
+function PrivateMark() {
+  return (
+    <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-elevated px-3 text-[13px] font-medium text-ink">
+      <Lock size={14} strokeWidth={1.75} aria-hidden />
+      {t("chat.header.private")}
+    </span>
+  );
+}
+
+function CallScenes({ which }: { which: string }) {
+  const lang = params.get("lang") ?? "en";
+  const french = lang.startsWith("fr");
+  const dateLine = french ? "Aujourd'hui 00:19" : "Today 12:19 AM";
+  const note = french ? "Les notes sont prêtes." : "The notes are ready when you are.";
+  if (which === "list") {
+    return (
+      <div data-gallery-scene className="w-[300px] rounded-2xl bg-sidebar py-2">
+        <SidebarRow bot={calling} preview={french ? "Sur la ligne…" : "On the line…"} forceStartedAt={Date.now() - 15_000} />
+        <SidebarRow bot={viewing} preview={french ? "Dernière note" : "Last note"} />
+      </div>
+    );
+  }
+  if (which === "reduced") {
+    return (
+      <div data-gallery-scene className="flex w-[880px] items-center justify-center gap-3 bg-app px-6 py-6">
+        <div className={CHAT_PILL_CLASS}>
+          <BotAvatar bot={calling} size={CHAT_PILL_AVATAR_PX} animated={false} forward={false} trackPointer={false} />
+          <PillName name={calling.name} label="" className={CHAT_PILL_TEXT_CLASS} />
+        </div>
+        <CallReducedPill bot={calling} forceTime="0:06" />
+        <PrivateMark />
+      </div>
+    );
+  }
+  return (
+    <div data-gallery-scene className="w-[880px] bg-app px-4 pb-10 pt-2">
+      <div className="mx-auto flex w-fit items-start gap-3">
+        <div className="w-[420px]">
+          <VoiceModeBar
+            bot={calling}
+            call={call}
+            state={state}
+            heard=""
+            note={null}
+            refusal={null}
+            transcript={[]}
+            onRetry={() => {}}
+            onEnd={() => {}}
+            startedAt={Date.now() - 6_000}
+            dotLevels={FROZEN_DOTS}
+            galleryVoices={[{ id: "ara", label: "Ara", description: "Warm, clear" }]}
+          />
+          <p className="mt-4 text-center text-[13px] text-ink-tertiary">{dateLine}</p>
+        </div>
+        <div className="flex h-[68px] items-center">
+          <PrivateMark />
+        </div>
+      </div>
+      <p className="mx-auto mt-8 max-w-[520px] text-center text-[15px] leading-6 text-ink">{note}</p>
+    </div>
+  );
+}
+
 function Shell() {
   const transcript = useMemo(() => [
     { id: "1", who: "you" as const, text: "Are you there?" },
     { id: "2", who: "bot" as const, text: "Yes, listening." },
   ], []);
+  if (scene === "bar" || scene === "list" || scene === "reduced") {
+    return (
+      <div className="min-h-screen bg-canvas p-6 text-ink">
+        <CallScenes which={scene} />
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-screen flex-col gap-8 bg-canvas p-6 text-ink" data-gallery-call-ui>
       {show("1") && (
@@ -148,6 +223,7 @@ function Shell() {
             onRetry={() => {}}
             onEnd={() => {}}
             startedAt={Date.now() - 42_000}
+            dotLevels={FROZEN_DOTS}
             defaultPanel={panel}
             galleryVoices={[
               { id: "ara", label: "Ara", description: "Warm, clear" },
@@ -171,6 +247,11 @@ const storeValue = {
   refreshInstances: async () => {},
   refreshModels: async () => {},
 };
+
+if (scene === "reduced") {
+  startCall(calling.id);
+  setCallBarFolded(true);
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

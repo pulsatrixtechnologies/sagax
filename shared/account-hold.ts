@@ -92,10 +92,11 @@ export function accountHoldsFrom(input: {
   return out;
 }
 
-/** A model on a computer (`host::model`, or a row its engine marks local) is
- * only listed under the engine: its turns use no account of that engine, so
- * that account's sign-in, plan, limit or credits never hold it, and its
- * outcome never speaks for that account. The one verdict the composer's hold,
+/** A model on a computer (`host::model` as a computer names it, or a row its
+ * engine marks local) is only listed under the engine: its turns use no
+ * account of that engine, so that account's sign-in, plan, limit or credits
+ * never hold it, and its outcome never speaks for that account. The one
+ * verdict the composer's hold,
  * the server's holds, moves and refusals, and the model health tool
  * (server/agent-model-health.ts) read. [M-20261210-005] */
 export function runsOnNoAccount(model: string | null | undefined, local?: boolean): boolean {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, type CatalogProfile } from "./agents-catalog.ts";
 import type { HarnessClient } from "./agents-client.ts";
+import { retiredAgentToolCallable } from "../../shared/agent-tool-renames.ts";
 
 const PROFILE: CatalogProfile = { externalRuntime: false, coordinating: false, ownThreadCreation: false, skillAuthoring: false, sharedComputers: false, voiceNotes: false, cloudHome: false, chief: false, botId: "bot-scout" };
 const NAMES = ["save_artifact", "update_artifact", "list_artifacts", "delete_artifact"];
@@ -15,13 +16,23 @@ function harness(answer: { ok: boolean; status: number; body: Record<string, unk
 }
 
 describe("the artifact tools", () => {
-  it("are in the catalog of every agents bot, and only list_artifacts reads", () => {
+  // M-20261210-003 (the test asserted the four old names in the list): one
+  // store, the page. The old names left the list and stay callable where
+  // their page tool is offered; the page tools are listed, and only
+  // list_pages reads.
+  it("are page tools in the catalog of every agents bot, the old names callable and never listed", () => {
+    const PAGE_TOOLS = ["propose_page", "list_pages", "delete_page"];
     for (const profile of [PROFILE, { ...PROFILE, chief: true }]) {
       const tools = availableTools(profile) as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>;
-      for (const name of NAMES) expect(tools.map((tool) => tool.name)).toContain(name);
-      expect(tools.filter((tool) => NAMES.includes(tool.name) && tool.annotations?.readOnlyHint).map((tool) => tool.name)).toEqual(["list_artifacts"]);
+      const names = tools.map((tool) => tool.name);
+      for (const name of PAGE_TOOLS) expect(names).toContain(name);
+      for (const name of NAMES) {
+        expect(names).not.toContain(name);
+        expect(retiredAgentToolCallable(name, (offered) => names.includes(offered)), name).toBe(true);
+      }
+      expect(tools.filter((tool) => PAGE_TOOLS.includes(tool.name) && tool.annotations?.readOnlyHint).map((tool) => tool.name)).toEqual(["list_pages"]);
     }
-    expect(availableTools({ ...PROFILE, externalRuntime: true }).map((tool) => tool.name)).not.toContain("save_artifact");
+    expect(availableTools({ ...PROFILE, externalRuntime: true }).map((tool) => tool.name)).not.toContain("list_pages");
   });
 
   // One creation path (D-20261209-036, D-20261210-009): the old call makes
@@ -84,6 +95,37 @@ describe("the artifact tools", () => {
     expect(apiResponse.mock.calls.map(([path]) => path)).toEqual(["/api/internal/options-card", "/api/internal/artifacts"]);
     expect(result.isError).toBeUndefined();
     expect(result.text).toContain("Saved as page art_room0001");
+  });
+
+  // M-20261210-003: the page tools carry what the artifact tools did
+  it("makes a page that refreshes itself with propose_page and a source, and revises it by its page_id", async () => {
+    const { apiResponse, context } = harness({ ok: true, status: 201, body: { artifact: { id: "art_abc123", source: { kind: "command", command: "x" } } } });
+    const made = await callTool("propose_page", { title: "CPU", kind: "html", content: "<p id=v></p>", source: { kind: "command", command: "x" }, interval_seconds: 60 }, context);
+    expect(apiResponse).toHaveBeenLastCalledWith("/api/internal/artifacts", { method: "POST", body: JSON.stringify({ tool: "save_artifact", args: { title: "CPU", html: "<p id=v></p>", source: { kind: "command", command: "x" }, interval_seconds: 60 } }) });
+    expect(made.text).toContain("Saved as page art_abc123, private to this person");
+    expect(made.text).toContain('call propose_page with page_id "art_abc123"');
+    await callTool("propose_page", { title: "CPU", kind: "html", page_id: "art_abc123", paused: true }, context);
+    expect(apiResponse).toHaveBeenLastCalledWith("/api/internal/artifacts", { method: "POST", body: JSON.stringify({ tool: "update_artifact", args: { artifact_id: "art_abc123", title: "CPU", paused: true } }) });
+    // a source needs the whole document, as html
+    expect((await callTool("propose_page", { title: "CPU", kind: "markdown", content: "# x", source: { kind: "command", command: "x" } }, context)).isError).toBe(true);
+    expect((await callTool("propose_page", { title: "CPU", kind: "html", path: "a.html", interval_seconds: 60 }, context)).isError).toBe(true);
+    expect(apiResponse).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a page proposed in a room with the page store, for whoever asked; lists and deletes through the page tools", async () => {
+    const api = vi.fn<HarnessClient["api"]>(async () => ({}));
+    const apiResponse = vi.fn<HarnessClient["apiResponse"]>(async (path, init) => path === "/api/internal/options-card"
+      ? { ok: false, status: 409, body: { error: "Pages are not available in rooms. Propose it in a direct conversation." } }
+      : String(init?.body).includes("list_pages") ? { ok: true, status: 200, body: { pages: [{ id: "art_room0001" }] } } : { ok: true, status: 201, body: { artifact: { id: "art_room0001" } } });
+    const context: ToolCallContext = { botId: "bot-scout", threadId: "thread-room", depth: 0, coordinating: false, externalRuntime: false, sharedComputers: false, client: { api, apiResponse } };
+    const result = await callTool("propose_page", { title: "Board", kind: "html", content: "<p>" }, context);
+    expect(apiResponse.mock.calls.map(([path]) => path)).toEqual(["/api/internal/options-card", "/api/internal/artifacts"]);
+    expect(result.text).toContain("Saved as page art_room0001");
+    // a markdown page in a room is refused as before
+    expect((await callTool("propose_page", { title: "Notes", kind: "markdown", content: "# x" }, context)).isError).toBe(true);
+    for (const name of ["list_pages", "list_artifacts"]) expect((await callTool(name, {}, context)).text).toBe(JSON.stringify([{ id: "art_room0001" }]));
+    await callTool("delete_artifact", { artifact_id: "art_room0001" }, context);
+    expect(apiResponse).toHaveBeenLastCalledWith("/api/internal/artifacts", { method: "POST", body: JSON.stringify({ tool: "delete_page", args: { page_id: "art_room0001" } }) });
   });
 
   it("hands a refusal back as an error, and an external runtime never reaches the route", async () => {

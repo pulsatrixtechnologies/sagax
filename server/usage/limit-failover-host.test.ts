@@ -825,7 +825,7 @@ describe("a local model and a backup the person cannot use", () => {
     }
   });
 
-  it("still takes over when a local server says plainly that its quota is spent", async () => {
+  it("holds for engines marked local only when the server says plainly that its quota is spent", async () => {
     const w = world();
     localDispatch(w);
     expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "insufficient_quota: you exceeded your current quota" })).toBe(true);
@@ -863,7 +863,7 @@ describe("a local model and a backup the person cannot use", () => {
 // account of it: the engine's limit never moves it, its failure never holds or moves anything onto a cloud
 // account, and its reply never clears the engine's hold.
 describe("a model of a computer listed under a held engine", () => {
-  const ON_COMPUTER: ModelSelection = { instanceId: "claude", model: "demo-desk::demo-local-7b" };
+  const ON_COMPUTER: ModelSelection = { instanceId: "claude", model: "deskab12cd::demo-local-7b" };
   const computerDispatch = (w: ReturnType<typeof world>) => w.host.noteDispatch("thread", {
     botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: ON_COMPUTER, payer: "server", at: w.clock.now, local: true,
   });

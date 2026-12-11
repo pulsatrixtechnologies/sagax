@@ -277,6 +277,10 @@ export interface CoordinatorHost {
    * question again only if no card for it is still open. For a root parked
    * on its own cards, the cards already show; show nothing more. */
   park(node: HandoffView, question: string, restored?: boolean): void;
+  /** M-20261211-008: the question names the bot that handed this work over
+   * (server/turns/teammate-request.ts): it is that bot's request, so the
+   * turn ends with its reply instead of parking on the person. */
+  forRequester?(node: HandoffView, parent: HandoffView | undefined, question: string): boolean;
   /** Still parked (runtime inputRemindMs, then daily): the same question
    * again, in full, where the person reads. The work keeps waiting. */
   remind?(node: HandoffView, question: string, waitedMs: number): void;

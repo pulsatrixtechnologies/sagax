@@ -146,6 +146,10 @@ public struct PublishedPageSummary: Decodable, Hashable, Sendable, Identifiable 
     public var comments: Int?
     /// False when the page is only reachable on this computer's network.
     public var reachable: Bool?
+    /// A page that refreshes itself (the catalogue's `artifact`): its
+    /// refresh's state ("idle", "ok", "error", "paused" or "blocked"); nil
+    /// for any other page.
+    public var refreshState: String?
 
     public var isPublished: Bool { status == "published" && !expired }
 
@@ -168,11 +172,22 @@ public struct PublishedPageSummary: Decodable, Hashable, Sendable, Identifiable 
         invites = try? values.decodeIfPresent(PageInvites.self, forKey: .invites)
         comments = try? values.decodeIfPresent(Int.self, forKey: .comments)
         reachable = try? values.decodeIfPresent(Bool.self, forKey: .reachable)
+        if let artifact = try? values.decodeIfPresent(CatalogArtifact.self, forKey: .artifact) {
+            refreshState = artifact.refresh?.state ?? "idle"
+        }
+    }
+
+    /// A refresh that did not work: the Library marks the row.
+    public var needsAttention: Bool { ["error", "paused", "blocked"].contains(refreshState ?? "") }
+
+    private struct CatalogArtifact: Decodable {
+        struct Refresh: Decodable { var state: String? }
+        var refresh: Refresh?
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, title, status, access, expiresAt, url, expired, updatedAt, versions, currentVersion
-        case botId, threadId, createdAt, pinned, invites, comments, reachable
+        case botId, threadId, createdAt, pinned, invites, comments, reachable, artifact
     }
 }
 
@@ -201,6 +216,8 @@ public enum PublishedPagesRules {
 
 private struct PublishedPageListBody: Decodable {
     var pages: [Lossy<PublishedPageSummary>]?
+    /// `GET /api/pages?catalog=1`: true from a server that has the catalogue.
+    var catalog: Bool?
 }
 
 private struct PublishedPageBody: Decodable {
@@ -229,6 +246,15 @@ public extension CompanionClient {
 
     func publishedPages() async throws -> [PublishedPageSummary] {
         let body = try await send(makeRequest("GET", "/api/pages"), as: PublishedPageListBody.self)
+        return (body.pages ?? []).compactMap(\.value)
+    }
+
+    /// `GET /api/pages?catalog=1` (D-20261209-036): the person's pages, a
+    /// page that refreshes itself included, each once. Nil from a server
+    /// without the catalogue, which answers its page list alone.
+    func pageCatalog() async throws -> [PublishedPageSummary]? {
+        let body = try await send(makeRequest("GET", "/api/pages", query: [URLQueryItem(name: "catalog", value: "1")]), as: PublishedPageListBody.self)
+        guard body.catalog == true else { return nil }
         return (body.pages ?? []).compactMap(\.value)
     }
 

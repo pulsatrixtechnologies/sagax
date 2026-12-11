@@ -316,7 +316,7 @@ describe("a sign-in the account retry continues (#6405)", () => {
 describe("a turn on a model of a computer under its engine", () => {
   const engine = "demo-engine-local-row";
   const account = JSON.stringify(["server", "organization", "primary"]);
-  const onComputer = { instanceId: engine, model: "demo-desk::demo-local-7b" };
+  const onComputer = { instanceId: engine, model: "deskab12cd::demo-local-7b" };
   afterEach(() => clearEngineRefusal(engine, account));
   function run(ok: boolean, selection: { instanceId: string; model: string }): void {
     const noop: any = new Proxy(function () {}, {

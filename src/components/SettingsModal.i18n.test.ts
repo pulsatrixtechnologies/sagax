@@ -63,7 +63,8 @@ describe("Settings → General", () => {
     setLocale("en");
     const en = await renderSettings();
     expect(en).toContain("Settings");
-    expect(en).toContain(">Providers</button>");
+    // Updated for D-20261211-004: Providers is Account > Connected accounts; the rail names Account
+    expect(en).toContain(">Account</button>");
     expect(en).toContain(">Usage</button>");
     expect(en).toContain(">Appearance</h3>");
   });
@@ -71,7 +72,8 @@ describe("Settings → General", () => {
   it("offers a labeled compact section picker without removing desktop navigation", async () => {
     const html = await renderSettings();
     expect(html).toMatch(/<select[^>]*aria-label="Settings"[^>]*sm:hidden/);
-    expect(html).toContain('<option value="providers">Providers</option>');
+    // Updated for D-20261211-004: the six pages; Providers is Account > Connected accounts
+    expect(html).toContain('<option value="account">Account</option>');
     // Pair devices is hidden since 2026-10-14
     expect(html).not.toContain('<option value="companion"');
     expect(html).toMatch(/<nav[^>]*hidden[^>]*sm:flex/);

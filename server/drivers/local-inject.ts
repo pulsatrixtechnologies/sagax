@@ -10,29 +10,10 @@ import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
-import { chatCapable, localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
+import { chatCapable, isComputerRowId, localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
+import { LOCAL_HOSTS, type LocalHost } from "../../shared/local-model-hosts.ts";
 
-export interface LocalHost {
-  id: string;
-  label: string;
-  baseUrl: string;
-  apiKey?: string;
-  apiKeyEnv?: string;
-}
-
-export const LOCAL_HOSTS: LocalHost[] = [
-  // The same loopback servers the desktop probes (shared/desktop-local-models.ts SEED_ENDPOINTS).
-  { id: "dwarfstar", label: "DwarfStar", baseUrl: "http://127.0.0.1:8002/v1" },
-  { id: "llamaserver", label: "llama-server", baseUrl: "http://127.0.0.1:9337/v1" },
-  { id: "bonsai", label: "Bonsai", baseUrl: "http://127.0.0.1:9338/v1" },
-  { id: "omlx", label: "oMLX", baseUrl: "http://127.0.0.1:8080/v1", apiKey: "omlx" },
-  { id: "ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", apiKey: "ollama" },
-  { id: "local_ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", apiKey: "ollama" },
-  { id: "exo", label: "EXO", baseUrl: "http://127.0.0.1:52415/v1", apiKey: "exo" },
-  { id: "lmstudio", label: "LM Studio", baseUrl: "http://127.0.0.1:1234/v1", apiKey: "lm-studio" },
-  { id: "unsloth", label: "Unsloth", baseUrl: "http://127.0.0.1:8888/v1", apiKeyEnv: "UNSLOTH_STUDIO_AUTH_TOKEN" },
-  { id: "unsloth_api", label: "Unsloth", baseUrl: "http://127.0.0.1:8888/v1", apiKeyEnv: "UNSLOTH_STUDIO_AUTH_TOKEN" },
-];
+export { LOCAL_HOSTS, type LocalHost };
 
 export const INJECT_SEP = "::";
 
@@ -143,13 +124,10 @@ export function decodeInjectId(id: string | null | undefined): { host: string; m
 
 /** A model served by a local or computer-shared server (`host::model`),
  * whether or not that host is registered right now: a computer that went
- * offline drops its host, and its failures are still a local model's. */
+ * offline drops its host, and its failures are still a local model's.
+ * The same naming isComputerModel reads. */
 export function isLocalModelId(id: string | null | undefined): boolean {
-  if (!id) return false;
-  const sep = id.indexOf(INJECT_SEP);
-  if (sep <= 0) return false;
-  const host = id.slice(0, sep);
-  return (HOST_BY_ID.has(host) || DESKTOP_HOSTS.has(host) || isDesktopHostId(host)) && MODEL_ID.test(id.slice(sep + INJECT_SEP.length));
+  return isComputerRowId(id);
 }
 
 export function localHost(id: string): LocalHost | undefined {

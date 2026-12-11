@@ -76,7 +76,7 @@ describe("unattended work on a refused account [D-20261207-080]", () => {
   });
 
   // [M-20261210-005] a model of a computer listed under the refused engine runs on no account of it
-  const onComputer = { instanceId: "engine-north", model: "demo-desk::demo-local-7b" };
+  const onComputer = { instanceId: "engine-north", model: "deskab12cd::demo-local-7b" };
   it.each(["signed_out", "credits"] as const)("leaves a model of a computer where it is when its engine is %s", (cause) => {
     expect(moveUnattendedRefusedAccount({
       unattended: true, selection: onComputer, backups: [south], excluded: [{ instanceId: "engine-north", reason: "reconnect" }],
@@ -287,7 +287,7 @@ describe("this turn only", () => {
   ])("records nothing against the engine's account, raises no card and keeps the row when a computer's model fails: %s", (message) => {
     const recorded: unknown[] = [];
     const rows: unknown[] = [];
-    const onComputer = { instanceId: selection.instanceId, model: "demo-desk::demo-local-7b" };
+    const onComputer = { instanceId: selection.instanceId, model: "deskab12cd::demo-local-7b" };
     const { bag, notices } = host({
       IDENTITY: { kind: "perspicax" },
       routines: { runForThread: () => ({ botId: "bot-a" }) },
@@ -383,7 +383,7 @@ describe("this turn only", () => {
   it("raises no account card and starts nothing for a model of a computer", async () => {
     const { bag, notices } = host();
     const state = {
-      warmOnly: false, bot: { id: "bot-a", threadId: "home", modelSelection: { instanceId: "engine-north", model: "demo-desk::demo-local-7b" } }, threadId: "run-1", text: "do the round",
+      warmOnly: false, bot: { id: "bot-a", threadId: "home", modelSelection: { instanceId: "engine-north", model: "deskab12cd::demo-local-7b" } }, threadId: "run-1", text: "do the round",
       instanceId: "engine-north", instance: { displayName: "North" },
       opts: { automationSource: "schedule" }, startTurn: async () => { throw new Error("should not start"); },
     };
@@ -396,7 +396,7 @@ describe("this turn only", () => {
     } finally {
       clearEngineRefusal("engine-north");
     }
-    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-north", model: "demo-desk::demo-local-7b" });
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-north", model: "deskab12cd::demo-local-7b" });
     expect(notices).toEqual([]);
   });
 

@@ -106,7 +106,8 @@ describe("Settings search", () => {
     const { SECTIONS, sectionMatches, cardsMatching } = await import("./SettingsModal");
     const section = (id: string) => SECTIONS.find((entry) => entry.id === id)!;
     for (const query of ["accès complet", "full access", "invitation"]) expect(sectionMatches(section("organization"), query), query).toBe(true);
-    expect(sectionMatches(section("computer"), "cet ordinateur")).toBe(true);
+    // Updated for D-20261211-004: this computer is a group of Permissions
+    expect(sectionMatches(section("security"), "cet ordinateur")).toBe(true);
     // #2080 (L0): one word, one page; approvals are found on Security
     expect(sectionMatches(section("security"), "approbations")).toBe(true);
     expect(sectionMatches(section("organization"), "approbations")).toBe(false);
@@ -119,9 +120,10 @@ describe("Settings search", () => {
     // #2080 (L0): one word, one page; a password is found on the Vault
     expect(sectionMatches(section("credentials"), "mot de passe")).toBe(true);
     // #2636 / M-20261127-068: logs, diagnostics and cleanup are on General > Advanced
+    // Updated for D-20261211-004: Updates is no page of its own; no other page holds these words
     for (const query of ["journaux", "diagnostic", "nettoyage"]) {
       expect(sectionMatches(section("general"), query), query).toBe(true);
-      expect(sectionMatches(section("updates"), query), query).toBe(false);
+      for (const other of SECTIONS.filter((entry) => entry.id !== "general")) expect(sectionMatches(other, query), `${other.id}: ${query}`).toBe(false);
     }
     // 2026-10-26: no Full access card any more
     expect(cardsMatching("accès complet")).not.toContain("organization.fullAccess");

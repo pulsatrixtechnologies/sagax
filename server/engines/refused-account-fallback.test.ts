@@ -411,3 +411,123 @@ describe("this turn only", () => {
     expect(notices).toEqual([]);
   });
 });
+
+// [D-20261210-016] On the fallback account, a routine keeps its own model when
+// that account lists it. With no routine model, the bot's backup model stays.
+describe("the fallback keeps the model the work asked for [D-20261210-016]", () => {
+  const north = { instanceId: "engine-north", model: "north-large" };
+  const engines = (southModels: Array<{ id: string; local?: boolean }>) => [
+    { instanceId: "engine-north", displayName: "North", enabled: true, models: { options: [{ id: "north-large" }, { id: "mid-model" }] } },
+    { instanceId: "engine-south", displayName: "South", enabled: true, models: { options: southModels } },
+  ];
+  function host(southModels: Array<{ id: string; local?: boolean }>, extra: Record<string, unknown> = {}) {
+    const notices: Array<{ backup: string; cause: string; engine: string }> = [];
+    const list = engines(southModels);
+    const bag = {
+      cfg: {},
+      botRecoveryBackups: () => [{ instanceId: "engine-south", model: "south-big" }],
+      autoRefusalsFor: () => [{ instanceId: "engine-north", model: "north-large" }],
+      orgEngineHidden: () => false,
+      orgEngineTurnRefusal: () => undefined,
+      personPaysEngine: () => true,
+      registry: { get: (id: string) => list.find((engine) => engine.instanceId === id), instances: () => list },
+      engineDisplayName: (engine: { displayName?: string }) => engine.displayName ?? "Engine",
+      turnModelSwitches: { set: () => {} },
+      raiseEngineFallback: (_bot: unknown, _thread: string, engine: { engine: string }, backup: string, cause: string) => {
+        notices.push({ backup, cause, engine: engine.engine });
+        return true;
+      },
+      botMainThread: () => "home",
+      effectiveBotOwner: () => "pr_ada",
+      refusedAccountOrgBound: () => false,
+      activeRoutineRunForThread: () => ({ botId: "bot-a", model: "mid-model" }),
+      store: { setTaskActivity: () => {} },
+      directTurnBots: { delete: () => {} },
+      ...extra,
+    };
+    return { bag, notices };
+  }
+  const routineTurn = (source = "schedule") => ({
+    threadId: "run-1", opts: { automationSource: source } as Record<string, unknown>,
+    bot: { id: "bot-a", threadId: "home", modelSelection: { ...north } },
+  });
+
+  it("runs a routine refused on its account on the fallback account with the routine's model, and says so once", () => {
+    const { bag, notices } = host([{ id: "south-big" }, { id: "mid-model" }]);
+    const state = routineTurn();
+    noteRefusedAccountTurn(state, bag);
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "mid-model" });
+    expect(notices).toEqual([{ backup: "South", cause: "signed_out", engine: "engine-north" }]);
+  });
+
+  it("takes the bot's fallback model, as before, when the fallback account does not list the routine's model", () => {
+    const { bag, notices } = host([{ id: "south-big" }]);
+    const state = routineTurn();
+    noteRefusedAccountTurn(state, bag);
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "south-big" });
+    expect(notices).toHaveLength(1);
+  });
+
+  it.each([
+    ["turned off for the bot's owner", { modelSwitchRefusal: (_id: string, model: string) => model === "mid-model" ? "Turned off." : undefined }, [{ id: "south-big" }, { id: "mid-model" }]],
+    ["not on the hosted list", { hostedModels: { allows: (selection: { model: string }) => selection.model !== "mid-model" } }, [{ id: "south-big" }, { id: "mid-model" }]],
+    ["a model on a computer", {}, [{ id: "south-big" }, { id: "mid-model", local: true }]],
+  ])("does not keep the routine's model when it is %s there", (_why, extra, southModels) => {
+    const { bag } = host(southModels, extra);
+    const state = routineTurn();
+    noteRefusedAccountTurn(state, bag);
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "south-big" });
+  });
+
+  it("keeps a webhook routine's own model when that account lists it", () => {
+    const { bag, notices } = host([{ id: "south-big" }, { id: "mid-model" }, { id: "north-large" }]);
+    const state = routineTurn("webhook");
+    noteRefusedAccountTurn(state, bag);
+    // [D-20261210-016] This webhook is a routine run set to mid-model. The
+    // backup account keeps that model, not the refused turn's (north-large).
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "mid-model" });
+    expect(notices).toHaveLength(1);
+  });
+
+  it("uses the bot's backup model for a webhook whose routine has no model", () => {
+    const { bag, notices } = host([{ id: "south-big" }, { id: "north-large" }], {
+      activeRoutineRunForThread: () => ({ botId: "bot-a" }),
+    });
+    const state = routineTurn("webhook");
+    noteRefusedAccountTurn(state, bag);
+    // [D-20261210-016] A routine with no model of its own did not ask for one.
+    // The backup account keeps the bot's backup model, not the refused turn's,
+    // even when that account lists the turn's model.
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "south-big" });
+    expect(notices).toHaveLength(1);
+  });
+
+  it("uses the bot's backup model for a wake with no routine model", () => {
+    const { bag, notices } = host([{ id: "south-big" }, { id: "north-large" }], { activeRoutineRunForThread: () => undefined });
+    const state = routineTurn("proactive");
+    noteRefusedAccountTurn(state, bag);
+    // [D-20261210-016] Changed from keeping the wake's model (north-large).
+    // Only a routine's own model stays. A wake keeps the bot's backup model.
+    expect(state.bot.modelSelection).toEqual({ instanceId: "engine-south", model: "south-big" });
+    expect(notices).toHaveLength(1);
+  });
+
+  it("starts a refused run once on the fallback account with the routine's model", async () => {
+    const started: unknown[] = [];
+    const { bag, notices } = host([{ id: "south-big" }, { id: "mid-model" }]);
+    const state = {
+      ...routineTurn("webhook"), text: "do the round", instanceId: "engine-north", instance: { displayName: "North" },
+      startTurn: async (_id: string, _text: string, opts: { refusedAccountSelection?: unknown }) => { started.push(opts.refusedAccountSelection); },
+    };
+    await expect(noteRefusedAccountFailure(state, bag, "The account is not signed in", { canRetry: true, authRefused: false })).resolves.toBe(true);
+    expect(started).toEqual([{ instanceId: "engine-south", model: "mid-model" }]);
+    expect(notices).toEqual([{ backup: "South", cause: "signed_out", engine: "engine-north" }]);
+  });
+
+  it("never keeps a model the refusal holds, on the refused engine itself", () => {
+    expect(moveUnattendedRefusedAccount({
+      unattended: true, selection: north, backups: [{ instanceId: "engine-north", model: "mid-model" }], excluded: refused, refusals: [],
+      keepModel: "north-large", offers: () => true,
+    })?.selection).toEqual({ instanceId: "engine-north", model: "mid-model" });
+  });
+});

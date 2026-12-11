@@ -462,11 +462,17 @@ export function usePluginsPanelState() {
   };
   const refreshing = mcp.busy === "load";
 
-  /** A tab: that tab's list (a page opened from a tab closes). */
+  /** A tab: that tab's list (a page opened from a tab closes). The search
+   * belongs to the catalog. Leaving it with text would hide every page,
+   * and the manage page has no field to empty it. */
   const chooseTab = (next: ConnectAppsTab) => {
     setStack([{ page: "main" }]);
     setTab(next);
     viewChosen.current = true;
+    if (next !== "discover") {
+      setSearch("");
+      setActiveResult(-1);
+    }
   };
   /** The section a page was opened from, for its back crumb. The list itself
    * shows every section. */

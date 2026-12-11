@@ -10,7 +10,11 @@ const api = vi.fn();
 vi.mock("@/state/store", () => ({ api: (...args: unknown[]) => api(...args), useStore: () => ({ state: {}, dispatch: vi.fn() }) }));
 
 import { setLocale } from "@/lib/i18n";
-import { groupChoice, ruleFor, toolChoice, ToolPermissions } from "./ToolPermissions";
+import type { PluginItem } from "@/lib/plugins-model";
+import type { McpServerListing } from "../mcpServersModel";
+import { detailProps } from "../PluginsPanel.tsx-parts/detailBuilders";
+import type { DetailContext } from "../PluginsPanel.tsx-parts/types";
+import { groupChoice, ruleFor, toolChoice, ToolPermissions, type ToolSwitch } from "./ToolPermissions";
 
 const rule = (id: string, tool: string, behavior: "allow" | "ask" | "deny", extra: Record<string, unknown> = {}) => ({ id, botId: null, tool, scope: {}, behavior, description: tool, ...extra });
 
@@ -53,6 +57,7 @@ describe("the card", () => {
         return { rule: rules.at(-1) };
       }
       if (init?.method === "DELETE") { rules = rules.filter((one) => `/api/approval-rules/${one.id}` !== path); return { ok: true }; }
+      if (init?.method === "PATCH") return { servers: [] };
       throw new Error(`unexpected ${path}`);
     });
     host = document.createElement("div");
@@ -66,8 +71,8 @@ describe("the card", () => {
   });
   const settle = async () => { for (let i = 0; i < 5; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
   const tools = [{ name: "search_docs", enabled: true }, { name: "send", enabled: true }, { name: "old_tool", enabled: false }];
-  const mount = async (onToggle = vi.fn()) => {
-    await act(async () => root.render(createElement(ToolPermissions, { server: "docs", tools, onToggle })));
+  const mount = async (onToggle = vi.fn(), onSwitches?: (changes: readonly ToolSwitch[]) => void | Promise<void>) => {
+    await act(async () => root.render(createElement(ToolPermissions, { server: "docs", tools, onToggle, onSwitches })));
     await settle();
     await act(async () => host.querySelector<HTMLButtonElement>("[data-permission-toggle]")!.click());
     return onToggle;
@@ -109,9 +114,43 @@ describe("the card", () => {
     expect(rules.some((one) => one.tool === "docs__old_tool" && one.behavior === "ask")).toBe(true);
   });
 
+  // [D-20261206-088] the choice is Settings' "Always refuse" (approvalRules.section.deny): one word for this behaviour
   it("the group's choice applies to every tool of the group", async () => {
     await mount();
-    await choose(host.querySelector<HTMLElement>("[data-permission-group] > div [data-pill-select]")!, "Always deny");
+    await choose(host.querySelector<HTMLElement>("[data-permission-group] > div [data-pill-select]")!, "Always refuse");
     expect(rules.filter((one) => one.behavior === "deny").map((one) => one.tool).sort()).toEqual(["docs__old_tool", "docs__search_docs", "docs__send"]);
+  });
+
+  // [M-20261211-003] the group's Off used to write once per tool from the last render, so only the last tool stayed off
+  it("the group's Off turns two tools off in one PATCH that carries both names", async () => {
+    const server: McpServerListing = {
+      name: "docs", type: "http", url: "https://docs.example.test/mcp", headerKeys: [], enabled: true, auth: "none", disabledTools: ["old_tool"],
+    };
+    const item: PluginItem = {
+      key: "mcp:docs", kind: "mcp", id: "docs", name: "Docs", description: "", category: "productivity",
+      installed: true, status: "connected", action: null, source: "manual",
+    };
+    const setDisabledTools = async (entry: { name: string }, disabledTools: string[]) => {
+      await api(`/api/mcp/servers/${entry.name}`, { method: "PATCH", body: JSON.stringify({ disabledTools }) });
+    };
+    const mcp = {
+      servers: [server],
+      probe: { docs: { ok: true, tools: tools.map((tool) => ({ name: tool.name })) } },
+      busy: null, waiting: {}, oauthError: {}, clientDraft: {}, editing: null, error: null, notice: null,
+      signIn: async () => {}, signOut: async () => {}, remove: async () => {}, test: async () => {}, toggle: async () => {},
+      setDisabledTools, startEdit: () => {}, startFixKeys: () => {}, setClientDraft: () => {}, forgetClientDraft: () => {},
+    };
+    const context = {
+      mcp, openGithub: () => {}, githubKey: null, githubSection: null, mcpAccountDraft: null, setMcpAccountDraft: () => {},
+      items: [item], marketplaces: [], installing: new Set<string>(), openItem: () => {}, uninstallPlugin: () => {},
+      updatePlugin: () => {}, scope: "workspace", botCard: null,
+    } as unknown as DetailContext;
+    const onSwitches = detailProps(item, context).tools?.onSwitches;
+    expect(onSwitches).toBeTypeOf("function");
+    await mount(vi.fn(), onSwitches);
+    await choose(host.querySelector<HTMLElement>("[data-permission-group] > div [data-pill-select]")!, "Off");
+    const patches = api.mock.calls.filter((call) => (call[1] as { method?: string } | undefined)?.method === "PATCH");
+    expect(patches).toHaveLength(1);
+    expect(JSON.parse((patches[0]![1] as { body: string }).body).disabledTools).toEqual(["old_tool", "search_docs", "send"]);
   });
 });

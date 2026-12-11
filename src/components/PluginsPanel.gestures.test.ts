@@ -349,6 +349,24 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-apps-back]")).toBeNull();
   });
 
+  // [M-20261211-003] a search belongs to the catalog. Left typed, "N connected ›" kept it, the manage
+  // page has no field, and a page refused to draw while results existed, so a row opened nothing.
+  it("a search left typed is emptied by N connected ›, so a row opens its page", async () => {
+    await open();
+    await go("discover");
+    await type("review");
+    expect($("[data-plugins-results]")).not.toBeNull();
+    await click($("[data-plugins-connected]"));
+    expect(selected()).toBe("installed");
+    expect($("[data-plugins-search]")).toBeNull();
+    expect($("[data-plugins-results]")).toBeNull();
+    await kind("plugins");
+    const row = [...document.querySelectorAll<HTMLElement>("[data-installed-entry] button[aria-label]")].find((button) => button.textContent?.includes("GitHub"))!;
+    await click(row);
+    expect($("[data-plugins-subpage]")).not.toBeNull();
+    expect($("[data-plugins-detail-name]")?.textContent).toBe("GitHub");
+  });
+
   it("[M-20261211-003]: Escape steps back to the catalog from the manage page, then closes", async () => {
     await open();
     expect(selected()).toBe("installed");

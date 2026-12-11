@@ -18,6 +18,7 @@ import {
   refusedKeys,
 } from "../McpServersPanel";
 import { AddAccountButton, SignInButton, type DetailAccount, type DetailTool } from "../plugins/PluginDetailView";
+import { nextDisabledTools } from "../plugins/ToolPermissions";
 import { AddAccountRow } from "../plugins/CatalogParts";
 import { sourceLine, type ConnectorWord } from "../plugins/DetailParts";
 import { filterLabel } from "../plugins/ConnectAppsView";
@@ -193,11 +194,11 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
       error: probe && !probe.ok && !refusedKeys(server, probe) ? probe.error : undefined,
       note: t("connectApps.detail.toolsNote"),
       onToggle: (tool, enabled) => {
-        const next = new Set(disabled);
-        if (enabled) next.delete(tool);
-        else next.add(tool);
-        void mcp.setDisabledTools(server, [...next].sort());
+        void mcp.setDisabledTools(server, nextDisabledTools(server.disabledTools ?? [], [{ name: tool, enabled }]));
       },
+      // The group's choice switches every target in this one write, awaited
+      // before its rules. One write per tool would keep only the last name.
+      onSwitches: (changes) => mcp.setDisabledTools(server, nextDisabledTools(server.disabledTools ?? [], changes)),
       onLoad: () => void mcp.test(server),
     },
     details: [

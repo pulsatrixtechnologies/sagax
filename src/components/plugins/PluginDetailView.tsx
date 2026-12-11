@@ -23,7 +23,7 @@ import { PluginCard, PluginIcon, PluginPageHeader, PluginStatusLabel } from "./P
 import { ItemTrailer } from "./ItemTrailer";
 import { CategoryChips, ConnectorRows, DetailHeader, DetailLabel, DetailsBlock, FileExplorer, SkillCards, LastUpdateNote, UpdateNote, VersionPill, type ConnectorWord, type TreeFile, DETAIL_BODY, HEADER_ACTION } from "./DetailParts";
 import { APP_TILE_LARGE, ConnectedPill } from "./CatalogParts";
-import { ToolPermissions } from "./ToolPermissions";
+import { ToolPermissions, type ToolSwitch } from "./ToolPermissions";
 import { PLUGINS } from "./plugins-style";
 
 export interface DetailTool {
@@ -101,6 +101,8 @@ export interface PluginDetailProps {
     error?: string;
     /** absent: the switches are read only (chosen per bot) */
     onToggle?: (tool: string, enabled: boolean) => void;
+    /** every switch of one dropdown choice, as one write */
+    onSwitches?: (changes: readonly ToolSwitch[]) => void | Promise<void>;
     note?: string;
     onLoad?: () => void;
   };
@@ -263,7 +265,7 @@ export function PluginDetailView(props: PluginDetailProps) {
         )}
 
         {permissions && toolServer && toolList && (
-          <ToolPermissions server={toolServer} tools={toolList} onToggle={tools?.onToggle} busy={busy} />
+          <ToolPermissions server={toolServer} tools={toolList} onToggle={tools?.onToggle} onSwitches={tools?.onSwitches} busy={busy} />
         )}
 
         {showTools && tools && (

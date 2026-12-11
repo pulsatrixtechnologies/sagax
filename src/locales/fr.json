@@ -17164,7 +17164,6 @@
   "connectApps.permissions.autoHelp": "Le niveau d'approbation de chaque bot décide",
   "connectApps.permissions.allow": "Toujours permettre",
   "connectApps.permissions.ask": "Demander d'abord",
-  "connectApps.permissions.deny": "Toujours refuser",
   "connectApps.permissions.off": "Désactivé",
   "connectApps.permissions.offHelp": "Aucun bot ne voit cet outil",
   "connectApps.permissions.mixed": "Variable",

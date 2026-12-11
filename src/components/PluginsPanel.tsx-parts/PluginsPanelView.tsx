@@ -64,7 +64,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   const {
     state, dispatch, flushBotPatches, dialogRef, mcp, stack, page, push, popTo, botsBack, botSources, botFocus,
     filter, setFilter,
-    type, setType, tab, setTab, harness,
+    type, setType, tab, setTab, setSearch, setActiveResult, harness,
     ownerOrAdmin, libraryEditor, perspicaxOrg, organization, dataCenterFor, setDataCenterFor,
     macAppsVisible, macAppsSetup, skills, panelError, setPanelError, panelNotice,
     scopeBot, scope, scopedPluginView, orgRevision, botCapabilities, botView,
@@ -326,7 +326,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   // [M-20261211-003] "+ Add" sits on the catalog: "from the catalog" would
   // lead where the person already is, and a server's form opens on the
   // manage page, in its Connectors section
-  const onManage = (action: AddAction): AddAction => ({ ...action, onPick: () => { setTab("installed"); action.onPick(); } });
+  const onManage = (action: AddAction): AddAction => ({ ...action, onPick: () => { setSearch(""); setActiveResult(-1); setTab("installed"); action.onPick(); } });
   const addActions = CONNECT_APPS_KINDS.flatMap((id) => addByKind[id])
     .filter((action, index, all) => all.findIndex((other) => other.id === action.id) === index)
     .filter((action) => action.id !== "catalog" && action.id !== "marketplace-plugin")

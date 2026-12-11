@@ -73,7 +73,7 @@ export function MacAccessRow({ enabled, busy, onChange, help, actionLabel, attrs
     <MacRow label={t("connectApps.mac.section")} sub={help} attrs={attrs}>
       {enabled && <ConnectedPill />}
       <button type="button" data-mac-app-access={enabled ? "disconnect" : "connect"} aria-pressed={enabled} disabled={busy}
-        aria-label={actionLabel} title={actionLabel} onClick={() => onChange(!enabled)} className={pluginActionClass()}>
+        aria-label={enabled ? t("connectApps.mac.disconnect") : actionLabel} title={enabled ? t("connectApps.mac.disconnect") : actionLabel} onClick={() => onChange(!enabled)} className={pluginActionClass()}>
         {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null}
         {enabled ? t("connectApps.mac.disconnect") : t("connectApps.connect")}
       </button>

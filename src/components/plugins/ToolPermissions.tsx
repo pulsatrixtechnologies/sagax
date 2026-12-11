@@ -21,6 +21,20 @@ import { toolLabel, type DetailTool } from "./PluginDetailView";
 export type ToolChoice = "auto" | "allow" | "ask" | "deny" | "off";
 type RuleBehavior = Exclude<ToolChoice, "auto" | "off">;
 
+/** One tool's switch inside a choice (the group's Off turns several at once). */
+export type ToolSwitch = { name: string; enabled: boolean };
+
+/** The next disabledTools list after one choice. One write carries every name:
+ * a write per tool, each built from the last render, keeps only the last tool. */
+export function nextDisabledTools(disabled: readonly string[], changes: readonly ToolSwitch[]): string[] {
+  const next = new Set(disabled);
+  for (const change of changes) {
+    if (change.enabled) next.delete(change.name);
+    else next.add(change.name);
+  }
+  return [...next].sort();
+}
+
 /** The rule id a tool of a connector is saved under (`server__tool`, as
  * normalizeRuleTool reads `mcp__server__tool`). */
 export function ruleToolId(server: string, tool: string): string {
@@ -50,7 +64,7 @@ function choiceOptions(): Array<PillOption<ToolChoice>> {
     { value: "auto", label: t("connectApps.permissions.auto"), hint: t("connectApps.permissions.autoHelp") },
     { value: "allow", label: t("connectApps.permissions.allow") },
     { value: "ask", label: t("connectApps.permissions.ask") },
-    { value: "deny", label: t("connectApps.permissions.deny") },
+    { value: "deny", label: t("approvalRules.section.deny") },
     { value: "off", label: t("connectApps.permissions.off"), hint: t("connectApps.permissions.offHelp") },
   ];
 }
@@ -58,12 +72,14 @@ function choiceOptions(): Array<PillOption<ToolChoice>> {
 /** The reference's dropdown of a permission row: its words and a chevron, no frame. */
 const QUIET_TRIGGER = "inline-flex h-8 max-w-[220px] items-center gap-1 rounded-full px-2.5 text-[14px] leading-5 text-ink-secondary transition-colors hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong disabled:opacity-50 motion-reduce:transition-none";
 
-export function ToolPermissions({ server, tools, onToggle, busy = false }: {
+export function ToolPermissions({ server, tools, onToggle, onSwitches, busy = false }: {
   /** the MCP server's name: its tools' rules are `server__tool` */
   server: string;
   tools: readonly DetailTool[];
   /** the tool switch every bot obeys (disabledTools); absent: Off is not offered */
   onToggle?: (tool: string, enabled: boolean) => void;
+  /** every switch of this choice, awaited as one write before the rules */
+  onSwitches?: (changes: readonly ToolSwitch[]) => void | Promise<void>;
   busy?: boolean;
 }) {
   const [rules, setRules] = useState<OwnerRuleRow[] | null>(null);
@@ -84,16 +100,11 @@ export function ToolPermissions({ server, tools, onToggle, busy = false }: {
   if (own.length === 0) return null;
   const known = rules ?? [];
   const choices = own.map((tool) => toolChoice(known, server, tool));
-  const options = choiceOptions().filter((option) => option.value !== "off" || onToggle);
+  const options = choiceOptions().filter((option) => option.value !== "off" || onToggle || onSwitches);
 
-  /** One tool to one choice: its switch first, then its rule (saved, changed or removed). */
-  const apply = async (tool: DetailTool, next: ToolChoice) => {
+  /** A rule for one tool (saved, changed or removed). The switch is a separate write. */
+  const applyRule = async (tool: DetailTool, next: Exclude<ToolChoice, "off">) => {
     const rule = ruleFor(known, server, tool.name);
-    if (next === "off") {
-      if (tool.enabled) onToggle?.(tool.name, false);
-      return;
-    }
-    if (!tool.enabled) onToggle?.(tool.name, true);
     if (next === "auto") {
       if (rule) await api(`/api/approval-rules/${encodeURIComponent(rule.id)}`, { method: "DELETE", body: "{}" });
       return;
@@ -108,7 +119,17 @@ export function ToolPermissions({ server, tools, onToggle, busy = false }: {
     setSaving(true);
     setError(null);
     try {
-      for (const tool of targets) await apply(tool, next);
+      const enabled = next !== "off";
+      const switches = targets.flatMap((tool): ToolSwitch[] => (tool.enabled === enabled ? [] : [{ name: tool.name, enabled }]));
+      // One awaited write for every tool this choice switches, then the rules.
+      // A write per tool, each from the last render, would leave only one off.
+      if (switches.length > 0) {
+        if (onSwitches) await onSwitches(switches);
+        else for (const one of switches) onToggle?.(one.name, one.enabled);
+      }
+      if (next !== "off") {
+        for (const tool of targets) await applyRule(tool, next);
+      }
     } catch (failure) {
       setError(readableError(failure));
     } finally {

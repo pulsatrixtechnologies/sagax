@@ -12,7 +12,7 @@ import { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";
 import { isSuggestionsWidget, suggestionsInput, suggestionsText } from "./widget-suggestions.ts";
 import type { WidgetCodeChange } from "./widget-code-change.ts";
 import type { WidgetQuizKey } from "./widget-quiz.ts";
-import type { WidgetDocumentForm } from "./widget-document-form.ts";
+import type { WidgetDocumentForm } from "./widget-document-form-state.ts";
 import type { WidgetNode, WidgetRoot } from "./widget-node.ts";
 
 export { WIDGET_ICON_NAMES, WIDGET_LIMITS } from "./widget-limits.ts";

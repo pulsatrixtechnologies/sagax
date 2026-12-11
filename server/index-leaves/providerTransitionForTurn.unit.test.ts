@@ -1,4 +1,4 @@
-// Unit tests for the providerTransitionForTurn leaf (#1388). The leaf is a
+// Unit tests for the providerTransitionForTurn leaf (#6173). The leaf is a
 // pure move from server/index.ts: it asks the host which provider a turn would
 // run on, and when that provider's computer settings are mid-change it hands
 // back the message that tells a person the turn will wait, or null when the
@@ -26,7 +26,7 @@ function hostWith(provider: string | null | undefined, transitioning: Set<string
   return { transition, turnProvider, providerTransitionMessage, host };
 }
 
-describe("providerTransitionForTurn (#1388)", () => {
+describe("providerTransitionForTurn (#6173)", () => {
   it("returns the transition message when the turn's provider is mid-change", () => {
     const { transition, providerTransitionMessage } = hostWith(BOX, new Set([BOX]));
     expect(transition({ id: "bot-ada" })).toBe(BOX_MESSAGE);

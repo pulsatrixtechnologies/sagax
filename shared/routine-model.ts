@@ -2,7 +2,9 @@
  * the bot's model. On Claude, sub-agents follow resolveClaudeSubagentModel
  * (#2038): this model, else the bot's fast model, else today's behaviour.
  * Only a model of the bot's own engine applies: anything else is ignored
- * at run start with one line in the run. A limit takeover wins over it. */
+ * at run start with one line in the run. A limit takeover wins over it.
+ * A run moved onto another account keeps it where that account lists it. */
+import { isComputerModel } from "./model-provider.ts";
 
 /** Model ids are free-form at the API boundary (custom engines accept ids
  * outside their catalog), so this only bounds the shape. */
@@ -46,7 +48,12 @@ export interface RoutineModelTurn {
 export function routineTurnModel(turn: RoutineModelTurn): { model: string } | { ignored: string } | null {
   const model = turn.model;
   if (!model || turn.takenOver) return null;
-  if (turn.turnInstanceId !== turn.botInstanceId) return null;
+  // [D-20261210-016] Moved onto another account (a fallback, another sign-in):
+  // the routine keeps its model when that account lists that exact id and it
+  // is on there, never a model on a computer; else the turn's model, silently.
+  if (turn.turnInstanceId !== turn.botInstanceId) {
+    return !turn.refusal && turn.offered.includes(model) && !isComputerModel({ id: model }) ? { model } : null;
+  }
   if (turn.refusal) return { ignored: `Routine model ${model} is not used: ${turn.refusal} This run uses the bot's model.` };
   if (turn.offered.length && !turn.offered.includes(model)) {
     return { ignored: `Routine model ${model} is not offered by this bot's engine: this run uses the bot's model.` };

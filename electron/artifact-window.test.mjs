@@ -480,6 +480,17 @@ describe("a record's own window (M-20261210-006)", () => {
     expect(fake.sent).toEqual([]);
     expect(controller.list()).toEqual([]);
   });
+  it("closes record windows quietly before the same server's new document signs in", async () => {
+    const { fake, open, controller } = setup();
+    const pageId = "page:pageAAAA1111";
+    await open({ artifactId: RECORD, title: "Ticket #300124" });
+    await open({ artifactId: pageId });
+    controller.mainNavigated(`${ORIGIN}/`);
+    expect(fake.windows[0].destroyed).toBe(true);
+    expect(fake.sent).toEqual([]);
+    expect(controller.list()).toEqual([pageId]);
+  });
+
 });
 
 describe("claude.ai artifact windows (#2018)", () => {

@@ -16,7 +16,8 @@ import { resetRecordCards } from "@/lib/record-cards";
 import { resetRecordDetail } from "@/components/useRecordDetail";
 import * as drafts from "@/lib/drafts";
 import * as ownWindows from "@/lib/record-own-windows";
-import { RECORD_OWN_WINDOWS_KEY, RECORD_WINDOW_CHANNEL, recordWindowId } from "@/lib/record-own-windows";
+import { RECORD_WINDOW_CHANNEL, recordOwnWindowsKey, recordWindowId } from "@/lib/record-own-windows";
+import { BotEditorStore, initialState, type AppState, type useStore } from "@/state/store";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { RecordOwnWindowsHost, RecordOwnWindowView } from "./RecordOwnWindow";
 
@@ -29,7 +30,19 @@ vi.mock("@/lib/record-own-windows", async (original) => {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const LINK = "sagax://record/nimbus_desk/ticket/481516";
-const WINDOW_ID = recordWindowId(TICKET_REF);
+// The fake store names the person before a record can be handed off or restored.
+const PERSON = "pr_ada";
+const OTHER = "pr_lin";
+const WINDOW_ID = recordWindowId(TICKET_REF, PERSON);
+
+function asPerson(child: ReturnType<typeof createElement>, principalId: string | null = PERSON) {
+  const config = { viewer: { principalId } } as AppState["config"];
+  const value: ReturnType<typeof useStore> = {
+    state: { ...initialState, config }, dispatch: vi.fn(),
+    flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(),
+  };
+  return createElement(BotEditorStore, { value, children: child });
+}
 let host: HTMLDivElement;
 let root: Root;
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -39,15 +52,16 @@ const advance = async (ms: number) => { await act(async () => { await vi.advance
 function desktopBridge(result: "created" | "focused" = "created") {
   const closed: Array<(detail: { botId: string; artifactId: string }) => void> = [];
   const open = vi.fn(async (_request: Record<string, unknown>) => result);
-  window.ogb = { artifactWindow: { open, close: vi.fn(async () => true), onClosed: (cb: (detail: { botId: string; artifactId: string }) => void) => { closed.push(cb); return () => {}; } } } as unknown as typeof window.ogb;
-  return { open, closed };
+  const close = vi.fn(async () => true);
+  window.ogb = { artifactWindow: { open, close, onClosed: (cb: (detail: { botId: string; artifactId: string }) => void) => { closed.push(cb); return () => {}; } } } as unknown as typeof window.ogb;
+  return { open, close, closed };
 }
 /** What another window of this server says (the storage path of postAcrossWindows). */
 function fromAnotherWindow(message: Record<string, unknown>) {
   act(() => { window.dispatchEvent(new StorageEvent("storage", { key: RECORD_WINDOW_CHANNEL, newValue: JSON.stringify(message) })); });
 }
-function keepEntry(extra: Record<string, unknown> = {}) {
-  localStorage.setItem(RECORD_OWN_WINDOWS_KEY, JSON.stringify([{ windowId: WINDOW_ID, botId: "bot-1", record: TICKET_REF, label: "#481516", draftId: "bot:bot-1:t-1", title: "Billet #481516", ...extra }]));
+function keepEntry(extra: Record<string, unknown> = {}, owner = PERSON) {
+  localStorage.setItem(recordOwnWindowsKey(owner)!, JSON.stringify([{ windowId: recordWindowId(TICKET_REF, owner), owner, botId: "bot-1", record: TICKET_REF, label: "#481516", draftId: "bot:bot-1:t-1", title: "Billet #481516", ...extra }]));
 }
 
 beforeEach(() => {
@@ -78,7 +92,7 @@ afterEach(() => {
 });
 
 async function openInApp() {
-  await act(async () => root.render(createElement(ChatMarkdown, { text: `[#481516](${LINK})`, botId: "bot-1", draftId: "bot:bot-1:t-1", message: { threadId: "t-1", messageId: "m-1" } })));
+  await act(async () => root.render(asPerson(createElement(ChatMarkdown, { text: `[#481516](${LINK})`, botId: "bot-1", draftId: "bot:bot-1:t-1", message: { threadId: "t-1", messageId: "m-1" } }))));
   await act(async () => { host.querySelector<HTMLElement>("[data-record-link]")!.click(); });
   await advance(50);
 }
@@ -111,7 +125,7 @@ describe("« Open in a window » in the record window's head", () => {
     expect(open).toHaveBeenCalledTimes(1);
     expect(open.mock.calls[0]![0]).toMatchObject({ botId: "bot-1", artifactId: WINDOW_ID, title: "Billet #481516 · Imprimante de l'accueil hors ligne depuis lundi" });
     expect(open.mock.calls[0]![0]).toHaveProperty("width");
-    expect(ownWindows.recordOwnWindow(WINDOW_ID)).toMatchObject({ record: TICKET_REF, label: "#481516", draftId: "bot:bot-1:t-1" });
+    expect(ownWindows.recordOwnWindow(WINDOW_ID, PERSON)).toMatchObject({ record: TICKET_REF, label: "#481516", draftId: "bot:bot-1:t-1" });
     // until the new window shows the record, the one inside stays: never an empty screen
     expect(card()).not.toBeNull();
     fromAnotherWindow({ type: "shown", windowId: WINDOW_ID });
@@ -132,7 +146,7 @@ describe("the record's own window", () => {
   async function renderView() {
     window.artifactWindowSelf = { showMain: vi.fn(async () => true) } as unknown as typeof window.artifactWindowSelf;
     const close = vi.spyOn(window, "close").mockImplementation(() => {});
-    await act(async () => root.render(createElement(RecordOwnWindowView, { windowId: WINDOW_ID })));
+    await act(async () => root.render(asPerson(createElement(RecordOwnWindowView, { windowId: WINDOW_ID }))));
     await advance(50);
     return { close };
   }
@@ -155,13 +169,13 @@ describe("the record's own window", () => {
     expect(ownWindows.postRecordWindowMessage).toHaveBeenCalledWith({ type: "title", windowId: WINDOW_ID, title: "Billet #481516 · Imprimante de l'accueil hors ligne depuis lundi" });
   });
 
-  it("puts the record back in the app: the app's window forward, told which record, this window closed", async () => {
+  it("puts the record back in the app: the app's window forward and told which record to take before closing", async () => {
     keepEntry();
-    const { close } = await renderView();
+    await renderView();
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-record-own-window-back]")!.click(); });
     expect(ownWindows.showMainWindow).toHaveBeenCalledTimes(1);
     expect(ownWindows.postRecordWindowMessage).toHaveBeenCalledWith({ type: "return", windowId: WINDOW_ID, record: TICKET_REF, label: "#481516" });
-    expect(close).toHaveBeenCalledTimes(1);
+    // The main window closes it after it accepts the hand-off.
   });
 
   it("asks from here into the conversation it was opened from, the app's window brought forward", async () => {
@@ -187,6 +201,17 @@ describe("the record's own window", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for identity and never displays another person's window", async () => {
+    keepEntry({ label: "Private title" });
+    const view = createElement(RecordOwnWindowView, { windowId: WINDOW_ID });
+    await act(async () => root.render(asPerson(view, null)));
+    expect(host.querySelector("[data-record-own-window-pending]")).not.toBeNull();
+    await act(async () => root.render(asPerson(view, OTHER)));
+    expect(host.querySelector("[data-record-own-window-missing]")).not.toBeNull();
+    expect(host.textContent).not.toContain("Private title");
+    expect(ownWindows.postRecordWindowMessage).not.toHaveBeenCalled();
+  });
+
   it("says so when this device no longer knows its record", async () => {
     await renderView();
     expect(host.querySelector("[data-record-own-window-missing]")?.textContent).toContain("Rouvre la fiche");
@@ -195,7 +220,7 @@ describe("the record's own window", () => {
 
 describe("the main window's side", () => {
   async function renderHost() {
-    await act(async () => root.render(createElement(RecordOwnWindowsHost)));
+    await act(async () => root.render(asPerson(createElement(RecordOwnWindowsHost))));
     await advance(10);
   }
 
@@ -205,7 +230,25 @@ describe("the main window's side", () => {
     await renderHost();
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ artifactId: WINDOW_ID, focus: false }));
     act(() => { for (const cb of closed) cb({ botId: "bot-1", artifactId: WINDOW_ID }); });
-    expect(localStorage.getItem(RECORD_OWN_WINDOWS_KEY)).toBeNull();
+    expect(localStorage.getItem(recordOwnWindowsKey(PERSON)!)).toBeNull();
+  });
+
+  it("closes the previous person's windows and ignores their queued hand-off", async () => {
+    keepEntry();
+    keepEntry({ draftId: "bot:bot-2:t-2" }, OTHER);
+    const { open, close, closed } = desktopBridge();
+    await renderHost();
+    await act(async () => root.render(asPerson(createElement(RecordOwnWindowsHost), OTHER)));
+    const newId = recordWindowId(TICKET_REF, OTHER);
+    expect(close).toHaveBeenCalledWith(WINDOW_ID);
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ artifactId: newId, focus: false }));
+    act(() => { for (const cb of closed) cb({ botId: "bot-1", artifactId: WINDOW_ID }); });
+    fromAnotherWindow({ type: "ask", windowId: WINDOW_ID, record: TICKET_REF, label: "Private title" });
+    fromAnotherWindow({ type: "return", windowId: WINDOW_ID, record: TICKET_REF, label: "Private title" });
+    expect(drafts.appendComposerDraft).not.toHaveBeenCalled();
+    expect(card()).toBeNull();
+    expect(ownWindows.recordOwnWindow(newId, OTHER)?.draftId).toBe("bot:bot-2:t-2");
+    expect(ownWindows.recordOwnWindow(WINDOW_ID, PERSON)).not.toBeNull();
   });
 
   it("puts Ask from a record's window in the composer of its conversation", async () => {
@@ -220,11 +263,12 @@ describe("the main window's side", () => {
 
   it("opens a record put back in the app in the record window inside, the same one a chip opens", async () => {
     keepEntry();
-    desktopBridge();
+    const { close } = desktopBridge();
     await renderHost();
     expect(card()).toBeNull();
     fromAnotherWindow({ type: "return", windowId: WINDOW_ID, record: TICKET_REF, label: "#481516" });
     await advance(50);
+    expect(close).toHaveBeenCalledWith(WINDOW_ID);
     expect(card()?.getAttribute("role")).toBe("dialog");
     expect(card()!.querySelector("[data-record-window]")).not.toBeNull();
     // its chip is not seen: the record may not be named in the conversation on screen

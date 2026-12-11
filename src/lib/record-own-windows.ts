@@ -13,12 +13,15 @@
 // session as the main window, so it reads as the signed-in person through the
 // same cookie and nothing else: no address carries a token.
 //
-// The window learns which record it shows from this device's list of the
-// records kept in a window (`sagax.recordOwnWindows.v1`, localStorage of this
-// server's origin, read by the window's page only). The list is also what
-// opens them again at the next start, without taking the focus, as every page
+// The window learns which record it shows from the signed-in person's list of
+// the records they kept in a window (`sagax.recordOwnWindows.v1:<person>`,
+// localStorage of this server, read by the window's page only once the server
+// has named that person). Another person signing in on the same server does
+// not receive the previous person's labels, titles or conversation ids, and
+// the previous person's windows close. The list is also what opens their
+// windows again at the next start, without taking the focus, as every page
 // kept in its window does (D-20261209-042); the person closing a window takes
-// it off the list.
+// it off their list.
 //
 // The window speaks to the main window as the detached artifact window does
 // (postAcrossWindows, src/lib/artifact-events.ts): Ask puts the record in the
@@ -39,6 +42,7 @@ export const RECORD_WINDOW_CHANNEL = "sagax-record-window";
 /** As many as the desktop app opens (MAX_ARTIFACT_WINDOWS). */
 export const RECORD_OWN_WINDOWS_MAX = 24;
 /** The bridge's ids are short: a record's key is hashed into one. */
+const ACTIVE_RECORD_PERSON_KEY = "sagax.recordOwnWindows.activePerson";
 const WINDOW_ID = /^record:[a-z0-9]{6,16}$/;
 const NAME = /^[a-z][a-z0-9_]{1,40}$/;
 const RECORD_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -52,6 +56,8 @@ export const RECORD_WINDOW_SHOWN_WAIT_MS = 4_000;
 
 export interface RecordOwnWindow {
   windowId: string;
+  /** the signed-in person this window belongs to */
+  owner: string;
   /** the bot of the conversation it was opened from (the bridge's own field) */
   botId: string;
   record: RecordRef;
@@ -83,8 +89,8 @@ function cyrb53(text: string): string {
 }
 
 /** The one window of a record: the same record always gets the same id. Pure. */
-export function recordWindowId(ref: RecordRef): string {
-  return `${RECORD_WINDOW_PREFIX}${cyrb53(`${ref.product}\u0000${ref.kind}\u0000${ref.id}`).padStart(6, "0")}`;
+export function recordWindowId(ref: RecordRef, personId: string): string {
+  return `${RECORD_WINDOW_PREFIX}${cyrb53(`${personId}\u0000${ref.product}\u0000${ref.kind}\u0000${ref.id}`).padStart(6, "0")}`;
 }
 
 export function isRecordWindowId(id: unknown): id is string {
@@ -103,16 +109,30 @@ export function readRecordRef(raw: unknown): RecordRef | null {
     : null;
 }
 
-function readEntry(raw: unknown): RecordOwnWindow | null {
+/** The signed-in person's id, or null when the server has not named one. */
+export function recordWindowPersonId(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const id = value.trim().toLowerCase();
+  return id || null;
+}
+
+/** That person's own list. The origin-wide key is not one: it named nobody. */
+export function recordOwnWindowsKey(personId: string | null | undefined): string | null {
+  const person = recordWindowPersonId(personId);
+  return person ? `${RECORD_OWN_WINDOWS_KEY}:${person}` : null;
+}
+
+function readEntry(raw: unknown, person: string): RecordOwnWindow | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
   const record = readRecordRef(value.record);
-  if (!record || value.windowId !== recordWindowId(record)) return null;
+  if (!record || value.windowId !== recordWindowId(record, person)) return null;
+  if (value.owner !== person) return null;
   const botId = typeof value.botId === "string" && BOT_ID.test(value.botId) ? value.botId : NO_BOT;
   const label = plain(value.label) || record.id;
   const draftId = typeof value.draftId === "string" && DRAFT_ID.test(value.draftId) ? value.draftId : undefined;
   const title = plain(value.title, 120) || label;
-  return { windowId: value.windowId, botId, record, label, title, ...(draftId ? { draftId } : {}) };
+  return { windowId: value.windowId, owner: person, botId, record, label, title, ...(draftId ? { draftId } : {}) };
 }
 
 function storage(): Storage | undefined {
@@ -123,15 +143,19 @@ function storage(): Storage | undefined {
   }
 }
 
-/** The records kept in a window on this device, oldest first. Anything malformed is dropped. */
-export function readRecordOwnWindows(): RecordOwnWindow[] {
+/** The records this person kept in a window on this device, oldest first.
+ * Anything malformed is dropped. Nobody named: nothing, and no other person's list is read. */
+export function readRecordOwnWindows(personId: string | null | undefined): RecordOwnWindow[] {
+  const key = recordOwnWindowsKey(personId);
+  const person = recordWindowPersonId(personId);
+  if (!key || !person) return [];
   try {
-    const raw = storage()?.getItem(RECORD_OWN_WINDOWS_KEY);
+    const raw = storage()?.getItem(key);
     const value = raw ? (JSON.parse(raw) as unknown) : null;
     if (!Array.isArray(value)) return [];
     const seen = new Set<string>();
     return value.flatMap((one) => {
-      const entry = readEntry(one);
+      const entry = readEntry(one, person);
       if (!entry || seen.has(entry.windowId)) return [];
       seen.add(entry.windowId);
       return [entry];
@@ -141,30 +165,84 @@ export function readRecordOwnWindows(): RecordOwnWindow[] {
   }
 }
 
-function writeRecordOwnWindows(list: readonly RecordOwnWindow[]): void {
+function writeRecordOwnWindows(personId: string, list: readonly RecordOwnWindow[]): void {
+  const key = recordOwnWindowsKey(personId);
   try {
     const store = storage();
-    if (!store) return;
-    if (list.length === 0) store.removeItem(RECORD_OWN_WINDOWS_KEY);
-    else store.setItem(RECORD_OWN_WINDOWS_KEY, JSON.stringify(list.slice(-RECORD_OWN_WINDOWS_MAX)));
+    if (!store || !key) return;
+    if (list.length === 0) store.removeItem(key);
+    else store.setItem(key, JSON.stringify(list.slice(-RECORD_OWN_WINDOWS_MAX)));
   } catch {
     /* private mode: the window still opens, it does not come back next start */
   }
 }
 
-/** The record a window shows, or null. */
-export function recordOwnWindow(windowId: string): RecordOwnWindow | null {
-  return readRecordOwnWindows().find((entry) => entry.windowId === windowId) ?? null;
+/** The record a window shows for this person, or null. */
+export function recordOwnWindow(windowId: string, personId: string | null | undefined): RecordOwnWindow | null {
+  return readRecordOwnWindows(personId).find((entry) => entry.windowId === windowId) ?? null;
 }
 
 function keep(entry: RecordOwnWindow): void {
-  writeRecordOwnWindows([...readRecordOwnWindows().filter((one) => one.windowId !== entry.windowId), entry]);
+  writeRecordOwnWindows(entry.owner, [...readRecordOwnWindows(entry.owner).filter((one) => one.windowId !== entry.windowId), entry]);
 }
 
 /** The person closed a record's window: it does not come back next start. */
-export function forgetRecordOwnWindow(windowId: string): void {
-  const list = readRecordOwnWindows();
-  if (list.some((entry) => entry.windowId === windowId)) writeRecordOwnWindows(list.filter((entry) => entry.windowId !== windowId));
+export function forgetRecordOwnWindow(windowId: string, personId: string | null | undefined): void {
+  const person = recordWindowPersonId(personId);
+  if (!person) return;
+  const list = readRecordOwnWindows(person);
+  if (list.some((entry) => entry.windowId === windowId)) writeRecordOwnWindows(person, list.filter((entry) => entry.windowId !== windowId));
+}
+
+/** Close the desktop windows this person kept open. Their list stays, so the
+ * windows come back when they sign in again (D-20261209-042). */
+function closeRecordOwnWindows(personId: string | null | undefined): void {
+  const desktop = bridge();
+  for (const entry of readRecordOwnWindows(personId)) void desktop?.close(entry.windowId).catch(() => {});
+}
+
+/** A list kept before windows were scoped to a person names nobody. Close those
+ * windows and drop it. It is not copied onto whoever signs in next. */
+function closeUnscopedRecordWindows(store: Storage): void {
+  const ids: string[] = [];
+  try {
+    const raw = store.getItem(RECORD_OWN_WINDOWS_KEY);
+    if (raw === null) return;
+    store.removeItem(RECORD_OWN_WINDOWS_KEY);
+    const value = JSON.parse(raw) as unknown;
+    if (Array.isArray(value)) {
+      for (const one of value) {
+        if (!one || typeof one !== "object") continue;
+        const id = (one as { windowId?: unknown }).windowId;
+        if (isRecordWindowId(id)) ids.push(id);
+      }
+    }
+  } catch { /* a list that does not parse is still dropped */ }
+  const desktop = bridge();
+  for (const id of ids) void desktop?.close(id).catch(() => {});
+}
+
+/** Reconcile windows even when account navigation remounted the main renderer. */
+export function syncRecordOwnWindowsPerson(person: string | null, previous: string | null): void {
+  if (!bridge()) return;
+  try {
+    const store = storage();
+    previous ??= store?.getItem(ACTIVE_RECORD_PERSON_KEY) ?? null;
+    if (store) {
+      closeUnscopedRecordWindows(store);
+      if (person) store.setItem(ACTIVE_RECORD_PERSON_KEY, person);
+      else if (previous) store.removeItem(ACTIVE_RECORD_PERSON_KEY);
+    }
+  } catch { /* storage unavailable */ } finally {
+    if (previous && previous !== person) closeRecordOwnWindows(previous);
+  }
+  if (person) reopenRecordOwnWindows(person);
+}
+
+/** Returning is handled by the main window before it closes the detached one. */
+export function closeReturnedRecordWindow(entry: RecordOwnWindow): void {
+  forgetRecordOwnWindow(entry.windowId, entry.owner);
+  void bridge()?.close(entry.windowId).catch(() => {});
 }
 
 function bridge() {
@@ -197,6 +275,8 @@ export interface OpenRecordOwnWindow {
   label: string;
   draftId?: string;
   title: string;
+  /** the signed-in person: without one the window is refused and nothing is kept */
+  personId: string;
   /** the size of the record window inside the app: the new window takes it */
   width?: number;
   height?: number;
@@ -207,13 +287,14 @@ export interface OpenRecordOwnWindow {
  * too many windows): refused leaves nothing behind. */
 export async function openRecordInOwnWindow(request: OpenRecordOwnWindow, options: { focus?: boolean } = {}): Promise<"created" | "focused" | "refused"> {
   const desktop = bridge();
+  const person = recordWindowPersonId(request.personId);
   const record = readRecordRef(request.record);
-  if (!desktop || !record) return "refused";
-  const windowId = recordWindowId(record);
-  const before = recordOwnWindow(windowId);
-  const entry = readEntry({ windowId, botId: botOfDraft(request.draftId), record, label: request.label, draftId: request.draftId, title: request.title });
+  if (!desktop || !person || !record) return "refused";
+  const windowId = recordWindowId(record, person);
+  const before = recordOwnWindow(windowId, person);
+  const entry = readEntry({ windowId, owner: person, botId: botOfDraft(request.draftId), record, label: request.label, draftId: request.draftId, title: request.title }, person);
   if (!entry) return "refused";
-  // the window reads this entry as it opens: it is kept first
+  // the window reads this entry as it opens: it is kept first, and only for this person
   keep(entry);
   const size = (value: number | undefined) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? { value: Math.round(value) } : null);
   const width = size(request.width), height = size(request.height);
@@ -227,27 +308,31 @@ export async function openRecordInOwnWindow(request: OpenRecordOwnWindow, option
   }).catch(() => "refused" as const);
   if (result === "refused") {
     if (before) keep(before);
-    else forgetRecordOwnWindow(windowId);
+    else forgetRecordOwnWindow(windowId, person);
   }
   return result;
 }
 
-/** Once per start: every record kept in its window comes back in it, without
- * taking the focus (D-20261209-042, as a page kept in its window does). */
-export function reopenRecordOwnWindows(): void {
-  if (!canOpenRecordInOwnWindow()) return;
-  for (const entry of readRecordOwnWindows()) {
-    void openRecordInOwnWindow(entry, { focus: false });
+/** Once per start: every record this person kept in its window comes back in
+ * it, without taking the focus (D-20261209-042, as a page kept in its window
+ * does). Another person's list is not opened. */
+export function reopenRecordOwnWindows(personId: string | null | undefined): void {
+  const person = recordWindowPersonId(personId);
+  if (!person || !canOpenRecordInOwnWindow()) return;
+  for (const entry of readRecordOwnWindows(person)) {
+    void openRecordInOwnWindow({ ...entry, personId: person }, { focus: false });
   }
 }
 
 /** A record's window shows another title (its card was read, or another
- * record opened in it): the desktop window and the list take it. */
-export function retitleRecordOwnWindow(windowId: string, title: string): void {
-  const entry = recordOwnWindow(windowId);
+ * record opened in it): the desktop window and this person's list take it. */
+export function retitleRecordOwnWindow(windowId: string, title: string, personId: string | null | undefined): void {
+  const person = recordWindowPersonId(personId);
+  if (!person) return;
+  const entry = recordOwnWindow(windowId, person);
   const next = plain(title, 120);
   if (!entry || !next || entry.title === next) return;
-  void openRecordInOwnWindow({ ...entry, title: next }, { focus: false });
+  void openRecordInOwnWindow({ ...entry, title: next, personId: person }, { focus: false });
 }
 
 function readMessage(raw: unknown): RecordWindowMessage | null {

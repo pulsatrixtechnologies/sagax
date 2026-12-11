@@ -23,14 +23,16 @@ import { appendComposerDraft } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 import { recordAskBot } from "@/lib/record-ask-bot";
 import {
+  closeReturnedRecordWindow,
   followSkinAcrossWindows,
   forgetRecordOwnWindow,
   isRecordWindowId,
   listenRecordWindowMessages,
   postRecordWindowMessage,
   recordOwnWindow,
+  recordWindowPersonId,
   recordWindowTitle,
-  reopenRecordOwnWindows,
+  syncRecordOwnWindowsPerson,
   retitleRecordOwnWindow,
   showMainWindow,
   type RecordOwnWindow,
@@ -42,8 +44,10 @@ import { recordMarkdown, type RecordRef } from "../../../shared/record-cards";
 
 /** The page of a record's own desktop window. */
 export function RecordOwnWindowView({ windowId }: { windowId: string }) {
-  const entry = useMemo(() => recordOwnWindow(windowId), [windowId]);
   const store = useStoreOptional();
+  // labels, titles and the conversation id stay unread until the server has named this person
+  const personId = recordWindowPersonId(store?.state.config?.viewer?.principalId);
+  const entry = useMemo(() => (personId ? recordOwnWindow(windowId, personId) : null), [windowId, personId]);
   const sheetHold = useRecordSheetHold();
   const [surface, surfaceBot] = (entry?.draftId ?? "").split(":");
   // Ask writes in the conversation the record was opened from; a conversation whose bot is gone
@@ -53,6 +57,9 @@ export function RecordOwnWindowView({ windowId }: { windowId: string }) {
   const posted = useRef<{ shown: boolean; title: string }>({ shown: false, title: entry?.title ?? "" });
   // the skin chosen in the app's window, worn here at once
   useEffect(() => followSkinAcrossWindows(), []);
+  if (!personId) {
+    return <main data-record-own-window-pending="" className="h-dvh bg-app" />;
+  }
   if (!entry) {
     return (
       <main role="status" data-record-own-window-missing="" className="flex h-dvh items-center justify-center bg-app px-6 text-center text-[13px] text-ink-secondary">
@@ -67,7 +74,6 @@ export function RecordOwnWindowView({ windowId }: { windowId: string }) {
       if (taken === false) return;
       showMainWindow();
       postRecordWindowMessage({ type: "return", windowId, record: target.ref, label: target.label });
-      window.close();
     }),
     onShown: (target) => {
       const title = recordWindowTitle(target.card, { kind: target.kindName, label: target.label });
@@ -109,6 +115,7 @@ export function RecordOwnWindowView({ windowId }: { windowId: string }) {
  * its chip unseen (the record may not be named in the conversation on screen). */
 interface Returned {
   key: number;
+  owner: string;
   record: RecordRef;
   label: string;
   draftId?: string;
@@ -118,25 +125,38 @@ interface Returned {
 export function RecordOwnWindowsHost() {
   const store = useStoreOptional();
   const showThreads = useShowThreads();
+  const personId = recordWindowPersonId(store?.state.config?.viewer?.principalId);
   const [returned, setReturned] = useState<Returned | null>(null);
-  const now = useRef({ store, showThreads });
-  now.current = { store, showThreads };
+  const now = useRef({ store, showThreads, personId });
+  now.current = { store, showThreads, personId };
+  const previousPerson = useRef<string | null>(null);
 
-  // once per start: the records kept in a window come back in it, without the focus (D-20261209-042)
-  useEffect(() => reopenRecordOwnWindows(), []);
+  // the signed-in person's windows come back without the focus (D-20261209-042);
+  // a change of account closes the previous person's and does not reopen them
+  useEffect(() => {
+    const before = previousPerson.current;
+    previousPerson.current = personId;
+    syncRecordOwnWindowsPerson(personId, before);
+    if (before && before !== personId) setReturned(null);
+  }, [personId]);
   // the person closed one: it does not come back next start
   useEffect(() => window.ogb?.artifactWindow?.onClosed((detail) => {
-    if (isRecordWindowId(detail?.artifactId)) forgetRecordOwnWindow(detail.artifactId);
+    const person = now.current.personId;
+    if (person && isRecordWindowId(detail?.artifactId)) forgetRecordOwnWindow(detail.artifactId, person);
   }), []);
 
   useEffect(() => listenRecordWindowMessages((message) => {
-    const entry: RecordOwnWindow | null = recordOwnWindow(message.windowId);
+    const person = now.current.personId;
+    // a window that is not this person's does not hand its record, title or conversation over
+    const entry: RecordOwnWindow | null = person ? recordOwnWindow(message.windowId, person) : null;
+    if (!person || !entry) return;
     if (message.type === "title") {
-      retitleRecordOwnWindow(message.windowId, message.title);
+      retitleRecordOwnWindow(message.windowId, message.title, person);
       return;
     }
     if (message.type === "return") {
-      setReturned((before) => ({ key: (before?.key ?? 0) + 1, record: message.record, label: message.label, ...(entry?.draftId ? { draftId: entry.draftId } : {}) }));
+      setReturned((before) => ({ key: (before?.key ?? 0) + 1, owner: person, record: message.record, label: message.label, ...(entry.draftId ? { draftId: entry.draftId } : {}) }));
+      closeReturnedRecordWindow(entry);
       return;
     }
     if (message.type === "connect") {
@@ -160,7 +180,7 @@ export function RecordOwnWindowsHost() {
     setTimeout(() => focusComposer(), 0);
   }), []);
 
-  if (!returned) return null;
+  if (!returned || returned.owner !== personId) return null;
   return (
     <span hidden data-record-returned="">
       <RecordLink key={returned.key} record={returned.record} draftId={returned.draftId} openPinned onClosed={() => setReturned(null)}>

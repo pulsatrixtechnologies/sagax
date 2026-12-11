@@ -943,7 +943,7 @@ export function createArtifactWindows(deps) {
     mainWindowGone() {
       for (const artifactId of windows.keys()) closeQuietly(artifactId);
     },
-    /** The main window now shows another server: its artifacts' windows go. */
+    /** A new main document can start a new sign-in, even on the same server. */
     mainNavigated(url) {
       let origin = null;
       try {
@@ -952,7 +952,7 @@ export function createArtifactWindows(deps) {
         // an unparseable address closes every window below
       }
       for (const [artifactId, entry] of windows) {
-        if (entry.origin !== origin) closeQuietly(artifactId);
+        if (entry.origin !== origin || isRecordWindowArtifactId(artifactId)) closeQuietly(artifactId);
       }
     },
     /** The app quits: every artifact window closes with it. */

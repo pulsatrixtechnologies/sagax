@@ -10,8 +10,12 @@ import { AppWindow } from "lucide-react";
 import { MenuItem } from "../components/bot-settings/FilesSection";
 import { RecordOwnWindowView } from "../components/record-window/RecordOwnWindow";
 import { t } from "../lib/i18n";
-import { RECORD_OWN_WINDOWS_KEY, recordWindowId } from "../lib/record-own-windows";
+import { recordOwnWindowsKey, recordWindowId } from "../lib/record-own-windows";
+
 import type { RecordRef } from "../../shared/record-cards";
+
+/** The invented person the gallery is signed in as. */
+export const GALLERY_RECORD_PERSON = "pr_gallery";
 
 /** The desktop app's window bridge, stubbed: nothing opens. */
 export function installRecordDesktopStub(): void {
@@ -33,9 +37,10 @@ export function PageWindowControlSample() {
 
 /** A record's own desktop window, as its page draws it. */
 export function RecordOwnWindowScene({ record, label, title }: { record: RecordRef; label: string; title: string }) {
-  const windowId = recordWindowId(record);
+  const windowId = recordWindowId(record, GALLERY_RECORD_PERSON);
+  const key = recordOwnWindowsKey(GALLERY_RECORD_PERSON);
   try {
-    localStorage.setItem(RECORD_OWN_WINDOWS_KEY, JSON.stringify([{ windowId, botId: "bot-gallery", record, label, draftId: "bot:bot-gallery:thread-gallery", title }]));
+    if (key) localStorage.setItem(key, JSON.stringify([{ windowId, owner: GALLERY_RECORD_PERSON, botId: "bot-gallery", record, label, draftId: "bot:bot-gallery:thread-gallery", title }]));
   } catch { /* the view says it has nothing to show */ }
   window.artifactWindowSelf = { ...window.artifactWindowSelf, showMain: async () => true } as typeof window.artifactWindowSelf;
   return <RecordOwnWindowView windowId={windowId} />;

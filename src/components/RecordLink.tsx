@@ -36,7 +36,7 @@ import { usePluginWindow } from "@/components/record-window/plugins/PluginWindow
 import { useStoreOptional } from "@/state/store";
 import { recordAskBot } from "@/lib/record-ask-bot";
 import { RecordOwnWindowContext, type RecordOwnWindowScope } from "@/components/record-window/own-window-scope";
-import { canOpenRecordInOwnWindow, openRecordInOwnWindow, recordWindowId, recordWindowTitle, whenRecordWindowShown } from "@/lib/record-own-windows";
+import { canOpenRecordInOwnWindow, openRecordInOwnWindow, recordWindowId, recordWindowPersonId, recordWindowTitle, whenRecordWindowShown } from "@/lib/record-own-windows";
 import { recordKey, recordMarkdown, type RecordCard as Card, type RecordRef } from "../../shared/record-cards";
 
 /** The text a link's children spell (a label is plain text). */
@@ -75,6 +75,7 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
   // Schedule me and Dispatch the ticket go to the conversation the record was named in; in a room, to the
   // person's Primary Bot; with neither, they are not offered (nothing would take them)
   const askBot = recordAskBot(store, draftId);
+  const personId = recordWindowPersonId(store?.state.config?.viewer?.principalId);
   // a console that cannot serve cards: the chip reads as plain words. The same
   // button stays mounted, so an open card and the focus are not lost under it.
   const plain = known.miss?.state === "unavailable";
@@ -117,10 +118,10 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
             onSignIn={() => { void signInAgainPath().then((path) => { if (path) window.location.assign(path); }); }}
             onBotAsk={askBot}
             // the desktop app: « Open in a window » puts the record shown in a window of its own (M-20261210-006)
-            ownWindow={canOpenRecordInOwnWindow() ? {
+            ownWindow={personId && canOpenRecordInOwnWindow() ? {
               open: (target, size) => {
-                const windowId = recordWindowId(target.ref);
-                void openRecordInOwnWindow({ record: target.ref, label: target.label, draftId, title: recordWindowTitle(target.card, { kind: target.kindName, label: target.label }), ...size })
+                const windowId = recordWindowId(target.ref, personId);
+                void openRecordInOwnWindow({ personId, record: target.ref, label: target.label, draftId, title: recordWindowTitle(target.card, { kind: target.kindName, label: target.label }), ...size })
                   // the record inside goes once its window shows it: never an empty screen between the two
                   .then((result) => result === "created" ? whenRecordWindowShown(windowId).then(() => true) : result === "focused")
                   .then((moved) => { if (moved) close(); });

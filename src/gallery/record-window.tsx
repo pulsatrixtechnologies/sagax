@@ -35,7 +35,7 @@ import { StoreProvider, type Bot, type Message } from "../state/store";
 import { boardInvoiceConsole } from "../lib/record-board-invoice-fixtures";
 import { RECORD_ACTIONS } from "../../shared/record-actions";
 import { recordMarkdown, withoutRecordLinks } from "../../shared/record-cards";
-import { installRecordDesktopStub, PageWindowControlSample, RecordOwnWindowScene } from "./record-own-window-scene";
+import { GALLERY_RECORD_PERSON, installRecordDesktopStub, PageWindowControlSample, RecordOwnWindowScene } from "./record-own-window-scene";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -253,6 +253,7 @@ const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  if (url.includes("/api/config")) return json({ viewer: { principalId: GALLERY_RECORD_PERSON } });
   if (url.includes("/api/me/perspicax/products")) return json({ products: [nimbusProductRaw()] });
   const account = /\/api\/me\/records\/nimbus_desk\/(company|contact)\/\d+\/detail\?/.exec(url)?.[1];
   if (account) {

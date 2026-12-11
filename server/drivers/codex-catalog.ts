@@ -12,8 +12,9 @@ import { qualifiedModelLabel } from "../contracts.ts";
 import { engineStartGate } from "../engines/engine-start-gate.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { codexHome } from "./codex-identity.ts";
-import { MODEL_ID, SEP, TIERED_ID, codexTierOf } from "./codex-tier.ts";
+import { MODEL_ID, TIERED_ID, codexTierOf } from "./codex-tier.ts";
 import { codexLocalProviderArgs, mergeLocalInject } from "./local-inject.ts";
+import { CODEX_PROVIDER_SEPARATOR, OFFICIAL_CODEX_PROVIDER, codexCatalogModelId } from "../../shared/codex-model-id.ts";
 import { parseModelEffortFacts } from "../../shared/model-capabilities.ts";
 
 export const STATIC_CODEX_MODELS: ModelCatalog = {
@@ -33,24 +34,12 @@ export const STATIC_CODEX_MODELS: ModelCatalog = {
   ],
 };
 
-/** Built-in ChatGPT / OpenAI provider id. Official picker rows force this
- *  so a user's local `model_provider = "omlx"` does not swallow GPT-5.6. */
-export const OFFICIAL_CODEX_PROVIDER = "openai";
+export { OFFICIAL_CODEX_PROVIDER };
 
 const PROVIDER_ID = /^[a-z][a-z0-9_-]*$/i;
 
 export function encodeCodexSelection(provider: string, model: string): string {
-  return `${provider}${SEP}${model}`;
-}
-
-/** Picker id for a row read from the engine config. The built-in cloud
- * provider is a bare id: decodeCodexSelection already reads a bare id as
- * that provider, and a stored `openai::<model>` from before still decodes.
- * A qualified id would be taken for a model on a computer. Any other
- * provider stays qualified, so a local server that reuses a cloud slug
- * does not fall back to the built-in provider. */
-function codexCatalogRowId(provider: string, model: string): string {
-  return provider === OFFICIAL_CODEX_PROVIDER ? model : encodeCodexSelection(provider, model);
+  return `${provider}${CODEX_PROVIDER_SEPARATOR}${model}`;
 }
 
 export function decodeCodexSelection(id: string | null | undefined): {
@@ -59,9 +48,12 @@ export function decodeCodexSelection(id: string | null | undefined): {
   serviceTier?: string;
 } {
   if (!id) return { model: null, modelProvider: null };
-  const sep = id.indexOf(SEP);
+  const catalogId = codexCatalogModelId(id);
+  // An explicitly qualified slug keeps any literal "+suffix", even for the built-in provider.
+  if (catalogId !== id) return { model: catalogId, modelProvider: OFFICIAL_CODEX_PROVIDER };
+  const sep = id.indexOf(CODEX_PROVIDER_SEPARATOR);
   if (sep > 0) {
-    return { model: id.slice(sep + SEP.length), modelProvider: id.slice(0, sep) };
+    return { model: id.slice(sep + CODEX_PROVIDER_SEPARATOR.length), modelProvider: id.slice(0, sep) };
   }
   // Every official app-server picker row has a bare id. Custom providers are
   // always provider-qualified above, so a newly released cloud model must not
@@ -482,7 +474,7 @@ export async function readCodexModelCatalog(
   const options = official.options.map((option) => ({ ...option }));
   const seen = new Set(options.map((option) => option.id));
   for (const extra of extras) {
-    const id = codexCatalogRowId(extra.provider, extra.model);
+    const id = codexCatalogModelId(encodeCodexSelection(extra.provider, extra.model));
     if (seen.has(id)) continue;
     seen.add(id);
     options.push({
@@ -493,7 +485,7 @@ export async function readCodexModelCatalog(
   }
 
   const configured = main.model && main.modelProvider
-    ? codexCatalogRowId(main.modelProvider, main.model)
+    ? codexCatalogModelId(encodeCodexSelection(main.modelProvider, main.model))
     : main.model && seen.has(main.model)
       ? main.model
       : null;

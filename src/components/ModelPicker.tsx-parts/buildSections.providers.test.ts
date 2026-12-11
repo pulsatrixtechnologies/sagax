@@ -85,6 +85,21 @@ describe("the chat bar menu by provider (#4329)", () => {
     expect(claude.rows[0]!.alternatives?.map((row) => row.instanceId)).toEqual(["claude-b", "claudeApi"]);
   });
 
+  // #7202: old Codex catalogs saved the built-in cloud provider prefix on the bot.
+  it("checks the catalog row for a saved Codex model and keeps the follow row usable", () => {
+    const modelId = "gpt-unlisted-demo";
+    const instance = engine("codex-demo", "codex", "Codex", [{ id: modelId, label: "Demo model", custom: true }]);
+    const saved = input([instance], { instanceId: instance.instanceId, model: `openai::${modelId}` });
+    const { menuSections } = buildModelPickerSections({ ...saved, follows: false });
+    expect(section(menuSections, "openai").rows).toEqual([
+      expect.objectContaining({ modelId, current: true, unavailable: undefined }),
+    ]);
+    expect(section(menuSections, "top").rows.find((row) => row.kind === "follow")).toMatchObject({
+      detail: "Demo model",
+      warning: undefined,
+    });
+  });
+
   it("names OpenAI once for its two sign-ins, never Codex, and the xAI group by its label", () => {
     const { menuSections } = buildModelPickerSections(input([grok, chatgpt, codex], { instanceId: "grok", model: "grok-4.7" }));
     expect(keys(menuSections)).toEqual(["top", "openai", "xai"]);

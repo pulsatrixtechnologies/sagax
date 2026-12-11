@@ -10,6 +10,7 @@
 //   carries /v1/models and /v1/chat/completions, and /v1/messages only to a
 //   loopback server the desktop probed as speaking the Anthropic protocol.
 import { isDesktopHostId } from "./desktop-local-models.ts";
+import { LOCAL_HOSTS } from "./local-model-hosts.ts";
 
 export type LocalModelKind = "loopback" | "desktop";
 
@@ -57,21 +58,7 @@ export function isDesktopModelId(id: string | null | undefined): boolean {
   return sep > 0 && /^desk[a-z0-9]{3,24}$/.test(id.slice(0, sep));
 }
 
-/** Loopback servers a computer's row is named with (`host::model` in
- * server/drivers/local-inject.ts). A cloud provider set in an engine config
- * is not one of these. A test keeps this set equal to that file's hosts. */
-export const LOOPBACK_COMPUTER_HOSTS: ReadonlySet<string> = new Set([
-  "dwarfstar",
-  "llamaserver",
-  "bonsai",
-  "omlx",
-  "ollama",
-  "local_ollama",
-  "exo",
-  "lmstudio",
-  "unsloth",
-  "unsloth_api",
-]);
+const LOOPBACK_COMPUTER_HOSTS = new Set(LOCAL_HOSTS.map((host) => host.id));
 
 const COMPUTER_MODEL_ID = /^[\w][\w./:+-]*$/;
 

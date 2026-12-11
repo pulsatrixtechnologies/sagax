@@ -101,7 +101,7 @@ if (heldMode === "auto" || heldMode === "fast" || heldMode === "expert" || heldM
 // the hand-picked model under a held account: a cloud model of that account, or a computer's model listed under it
 const pinHold = params.get("hold") as AccountHoldKind | null;
 const pinLocal = params.get("local") === "1";
-const LOCAL_PIN = "demo-desk::qwen-coder-30b";
+const LOCAL_PIN = "deskcedar::qwen-coder-30b";
 if (pinLocal) (instances[1]!.models.options as unknown as Array<Record<string, unknown>>).push({ id: LOCAL_PIN, label: "Qwen Coder 30B", custom: true, local: true, server: "Cedar" });
 const REFUSAL = "Claude refused to run this bot: this Claude account does not allow it here (HTTP 403; Claude says: \"Your organization has disabled Claude subscription access\"). Connect Claude with an API key in Settings, or switch this bot to another engine.";
 

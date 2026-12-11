@@ -41,7 +41,7 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   "api_describe", "api_list", "api_lookup", "api_reload", "api_result_query", "api_search",
   "await_turn", "check_widget", "claim_list", "cloud_agent_transcript", "connectors", "event_subscriptions",
   "find_agents", "find_cloud_agent_by_pr", "get_agent", "get_cloud_agent", "identity", "list_agent_models", "list_agents",
-  "list_artifacts", "list_bots", "list_cloud_agent_artifacts", "list_cloud_agents", "list_room_targets", "list_rooms",
+  "list_artifacts", "list_pages", "list_bots", "list_cloud_agent_artifacts", "list_cloud_agents", "list_room_targets", "list_rooms",
   "list_routines", "listening_read", "list_shared_computers", "list_team_setup", "list_terminal_resources", "list_threads",
   "memory_recall", "memory_search", "read_latest_page", "read_latest_page_with_threads", "read_transcript",
   "read_transcript_attachment", "read_transcript_cold", "read_transcript_page", "recall_topic", "resource_usage",
@@ -51,7 +51,7 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   // #6347: the listing and the reply of a coding session, read here in the app
   "list_coding_sessions", "read_coding_session_reply",
   // files, artifacts, skills, memory, docs, code
-  "attach_file", "save_artifact", "update_artifact", "delete_artifact", "claude_artifact", "skill_manage",
+  "attach_file", "save_artifact", "update_artifact", "delete_artifact", "delete_page", "claude_artifact", "skill_manage",
   "memory_write", "memory_update", "memory_log", "memory_forget", "memory_feedback", "memory_propose",
   "group_memory_update", "save_team_memory", "docs_update", "review_write", "vm_exec", "remote_session_exec",
   // a widget's HTML drawn in the chat is code

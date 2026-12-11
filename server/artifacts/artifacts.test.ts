@@ -39,7 +39,7 @@ describe("artifact store", () => {
     expect(JSON.parse(readFileSync(file, "utf8")).version).toBe(1);
   });
 
-  it("refuses a bad title, an empty widget, an interval without a source and too many artifacts", () => {
+  it("refuses a bad title, an empty widget and an interval without a source; the count is the pages' one cap", () => {
     const { open } = setup();
     const store = open();
     expect(store.create("b", undefined, { html: "<p>" })).toMatchObject({ ok: false, status: 400, error: expect.stringContaining("title") });
@@ -47,8 +47,10 @@ describe("artifact store", () => {
     expect(store.create("b", undefined, { ...widget, interval_seconds: 60 })).toMatchObject({ ok: false, status: 400, error: "interval_seconds needs a source to re-run." });
     expect(store.create("b", undefined, { ...widget, source: { kind: "tool", tool: "x" }, interval_seconds: 5 })).toMatchObject({ ok: false, error: expect.stringContaining("interval_seconds") });
     expect(store.create("b", undefined, { ...widget, source: { kind: "shell" } })).toMatchObject({ ok: false, error: "source.kind: tool or command." });
-    for (let index = 0; index < ARTIFACT_LIMITS.perBot; index += 1) expect(store.create("b", undefined, widget).ok).toBe(true);
-    expect(store.create("b", undefined, widget)).toMatchObject({ ok: false, status: 409 });
+    // D-20261210-034 "Un seul plafond": this store's own count of 50 per bot is gone; a
+    // new page is made in the page registry (joinArtifactStores), under the pages' one
+    // cap, tested in server/pages/page-source-store.test.ts
+    for (let index = 0; index < 51; index += 1) expect(store.create("b", undefined, widget).ok).toBe(true);
     expect(store.create("other", undefined, widget).ok).toBe(true);
   });
 

@@ -57,6 +57,10 @@ export interface PublicPageOptions {
   /** A reader not signed in changed the page's shared state: every open
    * bar reads it again (PageLive.stateChanged). */
   stateChanged?(pageId: string): void;
+  /** A page that refreshes itself (page-source-store.ts): its source's last
+   * data as stored, for its frame's data bridge (its person's and every
+   * reader's it is shared with, D-20261210-033). Reads; never runs it. */
+  sourceData?(page: PageRecord): { value: unknown; at: number } | null;
 }
 
 export interface PublishedPageRouteDeps {

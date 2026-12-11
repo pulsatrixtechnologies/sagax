@@ -12,6 +12,8 @@
 // with a permanent banner that embeds the page in a frame sandboxed to
 // scripts only, whose navigation the wrapper's `frame-src` limits to the
 // page's own frame path.
+import { artifactBridgeParts } from "../../src/lib/artifact-document.ts";
+import { ARTIFACT_DATA_MESSAGE } from "../../shared/artifacts.ts";
 import { PAGE_APPLICATION_BRIDGE_CSS, pageThemeStyle } from "../../src/lib/page-theme.ts";
 import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { READER_ACTIONS_ID, READER_BOOT_ID, READER_MASCOT_ID, readerByline, type ReaderBoot } from "../../shared/page-reader.ts";
@@ -424,6 +426,16 @@ if(e.source===f.contentWindow&&UP[d.type]===1){if(parent!==window)try{parent.pos
 if(e.source===parent&&parent!==window&&DOWN[d.type]===1){try{f.contentWindow.postMessage(d,"*")}catch(x){}}});
 })();`;
 
+/** The wrapper of a page that refreshes itself (M-20261210-003): its parent,
+ * the app that opened it, posts the source's new data and the wrapper hands
+ * it down to its own frame, whose bridge (artifactBridge) listens to its
+ * parent only. That one message, downward only, its data and its time:
+ * nothing goes up, and a wrapper with no parent (a reading link opened on
+ * its own) relays nothing. */
+export const WRAPPER_DATA_RELAY_SOURCE = String.raw`(function(){"use strict";
+addEventListener("message",function(e){var f=document.querySelector("iframe");if(!f||parent===window||e.source!==parent)return;var d=e.data;if(!d||typeof d!=="object"||d.type!=="${ARTIFACT_DATA_MESSAGE}")return;try{f.contentWindow.postMessage({type:"${ARTIFACT_DATA_MESSAGE}",data:d.data,at:typeof d.at==="number"?d.at:null},"*")}catch(x){}});
+})();`;
+
 const STATE_BRIDGE_DEFINE = `try{Object.defineProperty(W,"sagax",{value:Object.freeze({page:Object.freeze(page)}),writable:false,configurable:false,enumerable:false})}catch(x){}`;
 
 /** Fields hung on `page` (propose, and `bot` when that source is declared).
@@ -437,24 +449,39 @@ function pageCapabilityFields(caps: PageCapabilities): string {
   return fields.length ? `{${fields.join(",")}}` : "";
 }
 
-/** A reading frame's bridge: today's state bridge exactly when the version
- * declares no capability (a golden test pins it), else the same with the
- * capability calls beside `page`. Pure. */
-export function stateBridgeSource(caps?: PageCapabilities | null): string {
-  if (!pageCapabilitiesAny(caps)) return STATE_BRIDGE_SOURCE;
-  // lot 6: propose sits on `page`, beside the state's own calls. `bot` does too.
-  const fields = pageCapabilityFields(caps);
-  const page = fields ? `Object.assign(page,${fields})` : "page";
-  return STATE_BRIDGE_SOURCE.replace(STATE_BRIDGE_DEFINE,
-    `${capabilityParts(caps)}\ntry{Object.defineProperty(W,"sagax",{value:Object.freeze(Object.assign({page:Object.freeze(${page})},caps)),writable:false,configurable:false,enumerable:false})}catch(x){}`);
+type SourceData = { value: unknown; at: number } | null;
+
+/** Install the approved members together. The source data changes behind
+ * getters so the public bridge and the other APIs can stay frozen. */
+function bridgeDefinition(value: string, sourceData: SourceData | undefined, target: string, hasCaps: boolean): string {
+  const source = sourceData === undefined ? "" : artifactBridgeParts(sourceData?.value ?? null, sourceData?.at ?? null);
+  // Legacy documents read the raw refresh result as sagax.data, including
+  // null and scalars. The data capability lives at sagax.dataSources when both coexist.
+  const data = "{data:{get:function(){return api.data},enumerable:true},updatedAt:{get:function(){return api.updatedAt},enumerable:true},onData:{value:api.onData,enumerable:true}}";
+  const features = hasCaps ? `Object.assign(${value},{dataSources:caps.data})` : value;
+  const api = source ? `Object.defineProperties(${features},${data})` : value;
+  return `${source}try{Object.defineProperty(${target},"sagax",{value:Object.freeze(${api}),writable:false,configurable:false,enumerable:false})}catch(x){}`;
 }
 
-/** The app's preview frame has no shared state bridge: a page that declares
- * capabilities gets them alone on window.sagax. Pure. */
-export function capabilityBridgeSource(caps: PageCapabilities): string {
-  const fields = pageCapabilityFields(caps);
-  const value = fields ? `Object.assign({page:Object.freeze(${fields})},caps)` : "caps";
-  return `(function(){"use strict";${capabilityParts(caps)}\ntry{Object.defineProperty(window,"sagax",{value:Object.freeze(${value}),writable:false,configurable:false,enumerable:false})}catch(x){}})();`;
+/** A reading frame combines shared state with any declared capabilities and source data. */
+export function stateBridgeSource(caps?: PageCapabilities | null, sourceData?: SourceData): string {
+  const approved = pageCapabilitiesAny(caps) ? caps : null;
+  if (!approved && sourceData === undefined) return STATE_BRIDGE_SOURCE;
+  const fields = approved ? pageCapabilityFields(approved) : "";
+  const page = fields ? `Object.assign(page,${fields})` : "page";
+  const state = `{page:Object.freeze(${page})}`;
+  const value = approved ? `Object.assign(${state},caps)` : state;
+  return STATE_BRIDGE_SOURCE.replace(STATE_BRIDGE_DEFINE, () =>
+    `${approved ? capabilityParts(approved) : ""}
+${bridgeDefinition(value, sourceData, "W", approved !== null)}`);
+}
+
+/** The app's preview includes declared capabilities and source data, without shared state. */
+export function capabilityBridgeSource(caps: PageCapabilities | null, sourceData?: SourceData): string {
+  const fields = caps ? pageCapabilityFields(caps) : "";
+  const value = fields ? `Object.assign({page:Object.freeze(${fields})},caps)` : caps ? "caps" : "{}";
+  return `(function(){"use strict";${caps ? capabilityParts(caps) : ""}
+${bridgeDefinition(value, sourceData, "window", caps !== null)}})();`;
 }
 
 /** A presentation prints one slide per sheet: each slide is this tall in
@@ -658,7 +685,7 @@ function stampHtmlRoot(html: string, attrs: Readonly<Record<string, string>>): s
   });
 }
 
-export function pageDocument(input: { kind: PageKind; title: string; content: string; lang?: string }, options: { meta?: boolean; annotateNonce?: string; keepScroll?: number; nonce?: string; theme?: PageTheme; skin?: WidgetThemeTokens; schemes?: Partial<Record<PageTheme, WidgetThemeTokens>>; font?: string; reportSize?: boolean; selection?: boolean; capabilities?: PageCapabilities | null; appearance?: PageAppearance } = {}): string {
+export function pageDocument(input: { kind: PageKind; title: string; content: string; lang?: string }, options: { meta?: boolean; annotateNonce?: string; keepScroll?: number; nonce?: string; theme?: PageTheme; skin?: WidgetThemeTokens; schemes?: Partial<Record<PageTheme, WidgetThemeTokens>>; font?: string; reportSize?: boolean; selection?: boolean; capabilities?: PageCapabilities | null; appearance?: PageAppearance; sourceData?: SourceData } = {}): string {
   const meta = options.meta ? `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(pageCsp(input.kind, { meta: true }))}">` : "";
   // Our own scripts: open-link bridge on every served frame (#1799);
   // annotation and place-keeping on the app's preview only. Markdown and
@@ -694,8 +721,9 @@ export function pageDocument(input: { kind: PageKind; title: string; content: st
   // (beside the state in a reading frame, alone in the app's preview); one
   // that declares none gets exactly the frame it always had
   const caps = pageCapabilitiesAny(options.capabilities) ? options.capabilities : null;
-  const bridge = options.reportSize ? `<script>${stateBridgeSource(caps)}</script>` : caps ? `<script>${capabilityBridgeSource(caps)}</script>` : "";
-  const head = `${meta}${FRAME_PRELUDE}${openBridge}${bridge}${scheme}${theme}`;
+  const bridge = options.reportSize ? stateBridgeSource(caps, options.sourceData)
+    : caps || options.sourceData !== undefined ? capabilityBridgeSource(caps, options.sourceData) : "";
+  const head = `${meta}${FRAME_PRELUDE}${openBridge}${bridge ? `<script>${bridge}</script>` : ""}${scheme}${theme}`;
   const content = stampHtmlRoot(neuterPageHtml(input.content), rootAttrs);
   const doctype = /^\s*<!doctype[^>]*>/i.exec(content);
   const page = doctype
@@ -738,6 +766,9 @@ export interface WrapperInput {
   /** #3413: the app's preview of a version that declares capabilities
    * relays them between its frame and the app (PREVIEW_CAP_RELAY_SOURCE). */
   capsRelay?: boolean;
+  /** A page that refreshes itself: the wrapper relays its new data down to
+   * the frame (WRAPPER_DATA_RELAY_SOURCE). */
+  dataRelay?: boolean;
 }
 
 /** The built tags of the reader's bar (dist/page-reader.html): paths under
@@ -866,6 +897,7 @@ export function wrapperDocument(input: WrapperInput): string {
     + (input.capsRelay && input.preview
       ? (input.openNonce ? `<script nonce="${escapeHtml(input.openNonce)}">${PREVIEW_CAP_RELAY_SOURCE}</script>` : `<script>${PREVIEW_CAP_RELAY_SOURCE}</script>`)
       : "")
+    + (input.dataRelay ? (input.openNonce ? `<script nonce="${escapeHtml(input.openNonce)}">${WRAPPER_DATA_RELAY_SOURCE}</script>` : `<script>${WRAPPER_DATA_RELAY_SOURCE}</script>`) : "")
     + "</head><body>"
     + (reader ? readerBar({ ...input, botHex: reader.botHex ?? null, embedded: reader.embedded }) : bare ? "" : `<div class="sagax-banner" role="note">${escapeHtml(wrapperBanner(input))}</div>`)
     + `<iframe src="${escapeHtml(input.frameUrl)}" sandbox="${sandbox}" referrerpolicy="no-referrer" allow="" title="${escapeHtml(input.title)}"></iframe>`

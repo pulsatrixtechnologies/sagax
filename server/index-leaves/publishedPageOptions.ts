@@ -52,6 +52,8 @@ function publishedPageOptions() {
     },
     // a reader not signed in changed a page's shared state (2026-10-29)
     stateChanged: (pageId) => host.pageLive.stateChanged(pageId),
+    // a page that refreshes itself: its last data as stored, for its frame (D-20261210-033)
+    sourceData: (page) => host.artifactStore.get(page.id)?.data ?? null,
     pagesHost: host.PAGES_ORIGIN?.host ?? null,
     appOrigin: (() => {
       try {

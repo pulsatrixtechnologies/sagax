@@ -89,11 +89,14 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   show_html: "conversation",
   update_html: "conversation",
   // artifacts (agents-artifact-tools.ts): the bot's own saved widgets; a
-  // source runs alone only when it needs no approval (artifact-refresh.ts)
+  // source runs alone only when it needs no approval (page-source-refresh.ts)
   save_artifact: "conversation",
   update_artifact: "conversation",
   list_artifacts: "read",
   delete_artifact: "conversation",
+  // M-20261210-003: the bot's pages for the member, never another person's
+  list_pages: "read",
+  delete_page: "conversation",
   // claude.ai artifacts through the speaking person's own Claude account (#2018)
   claude_artifact: "conversation",
   // a page proposal: a card in the member's own conversation; publishing is theirs

@@ -177,7 +177,7 @@ struct BotPanelFiles: View {
                         .foregroundStyle(theme.ink)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if case let .artifact(artifact) = entry, artifact.needsAttention {
+                    if entry.needsAttention {
                         Circle().fill(Theme.warning).frame(width: 6, height: 6).accessibilityHidden(true)
                     }
                 }

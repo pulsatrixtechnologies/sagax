@@ -1,6 +1,7 @@
 // Families of agents tools listed as one tool (agents-merged.ts): pinned as
 // the JSON the engines that list the whole catalog receive, measured against
 // the same catalog by tool, and read everywhere as the tool they run.
+import { RETIRED_AGENT_TOOLS } from "../../shared/agent-tool-renames.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,12 @@ describe("agents tools listed by family", () => {
     const merged = mergeByAction(availableTools(catalogProfileFromEnv(FULL.direct)));
     for (const [family, members] of Object.entries(MERGED_AGENT_TOOLS)) {
       const tool = merged.find((entry) => entry.name === family);
+      // M-20261210-003: a family whose tools all left the list is read for
+      // an engine that cached it, never listed
+      if (members.every((member) => Object.hasOwn(RETIRED_AGENT_TOOLS, member))) {
+        expect(tool, family).toBeUndefined();
+        continue;
+      }
       expect(tool, family).toBeDefined();
       expect((tool!.inputSchema as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(members);
     }

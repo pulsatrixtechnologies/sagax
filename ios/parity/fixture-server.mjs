@@ -76,6 +76,8 @@ import { RICH_LAB, seedRichLabBot, seedRichLabTranscript } from "./rich-lab.mjs"
 import { WIDGET_LAB, seedWidgetLabBot, seedWidgetLabTranscript } from "./widget-lab.mjs";
 // PARITY_LINKS=1: a second Ara conversation with the newest link, for Go to message (links-lab.mjs).
 import { LINKS_LAB, seedLinksLab, seedLinksLabTranscript } from "./links-lab.mjs";
+// PARITY_PAGES=1: a page that refreshes itself, its card in Ara's conversation and her Library (pages-lab.mjs).
+import { PAGES_LAB, seedPagesLab } from "./pages-lab.mjs";
 // PARITY_EXCHANGE=1: a bot-to-bot conversation between Ara and Helios (exchange-lab.mjs).
 import { EXCHANGE_LAB, seedExchangeLab, seedExchangeLabStore } from "./exchange-lab.mjs";
 // PARITY_SKILLS=1: about fifteen skills on Ara for the Skills page (#4165).
@@ -858,6 +860,7 @@ async function main() {
   if (WIDGET_LAB) seedWidgetLabTranscript(dataDir);
   if (LINKS_LAB) seedLinksLabTranscript(dataDir);
   if (EXCHANGE_LAB) seedExchangeLabStore(dataDir);
+  if (PAGES_LAB) seedPagesLab(dataDir, seeded.ids);
   seedCommandRules(dataDir, seeded);
   const ownerMode = process.env.PARITY_OWNER === "1";
   if (ownerMode) {

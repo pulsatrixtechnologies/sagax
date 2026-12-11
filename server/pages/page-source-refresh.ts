@@ -1,6 +1,10 @@
-// The artifact refresher (docs/superpowers/specs/2026-10-16-artifacts-design.md,
-// "Refresh"): re-runs a saved source on its interval, with no model turn,
-// and stores the JSON it answered.
+// The one refresher of pages (M-20261210-003; moved from
+// server/artifacts/artifact-refresh.ts, docs/superpowers/specs/
+// 2026-10-16-artifacts-design.md "Refresh"): re-runs a page's source on its
+// interval, with no model turn, and stores the JSON it answered. Its timer
+// is the only one: the declared data of published pages
+// (page-data-refresh.ts) runs in the same pass (`alsoTick`), never on a
+// timer of its own.
 //
 // Sober by design: an artifact refreshes only while it is visible (a client
 // holds a watch lease because its dialog or window is open) or a favorite.
@@ -8,7 +12,7 @@
 // the bot (update_artifact paused false) or Refresh now. Runs are bounded:
 // two at once, 30 seconds each.
 import type { Artifact } from "../../shared/artifacts.ts";
-import type { ArtifactRun, ArtifactStore } from "./artifacts.ts";
+import type { ArtifactRun, ArtifactStore } from "../artifacts/artifacts.ts";
 
 export const REFRESH_TICK_MS = 5_000;
 export const WATCH_LEASE_MS = 90_000;
@@ -44,6 +48,8 @@ export function createArtifactRefresher(options: {
   refreshOnOpen?: (artifact: Artifact) => boolean;
   /** No run on open when the last one is more recent than this. */
   openStaleMs?: number;
+  /** Other work of the same pass: the published pages' declared data. */
+  alsoTick?: () => Promise<void>;
 }): ArtifactRefresher {
   const now = options.now ?? Date.now;
   const leaseMs = options.leaseMs ?? WATCH_LEASE_MS;
@@ -127,7 +133,8 @@ export function createArtifactRefresher(options: {
     start() {
       if (timer) return;
       timer = setInterval(() => {
-        void tick().catch((error: unknown) => options.log?.(`[artifacts] refresh pass failed: ${error instanceof Error ? error.message : "error"}`));
+        void tick().catch((error: unknown) => options.log?.(`[pages] refresh pass failed: ${error instanceof Error ? error.message : "error"}`));
+        void options.alsoTick?.().catch((error: unknown) => options.log?.(`[pages] data refresh pass failed: ${error instanceof Error ? error.message : "error"}`));
       }, options.tickMs ?? REFRESH_TICK_MS);
       timer.unref?.();
     },

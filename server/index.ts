@@ -1264,7 +1264,7 @@ import { createPersonNote, setPersonNoteSink } from "./team-work/person-note.ts"
 import { queueTeamWorkFrames } from "./team-work/frames.ts";
 import { createPageDataRoutes } from "./routes/page-data.ts";
 import { pageActionsHost, pageReaderBotOf, validatePageActions } from "./index-leaves/pageActionsHost.ts";
-import { pageOrgRule, startPageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
+import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefreshHost.ts";
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
@@ -1340,7 +1340,9 @@ import { claudeArtifactCopyPrompt, claudeArtifactSagaxCopyPrompt } from "../shar
 import { createBotTaskInternalRoutes, createBotTaskRoutes } from "./routes/bot-task-list.ts";
 import { createBotTaskStore } from "./bots/bot-task-list.ts";
 import { botTasksFrameAllowed, sameBotTaskOwner } from "../shared/bot-task-list.ts";
-import { createArtifactRefresher } from "./artifacts/artifact-refresh.ts";
+import { createArtifactRefresher } from "./pages/page-source-refresh.ts";
+import { createPageSourceStore, joinArtifactStores } from "./pages/page-source-store.ts";
+import { migrateStoredArtifacts } from "./pages/page-source-migration.ts";
 import { createArtifactThumbnails } from "./artifacts/artifact-thumbnail.ts";
 import { createArtifactSourceRunner, isDispatchKpi, toolResultValue } from "./artifacts/artifact-sources.ts";
 import { createDispatchKpiService, dispatchRoutineMatches, DISPATCH_KPI_TOOL, parseDispatchKpiArgs } from "./artifacts/dispatch-kpi.ts";
@@ -9237,9 +9239,15 @@ if (securityKeys.store.removedOutside) {
   orgAudit({ category: "approval", action: "security_keys.file_removed", target: { kind: "file", id: "security-keys.json" }, actor: { kind: "cli" } });
 }
 const securityKeyCeremonies = securityKeyCeremonyRoutes({ keys: securityKeys });
-// Artifacts: the widgets bots saved (server/artifacts/artifacts.ts). Clients get ids
-// only and fetch the change with their own rights.
-const artifactStore = createArtifactStore({ file: join(DATA_DIR, "artifacts.json"), onChange: (frame) => broadcast({ ...frame }) });
+// Pages that refresh themselves (server/pages/page-source-store.ts): records of the
+// page registry, answering the artifact store's interface; an artifact that could
+// not move stays in artifacts.json, read beside them. Clients get ids only.
+// The stored artifacts move into the registry once (server/pages/page-source-migration.ts).
+try { migrateStoredArtifacts({ file: join(DATA_DIR, "artifacts.json"), sources: join(DATA_DIR, "page-sources.json"), pages: publishedPages }); }
+catch (error) { console.error(`[pages] The stored artifacts could not move into the pages: ${error instanceof Error ? error.message : "error"}; they are read as before.`); }
+const artifactStore = joinArtifactStores(
+  createPageSourceStore({ pages: publishedPages, file: join(DATA_DIR, "page-sources.json"), onChange: (frame) => broadcast({ ...frame }) }),
+  createArtifactStore({ file: join(DATA_DIR, "artifacts.json"), onChange: (frame) => broadcast({ ...frame }) }));
 const preferenceStore = createPreferenceStore({ file: join(DATA_DIR, "bot-preferences.json") });
 // Ids only (frame `bot.tasks`): the bot's panel reads the list again live.
 const botTaskStore = createBotTaskStore({ file: join(DATA_DIR, "bot-tasks.json"), onChange: (frame) => broadcast({ ...frame }) });
@@ -12969,7 +12977,7 @@ const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
 });
-const pageDataRefresh = startPageDataRefresh(getLeafHost);
+const pageDataRefresh = composePageDataRefresh(getLeafHost);
 // #3413 lot 7: the reader's own connectors, through the same hub and
 // reading as call_connector, judged by their bot's own approval path
 // (owner decision of 2026-11-10): their own rules and the organization's
@@ -24033,11 +24041,12 @@ const dispatchKpiRefreshedRuns = new Set<string>();
 /** After a dispatch routine's run: refresh every dispatch_kpi artifact of
  * its bot whose refresh_after names that routine, past the cache. */
 // Artifacts in the Files tab and the palette (server/routes/artifacts.ts).
-// The artifact refresher (server/artifacts/artifact-refresh.ts): a source re-runs on
+// The pages' one refresher (server/pages/page-source-refresh.ts): a source re-runs on
 // its interval while its artifact is open somewhere or a favorite, and only
 // when it needs no approval (server/artifacts/artifact-sources.ts).
 const artifactRefresher = createArtifactRefresher({
   store: artifactStore,
+  alsoTick: () => pageDataRefresh.tick(),
   log: (line) => console.warn(line),
   // dispatch_kpi keeps its own cache: run it as soon as the dashboard opens
   refreshOnOpen: (artifact) => artifact.source?.kind === "tool" && isDispatchKpi(artifact.source.tool),
@@ -24497,6 +24506,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     artifacts: () => artifactStore,
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     speaker: (threadId) => safetyPrincipal(threadId).principalId,
+    // list_pages, delete_page (server/routes/page-list-tools.ts): this conversation's person, null on a one-person server
+    pages: publishedPages,
+    person: (botId, threadId) => IDENTITY.kind !== "perspicax" ? null : safetyPrincipal(threadId).principalId ?? (store.bot(botId) ? pageOwnerFor(store.taskByThread(botId, threadId), effectiveBotOwner(store.bot(botId)!)) : undefined),
     chat: {
       messagesFor: (threadId) => store.messagesFor(threadId),
       appendMessage: (threadId, message) => store.appendMessage(threadId, message),

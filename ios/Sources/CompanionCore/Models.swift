@@ -880,6 +880,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     /// A page the bot proposed (`propose_page`, shared/wire.ts
     /// `pagePublish`): drawn as the card the person publishes it from.
     public var pagePublish: PagePublishRef? = nil
+    /// A page that refreshes itself (`artifactCard`, shared/wire.ts): drawn
+    /// as the same page card, on its last version (M-20261210-003).
+    public var artifactCard: ArtifactCardRef? = nil
     /// User messages: the Data result or the page (`page`, 2026-10-28) the
     /// person was viewing when they sent it. The page draws as a chip over
     /// the words; the text stays exactly what they typed.

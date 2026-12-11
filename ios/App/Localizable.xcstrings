@@ -43089,28 +43089,6 @@
         }
       }
     },
-    "Kept inside Sagax for this person; can refresh itself, no public link.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kept inside Sagax for this person; can refresh itself, no public link."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gardé dans Sagax pour cette personne; peut se rafraîchir seul, sans lien public."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mantido no Sagax para esta pessoa; pode se atualizar sozinho, sem link público."
-          }
-        }
-      }
-    },
     "Key": {
       "localizations": {
         "en": {
@@ -73507,28 +73485,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Termos da Sagax"
-          }
-        }
-      }
-    },
-    "Sagax artifact": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sagax artifact"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Artefact Sagax"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Artefato Sagax"
           }
         }
       }

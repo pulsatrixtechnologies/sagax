@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createArtifactRefresher } from "./artifact-refresh.ts";
-import { createArtifactStore, type ArtifactRun } from "./artifacts.ts";
+import { createArtifactRefresher } from "./page-source-refresh.ts";
+import { createArtifactStore, type ArtifactRun } from "../artifacts/artifacts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { ARTIFACT_LIMITS, type Artifact } from "../../shared/artifacts.ts";
 

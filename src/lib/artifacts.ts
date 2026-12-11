@@ -141,7 +141,7 @@ export function useArtifact(botId: string, id: string): { artifact: Artifact | n
 
 // ---------------------------------------------------------------------------
 // Watch leases: an artifact refreshes while it is open somewhere (its dialog
-// or its window) or a favorite (server/artifacts/artifact-refresh.ts). Every mounted
+// or its window) or a favorite (server/pages/page-source-refresh.ts). Every mounted
 // frame registers here; one request every 45 seconds renews them all. A hidden
 // window holds no lease (a Perspicax source is one short MCP session per run):
 // the lease lapses while it is hidden and is taken again at once when it shows.

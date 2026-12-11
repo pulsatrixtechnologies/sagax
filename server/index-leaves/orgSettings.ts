@@ -17,6 +17,8 @@ function orgSettings(): OrgSettings {
     memberAutoApproval: memberAutoApprovalAllowed(host.cfg.organization),
     allowVaultExport: host.vaultExportAllowed(),
     allowGrokBridge: host.grokBridgeAllowed(),
+    // [M-20261210-018] Sagax pages can be public: off until an admin turns it on
+    pagesLinkSharing: host.publishedPages.policy().linkSharing,
     pluginMarketplaces: host.pluginMarketplacePolicy() ?? { mode: "any" },
     // lot 4: Perspicax owns the rule (Sources > Organization writes there)
     pluginMarketplacesOwner: host.orgCapabilitiesOwner(),

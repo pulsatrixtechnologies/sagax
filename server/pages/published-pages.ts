@@ -51,8 +51,8 @@ import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } 
 export type { PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
+import { keptPagesPolicy, pagesPolicyOf, storedPagesPolicy, storedPagesPolicyAfter, type StoredPagesPolicy } from "./pages-policy.ts";
 import {
-  DEFAULT_PAGES_POLICY,
   PAGE_FRAME_TICKET_MS,
   PAGE_LIMITS,
   pageHasEditor,
@@ -98,7 +98,7 @@ export class PublishedPages {
   private readonly contentDir: string;
   private readonly key: Buffer;
   private readonly clock: () => number;
-  private cached: { mtimeMs: number; size: number; pages: PageRecord[]; policy: PagesPolicy } | null = null;
+  private cached: { mtimeMs: number; size: number; pages: PageRecord[]; policy: StoredPagesPolicy } | null = null;
   private readonly contents = new Map<string, string>();
   private contentBytes = 0;
   /** Shared-state writes per page and person, for the rate limit. */
@@ -117,8 +117,13 @@ export class PublishedPages {
 
   readonly thumbnails: PageThumbnails;
 
-  constructor(dataDir: string, clock: () => number = Date.now) {
+  /** An organization server: public links stay off until an admin turns
+   * them on (server/pages/pages-policy.ts). */
+  private readonly organization: () => boolean;
+
+  constructor(dataDir: string, clock: () => number = Date.now, organization: () => boolean = () => false) {
     this.clock = clock;
+    this.organization = organization;
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.file = join(dataDir, "published-pages.json");
     this.contentDir = join(dataDir, "published-pages");
@@ -185,18 +190,13 @@ export class PublishedPages {
     }
     if (this.cached && this.cached.mtimeMs === stat.mtimeMs && this.cached.size === stat.size) return this.cached.pages;
     let pages: PageRecord[] = [];
-    let policy: PagesPolicy = { ...DEFAULT_PAGES_POLICY };
+    let policy: StoredPagesPolicy = {};
     try {
       const raw: unknown = JSON.parse(readFileSync(this.file, "utf8"));
       if (!isRecord(raw) || raw.version !== 2 || !Array.isArray(raw.pages)) throw new Error("invalid index");
       pages = raw.pages.filter((page): page is PageRecord => isRecord(page) && typeof page.id === "string" && PAGE_ID.test(page.id) && Array.isArray(page.versions));
       if (pages.length !== raw.pages.length || (raw.policy !== undefined && !isRecord(raw.policy))) throw new Error("invalid index");
-      if (isRecord(raw.policy)) {
-        policy = {
-          linkSharing: typeof raw.policy.linkSharing === "boolean" ? raw.policy.linkSharing : DEFAULT_PAGES_POLICY.linkSharing,
-          readerComments: typeof raw.policy.readerComments === "boolean" ? raw.policy.readerComments : DEFAULT_PAGES_POLICY.readerComments,
-        };
-      }
+      policy = storedPagesPolicy(raw.policy);
     } catch {
       this.refuseUnreadable("index");
     }
@@ -334,16 +334,21 @@ export class PublishedPages {
     return { ok: true, content: applyDesignSystem(content, system) };
   }
 
-  /** The organization's switch for public links (on by default). */
+  /** The organization's switch for public links: on by default on a
+   * one-person server, off on an organization server until an admin turns
+   * it on [D-20261210-027]. */
   policy(): PagesPolicy {
-    this.load();
-    return { ...(this.cached?.policy ?? DEFAULT_PAGES_POLICY) };
+    return pagesPolicyOf(this.storedPolicy(), this.organization());
   }
 
   setPolicy(change: Partial<PagesPolicy>): PagesPolicy {
-    const pages = this.snapshot();
-    this.save(pages, { ...this.policy(), ...change });
+    this.save(this.snapshot(), storedPagesPolicyAfter(this.storedPolicy(), change));
     return this.policy();
+  }
+
+  private storedPolicy(): StoredPagesPolicy {
+    this.load();
+    return this.cached?.policy ?? {};
   }
 
   /** Callers get copies: the cached index is never changed in place. */
@@ -351,10 +356,9 @@ export class PublishedPages {
     return structuredClone(this.load());
   }
 
-  private save(pages: PageRecord[], policy: PagesPolicy = this.policy()): void {
-    // the default policy is not written: an index without one reads as on
-    const kept = policy.linkSharing === DEFAULT_PAGES_POLICY.linkSharing && policy.readerComments === DEFAULT_PAGES_POLICY.readerComments ? {} : { policy };
-    writeFileAtomic(this.file, JSON.stringify({ version: 2, pages, ...kept }, null, 2), { mode: 0o600 });
+  private save(pages: PageRecord[], policy: StoredPagesPolicy = this.storedPolicy()): void {
+    // only what an admin set is written: an index without it reads as the default
+    writeFileAtomic(this.file, JSON.stringify({ version: 2, pages, ...keptPagesPolicy(policy) }, null, 2), { mode: 0o600 });
     this.cached = null;
   }
 

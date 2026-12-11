@@ -571,6 +571,12 @@ public enum PageShareRules {
         access == .link && !policy.linkSharing && page.access != "link"
     }
 
+    /// The general-access rows the share sheet offers [D-20261210-027]: a
+    /// row the person cannot choose is hidden, never greyed.
+    public static func offeredAccess(page: PublishedPageSummary, policy: PagesPolicy) -> [PublishedPageAccess] {
+        PublishedPageAccess.allCases.filter { !isOff($0, page: page, policy: policy) }
+    }
+
     /// Switching to a public link asks a second press (`needsLinkConfirm`).
     public static func needsLinkConfirm(from current: PublishedPageAccess, to next: PublishedPageAccess) -> Bool {
         next == .link && current != .link

@@ -11976,7 +11976,6 @@
   "pages.share": "Partager",
   "pages.copyPublicLink": "Copier le lien public",
   "pages.unpublish": "Dépublier",
-  "pages.linkOff": "Désactivé par ton organisation.",
   "pages.linkOffActive": "Ton organisation a désactivé les liens publics : cette app n'est montrée qu'aux personnes connectées à ce serveur, jusqu'à ce que les liens soient permis de nouveau.",
   "pages.kind.html": "App (HTML)",
   "pages.kind.markdown": "Texte (Markdown)",

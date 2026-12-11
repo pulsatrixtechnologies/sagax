@@ -5,12 +5,12 @@ import { newId, type RequestOutcome, type SteerOutcome } from "../../contracts.t
 
 /** A pending ask on a Codex turn; an async question's answer settles only once the steer does. */
 export type CodexAsk = (
-  behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "timeout" | "system",
+  behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "auto" | "timeout" | "system",
 ) => void | Promise<RequestOutcome>;
 
 type AsyncQuestionEvent =
   | { type: "request.opened"; requestId: string; requestType: "question"; tool: string; summary: string; questions: AskQuestion[]; choices?: string[] }
-  | { type: "request.resolved"; requestId: string; behavior: "answer" | "deny"; source: "user" | "timeout" | "system" };
+  | { type: "request.resolved"; requestId: string; behavior: "answer" | "deny"; source: "user" | "auto" | "timeout" | "system" };
 
 /**
  * Codex's request_user_input_async posts its questions on an agent message (`delivery: "async"`) and keeps working;
@@ -50,7 +50,7 @@ export function openAsyncQuestion(
  * #5032: a question that ran out of time carries the shared note on every id, the one place Codex hands the model
  * words: no answer is never an answer, and empty answers left the model to pick for the person. */
 export function codexQuestionReply(
-  behavior: "allow" | "deny" | "answer", message: string | undefined, source: "user" | "timeout" | "system", questions: ProtocolAskQuestion[],
+  behavior: "allow" | "deny" | "answer", message: string | undefined, source: "user" | "auto" | "timeout" | "system", questions: ProtocolAskQuestion[],
 ): { answers: Record<string, { answers: string[] }> } {
   // Null prototype: an id like __proto__ must not hit the inherited setter.
   const answers: Record<string, { answers: string[] }> = Object.create(null);

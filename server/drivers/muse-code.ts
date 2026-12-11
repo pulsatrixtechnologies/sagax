@@ -19,7 +19,7 @@ import type {
   ModelCatalog, ProviderDriver, ProviderInstance, ProviderSnapshot, RequestOutcome, RuntimeEvent,
   RuntimeEventListener, SendTurnInput, SteerOutcome,
 } from "../contracts.ts";
-import { newEventId, newId } from "../contracts.ts";
+import { harnessAnswerSource, newEventId, newId } from "../contracts.ts";
 import { augmentedPath } from "../env-path.ts";
 import { execCli } from "../procs.ts";
 import { redactSecretsInText } from "../redact.ts";
@@ -741,13 +741,13 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
             if (!choice) return "unavailable";
             await decide(state, pending.approval, choice);
             if (behavior === "allow" && decision.always && pending.searched) (state.searchedAllows ??= new Set()).add(pending.searched);
-            emit({ type: "request.resolved", threadId, ...(turnId ? { turnId } : {}), requestId, behavior, source: "user" });
+            emit({ type: "request.resolved", threadId, ...(turnId ? { turnId } : {}), requestId, behavior, source: harnessAnswerSource(decision) });
             return behavior === "allow" ? "allowed-once" : "rejected";
           }
           if (decision.behavior !== "answer" || !decision.message) {
             await state.host.connection.command("userInput/cancel", { sessionId: pending.sessionId, userInputId: requestId,
               reason: "The person closed this question without answering." });
-            emit({ type: "request.resolved", threadId, ...(turnId ? { turnId } : {}), requestId, behavior: "deny", source: "user" });
+            emit({ type: "request.resolved", threadId, ...(turnId ? { turnId } : {}), requestId, behavior: "deny", source: harnessAnswerSource(decision) });
             return "rejected";
           }
           const byId = questionAnswersById(decision.message, pending.questions ?? []);
@@ -763,7 +763,7 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
             return [labels.includes(answer) ? { questionId: id, selectedLabel: answer } : { questionId: id, freeText: answer }];
           });
           await state.host.connection.command("userInput/answer", { sessionId: pending.sessionId, userInputId: requestId, answers });
-          emit({ type: "request.resolved", threadId, ...(turnId ? { turnId } : {}), requestId, behavior: "answer", source: "user" });
+          emit({ type: "request.resolved", threadId, ...(turnId ? { turnId } : {}), requestId, behavior: "answer", source: harnessAnswerSource(decision) });
           return "answered";
         } catch {
           return "unavailable";

@@ -11,7 +11,7 @@
 // The request is the turn's: when the turn ends, every request still open is
 // declined (source "timeout", so its card reads Expired), and a held id this
 // process does not know (an answer after a restart) is "unavailable".
-import { newId, type RequestOutcome, type RuntimeEvent } from "../contracts.ts";
+import { harnessAnswerSource, newId, type RequestOutcome, type RuntimeEvent } from "../contracts.ts";
 
 /** Every held request id starts with this, so the respond wrapper can tell
  * a held id from an engine's own without a lookup. */
@@ -140,13 +140,13 @@ export class HeldRequests {
   respond(
     threadId: string,
     requestId: string,
-    decision: { behavior: "allow" | "deny" | "answer"; message?: string },
+    decision: { behavior: "allow" | "deny" | "answer"; message?: string; source?: "auto" },
   ): RequestOutcome | undefined {
     if (!isHeldRequestId(requestId)) return undefined;
     const held = this.pending.get(requestId);
     if (!held || held.threadId !== threadId) return "unavailable";
     const behavior = decision.behavior === "allow" ? "allow" : "deny";
-    this.settle(requestId, held, { behavior, ...(decision.message ? { message: decision.message } : {}) }, "user");
+    this.settle(requestId, held, { behavior, ...(decision.message ? { message: decision.message } : {}) }, harnessAnswerSource(decision));
     return behavior === "allow" ? "allowed-once" : "rejected";
   }
 
@@ -178,7 +178,7 @@ export class HeldRequests {
     return n;
   }
 
-  private settle(requestId: string, held: Pending, decision: HeldDecision, source: "user" | "timeout"): void {
+  private settle(requestId: string, held: Pending, decision: HeldDecision, source: "user" | "timeout" | "auto"): void {
     this.pending.delete(requestId);
     if (held.sameKey && this.same.get(held.sameKey) === requestId) this.same.delete(held.sameKey);
     held.resolve(decision);

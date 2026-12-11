@@ -62,4 +62,44 @@ describe("a permission ask that carries only the call's id (#1931)", () => {
     expect(events.find((event) => event.type === "request.opened")).toMatchObject({ mcpTool: target });
     for (const finish of current.asks.values()) finish("deny", "user");
   });
+
+  it("keeps a rule refusal as the rule when the engine offered no reject option", async () => {
+    // With no reject option a timeout stays a timeout, and anything else became the harness
+    // (source system), which the document form reads as nobody answering. A rule refusal
+    // (source auto) must stay the rule. A person's denial with no reject option stays the harness.
+    const { createPermissionHandler } = await import("./session-permission.ts");
+    const events: any[] = [];
+    const handler = createPermissionHandler({
+      support: {} as never, DRIVER_KIND: "demo", DENY_TIMEOUT_NOTE: "", QUESTION_NO_MATCH_NOTE: "",
+      threadId: "demo", commandCwd: undefined, send: () => {}, emit: (event) => events.push(event),
+      base: () => ({}), sessionAllows: new Map(), handleClientFileRequest: async () => {},
+      getSession: () => ({}) as never, active: new Map(),
+    });
+    const ruled = { state: {}, turn: {}, turnConfig: {}, flushAssistantText: () => {}, asks: new Map(), turnId: "turn-1" };
+    handler({
+      id: 1, method: "session/request_permission", params: {
+        toolCall: { kind: "execute", title: "ls", rawInput: { command: "ls" } },
+        options: [{ optionId: "once", kind: "allow_once" }],
+      },
+    }, ruled as never);
+    for (const finish of ruled.asks.values()) finish("deny", "auto");
+    expect(events.find((event) => event.type === "request.resolved")).toMatchObject({ behavior: "deny", source: "auto" });
+
+    const personEvents: any[] = [];
+    const personHandler = createPermissionHandler({
+      support: {} as never, DRIVER_KIND: "demo", DENY_TIMEOUT_NOTE: "", QUESTION_NO_MATCH_NOTE: "",
+      threadId: "demo", commandCwd: undefined, send: () => {}, emit: (event) => personEvents.push(event),
+      base: () => ({}), sessionAllows: new Map(), handleClientFileRequest: async () => {},
+      getSession: () => ({}) as never, active: new Map(),
+    });
+    const person = { state: {}, turn: {}, turnConfig: {}, flushAssistantText: () => {}, asks: new Map(), turnId: "turn-1" };
+    personHandler({
+      id: 2, method: "session/request_permission", params: {
+        toolCall: { kind: "execute", title: "pwd", rawInput: { command: "pwd" } },
+        options: [{ optionId: "once", kind: "allow_once" }],
+      },
+    }, person as never);
+    for (const finish of person.asks.values()) finish("deny", "user");
+    expect(personEvents.find((event) => event.type === "request.resolved")).toMatchObject({ behavior: "deny", source: "system" });
+  });
 });

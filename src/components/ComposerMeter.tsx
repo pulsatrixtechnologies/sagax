@@ -8,8 +8,8 @@
 //   the bot (never the serving account alone: one full account says nothing
 //   alarming while others take the turns over);
 //   the share of the model's context window this conversation uses.
-// The text names the fuller account limit ("wk 44%", "5h 20%") and says
-// "back <day> <hour>" only when every account is blocked. A click opens the
+// The text names the context and the fuller account limit ("ctx 42% · wk 44%",
+// "5h 20%") and says "back <day> <hour>" only when every account is blocked. A click opens the
 // detail: one row per account (UsageAccountsDetail), the context's tokens
 // with "Compact now", and the limit's actions only when everything is
 // blocked ("Try again now" whenever the serving engine is held, as before the
@@ -165,7 +165,8 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
             onClick={() => setOpen(open === "context" ? null : "context")}
             className={HALF}>
             <MeterRing percent={contextAlone.percent} />
-            <span className={FIGURE}>{t("composer.meter.percent", { percent: contextAlone.percent })}</span>
+            {/* #7162: a bare "{percent}%" here was the same spot as the account limit */}
+            <span className={FIGURE}>{t("usagePill.context", { percent: contextAlone.percent })}</span>
           </button>
         )}
         {usageShown && (

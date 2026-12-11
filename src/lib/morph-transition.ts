@@ -1,0 +1,459 @@
+/**
+ * A card grows into its window and shrinks back to the card (D-20261210-041).
+ * The browser's View Transitions API moves the surface, and the title and the
+ * image keep one picture through the motion. No second duration or curve: the
+ * open uses the enter token and the emphasized curve, the close uses the ui
+ * token and the exit curve (src/styles.css, src/lib/motion.ts).
+ *
+ * Reduced motion (the system setting or :root[data-reduced-motion]) does not
+ * morph. A short fade plays instead, the same 120ms step as
+ * `--transition-duration-fade`. That fade is read here as `MOTION_MS.micro`
+ * because the fade token stays off the collapsing scale on purpose.
+ *
+ * A window of the operating system (a page or a record beside the app) fades
+ * in its own document. The morph is only an in-app open. Menus, settings and
+ * confirmation boxes never call this.
+ */
+import { flushSync } from "react-dom";
+import { MOTION_MS, prefersReducedMotion } from "./motion";
+
+export type MorphKind = "page-card" | "record" | "pinned-page" | "library" | "bot";
+export type MorphResult = "morph" | "fade" | "plain";
+
+export interface MorphParts {
+  surface: HTMLElement | null;
+  title: HTMLElement | null;
+  image: HTMLElement | null;
+}
+
+interface Session {
+  id: string;
+  kind: MorphKind;
+  source: MorphParts;
+  opener: HTMLElement | null;
+  restoreFocus: boolean;
+}
+
+export interface MorphPlay {
+  id: string;
+  source: MorphParts;
+  destination: () => MorphParts;
+  update: () => void;
+  inApp: boolean;
+  restoreFocus?: boolean;
+  opener?: HTMLElement | null;
+}
+
+const sessions = new Map<string, Session>();
+let morphToken = 0;
+
+const NAME = "view-transition-name";
+const CLASS = "view-transition-class";
+
+function empty(): MorphParts {
+  return { surface: null, title: null, image: null };
+}
+
+/** Page card, pinned chip and library row share one id: they open one panel. */
+export function morphItemId(kind: MorphKind, key: string): string {
+  if (kind === "page-card" || kind === "pinned-page" || kind === "library") return `page:${key}`;
+  if (kind === "record") return `record:${key}`;
+  return `bot:${key}`;
+}
+
+export function pageMorphId(pageId: string): string {
+  return morphItemId("page-card", pageId);
+}
+
+function safeIdent(id: string): string {
+  const clean = id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
+  return clean || "item";
+}
+
+function transitionName(part: string, id: string): string {
+  return `morph-${part}-${safeIdent(id)}`;
+}
+
+function dedupe(surface: HTMLElement | null, title: HTMLElement | null, image: HTMLElement | null): MorphParts {
+  const same = (el: HTMLElement | null, other: HTMLElement | null) => !el || el === other;
+  return {
+    surface,
+    title: same(title, surface) ? null : title,
+    image: same(image, surface) || same(image, title) ? null : image,
+  };
+}
+
+function rows(parts: MorphParts, id: string): Array<[HTMLElement, string, string]> {
+  const out: Array<[HTMLElement, string, string]> = [];
+  const seen = new Set<HTMLElement>();
+  const add = (el: HTMLElement | null, part: string, cls: string) => {
+    if (!el || seen.has(el)) return;
+    seen.add(el);
+    out.push([el, transitionName(part, id), cls]);
+  };
+  add(parts.surface, "surface", "morph-surface");
+  add(parts.title, "title", "morph-title");
+  add(parts.image, "image", "morph-image");
+  return out;
+}
+
+function tag(parts: MorphParts, id: string): void {
+  for (const [el, name, cls] of rows(parts, id)) {
+    el.style.setProperty(NAME, name);
+    el.style.setProperty(CLASS, cls);
+  }
+}
+
+function untag(parts: MorphParts): void {
+  for (const el of [parts.surface, parts.title, parts.image]) {
+    el?.style.removeProperty(NAME);
+    el?.style.removeProperty(CLASS);
+  }
+}
+
+function onScreen(el: HTMLElement | null): boolean {
+  if (!el?.isConnected) return false;
+  const view = el.ownerDocument?.defaultView;
+  if (view && typeof view.getComputedStyle === "function") {
+    const style = view.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  if (typeof el.getBoundingClientRect !== "function") return true;
+  const box = el.getBoundingClientRect();
+  if (box.width < 1 || box.height < 1) return false;
+  const width = view?.innerWidth ?? 0;
+  const height = view?.innerHeight ?? 0;
+  if (width < 1 || height < 1) return true;
+  return box.bottom > 0 && box.right > 0 && box.top < height && box.left < width;
+}
+
+function beginMark(kind: "open" | "close" | "fade"): number {
+  morphToken += 1;
+  const token = morphToken;
+  if (typeof document !== "undefined") document.documentElement.dataset.morph = kind;
+  return token;
+}
+
+function endMark(token: number): void {
+  if (token !== morphToken || typeof document === "undefined") return;
+  delete document.documentElement.dataset.morph;
+}
+
+type ViewTransitionLike = { finished: Promise<void> };
+
+function startViewTransition(doc: Document, update: () => void): ViewTransitionLike | null {
+  const start = (doc as Document & { startViewTransition?: (cb: () => void) => ViewTransitionLike }).startViewTransition;
+  if (typeof start !== "function") return null;
+  return start.call(doc, update);
+}
+
+/** The short fade. `micro` and `--transition-duration-fade` are the same step. */
+function fadeElement(el: HTMLElement, direction: "open" | "close"): Promise<void> {
+  if (typeof el.animate !== "function") return Promise.resolve();
+  if (direction === "open") el.style.opacity = "0";
+  const animation = el.animate(
+    direction === "open" ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+    { duration: MOTION_MS.micro, easing: "linear", fill: direction === "open" ? "backwards" : "forwards" },
+  );
+  const done = animation.finished.then(() => undefined, () => undefined);
+  if (direction === "open") void done.then(() => { el.style.opacity = ""; });
+  return done;
+}
+
+function restoreOpener(opener: HTMLElement | null | undefined, restore: boolean): void {
+  if (!restore || !opener?.isConnected || typeof opener.focus !== "function") return;
+  const run = () => opener.focus({ preventScroll: true });
+  const raf = typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame
+    : typeof window !== "undefined" && typeof window.requestAnimationFrame === "function"
+      ? window.requestAnimationFrame.bind(window)
+      : null;
+  if (raf) raf(run);
+  else run();
+}
+
+function fadeOpen(play: MorphPlay, token: number): MorphResult {
+  flushSync(play.update);
+  const dest = play.destination();
+  const surface = dest.surface;
+  if (!surface) endMark(token);
+  else void fadeElement(surface, "open").then(() => endMark(token));
+  return "fade";
+}
+
+function fadeClose(play: MorphPlay, token: number): MorphResult {
+  const dest = play.destination();
+  const surface = dest.surface;
+  let settled = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    flushSync(play.update);
+    restoreOpener(play.opener, play.restoreFocus === true);
+    endMark(token);
+  };
+  if (!surface) {
+    finish();
+    return "fade";
+  }
+  // The picture fades on the element. The unmount follows the same step on a
+  // timer, so a test clock (and a browser that does not finish the animation)
+  // still closes the window.
+  void fadeElement(surface, "close").then(finish);
+  const timer = setTimeout(finish, MOTION_MS.micro);
+  if (typeof timer === "object" && timer && "unref" in timer) timer.unref();
+  return "fade";
+}
+
+/** What plays. Own-window and reduced motion fade. A card still on screen morphs. */
+export function morphDecision(input: { reduced: boolean; supported: boolean; sourceOnScreen: boolean; inApp: boolean }): "morph" | "fade" {
+  if (!input.inApp || input.reduced || !input.supported || !input.sourceOnScreen) return "fade";
+  return "morph";
+}
+
+export function playMorphOpen(play: MorphPlay): MorphResult {
+  if (typeof document === "undefined") {
+    play.update();
+    return "plain";
+  }
+  const reduced = prefersReducedMotion();
+  const supported = typeof document.startViewTransition === "function";
+  const decision = morphDecision({ reduced, supported, sourceOnScreen: onScreen(play.source.surface), inApp: play.inApp });
+  const token = beginMark(decision === "morph" ? "open" : "fade");
+  if (decision === "fade") return fadeOpen(play, token);
+  tag(play.source, play.id);
+  let dest = empty();
+  let ran = false;
+  const vt = startViewTransition(document, () => {
+    ran = true;
+    flushSync(play.update);
+    untag(play.source);
+    dest = play.destination();
+    tag(dest, play.id);
+  });
+  if (!vt) {
+    untag(play.source);
+    untag(dest);
+    if (!ran) return fadeOpen(play, token);
+    const surface = dest.surface;
+    if (surface) void fadeElement(surface, "open").then(() => endMark(token));
+    else endMark(token);
+    return "fade";
+  }
+  const clear = () => {
+    untag(play.source);
+    untag(dest);
+    endMark(token);
+  };
+  void vt.finished.then(clear, clear);
+  return "morph";
+}
+
+export function playMorphClose(play: MorphPlay): MorphResult {
+  if (typeof document === "undefined") {
+    play.update();
+    return "plain";
+  }
+  const reduced = prefersReducedMotion();
+  const supported = typeof document.startViewTransition === "function";
+  const decision = morphDecision({ reduced, supported, sourceOnScreen: onScreen(play.source.surface), inApp: play.inApp });
+  const token = beginMark(decision === "morph" ? "close" : "fade");
+  if (decision === "fade") return fadeClose(play, token);
+  const dest = play.destination();
+  if (!dest.surface) return fadeClose(play, token);
+  tag(dest, play.id);
+  let ran = false;
+  const vt = startViewTransition(document, () => {
+    ran = true;
+    untag(dest);
+    flushSync(play.update);
+    tag(play.source, play.id);
+    restoreOpener(play.opener, play.restoreFocus === true);
+  });
+  if (!vt) {
+    untag(dest);
+    if (!ran) return fadeClose(play, token);
+    endMark(token);
+    return "fade";
+  }
+  const clear = () => {
+    untag(play.source);
+    untag(dest);
+    endMark(token);
+  };
+  void vt.finished.then(clear, clear);
+  return "morph";
+}
+
+export function armMorph(session: Session): void {
+  sessions.set(session.id, session);
+}
+
+export function disarmMorph(id: string): void {
+  sessions.delete(id);
+}
+
+export function morphSession(id: string): Session | null {
+  return sessions.get(id) ?? null;
+}
+
+export function disarmOtherPages(pageId: string): void {
+  const keep = pageMorphId(pageId);
+  for (const id of sessions.keys()) {
+    if (id.startsWith("page:") && id !== keep) sessions.delete(id);
+  }
+}
+
+/** Tests and the page store's reset. */
+export function resetMorph(): void {
+  sessions.clear();
+  morphToken += 1;
+  if (typeof document !== "undefined" && document.documentElement?.dataset) delete document.documentElement.dataset.morph;
+}
+
+/** Arm the page the click is on. A menu passes no surface and arms nothing. */
+export function armPageMorph(kind: "page-card" | "pinned-page" | "library", pageId: string, surface: HTMLElement | null, opener: HTMLElement | null, restoreFocus: boolean): void {
+  if (!surface) return;
+  const title = surface.querySelector<HTMLElement>("[data-morph-title]");
+  const image = surface.querySelector<HTMLElement>("[data-morph-image]");
+  armMorph({ id: pageMorphId(pageId), kind, source: dedupe(surface, title, image), opener, restoreFocus });
+}
+
+function attr(value: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(value);
+  return value.replace(/["\\]/g, "\\$&");
+}
+
+function fromRoot(surface: HTMLElement | null, titleSelector: string, imageSelector: string): MorphParts {
+  if (!surface) return empty();
+  return dedupe(
+    surface,
+    surface.querySelector<HTMLElement>(titleSelector),
+    surface.querySelector<HTMLElement>(imageSelector),
+  );
+}
+
+export function pagePanelParts(pageId: string): MorphParts {
+  if (typeof document === "undefined") return empty();
+  const surface = document.querySelector<HTMLElement>(`[data-page-panel="${attr(pageId)}"]`);
+  return fromRoot(surface, "[data-morph-title]", "[data-page-viewer-frame]");
+}
+
+export function botProfileParts(): MorphParts {
+  if (typeof document === "undefined") return empty();
+  const surface = document.querySelector<HTMLElement>("[data-bot-profile-page]");
+  return fromRoot(surface, "[data-bot-profile-title]", "[data-bot-profile-banner]");
+}
+
+function botParts(root: HTMLElement | null): MorphParts {
+  if (!root) return empty();
+  const title = root.querySelector<HTMLElement>("[data-sidebar-bot-title], [data-morph-title], span.truncate");
+  const image = root.querySelector<HTMLElement>("[data-sidebar-row-avatar], [data-morph-image]");
+  return dedupe(root, title, image);
+}
+
+/** The on-screen row or tile. The one holding focus wins when several show. */
+export function botRowSource(botId: string): HTMLElement | null {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return null;
+  const id = attr(botId);
+  const found = [
+    ...document.querySelectorAll<HTMLElement>(`[data-sidebar-bot-row="${id}"]`),
+    ...document.querySelectorAll<HTMLElement>(`[data-org-card][data-bot-id="${id}"]`),
+    ...document.querySelectorAll<HTMLElement>(`[data-bot-tile="${id}"]`),
+  ];
+  const active = document.activeElement;
+  const holds = (node: HTMLElement) => active instanceof Node && (node === active || node.contains(active));
+  found.sort((a, b) => Number(holds(b)) - Number(holds(a)));
+  return found.find((node) => onScreen(node)) ?? null;
+}
+
+/** A record chip and its window. Hover closes and menus call `apply` only. */
+export function morphRecordSwitch(morphId: string | undefined, from: string, to: string, anchor: HTMLElement | null, card: () => HTMLElement | null, apply: () => void): void {
+  const opening = to === "pinned" && from !== "pinned";
+  const closing = to === "closed" && from === "pinned";
+  if (!morphId || (!opening && !closing)) {
+    apply();
+    return;
+  }
+  const source = recordParts(anchor);
+  if (opening) {
+    armMorph({ id: morphId, kind: "record", source, opener: anchor, restoreFocus: false });
+    playMorphOpen({
+      id: morphId,
+      source,
+      destination: () => recordParts(card()),
+      update: apply,
+      inApp: !isOwnAppWindow(),
+    });
+    return;
+  }
+  const session = morphSession(morphId);
+  playMorphClose({
+    id: morphId,
+    source: session?.source.surface ? session.source : source,
+    destination: () => recordParts(card()),
+    update: () => { apply(); disarmMorph(morphId); },
+    opener: anchor,
+    restoreFocus: false,
+    inApp: !isOwnAppWindow(),
+  });
+}
+
+export function recordParts(root: HTMLElement | null): MorphParts {
+  if (!root) return empty();
+  const title = root.querySelector<HTMLElement>("[data-record-title]") ?? root.querySelector<HTMLElement>("[data-morph-title]");
+  const head = root.querySelector<HTMLElement>("[data-record-head]");
+  const image = head
+    ? head.querySelector<HTMLElement>("img, svg")
+    : root.querySelector<HTMLElement>("[data-morph-image], img, svg");
+  return dedupe(root, title, image);
+}
+
+/** A page or record document beside the app, not the in-app panel. */
+export function isOwnAppWindow(): boolean {
+  if (typeof window === "undefined") return false;
+  const path = typeof location !== "undefined" ? location.pathname : "";
+  if (path === "/artifact-window" || path === "/data-window") return true;
+  return Boolean((window as Window & { artifactWindowSelf?: unknown }).artifactWindowSelf);
+}
+
+/** The own-window document fades in. In the app this does nothing. */
+export function fadeOwnWindow(el: HTMLElement | null): void {
+  if (!el || !isOwnAppWindow()) return;
+  const token = beginMark("fade");
+  void fadeElement(el, "open").then(() => endMark(token));
+}
+
+export function openBotMorph(botId: string, update: () => void): MorphResult {
+  if (typeof document === "undefined") {
+    update();
+    return "plain";
+  }
+  const row = botRowSource(botId);
+  if (!row) {
+    update();
+    return "plain";
+  }
+  const id = morphItemId("bot", botId);
+  const source = botParts(row);
+  armMorph({ id, kind: "bot", source, opener: null, restoreFocus: false });
+  return playMorphOpen({ id, source, destination: botProfileParts, update, inApp: !isOwnAppWindow() });
+}
+
+export function closeBotMorph(botId: string, update: () => void): MorphResult {
+  const id = morphItemId("bot", botId);
+  const session = morphSession(id);
+  if (!session) {
+    update();
+    return "plain";
+  }
+  return playMorphClose({
+    id,
+    source: session.source,
+    destination: botProfileParts,
+    update: () => { update(); disarmMorph(id); },
+    restoreFocus: false,
+    opener: null,
+    inApp: !isOwnAppWindow(),
+  });
+}

@@ -24,6 +24,7 @@
 // opened again, is drawn at the same place.
 import { useEffect, useSyncExternalStore } from "react";
 
+import { disarmMorph, disarmOtherPages, isOwnAppWindow, morphSession, pageMorphId, pagePanelParts, playMorphClose, playMorphOpen, resetMorph } from "./morph-transition";
 import { openPageInOwnWindow } from "./page-windows";
 
 export interface OpenPage {
@@ -106,6 +107,8 @@ export async function openPage(page: OpenPage, where: PageOpenWhere = "panel"): 
     openPagePanel(page);
     return "panel";
   }
+  // The morph is in-app only. The own window fades on its own document.
+  disarmMorph(pageMorphId(page.pageId));
   const opened = await openPageInOwnWindow({ id: page.pageId, botId: page.botId, title: page.title });
   return opened ? "window" : null;
 }
@@ -114,8 +117,34 @@ export async function openPage(page: OpenPage, where: PageOpenWhere = "panel"): 
  * Callers open a page through openPage; this is the panel itself. */
 export function openPagePanel(page: OpenPage): void {
   if (!ID.test(page.pageId)) return;
-  current = { ...page, openedAt: page.openedAt ?? Date.now() };
-  emit();
+  const id = pageMorphId(page.pageId);
+  const session = morphSession(id);
+  const apply = () => {
+    current = { ...page, openedAt: page.openedAt ?? Date.now() };
+    emit();
+  };
+  // No card was armed (a direct open, a menu): the panel appears as before.
+  if (!session) {
+    apply();
+    return;
+  }
+  // After the current commit, so a library open from a layout effect still
+  // snapshots the row and mounts the panel inside the transition.
+  queueMicrotask(() => {
+    const armed = morphSession(id);
+    if (!armed) {
+      if (!current || current.pageId !== page.pageId) apply();
+      return;
+    }
+    disarmOtherPages(page.pageId);
+    playMorphOpen({
+      id,
+      source: armed.source,
+      destination: () => pagePanelParts(page.pageId),
+      update: apply,
+      inApp: !isOwnAppWindow(),
+    });
+  });
 }
 
 /** The open page was renamed: a message sent from it names the new title. */
@@ -128,8 +157,28 @@ export function renameOpenPage(pageId: string, title: string): void {
 /** Close the open page; with `pageId`, only when that page is the open one. */
 export function closePagePanel(pageId?: string): void {
   if (!current || (pageId && current.pageId !== pageId)) return;
-  current = null;
-  emit();
+  const closing = current;
+  const id = pageMorphId(closing.pageId);
+  const session = morphSession(id);
+  const apply = () => {
+    if (current !== closing) return;
+    current = null;
+    emit();
+    disarmMorph(id);
+  };
+  if (!session) {
+    apply();
+    return;
+  }
+  playMorphClose({
+    id,
+    source: session.source,
+    destination: () => pagePanelParts(closing.pageId),
+    update: apply,
+    restoreFocus: session.restoreFocus,
+    opener: session.opener,
+    inApp: !isOwnAppWindow(),
+  });
 }
 
 /** The open page, when it belongs to this bot's conversation. Pure. */
@@ -168,6 +217,7 @@ export function resetOpenPage(): void {
   current = null;
   places.clear();
   hosts.clear();
+  resetMorph();
   emit();
 }
 

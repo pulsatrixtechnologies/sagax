@@ -772,7 +772,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       data-bot-profile-subpage-current={page ?? undefined}
       data-bot-profile-modal-open={page || knowledgeModal || channel ? "" : undefined}
       data-bot-profile-picker-open={appearanceOpen ? "" : undefined}
-      {...openMotion}
+      {...(typeof document !== "undefined" && document.documentElement.dataset.morph ? {} : openMotion)}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
         // Connect apps' window takes its own Escape.

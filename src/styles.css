@@ -4089,6 +4089,42 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   animation-duration: var(--transition-duration-ui);
   animation-timing-function: var(--ease-out-quint);
 }
+/* A card grows into its window and shrinks back (D-20261210-041). The group
+   moves and resizes. The title and the image keep one picture, so they do
+   not cross-fade. The root fades on the same duration, or the rest of the
+   page would finish early. Names are per open item (view-transition-class). */
+html[data-morph="open"]::view-transition-group(*),
+html[data-morph="open"]::view-transition-old(root),
+html[data-morph="open"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-enter);
+  animation-timing-function: var(--ease-emphasized);
+}
+html[data-morph="close"]::view-transition-group(*),
+html[data-morph="close"]::view-transition-old(root),
+html[data-morph="close"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-ui);
+  animation-timing-function: var(--ease-exit);
+}
+html[data-morph="open"]::view-transition-old(.morph-title),
+html[data-morph="open"]::view-transition-new(.morph-title),
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="open"]::view-transition-new(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-title),
+html[data-morph="close"]::view-transition-new(.morph-title),
+html[data-morph="close"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-new(.morph-image) {
+  animation: none;
+  mix-blend-mode: normal;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+html[data-morph="open"]::view-transition-old(.morph-title),
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-title),
+html[data-morph="close"]::view-transition-old(.morph-image) {
+  display: none;
+}
 /* Legacy background-position sheen (RoutineRunCard bar and similar). */
 @keyframes shimmer {
   from { background-position: 200% 50%; }

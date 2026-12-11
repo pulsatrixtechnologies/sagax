@@ -13,6 +13,7 @@ import { versionAtLeast } from "../acp/core.ts";
 import { killCliTree } from "../../procs.ts";
 import { CLAUDE_REPLAY_FLOOR, DRIVER_KIND, NO_ANTHROPIC_KEY } from "./config.ts";
 import { claudeUserMessage } from "./messages.ts";
+import { claudeEnvironmentOutArgs } from "./environment-section.ts";
 import type { ClaudeTurnCtx, ClaudeTurnEarly } from "./turn-ctx.ts";
 
 export async function prepareClaudeTurnArgs(ctx: ClaudeTurnCtx): Promise<ClaudeTurnEarly | null> {
@@ -274,6 +275,9 @@ if (compactWindow && passedAutocompact) {
 if (ownCli && cliVersionChecked && claudeCliSupports(cliVersion, "--system-prompt-snapshot")) {
   args.push("--system-prompt-snapshot", "off");
 }
+// The conversation's own folder out of the system prompt on a CLI that
+// writes it there, so a bot's conversations share one cached prefix.
+args.push(...claudeEnvironmentOutArgs(turnCliVersion));
 const turnModel = config.managed ? turn.model : await resolveClaudeTurnModel(turn.model, turnEnvironment);
 const injected = config.managed ? { model: turnModel ?? null, injected: false } : applyClaudeInject({ ...turnEnvironment }, turnModel);
 if (injected.model) args.push("--model", injected.model);

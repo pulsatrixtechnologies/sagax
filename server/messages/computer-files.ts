@@ -14,7 +14,7 @@ import { posix, win32 } from "node:path";
 
 import { pullDesktopFile } from "../desktop/desktop-bridge-tools.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
-import { PROTECTED_PATH_REFUSAL } from "../../shared/personal-secret-paths.mjs";
+import { PROTECTED_PATH_REFUSAL } from "../../electron/personal-secret-paths.mjs";
 import { sensitiveReadPath } from "../safety/sensitive-path.ts";
 import { inSecretFolder } from "../secret-folder.ts";
 import { homeRelativePath, messageFileMaxBytes, mimeFor } from "./message-file.ts";

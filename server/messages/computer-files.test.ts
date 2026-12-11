@@ -2,7 +2,7 @@
 // the person whose computer it is, and for no one else.
 import { describe, expect, it, vi } from "vitest";
 
-import { PROTECTED_PATH_REFUSAL } from "../../shared/personal-secret-paths.mjs";
+import { PROTECTED_PATH_REFUSAL } from "../../electron/personal-secret-paths.mjs";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
 import { computerFilesFor, type ComputerFilesHost } from "./computer-files.ts";
 

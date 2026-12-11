@@ -8,13 +8,13 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { lentScreenArguments, lentScreenToolListing } from "./lent-screen-tools.mjs";
-import { personalSecretPaths, PROTECTED_PATH_REFUSAL as PROTECTED } from "../shared/personal-secret-paths.mjs";
+import { personalSecretPaths, PROTECTED_PATH_REFUSAL as PROTECTED } from "./personal-secret-paths.mjs";
 
 const LIMIT = 256 * 1024;
 const GIT_INTERNALS = "Files inside .git cannot be changed through a shared folder: git runs commands from its configuration and hooks";
 
 /** Where a person keeps the keys that open a shell or an account, and the
- * places that run code by themselves. One list (shared/personal-secret-paths.mjs):
+ * places that run code by themselves. One list (electron/personal-secret-paths.mjs):
  * no folder grant reaches these, read-only or not. Entries that do not exist
  * on this machine protect nothing. */
 export { personalSecretPaths };

@@ -574,6 +574,14 @@ describe("a link from the home folder", () => {
     const opened = await openMessageFile("~/Documents/letter.txt", [workspace], { home });
     expect((await opened.read()).toString()).toBe("hello");
     await opened.handle.close();
+    // A start-up place is not a credential store. The desktop still refuses
+    // Library/LaunchAgents. The home link opens an ordinary file there for
+    // this person [D-20261211-007].
+    mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
+    writeFileSync(join(home, "Library", "LaunchAgents", "com.example.agent.plist"), "agent");
+    const agent = await openMessageFile("~/Library/LaunchAgents/com.example.agent.plist", [workspace], { home });
+    expect((await agent.read()).toString()).toBe("agent");
+    await agent.handle.close();
   });
 
   it("leaves a conversation folder that is the home itself as it was", async () => {

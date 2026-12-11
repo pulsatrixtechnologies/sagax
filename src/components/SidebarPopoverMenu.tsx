@@ -49,8 +49,8 @@ export interface SidebarMenuItem {
   /** `data-tour` id, so the guided tour can point at this item */
   tourId?: string;
   /** a value in grey at the trailing edge, before the chevron (the reference design's
-   * "Weekly usage · 100% used") */
-  value?: string;
+   * "Weekly usage · 100% used"). A node when the figure rolls. */
+  value?: React.ReactNode;
   /** hover text and accessible name of the row (Usage: "Usage · <account> · 72%") */
   tooltip?: string;
   /** a second level, opened to the right on hover, click or the right arrow

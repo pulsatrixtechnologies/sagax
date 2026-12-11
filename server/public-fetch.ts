@@ -12,9 +12,11 @@
 // pinned, and so is every hop after it, back to that origin included.
 
 import { lookup as dnsLookup } from "node:dns/promises";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
+import type { Transform } from "node:stream";
+import { createBrotliDecompress, createGunzip, createInflate, createZstdDecompress } from "node:zlib";
 
 import { isPublicDomainAddress } from "./custom-domain.ts";
 import { TAILNET_ROUTE_KEY_HEADER } from "./people/personal-mcp-path.ts";
@@ -122,6 +124,85 @@ function bodyBuffer(body: RequestInit["body"]): Buffer | undefined {
   throw new Error("This redirect cannot be followed.");
 }
 
+function headerKey(headers: Record<string, string>, name: string): string | undefined {
+  return Object.keys(headers).find((key) => key.toLowerCase() === name);
+}
+
+/** Headers the platform fetch adds when the caller left them out. A firewall
+ * that refuses an empty user-agent must still accept this hop. A Range asks
+ * for identity, as that fetch does, so the range itself is not compressed. */
+function withPlatformHeaders(url: URL, headers: Record<string, string>): Record<string, string> {
+  const out = { ...headers };
+  if (!headerKey(out, "user-agent")) out["user-agent"] = "node";
+  const encoding = headerKey(out, "accept-encoding");
+  if (headerKey(out, "range")) {
+    if (encoding) out[encoding] = `${out[encoding]}, identity`;
+    else out["accept-encoding"] = "identity";
+  } else if (!encoding) {
+    out["accept-encoding"] = url.protocol === "https:" ? "br, gzip, deflate, zstd" : "gzip, deflate";
+  }
+  return out;
+}
+
+function contentCodings(value: string | string[] | undefined): string[] {
+  const raw = Array.isArray(value) ? value.join(",") : (value ?? "");
+  return raw.split(",").map((part) => (part.trim().toLowerCase().split(";")[0] ?? "").trim()).filter((coding) => coding.length > 0 && coding !== "identity");
+}
+
+function codingDecoder(coding: string): Transform | undefined {
+  if (coding === "gzip" || coding === "x-gzip") return createGunzip();
+  if (coding === "deflate") return createInflate();
+  if (coding === "br") return createBrotliDecompress();
+  if (coding === "zstd") return createZstdDecompress();
+  return undefined;
+}
+
+/** Decode from the outside in. The body is pushed through as each chunk
+ * arrives, never held until the end. */
+function decoderChain(codings: string[]): Transform[] | Error {
+  const chain: Transform[] = [];
+  for (const coding of [...codings].reverse()) {
+    const decoder = codingDecoder(coding);
+    if (!decoder) return new Error(`Unsupported content encoding: ${coding}`);
+    chain.push(decoder);
+  }
+  return chain;
+}
+
+function responseBody(incoming: IncomingMessage, req: { destroy(): void }, chain: Transform[]): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      const settle = (step: () => void) => { try { step(); } catch { /* cancelled */ } };
+      const fail = (error: Error) => settle(() => controller.error(error));
+      const sink = chain.at(-1);
+      const head = chain[0];
+      if (sink && head) {
+        incoming.on("data", (chunk: Buffer) => { if (!head.write(chunk)) incoming.pause(); });
+        incoming.on("end", () => { head.end(); });
+        head.on("drain", () => { incoming.resume(); });
+        for (let index = 0; index < chain.length - 1; index++) {
+          const current = chain[index];
+          const next = chain[index + 1];
+          current?.on("data", (chunk: Buffer) => { next?.write(chunk); });
+          current?.on("end", () => { next?.end(); });
+          current?.on("error", fail);
+        }
+        sink.on("data", (chunk: Buffer) => settle(() => controller.enqueue(new Uint8Array(chunk))));
+        sink.on("end", () => settle(() => controller.close()));
+        sink.on("error", fail);
+      } else {
+        incoming.on("data", (chunk: Buffer) => settle(() => controller.enqueue(new Uint8Array(chunk))));
+        incoming.on("end", () => settle(() => controller.close()));
+      }
+      incoming.on("error", fail);
+    },
+    cancel() {
+      req.destroy();
+      for (const decoder of chain) decoder.destroy();
+    },
+  });
+}
+
 function pinnedRequest(url: URL, init: RequestInit, address: string): Promise<Response> {
   const family = isIP(address) === 6 ? 6 : 4;
   const request = url.protocol === "https:" ? httpsRequest : httpRequest;
@@ -129,8 +210,8 @@ function pinnedRequest(url: URL, init: RequestInit, address: string): Promise<Re
   const payload = method === "GET" || method === "HEAD" ? undefined : bodyBuffer(init.body);
   // the length the platform's fetch would send, so a server that refuses a
   // chunked request (some token endpoints) reads this one as it would that one
-  const headers = headerRecord(init.headers);
-  if (payload && !Object.keys(headers).some((key) => key.toLowerCase() === "content-length")) headers["content-length"] = String(payload.byteLength);
+  const headers = withPlatformHeaders(url, headerRecord(init.headers));
+  if (payload && !headerKey(headers, "content-length")) headers["content-length"] = String(payload.byteLength);
   return new Promise((resolve, reject) => {
     const req = request(url, {
       method,
@@ -151,20 +232,20 @@ function pinnedRequest(url: URL, init: RequestInit, address: string): Promise<Re
       }
       // The body is handed on as it arrives, so an event stream (a legacy SSE
       // server, or a sign-in probe of one) is read as it comes, never held
-      // until an end that a stream does not have.
+      // until an end that a stream does not have. A compressed body is
+      // inflated the same way: advertising an encoding without decoding it
+      // would hand gzip to a caller that expects the bytes the platform
+      // fetch would have returned.
       const status = incoming.statusCode ?? 502;
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          // a stream its reader cancelled takes nothing more
-          const settle = (step: () => void) => { try { step(); } catch { /* cancelled */ } };
-          incoming.on("data", (chunk: Buffer) => settle(() => controller.enqueue(new Uint8Array(chunk))));
-          incoming.on("end", () => settle(() => controller.close()));
-          incoming.on("error", (error: Error) => settle(() => controller.error(error)));
-        },
-        cancel() {
-          req.destroy();
-        },
-      });
+      const chain = decoderChain(contentCodings(incoming.headers["content-encoding"]));
+      if (!(chain instanceof Error) && chain.length > 0) {
+        answered.delete("content-encoding");
+        answered.delete("content-length");
+      }
+      const body = chain instanceof Error
+        ? new ReadableStream<Uint8Array>({ start(controller) { controller.error(chain); } })
+        : responseBody(incoming, req, chain);
+      if (chain instanceof Error) incoming.destroy();
       resolve(new Response(NULL_BODY.has(status) ? null : body, { status, headers: answered }));
     });
     req.on("error", reject);

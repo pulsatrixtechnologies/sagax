@@ -1,7 +1,6 @@
 // @ts-nocheck
 /** postInputRequest (#1388). Pure move from server/index.ts. */
 import { deliverableNotification } from "../notify.ts";
-import { questionForRequester } from "../turns/bot-to-bot.ts";
 export type Host = Record<string, any>;
 
 export function createPostInputRequest(getHost: () => Host): any {
@@ -15,11 +14,10 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
   if (!bot) return;
   const full = question.trim() || "Your answer is needed to continue.";
   const parent = node.parentId ? host.coordinator.node(node.parentId) : undefined;
-  // #3503: a team bot's question to the bot of the same person that handed
-  // it the work is for that bot: the runtime wakes it with the question
-  // (its work view shows the step waiting). No card, no Today item, no
-  // pinned item and no notification for the person.
-  if (questionForRequester(node, parent, full, host.sameBotOwner)) return;
+  // D-20261210-019: when both bots are the same person's, the question is
+  // the person's all the same: this one card, notice, Today item, pinned
+  // card and reminder, as when the bots are two people's. #3503 kept it for
+  // the bot that handed the work over, and the work expired unseen.
   const title = host.store.taskByThread(bot.id, node.threadId)?.title ?? "Teammate work";
   const posted: Array<{ threadId: string; messageId: string }> = [];
   let fresh = 0;

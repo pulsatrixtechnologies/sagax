@@ -9,7 +9,8 @@ import { usePublishPinnedHold, useServerWaitingItems, waitingStamp } from "@/lib
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { sendKeyLabel, useSendKey } from "@/lib/send-key";
-import { goalCoordinatorForComposer, openTaskWorking, roomRespondersForComposer, roomTakesImages } from "@/lib/group-routing";
+import { openTaskWorking } from "@/lib/group-routing";
+import { composerImageTargetsSupport } from "@/lib/failed-send-retry";
 import { pendingApprovals, type Pending } from "../PendingApproval";
 import { usePinnedWaiting } from "./PinnedWaitingCard";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
@@ -124,21 +125,9 @@ export function useComposerSession({
   // image paste is offered only when every bot that will actually answer
   // can open one. sendGroup routes to mentions, else the room default —
   // `members.some` would let a mixed room send <attached-image> to Grok.
-  const botSupportsImages = (candidate?: Bot) =>
-    Boolean(
-      candidate &&
-        instances.find((i) => i.instanceId === candidate.modelSelection.instanceId)?.capabilities?.images,
-    );
   const perspicaxOrg = usePerspicaxOrg();
   const viewerId = config?.viewer?.principalId ?? null;
-  const imageTargetsSupport = (message: string, mode: "chat" | "goal") => {
-    if (!group) return botSupportsImages(bot);
-    if (mode === "goal") {
-      return botSupportsImages(goalCoordinatorForComposer(message, members ?? [], group, viewerId ?? undefined) ?? undefined);
-    }
-    const responders = roomRespondersForComposer(message, members ?? [], group);
-    return roomTakesImages(group, responders, botSupportsImages);
-  };
+  const { botSupportsImages, imageTargetsSupport } = composerImageTargetsSupport(instances, bot, group, members ?? [], viewerId ?? undefined);
   // Approval mode belongs to one bot; a room has several, each with its own.
   const modeBot = group ? undefined : bot;
   const trustedThreadAccess = Boolean(!remoteClient && window.ogb?.approvals && capabilities.host.packaged);

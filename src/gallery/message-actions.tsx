@@ -33,7 +33,7 @@ function Row({ user }: { user: boolean }) {
     canSpeak: !user,
     viewRaw: false,
     onToggleRaw: () => {},
-    readable: [{ id: "m_nova_1", text }],
+    menu: { id: "m_nova_1", text },
   });
   const bar = (
     <MessageBar

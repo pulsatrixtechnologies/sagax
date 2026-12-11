@@ -61,7 +61,7 @@ afterEach(() => {
 
 const openUsage = (usageRows: PlanRow[], onToggle = vi.fn()) => {
   const items = profileMenuItems({
-    pendingCount: 0, usagePercent: 89, usageRows, usageFavorite: { id: "claude", onToggle }, monthCost: "$3.10", mobile: false,
+    usagePercent: 89, usageRows, usageFavorite: { id: "claude", onToggle }, monthCost: "$3.10", mobile: false,
     updateItem: null, switchTargets: [], canAddOrganization: false, signOut: false, handlers,
     myProfile: { active: false, onOpen: () => {} },
   });

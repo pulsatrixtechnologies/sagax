@@ -21,6 +21,7 @@ import { AboutPrompt } from "@/components/AboutDialog";
 import { ReleaseNotesPrompt } from "@/components/ReleaseNotesPrompt";
 import { TermsGate } from "@/components/TermsGate";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { InboxNoticesSource } from "@/components/approvals/InboxNotices";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { WindowDragStrip } from "@/components/DesktopCapabilities";
 import { NoEngines } from "@/components/NoEngines";
@@ -28,6 +29,7 @@ import { OrgEngineNotice } from "@/components/OrgEngineSetup";
 import { RetroAssistantHost } from "@/components/RetroAssistantHost";
 import { AchievementToaster } from "@/components/achievements/AchievementToaster";
 import { canOpenPersonalHere, LaunchOpenPersonal } from "@/components/ConnectionNotice";
+import { LaunchWaitingSends } from "@/components/LaunchWaitingSends";
 import { MyChromeIndicator } from "@/components/MyChromeIndicator";
 import { HostControlIndicator } from "@/components/HostControlIndicator";
 import { FloatingBotsHost } from "@/components/FloatingBotsHost";
@@ -45,6 +47,7 @@ import { ChatNotice } from "@/components/ChatErrorBanner";
 import { TeamBotFromThreadHost } from "@/components/TeamBotFromThreadDialog";
 import { ProfileRoomPanel } from "@/components/GroupView.tsx-parts/ProfileRoomPanel";
 import { ForeignRoutinePanel } from "@/components/routines/ScopedRoutinePanel";
+import { useFailedSendKeep } from "@/lib/use-failed-send-keep";
 import type { ShellNavigation } from "./useShellNavigation";
 
 function BotSurface({ id, children }: { id: string; children: (bot: Bot) => ReactNode }) {
@@ -114,6 +117,7 @@ export function ShellLayout(shell: ShellNavigation) {
   });
   // Cmd+Shift+B (#4452): the selected bot's live screen beside its chat.
   const screenPanelOpen = useScreenPanelOpen();
+  useFailedSendKeep();
 
   return (
     <div ref={shellRef} className="flex h-full flex-col" data-app-shell="" onClickCapture={drawerOpen ? noteDrawerAction : undefined}>
@@ -124,6 +128,8 @@ export function ShellLayout(shell: ShellNavigation) {
       {/* The terms of use, once per account (App Store 1.2). */}
       <TermsGate />
       <UpdateBanner noticesInStack />
+      {/* M-20261210-019: the notices, one source for the Inbox bell and the Inbox */}
+      <InboxNoticesSource />
       {/* A bot driving the person's own Chrome: who, where, and Stop. */}
       <MyChromeIndicator />
       {/* A bot controlling this computer's own screen: who, and Stop. */}
@@ -215,6 +221,7 @@ export function ShellLayout(shell: ShellNavigation) {
               Start it with <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
             </div>
           ))}
+          {!state.everConnected && <LaunchWaitingSends />}
         </main>
         )
       )} />

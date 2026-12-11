@@ -5,7 +5,10 @@
 // a bulk answer for several plain permissions at once, and the History of
 // what was answered. Keys: Y yes, N no, J / K move, Enter open, Escape back,
 // X tick a row. The data is server/routes/approvals-inbox.ts.
-import { Loader2, ShieldCheck, X } from "lucide-react";
+// [M-20261210-019] This is the Inbox the sidebar's bell opens: the app's
+// notices are items of its Waiting tab (InboxNotices.tsx), counted with the
+// requests in the tab and the bell (inboxWaitingTotal), and Ignore is an icon.
+import { Eye, EyeOff, Loader2, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -35,6 +38,8 @@ import { ApprovalsBulkBar, ApprovalsFilterBar } from "./ApprovalsFilterBar";
 import { ApprovalsHistory } from "./ApprovalsHistory";
 import { ApprovalsJournal } from "./ApprovalsJournal";
 import { HeldSignalsGroup } from "./HeldSignalsGroup";
+import { InboxNoticesGroup } from "./InboxNotices";
+import { inboxWaitingTotal, useInboxNotices } from "@/lib/inbox-notices";
 import { useJournal } from "@/lib/action-journal";
 import { JOURNAL_DEFAULT_DAYS, type JournalEntry } from "../../../shared/action-journal";
 import { inboxKeyAction, moveSelection, selectionAfterRemoval } from "./inbox-keys";
@@ -152,6 +157,7 @@ export function ApprovalsPage() {
     .flatMap((bot) => (bot.tasks ?? []).filter((task) => task.activity === "waiting-on-you").map((task) => task.threadId))
     .sort().join(","), [state.bots]);
   const viewingIgnored = filters.scope === "ignored";
+  const notices = useInboxNotices();
   const { data, error, refresh, arrived } = useInbox(filters.tab === "history", signal, viewingIgnored && filters.tab === "pending");
   // #4233: what waited while the person was quiet, read here (brief or not)
   const held = useHeldSignals(data?.held, filters.tab === "pending");
@@ -368,8 +374,8 @@ export function ApprovalsPage() {
 
   const scopes = data?.scopes ?? { org: false, team: false };
   const filtered = filters.scope !== "all" || Boolean(filters.bot) || Boolean(filters.kind) || filters.risky;
-  const pendingCount = Math.max(0, (data?.count ?? data?.pending.length ?? 0)
-    - (data?.pending.filter((entry) => answered.has(entry.key)).length ?? 0));
+  const pendingCount = inboxWaitingTotal((data?.count ?? data?.pending.length ?? 0)
+    - (data?.pending.filter((entry) => answered.has(entry.key)).length ?? 0), notices);
 
   return (
     <main data-approvals-page="" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
@@ -424,6 +430,7 @@ export function ApprovalsPage() {
           />
 
           {ignoreError && <p role="alert" className="px-6 py-2 text-[12.5px] text-danger">{ignoreError}</p>}
+          {!viewingIgnored && <InboxNoticesGroup notices={notices} />}
           <HeldSignalsGroup
             items={held.shown}
             bots={bots}
@@ -433,7 +440,7 @@ export function ApprovalsPage() {
           />
           {data && all.length === 0 ? (
             // nothing waits at all: one calm line across the screen, no empty panes
-            <div className="min-h-0 flex-1 border-t border-hairline/40">
+            notices.length > 0 && !viewingIgnored ? null : <div className="min-h-0 flex-1 border-t border-hairline/40">
               <EmptyCalm filtered={viewingIgnored} onClear={() => patch({ scope: "all" })} />
             </div>
           ) : (
@@ -466,8 +473,8 @@ export function ApprovalsPage() {
                           optionId={`approval-${entry.key}`}
                         />
                       </div>
-                      <button type="button" data-inbox-ignore="" className="ui-button mr-2 shrink-0" disabled={changingIgnore !== null} onClick={() => { void changeIgnored(entry); }}>
-                        {ignoreLabel}
+                      <button type="button" data-inbox-ignore="" aria-label={ignoreLabel} title={ignoreLabel} className="ui-icon-button mr-2 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" disabled={changingIgnore !== null} onClick={() => { void changeIgnored(entry); }}>
+                        {viewingIgnored ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
                       </button>
                     </div>
                   ))

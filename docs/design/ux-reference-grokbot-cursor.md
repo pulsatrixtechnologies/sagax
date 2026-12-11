@@ -2602,12 +2602,11 @@ fields). Tests: `src/components/my-profile/ColleagueProfilePage.dom.test.ts`,
 
 The account row at the foot of the sidebar (`SidebarProfileMenu`) opens
 the menu in this order (D-20261207-013): Usage alone, a hairline, My profile
-and My apps, Inbox (M-20261209-037), a hairline, Settings and Help (then Archived bots when there are
+and My apps, a hairline, Settings and Help (then Archived bots when there are
 any), a hairline, then Switch account or Switch organization and Sign out. A
 row that is not there leaves no hairline at the top, at the end or twice in a
 row, and the keyboard follows the drawn order
-(`SidebarProfileMenu.order.dom.test.ts`). Inbox opens Today on Waiting and
-shows the same live count at the Usage value position when actions are waiting. Connected
+(`SidebarProfileMenu.order.dom.test.ts`). Connected
 apps (puzzle) and Browse Bots (2x2 grid) stay rows above that row
 (`SidebarPlaces`) while Settings > Appearance > Sidebar shortcuts is on
 (2026-10-14, `src/lib/sidebar-shortcuts-preferences.ts`, per person in
@@ -2664,6 +2663,34 @@ purpose (Settings > General > App tour sets `tourOpen`) or when a tour the
 person had already begun is resumed after a reload (`tourInProgress`). The
 first-conversation spotlights (`FirstConversationTour.tsx`) are not mounted
 for the same reason. Tests: `GuidedTour.test.ts`, `guided-tour.test.ts`.
+
+#### Inbox bell and notices (M-20261210-019, M-20261210-022, D-20261210-037, D-20261210-038, D-20261210-039)
+
+The Inbox is no longer a menu row: it is a bell, the foot's own round button
+(`SidebarFootButton.tsx`, the same 36px circle, hover and focus as Connect
+apps; bare on the rail), immediately left of Connect apps
+(`SidebarInboxBell.tsx`). It opens Today on Waiting. Its iOS-style badge is a
+filled pill at the top right in the skin's danger fill and its ink
+(`--color-danger-ink`), bold tabular digits, "99+" above 99, nothing at zero
+(D-20261210-039: the digits keep that ink);
+its number is the Waiting tab's (the requests waiting on the person plus the
+Inbox's notices, `inboxWaitingTotal` in `src/lib/inbox-notices.ts`). Its name
+is "Inbox, N waiting" / « Boîte de réception, N en attente ». The app's
+notices are computed once in the shell (`approvals/InboxNotices.tsx`): only
+the update ready and a failed update (D-20261210-037), its release notes
+("What's new"), the server restarting or upgrading, the server unavailable
+and Perspicax unreachable (D-20261210-038) stay in the sidebar's stack
+(`SidebarNoticeStack.tsx`; on the rail behind one button wearing the top
+notice's glyph, never a second bell; the kept update card wears the spark
+glyph). Every other notice (an account to reconnect, a usage limit, failed
+routine runs, the shared-workspace tip) is an item of Today's Waiting tab,
+above the requests, with its words, its action and its close (the same
+"closed" memory, M-20261209-042). A failed update and Perspicax unreachable
+are sidebar cards, so the bell does not count them. Ignore on a request row
+is an icon button (`ui-icon-button`, eye-off; Restore is the eye), its label
+as tooltip and name. Tests: `SidebarInboxBell.dom.test.ts`,
+`SidebarNoticeStack.test.ts`, `approvals/InboxNotices*.test.ts`,
+`src/lib/inbox-notices.test.ts`.
 
 ### 8.3 Mascottes, formes et bots flottants
 

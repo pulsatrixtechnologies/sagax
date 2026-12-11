@@ -41,6 +41,7 @@ export function useBotMessageMenu({
   onToggleRaw,
   onRegenerate,
   pin,
+  menu,
 }: {
   text: string;
   botId?: string;
@@ -53,6 +54,8 @@ export function useBotMessageMenu({
   onToggleRaw: () => void;
   onRegenerate?: () => void;
   pin?: PinAction;
+  /** The message this menu was opened on. The row's message is what was clicked. */
+  menu: ReadableMessage;
 }): MessageMenuItem[] {
   const speak = useSpeakAction({ text, botId, messageId, voiceId, tts, localVoice });
   // What changes the message first, then how it is shown (2026-10-16).
@@ -63,7 +66,7 @@ export function useBotMessageMenu({
     text, messageId, botId, voiceId, canSpeak, speak, viewRaw, onToggleRaw,
     labelMode: "action",
     markActive: false,
-    readable: [{ id: messageId, text }],
+    menu,
   }));
   return items;
 }
@@ -78,8 +81,8 @@ type SpeakState = {
 
 /** The view section of a bot answer, one list for a room and a one-to-one
  * chat: read aloud, a short summary, raw markdown, report a bug. Summary
- * and report call the shared handlers, which refuse a message this person
- * cannot read. */
+ * and report call the shared handlers with the clicked message and the
+ * message this menu was opened on; a different message is refused. */
 export function botAnswerViewItems({
   text,
   messageId,
@@ -91,7 +94,7 @@ export function botAnswerViewItems({
   markActive,
   viewRaw,
   onToggleRaw,
-  readable,
+  menu,
 }: {
   text: string;
   messageId: string;
@@ -105,9 +108,10 @@ export function botAnswerViewItems({
   markActive: boolean;
   viewRaw: boolean;
   onToggleRaw: () => void;
-  readable: readonly ReadableMessage[];
+  /** The message this menu was opened on, distinct from the clicked row. */
+  menu: ReadableMessage;
 }): MessageMenuItem[] {
-  const allowed = readable.some((item) => item.id === messageId);
+  const allowed = messageId === menu.id;
   const items: MessageMenuItem[] = [];
   if (canSpeak && text) {
     items.push({
@@ -129,8 +133,8 @@ export function botAnswerViewItems({
         disabled: !speak.ready,
         onSelect: () => {
           readShortSummary({
-            messageId,
-            readable,
+            clicked: { id: messageId, text },
+            menu,
             speak: (summary, spokenId) => { void speaker.speak(summary, { botId, messageId: spokenId, voiceId }); },
           });
         },
@@ -155,8 +159,8 @@ export function botAnswerViewItems({
         title: t("chat.reportBugTitle"),
         onSelect: () => {
           reportMessageBug({
-            messageId,
-            readable,
+            clicked: { id: messageId, text },
+            menu,
             open: (excerpt) => {
               void openBugReport({
                 excerpt,
@@ -196,7 +200,7 @@ export function useOneToOneAnswerMenu({
   canSpeak,
   viewRaw,
   onToggleRaw,
-  readable,
+  menu,
 }: {
   text: string;
   messageId: string;
@@ -207,16 +211,15 @@ export function useOneToOneAnswerMenu({
   canSpeak: boolean;
   viewRaw: boolean;
   onToggleRaw: () => void;
-  /** Messages this person can read. Defaults to the answer itself, which
-   * the conversation is already showing them. */
-  readable?: readonly ReadableMessage[];
+  /** The message this menu was opened on. The row's message is what was clicked. */
+  menu: ReadableMessage;
 }): MessageMenuItem[] {
   const speak = useSpeakAction({ text, botId, messageId, voiceId, tts, localVoice });
   return botAnswerViewItems({
     text, messageId, botId, voiceId, canSpeak, speak, viewRaw, onToggleRaw,
     labelMode: "status",
     markActive: true,
-    readable: readable ?? [{ id: messageId, text }],
+    menu,
   });
 }
 

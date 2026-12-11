@@ -134,7 +134,24 @@ public enum Frame: Sendable {
     /// `connector.status` (#2013): this organization server's reach of its
     /// Perspicax connector changed.
     case connectorStatus(ConnectorStatus)
+    /// `page.changed` (shared/page-changed.ts, D-20261210-026): a page this
+    /// person may read has a new version or new data; its open view follows.
+    case pageChanged(PageChangedFrame)
     case unknown(kind: String)
+}
+
+/// One `page.changed` frame: ids and numbers only, the view reads the page
+/// again with its own rights.
+public struct PageChangedFrame: Hashable, Sendable {
+    public enum Change: String, Sendable { case version, data }
+    public var pageId: String
+    public var change: Change
+    /// version: the version that changed; published: readers get it now.
+    public var version: Int?
+    public var published = false
+    /// data: what was read again (nil: every source the page reads).
+    public var sources: [String]?
+    public var connectors: [String]?
 }
 
 extension Notification.Name {
@@ -142,6 +159,8 @@ extension Notification.Name {
     public static let sagaxVoiceCallEnded = Notification.Name("ca.pulsatrix.sagax.voiceCallEnded")
     /// A bot's task list changed (`bot.tasks`); `object` is the bot id.
     public static let sagaxBotTasksChanged = Notification.Name("ca.pulsatrix.sagax.botTasksChanged")
+    /// A page changed (`page.changed`); `object` is the PageChangedFrame.
+    public static let sagaxPageChanged = Notification.Name("ca.pulsatrix.sagax.pageChanged")
 }
 
 extension Frame: Decodable {
@@ -154,6 +173,7 @@ extension Frame: Decodable {
         case callId, by
         case requestId
         case perspicax
+        case pageId, change, version, published, sources, connectors
     }
 
     public init(from decoder: Decoder) throws {
@@ -288,6 +308,23 @@ extension Frame: Decodable {
                 return
             }
             self = .botTasks(botId: botId)
+        case "page.changed":
+            guard let pageId = try? container.decode(String.self, forKey: .pageId), !pageId.isEmpty,
+                  let change = (try? container.decode(String.self, forKey: .change)).flatMap(PageChangedFrame.Change.init(rawValue:)) else {
+                self = .unknown(kind: kind)
+                return
+            }
+            let version = try? container.decodeIfPresent(Int.self, forKey: .version)
+            if change == .version, version == nil {
+                self = .unknown(kind: kind)
+                return
+            }
+            self = .pageChanged(PageChangedFrame(
+                pageId: pageId, change: change, version: version,
+                published: (try? container.decodeIfPresent(Bool.self, forKey: .published)) ?? false,
+                sources: (try? container.decodeIfPresent([String].self, forKey: .sources)) ?? nil,
+                connectors: (try? container.decodeIfPresent([String].self, forKey: .connectors)) ?? nil
+            ))
         case "server.restarting":
             self = .serverRestarting(at: try? container.decodeIfPresent(Double.self, forKey: .at))
         case "connector.status":

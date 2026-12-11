@@ -13660,22 +13660,6 @@
         }
       }
     },
-    "Artifact": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Artefact"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Artefato"
-          }
-        }
-      }
-    },
     "As %@": {
       "localizations": {
         "en": {
@@ -25445,24 +25429,24 @@
         }
       }
     },
-    "Couldn't open this artifact.": {
+    "Couldn't open this page.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't open this artifact."
+            "value": "Couldn't open this page."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible d'ouvrir cet artefact."
+            "value": "Impossible d'ouvrir cette page."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não foi possível abrir este artefato."
+            "value": "Não foi possível abrir esta página."
           }
         }
       }
@@ -33929,24 +33913,24 @@
         }
       }
     },
-    "Files and artifacts from this chat show up here.": {
+    "Files and pages from this chat show up here.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Files and artifacts from this chat show up here."
+            "value": "Files and pages from this chat show up here."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les fichiers et artefacts de cette discussion apparaissent ici."
+            "value": "Les fichiers et les pages de cette discussion apparaissent ici."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Os arquivos e artefatos desta conversa aparecem aqui."
+            "value": "Os arquivos e páginas desta conversa aparecem aqui."
           }
         }
       }
@@ -91504,6 +91488,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta referência antiga de imagem não está mais disponível"
+          }
+        }
+      }
+    },
+    "This page changed while you were typing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This page changed while you were typing"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page a changé pendant que tu écrivais"
           }
         }
       }

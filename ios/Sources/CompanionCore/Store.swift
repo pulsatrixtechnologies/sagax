@@ -579,7 +579,7 @@ public struct CompanionState: Sendable {
         // this client's job yet. A bot's task list is read by its panel
         // (Session signals it).
         case .computer, .config, .nudge, .personLabel, .presenceChanged, .orgApprovals, .preferences, .threadRead, .botTasks,
-             .serverRestarting, .connectorStatus, .unknown:
+             .serverRestarting, .connectorStatus, .pageChanged, .unknown:
             break
         }
     }

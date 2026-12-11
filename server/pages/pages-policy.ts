@@ -2,7 +2,9 @@
 // reads (server/pages/published-pages.ts `policy()`).
 //
 // [M-20261210-018] "Sagax pages can be public" is an organization admin's
-// setting (the Perspicax console's Politiques, or Settings > Apps here).
+// setting. [D-20261210-031] On an organization server only the Perspicax
+// console writes it; the Sagax app shows the switch read-only. A one-person
+// server keeps the switch.
 // [D-20261210-027] On an organization server it is off until an admin turns
 // it on, existing organizations included: what the file held before that
 // decision (an index without a policy, or a `linkSharing: true` written only
@@ -59,9 +61,9 @@ export function keptPagesPolicy(stored: StoredPagesPolicy): { policy?: StoredPag
 }
 
 /** [M-20261210-018] The console's Politiques (`POST settings`
- * `pagesLinkSharing`) writes the same policy as the Sagax admin switch
- * (`PUT /api/admin/pages/policy`): one value, one place. `audit` runs only
- * when the value changed. */
+ * `pagesLinkSharing`) writes the pages policy. On an organization server it
+ * is the only writer [D-20261210-031]: the app's `PUT /api/admin/pages/policy`
+ * refuses `linkSharing` there. `audit` runs only when the value changed. */
 export function savePagesLinkSharing(pages: { policy(): PagesPolicy; setPolicy(change: Partial<PagesPolicy>): PagesPolicy }, allowed: boolean, audit: (before: boolean, after: boolean) => void): void {
   const before = pages.policy().linkSharing;
   const after = pages.setPolicy({ linkSharing: allowed }).linkSharing;

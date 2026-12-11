@@ -346,6 +346,9 @@ export class PublishedPages {
     return this.policy();
   }
 
+  /** An organization server: the console owns public links [D-20261210-031]. */
+  organizationServer(): boolean { return this.organization(); }
+
   private storedPolicy(): StoredPagesPolicy {
     this.load();
     return this.cached?.policy ?? {};

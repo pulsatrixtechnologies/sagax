@@ -227,3 +227,33 @@ describe("Sagax pages can be public: an organization setting, off by default", (
     expect(opened.policy().linkSharing).toBe(true);
   });
 });
+
+describe("public links are managed in Perspicax on an organization server [D-20261210-031]", () => {
+  it("the app route refuses and the value does not change; the console still writes it", async () => {
+    const pages = open(dataDir(), true);
+    const before = pages.policy();
+    const stranger = await call(pages, session("pr_ada"), "PUT", "/api/admin/pages/policy", { linkSharing: true });
+    expect(stranger.body?.code).toBe("admin_only");
+    expect(pages.policy()).toEqual(before);
+    const refused = await call(pages, session("pr_admin"), "PUT", "/api/admin/pages/policy", { linkSharing: true });
+    expect(refused).toEqual({ status: 403, body: { error: "Managed in Perspicax", code: "managed_in_perspicax" } });
+    expect(pages.policy()).toEqual(before);
+    // naming reader comments in the same body still changes nothing
+    const both = await call(pages, session("pr_admin"), "PUT", "/api/admin/pages/policy", { linkSharing: true, readerComments: false });
+    expect(both.status).toBe(403);
+    expect(pages.policy()).toEqual(before);
+    const comments = await call(pages, session("pr_admin"), "PUT", "/api/admin/pages/policy", { readerComments: false });
+    expect(comments).toEqual({ status: 200, body: { linkSharing: false, readerComments: false } });
+    const { console: panel } = consoleOf(pages);
+    expect((await panel.call("POST", "settings", { body: { pagesLinkSharing: true } })).status).toBe(200);
+    expect(pages.policy().linkSharing).toBe(true);
+    expect(pages.policy().readerComments).toBe(false);
+  });
+
+  it("a one-person server keeps the switch: the app route still writes it", async () => {
+    const pages = open(dataDir(), false);
+    const saved = await call(pages, session("pr_admin"), "PUT", "/api/admin/pages/policy", { linkSharing: false });
+    expect(saved).toEqual({ status: 200, body: { linkSharing: false, readerComments: true } });
+    expect(pages.policy().linkSharing).toBe(false);
+  });
+});

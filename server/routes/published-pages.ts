@@ -112,7 +112,7 @@ import { publishedPageList } from "./published-page-list.ts";
 import type { PageError, PageRecord, PageVersionRecord, PublishedPages } from "../pages/published-pages.ts";
 import { pageMayEdit, pageOwnedBy, pageReadable, sharedLibraryVersion, viewerFromKey, viewerKey, type PageViewer } from "../pages/published-page-access.ts";
 export { pageMayEdit, pageOwnedBy, pageReadable, type PageViewer } from "../pages/published-page-access.ts";
-import { LINK_SHARING_OFF, pageErrorBody, READER_COMMENTS_OFF, failed } from "../pages/published-pages-answers.ts";
+import { LINK_SHARING_OFF, PAGES_LINK_MANAGED, pageErrorBody, READER_COMMENTS_OFF, failed } from "../pages/published-pages-answers.ts";
 import { commentAnswerDocument, escapeHtml, pageDocument, parseReaderAssets, splitSlides, wrapperDocument, type ReaderAssets } from "../pages/published-pages-render.ts";
 import type { ReaderBoot } from "../../shared/page-reader.ts";
 import { pageCapabilitiesAny, pageCapabilitiesOf } from "../../shared/page-capabilities.ts";
@@ -798,6 +798,9 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         if (!body || fields.some((field) => field in body && typeof body[field] !== "boolean") || !fields.some((field) => typeof body[field] === "boolean")) {
           return json(res, 400, { error: "Send { linkSharing?: boolean, readerComments?: boolean }.", code: "bad_body" });
         }
+        // [D-20261210-031] An organization server: the console is the only writer. The whole
+        // request is refused, so a body that also names reader comments changes nothing.
+        if (typeof body.linkSharing === "boolean" && deps.pages.organizationServer()) return json(res, 403, PAGES_LINK_MANAGED);
         const before = deps.pages.policy();
         const after = deps.pages.setPolicy(Object.fromEntries(fields.filter((field) => typeof body[field] === "boolean").map((field) => [field, body[field]])));
         for (const field of fields) {

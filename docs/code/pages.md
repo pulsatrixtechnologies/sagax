@@ -668,10 +668,14 @@ The reference design parity, chat rows 31 to 34. Covered by
   Next as in-page anchors: no script at all, same sandbox and CSP as
   Markdown. Present asks the frame element for full screen; the banner stays.
 - Public-link switch ("Sagax pages can be public", M-20261210-018):
-  `GET /api/pages/policy` (any person), `GET|PUT /api/admin/pages/policy
-  { linkSharing }` (admins, audited `page.policy`), and the Perspicax
-  console's Politiques (`GET|POST settings` `pagesLinkSharing`, audited
-  `org.settings`): one value, stored in `published-pages.json` (`policy`,
+  `GET /api/pages/policy` (any person) and `GET /api/admin/pages/policy`.
+  On an organization server the app shows the switch read-only ("Managed in
+  Perspicax") and `PUT /api/admin/pages/policy` with `linkSharing` answers
+  403 `managed_in_perspicax` (D-20261210-031): only the Perspicax console's
+  Politiques writes it (`POST settings` `pagesLinkSharing`, audited
+  `org.settings`). A one-person server keeps the switch, so its admin `PUT`
+  still writes `linkSharing` (audited `page.policy`). `readerComments` stays
+  on that `PUT` either way. One value, stored in `published-pages.json` (`policy`,
   only what an admin set; server/pages/pages-policy.ts). On an
   organization server it is off until an admin turns it on (D-20261210-027),
   existing organizations included: only a choice saved since

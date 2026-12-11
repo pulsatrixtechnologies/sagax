@@ -12012,6 +12012,7 @@
   "pages.editor.savedPublished": "Saved and published as version {n}.",
   "pages.admin.linkSharing": "Public links",
   "pages.admin.linkSharingHint": "Lets people publish an app for anyone with the link. Off: no new public link, and apps already shared by link are shown only to people signed in to this server.",
+  "pages.admin.linkSharingManaged": "Managed in Perspicax",
   "pages.linkOffError": "Your organization turned off public links. Choose My organization instead.",
   "pages.confirmLinkChange": "Anyone with the link will see this app, without signing in. Confirm to switch it to a public link.",
   "pages.annotate.full": "At most {max} annotations. Send these first, or remove some.",

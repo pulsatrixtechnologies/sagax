@@ -437,8 +437,10 @@ Covered by `src/components/SettingsModal.orgCleanup.test.ts`,
 - Public pages (M-20261210-018, D-20261210-027, D-20261210-028): "Sagax
   pages can be public" is the pages policy's `linkSharing`, set in the
   Perspicax console (`POST /api/org/admin/settings { pagesLinkSharing }`,
-  read back in `org.pagesLinkSharing`, an `org.settings` audit row) or by
-  the Sagax admin switch (`PUT /api/admin/pages/policy`), one value in
+  read back in `org.pagesLinkSharing`, an `org.settings` audit row). On an
+  organization server that console is the only writer (D-20261210-031): the
+  Sagax app shows the switch read-only. A one-person server still writes it
+  with `PUT /api/admin/pages/policy`. One value in
   `published-pages.json`. Off by default on an organization server,
   existing ones included (server/pages/pages-policy.ts); a solo server
   keeps it on. Details in docs/code/pages.md, "Public-link switch". Tests:

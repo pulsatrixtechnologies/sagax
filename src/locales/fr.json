@@ -12013,6 +12013,7 @@
   "pages.editor.savedPublished": "Enregistrée et publiée comme version {n}.",
   "pages.admin.linkSharing": "Liens publics",
   "pages.admin.linkSharingHint": "Permet de publier une app pour toute personne ayant le lien. Désactivé : aucun nouveau lien public, et les apps déjà partagées par lien ne sont montrées qu'aux personnes connectées à ce serveur.",
+  "pages.admin.linkSharingManaged": "Géré dans Perspicax",
   "pages.linkOffError": "Ton organisation a désactivé les liens publics. Choisis plutôt « Mon organisation ».",
   "pages.confirmLinkChange": "Toute personne ayant le lien verra cette app, sans se connecter. Confirme pour la passer en lien public.",
   "pages.annotate.full": "Au plus {max} annotations. Envoie celles-ci d'abord, ou retires-en.",

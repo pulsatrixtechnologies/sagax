@@ -288,7 +288,7 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   const openMacApp = (app: Parameters<Parameters<typeof MacAppsInstalledSection>[0]["onOpen"]>[0]) => push(app === "messages" ? { page: "mac-messages" } : { page: "mac-app", app });
   const macSection = (variant: "catalog" | "manage", devices = false) => macHere ? (
     <MacAppsInstalledSection status={macAppsSetup} variant={variant} onOpen={openMacApp}
-      onDevices={devices ? () => { close(); openSettings(dispatch, "computer"); } : undefined} />
+      onDevices={devices ? () => { close(); openSettings(dispatch, "companion"); } : undefined} />
   ) : undefined;
   const pickChip = (next: typeof filter) => { setMacOnly(false); setFilter(next); };
 

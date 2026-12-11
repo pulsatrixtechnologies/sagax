@@ -2088,6 +2088,7 @@ import { createViewerIsOperator } from "./index-leaves/viewerIsOperator.ts";
 import { createTeamMemoryMemberMayAnswer } from "./index-leaves/teamMemoryMemberMayAnswer.ts";
 import { createTakeOwnerContinuation } from "./index-leaves/takeOwnerContinuation.ts";
 import { createShouldIgnoreProviderEvent } from "./index-leaves/shouldIgnoreProviderEvent.ts";
+import { followUpPreferenceAccess } from "./messages/follow-up-suggestions.ts";
 import { createSavePersonPreferences } from "./index-leaves/savePersonPreferences.ts";
 import { createRunAsChooserFor } from "./index-leaves/runAsChooserFor.ts";
 import { createRoutineEngineForBot } from "./index-leaves/routineEngineForBot.ts";
@@ -5004,6 +5005,7 @@ bindLeafHost({
   get foldPoint() { return foldPoint; },
   get folderBytes() { return folderBytes; },
   get followUpNote() { return followUpNote; },
+  get followUpPreference() { return followUpPreference; },
   get foreignToolSpelling() { return foreignToolSpelling; },
   get forgetKey() { return forgetKey; },
   get forgetThreadLogs() { return forgetThreadLogs; },
@@ -8359,6 +8361,11 @@ const botMailOwner = createBotMailOwner(getLeafHost);
 const botmailConfined = createBotmailConfined(getLeafHost);
 const smsReplyAfter = createSmsReplyAfter(getLeafHost);
 const savePersonPreferences = createSavePersonPreferences(getLeafHost);
+const followUpPreference = followUpPreferenceAccess({
+  localPrincipal: localPrincipalId,
+  read: (person) => userPreferenceStore.get(person).preferences,
+  save: (person, set) => savePersonPreferences(person, () => userPreferenceStore.merge(person, set, [])),
+});
 const botMemoryReachable = createBotMemoryReachable(getLeafHost);
 const botSkillsRefusal = createBotSkillsRefusal(getLeafHost);
 const botComputerShell = createBotComputerShell(getLeafHost);
@@ -36247,6 +36254,7 @@ ROUTES.push(createBotsMessagesRoutes({
   messageSender,
   misuseActor,
   noteStreamSend,
+  followUpPreference,
   orgAdminCaller,
   orgFullAccessPolicy,
   orgJoinsRunningTurn,
@@ -36505,6 +36513,7 @@ ROUTES.push(createGroupsHttpRoutes({
   harnessCommandSpeaker,
   harnessCommands,
   desktopManaged: DESKTOP_MANAGED,
+  followUpPreference,
   runSend: (key, fingerprint, work) => sendSequencer.run(key, fingerprint, work),
   notifyRoomMentions,
   messageSender,
@@ -37501,6 +37510,7 @@ function runRoutes(...args: any[]) {
 // #1388 wave 4 step 3: startTurn host (injected into server/turns; no turns→index import).
 
 const runGroupMemberTurnRunner = createRunGroupMemberTurn({
+  followUpPreference,
   RoomTurnDeadline,
   roomMemberContexts,
   broadcast,
@@ -37812,6 +37822,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
 });
 
 const startTurnRunner = createStartTurn({
+  followUpPreference,
   AUTO_COMPUTER_RULES,
   forgetThreadEngineSessions,
   proactiveAskForTurn,

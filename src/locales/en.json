@@ -17223,5 +17223,6 @@
   "voiceTrait.openai.cinder": "Low and warm",
   "voiceTrait.openai.beacon": "Clear and steady",
   "voiceTrait.openai.bossa": "Smooth and warm",
-  "voiceTrait.openai.tempo": "Bright and steady"
+  "voiceTrait.openai.tempo": "Bright and steady",
+  "settings.followUpSuggestions.title": "Show follow-up suggestions"
 }

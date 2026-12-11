@@ -1,3 +1,4 @@
+import { WidgetSuggestions } from "../widget/WidgetSuggestions";
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
 import type { ReactNode } from "react";
 import { formatTime, openRoutineRun, useStore, type Bot, type Group, type Message } from "@/state/store";
@@ -262,6 +263,7 @@ export function RoomMessageItem({
         )}
         {person && newCluster && <RoomPersonLabel name={person.name} initials={person.initials} avatarUrl={person.avatarUrl} personId={person.personId} onOpen={(personId) => dispatch({ type: "openPersonPanel", personId })} />}
         {row}
+        {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
         {seen.has(m.id) && <SeenByRow faces={seen.get(m.id)!} end={mine} time={formatTime} />}
       </div>
     </div>

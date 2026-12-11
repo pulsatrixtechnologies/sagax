@@ -44,6 +44,13 @@ describe("SpecialTokenFilter", () => {
     expect(out.find((e) => e.type === "item.completed")).toMatchObject({ text: block });
   });
 
+  it("keeps an unfinished follow-up trailer out when the provider ends", () => {
+    const draft = "The ticket is open.\n<next>\nLog the time";
+    const out = run([delta(draft), completed(draft), turnDone()]);
+    expect(text(out).trimEnd()).toBe("The ticket is open.");
+    expect(out.find((event) => event.type === "item.completed")).toMatchObject({ text: "The ticket is open." });
+  });
+
   it("the bus delivers no assistant text for a reply of only <|eos|>", () => {
     const bus = new EventBus(() => {});
     const seen: RuntimeEvent[] = [];

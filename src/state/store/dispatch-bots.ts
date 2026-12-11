@@ -1,3 +1,4 @@
+import { followUpSuggestions } from "@/lib/follow-up-preference";
 import type { Action } from "./model";
 import { threadsReadOnScreen, peopleDmReadTarget } from "./model";
 import { api, createBotWithRole, requestConfirmedBotDeletion } from "./api";
@@ -172,6 +173,7 @@ export function dispatchBotsEffects(action: Action, env: DispatchEnv): void {
                 replyToId: action.replyToId,
                 threadId,
                 sendId,
+                followUpSuggestions: followUpSuggestions.get(),
                 mode: action.mode ?? "chat",
               }),
             }))

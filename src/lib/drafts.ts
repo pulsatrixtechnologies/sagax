@@ -400,11 +400,16 @@ export function setComposerChannelMode(id: string, mode: ChannelMode): void {
  * path, so a mounted Composer updates live and an unmounted one finds the
  * text on return; the edit mark keeps a late failed send from replacing it. */
 export function appendComposerDraft(id: string, text: string): void {
+  const current = getDraft(getStore(), id);
+  replaceComposerDraft(id, current ? `${current}\n\n${text}` : text);
+}
+
+/** Fill a draft's text, retaining existing attachments and composer mode. */
+export function replaceComposerDraft(id: string, text: string): void {
   const store = getStore();
-  const current = getDraft(store, id);
   markDraftEdited(id);
   restoreComposerDraft(id, {
-    text: current ? `${current}\n\n${text}` : text,
+    text,
     attachments: getDraftAttachments(store, id),
     channelMode: getDraftChannelMode(store, id),
   });

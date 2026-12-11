@@ -6,6 +6,7 @@ import { screenSurfaceForTool, screenTouchingTool } from "../computer/screen-fra
 import { dropCancelledVoiceEvent } from "../voice/voice-call-duplex.ts";
 import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/phone-tools.ts";
 import { cwToolRowWidget } from "../widgets/cw-widget-actions.ts";
+import { followUpSuggestionsOf } from "../harness/special-token-filter.ts";
 import { mcpStepProblem } from "../../shared/mcp-failure.ts";
 export function handleItemEvents(event: any, ctx: any, host: any): void {
   const {
@@ -17,7 +18,8 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
       if (event.itemType === "assistant_text") {
         // kept so "finished" can say what it finished with, rather than
         // just that something ended. A client abort stores no reply text.
-        pushAssistantText(event.text, event.turnId);
+        const choices = followUpSuggestionsOf(event);
+        pushAssistantText(event.text, event.turnId ?? (choices ? liveTurnId : undefined), choices);
       } else if (event.itemType === "assistant_image") {
         // #4205: a picture a tool returned to the model is what the bot read
         // (a ticket's scanned page, a screenshot it checked), not what it shows:

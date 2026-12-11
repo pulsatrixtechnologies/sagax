@@ -12,6 +12,8 @@
 // (openmausbot.remote-voice.v1), the settings cards left open, caches and
 // credentials.
 
+export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
+
 export const USER_PREFERENCE_KEYS = [
   // appearance (the Hibou 98 switch goes with the skin it swaps)
   "omb-skin",
@@ -125,6 +127,7 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.streamReplies.v1",
   // a bot's reply drawn in a bubble, "on" | "off"; absent is on (src/lib/bot-reply-bubbles.ts)
   "sagax.botReplyBubbles.v1",
+  FOLLOW_UP_SUGGESTIONS_KEY,
   "sagax.keepAvatarOnFailure.v1",
   // Settings > Appearance > Conversation: reading (960), wide (1280) or full (#2004)
   "sagax.chatWidth.v1",

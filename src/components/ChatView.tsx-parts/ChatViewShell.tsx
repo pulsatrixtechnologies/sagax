@@ -1,3 +1,4 @@
+import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
 import { citationReplyAction } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
@@ -232,6 +233,8 @@ export function ChatViewShell(m: Record<string, any>) {
           {windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn) && <EmptyChat bot={bot} />}
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><LiveTurnsContext value={liveTurns}><ChatBusyContext value={busy}>
             <ConversationGalleryProvider>
+            <FollowUpComposerProvider draftId={`bot:${bot.id}:${bot.threadId}`} dock={composerDockRef}
+              messages={messages} unavailable={busy || canWrite === false || Boolean(preview) || Boolean(m.pendingQueued?.[bot.threadId]?.length)}>
             <MessagesList
               confidential={confidential}
               messages={windowedMessages}
@@ -253,6 +256,7 @@ export function ChatViewShell(m: Record<string, any>) {
               onReply={selectReply}
               seen={seenRow}
             />
+            </FollowUpComposerProvider>
             </ConversationGalleryProvider>
           </ChatBusyContext></LiveTurnsContext></LiveToolsContext></ChatRowsContext.Provider>
           {laterCount > 0 && (

@@ -1,3 +1,4 @@
+import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
 import { citationReplyAction } from "@/lib/citation-reply";
 import { useState, type RefObject, type MutableRefObject } from "react";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
@@ -19,6 +20,8 @@ import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { appendDraftAttachments } from "@/lib/drafts";
+import { roomThreadWorking } from "@/lib/room-threads";
+import { useStoreSelector } from "@/state/store-selector";
 import { groupResponseHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { TranscriptSnapshot } from "@/lib/transcript-announcer";
 import type { ConfigStatus } from "@/state/store";
@@ -120,6 +123,7 @@ export function GroupRoomTranscriptPane({
   // #3681: the room's composer tells its transcript what its pinned card holds
   const [pinnedHold] = useState(createPinnedHold);
   const waitingOverlay = useComposerWaitingOverlay();
+  const queued = useStoreSelector((state) => Boolean(state.pendingQueued[group.threadId]?.length));
   return (
     <PinnedHoldContext value={pinnedHold}>
     <div className="relative min-h-0 flex-1 [container-type:size]">
@@ -173,6 +177,8 @@ export function GroupRoomTranscriptPane({
           ) : hiddenCount > 0 || group.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
+          <FollowUpComposerProvider draftId={`group:${group.id}:${group.threadId}`} dock={composerDockRef}
+            messages={group.messages} unavailable={queued || roomThreadWorking(group, group.threadId)}>
           <Transcript
             group={group}
             members={members}
@@ -187,6 +193,7 @@ export function GroupRoomTranscriptPane({
             reads={threadReads.reads}
             reader={threadReads.self}
           />
+          </FollowUpComposerProvider>
           {laterCount > 0 && (
             <div className="flex justify-center">
               <button

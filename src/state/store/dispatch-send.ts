@@ -1,3 +1,4 @@
+import { followUpSuggestions } from "@/lib/follow-up-preference";
 import type { Action, Bot, OptionCardData } from "./model";
 import { api } from "./api";
 import { readableError } from "@/lib/plain-error";
@@ -113,7 +114,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               }
               return api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
-                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(voiceCall ? { voiceCall } : {}), ...(busyMode === "auto" ? { routeWhileBusy: true } : busyMode ? { busyMode } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(typeof action.perspicaxRole === "string" ? { perspicaxRole: action.perspicaxRole } : {}), ...devPodsTurnField(), ...singleStreamTurnField() }),
+                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, followUpSuggestions: followUpSuggestions.get(), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(voiceCall ? { voiceCall } : {}), ...(busyMode === "auto" ? { routeWhileBusy: true } : busyMode ? { busyMode } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(typeof action.perspicaxRole === "string" ? { perspicaxRole: action.perspicaxRole } : {}), ...devPodsTurnField(), ...singleStreamTurnField() }),
               });
             })
             .then((body) => {
@@ -162,7 +163,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           void waitForExecutionSettings(executionBotsBeforeAction, threadId)
             .then(() => api(`/api/bots/${action.botId}/messages/${action.messageId}/edit`, {
               method: "POST",
-              body: JSON.stringify({ text: action.text.trim(), threadId, sendId, ...devPodsTurnField(), ...singleStreamTurnField() }),
+              body: JSON.stringify({ text: action.text.trim(), threadId, sendId, followUpSuggestions: followUpSuggestions.get(), ...devPodsTurnField(), ...singleStreamTurnField() }),
             }))
             .then((body) => {
               // the POST may beat its SSE frames; fold the fork either way

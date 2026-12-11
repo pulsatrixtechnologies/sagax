@@ -11,6 +11,19 @@ function sizerText(value: string): string {
   return value.endsWith("\n") ? `${value}\u200b` : value;
 }
 
+/** The previous field parked the caret one padding-bottom plus 1 px short of
+ * the scroll maximum (the composer's hairline; a bare textarea keeps 2).
+ * This field grows a frame later, so the browser first pins the caret to the
+ * maximum and the scrolled text sits too high. Park it back. A draft with no
+ * line break never calls this, so a plain key still measures nothing. */
+function parkCaret(input: HTMLTextAreaElement): void {
+  if ((input.selectionEnd ?? 0) < input.value.length) return;
+  const pad = Number.parseFloat(getComputedStyle(input).paddingBottom) || 0;
+  const max = input.scrollHeight - input.clientHeight;
+  const reveal = Math.max(0, max - (pad + 1));
+  if (input.scrollTop > reveal) input.scrollTop = reveal;
+}
+
 /** A native textarea retains selection, undo, IME and accessibility. Its
  * aria-hidden mirror paints mentions without changing wrapping or caret offsets.
  * Height comes from an in-flow sizer, not from the textarea. A plain key only
@@ -49,6 +62,13 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     const mirror = mirrorRef.current;
     if (!input || !sizer || !mirror) return;
     let frame = 0;
+    let follow = 0;
+    const park = () => {
+      follow = 0;
+      parkCaret(input);
+      mirror.scrollTop = input.scrollTop;
+      mirror.scrollLeft = input.scrollLeft;
+    };
     const onInput = () => {
       if (frame) cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -63,15 +83,22 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
           mirrorNode.nodeValue = text || "\u200b";
           const placeholder = mirror.querySelector(".mention-editor-placeholder");
           if (placeholder instanceof HTMLElement) placeholder.style.display = text ? "none" : "";
-          return;
+        } else {
+          renderShape((n) => n + 1);
         }
-        renderShape((n) => n + 1);
+        // One line never scrolls, and reading the box there would lay the
+        // window out on the plain-key path. A line break can.
+        if (text.includes("\n")) {
+          if (follow) cancelAnimationFrame(follow);
+          follow = requestAnimationFrame(park);
+        }
       });
     };
     input.addEventListener("input", onInput);
     return () => {
       input.removeEventListener("input", onInput);
       if (frame) cancelAnimationFrame(frame);
+      if (follow) cancelAnimationFrame(follow);
     };
   }, [inputRef]);
   const sync = useCallback(() => {

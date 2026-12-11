@@ -33,7 +33,13 @@ it("sizes the composer, its mirror and its sizer from one rule, 14 px, 16 px on 
 // field-sizing: content (and the old height:auto plus scrollHeight read) lays
 // the whole window out from inside text insertion, once per key. The in-flow
 // sizer reserves the height instead, and the textarea is stretched over it,
-// so a key does not measure anything. The cap stays six lines.
+// so a one-line key does not measure anything. The cap stays six lines.
+// A line break is the exception, and the reason is written here: once the
+// sizer catches up a frame later the browser has pinned the caret to the
+// scroll maximum, 7 px below where this composer's previous field parked it
+// (padding-bottom plus 1 px), so the scrolled text sat too high. That correction reads
+// scrollHeight. It runs only when the draft contains a line break, on the
+// frame after the text write, never on the plain-key path.
 it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHeight read", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -41,7 +47,10 @@ it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHei
   expect(css).not.toMatch(/field-sizing:\s*content/);
   expect(css).toMatch(/\.mention-editor-sizer\s*\{[^}]*max-height:\s*6lh;/);
   expect(css).toMatch(/\.mention-editor textarea\s*\{[^}]*position:\s*absolute;/);
-  expect(source).not.toContain("scrollHeight");
   expect(source).not.toContain("field-sizing");
   expect(source).toContain("mention-editor-sizer");
+  const plain = source.slice(source.indexOf("sizerNode.nodeValue"), source.indexOf("text.includes"));
+  expect(plain).not.toContain("scrollHeight");
+  expect(source).toContain("scrollHeight");
+  expect(source).toContain("text.includes(\"\\n\")");
 });

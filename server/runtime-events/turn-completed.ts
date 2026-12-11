@@ -9,6 +9,10 @@ import { runsOnNoAccount } from "../../shared/account-hold.ts";
 import { withBotNotify } from "../../shared/notification.ts";
 import { retireSafetyHolds } from "../safety/safety-review.ts";
 import { firstSignedOut } from "../engines/engine-refusals.ts";
+import { lostEngineAccessCause } from "../engines/lost-engine-access.ts";
+import { keyVia } from "../engines/engine-credentials.ts";
+import { isPlanAccessRefusal } from "../drivers/engine-errors.ts";
+import { driverKeyBacked } from "../config.ts";
 import { routineReportsByStreak, routineRunRowInEveryChat } from "../../shared/routine-repeat.ts";
 import { wakeTopicOf } from "../routines/routine-run-card.ts";
 import { heavyUsage } from "../heavy-team.ts";
@@ -56,6 +60,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         if (instance) host.clearEngineRefusal(instance.instanceId, host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance)));
         // #3551: the account signs in again: its open sign-in cards close on every bot
         if (instance && access?.payerPrincipalId) host.signInCards?.signedIn(access.payerPrincipalId, { instanceId: instance.instanceId });
+        // [D-20261211-016] this bot answered on this engine: its lost-access notice is over
+        if (instance) host.lostEngineAccess?.botAnswered(bot.id, instance.instanceId);
       }
 
       host.safePoints.clear(event.threadId);
@@ -287,6 +293,19 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           const account = host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance));
           host.noteEngineRefusal({ engine: instance.instanceId, account, cause: "signed_out", at: Date.now() });
           signedOutAgain = !firstSignedOut(instance.instanceId, account, `incident:${bot.id}`);
+          // [D-20261211-016] nothing took this turn: the bot really stopped is
+          // said once in the Inbox of the person whose access it is
+          // (server/engines/lost-engine-access.ts), from this same verdict
+          if (!bot.hidden) host.lostEngineAccess?.note({
+            botId: bot.id,
+            cause: lostEngineAccessCause({
+              planAccess: isPlanAccessRefusal(failureCause),
+              key: driverKeyBacked(host.cfg, instance.driverKind, instance.instanceId) || keyVia(access?.via),
+            }),
+            engine: instance.instanceId, account,
+            person: access?.payerPrincipalId?.trim() || host.effectiveBotOwner(bot),
+            at: Date.now(),
+          });
         }
       }
       const handedOff = limitTaken && !peerResend;
@@ -559,8 +578,8 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         background: () => (!event.ok || stopped) && isShuttingDown() ? false : host.mirrorBackgroundReply(attentionInput, host.personAttentionDeps),
       }, incidentsCopied);
       // #4238: a teammate's request ends with its outcome for the person
-      // (server/turns/peer-outcome-relay.ts): the items the bot raised, or
-      // the server's one ask when its words leave something on the person
+      // (server/turns/peer-outcome-relay.ts): the items the bot raised
+      // itself, never what its words seem to say [D-20261211-016]
       if (host.settlePeerOutcome && host.peerOutcomeDeps && !isShuttingDown()) {
         // what the attention relay carried is this outcome's items, recorded
         // once; a person who muted these cards gets none raised either

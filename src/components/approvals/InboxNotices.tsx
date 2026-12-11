@@ -17,6 +17,8 @@ import { useConnectionNotice } from "@/lib/connection-notice";
 import { limitLine, useEngineLimits } from "@/lib/limit-resets";
 import { dismissLimitNotice, dismissNotice, forgetNotice, limitNoticeDismissed, noticeDismissed } from "@/lib/limit-notice-dismissals";
 import { publishInboxNotices, type InboxNotice } from "@/lib/inbox-notices";
+import { lostEngineAccessNoticeId, useLostEngineAccess } from "@/lib/lost-engine-access";
+import { openModelWindow } from "@/lib/model-window";
 import { useMyEngines } from "@/lib/perspicax-org";
 import { useUpdaterState } from "@/lib/updater";
 import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
@@ -46,6 +48,12 @@ const TILE = {
   tip: "bg-control text-ink-secondary",
 } as const;
 
+/** [D-20261211-016] A bot stopped by a refused engine access: which access
+ * it lost, by the engine layer's own cause (the title names the bot). */
+const LOST_ACCESS_CAUSE = {
+  signed_out: "inbox.lostAccess.signedOut", plan_access: "inbox.lostAccess.planAccess", key_refused: "inbox.lostAccess.keyRefused",
+} as const;
+
 function useNoticeSource(): InboxNotice[] {
   const dispatch = useStoreDispatch();
   const viewer = useContext(WelcomeViewerContext);
@@ -56,6 +64,7 @@ function useNoticeSource(): InboxNotice[] {
   const failures = useStoreSelector((state) => state.routineRuns
     .filter((run) => isRoutineProblemRun(run) && !run.seenAt).map((run) => run.id).sort(), (a, b) => a.length === b.length && a.every((id, index) => id === b[index]));
   const connection = useConnectionNotice();
+  const lostAccess = useLostEngineAccess();
   const release = useWhatsNewNotice();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [tipSeen, setTipSeen] = useState(sharedHintDismissed);
@@ -81,10 +90,25 @@ function useNoticeSource(): InboxNotice[] {
   for (const engine of engines ?? []) {
     if (engine.sharesSignInWith || (engine.myTurns !== "expired" && !engine.subscription?.expired
       && !engine.accounts?.some((account) => account.signedIn && account.expired))) continue;
+    // [D-20261211-016] said once: the notice that names the bot this refused sign-in stopped speaks for it
+    if (lostAccess.some((lost) => lost.cause === "signed_out" && lost.instanceId === engine.instanceId)) continue;
     const id = `account:${engine.instanceId}`;
     if (noticeDismissed(id)) continue;
     notices.push({ id, family: "wait", title: engine.displayName, body: t("providers.summary.reconnect"),
       action: { label: t("providers.do.signInAgain"), run: () => dispatch({ type: "toggleAppSettings", open: true, section: "providers" }) },
+      dismiss: persist(id) });
+  }
+  // [D-20261211-016] one notice per bot and cause, with the action that fixes it: the provider settings for a
+  // sign-in or a key (the page map sends "providers" to its place), the bot's model window when no sign-in can.
+  for (const lost of lostAccess) {
+    const id = lostEngineAccessNoticeId(lost);
+    if (noticeDismissed(id)) continue;
+    const providers = () => dispatch({ type: "toggleAppSettings", open: true, section: "providers" });
+    notices.push({ id, family: "fix", title: t("inbox.lostAccess.title", { bot: lost.botName || t("access.thisBot"), engine: lost.engine }),
+      body: t(LOST_ACCESS_CAUSE[lost.cause]),
+      action: lost.cause === "plan_access" ? { label: t("access.chooseModel"), run: () => openModelWindow(lost.botId) }
+        : lost.cause === "key_refused" ? { label: t("settings.group.connectedAccounts"), run: providers }
+          : { label: t("engineConnect.reconnect", { name: lost.engine }), run: providers },
       dismiss: persist(id) });
   }
   for (const limit of limits) {

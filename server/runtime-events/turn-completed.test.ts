@@ -3,6 +3,8 @@ import { openSafetyHold, resetSafetyReviewForTests, safetyHoldOpen } from "../sa
 import { activeEngineRefusal, clearEngineRefusal, noteEngineRefusal } from "../engines/engine-refusals.ts";
 import { limitKindOf } from "../usage/limit-reset-time.ts";
 import { createLimitTakeovers } from "../usage/limit-takeovers.ts";
+import { createLostEngineAccess, type LostEngineAccessBook } from "../engines/lost-engine-access.ts";
+import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
 import { handleTurnCompleted } from "./turn-completed.ts";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { shouldEmptyResponseRetry } from "../empty-response-retry.ts";
@@ -357,5 +359,79 @@ describe("a turn on a model of a computer under its engine", () => {
     expect(activeEngineRefusal(engine, account, Date.now())?.cause).toBe("signed_out");
     run(true, { instanceId: engine, model: "demo-cloud" });
     expect(activeEngineRefusal(engine, account, Date.now())).toBeUndefined();
+  });
+});
+
+// [D-20261211-016] a turn that failed because its engine access was refused
+// says so once, for the bot really stopped and the person whose access it is
+// (server/engines/lost-engine-access.ts), from the engine layer's own verdict
+describe("a turn its engine refused for a lost access (D-20261211-016)", () => {
+  const engine = "demo-engine-lost-access";
+  const account = JSON.stringify(["subscription", "pr_ada", "primary"]);
+  /** The provider's refusal as the engine layer hands it over (#4711). */
+  const PLAN_REFUSAL = "API Error: 403 Your organization has disabled subscription access for this app. Use an API key instead.";
+  afterEach(() => clearEngineRefusal(engine, account));
+
+  function run(book: LostEngineAccessBook, bot: { id: string; hidden?: boolean }, event: { ok: boolean; cause?: string; taken?: boolean }): void {
+    const noop: any = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+      apply: () => undefined,
+    });
+    const overrides: Record<string, unknown> = {
+      limitFailover: { turnFailed: () => event.taken === true, dispatchOf: () => undefined },
+      turnFailureCause: () => event.cause,
+      // the real classification of a failed turn (routine-recovery.ts)
+      readinessFailureClass: (failure: string, facts: { stopReason?: string }) => classifyRoutineFailure(failure, facts),
+      registry: { get: () => ({ instanceId: engine, driverKind: "demo-driver" }) },
+      turnAccessByThread: { get: () => ({ via: "subscription", payerPrincipalId: "pr_ada" }) },
+      refusalAccount: () => account,
+      turnSlotFor: () => "primary",
+      effectiveBotOwner: () => "pr_owner",
+      noteEngineRefusal,
+      clearEngineRefusal,
+      limitKindOf: () => null,
+      lostEngineAccess: book,
+      cfg: {},
+    };
+    const host = new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+    try {
+      handleTurnCompleted({
+        type: "turn.completed", threadId: `t-${bot.id}`, turnId: "turn-1", ok: event.ok,
+        ...(event.ok ? {} : { stopReason: "failed" }), providerInstanceId: engine,
+      }, { bot: { ...bot, modelSelection: { instanceId: engine, model: "demo-model" } }, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" }, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+  }
+
+  it("three refused turns of the teammate are ONE row that names it, for the person who pays; the bot that reported it has none", () => {
+    const book = createLostEngineAccess();
+    for (let turn = 0; turn < 3; turn += 1) run(book, { id: "bot-scout" }, { ok: false, cause: PLAN_REFUSAL });
+    // the bot that asked the teammate and wrote about the 403 in its reply answered fine
+    run(book, { id: "bot-atlas" }, { ok: true });
+    const rows = book.listFor("pr_ada", () => true);
+    expect(rows).toEqual([expect.objectContaining({ botId: "bot-scout", cause: "plan_access", engine, account, person: "pr_ada" })]);
+    // isolation: the bot's owner did not pay for this turn, another person even less
+    expect(book.listFor("pr_owner", () => true)).toEqual([]);
+    expect(book.listFor("pr_bob", () => true)).toEqual([]);
+  });
+
+  it("a refused sign-in is its own cause; a failure that is no refused access, a turn another account took and a hidden bot say nothing", () => {
+    const book = createLostEngineAccess();
+    run(book, { id: "bot-scout" }, { ok: false, cause: "API Error: 401 authentication_failed" });
+    expect(book.listFor("pr_ada", () => true).map((row) => row.cause)).toEqual(["signed_out"]);
+    const quiet = createLostEngineAccess();
+    run(quiet, { id: "bot-a" }, { ok: false, cause: "API Error: 529 overloaded" });
+    run(quiet, { id: "bot-b" }, { ok: false, cause: PLAN_REFUSAL, taken: true });
+    run(quiet, { id: "bot-c", hidden: true }, { ok: false, cause: PLAN_REFUSAL });
+    expect(quiet.listFor("pr_ada", () => true)).toEqual([]);
+  });
+
+  it("the bot's next answer on that engine ends it", () => {
+    const book = createLostEngineAccess();
+    run(book, { id: "bot-scout" }, { ok: false, cause: PLAN_REFUSAL });
+    expect(book.listFor("pr_ada", () => true)).toHaveLength(1);
+    run(book, { id: "bot-scout" }, { ok: true });
+    expect(book.listFor("pr_ada", () => true)).toEqual([]);
   });
 });

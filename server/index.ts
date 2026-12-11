@@ -183,7 +183,9 @@ import { AskKeyIndex, closedAskCard, openCardsNote, type OpenCardFacts } from ".
 import { openAskCard, raiseClaimedAsks, type OpenAskCard } from "./routines/claimed-card-raise.ts";
 import { CARD_CHECK_CALLER, CARD_CHECK_CONVERSATION_ROWS, OpenCardsRecheck, type WaitingKeyedCard } from "./widgets/open-cards-recheck.ts";
 import { serverCardKind } from "../shared/fix-card-keys.ts";
-import { backfillPeerOutcomes, PeerOutcomeLedger, settlePeerOutcome, type PeerOutcomeDeps } from "./turns/peer-outcome-relay.ts";
+import { PeerOutcomeLedger, settlePeerOutcome, type PeerOutcomeDeps } from "./turns/peer-outcome-relay.ts";
+import { closeServerComposedCards } from "./turns/composed-card-cleanup.ts";
+import { createLostEngineAccess } from "./engines/lost-engine-access.ts";
 import { appendDecision, bindConfidentialDecisions, bindSurfaceDecisions, personsOwnDecision, bindDecisionRetention, decisionRetentionDays, flushDecisionLog, pruneDecisions, readDecisionRange, readSealedChain, scrubThreadDecisions, withDecisionActor } from "./decision-log.ts";
 import { appendStep, stepFromToolEvent } from "./step-journal.ts";
 import { validateBotCwd, validateBotCwdFor } from "./bots/bot-cwd.ts";
@@ -1290,7 +1292,7 @@ import { createCloudAgentRoutes } from "./routes/cloud-agents.ts";
 import { createCodeRoutes } from "./routes/code.ts";
 import { createInboxRoute } from "./host/approvals-inbox.ts";
 import { inboxSpecialCard, type InboxViewer } from "./routes/approvals-inbox.ts";
-import { type InboxBulkRefusal, type InboxKind } from "../shared/approvals-inbox.ts";
+import { type InboxBulkRefusal, type InboxKind, type InboxLostAccess } from "../shared/approvals-inbox.ts";
 import { PerspicaxAgentsClient } from "./cloud-agents/perspicax-client.ts";
 import { SubscriptionDepositor } from "./cloud-agents/subscription-depositor.ts";
 import { ENGINE_DRIVER, readSubscriptionAccess, renewWithCli, type RunEngine } from "./cloud-agents/subscription-access.ts";
@@ -5151,6 +5153,7 @@ bindLeafHost({
   get keyEngineProvider() { return keyEngineProvider; },
   get keyLast4() { return keyLast4; },
   get keyRefusedCard() { return keyRefusedCard; },
+  get lostEngineAccess() { return lostEngineAccess; },
   get knownAgentToolName() { return knownAgentToolName; },
   get launchedAgentsForBot() { return launchedAgentsForBot; },
   get launchedByDesktopApp() { return launchedByDesktopApp; },
@@ -9429,6 +9432,9 @@ if (IDENTITY.kind !== "perspicax") {
 const registry = new ProviderRegistry(BUILT_IN_DRIVERS, { statusFile: join(DATA_DIR, "providers", "engine-status.json") });
 // #3315: a sign-out a turn met outlives a restart, and a sign-in ends it.
 persistSignedOutHolds(join(DATA_DIR, "signed-out-holds.json"));
+/** [D-20261211-016] The bots a refused engine access stopped, each said once
+ * in the Inbox of the person whose access it is (server/engines/lost-engine-access.ts). */
+const lostEngineAccess = createLostEngineAccess({ file: join(DATA_DIR, "lost-engine-access.json") });
 /** The server's own sign-in to this engine is back (a sign-in finished in the
  * app, or a status read turned from signed out to signed in): its sign-out
  * ends for every conversation that ran on it. On an organization server a
@@ -16949,8 +16955,8 @@ type HarnessChoice = {
   card?: { askKey?: string; noHold?: true; askTo?: import("../shared/wire.ts").AskAddressee; facts?: import("../shared/ask-question.ts").AskFact[] };
   /** #4219: in a room, the member bot that asks. */
   askerBotId?: string;
-  /** #4238: raised without ringing (the start-up back-fill rings its one
-   * grouped line instead). */
+  /** #4238: raised without ringing (a server card whose own notice rings,
+   * or that must not ring at all). */
   quiet?: true;
   /** #4490: a form's or a checklist's rows, each with its control. */
   questions?: import("../shared/ask-question.ts").AskQuestion[];
@@ -17312,7 +17318,7 @@ function personItemCards(run: Pick<RoutineRun, "id" | "routineId" | "routineName
  * conversation with the person) for `scope` (a routine, or the peer scope of
  * a teammate's exchange): syncPersonItemCards over the bot's own ask_choice
  * path (createAgentCard), its answered cards read in `threadId`. */
-function syncItemCardsIn(bot: BotRecord, threadId: string, scope: { routineId: string; routineName?: string }, items: readonly PersonAttentionItem[], person: string | undefined, options: { retire?: boolean; language?: "fr" | "en"; quiet?: boolean } = {}) {
+function syncItemCardsIn(bot: BotRecord, threadId: string, scope: { routineId: string; routineName?: string }, items: readonly PersonAttentionItem[], person: string | undefined, options: { retire?: boolean } = {}) {
   const group = store.groupByThread(threadId);
   const room = group && !group.dm && !group.peopleDm ? group : null;
   const keys = askKeysFor(bot, threadId, threadId);
@@ -17333,11 +17339,11 @@ function syncItemCardsIn(bot: BotRecord, threadId: string, scope: { routineId: s
       store, bot, threadId, input,
       approvalLevel: sourceApprovalMode(bot.id, threadId),
       personLanguage,
-      raiseQuestion: (choice: HarnessChoice) => raiseHarnessQuestion(threadId, { ...choice, ...(room ? { askerBotId: bot.id } : {}), ...(options.quiet ? { quiet: true as const } : {}) }, "output"),
+      raiseQuestion: (choice: HarnessChoice) => raiseHarnessQuestion(threadId, { ...choice, ...(room ? { askerBotId: bot.id } : {}) }, "output"),
       askKeys: keys,
       ...(room ? { room: { people: roomPeopleOf(room), name: room.name, fromRun: true }, notifyAddressee: notifyRoomAskAddressee } : {}),
     }).ok,
-  }, options.language ?? personLanguageCode(personLanguage), options);
+  }, personLanguageCode(personLanguage), options);
 }
 
 /** #4233: where a routine's fix card goes: the conversation its runs report
@@ -18231,6 +18237,8 @@ function remindEngineFallbackCards(): void {
 }
 onEngineWorksAgain((engine, account, signedInOnly) => {
   signInCards.retireKeyed(engine, account, signedInOnly);
+  // [D-20261211-016] the Inbox notice of the bots it stopped is over too
+  lostEngineAccess.worksAgain(engine, account);
   // the spell is over: the next one is told again
   settleKeyed(signalLedger, { kind: ENGINE_FALLBACK_KIND, key: engineFallbackKey(engine) }, "retired");
 });
@@ -19219,6 +19227,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get isReadOnlyCommand() { return isReadOnlyCommand; },
   get isUnattended() { return isUnattended; },
   get keyRefusedCard() { return keyRefusedCard; },
+  get lostEngineAccess() { return lostEngineAccess; },
   get knownAgentToolName() { return knownAgentToolName; },
   get languageOfPerson() { return languageOfPerson; },
   get lastPersonMessage() { return lastPersonMessage; },
@@ -19658,9 +19667,8 @@ const personAttentionDeps: AttentionRelayDeps<BotRecord> = {
 };
 /** #4238: what a teammate's request concluded for the person
  * (server/turns/peer-outcome-relay.ts): the items the bot raised during its
- * turn, and the exchanges the server asked once. */
+ * turn. [D-20261211-016] The server raises none from the bot's words. */
 const peerOutcomeLedger = new PeerOutcomeLedger();
-const peerOutcomeNudges = new Map<string, { words: string; at: number }>();
 /** The bot's conversations with the person of `target` (a key spans them). */
 function samePersonThreads(bot: BotRecord, target: string): (threadId: string) => boolean {
   const owner = effectiveBotOwner(bot);
@@ -19675,36 +19683,10 @@ const peerOutcomeDeps: PeerOutcomeDeps<BotRecord> = {
   ...personAttentionDeps,
   takeRecorded: (threadId) => peerOutcomeLedger.take(threadId),
   language: (bot, target) => personLanguageCode(languageOfPerson(attentionPerson(bot, target))),
-  // #4233's one item card path, under the peer scope; an exchange is not a
-  // run that lists all its items, so nothing is retired or released
-  itemCards: (bot, target, items, language, options) => syncItemCardsIn(bot, target, { routineId: PEER_ITEM_SCOPE, routineName: bot.name }, items, attentionPerson(bot, target), { retire: false, language, ...(options?.quiet ? { quiet: true } : {}) }),
   itemState: (bot, target, key) => {
     if (askKeyIndex.find(key, samePersonThreads(bot, target), (message) => !message.from || message.from.botId === bot.id)) return "pending";
     return answeredItemCard(bot, target, key) ? "answered" : null;
   },
-  // the server's one ask, as a control-plane turn in the same exchange once
-  // the turn that ended is folded; when it cannot start, the server raises
-  // the items itself
-  nudge: (bot, threadId, prompt) => {
-    const settleNow = () => {
-      try {
-        settlePeerOutcome({ bot, threadId, ok: true }, peerOutcomeDeps);
-      } catch (error) {
-        reportBackgroundError(error);
-      }
-    };
-    setTimeout(() => {
-      if (threadBusy(bot.id, threadId) || !store.taskByThread(bot.id, threadId)) return settleNow();
-      const speaker = threadContinuationSpeaker(threadId);
-      startTurn(bot.id, prompt, { threadId, cardContinuation: true, keepClosed: true, ...(speaker ? { speaker } : {}) })
-        .catch((error) => {
-          console.warn(`[peer-outcome] thread ${threadId.slice(0, 8)}: the ask could not start: ${error instanceof Error ? error.message : String(error)}`);
-          settleNow();
-        });
-    }, 0).unref?.();
-    return true;
-  },
-  nudges: peerOutcomeNudges,
   log: (line) => console.info(line),
 };
 /** #4238: the newest card with `key` in the person's conversation
@@ -19718,8 +19700,6 @@ function answeredItemCard(bot: BotRecord, target: string, key: string): { answer
   const answer = card?.answeredText ?? card?.answered;
   return answer ? { answer } : {};
 }
-/** #4238: how far back the start-up back-fill reads exchanges. */
-const PEER_OUTCOME_BACKFILL_MS = 3 * 24 * 60 * 60_000;
 /** 2026-11-05 (visible roles, #2032): the role a Perspicax turn starts under.
  * Only a Pulsatrix Flow routine's "Au nom de" (the run's snapshot, else the
  * routine's). Chat has no role picker. Undefined: the default surface ("Moi"). */
@@ -27855,6 +27835,7 @@ ROUTES.push(createInboxRoute({
   openCardsRecheck, waitingKeyedCards, signalGate, reachMePerson,
   recheckRoutineCards: () => routineNeedsWatch.pass(),
   viewer: inboxViewer, pending: inboxPending, history: inboxHistory,
+  lostAccess: (_auth, viewer) => inboxLostAccess(viewer),
   journal: inboxJournal, testRule: inboxTestRule, settle: inboxRequestSettled,
   scopes: (_auth, viewer) => ({
     org: IDENTITY.kind === "perspicax",
@@ -27862,6 +27843,22 @@ ROUTES.push(createInboxRoute({
   }),
   answer: (auth, item, decision, rule) => answerInboxCard(auth, item.threadId, item.requestId, decision, rule),
 }));
+/** [D-20261211-016] The bots of `viewer` whose engine access is refused, for
+ * the Inbox's notices: only the person whose access it is reads a row, and a
+ * bot that left that engine (or is gone) has none. */
+function inboxLostAccess(viewer: InboxViewer): InboxLostAccess[] {
+  const uses = (bot: BotRecord, engine: string) => bot.modelSelection.instanceId === engine || Boolean(bot.fallback?.some((candidate) => candidate.instanceId === engine));
+  return lostEngineAccess.listFor(viewer.principalId, (entry) => {
+    const bot = store.bot(entry.botId);
+    return Boolean(bot) && !bot!.hidden && uses(bot!, entry.engine);
+  }).map((entry) => {
+    const live = registry.get(entry.engine);
+    return {
+      botId: entry.botId, botName: store.bot(entry.botId)?.name ?? "", cause: entry.cause, instanceId: entry.engine,
+      engine: engineNameForPerson(entry.engine, live ? engineDisplayName(live) : entry.engine, live?.driverKind ?? "", viewer.principalId), at: entry.at,
+    };
+  });
+}
 /** #2689, #3471, #3512, #3543: one of the viewer's questions in words (a
  * "needs you" card or an input request row) skipped, marked handled or
  * answered: closed the one way, the waiting work told how. */
@@ -38698,18 +38695,22 @@ const onListening = async () => {
   // #3296: a wait row the last process left open (killed mid-wait) ends now
   try { endSandboxWakeRowsLeftOpen(); } catch (error) { reportBackgroundError(error); }
   resumeTurnsCutByRestart();
-  // #4238: the last days' exchanges between bots that left something on the
-  // person with nothing raised for them: one grouped card per bot, once
+  // [D-20261211-016] a card appears only when a bot really asks: the cards
+  // the server composed from a bot's words before that (a teammate's
+  // exchange read by word patterns) close now, with the reason on them
   try {
-    const since = Date.now() - PEER_OUTCOME_BACKFILL_MS;
-    const exchanges: Array<{ bot: BotRecord; threadId: string }> = [];
-    for (const bot of store.bots) {
-      for (const task of bot.tasks ?? []) {
-        if (task.openedBy?.botId && (task.updatedAt ?? task.createdAt) >= since) exchanges.push({ bot, threadId: task.threadId });
-      }
-    }
-    const cards = backfillPeerOutcomes(exchanges, peerOutcomeDeps);
-    if (cards) console.info(`[peer-outcome] back-fill: ${cards} grouped card(s) for exchanges that left something on the person`);
+    const closed = closeServerComposedCards({
+      pendingKeyed: () => askKeyIndex.pendingRows().map(({ key, threadId, message }) => ({ key, threadId, messageId: message.id, question: message.card?.subtitle ?? "" })),
+      openRows: () => openWaitingRowCandidates(),
+      messages: (threadId) => store.messagesFor(threadId),
+      retire: (threadId, messageId, reason) => { retireThreadQuestions(threadId, { messageId, reason }); },
+      closeAttention: (threadId, messageId, attention) => { store.patchMessage(threadId, messageId, { attention }); },
+      language: (threadId) => {
+        const bot = store.botByThread(threadId);
+        return personLanguageCode(languageOfPerson(bot ? attentionPerson(bot, threadId) : undefined));
+      },
+    });
+    if (closed.cards || closed.attention) console.info(`[peer-outcome] closed ${closed.cards} question card(s) and ${closed.attention} "needs you" card(s) the server had composed from a bot's words`);
   } catch (error) { reportBackgroundError(error); }
   // Tasks reserved for a scheduled run before a restart (pre-warm) that no
   // run took: empty and hidden, removed before schedules fire again.

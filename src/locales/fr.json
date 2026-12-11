@@ -15146,6 +15146,8 @@
   "task.background.show": "Afficher l'arrière-plan",
   "task.background.hide": "Masquer l'arrière-plan",
   "task.background.heading": "Arrière-plan · {count}",
+  "task.settled.hide": "Masquer les archivés et les fermés",
+  "task.settled.show": "Afficher les archivés et les fermés",
   "roles.picker.menu": "Agir comme",
   "roles.picker.aria": "Rôle de ton prochain message : {role}",
   "roles.picker.meDetail": "Ton propre accès (par défaut)",

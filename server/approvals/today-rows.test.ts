@@ -198,3 +198,43 @@ describe("a routine run's form (#4234)", () => {
     expect(waitingItemOf(todayRows(deps(open, { forms: () => forms }))[0]!, 600)!.title).toBe("Evening drafts");
   });
 });
+
+describe("M-20261211-008: one question is one row", () => {
+  const bots = [{ id: "kiro", name: "Kiro" }, { id: "orla", name: "Orla" }, { id: "lead", name: "Lead" }];
+  const ask = (id: string, at: number, question = "Which account should I bill?") => ({
+    id, at, role: "bot", kind: "activity",
+    inputRequest: { botId: "orla", threadId: "work", botName: "Orla", title: "@Kiro · work", question },
+  }) as TodayMessage;
+  const conversations: Record<string, string> = { kiro: "kiro-main", orla: "orla-main", lead: "lead-main" };
+  const world = (messages: Record<string, TodayMessage[]>, over: Partial<TodayDeps> = {}, order = bots) => deps(messages, {
+    bots: () => order,
+    bot: (id) => bots.find((bot) => bot.id === id),
+    threads: (botId) => [{ threadId: conversations[botId]!, title: bots.find((bot) => bot.id === botId)!.name }],
+    ...over,
+  });
+
+  it("the same ask in the asking bot's conversation and its sender's is one row, on the asking bot", () => {
+    const messages = { "kiro-main": [ask("in-kiro", 100)], "orla-main": [ask("in-orla", 100)] };
+    for (const order of [bots, [...bots].reverse()]) {
+      const rows = todayRows(world(messages, {}, order));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ botId: "orla", messageId: "in-orla", threadTitle: "@Kiro · work" });
+    }
+  });
+
+  it("copies in two other conversations (a requester's and the one the work started in) keep the newest", () => {
+    const rows = todayRows(world({ "kiro-main": [ask("parent", 100)], "lead-main": [ask("root", 101)] }));
+    expect(rows.map((row) => row.messageId)).toEqual(["root"]);
+  });
+
+  it("two different questions of the same work stay two rows", () => {
+    const rows = todayRows(world({ "orla-main": [ask("a", 100)], "kiro-main": [ask("b", 105, "Which day should it run?")] }));
+    expect(rows.map((row) => row.messageId).sort()).toEqual(["a", "b"]);
+  });
+
+  it("isolation: a copy the viewer cannot read never stands in for one they can, and another person sees none", () => {
+    const messages = { "kiro-main": [ask("in-kiro", 100)], "orla-main": [ask("in-orla", 100)] };
+    expect(todayRows(world(messages, { isViewers: (_bot, threadId) => threadId === "kiro-main" })).map((row) => row.messageId)).toEqual(["in-kiro"]);
+    expect(todayRows(world(messages, { isViewers: () => false }))).toEqual([]);
+  });
+});

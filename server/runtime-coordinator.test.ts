@@ -18,6 +18,7 @@ import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import type { Assignment, Level, Limits } from "./runtime/types.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { ToolResults } from "./tools/tool-results.ts";
+import { requestForRequester } from "./turns/teammate-request.ts";
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -1400,5 +1401,43 @@ describe("inThread: the work a thread ran, for retry_thread", () => {
       w.coordinator.close();
       prepare.mockRestore();
     }
+  });
+});
+
+// M-20261211-008: a question that names the bot that handed the work over is
+// that bot's request, never a question parked on the person.
+describe("a teammate's request is not the person's question", () => {
+  const named = (w: World) => {
+    w.host.forRequester = (node, parent, question) => requestForRequester(node, parent, question, { sameOwner: () => true, name: id => id });
+  };
+
+  it("a one-way notice whose reply names its sender ends with that reply: nothing parks on the person", async () => {
+    const w = world(node => node.botId === "builder" ? { ok: true, text: "Read it.\nNEEDS INPUT: chief, can you restart the import thread so the blocks land there?" } : undefined);
+    named(w);
+    const { node } = w.coordinator.enqueue(chief, "gen-1", undefined, builder, "builder", "FYI: enter the blocks", false, false, "", undefined, userOrigin, "notify");
+    w.coordinator.tick(); await flush();
+    expect(w.host.parks).toEqual([]);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "completed", result: expect.stringContaining("NEEDS INPUT: chief, can you restart") });
+    expect(w.host.reports.map(report => report.child.id)).toContain(node.id);
+  });
+
+  it("work whose question names its requester goes back to that requester, in its resume", async () => {
+    const w = world(node => node.botId === "builder" ? { ok: true, text: "Half done.\nNEEDS INPUT: @chief which branch did you mean?" } : undefined);
+    named(w);
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    w.coordinator.sourceSettled("gen-1", true);
+    w.coordinator.tick(); await flush();
+    w.coordinator.tick(); await flush();
+    expect(w.host.parks).toEqual([]);
+    expect(w.coordinator.node(node.id)?.status).toBe("completed");
+    expect(w.host.runs.find(run => run.node.id === "gen-1" && run.resumed)?.text).toContain("@chief which branch did you mean?");
+  });
+
+  it("a question for the person still parks, once", async () => {
+    const w = world(node => node.botId === "builder" ? { ok: true, text: "Half done.\nNEEDS INPUT: Which account should I use?" } : undefined);
+    named(w);
+    const { node } = w.coordinator.enqueue(chief, "gen-1", undefined, builder, "builder", "FYI: enter the blocks", false, false, "", undefined, userOrigin, "notify");
+    w.coordinator.tick(); await flush();
+    expect(w.host.parks).toEqual([expect.objectContaining({ node: expect.objectContaining({ id: node.id }), question: "Which account should I use?" })]);
   });
 });

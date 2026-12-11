@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BotEditorStore, type Message, type useStore } from "@/state/store";
 import type { AskQuestion } from "../../shared/ask-question";
+import { takeQuestionOtherText } from "@/lib/question-other-take";
 import { QuestionCard } from "./QuestionCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,6 +23,7 @@ const owner: AskQuestion = { question: "Who owns it?", header: "Owner", options:
 
 let host: HTMLDivElement;
 let root: Root;
+let composer: HTMLTextAreaElement;
 const dispatch = vi.fn();
 const decides = () => dispatch.mock.calls.map((call) => call[0]).filter((action) => action.type === "decideRequest");
 
@@ -58,6 +60,11 @@ function enter() {
 beforeEach(() => {
   host = document.createElement("div");
   document.body.appendChild(host);
+  const wrap = document.createElement("div");
+  wrap.setAttribute("data-tour", "composer");
+  composer = document.createElement("textarea");
+  wrap.append(composer);
+  document.body.appendChild(wrap);
   root = createRoot(host);
   dispatch.mockReset();
 });
@@ -65,52 +72,44 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  composer.parentElement?.remove();
 });
 
 describe("an answer of their own sends from its field (#4468)", () => {
-  it("one question with options: Other, type, Enter sends", () => {
+  // D-20261206-088: Something else puts the caret in the composer. The card
+  // does not open a field. A set keeps its tabs; the next composer send fills
+  // that question. A question with no options still uses its own field.
+  it("one question with options: Something else focuses the composer and opens no field", () => {
     mount([plan]);
-    act(() => row("Other").click());
-    type("Enterprise");
-    enter();
-    expect(decides()).toHaveLength(1);
-    expect(decides()[0]!.message).toContain("A: Enterprise");
+    const choice = row("Something else");
+    expect(choice.querySelector("span.block")?.className).toContain("text-ink/45");
+    act(() => choice.click());
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+    expect(decides()).toHaveLength(0);
   });
 
-  it("one question with options: the arrow is live as soon as there is text, and sends on click", () => {
-    mount([plan]);
-    act(() => row("Other").click());
-    type("Enterprise");
-    expect(arrow().disabled).toBe(false);
-    act(() => arrow().click());
-    expect(decides()).toHaveLength(1);
-    expect(decides()[0]!.message).toContain("A: Enterprise");
-  });
-
-  it("a set: Other on the first question, the arrow is live, Enter moves on, and the last answer sends the set", () => {
+  it("a set: Something else focuses the composer, and the next send answers that question then the last", () => {
     mount([plan, region]);
-    act(() => row("Other").click());
-    type("Enterprise");
-    // never a greyed arrow next to an answer in words
-    expect(arrow().disabled).toBe(false);
-    enter();
-    // answered and moved on to the question still owed, nothing sent yet
+    expect(host.querySelector("[role=tablist]")).not.toBeNull();
+    act(() => row("Something else").click());
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+    act(() => { expect(takeQuestionOtherText("Enterprise")).toBe(true); });
     expect(decides()).toHaveLength(0);
     expect(selectedTab()).toBe("Region");
     expect(host.textContent).toContain("1 of 2 answered");
-    act(() => row("Other").click());
-    type("North");
-    enter();
+    act(() => row("Something else").click());
+    act(() => { expect(takeQuestionOtherText("North")).toBe(true); });
     expect(decides()).toHaveLength(1);
     expect(decides()[0]!.message).toContain("Enterprise");
     expect(decides()[0]!.message).toContain("North");
   });
 
-  it("a set: the arrow on the first question's own answer moves on, the same as Enter", () => {
+  it("a set: a composer answer on the first question moves on, then a pick sends", () => {
     mount([plan, region]);
-    act(() => row("Other").click());
-    type("Enterprise");
-    act(() => arrow().click());
+    act(() => row("Something else").click());
+    act(() => { takeQuestionOtherText("Enterprise"); });
     expect(decides()).toHaveLength(0);
     expect(selectedTab()).toBe("Region");
     act(() => row("East").click());
@@ -120,14 +119,13 @@ describe("an answer of their own sends from its field (#4468)", () => {
     expect(decides()[0]!.message).toContain("East");
   });
 
-  it("a set answered elsewhere first: Enter on the last question owed sends at once, no tab switch", () => {
+  it("a set answered elsewhere first: the composer answer on the last question owed sends at once", () => {
     mount([plan, region]);
     act(() => tab("Region").click());
     act(() => row("West").click());
     expect(selectedTab()).toBe("Plan");
-    act(() => row("Other").click());
-    type("Enterprise");
-    enter();
+    act(() => row("Something else").click());
+    act(() => { takeQuestionOtherText("Enterprise"); });
     expect(decides()).toHaveLength(1);
   });
 

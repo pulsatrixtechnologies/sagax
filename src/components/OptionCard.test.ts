@@ -102,8 +102,9 @@ describe("OptionCard", () => {
     const card = msg({ id: "quiz", kind: "options", card: { title: "Pick one", subtitle: "", options: ["A thing"] } });
     const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(OptionCard, { botId: "atlas", message: card })));
     expect(markup).toContain(`aria-label="${t("onboarding.card.dismiss")}"`);
-    // the field opens from the "Other" row, after the card's own rows
-    expect(markup).toContain(">Other<");
+    // D-20261206-088: the shared label is "Something else". ask_choice still
+    // opens its field from that row, after the card's own rows.
+    expect(markup).toContain(">Something else<");
     expect(markup).toContain('aria-keyshortcuts="B"');
   });
 

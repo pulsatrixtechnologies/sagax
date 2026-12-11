@@ -47,7 +47,8 @@ describe("QuestionCard in a room (#4219)", () => {
     const markup = render(message(), "p-ana");
     expect(markup).toContain("For Ana");
     expect(markup).not.toContain("Waiting for Ana");
-    expect(markup).toContain("Other");
+    // D-20261206-088: the addressee still gets the free-text row, under its new label.
+    expect(markup).toContain("Something else");
   });
 
   it("another person of the room sees it, waiting on the addressee, with nothing to answer", () => {

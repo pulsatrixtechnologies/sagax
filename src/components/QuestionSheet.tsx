@@ -113,6 +113,10 @@ export interface SheetChoice {
   icon?: string;
   /** Greyed row the person cannot pick. */
   disabled?: boolean;
+  /** The label only is quiet (Something else). The key stays a normal letter. */
+  muted?: boolean;
+  /** Replaces the row's accessible name. */
+  name?: string;
 }
 
 /**
@@ -188,6 +192,7 @@ export function SheetChoices({
             aria-checked={on}
             aria-disabled={choice.disabled === true || undefined}
             aria-keyshortcuts={settled || choice.disabled || !keyOf(index) ? undefined : keyOf(index)}
+            {...(choice.name ? { "aria-label": choice.name } : {})}
             disabled={rowOff}
             onClick={() => onPick(id)}
             className={cn(
@@ -202,7 +207,7 @@ export function SheetChoices({
             {Icon && <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
             <span className="min-w-0 flex-1">
               {/* plaintext bidi: each label orders its own script */}
-              <span className="block break-words text-[14px] leading-5 text-ink [unicode-bidi:plaintext]">{choice.label}</span>
+              <span className={`block break-words text-[14px] leading-5 ${choice.muted ? "text-ink/45" : "text-ink"} [unicode-bidi:plaintext]`}>{choice.label}</span>
               {/* M-20261119-045: an option's detail is the bot's words, drawn as
                   in its bubble; inert in the row's button (a record link reads as
                   its label, a chip being a control of its own) */}

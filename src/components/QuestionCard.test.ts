@@ -101,8 +101,9 @@ describe("QuestionCard", () => {
     expect(markup).toContain("Model");
     expect(markup).toContain("Style");
     expect(markup).toContain("0 of 2 answered");
-    // free text sits behind the "Other" row, so the card reads like the owner's capture
-    expect(markup).toContain(">Other<");
+    // D-20261206-088: the free-text row is "Something else", grey, last letter.
+    expect(markup).toContain(">Something else<");
+    expect(markup).toContain("text-ink/45");
   });
 
   it("offers no free text on an options-only question", () => {

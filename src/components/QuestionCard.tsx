@@ -7,10 +7,11 @@
 //
 // The question itself is the title. Its options are the rows of the shared
 // QuestionSheet, each keyed by a letter (A, B, C) that is also its keyboard
-// shortcut, with an "Other" row that opens a field for a reply the model did
-// not think of. A set of questions gets one tab each and a single send. Once
+// shortcut, with a grey "Something else" row that puts the caret in the
+// composer. A question with no options keeps its field. A set of questions
+// gets one tab each and a single send. Once
 // answered the card stays, showing what was chosen.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { api, useStore, type Bot, type Message, type OptionCardData } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -31,6 +32,8 @@ import { otherChoiceIndex } from "../../shared/other-choice";
 import { answerWithoutNote } from "../../shared/options-card";
 import { ROUTINE_PROBLEM_KEY_PREFIX, serverCardKind } from "../../shared/fix-card-keys";
 import { ASK_SMALL_PILL, returnFocusToComposer } from "./AskCard";
+import { focusComposer } from "@/lib/composer-focus";
+import { clearQuestionOtherTaker, setQuestionOtherTaker } from "@/lib/question-other-take";
 import { TechnicalDetails } from "./ApprovalParts";
 import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
@@ -108,6 +111,29 @@ export function answersInOneTap(questions: readonly AskQuestion[]): boolean {
 function answersOf(draft: Draft): string[] {
   const custom = draft.other ? draft.custom.trim() : "";
   return custom ? [...draft.picked, custom] : draft.picked;
+}
+
+/** The composer's next send, applied to one question of a set. */
+function applyOtherAnswer(
+  questions: readonly AskQuestion[],
+  drafts: Record<number, Draft>,
+  index: number,
+  text: string,
+): { drafts: Record<number, Draft>; send: boolean; next: number } {
+  const asked = questions[index];
+  if (!asked) return { drafts, send: false, next: -1 };
+  const prior = drafts[index] ?? initialDraft(asked);
+  const nextDraft: Draft = {
+    ...prior,
+    custom: text,
+    other: true,
+    ...(asked.multiSelect ? {} : { picked: [] }),
+  };
+  const next = { ...drafts, [index]: nextDraft };
+  const answeredNow = questions.map((item, itemIndex) => answersOf(next[itemIndex] ?? initialDraft(item)).length > 0);
+  if (answeredNow.every(Boolean)) return { drafts: next, send: true, next: -1 };
+  const following = questions.findIndex((_, itemIndex) => itemIndex !== index && !answeredNow[itemIndex]);
+  return { drafts: next, send: false, next: following };
 }
 
 /** The tab label: the model's own header, or a number when it gave none. */
@@ -211,6 +237,13 @@ export function QuestionCard({
   const [skippedHere, setSkippedHere] = useState(false);
   /** #2048: remember this publish target as the bot's default. */
   const [rememberTarget, setRememberTarget] = useState(false);
+  const takerId = useRef(0);
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
+  const questionsRef = useRef(questions);
+  questionsRef.current = questions;
+  const sendRef = useRef<(final: Record<number, Draft>) => void>(() => {});
+  useEffect(() => () => { clearQuestionOtherTaker(takerId.current); }, []);
 
   const answered = useMemo(
     () => questions.map((question, index) => answersOf(drafts[index] ?? initialDraft(question)).length > 0),
@@ -274,23 +307,34 @@ export function QuestionCard({
   const complete = answeredCount === questions.length;
   const multi = Boolean(current.multiSelect);
   const freeText = current.custom !== false;
-  const fieldOpen = current.options.length === 0 || Boolean(opened[currentIndex]);
+  // A question with nothing to pick keeps its field. Something else does not
+  // open a second field: the composer is the one place to write.
+  const fieldOpen = current.options.length === 0;
 
   const update = (index: number, next: Partial<Draft>) =>
     setDrafts((previous) => ({ ...previous, [index]: { ...(previous[index] ?? initialDraft(questions[index]!)), ...next } }));
 
-  const toggleOther = () => {
-    const open = !opened[currentIndex];
-    setOpened((previous) => ({ ...previous, [currentIndex]: open }));
-    // single-select: the field is the answer now, so no row stays picked
-    if (open && !multi) update(currentIndex, { picked: [] });
-    if (!open) update(currentIndex, { custom: "", other: false });
-    if (open && typeof requestAnimationFrame === "function") requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`[data-question-field="${message.id}"]`)?.focus());
+  const chooseOther = () => {
+    const index = currentIndex;
+    setFailed(false);
+    if (!questions[index]!.multiSelect) update(index, { picked: [] });
+    setOpened((previous) => ({ ...previous, [index]: true }));
+    // One question: the composer already answers it. A set arms the next send.
+    if (questions.length > 1) {
+      takerId.current = setQuestionOtherTaker((typed) => {
+        const result = applyOtherAnswer(questionsRef.current, draftsRef.current, index, typed);
+        draftsRef.current = result.drafts;
+        setDrafts(result.drafts);
+        if (result.send) sendRef.current(result.drafts);
+        else if (result.next >= 0) setActive(result.next);
+      });
+    }
+    focusComposer();
   };
 
   const choose = (label: string) => {
     setFailed(false);
-    if (label === OTHER_ROW) { toggleOther(); return; }
+    if (label === OTHER_ROW) { chooseOther(); return; }
     if (current.multiSelect) {
       const picked = draft.picked.includes(label)
         ? draft.picked.filter((entry) => entry !== label)
@@ -349,6 +393,7 @@ export function QuestionCard({
       : formatQuestionAnswers(questions, answers);
     deliver(answer);
   }
+  sendRef.current = send;
 
   /** The answer text to the bot, the card settled at once (#4490: a form
    * hands its own per-row answer here). */
@@ -406,11 +451,12 @@ export function QuestionCard({
   // a last option the bot wrote as "Other" / "Autre fuseau" becomes the
   // card's own Other row, so the card never shows two of them (#2804)
   const botOther = freeText ? otherChoiceIndex(current.options.map((option) => option.label)) : -1;
+  const otherName = t("question.otherToComposer", { label: t("question.other") });
   const choices: SheetChoice[] = [
-    ...current.options.map((option, index) => (index === botOther ? { ...option, id: OTHER_ROW } : option)),
+    ...current.options.map((option, index) => (index === botOther ? { ...option, id: OTHER_ROW, muted: true, name: otherName } : option)),
     // an options-only question (an ACP engine answers with an option id,
     // never text) has no free-text answer it could send
-    ...(freeText && current.options.length && botOther < 0 ? [{ label: t("question.other"), id: OTHER_ROW }] : []),
+    ...(freeText && current.options.length && botOther < 0 ? [{ label: t("question.other"), id: OTHER_ROW, muted: true, name: otherName }] : []),
   ];
   const picked = opened[currentIndex] && current.options.length ? [...draft.picked, OTHER_ROW] : draft.picked;
   // a send of its own only where one tap is not the answer: several picks,

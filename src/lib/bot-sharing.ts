@@ -24,3 +24,25 @@ export function personaSharingSummary(bot: Bot): string {
   }
   return t("botSettings.sharing.empty");
 }
+
+/** Header pill and the one access row. Absent visibility stays private:
+ * a member often never receives the field, so it is not organization-wide.
+ * There is no stored "only you": visibility is everyone, admins, or a list. */
+export type SharePillKind = "private" | "shared" | "organization";
+export type AccessMode = "onlyYou" | "people" | "everyone" | "admins";
+
+export function accessModeOf(bot: Pick<Bot, "visibility" | "grants" | "directGrants">): AccessMode {
+  if (bot.visibility === "everyone") return "everyone";
+  if (bot.visibility === "admins") return "admins";
+  if (bot.visibility && typeof bot.visibility === "object") return "people";
+  const grants = bot.grants?.length ?? bot.directGrants?.length ?? 0;
+  if (grants > 0) return "people";
+  return "onlyYou";
+}
+
+export function sharePillKind(bot: Pick<Bot, "visibility" | "grants" | "directGrants">): SharePillKind {
+  const mode = accessModeOf(bot);
+  if (mode === "everyone" || mode === "admins") return "organization";
+  if (mode === "people") return "shared";
+  return "private";
+}

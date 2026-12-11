@@ -101,15 +101,21 @@ describe("QuestionCard answered in one step", () => {
     expect(decides()[0]!.message).toContain("A: Pro");
   });
 
-  it("opens a field from the Other row and waits for Enter or its arrow", () => {
+  // D-20261206-088: Something else focuses the composer. One question is
+  // answered from there, not from a field in the card.
+  it("focuses the composer from Something else and opens no field", () => {
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-tour", "composer");
+    const composer = document.createElement("textarea");
+    wrap.append(composer);
+    document.body.append(wrap);
     mount([plan]);
     expect(host.querySelector("textarea")).toBeNull();
-    act(() => button("Other").click());
-    const field = host.querySelector("textarea")!;
-    type(field, "Enterprise");
+    act(() => button("Something else").click());
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(document.activeElement).toBe(composer);
     expect(decides()).toHaveLength(0);
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Submit answer"]')!.click());
-    expect(decides()[0]!.message).toContain("A: Enterprise");
+    wrap.remove();
   });
 
   it("does not send a multi-select pick on its own", () => {

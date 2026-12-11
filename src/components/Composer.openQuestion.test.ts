@@ -81,7 +81,8 @@ describe("sending while a question waits", () => {
   // usual answer path, in the person's own words (never "best judgment").
   it("answers the pinned question with the typed words, never a guess for the person", () => {
     mount([question]);
-    expect(container.querySelector("textarea")!.getAttribute("placeholder")).toBe("Type your answer to the pinned question, or pick an option above");
+    // D-20261206-088: shorter line while a question waits.
+    expect(container.querySelector("textarea")!.getAttribute("placeholder")).toBe("Type your answer, or talk about something else");
     sendWithEnter("Autre chose en attendant");
     const actions = fixture.dispatch.mock.calls.map(([action]) => action);
     expect(actions).toContainEqual(expect.objectContaining({ type: "decideRequest", behavior: "answer", message: expect.stringContaining("A: Autre chose en attendant") }));

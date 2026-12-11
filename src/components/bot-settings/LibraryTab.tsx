@@ -45,6 +45,7 @@ import {
   libraryAge,
   libraryFileByline,
   libraryFileKind,
+  libraryFileSourceLabel,
   libraryKindLabel,
   libraryPageByline,
   libraryPagePreviewSrc,
@@ -55,7 +56,6 @@ import {
 type LibraryCardBot = BotAvatarProps["bot"] & LibraryBylineBot;
 
 type LibraryCardContext = {
-  viewerName: string;
   cardBot: LibraryCardBot | null;
   bots: readonly LibraryCardBot[];
   now: number;
@@ -281,7 +281,6 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   const at = (file: ThreadFile) => file.threadId ?? threadId;
   const store = useStoreOptional();
   const cards: LibraryCardContext = {
-    viewerName: store?.state.config?.viewer?.name ?? "",
     cardBot,
     bots: store?.state.bots ?? [],
     now: now ?? Date.now(),
@@ -554,7 +553,7 @@ function FileRow({ threadId, file, cards, advanced, openMenus, onOpen, onJump, o
           {path && <MenuItem icon={<Copy size={14} />} label={t("botPanel.files.copyPath")} title={path} onClick={() => { close(); onCopyPath(path); }} />}
           <div role="group" aria-label={t("botPanel.library.details")} data-library-details="" className="mt-1 border-t border-hairline-weak px-2.5 py-1.5 text-[11.5px] leading-4 text-ink-tertiary">
             {file.size !== null && <div>{formatSize(file.size)}</div>}
-            <div>{t(`botPanel.files.source.${file.source}`)}</div>
+            <div>{libraryFileSourceLabel(file.source)}</div>
           </div>
         </>
       )}

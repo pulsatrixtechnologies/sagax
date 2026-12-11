@@ -1447,6 +1447,7 @@
   "botPanel.library.unpin": "Retirer des favoris",
   "botPanel.library.pinFailed": "Impossible de modifier le favori.",
   "botPanel.library.empty": "Les fichiers et les pages de cette discussion apparaissent ici.",
+  "botPanel.library.source.upload": "Téléversement",
   "botPanel.library.loading": "Chargement…",
   "botPanel.library.error": "Impossible de charger la bibliothèque.",
   "botPanel.library.pageTitle": "Page : {state}",

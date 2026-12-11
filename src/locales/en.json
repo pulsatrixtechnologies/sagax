@@ -1653,6 +1653,7 @@
   "botPanel.library.unpin": "Remove from favorites",
   "botPanel.library.pinFailed": "Couldn't change the favorite.",
   "botPanel.library.empty": "Files and pages from this chat show up here.",
+  "botPanel.library.source.upload": "Upload",
   "botPanel.library.loading": "Loading…",
   "botPanel.library.error": "Couldn't load this library.",
   "botPanel.library.pageTitle": "Page: {state}",

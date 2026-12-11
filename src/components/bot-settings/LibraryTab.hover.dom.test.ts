@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadFile } from "@/lib/chat-files";
 import { setLocale } from "@/lib/i18n";
+import { api, BotEditorStore, initialState, type ConfigStatus, type Group } from "@/state/store";
 import { HOVER_CLOSE_GRACE_MS, HOVER_OPEN_DELAY_MS } from "../LinkHoverCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,7 +15,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, api: vi.fn(async () => ({})) };
 });
 
-const { LibraryBody } = await import("./LibraryTab");
+const { GroupLibraryTab, LibraryBody } = await import("./LibraryTab");
 
 let root: Root;
 let container: HTMLDivElement;
@@ -29,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.mocked(api).mockReset();
   vi.useRealTimers();
 });
 
@@ -78,5 +80,46 @@ describe("library hover card", () => {
     expect(app?.querySelector("[data-library-card-title]")?.textContent).toBe("Quarterly overview");
     expect(app?.querySelector("[data-page-glyph]")).not.toBeNull();
     expect(app?.textContent).toContain("Nimbus");
+  });
+});
+
+describe("group Library", () => {
+  const group: Group = {
+    id: "project-room", threadId: "room-thread", name: "Project room",
+    memberIds: [], humanIds: ["ada", "quinn"], defaultResponder: { kind: "auto" },
+    bulletin: "", unread: false, createdAt: now, messages: [],
+  };
+  const viewer = { principalId: "ada", name: "Ada", role: "member", operator: false, email: "", canCreateBots: false } as const;
+  const value = {
+    state: { ...initialState, config: { viewer } as ConfigStatus },
+    dispatch: vi.fn(),
+    flushBotPatches: async () => null,
+    refreshInstances: async () => {},
+    refreshModels: async () => {},
+  };
+
+  async function mountGroup(files: ThreadFile[]) {
+    vi.mocked(api).mockImplementation(async (path) => path === "/api/threads/room-thread/files"
+      ? { files }
+      : { catalog: true, pages: [] });
+    await act(async () => root.render(createElement(BotEditorStore, {
+      value,
+      children: createElement(GroupLibraryTab, { group }),
+    })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  }
+
+  it("describes the chat when its Library is empty", async () => {
+    await mountGroup([]);
+    expect(container.querySelector("[data-library-empty]")?.textContent).toBe("Files and apps from this chat show up here.");
+  });
+
+  it("uses a neutral upload byline in a shared room with a signed-in viewer", async () => {
+    await mountGroup([{ ...file, source: "upload" }]);
+    const fileButton = container.querySelector("[data-library-file] button")!;
+    hover(fileButton);
+    const byline = document.querySelector("[data-library-card-byline]")?.textContent;
+    expect(byline).toContain("Upload");
+    expect(byline).not.toContain("Ada");
   });
 });

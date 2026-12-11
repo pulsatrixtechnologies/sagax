@@ -63,18 +63,20 @@ export function libraryPagePreviewSrc(page: Pick<PublishedPageSummary, "id" | "c
 
 export type LibraryBylineBot = { id: string; name: string };
 
+export function libraryFileSourceLabel(source: ThreadFile["source"]): string {
+  return source === "upload" ? t("botPanel.library.source.upload") : t(`botPanel.files.source.${source}`);
+}
+
 export function libraryFileByline(
   file: Pick<ThreadFile, "source" | "botId">,
-  ctx: { viewerName: string; cardBot: LibraryBylineBot | null; bots: readonly LibraryBylineBot[] },
+  ctx: { cardBot: LibraryBylineBot | null; bots: readonly LibraryBylineBot[] },
 ): { name: string; botId: string | null } {
-  if (file.source === "upload") {
-    const name = ctx.viewerName.trim();
-    return { name: name || t("botPanel.files.source.upload"), botId: null };
-  }
+  // The file list gives the source, but does not identify who uploaded it.
+  if (file.source === "upload") return { name: libraryFileSourceLabel(file.source), botId: null };
   const listed = file.botId ? ctx.bots.find((bot) => bot.id === file.botId) : undefined;
   const bot = listed ?? (ctx.cardBot && (!file.botId || ctx.cardBot.id === file.botId) ? ctx.cardBot : null);
   if (bot) return { name: bot.name, botId: bot.id };
-  return { name: t(`botPanel.files.source.${file.source}`), botId: null };
+  return { name: libraryFileSourceLabel(file.source), botId: null };
 }
 
 /** A shared page names the person who shared it, with no mascot. */

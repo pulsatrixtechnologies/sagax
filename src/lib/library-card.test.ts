@@ -44,13 +44,14 @@ describe("library card helpers", () => {
     setLocale("en");
   });
 
-  it("keeps an upload with the viewer, and a shared page with the person who shared it", () => {
+  it("uses a neutral label for uploads and keeps known bot and page bylines", () => {
     setLocale("en");
     const nimbus = { id: "b", name: "Nimbus" };
-    expect(libraryFileByline({ source: "upload", botId: "other" }, { viewerName: "Ada", cardBot: nimbus, bots: [] })).toEqual({ name: "Ada", botId: null });
-    expect(libraryFileByline({ source: "upload" }, { viewerName: "  ", cardBot: null, bots: [] }).name).toBe("You sent");
-    expect(libraryFileByline({ source: "written" }, { viewerName: "Ada", cardBot: nimbus, bots: [] })).toEqual({ name: "Nimbus", botId: "b" });
-    expect(libraryFileByline({ source: "written", botId: "other" }, { viewerName: "Ada", cardBot: nimbus, bots: [] }).name).toBe("Bot wrote");
+    // Upload source metadata contains no sender, even when it includes a bot ID.
+    expect(libraryFileByline({ source: "upload", botId: "other" }, { cardBot: nimbus, bots: [] })).toEqual({ name: "Upload", botId: null });
+    expect(libraryFileByline({ source: "upload" }, { cardBot: null, bots: [] }).name).toBe("Upload");
+    expect(libraryFileByline({ source: "written" }, { cardBot: nimbus, bots: [] })).toEqual({ name: "Nimbus", botId: "b" });
+    expect(libraryFileByline({ source: "written", botId: "other" }, { cardBot: nimbus, bots: [] }).name).toBe("Bot wrote");
     expect(libraryPageByline({ botId: "b", sharedBy: "Quinn" }, { cardBot: nimbus, bots: [] })).toEqual({ name: "Quinn", botId: null });
   });
 

@@ -147,7 +147,13 @@ struct PublishedPagesPage: View {
         guard let client = session.settingsClient else { pages = []; return }
         policy = await client.pagesPolicy()
         do {
-            pages = try await client.publishedPages()
+            // the one catalogue: a page that refreshes itself is listed too
+            // (D-20261209-036); a server without it answers its page list
+            if let catalog = try await client.pageCatalog() {
+                pages = PublishedPagesRules.myPages(catalog, me: session.account?.principalId)
+            } else {
+                pages = try await client.publishedPages()
+            }
             error = nil
         } catch {
             pages = pages ?? []

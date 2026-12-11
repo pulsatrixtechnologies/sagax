@@ -749,6 +749,24 @@ model call: a live update re-reads only what the page reads. Tests:
 `server/pages/page-changed.test.ts`, `src/components/PageViewer.live.dom.test.ts`,
 iOS `PageLiveUpdateTests`.
 
+A page that refreshes itself raises the same frame (D-20261211-001,
+D-20261211-002): each run that stores new data is one `{ change: "data",
+audience }` for its person (`server/pages/page-source-store.ts`
+`onPageChanged`), a new document one `{ change: "version" }`. Its person's
+open reader reads the data with their own rights and hands it to the page's
+wrapper (`src/components/PageSource.tsx`), which relays it to the frame
+(`sagax-artifact-data`); the frame is not drawn again. Its reading link
+follows it on the link's own stream, scoped to that one page, for whoever
+may read the link, signed in or not: `GET /pages/live/<token>` (an
+`event: page.changed` with `{ change: "data" }` only, no id, no person;
+`PageLive.joinLink`) and `GET /pages/data/<token>` (the stored last data,
+D-20261210-033), both before the gate with the wrapper's own checks
+(`server/routes/published-page-link-live.ts`). The bar of the reading link
+(`src/page-reader/source-data.ts`) reads the data on each change and hands
+it to the frame. Nothing runs for a reader. Tests:
+`server/pages/page-source-live.test.ts`, `src/components/PageSource.dom.test.ts`,
+`src/page-reader/source-data.test.ts`.
+
 ## Pages: audience, pin, co-edit, kept up to date
 
 The person chooses who sees a page inside Sagax (`shared/page-audience.ts`,
@@ -846,6 +864,14 @@ words mean the same thing, and `propose_page` is the tool. Rules:
     dernières données"): nothing runs for them. Its wrapper relays the new
     data its parent app posts (`sagax-artifact-data`) down to the frame
     (`WRAPPER_DATA_RELAY_SOURCE`).
+  - One place for every page (D-20261211-001): on desktop and web a page
+    that refreshes itself opens in the page reader like any page (the chat
+    card, the Library, My apps, the palette, a window: `ArtifactsHost` and
+    `openPage`), with Share, Refresh now, its refresh state and its versions
+    there (`src/components/PageSource.tsx`); its reader holds the refresh
+    lease and feeds the wrapper's relay. The artifact side panel, its own
+    Library surface and its own window body are gone; a window a bot popped
+    out under the page's id draws the page reader too.
   - One cap (D-20261210-034, "Un seul plafond", `server/pages/page-room.ts`):
     a self-refreshing page counts in the person's, the bot's and the
     server's pages and bytes like any page; there is no cap of its own. A
@@ -886,20 +912,19 @@ A bot saves a widget as an artifact (`save_artifact`, `update_artifact`,
   `SagaxArtifactChatCard`, `server/artifacts/artifact-chat-card.ts`). A later
   update patches title and rev on that row; never a second card for the same
   id. Open on the side uses `openArtifact`; Window uses `openArtifactWindow`.
-  Share and Open in tab stay disabled until a publish path exists. Live
+  Share is the page reader's (D-20261211-001): the card draws no greyed
+  Share or Open in tab. Live
   `show_html` rows (`AppMessage`) keep a capped `history` and the same kind of
   compact toolbar (versions, Updated flash).
-- 2026-10-28 / 2026-11-27: an artifact opens beside the chat in the shared
-  docked panel (`ArtifactSidePanel`, `openArtifact`) or in its own system
-  window (`openArtifactInOwnWindow` / `openArtifactWindow`,
-  electron/artifact-window.mjs, one per artifact); browser: a new tab on
-  `/artifact-window#bot=…&artifact=…`. Detach and Dock to side switch between
-  them. No internal floating panel (removed 2026-10-28; floating-windows.ts
-  stays for the terminal). `popped` = open in its window; reconcile reopens
-  them at start with `focus: false`. Window ids `page:<id>` on the same bridge
+- 2026-12-11 (D-20261211-001): `openArtifact` and `openArtifactWindow` open
+  the page reader (`openPage`): over its conversation, else the page's own
+  window. The docked `ArtifactSidePanel` and the artifact window body are
+  gone. `popped` still reopens, at start with `focus: false`, a window a bot
+  set, which draws the page reader. Window ids `page:<id>` on the same bridge
   are page windows: `isPageWindowId`, ignored on close and by reconcile.
   Tests: `src/components/artifacts/artifact-windows.test.ts`,
-  `SagaxArtifactChatCard.dom.test.ts`, `server/artifacts/artifact-chat-card.test.ts`.
+  `ArtifactsHost.dom.test.ts`, `SagaxArtifactChatCard.dom.test.ts`,
+  `server/artifacts/artifact-chat-card.test.ts`.
 - A bot reaches only its own artifacts: the bot is the turn capability's,
   never the body's. On a server with private threads a member sees only the
   artifacts saved from their own conversations.
@@ -957,10 +982,11 @@ id, from `artifacts.json`. `published-pages.json` never holds it.
   without the catalogue it joins the two lists itself). The Library tab
   reads that one list (`usePagesWhere`), draws a former artifact with the
   page mark and its own menu, and opens it through the Library page path
-  (`setLibraryPage`, kind `artifact`, `ArtifactPageSurface`). My apps shows
-  the person's own under "Not published yet" (one someone else asked the
-  bot for stays in that bot's Library) and opens it in place on the same
-  surface.
+  (`setLibraryPage`, kind `artifact`) in the page reader (D-20261211-001).
+  My apps shows the person's own under "Not published yet" (one someone
+  else asked the bot for stays in that bot's Library) and opens it in place
+  in the page reader. iPhone and iPad Settings > Pages lists them from the
+  catalogue too (`PublishedPagesRules.myPages`).
 
 Tests: `server/routes/page-catalog.test.ts`, `src/lib/page-catalog.test.ts`,
 `src/lib/library-items.test.ts`,

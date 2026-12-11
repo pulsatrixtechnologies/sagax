@@ -54,6 +54,8 @@ function publishedPageOptions() {
     stateChanged: (pageId) => host.pageLive.stateChanged(pageId),
     // a page that refreshes itself: its last data as stored, for its frame (D-20261210-033)
     sourceData: (page) => host.artifactStore.get(page.id)?.data ?? null,
+    // its reading link follows it live, on that page's own stream (D-20261211-002)
+    linkLive: (pageId, res) => host.pageLive.joinLink(pageId, res),
     pagesHost: host.PAGES_ORIGIN?.host ?? null,
     appOrigin: (() => {
       try {

@@ -9250,7 +9250,7 @@ const securityKeyCeremonies = securityKeyCeremonyRoutes({ keys: securityKeys });
 try { migrateStoredArtifacts({ file: join(DATA_DIR, "artifacts.json"), sources: join(DATA_DIR, "page-sources.json"), pages: publishedPages }); }
 catch (error) { console.error(`[pages] The stored artifacts could not move into the pages: ${error instanceof Error ? error.message : "error"}; they are read as before.`); }
 const artifactStore = joinArtifactStores(
-  createPageSourceStore({ pages: publishedPages, file: join(DATA_DIR, "page-sources.json"), onChange: (frame) => broadcast({ ...frame }) }),
+  createPageSourceStore({ pages: publishedPages, file: join(DATA_DIR, "page-sources.json"), onChange: (frame) => broadcast({ ...frame }), onPageChanged: (frame) => { broadcast({ ...frame }); pageLive.link(frame); } }),
   createArtifactStore({ file: join(DATA_DIR, "artifacts.json"), onChange: (frame) => broadcast({ ...frame }) }));
 const preferenceStore = createPreferenceStore({ file: join(DATA_DIR, "bot-preferences.json") });
 // Ids only (frame `bot.tasks`): the bot's panel reads the list again live.

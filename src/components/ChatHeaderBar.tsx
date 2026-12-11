@@ -83,7 +83,11 @@ export function ChatHeaderBar({
             : "absolute inset-0 m-auto flex h-fit w-fit max-w-[60%] items-center gap-2",
           centerClassName,
         )}
-        style={centerStyle}
+        // Reserve the same width on both sides to keep the title centered.
+        style={align === "start" ? centerStyle : {
+          maxWidth: "min(60%, calc(100% - 2 * var(--pinned-trigger-reserve, 0px)))",
+          ...centerStyle,
+        }}
       >
         {center}
       </div>

@@ -250,6 +250,7 @@ export function ChatViewHeader({
         center={centerNode}
         centerStyle={headerNoDragStyle}
         centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]" : undefined}
+        startClassName={pinnedPages.length > 0 ? (conversationHeader === "title" ? "w-0 min-w-0 max-w-[46%] flex-1 overflow-hidden" : "max-w-none overflow-hidden") : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
         // props, so the header's drag contract reads exactly as it did.
         {...headerZoneProps}

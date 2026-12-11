@@ -23,10 +23,14 @@
 // Earlier lots (Grok Bot parity R8, chat rows 31 to 34) are all still here:
 // rename, versions, the person's own edit, comments, the annotation mode
 // that sends numbered notes to the bot, and Present. Sharing is the Share
-// popover (src/components/PageShare.tsx), the one place for it.
+// popover (src/components/PageShare.tsx), the one place for it. A page that
+// refreshes itself opens here too (D-20261211-001): Refresh now in the bar,
+// its refresh state under it, its new data handed to its frame in place
+// (src/components/PageSource.tsx).
 //
-// The page is always the server's preview wrapper and its sandboxed frame
-// (shared/published-pages.ts): never a srcdoc. Inside the app the wrapper
+// The page uses the server's preview wrapper and sandboxed frame. When the
+// catalogue only grants artifact visibility, PageArtifactFrame uses the
+// artifact route and widget sandbox. Inside the app the wrapper
 // draws no banner (the app's own frame names the page) and keeps the page's
 // place: its frame reports how far down it is (a number, only from that very
 // frame), and a redraw (the bot's new version) starts there again. In
@@ -40,6 +44,7 @@ import { Check, Download, Ellipsis, Highlighter, History, Loader2, MessageSquare
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
+import { PageArtifactFrame } from "./PageArtifactFrame";
 import { PageFrame, PageFrameSwap } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
 import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader } from "./PageHeader";
@@ -84,6 +89,7 @@ import { PageCapabilityStrip, useCapabilityStripVisible, usePageCapabilityBroker
 import { PageSelectionAsk } from "./PageSelectionAsk";
 import { followedVersion, PageEditUndo, PageUpdatedLine, undoEditPlan, type PageEdit } from "./PageEditUndo";
 import { acceptTyping, pushPageData, usePageLiveUpdates } from "@/lib/page-live-updates";
+import { PageSourceLine, PageSourceRefresh, usePageSource } from "./PageSource";
 import type { PageContextRef } from "../../shared/data-context";
 
 export { needsLinkConfirm, pageErrorText, PageFrame };
@@ -167,19 +173,21 @@ export { PageGlyph, PageUnavailable };
 
 /** The title pill: a click turns it into a field; Enter saves, Escape or
  * leaving it without a change cancels. */
-export function PageTitlePill({ title, busy, onRename }: { title: string; busy?: boolean; onRename(title: string): Promise<boolean> | boolean }) {
+export function PageTitlePill({ title, busy, onRename }: { title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean }) {
   const [draft, setDraft] = useState<string | null>(null);
   const save = async () => {
     const next = draft === null ? null : renameTitle(draft, title);
     if (next === null) return setDraft(null);
-    if (await onRename(next)) setDraft(null);
+    if (await onRename?.(next)) setDraft(null);
   };
+  const pillClass = "flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm";
+  const label = <><PageGlyph size={18} /><span className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
+  if (!onRename) return <span className={pillClass}>{label}</span>;
   if (draft === null) {
     return (
       <button type="button" data-page-title aria-label={t("pages.rename")} title={t("pages.rename")} onClick={() => setDraft(title)}
-        className="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm hover:bg-raised-hover">
-        <PageGlyph size={18} />
-        <span className="min-w-0 truncate">{title || t("pages.untitled")}</span>
+        className={cn(pillClass, "hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent")}>
+        {label}
       </button>
     );
   }
@@ -396,8 +404,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     setEdited(null);
   };
 
+  const artifactPreview = page?.artifactPreview === true;
   useEffect(() => {
-    if (version === null) return;
+    if (version === null || artifactPreview) return;
     let live = true;
     api<{ version: { previewPath: string } }>(`/api/pages/${encodeURIComponent(pageId)}/versions/${version}`)
       .then((answer) => {
@@ -411,7 +420,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
         if (live) { setError(errorText(cause)); setFailed(true); }
       });
     return () => { live = false; };
-  }, [pageId, version, reloads]);
+  }, [pageId, version, reloads, artifactPreview]);
 
   const annotating = panel === "annotate";
   // Hidden only in the desktop window (it has no native title bar there); in a
@@ -437,10 +446,13 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   // what the page may ask of Sagax (#3413): the same broker as the reading link's
   const broker = usePageCapabilityBroker({ pageId, drawn: `${version ?? ""}:${reloads}`, ...(version !== null ? { version } : {}), preview: () => frameRef.current, frame: innerFrame });
   const capsShown = useCapabilityStripVisible(broker);
+  // a page that refreshes itself: its refresh, its lease, its new data through its wrapper (D-20261211-001)
+  const source = usePageSource(page, useCallback(() => frameRef.current, []));
   // new data: into the frame when the page watches it, else drawn again at the same place
   usePageLiveUpdates(pageId, {
     onVersion: askNewest,
     onData: (frame) => {
+      if (source) return source.dataChanged();
       if (pushPageData(frame, broker)) return;
       if (typingRef.current) setHeld((what) => what ?? "redraw");
       else setReloads((count) => count + 1);
@@ -535,7 +547,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   );
   const canPin = Boolean(page?.botId && page?.threadId);
   const commentsLabel = `${t("pages.comments.title")}${page?.comments ? ` (${page.comments})` : ""}`;
-  const proposed = page && shown && shown.state === "proposed" && page.currentVersion !== shown.n;
+  const proposed = !artifactPreview && page && shown && shown.state === "proposed" && page.currentVersion !== shown.n;
 
   return (
     // The embedded page masks the conversation's drag regions before
@@ -544,7 +556,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       <PageHeader className={bar.header} fade={bar.fade} onClose={hideChrome ? undefined : onClose} closeLabel={closeLabel}
         focusClose={focusClose}
         leading={follow === true && refreshedAt !== null ? <PageRefreshed at={refreshedAt} /> : undefined}
-        title={<PageTitlePill title={title} busy={busy} onRename={rename} />}
+        title={<PageTitlePill title={title} busy={busy} onRename={artifactPreview ? undefined : rename} />}
         actions={<>
           {mode && (
             <PageModeStatus mode={mode} label={t(PAGE_MODE_LABEL[mode])} done={t("pages.mode.done")}
@@ -566,12 +578,13 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               {chat.open ? <PanelLeftClose size={17} /> : <MessageSquare size={17} />}
             </button>
           )}
-          {commentButton && page && (
+          {commentButton && page && !artifactPreview && (
             <button type="button" data-page-comments="" aria-label={commentsLabel} title={commentsLabel}
               aria-pressed={panel === "comments"} className={cn(ROUND, "window-no-drag")} onClick={() => applyMode("comments")}>
               <MessageSquare size={17} aria-hidden="true" />
             </button>
           )}
+          <PageSourceRefresh source={source} className={cn(ROUND, "window-no-drag disabled:opacity-40")} />
           {canPin && (
             <button
               type="button"
@@ -595,16 +608,16 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               {(close) => (
                 <>
                   {page.versions.length > 1 && <MenuItem icon={<History size={14} />} label={t("pages.versions", { count: String(page.versions.length) })} data-page-versions="" onClick={() => { close(); setActionsOpen(false); applyMode("versions"); }} />}
-                  <MenuItem icon={<Highlighter size={14} />} label={annotating ? t("pages.annotate.exit") : t("pages.annotate.start")} data-page-annotate="" onClick={() => { close(); setActionsOpen(false); applyMode("annotate"); }} />
+                  {!artifactPreview && <MenuItem icon={<Highlighter size={14} />} label={annotating ? t("pages.annotate.exit") : t("pages.annotate.start")} data-page-annotate="" onClick={() => { close(); setActionsOpen(false); applyMode("annotate"); }} />}
                   <MenuItem icon={<Play size={14} />} label={t("pages.present")} data-page-present="" onClick={() => { close(); setActionsOpen(false); applyMode("present"); }} />
-                  <MenuItem icon={<Pencil size={14} />} label={t("pages.edit")} data-page-edit="" onClick={() => { close(); setActionsOpen(false); applyMode("edit"); }} />
+                  {!artifactPreview && <MenuItem icon={<Pencil size={14} />} label={t("pages.edit")} data-page-edit="" onClick={() => { close(); setActionsOpen(false); applyMode("edit"); }} />}
                   {shown?.kind === "design" && <MenuItem icon={<Palette size={14} />} label={t("pages.designSystem")} data-page-design-system="" onClick={() => { close(); setActionsOpen(false); applyMode("design"); }} />}
                   {/* Download saves the shown version: the page's export (#4099).
                       One row of « ⋯ », wide or narrow (M-20261207-079). No
                       version yet: the row stays out, it is not greyed. The
                       pin is the bar icon only, so it is not repeated here. */}
-                  {shown && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); setActionsOpen(false); void exportVersion(); }} />}
-                  {!commentButton && <MenuItem icon={<MessageSquare size={14} />} label={commentsLabel} onClick={() => { close(); setActionsOpen(false); applyMode("comments"); }} />}
+                  {shown && !artifactPreview && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); setActionsOpen(false); void exportVersion(); }} />}
+                  {!commentButton && !artifactPreview && <MenuItem icon={<MessageSquare size={14} />} label={commentsLabel} onClick={() => { close(); setActionsOpen(false); applyMode("comments"); }} />}
                   {proposed && (
                     <MenuItem icon={<XCircle size={14} />} label={t("pages.decline")} onClick={() => {
                       close();
@@ -628,10 +641,10 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           )}
           <PageFullscreenButton fullscreen={fullscreen || pageModeFullscreen(mode)} disabled={!page} toggle={() => (fullscreen || pageModeFullscreen(mode) ? leaveMode() : applyMode("fullscreen"))} />
           </PageActionCluster>
-          {!page?.conversationOnly && <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "window-no-drag @max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
+          {!artifactPreview && !page?.conversationOnly && <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "window-no-drag @max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
             <Share size={14} /><span className="@max-[34rem]/pagehead:sr-only">{t("pages.share")}</span>
           </button>}
-          {sharing && page && !page.conversationOnly && version !== null && (
+          {sharing && page && !artifactPreview && !page.conversationOnly && version !== null && (
             <PageSharePopover page={page} version={version} linkOff={!policy.linkSharing} onChange={update} onClose={() => setSharing(false)}
               className="absolute right-3 top-[52px]" />
           )}
@@ -650,8 +663,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               {error && <p role="alert" className="px-3 py-1.5 text-[12px] text-danger">{error}</p>}
             </div>
           )}
+          {!gone && <PageSourceLine source={source} />}
           {gone ? (
             <PageUnavailable kind="gone" pageId={pageId} onClose={onClose} />
+          ) : artifactPreview && page && version !== null ? (
+            <PageArtifactFrame key={page.id} botId={page.botId} id={page.id} history={version === page.versions.at(-1)?.n ? null : version}
+              title={t("pages.previewTitle", { title })} look={look} onClose={onClose} />
           ) : failed && !src ? (
             <PageUnavailable kind="failed" detail={error} onClose={onClose} />
           ) : src ? (
@@ -661,7 +678,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           )}
           {/* the in-place ask about a selected passage (#4099); annotation
               mode keeps the selection for its own notes */}
-          {ask && src && !annotating && !gone && (
+          {ask && src && !artifactPreview && !annotating && !gone && (
             <PageSelectionAsk
               frame={innerFrame}
               frameElement={frameRef}

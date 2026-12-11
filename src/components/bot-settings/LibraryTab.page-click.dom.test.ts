@@ -170,7 +170,9 @@ function MainConversation({ state, dispatch, showThreads, rows }: {
         ? createElement(EmbeddedLibraryPage, {
           title: open.title,
           onClose: open.onReturn!,
-          children: createElement("div", { "data-target": open.threadId, "data-kind": open.artifact ? "artifact" : "page" }),
+          // D-20261211-001: a former artifact opens over its conversation as the page it is,
+          // in the one reader: the open page no longer carries an artifact flag, its id says it
+          children: createElement("div", { "data-target": open.threadId, "data-kind": open.pageId.startsWith("art_") ? "artifact" : "page" }),
         })
         : null,
     ),

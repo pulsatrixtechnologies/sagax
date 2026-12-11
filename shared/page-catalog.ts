@@ -7,10 +7,15 @@
 //
 // A caller that draws these entries asks for them (`?catalog=1`): one that
 // does not keeps the two lists it always loaded, each thing once.
-import type { ArtifactSummary } from "./artifacts.ts";
+import { isArtifactId, type ArtifactSummary } from "./artifacts.ts";
 import type { PageVersionSummary, PublishedPageSummary } from "./published-pages.ts";
 
 export const PAGE_CATALOG_PARAM = "catalog";
+
+/** The reader accepts registry ids and the original ids of retained artifacts. */
+export function isPageReaderId(id: string): boolean {
+  return /^[A-Za-z0-9_-]{8,40}$/.test(id) || isArtifactId(id);
+}
 
 /** One document of a former artifact as a page version: `n` is its `rev`. */
 export function formerArtifactVersion(artifact: Pick<ArtifactSummary, "botId">, version: { rev: number; at: number; title: string; bytes?: number }): PageVersionSummary {

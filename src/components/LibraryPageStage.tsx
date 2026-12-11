@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 
 import type { LibraryPage } from "@/lib/library-page";
-import { ArtifactPageSurface } from "./artifacts/ArtifactPageSurface";
 import { EmbeddedLibraryPage } from "./EmbeddedLibraryPage";
 import { PageOpenWindowItem } from "./PageOpenWindowItem";
 import { PageSurface } from "./PageViewer";
@@ -9,15 +8,21 @@ import { PageSurface } from "./PageViewer";
 export function LibraryPageStage({ page, onClose }: { page: LibraryPage; onClose(): void }) {
   return (
     <main data-library-stage="" className="absolute inset-0 z-[41] flex min-h-0 min-w-0 flex-col bg-app">
-      {page.kind === "page" ? (
-        <PageSurface key={page.pageId} pageId={page.pageId} initialTitle={page.title} follow="quiet" onClose={onClose} focusClose commentButton
-          moreItems={(close) => <PageOpenWindowItem page={page} close={close} />} />
-      ) : page.kind === "artifact" ? (
-        <ArtifactPageSurface key={page.artifactId} {...page} onClose={onClose} />
+      {page.kind !== "reader" ? (
+        // every page, one that refreshes itself included, in the one reader (D-20261211-001)
+        <LibraryPageSurface page={page} onClose={onClose} />
       ) : (
         <LibraryReader key={page.path} {...page} onClose={onClose} />
       )}
     </main>
+  );
+}
+
+function LibraryPageSurface({ page, onClose }: { page: Exclude<LibraryPage, { kind: "reader" }>; onClose(): void }) {
+  const opened = page.kind === "page" ? page : { pageId: page.artifactId, botId: page.botId, threadId: page.threadId ?? "", title: page.title };
+  return (
+    <PageSurface key={opened.pageId} pageId={opened.pageId} initialTitle={opened.title} follow="quiet" onClose={onClose} focusClose commentButton
+      moreItems={(close) => <PageOpenWindowItem page={opened} close={close} />} />
   );
 }
 

@@ -13,7 +13,7 @@ import { useScreenPanelOpen } from "@/lib/screen-panel";
 import { ScreenPanelWindowHost } from "@/components/ScreenPanelWindowHost";
 import { ComposeToPicker } from "@/components/ComposeToPicker";
 import {
-  ActivityPanel, ApprovalsPage, ArtifactsHost, ArtifactSidePanel, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ActivityPanel, ApprovalsPage, ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, ScreenPanel, SettingsModal, StagedOrgImport,
 } from "@/components/lazy-screens";
 import { ArchivedBotsPanel } from "@/components/Sidebar";
@@ -255,14 +255,6 @@ export function ShellLayout(shell: ShellNavigation) {
       <div ref={setPanelSlot} data-split-panel-slot="" className="contents" />
       {remoteClient && state.settingsOpen && panelBotId && <BotSurface id={panelBotId}>{(current) => <RemoteAgentSettingsPanel bot={current} />}</BotSurface>}
       {state.personPanelId && <PersonPanel key={`person:${state.personPanelId}`} personId={state.personPanelId} />}
-      {state.artifactPanel && (
-        <ArtifactSidePanel
-          key={`artifact:${state.artifactPanel.artifactId}`}
-          botId={state.artifactPanel.botId}
-          artifactId={state.artifactPanel.artifactId}
-          title={state.artifactPanel.title}
-        />
-      )}
       {remoteClient && state.computerOpen && bot && (
         <BotSurface key={`computer:${bot.id}`} id={bot.id}>{(current) => <RemoteDesktopPanel bot={current} />}</BotSurface>
       )}

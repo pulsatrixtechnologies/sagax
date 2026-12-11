@@ -96,6 +96,9 @@
 //          makes one key read-only, or writable again
 //   GET    /api/pages/:id/live             (2026-10-28) an event stream: who has
 //          the page open (presence) and "threads changed" (server/pages/page-live.ts)
+//   GET    /pages/live/<token>, /pages/data/<token>   (before the gate) a reading
+//          link of a page that refreshes itself follows it live (D-20261211-002,
+//          server/routes/published-page-link-live.ts)
 import { openReading, parseSlugField, patchSlug } from "../pages/page-slug.ts";
 import { readForm } from "./published-page-read-form.ts";
 import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
@@ -116,7 +119,8 @@ import { LINK_SHARING_OFF, PAGES_LINK_MANAGED, pageErrorBody, READER_COMMENTS_OF
 import { publicLinkPage } from "../pages/pages-policy.ts";
 export { publicLinkPage } from "../pages/pages-policy.ts";
 import { commentAnswerDocument, escapeHtml, pageDocument, parseReaderAssets, splitSlides, wrapperDocument, type ReaderAssets } from "../pages/published-pages-render.ts";
-import type { ReaderBoot } from "../../shared/page-reader.ts";
+import { PAGE_LINK_DATA_PREFIX, PAGE_LINK_LIVE_PREFIX, type ReaderBoot } from "../../shared/page-reader.ts";
+import { serveLinkFollow } from "./published-page-link-live.ts";
 import { pageCapabilitiesAny, pageCapabilitiesOf } from "../../shared/page-capabilities.ts";
 import { anonymousBy, anonymousName, READER_ID, READER_ID_HEADER, STATE_LIMITS, STATE_PREFIX, stateLevelFor, stateMayWrite, stateRoleFor, validStateKey, type PageStateEntry, type PageStateView, type StateAccess, type StateRole } from "../../shared/page-state.ts";
 import { applySuggestion, parsePageQuote, parseSuggestion, parseThreadText, suggestable, type PageThread, type PageThreadsAnswer } from "../../shared/page-threads.ts";
@@ -218,6 +222,8 @@ export function readerBoot(input: { page: PageRecord; version: PageVersionRecord
     owner: { name: input.personName },
     can: { share: owner, annotate },
     ...(input.bot ? { bot: input.bot } : {}),
+    // D-20261211-002: its bar follows the link's own stream and hands the page its new data
+    ...(input.page.selfRefresh ? { refreshes: true as const } : {}),
   };
 }
 
@@ -735,6 +741,14 @@ export function handlePublishedPagePublic(options: PublicPageOptions, req: Incom
   const comment = path.startsWith(PAGE_COMMENT_PREFIX);
   const state = path.startsWith(STATE_PREFIX);
   common(res);
+  const follow = path.startsWith(PAGE_LINK_LIVE_PREFIX) ? PAGE_LINK_LIVE_PREFIX : path.startsWith(PAGE_LINK_DATA_PREFIX) ? PAGE_LINK_DATA_PREFIX : null;
+  if (follow) {
+    if (method !== "GET" && method !== "HEAD") return refuseMethod(res);
+    // the reading link's own checks, as its wrapper and its state (D-20261211-002)
+    const opened = openReading(options, tokenAfter(path, follow)).opened;
+    const readable = opened && ownerActive(options, opened.page) && readableBy(options, opened.page, options.viewer(req)) ? opened.page : null;
+    return serveLinkFollow(options, req, res, method, follow === PAGE_LINK_LIVE_PREFIX ? "live" : "data", readable);
+  }
   if (state) {
     if (method === "PUT") return serveStateWrite(options, req, res, path);
     return method === "GET" || method === "HEAD" ? serveState(options, req, res, path, method) : refuseMethod(res);

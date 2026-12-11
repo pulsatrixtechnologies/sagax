@@ -24,9 +24,18 @@ export function fetchArtifact(botId: string, id: string): Promise<Artifact> {
   return api<{ artifact: Artifact }>(one(botId, id)).then((body) => body.artifact);
 }
 
-export function fetchArtifactVersions(botId: string, id: string): Promise<number[]> {
-  return api<{ artifact: Pick<Artifact, "rev">; versions?: { rev: number }[] }>(`${one(botId, id)}?versions=1`)
-    .then(({ artifact, versions }) => [...(versions ?? []).map((version) => version.rev), artifact.rev]);
+function fetchArtifactHistory(botId: string, id: string) {
+  return api<{ artifact: Pick<Artifact, "rev">; versions?: Pick<Artifact, "html" | "data" | "rev">[] }>(`${one(botId, id)}?versions=1`);
+}
+
+export async function fetchArtifactVersions(botId: string, id: string): Promise<number[]> {
+  const { artifact, versions } = await fetchArtifactHistory(botId, id);
+  return [...(versions ?? []).map((version) => version.rev), artifact.rev];
+}
+
+export async function fetchArtifactVersion(botId: string, id: string, rev: number): Promise<Pick<Artifact, "html" | "data"> | null> {
+  const { versions } = await fetchArtifactHistory(botId, id);
+  return versions?.find((version) => version.rev === rev) ?? null;
 }
 
 export function restoreArtifactVersion(botId: string, id: string, rev: number): Promise<unknown> {

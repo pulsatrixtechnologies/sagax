@@ -9,6 +9,7 @@ import { parseReaderBoot, READER_ACTIONS_ID, READER_BOOT_ID, READER_MASCOT_ID } 
 import { watchPageCapabilities } from "./capabilities";
 import { ReaderActions } from "./ReaderActions";
 import { watchPageSize } from "./print";
+import { followSourceData } from "./source-data";
 import { watchPageState } from "./state";
 import "./reader.css";
 
@@ -26,6 +27,8 @@ watchPageSize(document.querySelector("iframe"));
 const config = boot();
 // the page's shared state (#1544), for every reader
 watchPageState(document.querySelector("iframe"), config);
+// a page that refreshes itself: its later refreshes, live (D-20261211-002)
+followSourceData(document.querySelector("iframe"), config);
 // what the page may ask of Sagax (#3413): the broker answers its messages with
 // this reader's own session; a page that declares nothing is unchanged
 const capabilities = config ? watchPageCapabilities(document.querySelector("iframe"), { ...(config.pageId ? { pageId: config.pageId } : {}), version: config.version, signedIn: Boolean(config.me), lang: config.lang }) : null;

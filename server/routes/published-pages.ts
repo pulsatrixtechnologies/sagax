@@ -113,6 +113,8 @@ import type { PageError, PageRecord, PageVersionRecord, PublishedPages } from ".
 import { pageMayEdit, pageOwnedBy, pageReadable, sharedLibraryVersion, viewerFromKey, viewerKey, type PageViewer } from "../pages/published-page-access.ts";
 export { pageMayEdit, pageOwnedBy, pageReadable, type PageViewer } from "../pages/published-page-access.ts";
 import { LINK_SHARING_OFF, PAGES_LINK_MANAGED, pageErrorBody, READER_COMMENTS_OFF, failed } from "../pages/published-pages-answers.ts";
+import { publicLinkPage } from "../pages/pages-policy.ts";
+export { publicLinkPage } from "../pages/pages-policy.ts";
 import { commentAnswerDocument, escapeHtml, pageDocument, parseReaderAssets, splitSlides, wrapperDocument, type ReaderAssets } from "../pages/published-pages-render.ts";
 import type { ReaderBoot } from "../../shared/page-reader.ts";
 import { pageCapabilitiesAny, pageCapabilitiesOf } from "../../shared/page-capabilities.ts";
@@ -469,12 +471,6 @@ function serveReaderComment(options: PublicPageOptions, req: IncomingMessage, re
  * id. Pure. */
 export function stateView(state: Record<string, PageStateEntry>, nameOf: (by: string) => string, handleOf?: (by: string) => string): Record<string, PageStateView> {
   return Object.fromEntries(Object.entries(state).map(([key, entry]) => [key, { value: entry.value, name: nameOf(entry.by), at: entry.at, ...(handleOf ? { who: handleOf(entry.by) } : {}) }]));
-}
-
-/** Whether a page is open to readers who are not signed in: shared with
- * anyone who has the link, and the organization allows public links. Pure. */
-export function publicLinkPage(page: Pick<PageRecord, "access">, policy: PagesPolicy): boolean {
-  return page.access === "link" && policy.linkSharing !== false;
 }
 
 /** The whole state answer: values, who may write what, and the reader's

@@ -1,21 +1,12 @@
 // The answers the published-page routes give when the organization's policy
-// or the store refuses (server/routes/published-pages.ts). One place, so a
-// route file that holds many routes does not carry the same two sentences
+// or the store refuses (server/routes/published-pages.ts). The public-links
+// sentences live in pages-policy.ts and are re-exported here. One place, so
+// a route file that holds many routes does not carry the same two sentences
 // twice, and so the codes the app reads (pageErrorText) have one home.
 import type { PageError } from "./published-pages.ts";
+import { PUBLIC_LINKS_CLOSED } from "./pages-policy.ts";
 
-/** The organization's public links are off: publishing to a link, or moving a
- * page to one, answers this. */
-export const LINK_SHARING_OFF = { error: "Your organization turned off public links for pages. Choose My organization instead.", code: "link_sharing_off" };
-
-/** [D-20261210-031] On an organization server the app's admin route refuses
- * to write public links. The console keeps writing them. Same sentence as
- * the read-only switch. */
-export const PAGES_LINK_MANAGED = { error: "Managed in Perspicax", code: "managed_in_perspicax" };
-
-/** [D-20261210-032] Told to the bot up front, only while public links are
- * closed, so it never offers one. Not part of any tool description. */
-export const PUBLIC_LINKS_CLOSED = "Public links are turned off by your organization: share with My organization or keep the page private.";
+export { LINK_SHARING_OFF, PAGES_LINK_MANAGED, PUBLIC_LINKS_CLOSED } from "./pages-policy.ts";
 
 /** One page id under the pages API, or that id plus publish. The segments are
  * checked in code: a route-shaped pattern here would be listed as a route. */

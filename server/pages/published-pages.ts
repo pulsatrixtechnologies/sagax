@@ -36,7 +36,8 @@ import { join } from "node:path";
 import { PageThumbnails } from "./page-thumbnails.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { sanitizePageLook, type PageLook } from "../../src/lib/page-look.ts";
-import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIGN_SYSTEM_LIMITS, findDesignSystem, ownDesignSystemId, parseDesignTokens, type DesignSystem } from "../../src/lib/design-systems.ts";
+import type { DesignSystem } from "../../src/lib/design-systems.ts";
+import { PageDesignSystems } from "./page-design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, sameOwner, sharedPagesFor } from "./page-reach.ts";
@@ -51,7 +52,7 @@ import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } 
 export type { PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
-import { keptPagesPolicy, pagesPolicyOf, storedPagesPolicy, storedPagesPolicyAfter, type StoredPagesPolicy } from "./pages-policy.ts";
+import { keptPagesPolicy, PublicLinksPolicy, storedPagesPolicy, type StoredPagesPolicy } from "./pages-policy.ts";
 import {
   PAGE_FRAME_TICKET_MS,
   PAGE_LIMITS,
@@ -111,7 +112,7 @@ export class PublishedPages {
   private readonly looksFile: string;
   private looksCache: Record<string, PageLook> | null = null;
   /** Each person's own design systems (#2717), kept apart like the looks. */
-  private readonly designSystemsFile: string;
+  private readonly designs: PageDesignSystems;
   private indexUnreadable = false;
   private looksUnreadable = false;
 
@@ -119,17 +120,21 @@ export class PublishedPages {
 
   /** An organization server: public links stay off until an admin turns
    * them on (server/pages/pages-policy.ts). */
-  private readonly organization: () => boolean;
+  private readonly links: PublicLinksPolicy;
 
   constructor(dataDir: string, clock: () => number = Date.now, organization: () => boolean = () => false) {
     this.clock = clock;
-    this.organization = organization;
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.file = join(dataDir, "published-pages.json");
     this.contentDir = join(dataDir, "published-pages");
     this.thumbnails = new PageThumbnails(this.contentDir);
     this.looksFile = join(dataDir, "published-pages-looks.json");
-    this.designSystemsFile = join(dataDir, "published-pages-design-systems.json");
+    this.designs = new PageDesignSystems(join(dataDir, "published-pages-design-systems.json"));
+    this.links = new PublicLinksPolicy(
+      () => this.storedPolicy(),
+      organization,
+      (policy) => this.save(this.snapshot(), policy),
+    );
     const keyFile = join(dataDir, "published-pages.key");
     if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(32), { mode: 0o600 });
     this.key = readFileSync(keyFile);
@@ -256,103 +261,34 @@ export class PublishedPages {
     return look;
   }
 
-  /** A person's own design systems (#2717), newest first. An unreadable
-   * file reads as none: they are rebuilt by the bot from the person's code. */
-  ownDesignSystems(owner: string | undefined): DesignSystem[] {
-    return this.allDesignSystems()[(owner ?? "").toLowerCase()] ?? [];
-  }
+  /** A person's own design systems (#2717). The file lives in page-design-systems.ts. */
+  ownDesignSystems(owner: string | undefined): DesignSystem[] { return this.designs.own(owner); }
 
   /** The built-in systems, then the person's own. */
-  designSystems(owner: string | undefined): DesignSystem[] {
-    return [...BUILTIN_DESIGN_SYSTEMS, ...this.ownDesignSystems(owner)];
-  }
+  designSystems(owner: string | undefined): DesignSystem[] { return this.designs.list(owner); }
 
-  /** Keep a person's own system (taken from their code): same name, same
-   * id, replaced. Null when no token is usable. */
-  saveDesignSystem(owner: string | undefined, name: string, tokens: unknown): DesignSystem | null {
-    const clean = parseDesignTokens(tokens);
-    const label = name.replace(/\s+/g, " ").trim().slice(0, DESIGN_SYSTEM_LIMITS.name);
-    if (!clean || !label) return null;
-    const system: DesignSystem = { id: ownDesignSystemId(label), name: label, tokens: clean };
-    const key = (owner ?? "").toLowerCase();
-    const all = { ...this.allDesignSystems() };
-    all[key] = [system, ...(all[key] ?? []).filter((entry) => entry.id !== system.id)].slice(0, DESIGN_SYSTEM_LIMITS.systemsPerOwner);
-    writeFileAtomic(this.designSystemsFile, JSON.stringify({ version: 1, systems: all }), { mode: 0o600 });
-    return system;
-  }
+  /** Keep a person's own system (taken from their code): same name, same id, replaced. */
+  saveDesignSystem(owner: string | undefined, name: string, tokens: unknown): DesignSystem | null { return this.designs.save(owner, name, tokens); }
 
   /** Forget one of the person's own systems. */
-  deleteDesignSystem(owner: string | undefined, id: string): boolean {
-    const key = (owner ?? "").toLowerCase();
-    const all = { ...this.allDesignSystems() };
-    const before = all[key] ?? [];
-    const after = before.filter((entry) => entry.id !== id);
-    if (after.length === before.length) return false;
-    all[key] = after;
-    writeFileAtomic(this.designSystemsFile, JSON.stringify({ version: 1, systems: all }), { mode: 0o600 });
-    return true;
-  }
+  deleteDesignSystem(owner: string | undefined, id: string): boolean { return this.designs.delete(owner, id); }
 
-  private allDesignSystems(): Record<string, DesignSystem[]> {
-    try {
-      const raw = JSON.parse(readFileSync(this.designSystemsFile, "utf8")) as unknown;
-      if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.systems)) return {};
-      const out: Record<string, DesignSystem[]> = {};
-      for (const [key, list] of Object.entries(raw.systems)) {
-        if (!Array.isArray(list)) continue;
-        out[key] = list.flatMap((entry) => {
-          if (!isRecord(entry) || typeof entry.id !== "string" || typeof entry.name !== "string") return [];
-          const tokens = parseDesignTokens(entry.tokens);
-          return tokens ? [{ id: entry.id, name: entry.name, tokens }] : [];
-        });
-      }
-      return out;
-    } catch {
-      return {};
-    }
-  }
-
-  /** A design's content with its system: the one named, else the person's
-   * tokens saved under that name (or "My design system"), else the one it
-   * already carries, else Sagax. */
   private designContent(owner: string | undefined, content: string, designSystem?: string, designTokens?: unknown): { ok: true; content: string } | PageError {
-    let system: DesignSystem | undefined;
-    if (designTokens !== undefined) {
-      system = this.saveDesignSystem(owner, designSystem ?? "My design system", designTokens) ?? undefined;
-      if (!system) return refuse(400, "bad_tokens", "design_tokens: no usable CSS custom property (--name: value) was found.");
-    } else if (designSystem) {
-      system = findDesignSystem(this.designSystems(owner), designSystem);
-      if (!system) {
-        const known = this.designSystems(owner).map((entry) => entry.id).join(", ");
-        return refuse(400, "unknown_design_system", `design_system: unknown. Known: ${known}. Send design_tokens to add one from the person's code.`);
-      }
-    } else if (/data-sagax-design-system=/i.test(content)) {
-      return { ok: true, content };
-    } else {
-      system = findDesignSystem(BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM)!;
-    }
-    return { ok: true, content: applyDesignSystem(content, system) };
+    return this.designs.content(owner, content, designSystem, designTokens);
   }
-
-  /** The organization's switch for public links: on by default on a
-   * one-person server, off on an organization server until an admin turns
-   * it on [D-20261210-027]. */
-  policy(): PagesPolicy {
-    return pagesPolicyOf(this.storedPolicy(), this.organization());
-  }
-
-  setPolicy(change: Partial<PagesPolicy>): PagesPolicy {
-    this.save(this.snapshot(), storedPagesPolicyAfter(this.storedPolicy(), change));
-    return this.policy();
-  }
-
-  /** An organization server: the console owns public links [D-20261210-031]. */
-  organizationServer(): boolean { return this.organization(); }
 
   private storedPolicy(): StoredPagesPolicy {
     this.load();
     return this.cached?.policy ?? {};
   }
+
+  /** The organization's switch for public links (server/pages/pages-policy.ts). */
+  policy(): PagesPolicy { return this.links.read(); }
+
+  setPolicy(change: Partial<PagesPolicy>): PagesPolicy { return this.links.change(change); }
+
+  /** An organization server: the console owns public links [D-20261210-031]. */
+  organizationServer(): boolean { return this.links.organizationServer(); }
 
   /** Callers get copies: the cached index is never changed in place. */
   private snapshot(): PageRecord[] {

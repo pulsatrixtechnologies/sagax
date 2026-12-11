@@ -382,13 +382,13 @@ export function createPrepareValidateStartTurn(
   // turn while this one is still between its admission check and its dispatch.
   // [D-20261207-080] a routine, webhook or wake whose account is refused
   // runs this turn on the bot's fallback. A person's turn is unchanged.
-  // The note reads the remapped account after that settle; it is queued on
-  // the settle itself (no await at this call site), and awaited below once
-  // the admission check has run, before the turn dispatches.
+  // [D-20261210-016] The remap holds no await, so its move is done when it
+  // returns: the note reads that account now, with no await here, before the
+  // engine below is read, so a move reaches the engine that runs the turn.
+  // The remap's promise is still awaited below, after the admission check.
   const accountRemap = remapTurnAccount(state);
-  const unattendedNote = state.opts?.automationSource
-    ? accountRemap.then(() => noteRefusedAccountTurn(state, host))
-    : undefined;
+  if (state.opts?.automationSource) noteRefusedAccountTurn(state, host);
+  const unattendedNote = state.opts?.automationSource ? accountRemap : undefined;
   state.instance = registry.get(state.bot.modelSelection.instanceId);
   if (!state.instance) {
     // Still on the removed Computer engine: its move failed or found no

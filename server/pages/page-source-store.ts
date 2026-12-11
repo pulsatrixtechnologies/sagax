@@ -175,10 +175,13 @@ export function createPageSourceStore(options: {
         page.versions.push(sourcePageVersion(next.rev, next, next.updatedAt));
         content(page.id, next.rev, next.html);
         page.history.push({ at: next.updatedAt, action: "propose", version: next.rev });
+        // the oldest go first; a version the person published stays
         while (page.versions.length > PAGE_SOURCE_VERSIONS) {
-          const gone = page.versions.shift()!;
-          content(page.id, gone.n, null);
-          if (entry.versions) delete entry.versions[String(gone.n)];
+          const at = page.versions.findIndex((version) => version.n !== page.currentVersion);
+          if (at < 0) break;
+          const [gone] = page.versions.splice(at, 1);
+          content(page.id, gone!.n, null);
+          if (entry.versions) delete entry.versions[String(gone!.n)];
         }
         if (next.title !== current.title) delete page.title;
       }

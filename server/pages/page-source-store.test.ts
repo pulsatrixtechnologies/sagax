@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createArtifactStore, type ArtifactRun } from "../artifacts/artifacts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { ARTIFACT_LIMITS, type ArtifactsFrame } from "../../shared/artifacts.ts";
+import { ARTIFACT_LIMITS, summarizeArtifact, type ArtifactsFrame } from "../../shared/artifacts.ts";
 import { createArtifactRefresher } from "./page-source-refresh.ts";
 import { createPageSourceStore, joinArtifactStores } from "./page-source-store.ts";
 import { PublishedPages } from "./published-pages.ts";
@@ -176,5 +176,40 @@ describe("a page that refreshes itself", () => {
     expect(theirs).not.toContain('"count"');
     // any other page: the frame it always had
     expect(pageDocument({ kind: "html", title: "t", content: html }, {})).not.toContain("onData:function");
+  });
+
+  it("keeps 31 documents as the artifact store did, and counts apart from the person's other pages", () => {
+    const { open, tick } = setup();
+    const { pages, store } = open();
+    const made = store.create("bot-a", "t1", { ...widget, source, interval_seconds: 30 }, "ana@example.test");
+    if (!made.ok) throw new Error("create");
+    for (let n = 0; n < 35; n += 1) {
+      tick();
+      expect(store.update("bot-a", made.artifact.id, { html: `<p>${n}</p>` }).ok).toBe(true);
+    }
+    expect(pages.get(made.artifact.id)!.versions).toHaveLength(31);
+    expect(store.versions(made.artifact.id)).toHaveLength(30);
+    // the person's pages keep their own caps: 50 more pages for the same person and bot
+    for (let n = 0; n < 50; n += 1) {
+      const proposed = pages.propose({ ownerId: "ana@example.test", botId: "bot-a", threadId: `t${n}`, title: `P${n}`, kind: "markdown", content: "# x" });
+      expect(proposed.ok, `page ${n}`).toBe(true);
+    }
+    expect(pages.propose({ ownerId: "ana@example.test", botId: "bot-a", threadId: "t-last", title: "One more", kind: "markdown", content: "# x" })).toMatchObject({ ok: false });
+  });
+
+  it("reads a page's document only when asked: the refresher and a list never do", () => {
+    const { dir, now } = setup();
+    const registry = new PublishedPages(dir, now);
+    let reads = 0;
+    const pages = Object.assign(Object.create(registry) as PublishedPages, { content: (id: string, n: number) => { reads += 1; return registry.content(id, n); } });
+    const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json"), now });
+    for (let n = 0; n < 3; n += 1) store.create("bot-a", "t1", { ...widget, source, interval_seconds: 30 });
+    reads = 0;
+    const listed = store.all().map(summarizeArtifact);
+    expect(listed).toHaveLength(3);
+    expect(listed[0]).not.toHaveProperty("html");
+    expect(reads).toBe(0);
+    expect(store.get(listed[0]!.id)!.html).toBe(widget.html);
+    expect(reads).toBe(1);
   });
 });

@@ -87,8 +87,10 @@ export interface Artifact {
 export type ArtifactSummary = Omit<Artifact, "html" | "data"> & { dataAt?: number };
 
 export function summarizeArtifact(artifact: Artifact): ArtifactSummary {
-  const { html: _html, data, ...rest } = artifact;
-  return data ? { ...rest, dataAt: data.at } : rest;
+  // by key, so a document read only when asked (server/pages/page-source-store.ts) is not read for a list
+  const rest: Record<string, unknown> = {};
+  for (const key of Object.keys(artifact)) if (key !== "html" && key !== "data") rest[key] = (artifact as unknown as Record<string, unknown>)[key];
+  return (artifact.data ? { ...rest, dataAt: artifact.data.at } : rest) as ArtifactSummary;
 }
 
 /** The live frame the server sends when a bot's artifacts change. */

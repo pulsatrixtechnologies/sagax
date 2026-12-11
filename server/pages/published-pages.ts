@@ -531,19 +531,19 @@ export class PublishedPages {
       return refuse(404, "not_found", "page_id: no page of this conversation has that id. Leave it out to propose a new page.");
     }
     const sizeOf = (entry: PageRecord) => entry.versions.reduce((inner, version) => inner + version.bytes, 0) + this.keptBytes(entry.id);
-    const total = pages.reduce((sum, entry) => sum + sizeOf(entry), 0);
+    const total = pages.reduce((sum, entry) => sum + (entry.selfRefresh ? 0 : sizeOf(entry)), 0);
     if (total + bytes > PAGE_LIMITS.totalBytes) return refuse(409, "server_full", "Published pages are full on this server; the person must delete some first.");
     // The person's own share, for a new page and for a new version alike
     // (a new version counts against the page's person).
     const person = page ? page.ownerId : input.ownerId;
-    const theirs = pages.filter((entry) => sameOwner(entry.ownerId, person)).reduce((sum, entry) => sum + sizeOf(entry), 0);
+    const theirs = pages.filter((entry) => !entry.selfRefresh && sameOwner(entry.ownerId, person)).reduce((sum, entry) => sum + sizeOf(entry), 0);
     if (theirs + bytes > PAGE_LIMITS.bytesPerOwner) return refuse(409, "owner_full", "This person's pages are full; they must delete some first.");
     if (!page) {
-      if (pages.length >= PAGE_LIMITS.pages) return refuse(409, "too_many", `This server keeps at most ${PAGE_LIMITS.pages} pages; the person must delete one first.`);
-      if (pages.filter((entry) => sameOwner(entry.ownerId, input.ownerId)).length >= PAGE_LIMITS.pagesPerOwner) {
+      if (pages.filter((entry) => !entry.selfRefresh).length >= PAGE_LIMITS.pages) return refuse(409, "too_many", `This server keeps at most ${PAGE_LIMITS.pages} pages; the person must delete one first.`);
+      if (pages.filter((entry) => !entry.selfRefresh && sameOwner(entry.ownerId, input.ownerId)).length >= PAGE_LIMITS.pagesPerOwner) {
         return refuse(409, "too_many_owner", `This person has ${PAGE_LIMITS.pagesPerOwner} pages; they must delete one first.`);
       }
-      if (pages.filter((entry) => entry.botId === input.botId).length >= PAGE_LIMITS.pagesPerBot) {
+      if (pages.filter((entry) => !entry.selfRefresh && entry.botId === input.botId).length >= PAGE_LIMITS.pagesPerBot) {
         return refuse(409, "too_many_bot", `This bot already proposed ${PAGE_LIMITS.pagesPerBot} pages; the person must delete one first.`);
       }
       page = {

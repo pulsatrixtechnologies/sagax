@@ -48,9 +48,15 @@ export function BotChatWindow({ botId }: { botId: string }) {
         <main
           data-bot-chat-window={botId}
           data-inset={insetChrome() || undefined}
-          className="app-content-frame bot-chat-window relative flex h-dvh min-w-0 flex-col bg-app text-ink"
+          className="bot-chat-window relative flex h-dvh min-h-0 min-w-0 flex-col bg-app text-ink"
         >
-          <ChatView bot={bot} />
+          {/* The light skin sets height:auto on .app-content-frame so a column
+              in the shell row can stretch. This window is the page, so that
+              height stays on the stretched child and the window keeps the
+              viewport: otherwise the column collapses and clips the composer. */}
+          <div className="app-content-frame relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
+            <ChatView bot={bot} />
+          </div>
         </main>
       </ThreadRefsProvider>
     </ConfirmProvider>

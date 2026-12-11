@@ -745,6 +745,46 @@ add({ id: "chat-pinned-waiting", phase: "main", note: "the pinned waiting card f
     await waitOnPerson(ctx, "Ara");
   } });
 
+// L9: the account menu's usage rows, the message-bar pill, its detail, and
+// the weekly limit sentence. The fixture answers only when
+// SAGAX_PARITY_PLAN_USAGE=1, so the other captures stay as they are.
+add({ id: "usage-menu", phase: "main", note: "account menu with the Usage rows open",
+  open: async (ctx) => {
+    await ctx.click('[aria-label="Parity Person"]');
+    await ctx.click({ text: /^Usage$/ });
+    await ctx.waitFor(`Boolean(document.querySelector("[data-usage-detail], [data-usage-account]"))`, { timeoutMs: 15_000 });
+  } });
+add({ id: "usage-pill", phase: "main", note: "the usage pill in the message bar, detail closed",
+  open: async (ctx) => {
+    await ctx.waitFor(`Boolean(document.querySelector("[data-usage-pill]"))`, { timeoutMs: 15_000 });
+  } });
+// The transcript's New line is the unread cursor, not this surface. It
+// comes and goes with the clock, so the capture clears it and the shot
+// stays the usage detail.
+async function clearUnreadDivider(ctx) {
+  await ctx.eval(`(() => {
+    const bot = __parity.state().bots.find((b) => b.name === "Ara");
+    if (bot && bot.threadId) __parity.dispatch({ type: "unreadDividerDone", threadId: bot.threadId });
+    return true;
+  })()`);
+  await ctx.waitFor(`!document.querySelector("[data-unread-divider]")`, { timeoutMs: 3_000 }).catch(() => {});
+}
+
+add({ id: "usage-detail", phase: "main", note: "the usage detail over the message bar",
+  open: async (ctx) => {
+    await clearUnreadDivider(ctx);
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-half="usage"]'))`, { timeoutMs: 15_000 });
+    await ctx.click('[data-composer-meter-half="usage"]');
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-detail="usage"]'))`, { timeoutMs: 8_000 });
+  } });
+add({ id: "limit-notice", phase: "main", note: "the usage detail, where a weekly limit sentence sits when the Mac draws one",
+  open: async (ctx) => {
+    await clearUnreadDivider(ctx);
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-half="usage"]'))`, { timeoutMs: 15_000 });
+    await ctx.click('[data-composer-meter-half="usage"]');
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-detail="usage"]'))`, { timeoutMs: 8_000 });
+  } });
+
 export const NOT_CAPTURED = [
   { id: "floating-mascot", why: "desktop-only: a bot floated onto the macOS desktop is its own frameless always-on-top Electron window (electron/floating-bot-window.mjs); nothing is drawn in the main window" },
   { id: "update-banner", why: "needs the Electron updater bridge (window.ogb.updater); the iPad updates through the App Store" },

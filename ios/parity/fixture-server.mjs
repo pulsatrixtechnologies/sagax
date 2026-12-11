@@ -172,6 +172,9 @@ function startServer(port, webhook) {
       // headless Chrome: since #2930 a local browser is no longer the owner
       // unless this development switch says so (server/auth/request-auth.ts).
       SAGAX_DEV_TRUST_LOCAL_BROWSER: "1",
+      // The usage surfaces' captures set this. The server's env is built
+      // here, not inherited, so the flag has to be copied across.
+      ...(process.env.SAGAX_PARITY_PLAN_USAGE === "1" ? { SAGAX_PARITY_PLAN_USAGE: "1" } : {}),
       ...(THREAD_TITLES ? { FAKE_CLAUDE_TEXT_FILE: join(home, "thread-title.txt") } : {}),
       // No stub layer for the solo dataset: the open-source edition runs with
       // every feature on, the monthly budget included. PARITY_ORG=1 adds one

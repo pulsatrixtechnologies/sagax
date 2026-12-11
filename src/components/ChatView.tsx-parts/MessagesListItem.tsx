@@ -1,13 +1,12 @@
-import { StepBoundary, stepFallbackText } from "../MessageBoundary";
-import { use, type ReactNode } from "react";
+import { StepBoundary, stepFallbackText, stepIdOf } from "../MessageBoundary";
+import { memo, use, type ReactNode } from "react";
 import { ChatBusyContext } from "@/components/MessageActions";
 import { openBot, openThread, type Action, type Bot, type ConfigStatus, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import { isPureLeakedSystemHarnessMessage } from "../../../shared/system-message-guard.ts";
 import { failedTurnCause, isAccountHoldFailure, isEngineLimitFailure, isPreSendRefusal } from "@/lib/failed-turn";
 import { peerLine, peerRelay, peerRequest } from "@/lib/peer-message";
-import { exchangeJumpStays, startsNewStretch, visibleEdge } from "@/lib/bot-exchange";
-import { voiceCallVisibleSpan } from "@/lib/voice-call-transcript";
+import { exchangeJumpStays, type ExchangeRun } from "@/lib/bot-exchange";
 import { VoiceCallCard } from "../VoiceCallCard";
 import { BotExchangeChip, TranscriptDate } from "../BotExchangeChip";
 import { GotoGroupChip } from "../GotoGroupChip";
@@ -17,8 +16,7 @@ import { TeamNoteLine } from "../TeamNoteLine";
 import { QuietModeLine } from "../QuietModeLine";
 import { PeerOutcomeLine } from "../PeerOutcomeLine";
 import { isPeerOutcomeLine } from "@/lib/peer-outcome-line";
-import { teamNoteCount, teamNoteFolded } from "@/lib/team-work";
-import { silentChatItem, type GotoTarget } from "@/lib/goto-lines";
+import type { GotoTarget } from "@/lib/goto-lines";
 import { StatusActivityRow } from "@/components/StatusActivityRow";
 import { CancelledTurnRow } from "../CancelledTurnRow";
 import { ActivityRun } from "../ActivityRun";
@@ -59,23 +57,23 @@ import { VideoPlayerWidget } from "../video/VideoPlayerWidget";
 import { showToolCallsEnabled } from "@/lib/feature-flags";
 import { activityRowShown } from "@/lib/tool-activity-rows";
 import { isStatusActivity, isTurnStoppedNotice } from "@/lib/activity-runs";
-import { foldsLiveTurn } from "@/lib/tool-liveness";
-import { LiveTurnsContext } from "@/hooks/use-live-tool-ids";
 import { isFailedTeammateStep } from "@/lib/step-label";
 import { botNames } from "../ToolActivity";
 import { SeenByRow, type SeenFace } from "../SeenBy";
 import { formatTime } from "@/state/store";
 import type { EffectivePlace } from "@/lib/place";
-import type { TranscriptLookups } from "@/lib/transcript-derivations";
 import type { Dispatch } from "react";
 import type { AppState } from "@/state/store";
 import { ActivityChip, AttentionRow, RoutineRunRow, WaitingHistoryLine } from "./chips";
 import { usePinnedHeld } from "@/lib/pinned-waiting";
-import { routineRunWidgetRow } from "@/lib/routine-result-stack";
 import { Bubble } from "./Bubble";
 import { FailedTurnRow } from "./ErrorRows";
 import type { ListedItem } from "./types";
 import { VirtualRow } from "../VirtualRow";
+
+import { listedItemMessages } from "./transcript-row-neighbours";
+import { shallowEqual } from "@/state/store-selector";
+import { equalRows } from "@/state/view-slices";
 
 /** A transcript row's height before it was ever drawn (VirtualRow). */
 export const TRANSCRIPT_ROW_ESTIMATE = 160;
@@ -85,18 +83,17 @@ export function transcriptRowKey(item: ListedItem): string {
   return `${item.kind}:${listedItemMessages(item)[0]?.id ?? (item.kind === "voiceCall" ? item.callId : "")}`;
 }
 
-export function listedItemMessages(item: ListedItem): readonly Message[] {
-  return item.kind === "message" ? [item.message] : item.kind === "exchange" ? item.run.messages : item.messages;
-}
 
 export const DRAWN_TAIL_ROWS = 3;
 
-export function MessagesListItem({
+function MessagesListItem({
   item,
   accessPlace,
-  index,
-  items,
-  windowIds,
+  dayAt,
+  dateReference,
+  adjacentRelay,
+  teamNotes,
+  drawnTail,
   focusedId,
   divider,
   place,
@@ -108,27 +105,29 @@ export function MessagesListItem({
   botName,
   hasMore,
   engine,
-  lookups,
-  canRetryLast,
+  versions,
+  replyTargets,
+  onRetry,
   pinnedMessageId,
-  editingId,
-  emergingId,
-  lastBotTextId,
-  newestMessageId,
-  newestUserMessageId,
+  editing,
+  emerging,
+  regenerate,
+  eagerAttachments,
   transcript,
   onStartEdit,
   onCancelEdit,
   onSubmitEdit,
-  onRegenerate,
   onReply,
-  seen,
+  seenFaces,
   config,
   appleMobileWeb,
   showThreads,
   getState,
   dispatch,
-  latestPageVersionById,
+  latestPageVersion,
+  routineWidget,
+  liveRun,
+  locale,
   pinnedHistory,
   eager: eagerAsked,
 }: {
@@ -137,9 +136,11 @@ export function MessagesListItem({
   eager: boolean;
   item: ListedItem;
   accessPlace?: AccessNoticePlace;
-  index: number;
-  items: ListedItem[];
-  windowIds: Set<string>;
+  dayAt: number | undefined;
+  dateReference: number | undefined;
+  adjacentRelay: boolean;
+  teamNotes: number | undefined;
+  drawnTail: boolean;
   focusedId: string | null;
   divider: ReactNode;
   place: EffectivePlace;
@@ -151,61 +152,42 @@ export function MessagesListItem({
   botName: string;
   hasMore: boolean;
   engine: InstanceInfo | undefined;
-  lookups: TranscriptLookups;
-  canRetryLast: boolean;
+  versions: readonly Message[] | undefined;
+  replyTargets: readonly (Message | undefined)[] | undefined;
+  onRetry?: () => void;
   pinnedMessageId?: string;
   pinnedHistory?: boolean;
-  editingId: string | null;
-  emergingId?: string | null;
-  lastBotTextId: string | undefined;
-  newestMessageId?: string;
-  newestUserMessageId?: string;
-  transcript: Message[];
+  editing: boolean;
+  emerging: boolean;
+  regenerate?: () => void;
+  eagerAttachments: boolean;
+  transcript?: Message[];
   onStartEdit: (id: string) => void;
   onCancelEdit: () => void;
   onSubmitEdit: (id: string, text: string) => void;
-  onRegenerate: () => void;
   onReply: (message: Message) => void;
-  seen?: { messageId: string; faces: SeenFace[] } | null;
+  seenFaces?: SeenFace[];
   config: ConfigStatus | null | undefined;
   appleMobileWeb: boolean;
   showThreads: boolean;
   getState: () => AppState;
   dispatch: Dispatch<Action>;
-  latestPageVersionById: Map<string, number>;
+  latestPageVersion?: number;
+  routineWidget?: Message;
+  liveRun: boolean;
+  locale: string;
 }): ReactNode {
-  const edgeOf = (entry: ListedItem) =>
-    entry.kind === "voiceCall"
-      ? voiceCallVisibleSpan(entry.messages, windowIds)
-      : entry.kind === "gotoGroup" || entry.kind === "messagedLine" || entry.kind === "askLine" || entry.kind === "incomingLine"
-        ? { first: entry.messages[0]!, last: entry.messages.at(-1)! }
-        : visibleEdge(entry);
-  const hiddenRun = (entry: ListedItem) => entry.kind === "run" && !showToolCalls && entry.messages.every((step) => step.kind === "activity");
-  let prev: Message | undefined;
-  for (let j = index - 1; j >= 0; j--) {
-    const candidate = items[j]!;
-    if (hiddenRun(candidate)) continue;
-    prev = edgeOf(candidate).last;
-    break;
-  }
-  const first = edgeOf(item).first;
-  // The single-message rows right above this one, nearest first.
-  const rowsAbove = () => {
-    const rows: Message[] = [];
-    for (let j = index - 1; j >= 0 && items[j]!.kind === "message"; j--) rows.push((items[j] as { message: Message }).message);
-    return rows;
-  };
-  const newDay = startsNewStretch(prev?.at, first.at);
+  // Some row labels read the active catalog directly.
+  void locale;
   const rowKey = transcriptRowKey(item);
-  const rowClass = index >= items.length - DRAWN_TAIL_ROWS || listedItemMessages(item).some((row) => row.id === focusedId)
-    ? "contents" : "transcript-row";
+  const rowClass = drawnTail || focusedId !== null ? "contents" : "transcript-row";
   // The drawn tail always holds its content: a row without a box cannot be
-  // virtualized (VirtualRow's rowHasNoBox, #3122).
+  // virtualized (see VirtualRow, #3122).
   const eager = eagerAsked || rowClass === "contents";
   if (item.kind === "gotoGroup") {
     return (
       <VirtualRow key={item.id} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
-        {newDay && <TranscriptDate at={first.at} />}
+        {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
         {divider}
         <div className="contents" data-mid={item.messages.find((message) => message.id === focusedId)?.id ?? item.messages[0]?.id}>
           <GotoGroupChip
@@ -235,7 +217,7 @@ export function MessagesListItem({
     const self = bots.find((candidate) => candidate.id === botId);
     return (
       <VirtualRow key={item.id} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
-        {newDay && <TranscriptDate at={first.at} />}
+        {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
         {divider}
         <MessagedLine line={item} self={self} bots={bots} groups={storeGroups} />
       </VirtualRow>
@@ -245,7 +227,7 @@ export function MessagesListItem({
     const self = bots.find((candidate) => candidate.id === botId);
     return (
       <VirtualRow key={item.id} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
-        {newDay && <TranscriptDate at={first.at} />}
+        {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
         {divider}
         <AskLine asks={item.asks} self={self} bots={bots} mid={item.messages[0]?.id} />
       </VirtualRow>
@@ -255,7 +237,7 @@ export function MessagesListItem({
     const self = bots.find((candidate) => candidate.id === botId);
     return (
       <VirtualRow key={item.id} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
-        {newDay && <TranscriptDate at={first.at} />}
+        {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
         {divider}
         <IncomingLine line={item} self={self} bots={bots} mid={item.messages[0]?.id} />
       </VirtualRow>
@@ -264,7 +246,7 @@ export function MessagesListItem({
   if (item.kind === "exchange") {
     return (
       <VirtualRow key={item.run.id} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
-        {newDay && <TranscriptDate at={first.at} />}
+        {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
         {divider}
         <BotExchangeChip
           run={item.run}
@@ -287,7 +269,7 @@ export function MessagesListItem({
     const hit = item.messages.find((message) => message.id === focusedId);
     return (
       <VirtualRow key={`voice:${item.callId}`} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
-        {newDay && <TranscriptDate at={first.at} />}
+        {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
         {divider}
         <div className="contents" data-mid={hit?.id ?? item.messages[0]?.id}>
           <VoiceCallCard
@@ -310,7 +292,7 @@ export function MessagesListItem({
     if (!shown.length && !hasWidget) return divider && <div key={item.id} className="contents">{divider}</div>;
     return (
       <VirtualRow key={item.id} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
-        {newDay && <TranscriptDate at={first.at} />}
+        {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
         {divider}
         <CwActivityWidgets messages={item.messages} threadId={threadId} botId={botId} />
         {shown.length > 0 && (
@@ -319,7 +301,7 @@ export function MessagesListItem({
               messages={shown}
               elapsedMs={item.elapsedMs}
               // #4437: a stretch the bot wrote after is over, even mid-turn
-              live={!item.closed && foldsLiveTurn(item.messages, use(LiveTurnsContext))}
+              live={liveRun}
               focusedId={focusedId}
               nameOf={botNames(bots)}
               renderStep={(step) => (
@@ -336,7 +318,7 @@ export function MessagesListItem({
                     onStartEdit={onStartEdit}
                     onCancelEdit={onCancelEdit}
                     onSubmitEdit={onSubmitEdit}
-                    replyTarget={lookups.replyTarget(message)}
+                    replyTarget={replyTargets?.[item.messages.indexOf(message)]}
                     onReply={onReply}
                   />
                 </div>
@@ -355,16 +337,7 @@ export function MessagesListItem({
     if (task?.role === "result") return message.replyToId ? null : { kind: "task", label: task.title, ...(task.state === "failed" ? { failed: true } : {}) };
     const relay = peerRelay(message, botId);
     if (!relay) return null;
-    // the nearest drawn row on that side, past hidden tool steps
-    const relayedNear = (step: 1 | -1) => {
-      for (let j = index + step; j >= 0 && j < items.length; j += step) {
-        const near = items[j]!;
-        if (hiddenRun(near) || silentChatItem(near, showToolCalls)) continue;
-        return near.kind === "message" && Boolean(peerRelay(near.message, botId));
-      }
-      return false;
-    };
-    if (!relayedNear(-1) && !relayedNear(1)) return null;
+    if (!adjacentRelay) return null;
     const author = bots.find((bot) => bot.id === relay.botId) ?? bots.find((bot) => bot.name === relay.name);
     return {
       kind: "teammate",
@@ -382,7 +355,7 @@ export function MessagesListItem({
     if (isCancelledTranscriptRow(m)) {
       return (
         <CancelledTurnRow
-          onRetry={m.id === lookups.retryableId && canRetryLast ? onRegenerate : undefined}
+          onRetry={onRetry}
         />
       );
     }
@@ -413,15 +386,7 @@ export function MessagesListItem({
     // #3462: the person wrote to a team bot in a step's chat: one quiet line,
     // a burst that still meets the next row folds into it
     if (m.teamNote) {
-      const after = items[index + 1];
-      const next = after?.kind === "message" ? after.message.teamNote : undefined;
-      if (teamNoteFolded(m.teamNote, next)) return null;
-      const before: NonNullable<Message["teamNote"]>[] = [];
-      for (const row of rowsAbove()) {
-        if (!row.teamNote) break;
-        before.unshift(row.teamNote);
-      }
-      return <TeamNoteLine note={m.teamNote} count={teamNoteCount(m.teamNote, before)} orchestratorId={botId} bots={bots} mid={m.id} />;
+      return teamNotes === undefined ? null : <TeamNoteLine note={m.teamNote} count={teamNotes} orchestratorId={botId} bots={bots} mid={m.id} />;
     }
     // 2026-11-05: what a bot's turn elsewhere left for the person (src/components/AttentionCard.tsx)
     if (m.attention && m.role === "bot" && m.kind === "text") {
@@ -433,7 +398,7 @@ export function MessagesListItem({
         <MessageBoundary fallbackText={m.text ?? ""}>
           <PagePublishCard
             message={m}
-            threadLatestVersion={latestPageVersionById.get(m.pagePublish.pageId)}
+            threadLatestVersion={latestPageVersion}
           />
         </MessageBoundary>
       );
@@ -477,7 +442,7 @@ export function MessagesListItem({
         const approvalBot = m.card?.approvalOrigin
           ? bots.find((candidate) => candidate.id === m.from?.botId)
           : bots.find((candidate) => candidate.id === botId) ?? { id: botId, name: botName };
-        const row = optionsCardRow({ message: m, transcript, botId, botName, threadId, approvalBot });
+        const row = optionsCardRow({ message: m, transcript: transcript ?? [], botId, botName, threadId, approvalBot });
         return row && m.relayVia ? <><RelayProvenance message={m} bots={bots} self={bots.find((candidate) => candidate.id === botId)} />{row}</> : row;
       }
       case "widget":
@@ -488,12 +453,12 @@ export function MessagesListItem({
         return <MessageBoundary fallbackText={m.text ?? ""}><AppMessage message={m} botId={botId} threadId={threadId} /></MessageBoundary>;
       case "routine.run":
         // #4234: its widget, from the transcript the list hid it from
-        return <RunRowWithHeldWidget message={m} botId={botId} threadId={threadId} widget={routineRunWidgetRow(transcript, m)} />;
+        return <RunRowWithHeldWidget message={m} botId={botId} threadId={threadId} widget={routineWidget} />;
       case "routines":
         return <ConversationRoutineToggle message={m} />;
       case "call":
         // a finished Live call's record; its spoken lines stay inline
-        return m.call ? <BusyCallRecordRow message={m} transcript={transcript} botName={botName} hasMore={hasMore} /> : null;
+        return m.call ? <BusyCallRecordRow message={m} transcript={transcript ?? []} botName={botName} hasMore={hasMore} /> : null;
       case "activity": {
         // a Data receipt first: its title is a person's words, never a status or error marker
         if (m.dataResult) return <DataResultChip message={m} />;
@@ -519,7 +484,7 @@ export function MessagesListItem({
               engine={engine}
               botId={botId}
               threadId={threadId}
-              onRetry={m.id === lookups.retryableId && canRetryLast ? onRegenerate : undefined}
+              onRetry={onRetry}
             />
           );
         }
@@ -597,7 +562,7 @@ export function MessagesListItem({
                     onStartEdit={onStartEdit}
                     onCancelEdit={onCancelEdit}
                     onSubmitEdit={onSubmitEdit}
-                    replyTarget={lookups.replyTarget(m)}
+                    replyTarget={replyTargets?.[0]}
                     onReply={onReply}
                   />
                 )}
@@ -610,18 +575,18 @@ export function MessagesListItem({
           {!user && m.relayVia && <RelayViaLabel message={m} />}
           <Bubble
             message={m}
-            emerging={m.id === emergingId}
-            eagerAttachments={m.id === newestMessageId || m.id === newestUserMessageId}
-            editing={editingId === m.id}
+            emerging={emerging}
+            eagerAttachments={eagerAttachments}
+            editing={editing}
             pinned={m.id === pinnedMessageId}
-            versions={lookups.editVersions(m)}
+            versions={versions}
             onStartEdit={onStartEdit}
             onCancelEdit={onCancelEdit}
             onSubmitEdit={onSubmitEdit}
             // only the last answer offers Regenerate; the others keep
             // their props when this callback changes
-            onRegenerate={m.id === lastBotTextId ? onRegenerate : undefined}
-            replyTarget={lookups.replyTarget(m)}
+            onRegenerate={regenerate}
+            replyTarget={replyTargets?.[0]}
             onReply={onReply}
           />
           {/* #2694: each point of a brief, rated where it was said */}
@@ -634,15 +599,68 @@ export function MessagesListItem({
   if (!row) return divider && <div key={m.id} className="contents">{divider}</div>;
   return (
     <VirtualRow key={m.id} rowKey={rowKey} eager={eager || (m.kind === "options" && pendingApprovals([m]).length > 0)} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
-      {newDay && <TranscriptDate at={m.at} />}
+      {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
       {divider}
       <div className="contents" data-mid={m.id}>
         {row}
-        {seen?.messageId === m.id && <SeenByRow faces={seen.faces} end time={formatTime} />}
+        {seenFaces && <SeenByRow faces={seenFaces} end time={formatTime} />}
       </div>
     </VirtualRow>
   );
 }
+
+type RowProps = Parameters<typeof MessagesListItem>[0];
+
+function sameExchange(a: ExchangeRun, b: ExchangeRun): boolean {
+  return a.id === b.id && shallowEqual(a.messages, b.messages) && shallowEqual(a.party, b.party) && equalRows(a.ends, b.ends);
+}
+
+function sameTarget(a: GotoTarget, b: GotoTarget): boolean {
+  if (a.key !== b.key) return false;
+  if (a.kind === "exchange" && b.kind === "exchange") return sameExchange(a.run, b.run);
+  if (a.kind === "conversation" && b.kind === "conversation") return shallowEqual(a.row, b.row) && shallowEqual(a.self, b.self);
+  return a.kind === "thread" && b.kind === "thread" && a.message === b.message;
+}
+
+function sameListedItem(a: ListedItem, b: ListedItem): boolean {
+  if (a === b) return true;
+  if (a.kind === "message") return b.kind === "message" && a.message === b.message && a.askedBy === b.askedBy;
+  if (a.kind === "exchange") return b.kind === "exchange" && sameExchange(a.run, b.run);
+  if (a.kind === "voiceCall") return b.kind === "voiceCall" && a.callId === b.callId && shallowEqual(a.messages, b.messages);
+  if (b.kind === "message" || b.kind === "exchange" || b.kind === "voiceCall") return false;
+  if (a.id !== b.id || !shallowEqual(a.messages, b.messages)) return false;
+  switch (a.kind) {
+    case "run":
+      return b.kind === "run" && a.closed === b.closed && a.elapsedMs === b.elapsedMs && shallowEqual(a.askedBy, b.askedBy);
+    case "askLine":
+      return b.kind === "askLine" && equalRows(a.asks, b.asks);
+    case "incomingLine":
+      return b.kind === "incomingLine" && a.verb === b.verb && equalRows(a.entries, b.entries);
+    case "messagedLine":
+      return b.kind === "messagedLine" && a.recipients.length === b.recipients.length
+        && a.recipients.every((entry, index) => {
+          const other = b.recipients[index]!;
+          return entry.key === other.key && entry.message === other.message && shallowEqual(entry.comm, other.comm);
+        });
+    case "gotoGroup":
+      return b.kind === "gotoGroup" && a.targets.length === b.targets.length
+        && a.targets.every((target, index) => sameTarget(target, b.targets[index]!));
+  }
+}
+
+export const TranscriptRow = memo(function TranscriptRow(props: RowProps) {
+  const first = listedItemMessages(props.item)[0];
+  return (
+    <StepBoundary stepId={stepIdOf(first)} fallbackText={stepFallbackText(first)}>
+      <MessagesListItem {...props} />
+    </StepBoundary>
+  );
+}, (previous, next) => {
+  const { item: a, versions: aVersions, replyTargets: aReplies, accessPlace: aAccess, ...aProps } = previous;
+  const { item: b, versions: bVersions, replyTargets: bReplies, accessPlace: bAccess, ...bProps } = next;
+  return sameListedItem(a, b) && shallowEqual(aProps, bProps)
+    && shallowEqual(aVersions, bVersions) && shallowEqual(aReplies, bReplies) && shallowEqual(aAccess, bAccess);
+});
 
 /** A routine run's row draws its form at its place (#4234); while the pinned
  * card over the composer holds that form, the row keeps only the compact

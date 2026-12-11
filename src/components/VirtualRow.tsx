@@ -51,7 +51,7 @@ export function eagerTailStart(keys: readonly string[], fill: number, estimate: 
   return 0;
 }
 
-type Listener = (near: boolean | null, far: boolean | null, height: number) => void;
+type Listener = (entry: IntersectionObserverEntry, which: "near" | "far") => void;
 
 interface Watcher {
   near: IntersectionObserver;
@@ -73,9 +73,7 @@ function watcherFor(root: Element | null): Watcher | null {
     startTransition(() => {
       for (const entry of entries) {
         const listener = listeners.get(entry.target);
-        if (!listener) continue;
-        if (which === "near") listener(entry.isIntersecting, null, entry.boundingClientRect.height);
-        else listener(null, entry.isIntersecting, entry.boundingClientRect.height);
+        listener?.(entry, which);
       }
     });
   };
@@ -91,32 +89,19 @@ function watcherFor(root: Element | null): Watcher | null {
   return watcher;
 }
 
-/** A drawn row's height. A row with no box of its own (display: contents,
- * a message that drew nothing) measures 0: that counts only while its list
- * has a size, never for a list that is itself hidden. */
-function remember(element: HTMLElement, key: string, height: number): void {
-  if (height > 0) rememberRowHeight(key, height);
-  else if (!element.classList.contains("contents") && (element.parentElement?.getBoundingClientRect().height ?? 0) > 0) rememberRowHeight(key, 0);
-}
-
-/** True when the row draws no box of its own (`display: contents`, the
- * transcript's drawn tail). An IntersectionObserver never sees such an
- * element intersect, so "far" says nothing about where it is: dropping the
- * content on it gives the row a box again (display: block, its held height),
- * the observer then sees it near and mounts it, the box goes away and the row
- * is dropped again, every frame. Above the fold, that loop shook the whole
- * conversation, or the one row, once the reader scrolled up from the bottom
- * (#3122); while the pane follows the bottom, the pin hid it. */
-export function rowHasNoBox(element: Element): boolean {
-  if (element.classList.contains("contents")) return true;
-  return typeof getComputedStyle === "function" && getComputedStyle(element).display === "contents";
+/** An empty box in a visible list can be measured at zero height. A
+ * display: contents or hidden row has neither dimension and carries no new
+ * measurement. Treating contents as "far" also creates a mount loop: the
+ * placeholder intersects again, and the row immediately comes back (#3122). */
+function hasRowBox({ width, height }: Pick<DOMRectReadOnly, "width" | "height">): boolean {
+  return width > 0 || height > 0;
 }
 
 /* Live rows report their height as it changes, from one shared observer
    that runs after layout. A row going away then needs no measure of its own:
    measuring in the unmount of a whole list (a bot switch) forced one layout
    per row while React was removing them. */
-const liveHeights = new WeakMap<Element, (height: number) => void>();
+const liveHeights = new WeakMap<Element, (size: Pick<DOMRectReadOnly, "width" | "height">) => void>();
 let resizeObserver: ResizeObserver | null = null;
 
 function sizeWatcher(): ResizeObserver | null {
@@ -124,7 +109,10 @@ function sizeWatcher(): ResizeObserver | null {
   resizeObserver = new ResizeObserver((entries) => {
     // a stand-in observer (tests) may call back with no entries
     if (!Array.isArray(entries)) return;
-    for (const entry of entries) liveHeights.get(entry.target)?.(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+    for (const entry of entries) {
+      const box = entry.borderBoxSize?.[0];
+      liveHeights.get(entry.target)?.(box ? { width: box.inlineSize, height: box.blockSize } : entry.contentRect);
+    }
   });
   return resizeObserver;
 }
@@ -171,16 +159,18 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
     if (!element) return;
     const watcher = watcherFor(element.parentElement?.closest(`[${VIRTUAL_ROOT_ATTRIBUTE}]`) ?? null);
     if (!watcher) return;
-    watcher.listeners.set(element, (near, far, height) => {
-      if (liveRef.current) remember(element, keyRef.current, height);
-      if (near) setShown(true);
-      // a row with no box of its own is never "far": see rowHasNoBox
-      else if (far === false && !eagerRef.current && !(liveRef.current && rowHasNoBox(element))) setShown(false);
+    watcher.listeners.set(element, ({ isIntersecting, boundingClientRect }, which) => {
+      const hasBox = hasRowBox(boundingClientRect);
+      if (liveRef.current && hasBox) rememberRowHeight(keyRef.current, boundingClientRect.height);
+      if (which === "near" && isIntersecting) setShown(true);
+      else if (which === "far" && !isIntersecting && !eagerRef.current && hasBox) setShown(false);
     });
     watcher.near.observe(element);
     watcher.far.observe(element);
     const sizes = sizeWatcher();
-    liveHeights.set(element, (height) => { if (liveRef.current) remember(element, keyRef.current, height); });
+    liveHeights.set(element, (size) => {
+      if (liveRef.current && hasRowBox(size)) rememberRowHeight(keyRef.current, size.height);
+    });
     sizes?.observe(element);
     return () => {
       sizes?.unobserve(element);

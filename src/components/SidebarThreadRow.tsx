@@ -98,6 +98,12 @@ export function threadByline(task: Pick<Task, "openedBy" | "closedBy" | "archive
  * epoch number, so a thread persisted with archivedAt: 0 is archived. */
 export const isArchived = (task: Pick<Task, "archivedAt">): boolean => task.archivedAt !== undefined;
 
+/** A finished thread: archived, or closed by a bot. The archived view lists
+ * these without changing the choice that hides them in the default list. */
+export function isSettledThread(task: Pick<Task, "archivedAt" | "closedBy">): boolean {
+  return isArchived(task) || Boolean(task.closedBy);
+}
+
 // Snooze presets live with the one thread menu; re-exported for callers.
 export { nextSixPm, tomorrowNineAm };
 
@@ -133,16 +139,22 @@ export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" |
  * closed thread that becomes busy or unread is back at once, and a pin
  * keeps a closed or archived thread in the list. An archived thread is folded
  * away whatever happens in it, unless it is the open one. With hideSettled,
- * show all and an apart row fold those threads too; search still lists them. */
-export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activeId: string, query = "", folders: BotProject[] = [], showAll = false, apart?: (task: T) => boolean, hideSettled = false): T[] {
+ * show all folds settled threads, and a settled apart row folds too. An open
+ * apart row keeps its own six. Search still lists a hidden thread.
+ * settledView lists archived and closed threads without changing that default. */
+export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activeId: string, query = "", folders: BotProject[] = [], showAll = false, apart?: (task: T) => boolean, hideSettled = false, settledView = false): T[] {
   const needle = query.trim().toLowerCase();
-  if (needle) {
-    return tasks.filter((task) => task.title.toLowerCase().includes(needle) || folders.some((folder) => folder.id === task.projectId && folder.name.toLowerCase().includes(needle)));
+  const matchesQuery = (task: T) => task.title.toLowerCase().includes(needle) || folders.some((folder) => folder.id === task.projectId && folder.name.toLowerCase().includes(needle));
+  if (settledView) {
+    const settled = tasks.filter((task) => isSettledThread(task));
+    return needle ? settled.filter(matchesQuery) : orderedThreadList(settled);
   }
+  if (needle) return tasks.filter(matchesQuery);
   if (showAll) return hideSettled ? tasks.filter((task) => keepWhenHidingSettled(task, activeId)) : tasks;
   // `apart` rows (the threads bots opened, with Show Bot threads on, #5289)
   // count toward six of their own, so they never push one of the person's
-  // threads out of the first six. Hiding settled threads folds them too.
+  // threads out of the first six. hideSettled only decides which settled
+  // rows appear. An open apart row keeps that quota.
   let open = 0;
   let openApart = 0;
   return orderedThreadList(tasks).filter((task) => {
@@ -153,8 +165,8 @@ export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
     // The server closes a hand-off once it is answered and a start_thread
     // thread once it finishes: an `apart` row stays a row all the same, within
     // its own six, or the list would only ever show the ones still running.
-    const isApart = !hideSettled && apart?.(task) === true;
-    if ((task.closedBy && !isApart) || isSnoozed(task)) return demandsAttention(task, activeId);
+    const isApart = apart?.(task) === true;
+    if ((Boolean(task.closedBy) && (!isApart || hideSettled)) || isSnoozed(task)) return demandsAttention(task, activeId);
     return (isApart ? openApart++ : open++) < 6 || demandsAttention(task, activeId);
   });
 }

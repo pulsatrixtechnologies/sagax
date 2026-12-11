@@ -5,6 +5,7 @@ import {
   TASK_PICKER_DISMISS_MS,
   filterTasks,
   groupThreadTasks,
+  pickerCandidates,
   taskPickerPointerIntent,
 } from "./TaskPicker";
 
@@ -27,6 +28,28 @@ describe("taskPickerPointerIntent", () => {
 
   it("ignores unrelated events", () => {
     expect(taskPickerPointerIntent("mousedown")).toBe("ignore");
+  });
+});
+
+describe("picker rows before grouping", () => {
+  const projects = [{ id: "work", name: "Research" }];
+  const tasks = [
+    { threadId: "done", title: "Finished ticket", createdAt: 2, projectId: "work", archivedAt: 3 },
+    { threadId: "open", title: "Current chat", createdAt: 1, projectId: "work" },
+  ];
+  it("keeps a mixed folder when its first thread is hidden", () => {
+    // Grouping first ties the heading to the finished thread. Hiding that row then drops the folder name and its actions.
+    const listed = pickerCandidates(tasks, { query: "", threadId: "open", hideSettled: true, settledView: false, backgroundShown: false });
+    const grouped = groupThreadTasks(listed, projects, "");
+    expect(grouped.map((group) => group.project.name)).toEqual(["Research"]);
+    expect(grouped[0]?.tasks.map((task) => task.threadId)).toEqual(["open"]);
+  });
+  it("lists finished threads in the archived view without turning the hide choice off", () => {
+    // Browsing archived and closed threads must not require a title or a change to the default that hides them.
+    const view = pickerCandidates(tasks, { query: "", threadId: "open", hideSettled: true, settledView: true, backgroundShown: false });
+    expect(view.map((task) => task.threadId)).toEqual(["done"]);
+    const hidden = pickerCandidates(tasks, { query: "", threadId: "open", hideSettled: true, settledView: false, backgroundShown: false });
+    expect(hidden.map((task) => task.threadId)).toEqual(["open"]);
   });
 });
 

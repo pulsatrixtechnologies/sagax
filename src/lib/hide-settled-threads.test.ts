@@ -40,4 +40,16 @@ describe("hide archived and closed threads (#7159)", () => {
     expect(picker).toContain('data-picker-settled=""');
     expect(picker).toMatch(/hideSettled:\s*useHideSettledThreads\(\)/);
   });
+
+  it("offers an archived view in the same menu and header without writing the remembered choice", () => {
+    // The hide choice is the default. Browsing finished threads must not be that write, or the person has to change the default or know a title.
+    const menu = readFileSync(new URL("../components/Sidebar.tsx-parts/ThreadListMenu.tsx", import.meta.url), "utf8");
+    expect(menu).toContain('data-menu-item="settled-view"');
+    const sidebar = readFileSync(new URL("../components/Sidebar.tsx", import.meta.url), "utf8");
+    expect(sidebar).toContain("onToggleSettledView={() => setSettledView((on) => !on)}");
+    expect(sidebar).toContain('data-settled-view=""');
+    const picker = readFileSync(new URL("../components/TaskPicker.tsx", import.meta.url), "utf8");
+    expect(picker).toContain('data-picker-settled-view=""');
+    expect(picker).toContain("onToggleSettledView={() => { clearDismiss(); setSettledView((on) => !on); }}");
+  });
 });

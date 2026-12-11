@@ -12,7 +12,7 @@ import type { NewThreadChoice } from "@/lib/confidential-thread";
  * archive all and delete all. One menu for a bot and for a person. */
 export function ThreadListMenu({
   menuRef, position, motion, ownerName, onClose, onNew, onNewKind, onNewInFolder, onNewFolder,
-  backgroundCount, backgroundShown, onToggleBackground, bulk, hideSettled, onToggleSettled,
+  backgroundCount, backgroundShown, onToggleBackground, bulk, hideSettled, onToggleSettled, settledView, onToggleSettledView,
 }: {
   menuRef: RefObject<HTMLDivElement | null>;
   position: { left: number; top: number };
@@ -31,6 +31,9 @@ export function ThreadListMenu({
   /** The list is hiding archived threads and threads a bot closed (#7159). */
   hideSettled: boolean;
   onToggleSettled: () => void;
+  /** Browse finished threads in this list. Does not write the remembered choice. */
+  settledView: boolean;
+  onToggleSettledView: () => void;
 }) {
   return createPortal(<div ref={menuRef} data-sidebar-thread-list-actions role="menu" aria-label={t("task.namedList", { name: ownerName })}
     style={position} className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50", motion.className)} {...motion.exitProps}
@@ -42,6 +45,8 @@ export function ThreadListMenu({
     <button type="button" role="menuitem" onClick={() => { onClose(); onNewFolder(); }} className={MENU_ROW}><FolderPlus size={12} />{t("folder.new")}</button>
     <button type="button" role="menuitemcheckbox" aria-checked={hideSettled} data-menu-item="hide-settled-threads" onClick={() => { onClose(); onToggleSettled(); }} className={MENU_ROW}>
       <Archive size={12} /><span className="min-w-0 flex-1 truncate">{hideSettled ? t("task.settled.show") : t("task.settled.hide")}</span></button>
+    <button type="button" role="menuitemcheckbox" aria-checked={settledView} data-menu-item="settled-view" title={t("task.settled.show")} onClick={() => { onClose(); onToggleSettledView(); }} className={MENU_ROW}>
+      <Archive size={12} /><span className="min-w-0 flex-1 truncate">{settledView ? t("task.settled.hide") : t("task.archived")}</span></button>
     {backgroundCount !== undefined && <button type="button" role="menuitemcheckbox" aria-checked={backgroundShown} data-menu-item="show-background-threads" disabled={backgroundCount === 0}
       onClick={() => { onClose(); onToggleBackground(); }}
       className={MENU_ROW}>

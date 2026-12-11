@@ -522,6 +522,27 @@ describe("archived threads", () => {
     expect(visibleSidebarThreads(rows, "open", "", [], true, apart).map((task) => task.threadId)).toEqual(rows.map((task) => task.threadId));
     expect(visibleSidebarThreads([{ threadId: "closed", title: "Closed", closedBy }], "open", "", [], false, () => true).map((task) => task.threadId)).toEqual(["closed"]);
   });
+  it("keeps an open bot thread on its own quota while settled rows stay hidden", () => {
+    // Hiding archived and closed threads must not spend the person's six slots on open bot threads. Those rows keep a quota of their own. The choice only decides which settled rows appear.
+    const person = Array.from({ length: 7 }, (_, index) => ({ threadId: `person-${index}`, title: `Person ${index}`, updatedAt: 100 - index }));
+    const bots = Array.from({ length: 7 }, (_, index) => ({ threadId: `bot-${index}`, title: `Bot ${index}`, updatedAt: 50 - index }));
+    const closed = { threadId: "bot-closed", title: "Done", updatedAt: 200, closedBy: { botId: "pm", name: "Parker", at: 1 } };
+    const apart = (task: { threadId: string }) => task.threadId.startsWith("bot");
+    const shown = visibleSidebarThreads([...person, ...bots, closed], "none", "", [], false, apart, true).map((task) => task.threadId);
+    expect(shown.filter((id) => id.startsWith("person-"))).toHaveLength(6);
+    expect(shown.filter((id) => id.startsWith("bot-") && id !== "bot-closed")).toHaveLength(6);
+    expect(shown).not.toContain("bot-closed");
+  });
+  it("lists finished threads in the settled view and leaves the default list hiding them", () => {
+    // Someone can browse archived and closed threads without a title and without turning off the choice that hides them.
+    const rows = [
+      { threadId: "open", title: "Open", updatedAt: 3 },
+      { threadId: "closed", title: "Closed", updatedAt: 2, closedBy: { botId: "pm", name: "Parker", at: 1 } },
+      { threadId: "archived", title: "Archived", updatedAt: 1, archivedAt: 4 },
+    ];
+    expect(visibleSidebarThreads(rows, "open", "", [], false, undefined, true, true).map((task) => task.threadId).sort()).toEqual(["archived", "closed"]);
+    expect(visibleSidebarThreads(rows, "open", "", [], false, undefined, true, false).map((task) => task.threadId)).toEqual(["open"]);
+  });
   it("treats archivedAt: 0 as archived, because zero is a valid timestamp at the API boundary", () => {
     const rows = [
       { threadId: "0", title: "Current work" },

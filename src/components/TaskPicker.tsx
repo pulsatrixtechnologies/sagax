@@ -33,7 +33,7 @@ import { imeComposing } from "@/lib/send-key";
 import { FolderActions, FolderIcon, FolderRenameField, NewThreadButton } from "./BotProjects";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { threadsOffReturnTarget } from "./thread-home";
-import { formatUpdatedAt, keepWhenHidingSettled, orderedThreadList, threadByline, threadRecency, threadUpdatedLabel, useRelativeNow, useSnoozeExpiry } from "./SidebarThreadRow";
+import { formatUpdatedAt, isSettledThread, keepWhenHidingSettled, orderedThreadList, threadByline, threadRecency, threadUpdatedLabel, useRelativeNow, useSnoozeExpiry } from "./SidebarThreadRow";
 import { ThreadMenu, type ThreadMenuActions } from "./ThreadMenu";
 import { ConfidentialBadge } from "./ConfidentialBanner";
 import { newThreadChoices } from "@/lib/confidential-thread";
@@ -117,6 +117,24 @@ export function groupThreadTasks(tasks: PickerTask[], projects: BotProject[], qu
     const members = tasks.filter((task) => project.id ? task.projectId === project.id : !projects.some((item) => item.id === task.projectId));
     return { project, tasks: project.name.toLowerCase().includes(needle) ? members : filterTasks(members, query) };
   }).filter((group) => group.tasks.length > 0);
+}
+
+/** Rows the picker may group. Filter before grouping: the folder heading is
+ * the first visible thread, so hiding a finished first row must not drop
+ * the folder. The archived view lists finished threads and does not write
+ * the choice that hides them in the default list. */
+export function pickerCandidates(
+  tasks: readonly PickerTask[],
+  options: { query: string; threadId: string; hideSettled: boolean; settledView: boolean; backgroundShown: boolean },
+): PickerTask[] {
+  const looking = options.query.trim();
+  return tasks.filter((task) => {
+    if (options.backgroundShown) return true;
+    if (looking.length > 0 && !options.settledView) return true;
+    if (options.settledView) return isSettledThread(task);
+    if (!options.hideSettled) return true;
+    return keepWhenHidingSettled(task, options.threadId);
+  });
 }
 
 export type PickerThreadActions = {
@@ -218,6 +236,7 @@ function ConversationTaskPicker({
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [showBackground, setShowBackground] = useState(false);
+  const [settledView, setSettledView] = useState(false);
   const hideSettled = useHideSettledThreads();
   const backgroundShown = showBackground && Boolean(background?.length);
   const tasks = backgroundShown ? background! : ownTasks;
@@ -338,12 +357,14 @@ function ConversationTaskPicker({
           detail: usageDetail(u),
         })
       : t("task.switch");
-  const grouped = folders ? groupThreadTasks(tasks, folders, query) : null;
   // Only this conversation's own threads: no other bot's or room's thread
   // ever rides in here (2026-10-08). The sidebar's inbox panel
   // is the cross-bot view. Search still finds an archived or closed thread.
+  // Filter before grouping so a hidden first thread does not take the heading.
   const looking = query.trim();
-  const visible = (grouped ? grouped.flatMap((group) => group.tasks) : filterTasks(tasks, query)).filter((task) => backgroundShown || looking.length > 0 || !hideSettled || keepWhenHidingSettled(task, threadId));
+  const listed = pickerCandidates(tasks, { query, threadId, hideSettled, settledView, backgroundShown });
+  const grouped = folders ? groupThreadTasks(listed, folders, query) : null;
+  const visible = grouped ? grouped.flatMap((group) => group.tasks) : filterTasks(listed, query);
 
   return (
     <div className="relative" ref={ref}>
@@ -540,6 +561,7 @@ function ConversationTaskPicker({
           </div>
           <PickerMenuFooter background={background} backgroundShown={backgroundShown} onToggleBackground={() => { clearDismiss(); setShowBackground(!backgroundShown); }}
             hideSettled={hideSettled} onToggleSettled={() => { clearDismiss(); hideSettledThreads.set(hideSettled ? "off" : "on"); }}
+            settledView={settledView} onToggleSettledView={() => { clearDismiss(); setSettledView((on) => !on); }}
             newButton={newButton} closeMenu={closeMenu} onNew={onNew} busy={busy} />
         </AnchoredPopover>
       )}
@@ -548,12 +570,15 @@ function ConversationTaskPicker({
 }
 
 /** The open picker's filter rows and its New thread control. */
-function PickerMenuFooter({ background, backgroundShown, onToggleBackground, hideSettled, onToggleSettled, newButton, closeMenu, onNew, busy }: {
+function PickerMenuFooter({ background, backgroundShown, onToggleBackground, hideSettled, onToggleSettled, settledView, onToggleSettledView, newButton, closeMenu, onNew, busy }: {
   background?: PickerTask[];
   backgroundShown: boolean;
   onToggleBackground: () => void;
   hideSettled: boolean;
   onToggleSettled: () => void;
+  /** Browse archived and closed threads. Does not write the remembered choice. */
+  settledView: boolean;
+  onToggleSettledView: () => void;
   newButton?: (close: () => void) => ReactNode;
   closeMenu: () => void;
   onNew: () => void;
@@ -570,6 +595,11 @@ function PickerMenuFooter({ background, backgroundShown, onToggleBackground, hid
       className="flex w-full items-center gap-2 border-t border-popover-hairline px-3 py-2 text-left text-[12px] text-popover-ink-secondary hover:bg-popover-hover hover:text-popover-ink">
       <Archive size={13} aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">{hideSettled ? t("task.settled.show") : t("task.settled.hide")}</span>
+    </button>
+    <button type="button" role="switch" aria-checked={settledView} data-picker-settled-view="" title={t("task.settled.show")} onClick={onToggleSettledView}
+      className="flex w-full items-center gap-2 border-t border-popover-hairline px-3 py-2 text-left text-[12px] text-popover-ink-secondary hover:bg-popover-hover hover:text-popover-ink">
+      <Archive size={13} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{settledView ? t("task.settled.hide") : t("task.archived")}</span>
     </button>
     {newButton ? newButton(closeMenu) : <button type="button" onClick={() => { onNew(); closeMenu(); }} disabled={busy}
       className="mt-1 flex w-full items-center gap-2 border-t border-popover-hairline px-3 py-2 text-left text-[13px] text-popover-ink hover:bg-popover-hover disabled:opacity-40">

@@ -6,7 +6,8 @@
 // anywhere opens the page over the conversation (PageSurfaceView), where
 // Share puts it online and « ⋯ » declines a proposed version. The drawing is
 // the same preview as the open page, inert here (no touch, no scroll). A
-// page that can no longer be read draws the row's own text.
+// page that can no longer be read draws the row's own text. A page that
+// refreshes itself (`artifactCard`) is the same card on its last version.
 import CompanionCore
 import SwiftUI
 
@@ -40,6 +41,9 @@ struct PagePublishCardView<Fallback: View>: View {
     }
 
     private var theme: PageTheme { Theme.palette.isDark ? .dark : .light }
+
+    /// The bot's proposed version, or a self-refreshing page's last one.
+    private var version: Int { PagePublishCardRules.shownVersion(page: page, ref: ref) }
 
     private var title: String {
         let known = (page?.title).flatMap { $0.isEmpty ? nil : $0 } ?? ref.title
@@ -87,7 +91,7 @@ struct PagePublishCardView<Fallback: View>: View {
         .accessibilityIdentifier("page-card-\(ref.pageId)")
         .task(id: ref) { await load() }
         .fullScreenCover(isPresented: $openedAlone) {
-            PageFullScreen(pageId: ref.pageId, version: ref.version, title: title) { page = $0 }
+            PageFullScreen(pageId: ref.pageId, version: version, title: title) { page = $0 }
                 .environmentObject(session)
         }
     }
@@ -129,17 +133,17 @@ struct PagePublishCardView<Fallback: View>: View {
     private var stateLine: String {
         let label = String(localized: "Page")
         if deleted { return "\(label) · \(String(localized: "Page deleted"))" }
-        guard let state = PageViewRules.cardState(page: page, version: ref.version), state != .draft else { return label }
+        guard let state = PageViewRules.cardState(page: page, version: version), state != .draft else { return label }
         let detail: String
         switch state {
         case .published:
             detail = String(localized: "Shared · \(accessLabel(page?.access ?? "private"))")
         case .proposed:
-            detail = String(localized: "Version \(ref.version) to review")
+            detail = String(localized: "Version \(version) to review")
         case .declined:
-            detail = String(localized: "Version \(ref.version) declined")
+            detail = String(localized: "Version \(version) declined")
         case .superseded:
-            detail = String(localized: "Version \(ref.version), replaced by a newer one")
+            detail = String(localized: "Version \(version), replaced by a newer one")
         case .revoked:
             detail = String(localized: "No longer shared")
         case .draft:
@@ -163,7 +167,7 @@ struct PagePublishCardView<Fallback: View>: View {
             pageId: ref.pageId,
             botId: page.botId.isEmpty ? botId : page.botId,
             threadId: page.threadId.isEmpty ? threadId : page.threadId,
-            title: title, version: ref.version,
+            title: title, version: version,
             openedAt: Date().timeIntervalSince1970 * 1000
         )
         if let openPagePanel { openPagePanel(opened) } else { openedAlone = true }
@@ -180,7 +184,7 @@ struct PagePublishCardView<Fallback: View>: View {
             missing = true
             return
         }
-        previewPath = (try? await client.pageVersionPreview(id: ref.pageId, version: ref.version))?.previewPath
+        previewPath = (try? await client.pageVersionPreview(id: ref.pageId, version: version))?.previewPath
         // only the page's own preview address is ever drawn (PagePreview.src)
         if previewPath.flatMap(PagePreview.src) == nil { previewUnavailable = true }
     }

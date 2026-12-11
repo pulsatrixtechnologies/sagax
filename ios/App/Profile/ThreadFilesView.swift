@@ -258,7 +258,7 @@ struct ThreadFilesView: View {
                             .foregroundStyle(Theme.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        if case let .artifact(artifact) = entry, artifact.needsAttention {
+                        if entry.needsAttention {
                             Circle().fill(Theme.warning).frame(width: 7, height: 7).accessibilityHidden(true)
                         }
                     }

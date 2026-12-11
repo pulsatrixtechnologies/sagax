@@ -826,8 +826,47 @@ words mean the same thing, and `propose_page` is the tool. Rules:
 - The words (`src/locales/apps-naming.test.ts`): what a bot makes in Sagax is
   a "page" ("Sagax page" beside a Claude artifact); strings that say "app"
   stay; no string calls it an "Artifact".
-- Next lots: move the stored artifacts into the page registry, one refresh
-  mechanism, the same bar and share on every entry, the native surfaces.
+- 2026-12-10 (M-20261210-003, "only pages"): one store, the page registry.
+  - A page that refreshes itself is a record of `published-pages.json` under
+    an `art_` id, private to its person (draft, no link), with `selfRefresh`
+    (source, interval), `pinned` (the favorite) and `window` (popped,
+    bounds). `server/pages/page-source-store.ts` answers the artifact store's
+    interface over the registry, so the routes of older clients
+    (`/api/artifacts`, `/api/bots/:id/artifacts/...`), the chat card, the
+    stills and the refresher read and write pages. Its last run and data sit
+    beside the index (`page-sources.json`).
+  - One refresher: `server/pages/page-source-refresh.ts` (moved from
+    `server/artifacts/artifact-refresh.ts`), the artifact store's pause after
+    three failures; its pass also runs the published pages' declared data
+    (`page-data-refresh.ts` has no timer of its own).
+  - A self-refreshing page's frame carries the data bridge
+    (`window.sagax.data`, `onData`). Shared (a link, the organization, an
+    invitation, the bot's Library), its readers read the source's stored
+    last data, read only, as of its last refresh (D-20261210-033, "Les
+    dernières données"): nothing runs for them. Its wrapper relays the new
+    data its parent app posts (`sagax-artifact-data`) down to the frame
+    (`WRAPPER_DATA_RELAY_SOURCE`).
+  - One cap (D-20261210-034, "Un seul plafond", `server/pages/page-room.ts`):
+    a self-refreshing page counts in the person's, the bot's and the
+    server's pages and bytes like any page; there is no cap of its own. A
+    store moved in above the cap keeps every page; only a new page is
+    refused.
+  - The catalogue (`?catalog=1`, `GET /api/pages/art_...`) gives a person's
+    own self-refreshing page as the page list gives any of their pages
+    (the registry's version numbers, its sharing), with its `artifact`
+    beside it; iPhone and iPad draw its row as the page card and list it in
+    the Library from the catalogue.
+  - At start, `server/pages/page-source-migration.ts` moves `artifacts.json`
+    into the registry once (same ids, owner, every kept document as a
+    version, data, refresh state, pin, window), then renames it
+    `artifacts.json.moved`. Idempotent and resumable.
+  - Tools: `propose_page` takes `source`, `interval_seconds`, `paused` (and
+    revises an `art_` page by its `page_id`); `list_pages` and `delete_page`
+    reach this bot's pages for this conversation's person only
+    (`server/routes/page-list-tools.ts`). `save_artifact`, `update_artifact`,
+    `list_artifacts` and `delete_artifact` left the list and stay callable
+    (`RETIRED_AGENT_TOOLS`). In a room, `propose_page` (html) makes the page
+    with the page store, private to whoever asked.
 
 ## Artifacts: saved widgets that refresh without a turn (2026-10-16)
 
@@ -867,7 +906,7 @@ A bot saves a widget as an artifact (`save_artifact`, `update_artifact`,
 - The widget renders in the chat widgets' sandbox (`allow-scripts` only,
   opaque origin, the no-network CSP). Data reaches it by `postMessage`
   (`sagax-artifact-data`); the bridge accepts only its parent.
-- A refresh is never a model turn. `server/artifacts/artifact-refresh.ts` re-runs a
+- A refresh is never a model turn. `server/pages/page-source-refresh.ts` re-runs a
   source only while the artifact is open (a watch lease) or a favorite, two
   at once, 30 seconds each, and pauses it after 3 failures in a row.
 - `server/artifacts/artifact-sources.ts` decides what may run with nobody there, on

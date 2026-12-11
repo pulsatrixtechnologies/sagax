@@ -146,13 +146,14 @@ export function createPageDataRefreshHost(getHost: () => Host) {
       },
       log: (line) => console.warn(line),
     });
-    refresher.start();
     return refresher;
   }
   return { pageDataRefresh };
 }
 
-/** Starts the schedule once, from the composition root. */
-export function startPageDataRefresh(getHost: () => Host) {
+/** The schedule, composed once from the composition root. It has no timer
+ * of its own: the pages' one refresher (page-source-refresh.ts) runs its
+ * pass (M-20261210-003). */
+export function composePageDataRefresh(getHost: () => Host) {
   return createPageDataRefreshHost(getHost).pageDataRefresh();
 }

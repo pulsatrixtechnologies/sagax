@@ -367,6 +367,9 @@ private struct MessageRowContent<Kind: View>: View {
             OwnerWaitView(message: message)
         } else if let ref = message.pagePublish, ref.isDrawable, message.role == .bot {
             PagePublishRowCard(message: message, chat: chat, ref: ref, endsRun: endsRun, openLink: openLink, askCw: askCw)
+        } else if let card = message.artifactCard, card.isDrawable, message.role == .bot {
+            // a page that refreshes itself: the same page card, on its last version (M-20261210-003)
+            PagePublishRowCard(message: message, chat: chat, ref: card.pageRef, endsRun: endsRun, openLink: openLink, askCw: askCw)
         } else if let outbound = message.outbound, outbound.isDrawable, message.role == .bot {
             OutboundCardView(card: outbound, accent: Theme.readable(MausPalette.color(chat.color)))
         } else if let attention = message.attention, message.role == .bot, message.kind == .text {

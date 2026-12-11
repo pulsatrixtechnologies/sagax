@@ -4,7 +4,7 @@
 // artifacts (the tools pass the capability's bot id); the person's routes
 // change only favorite and popped, and delete.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { ContentErased, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 
 import { artifactDocument, parseVersionList, rememberVersion, snapshotArtifact, versionMark, type ArtifactVersion, type ArtifactVersionMark } from "./artifact-versions.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -83,6 +83,83 @@ function boundedData(value: unknown): unknown | null {
   }
 }
 
+/** A new source or interval starts over: no failures, nothing blocked. */
+const sourceChanged = (next: Artifact): Artifact => ({ ...next, refresh: { state: "idle", failures: 0 } });
+
+/** One change of a bot or a person, applied to an artifact or to a page
+ * that refreshes itself (server/pages/page-source-store.ts): the same rules
+ * for both. Pure. */
+export function applyArtifactFields(current: Artifact, fields: ArtifactFields, at: number): Artifact {
+  let next: Artifact = { ...current, updatedAt: at, rev: current.rev + 1 };
+  if (fields.title !== undefined) next.title = fields.title;
+  if (fields.html !== undefined) next.html = fields.html;
+  if (fields.favorite !== undefined) next.favorite = fields.favorite;
+  if (fields.popped !== undefined) next.popped = fields.popped;
+  if (fields.bounds === null) delete next.bounds;
+  else if (fields.bounds) next.bounds = fields.bounds;
+  let sourceTouched = false;
+  if (fields.source === null) {
+    delete next.source;
+    delete next.intervalSeconds;
+    delete next.data;
+    sourceTouched = true;
+  } else if (fields.source) {
+    next.source = fields.source;
+    sourceTouched = true;
+  }
+  if (fields.intervalSeconds === null) {
+    delete next.intervalSeconds;
+    sourceTouched = true;
+  } else if (fields.intervalSeconds !== undefined) {
+    next.intervalSeconds = fields.intervalSeconds;
+    sourceTouched = true;
+  }
+  if (sourceTouched) next = sourceChanged(next);
+  if (fields.paused === true) next.refresh = { ...next.refresh, state: "paused" };
+  else if (fields.paused === false && next.refresh.state === "paused") next.refresh = { ...next.refresh, state: "idle", failures: 0 };
+  return next;
+}
+
+/** What one run of a source leaves: its data and an ok, or one more failure
+ * and, after ARTIFACT_LIMITS.maxFailures in a row, a pause. A blocked source
+ * counts no failure; one that waits (its computer is stopped) neither. The
+ * same rule for an artifact and a page that refreshes itself. Pure. */
+export function artifactAfterRun(current: Artifact, run: ArtifactRun, at: number): Artifact {
+  let next: Artifact;
+  if (run.ok) {
+    const value = boundedData(run.value);
+    next = value === null
+      ? { ...current, refresh: { state: "error", failures: current.refresh.failures + 1, lastRunAt: at, ...(current.refresh.lastOkAt ? { lastOkAt: current.refresh.lastOkAt } : {}), error: `The answer is larger than ${ARTIFACT_LIMITS.data} characters of JSON.` } }
+      : { ...current, data: { at, value }, refresh: { state: "ok", failures: 0, lastRunAt: at, lastOkAt: at } };
+  } else if (run.waiting) {
+    next = {
+      ...current,
+      refresh: { ...current.refresh, state: current.refresh.state === "paused" ? "paused" : "error", lastRunAt: at, error: oneLine(run.error) || "Waiting." },
+    };
+  } else {
+    const failures = run.blocked ? current.refresh.failures : current.refresh.failures + 1;
+    next = {
+      ...current,
+      refresh: {
+        state: run.blocked ? "blocked" : failures >= ARTIFACT_LIMITS.maxFailures ? "paused" : "error",
+        failures,
+        lastRunAt: at,
+        ...(current.refresh.lastOkAt ? { lastOkAt: current.refresh.lastOkAt } : {}),
+        error: oneLine(run.error) || "The source failed.",
+      },
+    };
+  }
+  next.rev = current.rev + 1;
+  return next;
+}
+
+/** Refresh now clears a pause, a block or an error; null when there is
+ * nothing to clear. Pure. */
+export function artifactResumed(current: Artifact): Artifact | null {
+  if (current.refresh.state !== "paused" && current.refresh.state !== "blocked" && current.refresh.state !== "error") return null;
+  return { ...current, rev: current.rev + 1, refresh: { ...current.refresh, state: "idle", failures: 0 } };
+}
+
 export function createArtifactStore(options: {
   file: string;
   now?: () => number;
@@ -92,8 +169,9 @@ export function createArtifactStore(options: {
   const artifacts = new Map<string, Artifact>();
   const history = new Map<string, ArtifactVersion[]>();
   try {
-    const parsed = JSON.parse(readFileSync(options.file, "utf8")) as { artifacts?: unknown; history?: unknown };
-    for (const item of Array.isArray(parsed.artifacts) ? parsed.artifacts : []) {
+    const parsed = JSON.parse(readAtRestTextSync(options.file)) as { artifacts?: unknown; history?: unknown };
+    if (!Array.isArray(parsed.artifacts)) throw new Error("Invalid artifact index.");
+    for (const item of parsed.artifacts) {
       if (!isArtifact(item)) continue;
       artifacts.set(item.id, {
         ...item,
@@ -110,8 +188,8 @@ export function createArtifactStore(options: {
         if (versions.length) history.set(id, versions);
       }
     }
-  } catch {
-    // no file yet, or unreadable: start empty
+  } catch (error) {
+    if (error instanceof ContentErased || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 
   /** A refresh result is not worth an fsync: losing the last one to a power
@@ -129,39 +207,7 @@ export function createArtifactStore(options: {
     options.onChange?.({ kind: ARTIFACTS_FRAME, botId, ...(artifact ? { artifactId: artifact.id } : {}), ...(deleted ? { deleted: true } : {}) });
   };
 
-  /** A new source or interval starts over: no failures, nothing blocked. */
-  const sourceChanged = (next: Artifact): Artifact => ({ ...next, refresh: { state: "idle", failures: 0 } });
-
-  const apply = (current: Artifact, fields: ArtifactFields, at: number): Artifact => {
-    let next: Artifact = { ...current, updatedAt: at, rev: current.rev + 1 };
-    if (fields.title !== undefined) next.title = fields.title;
-    if (fields.html !== undefined) next.html = fields.html;
-    if (fields.favorite !== undefined) next.favorite = fields.favorite;
-    if (fields.popped !== undefined) next.popped = fields.popped;
-    if (fields.bounds === null) delete next.bounds;
-    else if (fields.bounds) next.bounds = fields.bounds;
-    let sourceTouched = false;
-    if (fields.source === null) {
-      delete next.source;
-      delete next.intervalSeconds;
-      delete next.data;
-      sourceTouched = true;
-    } else if (fields.source) {
-      next.source = fields.source;
-      sourceTouched = true;
-    }
-    if (fields.intervalSeconds === null) {
-      delete next.intervalSeconds;
-      sourceTouched = true;
-    } else if (fields.intervalSeconds !== undefined) {
-      next.intervalSeconds = fields.intervalSeconds;
-      sourceTouched = true;
-    }
-    if (sourceTouched) next = sourceChanged(next);
-    if (fields.paused === true) next.refresh = { ...next.refresh, state: "paused" };
-    else if (fields.paused === false && next.refresh.state === "paused") next.refresh = { ...next.refresh, state: "idle", failures: 0 };
-    return next;
-  };
+  const apply = applyArtifactFields;
 
   return {
     list(botId) {
@@ -176,9 +222,6 @@ export function createArtifactStore(options: {
     create(botId, threadId, input, ownerPrincipalId) {
       const parsed = parseArtifactFields(input, true);
       if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
-      if (this.list(botId).length >= ARTIFACT_LIMITS.perBot) {
-        return { ok: false, status: 409, error: `You already keep ${ARTIFACT_LIMITS.perBot} of these pages. Delete one you no longer need first (list_artifacts, delete_artifact).` };
-      }
       if (parsed.value.intervalSeconds && !parsed.value.source) {
         return { ok: false, status: 400, error: "interval_seconds needs a source to re-run." };
       }
@@ -265,32 +308,7 @@ export function createArtifactStore(options: {
     recordRun(id, run) {
       const current = artifacts.get(id);
       if (!current) return null;
-      const at = now();
-      let next: Artifact;
-      if (run.ok) {
-        const value = boundedData(run.value);
-        next = value === null
-          ? { ...current, refresh: { state: "error", failures: current.refresh.failures + 1, lastRunAt: at, ...(current.refresh.lastOkAt ? { lastOkAt: current.refresh.lastOkAt } : {}), error: `The answer is larger than ${ARTIFACT_LIMITS.data} characters of JSON.` } }
-          : { ...current, data: { at, value }, refresh: { state: "ok", failures: 0, lastRunAt: at, lastOkAt: at } };
-      } else if (run.waiting) {
-        next = {
-          ...current,
-          refresh: { ...current.refresh, state: current.refresh.state === "paused" ? "paused" : "error", lastRunAt: at, error: oneLine(run.error) || "Waiting." },
-        };
-      } else {
-        const failures = run.blocked ? current.refresh.failures : current.refresh.failures + 1;
-        next = {
-          ...current,
-          refresh: {
-            state: run.blocked ? "blocked" : failures >= ARTIFACT_LIMITS.maxFailures ? "paused" : "error",
-            failures,
-            lastRunAt: at,
-            ...(current.refresh.lastOkAt ? { lastOkAt: current.refresh.lastOkAt } : {}),
-            error: oneLine(run.error) || "The source failed.",
-          },
-        };
-      }
-      next.rev = current.rev + 1;
+      const next = artifactAfterRun(current, run, now());
       artifacts.set(id, next);
       changed(next, next.botId, false, false);
       return next;
@@ -298,8 +316,8 @@ export function createArtifactStore(options: {
     resume(id) {
       const current = artifacts.get(id);
       if (!current) return null;
-      if (current.refresh.state !== "paused" && current.refresh.state !== "blocked" && current.refresh.state !== "error") return current;
-      const next: Artifact = { ...current, rev: current.rev + 1, refresh: { ...current.refresh, state: "idle", failures: 0 } };
+      const next = artifactResumed(current);
+      if (!next) return current;
       artifacts.set(id, next);
       changed(next, next.botId);
       return next;

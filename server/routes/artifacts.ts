@@ -8,14 +8,16 @@
 //   POST   /api/bots/:id/artifacts/:aid         { restoreRev } puts that document back
 //   PATCH  /api/bots/:id/artifacts/:aid         { favorite?, popped? }  nothing else
 //   DELETE /api/bots/:id/artifacts/:aid
-//   POST   /api/bots/:id/artifacts/:aid/refresh run its source now (artifact-refresh.ts)
+//   POST   /api/bots/:id/artifacts/:aid/refresh run its source now (page-source-refresh.ts)
 //   GET    /api/bots/:id/artifacts/:aid/thumbnail a still of it, for its card in My apps
 //          (artifact-thumbnail.ts; ?theme=&skin= as a page's preview takes them)
-//   POST   /api/artifacts/watch                 { ids } these are on screen (artifact-refresh.ts)
+//   POST   /api/artifacts/watch                 { ids } these are on screen (page-source-refresh.ts)
 //
 // The bot's tools (server/drivers/agents-call-artifacts.ts), behind the
 // per-turn capability, so in INTERNAL_ROUTES:
 //   POST   /api/internal/artifacts              { tool, args }
+//          save_artifact, update_artifact (a page that refreshes itself),
+//          list_pages, delete_page (page-list-tools.ts: this person's only)
 // The bot is always the capability's, never the body's.
 import { z } from "zod";
 
@@ -26,6 +28,7 @@ import type { ArtifactStill } from "../artifacts/artifact-thumbnail.ts";
 import { isArtifactId, sortArtifacts, summarizeArtifact, type Artifact } from "../../shared/artifacts.ts";
 import type { InternalRouteHandler } from "./internal-route.ts";
 import { previewLook, type PreviewLook } from "./published-page-preview-look.ts";
+import { botPages, botReachesPage, deleteBotPage, type BotPageRegistry } from "./page-list-tools.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface ArtifactRouteDeps {
@@ -140,7 +143,7 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps): RouteHandler {
 }
 
 const internalBody = z.object({
-  tool: z.enum(["save_artifact", "update_artifact", "list_artifacts", "delete_artifact"]),
+  tool: z.enum(["save_artifact", "update_artifact", "list_artifacts", "delete_artifact", "list_pages", "delete_page"]),
   args: z.record(z.string(), z.unknown()).default({}),
 }).strict();
 
@@ -167,6 +170,11 @@ export function createArtifactInternalRoutes(deps: {
   speaker?(threadId: string): string | undefined;
   /** Place or patch the chat card after save_artifact / update_artifact. */
   chat?: ArtifactChatCardStore;
+  /** The page registry, for list_pages and delete_page (page-list-tools.ts). */
+  pages?: BotPageRegistry;
+  /** Whose pages this conversation reaches: its person; null on a one-person
+   * server (every page of the bot is that person's); undefined: nobody. */
+  person?(botId: string, threadId: string): string | null | undefined;
 }): InternalRouteHandler {
   return async ({ res, path, method, json, capability, readBody }) => {
     if (path !== "/api/internal/artifacts") return PASS;
@@ -179,7 +187,15 @@ export function createArtifactInternalRoutes(deps: {
     const { tool, args } = parsed.data;
     const store = deps.artifacts();
     const botId = capability.botId;
-    if (tool === "list_artifacts") return json(res, 200, { artifacts: store.list(botId).map(forBot) });
+    const reach = { botId, person: deps.person ? deps.person(botId, capability.threadId) : deps.speaker?.(capability.threadId) };
+    // M-20261210-003: the bot's pages for this conversation's person, never
+    // another person's, whichever way they were made; list_artifacts and
+    // delete_artifact are the same calls under their old names
+    if (tool === "list_pages" || tool === "list_artifacts" || tool === "delete_page" || tool === "delete_artifact") {
+      if (tool === "list_pages" || tool === "list_artifacts") return json(res, 200, { pages: botPages(deps.pages, store, reach) });
+      const id = typeof args.page_id === "string" ? args.page_id.trim() : typeof args.artifact_id === "string" ? args.artifact_id.trim() : "";
+      return deleteBotPage(deps.pages, store, reach, id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "No page with that id for this bot and this person. list_pages gives their ids." });
+    }
     if (tool === "save_artifact") {
       const owner = deps.speaker?.(capability.threadId);
       const result = store.create(botId, capability.threadId, args, owner);
@@ -188,9 +204,11 @@ export function createArtifactInternalRoutes(deps: {
       return json(res, 201, { artifact: forBot(result.artifact) });
     }
     const id = typeof args.artifact_id === "string" ? args.artifact_id.trim() : "";
-    if (!isArtifactId(id)) return json(res, 400, { error: "artifact_id: the id save_artifact or list_artifacts gave. A page made with propose_page is revised with propose_page and its page_id." });
-    if (tool === "delete_artifact") {
-      return store.remove(id, botId) ? json(res, 200, { ok: true }) : json(res, 404, { error: "No page with that id for this bot." });
+    if (!isArtifactId(id)) return json(res, 400, { error: "page_id: the id of a page that refreshes itself, as list_pages gives it." });
+    // Match the bot and person reach used by list_pages and delete_page.
+    const current = store.get(id);
+    if (current && !botReachesPage({ botId: current.botId, ...(current.ownerPrincipalId ? { ownerId: current.ownerPrincipalId } : {}) }, reach)) {
+      return json(res, 404, { error: "No page with that id for this bot and this person." });
     }
     const { artifact_id: _id, ...fields } = args;
     const result = store.update(botId, id, fields);

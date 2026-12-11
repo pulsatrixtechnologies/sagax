@@ -123,6 +123,15 @@ public enum LibraryEntry: Identifiable, Hashable, Sendable {
         case let .page(page): page.pinned
         }
     }
+
+    /// A page whose refresh did not work: the row is marked.
+    public var needsAttention: Bool {
+        switch self {
+        case .file: false
+        case let .artifact(artifact): artifact.needsAttention
+        case let .page(page): page.needsAttention
+        }
+    }
 }
 
 public struct LibraryGroups: Equatable, Sendable {

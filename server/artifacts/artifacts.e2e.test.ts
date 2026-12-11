@@ -39,7 +39,8 @@ it("a bot saves an artifact in its turn; the person sees it, stars it and delete
     expect(await tool("save_artifact", { title: "CPU", html: "" }, 400)).toMatchObject({ error: expect.stringContaining("html") });
     const saved = (await tool("save_artifact", { title: "CPU", html: "<p id=v></p>", source: { kind: "command", command: "cat cpu.json" }, interval_seconds: 60 }, 201)).artifact;
     expect(saved).toMatchObject({ title: "CPU", interval_seconds: 60, favorite: false, popped: false, refresh: { state: "idle" } });
-    expect((await tool("list_artifacts", {})).artifacts.map((artifact: any) => artifact.id)).toEqual([saved.id]);
+    // M-20261210-003: list_artifacts is list_pages under its old name; it answers pages
+    expect((await tool("list_artifacts", {})).pages.map((page: any) => page.id)).toEqual([saved.id]);
 
     // The person's side: a summary in the list, the document when opened.
     const listed = (await api("GET", `/api/bots/${bot.id}/artifacts`)).artifacts;
@@ -68,7 +69,7 @@ it("a bot saves an artifact in its turn; the person sees it, stars it and delete
     }
 
     // The bot sees the star the person set; the person deletes it.
-    expect((await tool("list_artifacts", {})).artifacts[0].favorite).toBe(true);
+    expect((await tool("list_artifacts", {})).pages[0].pinned).toBe(true);
     await api("DELETE", `/api/bots/${bot.id}/artifacts/${saved.id}`);
     expect((await api("GET", `/api/bots/${bot.id}/artifacts`)).artifacts).toEqual([]);
     expect((await api("GET", "/api/pages?catalog=1")).pages).toEqual([]);

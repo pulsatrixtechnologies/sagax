@@ -583,9 +583,12 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   useEffect(() => () => { clear(); clearIntent(); }, []);
 
   // Hover motion stays for a record preview. Only the pinned morph owns the motion.
+  const lastOpenMode = useRef<Mode>("closed");
+  if (open) lastOpenMode.current = morphId && pinned ? "pinned" : "hover";
   const pinnedMorph = Boolean(morphId && pinned);
   const anim = useMenuMotion(Boolean(motion && open && !pinnedMorph), HOVER_EXIT_MS);
-  const rendered = morphId ? open : motion ? anim.shown : open;
+  const previewExit = anim.closing && !pinnedMorph && lastOpenMode.current !== "pinned";
+  const rendered = open || (motion && previewExit);
   useEffect(() => {
     if (open) return;
     setInert(false);
@@ -620,8 +623,15 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   const openedOnMount = useRef(false);
   useEffect(() => {
     if (!openPinned || !pinnable || openedOnMount.current) return;
-    openedOnMount.current = true;
-    takePin();
+    // Returning from a separate window can start a synchronous fade.
+    // Wait until React has finished the effects of this mount.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      openedOnMount.current = true;
+      takePin();
+    });
+    return () => { cancelled = true; };
   });
 
   usePinnedHoverCardFocus(pinned, cardRef);

@@ -64,6 +64,7 @@ vi.mock("react", async (importOriginal) => ({
   useLayoutEffect: react.useLayoutEffect,
 }));
 
+const { MOTION_MS } = await import("@/lib/motion");
 const { MENU_EXIT_MS, REVEAL_EXIT_MS, useHeldMenuMotion, useMenuMotion, useReveal } = await import("./MenuMotion");
 
 let reduced = false;
@@ -104,9 +105,14 @@ describe("menu motion", () => {
     expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
   });
 
-  it("closes at once under reduced motion", () => {
+  it("keeps the inert menu until the reduced-motion fade finishes", () => {
+    // The CSS keeps the short opacity exit under Reduce Motion, so the menu must survive it.
     reduced = true;
     react.render(() => useMenuMotion(true));
+    expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: true, closing: true, exitProps: { inert: true, "aria-hidden": true } });
+    vi.advanceTimersByTime(MOTION_MS.micro - 1);
+    expect(react.render(() => useMenuMotion(false)).shown).toBe(true);
+    vi.advanceTimersByTime(1);
     expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
   });
 

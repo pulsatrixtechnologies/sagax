@@ -2,14 +2,16 @@
 // Headless frame times for the five in-app morphs (D-20261210-041).
 // Durations and curves are read from src/styles.css. The fixture only places
 // a card and its window, then runs the same view-transition rules the app uses.
-// No window is shown. Captures land in proof/captures/morph.
+// Pass --app to also trace the real gallery interactions against synthetic data.
+// SAGAX_MORPH_OUT overrides the default capture directory, proof/captures/morph.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
+import { traceAppMorphs } from "./morph-app-trace.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const OUT = join(ROOT, "proof/captures/morph");
+const OUT = resolve(process.env.SAGAX_MORPH_OUT ?? join(ROOT, "proof/captures/morph"));
 const BUDGET_MS = 16.7;
 
 const SCENES = [
@@ -50,6 +52,7 @@ function pageHtml(rules: string, rootVars: string): string {
 body { margin: 0; width: 960px; height: 640px; overflow: hidden; font: 15px/1.3 system-ui, sans-serif; }
 html[data-theme="light"] body { background: #f3f3f4; color: #1a1a1a; }
 html[data-theme="dark"] body { background: #111111; color: #f3f3f3; }
+[hidden] { display: none !important; }
 .card, .window { position: absolute; box-sizing: border-box; overflow: hidden; border-radius: 12px; }
 html[data-theme="light"] .card, html[data-theme="light"] .window { background: #ffffff; }
 html[data-theme="dark"] .card, html[data-theme="dark"] .window { background: #1b1b1b; }
@@ -168,7 +171,7 @@ async function play(scene, direction) {
   delete document.documentElement.dataset.morphKind;
   return { gaps, wallMs: performance.now() - started, snapshotMs, seen, landed: namesOn(to), anims, enter, reduced };
 }
-async function playIntegrated(scene, direction) {
+async function playWithFixtureSurroundings(scene, direction) {
   const list = document.getElementById("list");
   const panel = document.getElementById("panel");
   list.hidden = false;
@@ -212,7 +215,7 @@ async function arm(scene, direction) {
   await vt.ready;
   return seek(0);
 }
-window.__morph = { prepare, play, playIntegrated, arm, seek };
+window.__morph = { prepare, play, playWithFixtureSurroundings, arm, seek };
 </script>
 </body>
 </html>`;
@@ -262,6 +265,7 @@ async function main() {
     `--transition-duration-micro: ${micro}`,
     `--ease-emphasized: ${emphasized}`,
     `--ease-exit: ${exit}`,
+    "--radius-xl: 12px",
   ].join("; ") + ";";
   const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--hide-scrollbars"] });
   const report: Record<string, unknown> = {
@@ -270,7 +274,7 @@ async function main() {
     budgetMs: BUDGET_MS,
     tokens: { enter, ui, micro, emphasized, exit },
     places: {} as Record<string, unknown>,
-    integrated: {} as Record<string, unknown>,
+    fixtureWithSurroundings: {} as Record<string, unknown>,
   };
   try {
     const page = await browser.newPage({
@@ -295,7 +299,7 @@ async function main() {
         await page.evaluate(({ scene, theme }) => window.__morph.prepare(scene, theme), { scene, theme });
         const open = await page.evaluate((scene) => window.__morph.play(scene, "open"), scene);
         const close = await page.evaluate((scene) => window.__morph.play(scene, "close"), scene);
-        const integratedOpen = await page.evaluate((scene) => window.__morph.playIntegrated(scene, "open"), scene);
+        const surroundingsOpen = await page.evaluate((scene) => window.__morph.playWithFixtureSurroundings(scene, "open"), scene);
         await page.evaluate(({ scene, theme }) => window.__morph.prepare(scene, theme), { scene, theme });
         const armed = await page.evaluate((scene) => window.__morph.arm(scene, "open"), scene);
         const duration = armed.duration;
@@ -319,9 +323,9 @@ async function main() {
           captureAnimations: armed.count,
           captureDurationMs: round(duration),
         };
-        (report.integrated as Record<string, unknown>)[key] = {
-          scope: "integrated",
-          open: { ...summarize(integratedOpen.gaps), wallMs: round(integratedOpen.wallMs), snapshotMs: round(integratedOpen.snapshotMs), animMs: round(longest(integratedOpen.anims)) },
+        (report.fixtureWithSurroundings as Record<string, unknown>)[key] = {
+          scope: "fixture-with-surroundings",
+          open: { ...summarize(surroundingsOpen.gaps), wallMs: round(surroundingsOpen.wallMs), snapshotMs: round(surroundingsOpen.snapshotMs), animMs: round(longest(surroundingsOpen.anims)) },
         };
         console.table([{ scope: "fixture-only", scene: key, ...(places[key] as object) }]);
       }
@@ -330,6 +334,15 @@ async function main() {
     const medians = rows.flatMap((row) => [row.open.medianMs, row.close.medianMs]).filter((value) => value > 0);
     const median = medians.sort((a, b) => a - b)[Math.floor(medians.length / 2)] ?? 0;
     report.fixtureFrameMedianMs = round(median);
+    await page.close();
+    if (process.argv.includes("--app")) {
+      try {
+        report.app = await traceAppMorphs(browser, ROOT, OUT, summarize);
+      } catch (error) {
+        report.appError = String(error);
+        process.exitCode = 1;
+      }
+    }
   } finally {
     await browser.close();
   }
@@ -360,8 +373,8 @@ declare global {
   interface Window {
     __morph: {
       prepare: (scene: (typeof SCENES)[number], theme: string) => void;
-      play: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ gaps: number[]; wallMs: number; snapshotMs: number; seen: { surface: string; title: string; image: string }; landed: { surface: string; title: string; image: string }; anims: Array<{ dur: number | string | null }> }>;
-      playIntegrated: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ gaps: number[]; wallMs: number; snapshotMs: number; anims: Array<{ dur: number | string | null }> }>;
+      play: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ gaps: number[]; wallMs: number; snapshotMs: number; seen: { surface: string; title: string; image: string }; landed: { surface: string; title: string; image: string }; anims: Array<{ dur: number | string | null }>; reduced: boolean }>;
+      playWithFixtureSurroundings: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ gaps: number[]; wallMs: number; snapshotMs: number; anims: Array<{ dur: number | string | null }> }>;
       arm: (scene: (typeof SCENES)[number], direction: "open" | "close") => Promise<{ count: number; duration: number }>;
       seek: (ms: number) => { count: number; duration: number };
     };

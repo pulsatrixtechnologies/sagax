@@ -162,6 +162,7 @@ struct ChatView: View {
     @State var openingFileName: String?
     @State var fileOpenError: String?
     @State var filePreview: FilePreviewItem?
+    @Namespace private var recordZoom
     /// #4572: the record a chip opened, shown as a card in a sheet.
     @State var recordSheet: RecordSheetItem?
     @State var fileDownloadTask: Task<Void, Never>?
@@ -372,6 +373,7 @@ struct ChatView: View {
         // whole chain as one opaque type made the optimizer abort ("Possible
         // non-terminating type substitution") when archiving Release.
         AnyView(screen)
+        .environment(\.recordZoomNamespace, recordZoom)
         .environment(\.chatLatency, session.chatLatency)
         .environment(\.inlineApprovalViewport, approvalViewport)
         .environment(\.inlineApprovalVisibility, session.account?.canWrite(in: threadId) == false ? nil : { id, visible in
@@ -399,8 +401,7 @@ struct ChatView: View {
             RecordCardSheet(start: item)
                 .environmentObject(session)
                 .environment(\.recordAsk, { askAboutRecord($0) })
-                .modifier(CardZoomAppear())
-                .modifier(CardZoomNavigation())
+                .modifier(CardZoomNavigation(sourceID: item.sourceMessageID, namespace: recordZoom))
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }

@@ -171,6 +171,7 @@ export function reduceUiSurfaces(
           // What the right panel showed before the page: put back when it
           // closes (#2271). A page reopened over itself keeps the first.
           panel: state.personaEditor?.panel ?? profilePanelSnapshot(state),
+          ...(action.fromTeamMap && state.activeView === "team-map" ? { returnToTeamMap: true } : {}),
         },
         // The profile page takes the main panel in place of the chat
         // (#2136): the right panel closes while it is open.
@@ -198,7 +199,10 @@ export function reduceUiSurfaces(
         ? { ...state, personaEditor: { ...state.personaEditor, section: action.section } }
         : state;
     case "closePersonaEditor":
-      return state.personaEditor ? { ...state, ...state.personaEditor.panel, personaEditor: null } : state;
+      return state.personaEditor ? {
+        ...state, ...state.personaEditor.panel, personaEditor: null,
+        activeView: state.personaEditor.returnToTeamMap ? "team-map" : state.activeView,
+      } : state;
     case "toggleShortcuts": {
       const open = action.open ?? !state.shortcutsOpen;
       return {

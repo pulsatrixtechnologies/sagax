@@ -20,6 +20,7 @@ interface FakeElement {
   getBoundingClientRect: () => FakeElement["box"];
   querySelector: (selector: string) => FakeElement | null;
   contains: (node: Node) => boolean;
+  getAttribute: (name: string) => string | null;
   focus: ReturnType<typeof vi.fn>;
   animate: ReturnType<typeof vi.fn>;
   ownerDocument: Document | null;
@@ -56,6 +57,7 @@ function element(id: string): FakeElement {
       const all = walk(el);
       return all.find((node) => matches(node, selector)) ?? null;
     },
+    getAttribute(name: string) { return el.dataset[name] ?? null; },
     contains(node: Node) { return walk(el).includes(node as unknown as FakeElement); },
     closest(selector: string) {
       let node: FakeElement | null = el;
@@ -202,7 +204,8 @@ describe("morph transition", () => {
     expect(before).toBe(surfaceName);
     expect(nameOf(source)).toBe("");
     expect(nameOf(dest)).toBe(surfaceName);
-    expect(nameOf(title)).toBe("");
+    // The still-visible title has its own snapshot so it cannot duplicate the moving title.
+    expect(nameOf(title)).toBe(`morph-title-${id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64)}-resting`);
     expect(nameOf(destTitle)).toContain("morph-title-");
     expect(nameOf(destImage)).toContain("morph-image-");
     expect(dataset.morph).toBe("open");
@@ -444,14 +447,67 @@ describe("morph transition", () => {
     card.dataset["bot-id"] = "nova";
     const pop = nest(map, tag(element("pop"), "data-team-map-popover", ""));
     const opener = nest(pop, element("opener"));
+    // The popover may unmount. The control to restore is the originating card.
     map.ownerDocument = doc as unknown as Document;
     doc.querySelectorAll = () => [asEl(sidebar)] as unknown as HTMLElement[];
-    expect(morph.openBotMorph("nova", () => {}, asEl(opener))).toBe("morph");
+    expect(morph.openBotMorph("nova", () => {}, asEl(opener), asEl(card))).toBe("morph");
     expect(morph.morphSession("bot:nova")?.source.surface).toBe(asEl(card));
-    expect(morph.botMorphOpener("nova")).toBe(asEl(opener));
+    expect(morph.botMorphOpener("nova")).toBe(asEl(card));
     morph.closeBotMorph("nova", () => {});
     raf[0]?.(0);
-    expect(opener.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(card.focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it("clears superseded tags without removing tags a newer morph owns", async () => {
+    const doc = install();
+    const finish: Array<() => void> = [];
+    doc.startViewTransition = (update: () => void) => {
+      update();
+      return { finished: new Promise<void>((resolve) => { finish.push(resolve); }), ready: Promise.resolve() };
+    };
+    const first = element("first");
+    const second = element("second");
+    const shared = element("shared");
+    for (const [id, source, destination] of [
+      ["record:first", first, shared],
+      ["record:second", shared, second],
+      ["record:third", shared, shared],
+    ] as const) {
+      morph.playMorphOpen({ id, source: parts(source), destination: () => parts(destination), update: () => {}, inApp: true });
+    }
+    finish[0]!();
+    finish[1]!();
+    await Promise.resolve();
+    expect(nameOf(second)).toBe("");
+    expect(nameOf(shared)).toContain("record_third");
+    finish[2]!();
+    await Promise.resolve();
+    expect(nameOf(shared)).toBe("");
+  });
+
+  it("keeps the new opener when two links to the same record hand off", () => {
+    const doc = install();
+    const id = "record:desk:ticket:1001";
+    const first = element("first");
+    const next = element("next");
+    const windowFrame = element("window");
+    morph.morphRecordSwitch(id, "closed", "pinned", asEl(first), () => asEl(windowFrame), () => {});
+    const pending: Array<() => void> = [];
+    doc.startViewTransition = (update: () => void) => {
+      pending.push(update);
+      return { finished: Promise.resolve(), ready: Promise.resolve() };
+    };
+    morph.morphRecordSwitch(id, "pinned", "closed", asEl(first), () => asEl(windowFrame), () => {});
+    morph.morphRecordSwitch(id, "closed", "pinned", asEl(next), () => asEl(windowFrame), () => {});
+    pending.forEach((apply) => apply());
+    expect(morph.morphSession(id)?.source.surface).toBe(asEl(next));
+  });
+
+  it("tags the positioned record frame inside the hover portal", () => {
+    const portal = element("portal");
+    const frame = nest(portal, tag(element("frame"), "data-record-card-body"));
+    const title = nest(frame, tag(element("title"), "data-record-title"));
+    expect(morph.recordParts(asEl(portal))).toEqual(parts(frame, title));
   });
 
   it("marks a record morph so the shared window timing applies", () => {

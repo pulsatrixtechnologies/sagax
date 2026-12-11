@@ -158,7 +158,8 @@ describe("TeamMapOrgChart", () => {
     expect(popover.textContent).toContain("Open chat");
     expect(popover.textContent).toContain("Open page");
     await click([...popover.querySelectorAll("button")].find((button) => button.textContent === "Open page")!);
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "openPersonaEditor", botId: "boreas" });
+    // The profile must identify its Team Map origin so Close can restore the card.
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "openPersonaEditor", botId: "boreas", fromTeamMap: true });
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(q("[data-team-map-popover]")).toBeNull();
   });

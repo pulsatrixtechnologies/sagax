@@ -33,6 +33,7 @@ struct ThreadFilesView: View {
     @State private var olderExpanded = false
     @State private var sharing: IdentifiedURL?
     @State private var opened: BotArtifact?
+    @Namespace private var pageZoom
     @State private var openedPage: PublishedPageSummary?
     @State private var sharingPage: PublishedPageSummary?
     @State private var deletingPage: PublishedPageSummary?
@@ -91,8 +92,7 @@ struct ThreadFilesView: View {
         .fullScreenCover(item: $openedPage) { page in
             PageFullScreen(pageId: page.id, title: page.title) { library.replace($0) }
                 .environmentObject(session)
-                .modifier(CardZoomAppear())
-                .modifier(CardZoomNavigation())
+                .modifier(CardZoomNavigation(sourceID: LibraryEntry.page(page).id, namespace: pageZoom))
         }
         .sheet(item: $sharingPage) { page in
             if let version = PageViewRules.versionToShow(page: page, asked: nil) {
@@ -275,6 +275,7 @@ struct ThreadFilesView: View {
             .frame(minHeight: Theme.PhonePanel.listRow)
             .contentShape(Rectangle())
         }
+        .modifier(CardZoomSource(sourceID: entry.id, namespace: pageZoom))
         .buttonStyle(.plain)
         .opacity(available ? 1 : 0.6)
         .contextMenu { actions(entry) }

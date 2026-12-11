@@ -27,6 +27,7 @@ interface LibraryVisit {
   target: ReturnType<typeof resolveLibraryConversation>;
   /** The panel is on screen and its close is this visit. */
   opened: boolean;
+  onReturn: () => void;
   /** The open is armed and has not published. A settings close must not drop it. */
   pending: boolean;
   fallbackAt?: { ownerId: string | undefined; view: string };
@@ -59,7 +60,7 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
     // (no view transition) would otherwise see the page still set and open it again.
     setLibraryPage(null);
     setFallback(null);
-    if (currentOpenPage()?.onReturn === close) closePagePanel();
+    if (currentOpenPage()?.onReturn === active.onReturn) closePagePanel();
     const origin = active.origin;
     const current = getState();
     if (origin.view === "chat" && origin.ownerId) {
@@ -95,6 +96,7 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
         ? null : resolveLibraryConversation(page, current.bots, showThreads);
       visit.current = {
         page, origin, target, opened: false, pending: false,
+        onReturn: () => { if (visit.current?.page === page) close(); },
         ...(!target ? { fallbackAt: { ownerId: botId ?? groupId, view: state.activeView } } : {}),
       };
       setFallback(null);
@@ -135,7 +137,7 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
     // drops a visit. A missing panel does not, while the open is still pending: a narrow
     // screen closes settings in this effect, and that re-render lands before the page publishes.
     const left = state.selectedId !== target.botId || state.activeView !== "chat" || (botThreadId !== target.threadId && !switchingTo);
-    if (panel?.onReturn === close) {
+    if (panel?.onReturn === active.onReturn) {
       active.pending = false;
       active.opened = true;
     }
@@ -147,10 +149,10 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
       }
       return;
     }
-    if (active.opened && (left || panel?.onReturn !== close)) {
+    if (active.opened && (left || panel?.onReturn !== active.onReturn)) {
       visit.current = null;
       setLibraryPage(null);
-      if (panel?.onReturn === close) closePagePanel();
+      if (panel?.onReturn === active.onReturn) closePagePanel();
       return;
     }
     if (active.opened || switchingTo === target.threadId || state.selectedId !== target.botId) return;
@@ -167,7 +169,7 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
       pageId: page.kind === "page" ? page.pageId : page.artifactId,
       title: page.title,
       artifact: page.kind === "artifact",
-      onReturn: close,
+      onReturn: active.onReturn,
     });
   }, [botId, botThreadId, close, dispatch, getState, groupId, groupThreadId, noEngines, org, page, panel, shell.localVmWorkspaceBotId, shellRef, showThreads, state.activeView, state.personaEditor, state.selectedId, switchingTo]);
 

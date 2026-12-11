@@ -148,7 +148,7 @@ export function openPagePanel(page: OpenPage): void {
     if (ticket !== openTicket) return;
     const armed = morphSession(id);
     if (!armed) {
-      if (!current || current.pageId !== page.pageId) apply();
+      apply();
       return;
     }
     disarmOtherPages(page.pageId);

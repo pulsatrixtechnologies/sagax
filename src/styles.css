@@ -361,7 +361,7 @@
   animation: skeleton-fade var(--transition-duration-micro) linear;
 }
 .skeleton-arrive {
-  animation: skeleton-arrive 120ms linear both;
+  animation: skeleton-arrive var(--transition-duration-fade) linear both;
 }
 .skeleton-bar {
   background-image: linear-gradient(100deg, transparent 0%, transparent calc(var(--sweep) - 12%), color-mix(in srgb, var(--color-ink) 9%, transparent) var(--sweep), transparent calc(var(--sweep) + 12%), transparent 100%);
@@ -381,13 +381,13 @@
   .skeleton-hold[data-skeleton-shown="true"],
   .skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar { animation: none; }
   .skeleton-bar { background-image: none; }
-  .skeleton-arrive { animation: skeleton-arrive 120ms linear both !important; }
+  .skeleton-arrive { animation: skeleton-arrive var(--transition-duration-fade) linear both !important; }
 }
 :root[data-reduced-motion="true"]:has(.skeleton-zone) { animation: none; }
 :root[data-reduced-motion="true"] .skeleton-hold[data-skeleton-shown="true"],
 :root[data-reduced-motion="true"] .skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar { animation: none; }
 :root[data-reduced-motion="true"] .skeleton-bar { background-image: none; }
-:root[data-reduced-motion="true"] .skeleton-arrive { animation: skeleton-arrive 120ms linear both !important; }
+:root[data-reduced-motion="true"] .skeleton-arrive { animation: skeleton-arrive var(--transition-duration-fade) linear both !important; }
 
 @theme {
   /* Confidential thread classification band (ConfidentialBanner.tsx): one
@@ -4117,20 +4117,22 @@ html[data-morph="close"][data-morph-kind="record"]::view-transition-new(root) {
   animation-duration: var(--transition-duration-micro);
   animation-timing-function: var(--ease-exit);
 }
-html[data-morph="open"]::view-transition-group(.morph-surface),
-html[data-morph="open"]::view-transition-group(.morph-image),
-html[data-morph="open"]::view-transition-group(.morph-title),
-html[data-morph="close"]::view-transition-group(.morph-surface),
-html[data-morph="close"]::view-transition-group(.morph-image),
-html[data-morph="close"]::view-transition-group(.morph-title),
+/* The Team Map action popover repeats the same name as its bot card. */
+html[data-morph="open"][data-morph-kind="bot"] [data-team-map-popover] {
+  visibility: hidden;
+}
+/* Keep the bot card's secondary text from stretching into the profile. */
+html[data-morph="open"][data-morph-kind="bot"]::view-transition-old(.morph-surface) {
+  visibility: hidden;
+}
 html[data-morph="open"]::view-transition-image-pair(.morph-surface),
-html[data-morph="open"]::view-transition-image-pair(.morph-image),
-html[data-morph="open"]::view-transition-image-pair(.morph-title),
-html[data-morph="close"]::view-transition-image-pair(.morph-surface),
-html[data-morph="close"]::view-transition-image-pair(.morph-image),
-html[data-morph="close"]::view-transition-image-pair(.morph-title) {
+html[data-morph="close"]::view-transition-image-pair(.morph-surface) {
   overflow: clip;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
+}
+html[data-morph="open"]::view-transition-image-pair(.morph-image),
+html[data-morph="close"]::view-transition-image-pair(.morph-image) {
+  overflow: clip;
 }
 html[data-morph="open"]::view-transition-old(root),
 html[data-morph="open"]::view-transition-new(root),
@@ -4157,12 +4159,26 @@ html[data-morph="close"]::view-transition-new(.morph-image) {
   width: 100%;
   object-fit: cover;
 }
-html[data-morph="open"]::view-transition-old(.morph-title),
-html[data-morph="open"]::view-transition-old(.morph-image),
-html[data-morph="close"]::view-transition-old(.morph-title),
-html[data-morph="close"]::view-transition-old(.morph-image) {
-  display: none;
-  opacity: 0;
+html[data-morph]::view-transition-old(.morph-title),
+html[data-morph]::view-transition-old(.morph-image) {
+  visibility: hidden;
+}
+html[data-morph]::view-transition-old(.morph-title):only-child,
+html[data-morph="close"]::view-transition-old(.morph-image):only-child {
+  visibility: visible;
+}
+/* The card behind the window gets its stationary title and image back
+   as the shared snapshots settle. */
+html[data-morph]::view-transition-old(.morph-resting) {
+  animation: none;
+  visibility: hidden;
+}
+html[data-morph]::view-transition-new(.morph-resting) {
+  animation-name: morph-resting-in;
+}
+@keyframes morph-resting-in {
+  0%, 85% { opacity: 0; }
+  100% { opacity: 1; }
 }
 /* Legacy background-position sheen (RoutineRunCard bar and similar). */
 @keyframes shimmer {

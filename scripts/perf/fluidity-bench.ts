@@ -26,7 +26,9 @@ import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright";
 import { build, createServer, preview } from "vite";
 
-import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
+import { handleToolCall, request } from "../mcp-server.ts";
+import { launchVerificationServer } from "../verification-server.ts";
+import { ENVIRONMENT_PATH } from "../../src/lib/environment-descriptor.ts";
 import { fixtureApi, REPO_ROOT } from "../testing/preview-fixture.ts";
 
 const { values: opts } = parseArgs({
@@ -73,16 +75,19 @@ async function startFixture() {
   });
   const url = fixture.info.url;
   const api = fixtureApi(url, { headers: { origin: url } });
-  const cli = (...args: string[]) => runControlOmb([...args, "--url", url]) as Promise<any>;
+  const call = (tool: string, input: Record<string, unknown>) =>
+    handleToolCall(tool, input, (path, options) => request(path, options, url));
+  const wait = (bot: { id: string; thread: string }) =>
+    call("wait_for_conversation", { target_type: "bot", target_id: bot.id, task_id: bot.thread, timeout_seconds: 120 });
   const bots: Record<string, { id: string; thread: string }> = {};
   for (const name of ["Ada", "Nimbus", "Wren", "Pepper", "Quill", "Juniper"]) {
-    const { bot } = await cli("new-bot", "--name", name);
+    const { bot } = await call("create_bot", { name }) as { bot: { id: string; activeTaskId: string } };
     bots[name] = { id: bot.id, thread: bot.activeTaskId };
   }
   const say = async (name: string, text: string) => {
     const bot = bots[name]!;
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.thread, text, singleStream: true });
-    await cli("wait", "--bot", bot.id, "--task", bot.thread, "--timeout", "120");
+    await wait(bot);
   };
   for (const name of Object.keys(bots)) if (name !== "Ada") await say(name, `Hello ${name}, what is on your plate today?`);
   const turns = Number(opts.turns);
@@ -92,7 +97,7 @@ async function startFixture() {
   }
   const terms = await api("GET", "/api/me/terms");
   if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
-  return { fixture, url, api, cli, bots };
+  return { fixture, url, api, wait, bots };
 }
 
 // ------------------------------------------------------------ UI server ---
@@ -105,7 +110,7 @@ async function startUi(fixtureUrl: string) {
   const proxy = {
     "/api": { target: fixtureUrl },
     "/pages": { target: fixtureUrl },
-    "/.well-known/openmausbot/environment": { target: fixtureUrl },
+    [ENVIRONMENT_PATH]: { target: fixtureUrl },
   };
   if (DEV) {
     const server = await createServer({ root: REPO_ROOT, logLevel: "error", server: { host: "127.0.0.1", port: 0, proxy } });
@@ -349,7 +354,7 @@ const SCENARIOS: Scenario[] = [
     run: async ({ page, fixture }) => {
       const bot = fixture.bots.Ada!;
       await fixture.api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.thread, text: "One more check, please.", singleStream: true });
-      await fixture.cli("wait", "--bot", bot.id, "--task", bot.thread, "--timeout", "120");
+      await fixture.wait(bot);
       await settle(page, 500);
     },
   },

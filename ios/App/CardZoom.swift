@@ -2,15 +2,14 @@ import SwiftUI
 
 /// A card grows into its window (D-20261210-041). The shared record window
 /// is 200 ms open and 120 ms close. Reduce Motion keeps a fade and skips the
-/// zoom. On iOS 18 the system zoom is used. A missing source zooms from the
-/// center. The bot page's own 98 % pop-in stays as it is.
+/// zoom. iOS 18 presentations can follow a matched source. In-place
+/// changes use the transition below.
 enum CardZoom {
     static let openDuration = 0.20
     static let closeDuration = 0.12
 
-    /// Nil under Reduce Motion, so the change appears without travelling.
-    static func animation(reduce: Bool, closing: Bool) -> Animation? {
-        guard !reduce else { return nil }
+    static func animation(reduce: Bool, closing: Bool) -> Animation {
+        if reduce { return .linear(duration: closeDuration) }
         return .easeOut(duration: closing ? closeDuration : openDuration)
     }
 
@@ -32,23 +31,44 @@ struct CardZoomAppear: ViewModifier {
     }
 }
 
-/// The system zoom on iOS 18. Reduce Motion and earlier systems leave the
-/// presentation as the platform draws it.
-struct CardZoomNavigation: ViewModifier {
+/// These two modifiers share the initiating view's ID and namespace.
+struct CardZoomSource: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        zoom(content)
-    }
+    var sourceID: String?
+    var namespace: Namespace.ID?
 
     @ViewBuilder
-    private func zoom(_ content: Content) -> some View {
-        if reduceMotion {
-            content
-        } else if #available(iOS 18, *) {
-            content.navigationTransition(.zoom)
+    func body(content: Content) -> some View {
+        if !reduceMotion, let sourceID, let namespace, #available(iOS 18, *) {
+            content.matchedTransitionSource(id: sourceID, in: namespace)
         } else {
             content
         }
+    }
+}
+
+struct CardZoomNavigation: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var sourceID: String?
+    var namespace: Namespace.ID
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if !reduceMotion, let sourceID, #available(iOS 18, *) {
+            content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            content
+        }
+    }
+}
+
+private struct RecordZoomNamespaceKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
+}
+
+extension EnvironmentValues {
+    var recordZoomNamespace: Namespace.ID? {
+        get { self[RecordZoomNamespaceKey.self] }
+        set { self[RecordZoomNamespaceKey.self] = newValue }
     }
 }

@@ -28,6 +28,7 @@ struct PagePublishCardView<Fallback: View>: View {
     @State private var previewPath: String?
     /// No preview to draw: a neutral line, never a spinner that does not end.
     @State private var previewUnavailable = false
+    @Namespace private var pageZoom
     @State private var openedAlone = false
 
     static var thumbHeight: CGFloat { 190 }
@@ -79,6 +80,7 @@ struct PagePublishCardView<Fallback: View>: View {
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline.opacity(0.5), lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
+        .modifier(CardZoomSource(sourceID: ref.pageId, namespace: pageZoom))
         .buttonStyle(.plain)
         .disabled(page == nil)
         .padding(.vertical, 4)
@@ -93,8 +95,7 @@ struct PagePublishCardView<Fallback: View>: View {
         .fullScreenCover(isPresented: $openedAlone) {
             PageFullScreen(pageId: ref.pageId, version: version, title: title) { page = $0 }
                 .environmentObject(session)
-                .modifier(CardZoomAppear())
-                .modifier(CardZoomNavigation())
+                .modifier(CardZoomNavigation(sourceID: ref.pageId, namespace: pageZoom))
         }
     }
 

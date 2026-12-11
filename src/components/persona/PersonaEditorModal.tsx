@@ -44,10 +44,10 @@ export function PersonaEditorModal() {
   const gone = editor !== null && bot === undefined;
   useEffect(() => { if (gone) dispatch({ type: "closePersonaEditor" }); }, [gone, dispatch]);
   if (!editor || !bot) return null;
-  // Closing lands on this bot's chat, whichever conversation was open before.
+  // The Team Map returns to its card. Other opens close into this bot's chat.
   const close = () => {
     const leave = () => {
-      if (state.selectedId === bot.id) dispatch({ type: "closePersonaEditor" });
+      if (editor.returnToTeamMap || state.selectedId === bot.id) dispatch({ type: "closePersonaEditor" });
       else dispatch({ type: "select", id: bot.id });
     };
     closeBotMorph(bot.id, leave);

@@ -7,6 +7,7 @@ import { setLocale } from "@/lib/i18n";
 import { parseGithubUrl } from "@/lib/github-refs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HOVER_CLOSE_GRACE_MS, HOVER_OPEN_DELAY_MS, HoverCard, LinkHoverCard, LinkPreviewCard, placeCard } from "./LinkHoverCard";
+import { MOTION_MS } from "@/lib/motion";
 import { LONG_PRESS_MS } from "@/lib/long-press";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -301,9 +302,10 @@ describe("record morph hover", () => {
     delete document.documentElement.dataset.reducedMotion;
   });
 
-  function preview(label: string, morphId: string) {
+  function preview(label: string, morphId: string, restored?: { openPinned: boolean; onClosed: () => void }) {
     return createElement(HoverCard, {
       morphId,
+      ...restored,
       kind: "record-preview",
       pinnable: true,
       motion: true,
@@ -328,6 +330,44 @@ describe("record morph hover", () => {
     expect(card.getAttribute("role")).toBe("dialog");
     expect(card.className).not.toContain("hover-card-in");
     vi.useRealTimers();
+  });
+
+  it("keeps a dismissed record tooltip inert for its opacity exit", () => {
+    vi.useFakeTimers();
+    try {
+      act(() => root.render(preview("Ticket", "record:desk:ticket:1001")));
+      const button = host.querySelector("button")!;
+      act(() => { button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); });
+      act(() => { vi.advanceTimersByTime(HOVER_OPEN_DELAY_MS); });
+      act(() => { button.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body })); });
+      act(() => { vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS); });
+      const tooltip = document.querySelector("[data-record-preview]");
+      expect(tooltip?.classList.contains("hover-card-out")).toBe(true);
+      expect(tooltip?.hasAttribute("inert")).toBe(true);
+      expect(button.hasAttribute("aria-describedby")).toBe(false);
+      act(() => { vi.advanceTimersByTime(MOTION_MS.micro); });
+      expect(document.querySelector("[data-record-preview]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restores a pinned record after mount and reports its close once", async () => {
+    vi.useFakeTimers();
+    try {
+      const onClosed = vi.fn();
+      await act(async () => {
+        root.render(preview("Ticket", "record:desk:ticket:1001", { openPinned: true, onClosed }));
+        vi.runAllTicks();
+      });
+      expect(document.querySelector("[data-record-preview][data-pinned]")).not.toBeNull();
+      act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      act(() => { vi.advanceTimersByTime(MOTION_MS.micro); });
+      expect(document.querySelector("[data-record-preview]")).toBeNull();
+      expect(onClosed).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves one interactive dialog through a reduced-motion handoff", async () => {

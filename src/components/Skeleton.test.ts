@@ -45,7 +45,9 @@ describe("inbox and record shapes", () => {
     const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
     expect(css).toContain(":root:has(.skeleton-zone)");
     expect(css).not.toMatch(/\.skeleton-zone \{\s*--sweep/);
-    expect(css).toContain("animation: skeleton-arrive 120ms linear both");
-    expect(css).toContain(":root[data-reduced-motion=\"true\"] .skeleton-arrive { animation: skeleton-arrive 120ms linear both !important; }");
+    // The shared fade token preserves the 120 ms value even when movement tokens collapse.
+    expect(css).toContain("--transition-duration-fade: 120ms;");
+    expect(css).toContain("animation: skeleton-arrive var(--transition-duration-fade) linear both");
+    expect(css).toContain(":root[data-reduced-motion=\"true\"] .skeleton-arrive { animation: skeleton-arrive var(--transition-duration-fade) linear both !important; }");
   });
 });

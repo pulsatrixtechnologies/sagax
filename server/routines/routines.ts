@@ -48,7 +48,7 @@ import { z } from "zod";
 import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAutoPaused, loadInstalledPackage } from "./routine-loaders.ts";
 import { DATA_DIR } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
-import { OwnedFile } from "../atomic.ts";
+import { DEFERRED_GAP_MS, OwnedFile } from "../atomic.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { flowRunBlockedReason, routineProblemStreakNote, routineReportOutcome, routineRepeatingRule } from "./routine-report.ts";
@@ -1436,6 +1436,8 @@ export class RoutineManager {
   private routineRequestReceipts: RoutineRequestReceipt[] = [];
   private webhookRunReceipts: WebhookRunReceipt[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** #6069: one write for the steps of a run that is still working, not one per step. */
+  private progressSave: ReturnType<typeof setTimeout> | null = null;
   /** Startup runs belong to the process start, not to a resume after pause. */
   private startupRunsQueued = false;
   private startupLaunchId: string | undefined;
@@ -3281,6 +3283,8 @@ export class RoutineManager {
     this.timer = null;
     if (this.dueWake) clearTimeout(this.dueWake);
     this.dueWake = null;
+    // A clean stop keeps the steps still inside the window. A crash does not: the timer never runs.
+    if (this.progressSave) this.flushProgress();
   }
 
   /** The 10 s tick alone starts a run up to 10 s after it is due (5 s on
@@ -4240,7 +4244,11 @@ export class RoutineManager {
     } else {
       return null;
     }
-    this.saveLater();
+    // A step that leaves the run working is progress: the whole file is rewritten at most once per
+    // bookkeeping window, not once per step (#6069). Waiting, or any state that is not "running",
+    // and the end of a wait, are on disk before this returns, so a restart reads the card the person has.
+    if (run.status === "running" && event.type !== "request.resolved") this.saveProgress();
+    else this.saveLater();
     this.emitRun(run);
     if (event.type === "turn.completed") queueMicrotask(() => this.tickInBackground());
     return cloneRun(run);
@@ -6011,7 +6019,25 @@ export class RoutineManager {
 
   /** Lands at the end of the running save batch (server/save-batch.ts); what a caller rolls back on failure uses save. */
   private saveLater() { saveSoon(this, () => this.save()); }
+
+  /** The steps of a run that is still working share one write (atomic.ts, the bookkeeping gap). A later step
+   * before it fires rides the same write. save() drops it: that write already holds those steps. */
+  private saveProgress() {
+    if (this.unreadable || this.progressSave) return;
+    this.progressSave = setTimeout(() => this.flushProgress(), DEFERRED_GAP_MS);
+    this.progressSave.unref?.();
+  }
+
+  private flushProgress() {
+    this.progressSave = null;
+    try { this.save(); } catch (error) { reportBackgroundError(error); }
+  }
+
   private save() {
+    if (this.progressSave) {
+      clearTimeout(this.progressSave);
+      this.progressSave = null;
+    }
     // The file on disk failed to load, so it may still hold routines this
     // process cannot see. Management writes refuse above; background saves
     // (ticks, run events) skip here rather than replacing it with nothing.

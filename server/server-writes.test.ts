@@ -13,7 +13,7 @@ const fs = await import("node:fs");
 const { DATA_DIR } = await import("./config.ts");
 const { batchSaves } = await import("./save-batch.ts");
 const { Store } = await import("./store.ts");
-const { flushOwnedFiles } = await import("./atomic.ts");
+const { DEFERRED_GAP_MS, flushOwnedFiles } = await import("./atomic.ts");
 const { RoutineManager } = await import("./routines/routines.ts");
 type RuntimeEvent = import("./contracts.ts").RuntimeEvent;
 
@@ -102,7 +102,7 @@ describe("routines.json saves", () => {
   const event = (threadId: string, rest: Record<string, unknown>) =>
     ({ eventId: `e-${Math.random()}`, provider: "claudeAgent", threadId, turnId: "turn-1", createdAt: new Date().toISOString(), ...rest }) as unknown as RuntimeEvent;
 
-  it("write a manual run through its turn, and a restart after any step reads what that step saved", async () => {
+  it("write a manual run through its turn, and a restart after it settles reads the steps", async () => {
     const file = join(dir, "routines.json");
     const options = {
       file,
@@ -123,13 +123,57 @@ describe("routines.json saves", () => {
     const deliver = (rest: Record<string, unknown>) => batchSaves(() => manager.handleRuntimeEvent(event("thread-1", rest)));
     deliver({ type: "turn.started" });
     deliver({ type: "item.completed", itemType: "assistant_text", text: "Calendar clear." });
-    expect(JSON.parse(readFileSync(file, "utf8")).runs[0]).toMatchObject({ status: "running", output: "Calendar clear." });
+    // #6069: a step that leaves the run working is not on disk yet. It rides the bookkeeping window, so a crash
+    // here reads the last durable point (the start), while the live run already holds the step.
+    expect(manager.listRuns()[0]).toMatchObject({ status: "running", output: "Calendar clear." });
+    expect(JSON.parse(readFileSync(file, "utf8")).runs[0]).toMatchObject({ status: "running" });
+    expect(JSON.parse(readFileSync(file, "utf8")).runs[0].output).toBeUndefined();
+    expect(restart()).toMatchObject({ status: "running" });
+    expect(restart().output).toBeUndefined();
     batchSaves(() => {
       manager.handleRuntimeEvent(event("thread-1", { type: "turn.completed", ok: true }));
     });
+    // Settling the run writes before the call returns, and that write carries the steps from the window.
     expect(JSON.parse(readFileSync(file, "utf8")).runs[0]).toMatchObject({ status: "completed", output: "Calendar clear." });
     expect(writesOf("routines.json")).toBeGreaterThanOrEqual(3);
     expect(readFileSync(file, "utf8")).not.toContain("\n");
+  });
+
+  it("saves a long turn's steps once per window, not once per step", async () => {
+    const file = join(dir, "routines.json");
+    const options = {
+      file,
+      botState: () => "ready" as const,
+      createTask: () => ({ threadId: "thread-1" }),
+      startTurn: async () => {},
+    };
+    const manager = new RoutineManager(options);
+    manager.create({ name: "Morning", prompt: "Summarise.", botId: "bot-1", enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
+    const routineId = manager.listRoutines()[0]!.id;
+    manager.runNow(routineId);
+    await manager.tick();
+    vi.mocked(fs.renameSync).mockClear();
+    const deliver = (text: string) => batchSaves(() => manager.handleRuntimeEvent(event("thread-1", { type: "item.completed", itemType: "assistant_text", text })));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      // Reason for the count below: each of these steps used to rewrite the whole file before the call returned.
+      // They are one window now, so twenty of them add no write until the gap elapses.
+      for (let step = 1; step <= 20; step += 1) deliver(`Line ${step}`);
+      expect(writesOf("routines.json")).toBe(0);
+      expect(manager.listRuns()[0]?.output).toBe("Line 20");
+      await vi.advanceTimersByTimeAsync(DEFERRED_GAP_MS);
+      expect(writesOf("routines.json")).toBe(1);
+      expect(JSON.parse(readFileSync(file, "utf8")).runs[0]).toMatchObject({ status: "running", output: "Line 20" });
+      deliver("Line 21");
+      // Inside the gap a further step still does not write on its own.
+      expect(writesOf("routines.json")).toBe(1);
+      batchSaves(() => manager.handleRuntimeEvent(event("thread-1", { type: "turn.completed", ok: true })));
+      expect(writesOf("routines.json")).toBe(2);
+      expect(JSON.parse(readFileSync(file, "utf8")).runs[0]).toMatchObject({ status: "completed", output: "Line 21" });
+    } finally {
+      vi.useRealTimers();
+    }
+    manager.stop();
   });
 
   // upstream #4260: a scheduler pass opens a save batch, so what it stamps without showing rides one write. What it

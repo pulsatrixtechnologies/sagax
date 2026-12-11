@@ -141,6 +141,12 @@ export function subscribeDraftText(id: string, listener: () => void): () => void
   };
 }
 
+/** Persist composer text without asking React to render. Typing that does
+ * not change the chrome (send, slash, mention, goal, line count) uses this. */
+export function persistDraftText(id: string, text: string): void {
+  setDraft(getStore(), id, text);
+}
+
 // Every keystroke changes the draft, but storage holds all drafts as one JSON
 // map, and rewriting it per keystroke costs most when another chat holds a
 // large paste. Storage catches up when typing pauses, when the window loses

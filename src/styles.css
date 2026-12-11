@@ -233,6 +233,13 @@
   visibility: hidden;
   pointer-events: none;
 }
+/* Layout stays inside the editor. A height written for a new line count
+   does not measure the transcript or the rest of the window. inline-size
+   stops the field's preferred width from dirtying the document on each
+   key: layout containment alone does not. */
+.mention-editor {
+  contain: inline-size layout;
+}
 .mention-editor textarea {
   position: absolute;
   inset: 0;
@@ -243,6 +250,11 @@
   /* The bar is the one overlay rule, and Hibou 98's own classic bar.
      A width here would hide that classic bar. The mirror's end padding
      follows the bar so the highlight stays on the caret. */
+  /* The field's own size, not its text, is what the row lays out from.
+     Ancestor containment did not stop text insertion from laying out the
+     document: the control's intrinsic size still walked up on each key. */
+  contain: size layout;
+  max-height: 6lh;
 }
 /* On a phone the composer's buttons leave the field narrow, and a wrapped
    hint broke mid-word ("Messag / e Pepper"). While the field is empty the
@@ -3944,11 +3956,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* The opened card's one scroller (#5053): the fade at its foot only (its tab
    row sticks at the top), and a long read never snaps to a row. */
 .record-scroll[data-record-scroll] { --fade-top: 0px; scroll-snap-type: none; }
-/* A record card (HoverCard `motion`): it fades in over 160ms with a 4px rise
-   from the side of its chip and a scale from 0.98, and out over 120ms; a
-   card that opens right after another closed only fades (90ms); under
-   reduced motion, a 150ms fade and nothing moves. The side is set on the card
-   (`data-side`) when it is placed. */
+/* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale
+   from 0.98, and out over `instant` (50ms). A card that opens right after
+   another closed only fades (`instant`). A pinned record window opens like
+   a window: `ui` (200ms) in, `micro` (120ms) out (D-20261210-044). The side
+   is set on the card (`data-side`) when it is placed. Under reduced motion
+   every one of these fades over `--transition-duration-fade`. */
 @keyframes hover-card-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes hover-card-in-below { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes hover-card-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -3957,6 +3970,9 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 .hover-card-in[data-side="below"] { animation-name: hover-card-in-below; }
 .hover-card-warm { animation: hover-card-fade var(--transition-duration-instant) var(--ease-out-quint) both; }
 .hover-card-out { animation: hover-card-fade-out var(--transition-duration-instant) var(--ease-exit) forwards; pointer-events: none; }
+.hover-card-in[data-pinned],
+.hover-card-warm[data-pinned] { animation-duration: var(--transition-duration-ui); }
+.hover-card-out[data-pinned] { animation-duration: var(--transition-duration-micro); }
 /* Reduced motion (the system setting or the in-app switch, M-20261210-020):
    nothing moves, and a surface that used to move in or out fades instead,
    short (`--transition-duration-fade`, never collapsed): menus and popovers,

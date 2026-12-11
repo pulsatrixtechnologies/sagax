@@ -467,6 +467,10 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   // Tab left the last action and nothing follows the link. The next Tab is the browser's.
   const released = useRef(false);
   const wasOpen = useRef(false);
+  // A pinned record window keeps its window timings through the close: `pinned`
+  // flips off before the exit plays, and the exit would otherwise fall back
+  // to the hover card's 50 ms.
+  const wasPinned = useRef(false);
   // where the card sits against its anchor once the person navigates inside it:
   // kept until it closes, so a card that changes height never flips or jumps
   const lock = useRef<HoverCardOffset | null>(null);
@@ -568,8 +572,12 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   };
   useEffect(() => () => { clear(); clearIntent(); }, []);
 
-  const anim = useMenuMotion(motion && open, HOVER_EXIT_MS);
+  if (pinned) wasPinned.current = true;
+  const windowTiming = pinned || wasPinned.current;
+  const anim = useMenuMotion(motion && open, windowTiming ? MOTION_MS.micro : HOVER_EXIT_MS);
   const rendered = motion ? anim.shown : open;
+  const showAsWindow = pinned || (motion && anim.closing && wasPinned.current);
+  if (motion && !anim.shown) wasPinned.current = false;
 
   const closedHook = useRef(onClosed);
   closedHook.current = onClosed;
@@ -773,10 +781,10 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
         <div
           ref={cardRef}
           id={id}
-          role={pinned || actionFocused ? "dialog" : "tooltip"}
-          aria-label={pinned || actionFocused ? label : undefined}
+          role={showAsWindow || actionFocused ? "dialog" : "tooltip"}
+          aria-label={showAsWindow || actionFocused ? label : undefined}
           {...{ [`data-${kind}`]: "" }}
-          data-pinned={pinned ? "" : undefined}
+          data-pinned={showAsWindow ? "" : undefined}
           className={cn("fixed z-50", motionClass)}
           style={{ left: 0, top: 0, visibility: "hidden" }}
           {...(motion ? anim.exitProps : {})}

@@ -26,8 +26,11 @@ import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright";
 import { build, createServer, preview } from "vite";
 
-import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
-import { fixtureApi, REPO_ROOT } from "../testing/preview-fixture.ts";
+import { SHOW_THREADS_KEY } from "../../src/lib/thread-preferences.ts";
+import { LANGUAGE_KEY } from "../../src/lib/language-preference.ts";
+import { INTERFACE_MODE_KEY } from "../../src/lib/interface-mode.ts";
+import { launchVerificationServer } from "../verification-server.ts";
+import { fixtureApi, fixtureProxy, REPO_ROOT } from "../testing/preview-fixture.ts";
 
 const { values: opts } = parseArgs({
   options: {
@@ -62,6 +65,30 @@ const LONG_REPLY = [
 ].join("\n\n");
 
 // ------------------------------------------------------------ fixture -----
+type BenchApi = ReturnType<typeof fixtureApi>;
+
+async function threadMessages(api: BenchApi, thread: string): Promise<Array<{ role?: string }>> {
+  const body = await api("GET", `/api/threads/${thread}/messages?limit=200`);
+  return Array.isArray(body?.messages) ? body.messages : [];
+}
+
+/** Wait until a reply has landed and the thread is idle. A 202 can return
+ * before the turn is marked busy, so the message list is the signal. */
+async function waitForTurn(api: BenchApi, botId: string, thread: string, prior: number): Promise<void> {
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    const listed = await api("GET", "/api/bots?messages=0");
+    const row = (listed.bots ?? []).find((bot: { id: string }) => bot.id === botId);
+    const tasks = (row?.tasks ?? []) as Array<{ threadId?: string; busy?: boolean }>;
+    const busy = row?.busy === true || tasks.some((task) => task.threadId === thread && task.busy === true);
+    const messages = await threadMessages(api, thread);
+    const answered = messages.slice(prior).some((message) => message.role === "bot" || message.role === "assistant");
+    if (answered && !busy) return;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error("the reply did not finish");
+}
+
 async function startFixture() {
   const fixture = await launchVerificationServer({
     ...process.env,
@@ -73,16 +100,16 @@ async function startFixture() {
   });
   const url = fixture.info.url;
   const api = fixtureApi(url, { headers: { origin: url } });
-  const cli = (...args: string[]) => runControlOmb([...args, "--url", url]) as Promise<any>;
   const bots: Record<string, { id: string; thread: string }> = {};
   for (const name of ["Ada", "Nimbus", "Wren", "Pepper", "Quill", "Juniper"]) {
-    const { bot } = await cli("new-bot", "--name", name);
-    bots[name] = { id: bot.id, thread: bot.activeTaskId };
+    const { bot } = await api("POST", "/api/bots", { name });
+    bots[name] = { id: bot.id, thread: bot.threadId };
   }
   const say = async (name: string, text: string) => {
     const bot = bots[name]!;
+    const prior = (await threadMessages(api, bot.thread)).length;
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.thread, text, singleStream: true });
-    await cli("wait", "--bot", bot.id, "--task", bot.thread, "--timeout", "120");
+    await waitForTurn(api, bot.id, bot.thread, prior);
   };
   for (const name of Object.keys(bots)) if (name !== "Ada") await say(name, `Hello ${name}, what is on your plate today?`);
   const turns = Number(opts.turns);
@@ -92,7 +119,7 @@ async function startFixture() {
   }
   const terms = await api("GET", "/api/me/terms");
   if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
-  return { fixture, url, api, cli, bots };
+  return { fixture, url, api, bots, waitForTurn };
 }
 
 // ------------------------------------------------------------ UI server ---
@@ -102,11 +129,7 @@ async function startUi(fixtureUrl: string) {
   const benchDir = join(REPO_ROOT, "proof", "fluidity-bench");
   mkdirSync(benchDir, { recursive: true });
   writeFileSync(join(benchDir, "shell.html"), HTML("/scripts/testing/threads-preview.tsx"));
-  const proxy = {
-    "/api": { target: fixtureUrl },
-    "/pages": { target: fixtureUrl },
-    "/.well-known/openmausbot/environment": { target: fixtureUrl },
-  };
+  const proxy = fixtureProxy(fixtureUrl);
   if (DEV) {
     const server = await createServer({ root: REPO_ROOT, logLevel: "error", server: { host: "127.0.0.1", port: 0, proxy } });
     await server.listen();
@@ -348,8 +371,9 @@ const SCENARIOS: Scenario[] = [
     prepare: async ({ page }) => { await openBot(page, "Ada"); await settle(page, 600); },
     run: async ({ page, fixture }) => {
       const bot = fixture.bots.Ada!;
+      const prior = (await threadMessages(fixture.api, bot.thread)).length;
       await fixture.api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.thread, text: "One more check, please.", singleStream: true });
-      await fixture.cli("wait", "--bot", bot.id, "--task", bot.thread, "--timeout", "120");
+      await fixture.waitForTurn(fixture.api, bot.id, bot.thread, prior);
       await settle(page, 500);
     },
   },
@@ -436,11 +460,11 @@ async function dismissToasts(page: Page) {
 
 async function newPage(browser: Browser, url: string, walk: boolean) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "no-preference" });
-  await context.addInitScript(() => {
-    localStorage.setItem("omb-show-threads", "0");
-    localStorage.setItem("omb-language", "en");
-    localStorage.setItem("sagax.interfaceMode.v1", "advanced");
-  });
+  await context.addInitScript((keys: { showThreads: string; language: string; interfaceMode: string }) => {
+    localStorage.setItem(keys.showThreads, "0");
+    localStorage.setItem(keys.language, "en");
+    localStorage.setItem(keys.interfaceMode, "advanced");
+  }, { showThreads: SHOW_THREADS_KEY, language: LANGUAGE_KEY, interfaceMode: INTERFACE_MODE_KEY });
   await context.addInitScript(inPageHelper, walk);
   const page = await context.newPage();
   await page.goto(url, { waitUntil: "load", timeout: 300_000 });

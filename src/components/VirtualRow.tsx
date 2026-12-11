@@ -62,11 +62,29 @@ interface Watcher {
 const watchers = new WeakMap<Element, Watcher>();
 let viewportWatcher: Watcher | null = null;
 
+// rootBounds includes the root margin. Shrink it back by the near margin
+// so a row in the lookahead is not treated as already on screen. No
+// rootBounds (the test entries) counts as on screen when it intersects.
+const inView = (entry: IntersectionObserverEntry, both: boolean) => {
+  const root = entry.rootBounds;
+  if (!root) return entry.isIntersecting;
+  const box = entry.boundingClientRect;
+  const pad = NEAR_MARGIN_PX;
+  const top = root.top + pad;
+  const bottom = root.bottom - pad;
+  const left = both ? root.left + pad : root.left;
+  const right = both ? root.right - pad : root.right;
+  return box.bottom > top && box.top < bottom && box.right > left && box.left < right;
+};
+
 function watcherFor(root: Element | null): Watcher | null {
   if (typeof IntersectionObserver === "undefined") return null;
   const existing = root ? watchers.get(root) : viewportWatcher;
   if (existing) return existing;
   const listeners = new Map<Element, Listener>();
+  // A scroller that moves both ways (the Team map canvas pans) marks itself
+  // `data-virtual-root="both"`: its margins then reach sideways too.
+  const both = root?.getAttribute(VIRTUAL_ROOT_ATTRIBUTE) === "both";
   // One batch of entries is one low-priority React update: rows that come
   // near together mount together, without blocking the frame.
   const deliver = (entries: IntersectionObserverEntry[], which: "near" | "far") => {
@@ -77,9 +95,6 @@ function watcherFor(root: Element | null): Watcher | null {
       }
     });
   };
-  // A scroller that moves both ways (the Team map canvas pans) marks itself
-  // `data-virtual-root="both"`: its margins then reach sideways too.
-  const both = root?.getAttribute(VIRTUAL_ROOT_ATTRIBUTE) === "both";
   const margin = (px: number) => both ? `${px}px` : `${px}px 0px`;
   const near = new IntersectionObserver((entries) => deliver(entries, "near"), { root, rootMargin: margin(NEAR_MARGIN_PX) });
   const far = new IntersectionObserver((entries) => deliver(entries, "far"), { root, rootMargin: margin(FAR_MARGIN_PX) });
@@ -159,11 +174,40 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
     if (!element) return;
     const watcher = watcherFor(element.parentElement?.closest(`[${VIRTUAL_ROOT_ATTRIBUTE}]`) ?? null);
     if (!watcher) return;
-    watcher.listeners.set(element, ({ isIntersecting, boundingClientRect }, which) => {
+    let idleId = 0;
+    let idleWanted = false;
+    const cancelIdle = () => {
+      idleWanted = false;
+      if (!idleId) return;
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(idleId);
+      else window.clearTimeout(idleId);
+      idleId = 0;
+    };
+    const mountAhead = () => {
+      if (idleId || liveRef.current) return;
+      idleWanted = true;
+      const run = () => {
+        idleId = 0;
+        if (idleWanted) setShown(true);
+        idleWanted = false;
+      };
+      if (typeof requestIdleCallback === "function") idleId = requestIdleCallback(run, { timeout: 120 });
+      else idleId = window.setTimeout(run, 1);
+    };
+    watcher.listeners.set(element, (entry, which) => {
+      const { isIntersecting, boundingClientRect } = entry;
       const hasBox = hasRowBox(boundingClientRect);
       if (liveRef.current && hasBox) rememberRowHeight(keyRef.current, boundingClientRect.height);
-      if (which === "near" && isIntersecting) setShown(true);
-      else if (which === "far" && !isIntersecting && !eagerRef.current && hasBox) setShown(false);
+      if (which === "near") {
+        if (!isIntersecting) cancelIdle();
+        else if (inView(entry, element.parentElement?.closest(`[${VIRTUAL_ROOT_ATTRIBUTE}]`)?.getAttribute(VIRTUAL_ROOT_ATTRIBUTE) === "both")) {
+          cancelIdle();
+          setShown(true);
+        } else mountAhead();
+      } else if (!isIntersecting && !eagerRef.current && hasBox) {
+        cancelIdle();
+        setShown(false);
+      }
     });
     watcher.near.observe(element);
     watcher.far.observe(element);
@@ -173,6 +217,7 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
     });
     sizes?.observe(element);
     return () => {
+      cancelIdle();
       sizes?.unobserve(element);
       liveHeights.delete(element);
       watcher.listeners.delete(element);

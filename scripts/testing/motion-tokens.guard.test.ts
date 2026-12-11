@@ -22,6 +22,10 @@ const SRC = join(ROOT, "src");
 const OUT_OF_SCOPE = /(-mascot\.css$|\/floating-bots\/|\/skin-fx\/|\/retro-assistant\/|\/retro98\/|\/styles\/retro|\/hd-mascots\/|\/gallery\/|\/onboarding\/reel\/|\/page-samples\/|\/widget-kit\.ts$|\/design-systems-vendored\.ts$|\/page-reader\/|\/mascot-bodies\/)/;
 const CHARACTER_SELECTORS = /maus|owl|mascot|sidebar-place|bot-profile-banner/;
 const MOTION_PROPERTY = /^(transition|transition-duration|transition-timing-function|animation|animation-duration|animation-timing-function|--animate-[\w-]+)$/;
+const ANIMATION_PROPERTY = /^(animation|animation-[\w-]+|--animate-[\w-]+)$/;
+/** Shared token definitions. A custom property with any other name is motion
+ * when its value is raw, so a local duration cannot hide beside them. */
+const SHARED_TOKEN = /^(--(?:transition-duration|ease|default-transition)-[\w-]+)$/;
 
 function files(dir: string, keep: (path: string) => boolean): string[] {
   const out: string[] = [];
@@ -65,14 +69,18 @@ function cssOffenders(css: string, file = "styles.css"): string[] {
   const check = (block: Block) => {
     const chain = [...stack.map((parent) => parent.selector), block.selector].join(" ");
     if (/@keyframes/.test(chain) || CHARACTER_SELECTORS.test(chain)) return;
-    // an ambient loop, its iteration count set on its own line or not
-    if (block.declarations.some((declaration) => /\binfinite\b/.test(declaration.text))) return;
+    // The loop's own animation properties (duration, delay, the shorthand)
+    // are the ambient motion. A transition or a local duration beside that
+    // loop is still a transition and still counts.
+    const loop = block.declarations.some((declaration) => /\binfinite\b/.test(declaration.text));
     for (const declaration of block.declarations) {
       const colon = declaration.text.indexOf(":");
       if (colon === -1) continue;
       const property = declaration.text.slice(0, colon).trim();
       const value = declaration.text.slice(colon + 1).replace(/\s+/g, " ").trim();
-      if (!MOTION_PROPERTY.test(property)) continue;
+      const custom = property.startsWith("--") && !SHARED_TOKEN.test(property);
+      if (!MOTION_PROPERTY.test(property) && !custom) continue;
+      if (loop && ANIMATION_PROPERTY.test(property)) continue;
       let marked = false;
       for (let at = declaration.from; at <= declaration.to; at++) marked ||= art.has(at);
       const raw = rawMotion(value);
@@ -133,6 +141,12 @@ describe("one motion language: tokens only", () => {
     expect(rawMotion("transform 0.32s cubic-bezier(0.2, 0, 0, 1)")).toEqual(["0.32s", "cubic-bezier"]);
     expect(cssOffenders(".a {\n  transition: opacity 200ms ease-out;\n}\n")).toHaveLength(1);
     expect(cssOffenders(".a { animation: spin 1s linear infinite; }\n")).toEqual([]);
+    expect(cssOffenders(".a {\n  animation: spin 1s linear infinite;\n  transition: opacity 200ms ease-out;\n}\n")).toEqual([
+      "styles.css:3 transition: opacity 200ms ease-out (200ms, ease-out)",
+    ]);
+    expect(cssOffenders(".a { --rail-duration: 180ms; }\n")).toEqual(["styles.css:1 --rail-duration: 180ms (180ms)"]);
+    expect(cssOffenders(".a { --transition-duration-ui: 200ms; }\n")).toEqual([]);
+    expect(cssOffenders(".a { --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1); }\n")).toEqual([]);
     expect(cssOffenders(".maus-eyes { transition: transform 150ms ease; }\n")).toEqual([]);
     expect(cssOffenders(".a { animation: sweep 1100ms ease-out both; /* motion: art */ }\n")).toEqual([]);
     expect(classOffenders('className="transition-opacity duration-300 ease-out"', "x.tsx")).toEqual(["x.tsx:1 duration-300", "x.tsx:1 ease-out"]);

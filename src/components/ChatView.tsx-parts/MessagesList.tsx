@@ -204,7 +204,8 @@ export const MessagesList = memo(function MessagesList({
     return collapseGotoLines(incoming, (item) => silentChatItem(item, showToolCalls),
       showThreads ? gotoTargetOf : unifiedGotoTargetOf) as ListedItem[];
   }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held, accessPlaces]);
-  const windowIds = useMemo(() => new Set(messages.map((message) => message.id)), [messages]);
+  const windowKey = messages.map((message) => message.id).join("\0");
+  const windowIds = useMemo(() => new Set(windowKey ? windowKey.split("\0") : []), [windowKey]);
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {

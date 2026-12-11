@@ -64,7 +64,7 @@ vi.mock("react", async (importOriginal) => ({
   useLayoutEffect: react.useLayoutEffect,
 }));
 
-const { MENU_EXIT_MS, REVEAL_EXIT_MS, useHeldMenuMotion, useMenuMotion, useReveal } = await import("./MenuMotion");
+const { MENU_EXIT_MS, REDUCED_FADE_MS, REVEAL_EXIT_MS, useHeldMenuMotion, useMenuMotion, useReveal } = await import("./MenuMotion");
 
 let reduced = false;
 beforeEach(() => {
@@ -104,10 +104,30 @@ describe("menu motion", () => {
     expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
   });
 
-  it("closes at once under reduced motion", () => {
-    reduced = true;
-    react.render(() => useMenuMotion(true));
-    expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
+  it("stays mounted through the reduced-motion fade", () => {
+    // Reduced motion used to unmount on the close render, so the 120 ms fade
+    // never painted. Both the system setting and the in-app switch now keep
+    // the menu inert until that fade ends. [D-20261206-088]
+    const root = document.documentElement as { dataset: Record<string, string> };
+    for (const arm of ["system", "in-app"] as const) {
+      react.reset();
+      reduced = arm === "system";
+      root.dataset.reducedMotion = arm === "in-app" ? "true" : "";
+      react.render(() => useMenuMotion(true));
+      const closing = react.render(() => useMenuMotion(false));
+      expect(closing).toMatchObject({
+        shown: true,
+        closing: true,
+        className: "animate-pop-out pointer-events-none",
+        exitProps: { inert: true, "aria-hidden": true },
+      });
+      vi.advanceTimersByTime(REDUCED_FADE_MS - 1);
+      expect(react.render(() => useMenuMotion(false)).shown).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
+    }
+    root.dataset.reducedMotion = "";
+    reduced = false;
   });
 
   it("reopens a menu that is still closing as a live menu", () => {

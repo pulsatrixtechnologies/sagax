@@ -2,7 +2,7 @@
 // #1383: room-member launch, system prompt. Never imports server/index.ts.
 import { picturesNotAttached } from "../media/office-media.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
-import { IMAGE_PROMPT } from "../system-prompt.ts";
+import { IMAGE_PROMPT, mcpPromptParts } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, onDemandPromptText, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
@@ -42,7 +42,6 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     compactVolatileOrder,
     computerPrompt,
     coordinator,
-    customMcpPrompt,
     mcpServersOff,
     docsIndexPrompt,
     effectiveBotOwner,
@@ -281,7 +280,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     { id: "files", label: "File locations", text: workspace ? workspaceLocationsPrompt(bot.id, cwd, readyBot.cwd, { attachFile: Boolean(integrations.agents) && !HOSTED_WORKSPACE, ...(roomStable ? { cwdElsewhere: true } : {}), serverFiles: roomServerFiles, environmentFolder: roomEnvironmentFolder }) : "" },
     { id: "files-cwd", label: "Current working folder", text: roomStable && workspace && roomServerFiles ? workspaceCwdPrompt(cwd) : "" },
     { id: "shell", label: "Long-running commands", text: workspace ? longCommandsPrompt(roomComputerPromptKind) : "" },
-    { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}), mcpServersOff(bot), roomMcpLeftOut ?? []) + githubWithheldPrompt(roomGithubWithheld) + mcpStartingPrompt(roomMcpStarting) },
+    ...mcpPromptParts(Object.keys(integrations.custom ?? {}), { off: mcpServersOff(bot), leftOut: roomMcpLeftOut ?? [], starting: roomMcpStarting, notes: githubWithheldPrompt(roomGithubWithheld) + mcpStartingPrompt(roomMcpStarting) }),
     { id: "perspicax", label: "Perspicax", text: roomPerspicaxPrompt },
     // #3351: the one connector list, the same text as the person's direct turn
     { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(readyBot, instance, roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" }, { level: roomPromptLevel, perspicaxConventions: hasPerspicaxConventions(roomPerspicaxPrompt), agents: Boolean(integrations.agents), toolScope: roomToolScope, ...(ctx.roomConnectorPlan ? { plan: ctx.roomConnectorPlan } : {}) }) },

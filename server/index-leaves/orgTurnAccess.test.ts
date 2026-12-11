@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RenewInput, SubscriptionAccess } from "../cloud-agents/subscription-access.ts";
 import { ensureClaudeSubscriptionFresh, resetClaudeSubscriptionRefreshForTests } from "../engines/claude-subscription-refresh.ts";
-import { claudeSignInToken, codexSignInToken, grokSignInToken } from "./orgTurnAccess.ts";
+import { resolveEngineAccess, type EngineCredentialInput } from "../engines/engine-credentials.ts";
+import { createOrgEngineRefusal } from "./orgEngineRefusal.ts";
+import { claudeSignInToken, codexSignInToken, createOrgTurnAccess, grokSignInToken } from "./orgTurnAccess.ts";
 
 const PRIMARY = "/fake/principals/p1/claude";
 
@@ -157,3 +159,97 @@ describe("codexSignInToken (#5524)", () => {
   });
 });
 
+// [D-20261210-021] On an organization server a model of the person's own
+// computer runs even when their sign-in to the engine it is listed under
+// expired; that engine's online models keep the reconnect card. The plan is
+// the real one (resolveEngineAccess), the server around it is faked.
+const PERSON = "pr_00000000-0000-4000-8000-0000000000a1";
+const OTHER = "pr_00000000-0000-4000-8000-0000000000a2";
+const LOCAL_ROW = "demo-desk::demo-local-7b";
+const CLOUD_ROW = "demo-cloud";
+
+class FakeAccessLost extends Error {
+  readonly refusal: { reason: string; cause?: string; payerPrincipalId?: string };
+  constructor(refusal: FakeAccessLost["refusal"]) {
+    super("no engine access for this turn");
+    this.refusal = refusal;
+  }
+}
+
+function expiredOrgServer(options: { driver?: string; speaker?: string; orgKey?: boolean; disabled?: boolean } = {}) {
+  const driver = options.driver ?? "claudeAgent";
+  const instance = { instanceId: "demo-engine", driverKind: driver };
+  const speaker = { origin: "person" as const, principalId: options.speaker ?? PERSON };
+  const engineInput = (): EngineCredentialInput => ({
+    identity: "perspicax",
+    speaker,
+    owner: { principalId: PERSON, sub: "SUB-PERSON", ...(options.disabled ? { disabled: true } : {}) },
+    instance: { instanceId: instance.instanceId, driver, installed: true },
+    person: (principalId) => (principalId === OTHER ? { sub: "SUB-OTHER" } : undefined),
+    // both people signed in once; both sign-ins expired since
+    subscriptionSignedIn: () => true,
+    subscriptionExpired: () => true,
+    hasKey: () => false,
+    // the organization's key is on the server, and not given to this person
+    keyBacked: options.orgKey === true,
+    serverEngineAllowed: () => false,
+  });
+  const keyAsked: string[] = [];
+  const host = {
+    IDENTITY: { kind: "perspicax" },
+    DATA_DIR: "/fake/data",
+    resolveEngineAccess,
+    orgEngineInput: engineInput,
+    orgRefusalOf: (plan: { reason: string; cause?: string; payerPrincipalId?: string }) => ({ reason: plan.reason, cause: plan.cause, payerPrincipalId: plan.payerPrincipalId }),
+    EngineAccessLost: FakeAccessLost,
+    piLocalModel: () => false,
+    piLocalKeyRefusalLifted: () => false,
+    registry: { get: () => instance },
+    turnSlotFor: () => "primary",
+    principalLoginDir: (principalId: string, engine: string) => `/fake/data/principals/${principalId}/${engine}`,
+    withPiModelServers: (access: unknown) => access,
+    turnAccessByThread: new Map<string, unknown>([["demo-thread", { via: "subscription", payer: "owner", payerPrincipalId: PERSON }]]),
+    // no key may be read for this turn
+    principals: { list: () => { keyAsked.push("principals"); return []; } },
+    providerAccountOwner: () => { keyAsked.push("owner"); return undefined; },
+  };
+  const bot = { id: "demo-bot", modelSelection: { instanceId: instance.instanceId, model: LOCAL_ROW } };
+  const turn = (model: string) => createOrgTurnAccess(() => host)("demo-thread", bot, instance, speaker, model);
+  const refusal = (model: string) => createOrgEngineRefusal(() => host)(bot, instance, speaker, model);
+  return { host, turn, refusal, keyAsked };
+}
+
+describe("organization server, expired sign-in, no key [D-20261210-021]", () => {
+  it("a turn on a model of the person's computer runs on it, from their own folder; an online model of the engine gets the card as before", async () => {
+    const server = expiredOrgServer();
+    expect(server.refusal(LOCAL_ROW)).toBeNull();
+    const access = await server.turn(LOCAL_ROW);
+    expect(access).toEqual({ via: "server", identity: `local:${PERSON}`, claudeConfigDir: `/fake/data/principals/${PERSON}/claudeAgent` });
+    // the same engine's online model: the access card, as today
+    expect(server.refusal(CLOUD_ROW)).toMatchObject({ reason: "no_access", cause: "sign_in_expired", payerPrincipalId: PERSON });
+    await expect(server.turn(CLOUD_ROW)).rejects.toMatchObject({ refusal: { reason: "no_access", cause: "sign_in_expired", payerPrincipalId: PERSON } });
+    // only the expired sign-in is lifted: a disabled person's turn stays refused
+    const disabled = expiredOrgServer({ disabled: true });
+    expect(disabled.refusal(LOCAL_ROW)).toMatchObject({ reason: "no_access", cause: "payer_disabled" });
+    await expect(disabled.turn(LOCAL_ROW)).rejects.toMatchObject({ refusal: { cause: "payer_disabled" } });
+  });
+
+  it("uses no other account: no key, no environment, the speaker's own folder, nothing recorded as the account it ran on", async () => {
+    // another person speaks on this person's bot, and the organization's key is on the server
+    const server = expiredOrgServer({ speaker: OTHER, orgKey: true });
+    const access = await server.turn(LOCAL_ROW);
+    expect(access).toEqual({ via: "server", identity: `local:${OTHER}`, claudeConfigDir: `/fake/data/principals/${OTHER}/claudeAgent` });
+    expect(JSON.stringify(access)).not.toContain(PERSON);
+    expect(access).not.toHaveProperty("environment");
+    expect(access).not.toHaveProperty("localKeyPrincipal");
+    expect(server.keyAsked).toEqual([]);
+    // the last turn's account is not kept as this one's
+    expect(server.host.turnAccessByThread.has("demo-thread")).toBe(false);
+  });
+
+  it("each sign-in engine gets the folder it reads", async () => {
+    expect(await expiredOrgServer({ driver: "codex" }).turn(LOCAL_ROW)).toEqual({ via: "server", identity: `local:${PERSON}`, codexHome: `/fake/data/principals/${PERSON}/codex` });
+    expect(await expiredOrgServer({ driver: "grokAgent" }).turn(LOCAL_ROW)).toEqual({ via: "server", identity: `local:${PERSON}`, engineHome: `/fake/data/principals/${PERSON}/grokAgent` });
+    expect(await expiredOrgServer({ driver: "kimiAgent" }).turn(LOCAL_ROW)).toEqual({ via: "server", identity: `local:${PERSON}`, engineHome: `/fake/data/principals/${PERSON}/kimiAgent` });
+  });
+});

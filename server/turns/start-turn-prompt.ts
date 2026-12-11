@@ -3,7 +3,7 @@
 // Never imports server/index.ts.
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { turnTracePayloadHash } from "./turn-trace.ts";
-import { FEEDBACK_PROMPT, IMAGE_PROMPT, routineExecutionPromptFor } from "../system-prompt.ts";
+import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { compactBotLast, localModelPrompt } from "../context/compact-prompt.ts";
@@ -49,7 +49,6 @@ export function createPromptStartTurn(host: StartTurnHost) {
     computerSkippedNote,
     coordinationSystemInstructions,
     coordinator,
-    customMcpPrompt,
     mcpServersOff,
     devPodsPrompt,
     devPodsThreads,
@@ -199,7 +198,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "cloud-home", label: "OMB Cloud", text: "" },
       // gated on the integration, not the key: the hint only goes to a
       // bot whose driver actually mounted the tools
-      { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(state.integrations.custom ?? {}), mcpServersOff(state.bot), state.mcpLeftOut ?? []) + githubWithheldPrompt(state.githubWithheld) + mcpStartingPrompt(state.mcpStarting) },
+      // every server named by name in "mcp"; what holds for this turn only (a
+      // server starting, off or left out) in "mcp-state" (D-20261210-015)
+      ...mcpPromptParts(Object.keys(state.integrations.custom ?? {}), { off: mcpServersOff(state.bot), leftOut: state.mcpLeftOut ?? [], starting: state.mcpStarting, notes: githubWithheldPrompt(state.githubWithheld) + mcpStartingPrompt(state.mcpStarting) }),
       { id: "perspicax", label: "Perspicax", text: state.perspicaxPrompt },
       // #3351: the one connector list, the same for this person on every engine
       { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(state.liveBot ?? state.bot, state.instance, state.speaker, { level: promptApprovalLevel, perspicaxConventions: hasPerspicaxConventions(state.perspicaxPrompt), threadId: state.threadId, agents: Boolean(state.integrations.agents), toolScope: state.toolScope, ...(state.connectorPlan ? { plan: state.connectorPlan } : {}) }) },

@@ -23,10 +23,13 @@ function personOAuth(principalId: string) {
     // (server/people/personal-mcp-fetch.ts). It is spoken through their own
     // node, on the path a tool call takes (server/people/personal-mcp-route.ts),
     // and it fails while this launch has no such path (personalTailnetRoute.ts).
+    // An organization server is shared by several people: every other address
+    // of their sign-in passes the address check there (D-20261210-018).
     const theirs = {
       tailnet: () => personalTailnetConnected({ dataDir: DATA_DIR, organization: host.IDENTITY?.kind === "perspicax", principalId }),
       dialable: () => personalTailnetRouteReady(host),
       throughTheirNode: throughTailnetRoute(principalId),
+      shared: () => host.IDENTITY?.kind === "perspicax",
     };
     manager = new McpOAuthManager({ vault: new McpOAuthVault(principalDir(DATA_DIR, principalId), host.vaultKeySource), fetch: personalMcpFetch(theirs) });
     host.personOAuthManagers.set(principalId, manager);

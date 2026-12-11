@@ -81,13 +81,9 @@ export function formatTimeline(m: TurnMetrics): string {
   return `[voice-latency] utt=${m.utteranceId ?? "?"} ${parts.join(" ")}${flags.length ? ` (${flags.join(", ")})` : ""}`;
 }
 
-/** The p-th percentile (0..100) of some values, nearest rank. */
-export function percentile(values: readonly number[], p: number): number | undefined {
-  if (!values.length) return undefined;
-  const sorted = [...values].sort((a, b) => a - b);
-  const rank = Math.ceil((p / 100) * sorted.length);
-  return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))];
-}
+/** Nearest-rank percentile (0..100). Empty input is null. Shared with the
+ * org overview and the qualification report. */
+export { percentile } from "../../../shared/percentile";
 
 /** Words that tell nothing apart (fillers, case, accents, punctuation). */
 /** The words of a line, for comparing what was heard: lowercase, no

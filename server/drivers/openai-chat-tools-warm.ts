@@ -133,6 +133,11 @@ export function createWarmToolSessions(options?: { maxPerPerson?: number; budget
     has(threadId: string): boolean {
       return sessions.has(threadId);
     },
+    /** The mount waiting for this thread's next turn, to read what it lists; undefined while a turn holds it. */
+    waiting(threadId: string): ChatToolSession | undefined {
+      const row = sessions.get(threadId);
+      return row && !row.active && reusable(row.session) ? row.session : undefined;
+    },
     personOf(threadId: string): string | undefined {
       return sessions.get(threadId)?.person;
     },

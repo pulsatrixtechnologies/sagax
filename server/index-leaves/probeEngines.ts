@@ -5,9 +5,10 @@ export type Host = Record<string, any>;
 /** Between two engines' checks the loop turns once (setImmediate): the
  * timers and the I/O that waited run before the next process starts. No
  * fixed pause: 10 ms before each of twenty checks made the first read last
- * about 0.4 s instead of its slowest check, and a limit refusal read in that
- * window (routineLimit reads the cache without waiting) found no engine
- * signed in and moved nothing to the backup engine. */
+ * about 0.4 s instead of its slowest check. A routine's failed turn is held
+ * until this read finishes (index-leaves/limitProbeHold.ts), the same wait
+ * a chat backup already does, so a limit that lands in this window still
+ * sees a second account that is signed in. */
 const nextLoopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export function createProbeEngines(getHost: () => Host): any {

@@ -320,7 +320,10 @@ describe("shared sentences", () => {
     expect(one.startsWith(" The user also added an MCP server for you: \"notes\".")).toBe(true);
     expect(one).toContain("engine's normal approval rules");
     expect(one).not.toContain("each call asks");
-    expect(customMcpPrompt(["notes", "linear"])).toContain('MCP servers for you: "notes", "linear".');
+    // by name, whatever order the servers were mounted in (D-20261210-015:
+    // one that finished starting late was mounted last and changed the bytes)
+    expect(customMcpPrompt(["notes", "linear"])).toContain('MCP servers for you: "linear", "notes".');
+    expect(customMcpPrompt(["linear", "notes"])).toBe(customMcpPrompt(["notes", "linear"]));
     expect(customMcpPrompt([], [{ name: "broken", error: "closed" }]))
       .toContain('The MCP server "broken" is off for you because it doesn\'t start for you (closed)');
   });

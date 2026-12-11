@@ -441,7 +441,9 @@ const contract = {
   system: turn.systemStable ?? turn.system ?? null,
   // a call's turns share one process: their per-turn tokens are not
   // part of what makes a process (they ride a file, see above)
-  mcpServers: withoutTurnTokens(mcpServers),
+  // D-20261210-015: the switches that only take tools away are covered,
+  // not compared (spawn-contract.ts COVERED_SWITCH_ENV)
+  mcpServers: withoutTurnTokens(mcpServers, { coveredSwitches: true }),
   warm: turn.keepWarm === true,
   cwd,
   model: injected.model ?? null,

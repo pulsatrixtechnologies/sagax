@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ensureDirs } from "../config.ts";
+import { warmResources } from "../resources/warm-resources.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -129,6 +130,55 @@ describe("ClaudeDriver keep-warm (fake CLI)", () => {
     expect(dump.mcpConfig.mcpServers.ogb.args.at(-1)).toMatch(/no-broker\.sock$/);
     expect(dump.settings.hooks).toEqual({ PreToolUse: [expect.objectContaining({ matcher: "*" })] });
     expect(Object.keys(dump.env).filter((key) => key.startsWith("OMB_HOOK_") || key.startsWith("SAGAX_HOOK_"))).toEqual([]);
+  });
+
+  // D-20261210-015: the process is launched with the stable half only; the
+  // contract kept the whole prompt, so a ping never matched the session's
+  // prefix, re-wrote the conversation and counted as cold.
+  it("replays the exact system prompt file the session was launched with, not the whole prompt", async () => {
+    const dumpLog = join(scratch, "turns.jsonl");
+    process.env.FAKE_CLAUDE_DUMP_LOG = dumpLog;
+    try {
+      const stable = "You are Editor. Standing rules.";
+      const volatile = "\nMemory: the person prefers short answers.";
+      await instance.adapter.sendTurn({ threadId: "t-split", botId: "b1", text: "hi", model: "claude-sonnet-5", system: stable + volatile, systemStable: stable, systemVolatile: volatile });
+      await recorder.until((e) => e.type === "turn.completed");
+      const launch = JSON.parse(readFileSync(dumpLog, "utf8").trim().split("\n")[0]!) as { systemPromptFile: string };
+      expect(launch.systemPromptFile).toBe(stable);
+      expect(await instance.adapter.cacheKeepWarm!.ping("t-split")).toMatchObject({ ok: true });
+      const ping = JSON.parse(readFileSync(join(scratch, "ping.json"), "utf8"));
+      expect(ping.systemPrompt).toBe(launch.systemPromptFile);
+    } finally {
+      delete process.env.FAKE_CLAUDE_DUMP_LOG;
+    }
+  });
+
+  // D-20261210-015: on a hosted server the memory caps close an idle process
+  // minutes after its turn; the next turn resumes the same session with the
+  // same launch prompt, so its window still pings, from the launch contract.
+  it("still pings a session whose process the memory caps closed during the window, and stops with the window", async () => {
+    await instance.adapter.sendTurn({ threadId: "t-closed", botId: "b1", text: "hi", model: "claude-sonnet-5", system: "S", systemStable: "S", systemVolatile: "" });
+    await recorder.until((e) => e.type === "turn.completed");
+    const sessionId = (recorder.events.find((e) => e.type === "session.started") as { sessionId: string }).sessionId;
+    expect(instance.adapter.cacheKeepWarm!.hold("t-closed", Date.now() + 60 * 60_000)).toBe(true);
+    const saved = { count: process.env.SAGAX_WARM_PERSON_MAX_COUNT, follow: process.env.SAGAX_WARM_FOLLOW_UP_MS };
+    process.env.SAGAX_WARM_PERSON_MAX_COUNT = "0";
+    process.env.SAGAX_WARM_FOLLOW_UP_MS = "0";
+    try {
+      await warmResources.refresh();
+      await warmResources.settled();
+    } finally {
+      for (const [key, value] of [["SAGAX_WARM_PERSON_MAX_COUNT", saved.count], ["SAGAX_WARM_FOLLOW_UP_MS", saved.follow]] as const) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    }
+    const result = await instance.adapter.cacheKeepWarm!.ping("t-closed");
+    expect(result).toMatchObject({ ok: true });
+    const argv: string[] = JSON.parse(readFileSync(join(scratch, "ping.json"), "utf8")).argv;
+    expect(argv.slice(argv.indexOf("--resume"), argv.indexOf("--resume") + 2)).toEqual(["--resume", sessionId]);
+    // the window ends: the kept contract goes with it
+    instance.adapter.cacheKeepWarm!.hold("t-closed", null);
+    expect(await instance.adapter.cacheKeepWarm!.ping("t-closed")).toEqual({ ok: false, reason: "the conversation's Claude session has closed" });
   });
 
   it("refuses without a live session, and while a turn runs", async () => {

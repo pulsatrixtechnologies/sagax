@@ -1,7 +1,10 @@
-// App-wide artifacts (docs/superpowers/specs/2026-10-16-artifacts-design.md):
-// the system windows of popped-out artifacts, kept matching the server
-// (artifact-windows.ts), the docked side panel, and the artifact the palette
-// asked for (opens beside the chat). Full-screen view for Agrandir.
+// App-wide pages that refresh themselves (M-20261210-003): the system
+// windows of the ones a bot or an older Sagax popped out, kept matching the
+// server (artifact-windows.ts), and the open requests of the palette, the
+// Library, the chat card and the Outputs. Since D-20261211-001 every one of
+// them opens in the page reader like any page (openPage, src/lib/open-page.ts):
+// over its conversation when it is on screen, else in a window of its own.
+// There is no second viewer and no side panel of its own any more.
 import { useCallback, useEffect } from "react";
 
 import {
@@ -11,21 +14,18 @@ import {
   type OpenArtifactDetail,
 } from "@/lib/artifact-events";
 import { useAllArtifacts } from "@/lib/artifacts";
-import { useStore } from "@/state/store";
-import { ArtifactFullscreenHost } from "./ArtifactFrame";
+import { openPage, type PageOpenWhere } from "@/lib/open-page";
 import { RecordOwnWindowsHost } from "../record-window/RecordOwnWindow";
 import {
   dockArtifactWindow,
   migrateLegacyArtifactPanels,
-  openArtifactInOwnWindow,
   ownArtifactWindowClosed,
   reconcileArtifactWindows,
 } from "./artifact-windows";
 
 export function ArtifactsHost() {
-  const { dispatch } = useStore();
-  // Every artifact this viewer sees, kept current by the server's frames:
-  // the popped ones are the windows that should be open.
+  // Every self-refreshing page this viewer sees, kept current by the
+  // server's frames: the popped ones are the windows that should be open.
   const { artifacts } = useAllArtifacts(true);
   // Floating panels an older Sagax restored for artifacts: dropped.
   useEffect(() => migrateLegacyArtifactPanels(), []);
@@ -37,53 +37,29 @@ export function ArtifactsHost() {
   // (`page:…`) is ignored (ownArtifactWindowClosed).
   useEffect(() => window.ogb?.artifactWindow?.onClosed(ownArtifactWindowClosed), []);
 
-  const openBeside = useCallback((detail: OpenArtifactDetail) => {
+  /** The page reader, like any page: its conversation names where it opens. */
+  const open = useCallback((detail: OpenArtifactDetail, where: PageOpenWhere) => {
     if (!detail?.botId || !detail.artifactId) return;
     const known = artifacts?.find((artifact) => artifact.id === detail.artifactId);
+    // one place for every page: a window an older Sagax popped closes as it opens here
     if (known?.popped) void dockArtifactWindow({ id: detail.artifactId, botId: detail.botId }).catch(() => {});
-    dispatch({
-      type: "openArtifactPanel",
-      panel: { botId: detail.botId, artifactId: detail.artifactId, title: detail.title },
-    });
-  }, [artifacts, dispatch]);
-
-  const openWindow = useCallback((detail: OpenArtifactDetail) => {
-    if (!detail?.botId || !detail.artifactId) return;
-    const known = artifacts?.find((artifact) => artifact.id === detail.artifactId);
-    dispatch({ type: "openArtifactPanel", panel: null });
-    void openArtifactInOwnWindow({
-      id: detail.artifactId,
-      botId: detail.botId,
-      title: detail.title,
-      ...(known ? { popped: known.popped } : {}),
-      ...(known?.bounds ? { bounds: known.bounds } : {}),
-    });
-  }, [artifacts, dispatch]);
-
-  const onOpenBeside = useCallback((event: Event) => {
-    openBeside((event as CustomEvent<OpenArtifactDetail>).detail);
-  }, [openBeside]);
-  const onOpenWindow = useCallback((event: Event) => {
-    openWindow((event as CustomEvent<OpenArtifactDetail>).detail);
-  }, [openWindow]);
+    void openPage({ pageId: detail.artifactId, botId: detail.botId, threadId: known?.threadId ?? "", title: detail.title }, where);
+  }, [artifacts]);
 
   useEffect(() => {
-    window.addEventListener(OPEN_ARTIFACT_EVENT, onOpenBeside);
-    window.addEventListener(OPEN_ARTIFACT_WINDOW_EVENT, onOpenWindow);
+    const beside = (event: Event) => open((event as CustomEvent<OpenArtifactDetail>).detail, "panel");
+    const ownWindow = (event: Event) => open((event as CustomEvent<OpenArtifactDetail>).detail, "window");
+    window.addEventListener(OPEN_ARTIFACT_EVENT, beside);
+    window.addEventListener(OPEN_ARTIFACT_WINDOW_EVENT, ownWindow);
     return () => {
-      window.removeEventListener(OPEN_ARTIFACT_EVENT, onOpenBeside);
-      window.removeEventListener(OPEN_ARTIFACT_WINDOW_EVENT, onOpenWindow);
+      window.removeEventListener(OPEN_ARTIFACT_EVENT, beside);
+      window.removeEventListener(OPEN_ARTIFACT_WINDOW_EVENT, ownWindow);
     };
-  }, [onOpenBeside, onOpenWindow]);
+  }, [open]);
 
-  useEffect(() => listenArtifactReattach((detail) => {
-    void dockArtifactWindow({ id: detail.artifactId, botId: detail.botId }).catch(() => {});
-    dispatch({
-      type: "openArtifactPanel",
-      panel: { botId: detail.botId, artifactId: detail.artifactId, title: detail.title },
-    });
-  }), [dispatch]);
+  // a window an older Sagax popped out asks to come back beside its conversation
+  useEffect(() => listenArtifactReattach((detail) => open(detail, "panel")), [open]);
 
   // a record's own desktop window speaks to this window (M-20261210-006)
-  return <><ArtifactFullscreenHost /><RecordOwnWindowsHost /></>;
+  return <RecordOwnWindowsHost />;
 }

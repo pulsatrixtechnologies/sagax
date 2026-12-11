@@ -23,7 +23,10 @@
 // Earlier lots (Grok Bot parity R8, chat rows 31 to 34) are all still here:
 // rename, versions, the person's own edit, comments, the annotation mode
 // that sends numbered notes to the bot, and Present. Sharing is the Share
-// popover (src/components/PageShare.tsx), the one place for it.
+// popover (src/components/PageShare.tsx), the one place for it. A page that
+// refreshes itself opens here too (D-20261211-001): Refresh now in the bar,
+// its refresh state under it, its new data handed to its frame in place
+// (src/components/PageSource.tsx).
 //
 // The page is always the server's preview wrapper and its sandboxed frame
 // (shared/published-pages.ts): never a srcdoc. Inside the app the wrapper
@@ -84,6 +87,7 @@ import { PageCapabilityStrip, useCapabilityStripVisible, usePageCapabilityBroker
 import { PageSelectionAsk } from "./PageSelectionAsk";
 import { followedVersion, PageEditUndo, PageUpdatedLine, undoEditPlan, type PageEdit } from "./PageEditUndo";
 import { acceptTyping, pushPageData, usePageLiveUpdates } from "@/lib/page-live-updates";
+import { PageSourceLine, PageSourceRefresh, usePageSource } from "./PageSource";
 import type { PageContextRef } from "../../shared/data-context";
 
 export { needsLinkConfirm, pageErrorText, PageFrame };
@@ -437,10 +441,13 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   // what the page may ask of Sagax (#3413): the same broker as the reading link's
   const broker = usePageCapabilityBroker({ pageId, drawn: `${version ?? ""}:${reloads}`, ...(version !== null ? { version } : {}), preview: () => frameRef.current, frame: innerFrame });
   const capsShown = useCapabilityStripVisible(broker);
+  // a page that refreshes itself: its refresh, its lease, its new data through its wrapper (D-20261211-001)
+  const source = usePageSource(page, useCallback(() => frameRef.current, []));
   // new data: into the frame when the page watches it, else drawn again at the same place
   usePageLiveUpdates(pageId, {
     onVersion: askNewest,
     onData: (frame) => {
+      if (source) return source.dataChanged();
       if (pushPageData(frame, broker)) return;
       if (typingRef.current) setHeld((what) => what ?? "redraw");
       else setReloads((count) => count + 1);
@@ -572,6 +579,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               <MessageSquare size={17} aria-hidden="true" />
             </button>
           )}
+          <PageSourceRefresh source={source} className={cn(ROUND, "window-no-drag disabled:opacity-40")} />
           {canPin && (
             <button
               type="button"
@@ -650,6 +658,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               {error && <p role="alert" className="px-3 py-1.5 text-[12px] text-danger">{error}</p>}
             </div>
           )}
+          {!gone && <PageSourceLine source={source} />}
           {gone ? (
             <PageUnavailable kind="gone" pageId={pageId} onClose={onClose} />
           ) : failed && !src ? (

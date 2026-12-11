@@ -39,8 +39,6 @@ export interface OpenPage {
   openedAt?: number;
   /** A Library visit returns to its originating conversation. */
   onReturn?: () => void;
-  /** The Library can host a legacy artifact without giving it a published page ID. */
-  artifact?: boolean;
 }
 
 const ID = /^[A-Za-z0-9_-]{8,40}$/;

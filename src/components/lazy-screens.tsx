@@ -14,7 +14,6 @@ export { NewBotDialog };
 export { MemoryManagerPanel, PluginsPanel };
 
 export const ArtifactsHost = lazyScreen("ArtifactsHost", async () => (await import("./artifacts/ArtifactsHost")).ArtifactsHost);
-export const ArtifactSidePanel = lazyScreen("ArtifactSidePanel", async () => (await import("./artifacts/ArtifactSidePanel")).ArtifactSidePanel);
 export const BotCatalogModal = lazyScreen("BotCatalogModal", async () => (await import("./bot-catalog/BotCatalogModal")).BotCatalogModal);
 /** Browse Bots inside Connect apps' window (the same chunk as the modal). */
 import { BotCatalogPane } from "./lazy-bot-catalog";
@@ -43,7 +42,7 @@ export const SettingsModal = lazyScreen("SettingsModal", async () => (await impo
 export const TriggersPanel = lazyScreen("TriggersPanel", async () => (await import("./TriggersPanel")).TriggersPanel);
 
 const SCREENS = [
-  AchievementsScreen, ActivityPanel, ApprovalsPage, ArtifactsHost, ArtifactSidePanel, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
+  AchievementsScreen, ActivityPanel, ApprovalsPage, ArtifactsHost, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
   OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage, TriggersPanel,
 ];
 

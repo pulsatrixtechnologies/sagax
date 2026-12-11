@@ -175,7 +175,8 @@ describe("preloadScreens", () => {
     // Measured 2026-11-03: 21 prior screens + MemoryManager, Plugins, BotWizard,
     // PersonPanel, CommandPalette, OrgImport, StagedOrgImport, ArtifactsHost, ScreenPanel.
     // 2026-11-27: ArtifactSidePanel (#5448). 2026-12-02: MyProfileHost (#6130).
-    expect(preloads.length).toBe(32);
+    // 2026-12-11: ArtifactSidePanel left, the page reader opens every page (D-20261211-001).
+    expect(preloads.length).toBe(31);
     const stop = preloadScreens();
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
     idle!();

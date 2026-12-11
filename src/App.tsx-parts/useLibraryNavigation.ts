@@ -141,7 +141,6 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
       ...target,
       pageId: page.kind === "page" ? page.pageId : page.artifactId,
       title: page.title,
-      artifact: page.kind === "artifact",
       onReturn: close,
     });
   }, [botId, botThreadId, close, dispatch, getState, groupId, groupThreadId, noEngines, org, page, panel, shell.localVmWorkspaceBotId, shellRef, showThreads, state.activeView, state.personaEditor, state.selectedId, switchingTo]);

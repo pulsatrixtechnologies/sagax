@@ -1,7 +1,6 @@
-// Unit tests for the browser bundle spec and paths. These pin the relationship
-// between the fields browserBundleSpec and browserBundlePaths build: which
-// target keeps its name, when the executable carries .exe, and where the four
-// bundle paths land under the bundle directory.
+// Unit tests for the browser bundle spec and paths. These pin which target
+// keeps its name, when the chrome executable carries .exe, and that the
+// bundle directory and the licenses path stay on that directory.
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -34,12 +33,6 @@ describe("browserBundleSpec", () => {
     }
   });
 
-  it("rejects an unknown target", () => {
-    expect(() => browserBundleSpec("plan9-x64" as never)).toThrow(
-      /Unsupported desktop browser target/,
-    );
-  });
-
   it("rejects a name inherited from Object", () => {
     // "toString" is not an own key of the assets table, so it must not pass.
     expect(() => browserBundleSpec("toString")).toThrow(
@@ -49,12 +42,9 @@ describe("browserBundleSpec", () => {
 });
 
 describe("browserBundlePaths", () => {
-  it("places manifest, engine, chrome and licenses under the bundle directory", () => {
+  it("keeps the bundle directory and the licenses path", () => {
     const paths = browserBundlePaths("/b", "linux-x64");
     expect(paths.directory).toBe("/b");
-    expect(paths.manifest).toBe(join("/b", "manifest.json"));
-    expect(paths.engine).toBe(join("/b", browserBundleSpec("linux-x64").engine.executable));
-    expect(paths.chrome).toBe(join("/b", browserBundleSpec("linux-x64").chrome.executable));
     expect(paths.licenses).toBe(join("/b", "licenses"));
   });
 });

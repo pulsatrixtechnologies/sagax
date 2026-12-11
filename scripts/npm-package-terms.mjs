@@ -148,11 +148,13 @@ export function loadAllowlist(file) {
   const entries = JSON.parse(readFileSync(file, "utf8"));
   if (!Array.isArray(entries)) throw new Error(`${file} must be a JSON array`);
   return entries.map((entry, index) => {
-    if (!entry || typeof entry.term !== "string" || typeof entry.context !== "string" || typeof entry.reason !== "string" || !entry.reason.trim()) {
+    const lineContexts = Array.isArray(entry?.context);
+    const contexts = lineContexts ? entry.context : [entry?.context];
+    if (!entry || typeof entry.term !== "string" || !contexts.length || contexts.some((context) => typeof context !== "string" || !context) || typeof entry.reason !== "string" || !entry.reason.trim()) {
       throw new Error(`${file} entry ${index} needs term, context and a reason`);
     }
     if (entry.files !== undefined && typeof entry.files !== "string") throw new Error(`${file} entry ${index}: files must be a regex source`);
-    return { term: entry.term, context: new RegExp(entry.context, "g"), files: entry.files === undefined ? null : new RegExp(entry.files), reason: entry.reason };
+    return { term: entry.term, context: new RegExp(contexts.join("|"), lineContexts ? "gm" : "g"), files: entry.files === undefined ? null : new RegExp(entry.files), reason: entry.reason };
   });
 }
 
@@ -204,8 +206,13 @@ export function scanEverywhere(text, allowlist = [], file = "") {
   return hits.map(({ term, index, length }) => {
     const start = Math.max(0, index - CONTEXT);
     const end = Math.min(text.length, index + length + CONTEXT);
-    const raw = text.slice(start, end);
-    const at = index - start;
+    // Use complete lines for syntax checks. A clipped diagnostic window can
+    // turn prose into a match at an artificial start or end of a line.
+    const lineStart = index === 0 ? 0 : text.lastIndexOf("\n", index - 1) + 1;
+    const previous = lineStart <= 1 ? 0 : text.lastIndexOf("\n", lineStart - 2) + 1;
+    const lineEnd = text.indexOf("\n", index + length);
+    const raw = text.slice(previous, lineEnd === -1 ? undefined : lineEnd);
+    const at = index - previous;
     const allowedBy = allowlist.find((entry) => entry.term === term && (!entry.files || entry.files.test(file)) && covers(entry.context, raw, at, at + length));
     return { term, index, context: maskWindow(text, start, end, hits), allowedBy };
   });

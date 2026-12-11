@@ -282,6 +282,37 @@ describe("everywhere project name", () => {
     expect(blocked(`${lower} serve --port 8799`, "docs/code/repository.md")).toEqual([]);
   });
 
+  it("requires command syntax and specific identifiers in an allowlisted document", () => {
+    // A subcommand noun, a colon and quotes each used to allow prose.
+    const file = "docs/code/repository.md";
+    for (const prose of [
+      `See ${lower} status notes.`,
+      `L’ancien service : ${lower} est encore cité.`,
+      `Le service: "${lower}" est encore cité.`,
+      `See "${lower}" in the release notes.`,
+      `See '${lower} serve' in this article.`,
+      `See \`${lower}\` in the release notes.`,
+      `See${" ".repeat(48)}${lower} status`,
+      `${lower} status${" ".repeat(48)}notes`,
+    ]) expect(blocked(prose, file).map((hit) => hit.term)).toEqual(["upstream-name"]);
+
+    expect(blocked(`Read the log with \`journalctl -u ${lower} -f\`.`, file)).toEqual([]);
+    expect(blocked(`Try \`${lower} status\` to check the service.`, file)).toEqual([]);
+    expect(blocked(`  ${lower} serve --port 8799\r\n`, file)).toEqual([]);
+    expect(blocked(`health body: \`app: "${lower}"\``, file)).toEqual([]);
+    expect(blocked(`Path: ~/.${lower}/config.json`, file)).toEqual([]);
+    expect(blocked(`Use \`${lower} status\` to see "${lower}" in prose.`, file)).toHaveLength(1);
+  });
+
+  it("limits compatibility checks to the expected value or syntax", () => {
+    // The old catch-all contexts also let unrelated sentences through in
+    // credential code or in the case-folding host fixture.
+    expect(blocked(`See ${name} in the notes.`, "server/phone/phone-secret.ts")).toHaveLength(1);
+    expect(blocked(`See "${name.toUpperCase()}" in the notes.`, "electron/upstream-hosts.node-test.mjs")).toHaveLength(1);
+    expect(blocked(`const info = "${name} phone credential v1";`, "server/phone/phone-secret.ts")).toEqual([]);
+    expect(blocked(`    ".cache",\r\n    "${lower}",\r\n`, "scripts/cua-linux-release.mjs")).toEqual([]);
+  });
+
   it("keeps LICENSE and NOTICE in the environment scan's file list", () => {
     // The hashed name check and the environment list shared one filter, so
     // the legal exemption started skipping the environment pass too.

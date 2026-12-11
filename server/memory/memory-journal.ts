@@ -466,8 +466,8 @@ export function revertMemoryChange(botId: string, entryId: string, opts: { threa
  * thread can have more than one member speaking on it. */
 const turnBots = new Map<string, Set<string>>();
 
-/** Size and truncated mtime at which a baseline text was read (port of
- * OpenMausBot #2465). The same pair on a later turn means the same bytes, so
+/** Size and truncated mtime at which a baseline text was read.
+ * The same pair on a later turn means the same bytes, so
  * the turn diff reuses the baseline instead of reading and hashing the file:
  * the cost no longer grows with the daily logs. A same-size edit that keeps
  * the same mtime is missed, the trade the search index already makes. */

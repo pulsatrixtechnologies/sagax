@@ -18884,6 +18884,8 @@
       "task.background.show": "44ee257acfe94a66d8283b88e417aaa23bb2e709eaeb7bca96059c95604d4d92",
       "task.background.hide": "57fb8459807b26e5300a66b8b36693b316edded596b43ebe34f6ecd95ca34025",
       "task.background.heading": "28aaeaa6e1951225fdf49f008294eeafb309c86f1315fae08819a4a995e623a1",
+      "task.settled.hide": "da1e6fb248c7785a579f33c6fcec768ef9cbadcac07b32d3e61c90121bf7dd91",
+      "task.settled.show": "d8cd64fa7b09c181485e54c9b7c17a215d850706506233c12d1c7ec0c6fa03d8",
       "roles.picker.menu": "66ad5e25f51f864c2c635d92e646b02b788c122c8baf7b740972a039e5df9632",
       "roles.picker.aria": "a6077009c86a4e7053afd4e6269adfe9bff7a8fa609100af36cfa4f62739ccff",
       "roles.picker.meDetail": "6aacd89efb59ec4eecb89a9157fe04146020d628978cfc8a697580213454bc2e",

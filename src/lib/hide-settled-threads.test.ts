@@ -1,0 +1,43 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it } from "vitest";
+import { SETTINGS } from "../../shared/settings-actions";
+import { USER_PREFERENCE_KEYS } from "../../shared/user-preferences";
+import { hideSettledThreads } from "./hide-settled-threads";
+
+describe("hide archived and closed threads (#7159)", () => {
+  afterEach(() => {
+    hideSettledThreads.set("on");
+    try {
+      globalThis.localStorage?.removeItem(hideSettledThreads.key);
+    } catch {
+      // no storage
+    }
+  });
+
+  it("is on by default, and remembers the person's choice", () => {
+    try { globalThis.localStorage?.removeItem(hideSettledThreads.key); } catch { /* no storage */ }
+    expect(hideSettledThreads.get()).toBe("on");
+    hideSettledThreads.set("off");
+    expect(hideSettledThreads.get()).toBe("off");
+    hideSettledThreads.set("on");
+    expect(hideSettledThreads.get()).toBe("on");
+  });
+
+  it("is one of the person's synced preferences, and a setting a bot can change", () => {
+    expect(hideSettledThreads.key).toBe("sagax.hideSettledThreads.v1");
+    expect(USER_PREFERENCE_KEYS).toContain(hideSettledThreads.key);
+    const spec = SETTINGS.find((setting) => setting.key === "appearance.hideSettledThreads");
+    expect(spec?.value).toBe("enum:on|off");
+    expect(spec?.where).toContain("thread list");
+  });
+
+  it("lives in the existing thread list menu and the header filter, not a second list", () => {
+    const menu = readFileSync(new URL("../components/Sidebar.tsx-parts/ThreadListMenu.tsx", import.meta.url), "utf8");
+    expect(menu).toContain('data-menu-item="hide-settled-threads"');
+    const sidebar = readFileSync(new URL("../components/Sidebar.tsx", import.meta.url), "utf8");
+    expect(sidebar).toMatch(/hideSettled:\s*useHideSettledThreads\(\)/);
+    const picker = readFileSync(new URL("../components/TaskPicker.tsx", import.meta.url), "utf8");
+    expect(picker).toContain('data-picker-settled=""');
+    expect(picker).toMatch(/hideSettled:\s*useHideSettledThreads\(\)/);
+  });
+});

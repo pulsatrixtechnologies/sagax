@@ -3,9 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreProvider, type Bot } from "@/state/store";
 
-const prefs = vi.hoisted(() => ({ show: true, location: "header" as "header" | "sidebar", botThreads: false, personWorkThreads: false }));
+// #7159: the app hides archived and closed threads by default. These #5289
+// cases leave that choice off, so a swept ticket and a closed hand-off stay
+// rows; the hide case turns it on.
+const prefs = vi.hoisted(() => ({ show: true, location: "header" as "header" | "sidebar", botThreads: false, personWorkThreads: false, hideSettled: false }));
 vi.mock("@/lib/sidebar-bot-threads", () => ({ useSidebarBotThreads: () => prefs.botThreads }));
 vi.mock("@/lib/person-work-threads", () => ({ usePersonWorkThreads: () => prefs.personWorkThreads }));
+vi.mock("@/lib/hide-settled-threads", () => ({ useHideSettledThreads: () => prefs.hideSettled, hideSettledThreads: { set() {} } }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", async (original) => ({ ...await original<typeof import("@/lib/thread-preferences")>(),
   useShowThreads: () => prefs.show,
@@ -32,7 +36,7 @@ const sidebar = () => renderToStaticMarkup(createElement(StoreProvider, null,
   createElement(BotListItem, { bot, density: "comfortable", query: "earl", onMenu: () => undefined })));
 const header = () => renderToStaticMarkup(createElement(StoreProvider, null, createElement(TaskPicker, { bot })));
 
-beforeEach(() => { prefs.show = true; prefs.location = "header"; prefs.botThreads = false; prefs.personWorkThreads = false; });
+beforeEach(() => { prefs.show = true; prefs.location = "header"; prefs.botThreads = false; prefs.personWorkThreads = false; prefs.hideSettled = false; });
 
 describe("threads location: one place at a time", () => {
   it("In the chat header: the header button is there and the sidebar lists nothing under the bot", () => {
@@ -167,6 +171,24 @@ describe("threads location: one place at a time", () => {
     expect(on.filter((id) => id !== "current").sort()).toEqual(["done-1", "done-2", "done-3", "done-4", "done-5", "done-6"]);
     busy.tasks = busy.tasks!.filter((task) => !task.threadId.startsWith("done-"));
     expect(list().sort()).toEqual(["current", "self", "ticket", "ticket-swept"]);
+  });
+
+  // #7159: with the list hiding archived and closed threads, a swept ticket
+  // keeps its archive and a closed hand-off folds, even with Show Bot threads on.
+  it("hides a swept ticket and a closed hand-off when archived and closed threads are hidden", () => {
+    prefs.location = "sidebar";
+    prefs.botThreads = true;
+    prefs.hideSettled = true;
+    const closedBy = { botId: "nimbus", name: "Nimbus", at: 50 };
+    const busy: Bot = { ...bot, projects: [], tasks: [
+      { threadId: "current", title: "Current", createdAt: 1 },
+      { threadId: "ticket", title: "#1234 - Order script", createdAt: 3, openedBy: { botId: "nimbus", name: "Nimbus", kind: "work", at: 3 }, closedBy },
+      { threadId: "ticket-swept", title: "#1235 - Printer", createdAt: 4, archivedAt: 60, autoArchived: true, openedBy: { botId: "nimbus", name: "Nimbus", kind: "work", at: 4 } },
+    ] };
+    const html = renderToStaticMarkup(createElement(StoreProvider, null, createElement(BotThreadList, { bot: busy, selected: true })));
+    expect(html).toContain('data-sidebar-thread-row="current"');
+    expect(html).not.toContain('data-sidebar-thread-row="ticket"');
+    expect(html).not.toContain('data-sidebar-thread-row="ticket-swept"');
   });
 
   it("With threads off neither place shows threads", () => {

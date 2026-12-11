@@ -74,10 +74,13 @@ export function isBackgroundThread(task: BackgroundTaskFacts): boolean {
  * normal list, independent of Show Bot threads. `botThreads` (Show Bot
  * threads, off by default, #5239): the Bot threads section, and the same
  * threads listed (the earlier gated path). A routine run, a results thread
- * and an AI client's conversation never move. */
+ * and an AI client's conversation never move. `hideSettled` (on by default,
+ * #7159): the list hides archived threads and threads a bot closed. */
 export interface ThreadListChoice {
   botThreads?: boolean;
   personWorkThreads?: boolean;
+  /** Hide archived threads and threads a bot closed. Off keeps today's rows. */
+  hideSettled?: boolean;
 }
 
 /** Whether either choice lists hand-offs and bot-opened threads as rows. */
@@ -101,9 +104,10 @@ export function isListedBotThread(task: BackgroundTaskFacts, choice?: ThreadList
  * drawn as an open row, so a ticket's thread stays in the list; one the
  * person archived themselves (the server then clears autoArchived) stays
  * archived. Nothing is written: only the copy handed to the list loses the
- * sweep's archive. */
+ * sweep's archive. When the person hides archived and closed threads, the
+ * sweep's archive stays so the list can fold that row (#7159). */
 export function listedRows<T extends BackgroundTaskFacts & { archivedAt?: number; autoArchived?: unknown }>(tasks: readonly T[], choice?: ThreadListChoice): T[] {
-  if (!listsPersonWorkThreads(choice)) return [...tasks];
+  if (!listsPersonWorkThreads(choice) || choice?.hideSettled === true) return [...tasks];
   return tasks.map((task) => task.archivedAt !== undefined && task.autoArchived === true && isListedBotThread(task, choice)
     ? { ...task, archivedAt: undefined, autoArchived: undefined }
     : task);

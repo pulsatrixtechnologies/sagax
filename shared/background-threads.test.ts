@@ -73,6 +73,15 @@ describe("background threads (shared vectors, also run by the phone)", () => {
       expect(isListedBotThread(client, { botThreads: true })).toBe(false);
     });
 
+    // #7159: hiding archived and closed threads keeps the sweep's archive,
+    // so the list can fold the row. Off, the same row is still drawn open.
+    it("keeps the sweep archive when archived and closed threads are hidden", () => {
+      const swept = { ...handoff, threadId: "swept", archivedAt: 5, autoArchived: true as const };
+      expect(listedRows([swept], { botThreads: true, hideSettled: true })[0]?.archivedAt).toBe(5);
+      expect(listedRows([swept], { personWorkThreads: true, hideSettled: true })[0]?.archivedAt).toBe(5);
+      expect(listedRows([swept], { botThreads: true })[0]?.archivedAt).toBeUndefined();
+    });
+
     it("on, a listed thread is not repeated under Show background", () => {
       expect(backgroundThreads(all, { botThreads: true }).map((task) => task.threadId)).toEqual(["res", "client", "hidden", "investigate"]);
     });

@@ -90,6 +90,9 @@ export const USER_PREFERENCE_KEYS = [
   // start_thread) as regular rows, "on" | "off"; absent is off
   // (src/lib/person-work-threads.ts, #5289, D-20261127-040)
   "sagax.personWorkThreads.v1",
+  // Thread list: hide archived threads and threads a bot closed, "on" |
+  // "off"; absent is on (src/lib/hide-settled-threads.ts, #7159)
+  "sagax.hideSettledThreads.v1",
   // Settings > Appearance > Sidebar: the Primary Bot as a large tile or a regular
   // row (src/lib/primary-bot-style.ts, #4588). "tile" | "row"; absent is tile.
   "sagax.primaryBotStyle.v1",

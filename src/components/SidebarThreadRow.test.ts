@@ -502,6 +502,26 @@ describe("archived threads", () => {
     expect(markup).toContain("text-sidebar-ink-secondary/70");
     expect(render({ threadId: "1", title: "Put away", archivedAt: 5, busy: true })).toContain('title="Put away · Working · Archived"');
   });
+  // #7159: the list can hide archived and closed threads. Without the flag,
+  // show all and an apart closed row stay exactly as they do today.
+  it("hides archived and bot-closed threads when asked, including show all and apart rows", () => {
+    const closedBy = { botId: "pm", name: "Parker", at: 9 };
+    const rows = [
+      { threadId: "open", title: "Open" },
+      { threadId: "closed", title: "Closed", closedBy },
+      { threadId: "archived", title: "Archived", archivedAt: 4 },
+      { threadId: "closed-unread", title: "Back", closedBy, unread: true },
+      { threadId: "pinned", title: "Pinned", pinned: true, archivedAt: 4 },
+      { threadId: "active-archived", title: "Looking", archivedAt: 4 },
+    ];
+    const apart = (task: { threadId: string }) => task.threadId === "closed";
+    const hidden = ["active-archived", "closed-unread", "open", "pinned"];
+    expect(visibleSidebarThreads(rows, "active-archived", "", [], false, apart, true).map((task) => task.threadId).sort()).toEqual(hidden);
+    expect(visibleSidebarThreads(rows, "active-archived", "", [], true, apart, true).map((task) => task.threadId).sort()).toEqual(hidden);
+    expect(visibleSidebarThreads(rows, "open", "closed", [], false, undefined, true).map((task) => task.threadId)).toEqual(["closed"]);
+    expect(visibleSidebarThreads(rows, "open", "", [], true, apart).map((task) => task.threadId)).toEqual(rows.map((task) => task.threadId));
+    expect(visibleSidebarThreads([{ threadId: "closed", title: "Closed", closedBy }], "open", "", [], false, () => true).map((task) => task.threadId)).toEqual(["closed"]);
+  });
   it("treats archivedAt: 0 as archived, because zero is a valid timestamp at the API boundary", () => {
     const rows = [
       { threadId: "0", title: "Current work" },

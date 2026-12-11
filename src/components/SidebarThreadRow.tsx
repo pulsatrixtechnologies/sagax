@@ -112,8 +112,18 @@ const isWaitingOnTeammate = (task: Pick<Task, "waitingForTeammates">): boolean =
 
 /** Whether a row must stay on screen regardless of age or closed state:
  * the person is looking at it, it needs them, or it has something new. */
-const demandsAttention = (task: ThreadRowTask, activeId: string) =>
+const demandsAttention = (task: Pick<ThreadRowTask, "threadId" | "activity" | "busy" | "unread" | "queued" | "waitingForTeammates">, activeId: string) =>
   task.threadId === activeId || task.activity === "waiting-on-you" || isWorking(task) || isWaitingOnTeammate(task) || Boolean(task.queued) || Boolean(task.unread);
+
+/** A row that stays when the person hides archived and closed threads (#7159).
+ * The open thread and a pin stay. A closed thread stays only while it needs
+ * the person. An archived thread stays hidden even then, except the open one. */
+export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" | "pinned" | "archivedAt" | "closedBy" | "activity" | "busy" | "unread" | "queued" | "waitingForTeammates">>(task: T, activeId: string): boolean {
+  if (task.pinned === true || task.threadId === activeId) return true;
+  if (isArchived(task)) return false;
+  if (task.closedBy) return demandsAttention(task, activeId);
+  return true;
+}
 
 /** The default list is the six most recently updated OPEN threads, plus
  * anything pinned or demanding attention. Pins and attention rows do not
@@ -122,16 +132,17 @@ const demandsAttention = (task: ThreadRowTask, activeId: string) =>
  * behind — but it is never gone: "show all" and search still list it, a
  * closed thread that becomes busy or unread is back at once, and a pin
  * keeps a closed or archived thread in the list. An archived thread is folded
- * away whatever happens in it, unless it is the open one. */
-export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activeId: string, query = "", folders: BotProject[] = [], showAll = false, apart?: (task: T) => boolean): T[] {
+ * away whatever happens in it, unless it is the open one. With hideSettled,
+ * show all and an apart row fold those threads too; search still lists them. */
+export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activeId: string, query = "", folders: BotProject[] = [], showAll = false, apart?: (task: T) => boolean, hideSettled = false): T[] {
   const needle = query.trim().toLowerCase();
   if (needle) {
     return tasks.filter((task) => task.title.toLowerCase().includes(needle) || folders.some((folder) => folder.id === task.projectId && folder.name.toLowerCase().includes(needle)));
   }
-  if (showAll) return tasks;
+  if (showAll) return hideSettled ? tasks.filter((task) => keepWhenHidingSettled(task, activeId)) : tasks;
   // `apart` rows (the threads bots opened, with Show Bot threads on, #5289)
   // count toward six of their own, so they never push one of the person's
-  // threads out of the first six.
+  // threads out of the first six. Hiding settled threads folds them too.
   let open = 0;
   let openApart = 0;
   return orderedThreadList(tasks).filter((task) => {
@@ -142,7 +153,7 @@ export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
     // The server closes a hand-off once it is answered and a start_thread
     // thread once it finishes: an `apart` row stays a row all the same, within
     // its own six, or the list would only ever show the ones still running.
-    const isApart = apart?.(task) === true;
+    const isApart = !hideSettled && apart?.(task) === true;
     if ((task.closedBy && !isApart) || isSnoozed(task)) return demandsAttention(task, activeId);
     return (isApart ? openApart++ : open++) < 6 || demandsAttention(task, activeId);
   });

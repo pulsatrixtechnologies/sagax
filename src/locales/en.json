@@ -15183,6 +15183,8 @@
   "task.background.show": "Show background",
   "task.background.hide": "Hide background",
   "task.background.heading": "Background · {count}",
+  "task.settled.hide": "Hide archived and closed",
+  "task.settled.show": "Show archived and closed",
   "roles.picker.menu": "Act as",
   "roles.picker.aria": "Role for your next message: {role}",
   "roles.picker.meDetail": "Your own access (default)",

@@ -844,6 +844,7 @@ pref("appearance.sidebarPeopleApart", "appearance", "sagax.sidebarPeopleApart.v1
 pref("appearance.accountMenuAbove", "appearance", "sagax.accountMenuAbove.v1", "enum:on|off", "Show the account menu above my name in the sidebar (off, the default; on keeps the menu rows open above the name)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.sidebarBotThreads", "appearance", "sagax.sidebarBotThreads.v1", "enum:on|off", "Show the Bot threads section in the sidebar (off, the default; on lists the conversations between bots, and shows the threads bots opened, hand-offs and start_thread, in each bot's normal thread list)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.personWorkThreads", "appearance", "sagax.personWorkThreads.v1", "enum:on|off", "Show threads bots opened for your work as regular threads (off, the default; on lists hand-offs and start_thread in each bot's normal thread list, even when Show Bot threads is off)", "Settings > General > Appearance > More appearance > Sidebar");
+pref("appearance.hideSettledThreads", "appearance", "sagax.hideSettledThreads.v1", "enum:on|off", "Hide archived threads and threads a bot closed (on, the default; off lists them again in the thread list)", "The thread list menu and the chat header's thread list");
 pref("appearance.primaryBotStyle", "appearance", "sagax.primaryBotStyle.v1", "enum:tile|row", "Primary Bot in the sidebar (tile, the large tile; row, a regular row)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.routinesBadge", "appearance", "sagax-show-routines-badge", "boolean", "Routines badge", "Settings > General > Appearance");
 pref("appearance.sidebarDensity", "appearance", "openmausbot.sidebarDensity", "string", "Sidebar density", "Settings > General > Appearance");
@@ -1701,8 +1702,7 @@ export function decodePreference(raw: unknown): unknown {
   }
 }
 
-/** Whether a server keeps this preference for the person (organization
- * server, /api/me/preferences). */
+/** Whether a server keeps this preference for the person (organization server, /api/me/preferences). */
 export function isSyncedPreference(storage: string): boolean {
   return (USER_PREFERENCE_KEYS as readonly string[]).includes(storage);
 }

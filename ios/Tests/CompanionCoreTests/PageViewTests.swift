@@ -358,6 +358,20 @@ final class PageViewTests: XCTestCase {
         XCTAssertFalse(PageShareRules.needsLinkConfirm(from: .private, to: .org))
     }
 
+    /// [D-20261210-027] While the organization keeps pages from being public
+    /// the sheet offers no "Anyone with the link" row (hidden, never greyed);
+    /// a page already shared by link keeps its row, checked, beside the note.
+    func testTheShareSheetHidesThePublicRowWhileTheOrganizationKeepsLinksOff() throws {
+        let off = PagesPolicy(linkSharing: false, readerComments: true)
+        let shared = try page("published", access: "org", current: 1, versions: [(1, "published")])
+        XCTAssertEqual(PageShareRules.offeredAccess(page: shared, policy: off), [.private, .org])
+        XCTAssertEqual(PageShareRules.offeredAccess(page: shared, policy: .default), [.private, .org, .link])
+        let draft = try page(access: "private")
+        XCTAssertEqual(PageShareRules.offeredAccess(page: draft, policy: off), [.private, .org])
+        let public_ = try page("published", access: "link", current: 1, versions: [(1, "published")])
+        XCTAssertEqual(PageShareRules.offeredAccess(page: public_, policy: off), [.private, .org, .link])
+    }
+
     func testTheLibraryListsThisBotsPagesNewestFirst() throws {
         let a = try page(botId: "bot-a", updatedAt: 5)
         let b = try page(botId: "bot-b", updatedAt: 9)

@@ -1676,6 +1676,7 @@ import { createRequestEmailDraftSend } from "./index-leaves/requestEmailDraftSen
 import { createCreateChannel } from "./index-leaves/createChannel.ts";
 import { createResolveAndSendEmailDraft } from "./index-leaves/resolveAndSendEmailDraft.ts";
 import { createPostInputRequest } from "./index-leaves/postInputRequest.ts";
+import { requestForRequester, requestInReply } from "./turns/teammate-request.ts";
 import { createIncomingHandoffReceipts } from "./index-leaves/incomingHandoffReceipts.ts";
 import { createBotCapabilitiesAs } from "./index-leaves/botCapabilitiesAs.ts";
 import { createAnswerRequest } from "./index-leaves/answerRequest.ts";
@@ -8187,6 +8188,8 @@ const routineWatchCallTool = createRoutineWatchCallTool(getLeafHost);
 const routineEngineForBot = createRoutineEngineForBot(getLeafHost);
 const noteWakeDryRun = createNoteWakeDryRun(getLeafHost);
 const offerPeerNotice = createOfferPeerNotice(getLeafHost);
+/** M-20261211-008: who a teammate's request is for (server/turns/teammate-request.ts). */
+const teammateNames = { sameOwner: sameBotOwner, name: (botId: string) => store.bot(botId)?.name };
 // #3246: a send_to_bot's receipt in the sender's chat, kept current, and
 // the return line that resumes a sender who asked reply "resume".
 const sendReceipts = createSendReceipts({
@@ -14284,13 +14287,13 @@ const coordinator: Coordinator = createCoordinator({
     },
     report: (child, parent) => {
       peerReviews.delete(child.id);
-      // A one-way send's result, failure and questions stay in its own
-      // thread: nothing goes back to the sender. A failure says so there.
+      // A one-way send's result, failure and questions stay in its own thread,
+      // but a request for the sender goes back to it. A failure says so there.
       if (child.oneWay) {
         // the receiver owns it: a proactive one is woken to tell its person
         if (child.result !== THREAD_DELETED) offerPeerNotice(child, parent);
-        // #3246: the sender's receipt settles, and a reply "resume" wakes it
-        if (child.result !== THREAD_DELETED) sendReceipts.settled(child, parent?.threadId);
+        // #3246: the sender's receipt settles; a reply "resume" or a request for it wakes it
+        if (child.result !== THREAD_DELETED) sendReceipts.settled(child, parent?.threadId, false, requestInReply(child, parent, teammateNames));
         if (child.status === "completed") return;
         if (child.result !== THREAD_DELETED && store.taskByThread(child.botId, child.threadId)) {
           // Named by its runtime id: a restart's recovery finds it was told.
@@ -14683,6 +14686,7 @@ const coordinator: Coordinator = createCoordinator({
     // when the requester's conversation is itself a bot-to-bot one, the
     // conversation the person started the work in gets it too.
     park: (node, question, restored) => postInputRequest(node, question, false, restored),
+    forRequester: (node, parent, question) => requestForRequester(node, parent, question, teammateNames),
     // 0.8.46: closed without the person. #5037: a default_answer is never
     // their reply, so the cards say expired, not that a default was used.
     unparked: (node, _reason, defaulted) => settleInputRequests(node.threadId, defaulted ? "defaulted" : "expired"),

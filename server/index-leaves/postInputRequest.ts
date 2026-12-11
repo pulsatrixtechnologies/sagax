@@ -21,7 +21,7 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
   const title = host.store.taskByThread(bot.id, node.threadId)?.title ?? "Teammate work";
   const posted: Array<{ threadId: string; messageId: string }> = [];
   let fresh = 0;
-  const postTo = (target: HandoffView | undefined) => {
+  const postTo = (target: HandoffView | undefined, trackOnly = false) => {
     if (!target || posted.some((row) => row.threadId === target.threadId)) return;
     // Never into a room (its members may not read the waiting thread) nor a
     // confidential conversation; a room's own work answers in the room.
@@ -40,6 +40,7 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
         return;
       }
     }
+    if (trackOnly) return;
     fresh++;
     const message = host.store.appendMessage(target.threadId, {
       role: "bot", kind: "activity",
@@ -62,10 +63,13 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
     const own = host.botMainThread(bot.id) ?? bot.threadId;
     if (own && own !== node.threadId) postTo({ ...node, threadId: own, botId: bot.id, groupId: undefined });
   }
-  postTo(parent);
+  // M-20261211-008: when the sender is a bot of the same person, that card
+  // already reached them: no second card (one shown before only is tracked).
+  const once = posted.length > 0 && Boolean(parent && host.sameBotOwner?.(bot.id, parent.botId));
+  postTo(parent, once);
   // The requester's conversation is a bot-to-bot one: the person reads the
   // conversation the work started in.
-  if (parent && node.rootId !== parent.id) postTo(host.coordinator.node(node.rootId));
+  if (parent && node.rootId !== parent.id) postTo(host.coordinator.node(node.rootId), once);
   if (posted.length) host.openInputRequests.set(node.threadId, [...(host.openInputRequests.get(node.threadId) ?? []), ...posted].slice(-10));
   if (host.openInputRequests.size > 2_000) host.openInputRequests.delete(host.openInputRequests.keys().next().value!);
   if (restored && fresh === 0 && posted.length > 0) return;

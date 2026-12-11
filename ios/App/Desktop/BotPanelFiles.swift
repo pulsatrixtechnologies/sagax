@@ -106,7 +106,7 @@ struct BotPanelFiles: View {
             VStack(spacing: 8) {
                 Image(systemName: "folder")
                     .font(.system(size: 18))
-                Text("Files and artifacts from this chat show up here.")
+                Text("Files and pages from this chat show up here.")
                     .font(theme.font(13))
                     .multilineTextAlignment(.center)
             }

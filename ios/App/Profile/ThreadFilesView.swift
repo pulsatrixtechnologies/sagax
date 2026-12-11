@@ -164,7 +164,7 @@ struct ThreadFilesView: View {
         } else if groups.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "folder")
-                Text("Files and artifacts from this chat show up here.").multilineTextAlignment(.center)
+                Text("Files and pages from this chat show up here.").multilineTextAlignment(.center)
             }
             .font(Theme.Font.body)
             .foregroundStyle(Theme.textSecondary)
@@ -285,7 +285,7 @@ struct ThreadFilesView: View {
         let kind: String
         switch entry {
         case let .file(file): kind = kindName(ThreadFileRules.kind(of: file))
-        case .artifact: kind = String(localized: "Artifact")
+        case .artifact: kind = String(localized: "Page")
         case .page: kind = String(localized: "Page")
         }
         let date = Date(timeIntervalSince1970: entry.at / 1000)

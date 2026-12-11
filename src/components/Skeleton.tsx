@@ -1,9 +1,10 @@
 // A surface that is loading, drawn as the shape of what will land (#2595).
-// One sheen sweeps the whole zone (a single animated --sweep); the bars do
-// not each keep a clock. The zone stays invisible until the slow delay, so a
-// load that finishes first never flashes a skeleton. The label stays in the
-// status region for screen readers.
-import { useEffect, useState, type ReactNode } from "react";
+// One sheen sweeps every zone on the screen (the root keeps the only --sweep
+// clock); the bars do not each keep a clock. A hold stays invisible until the
+// slow delay, so a load that finishes first never flashes a skeleton. The
+// label stays in the status region for screen readers. Content that replaces
+// a skeleton takes `skeleton-arrive` (120ms, kept when motion is reduced).
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { MOTION_MS } from "@/lib/motion";
@@ -21,6 +22,15 @@ export function useSkeletonReady(active = true): boolean {
     return () => window.clearTimeout(id);
   }, [active]);
   return shown;
+}
+
+/** `skeleton-arrive` on the render where content replaces a skeleton this
+ * mount, and after. Absent on a first paint that is already loaded, and
+ * absent while `waiting`, so the 120ms fade is the data arriving. */
+export function useArrivalFade(waiting: boolean): string | undefined {
+  const saw = useRef(false);
+  if (waiting) saw.current = true;
+  return !waiting && saw.current ? "skeleton-arrive" : undefined;
 }
 
 /** One grey bar. Inside a `.skeleton-zone` it reads the shared sheen. */
@@ -92,6 +102,25 @@ export function SkeletonInbox({ label, rows = 3 }: { label: string; rows?: numbe
   );
 }
 
+/** The bars under a record head: the title, unless the head already says it,
+ * and six field pairs. The gallery wraps these with a stand-in head. The
+ * opened card draws the same bars under the head it already shows. */
+export function SkeletonRecordBars({ title = true }: { title?: boolean }) {
+  return (
+    <>
+      {title ? <SkeletonBar className="h-3 w-[78%]" /> : null}
+      <div aria-hidden="true" className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-hairline-weak pt-2.5">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="flex flex-col gap-1.5">
+            <SkeletonBar className="h-1.5 w-2/5" />
+            <SkeletonBar className={index % 2 ? "h-2 w-[58%]" : "h-2 w-[72%]"} />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** A record card: the kind row, the title, and six field pairs. */
 export function SkeletonRecord({ label }: { label: string }) {
   return (
@@ -101,15 +130,7 @@ export function SkeletonRecord({ label }: { label: string }) {
         <SkeletonBar className="h-2.5 w-[90px]" />
         <SkeletonBar className="ms-auto h-5 w-[62px] rounded-full" />
       </div>
-      <SkeletonBar className="h-3 w-[78%]" />
-      <div aria-hidden="true" className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-hairline-weak pt-2.5">
-        {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="flex flex-col gap-1.5">
-            <SkeletonBar className="h-1.5 w-2/5" />
-            <SkeletonBar className={index % 2 ? "h-2 w-[58%]" : "h-2 w-[72%]"} />
-          </div>
-        ))}
-      </div>
+      <SkeletonRecordBars />
     </Zone>
   );
 }

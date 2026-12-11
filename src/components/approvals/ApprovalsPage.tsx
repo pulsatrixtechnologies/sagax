@@ -26,7 +26,7 @@ import {
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { PAGE_HEADER_BUTTON, PageHeader, PageSegment, PageTopStrip } from "../content-page";
 import { EmptyState } from "../EmptyState";
-import { SkeletonInbox } from "../Skeleton";
+import { SkeletonInbox, useArrivalFade } from "../Skeleton";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { bulkAnswer, inboxChatTarget, inboxTitle, setInboxIgnored, useHeldSignals, useInbox, useInboxWaitingRequest } from "@/lib/approvals-inbox";
 import { cn } from "@/lib/cn";
@@ -122,9 +122,13 @@ function BulkConfirm({ decision, selected, bots, busy, onCancel, onConfirm }: {
 }
 
 function EmptyCalm({ filtered, onClear, onHistory }: { filtered: boolean; onClear: () => void; onHistory: () => void }) {
+  // A filtered inbox stays one line. The drawing is only for an inbox that is truly empty.
   if (filtered) {
     return (
-      <EmptyState data-approvals-empty="filtered" art="inbox" title={t("approvals.empty.filtered")} className="h-full justify-center" action={{ label: t("approvals.filter.clear"), onClick: onClear }} />
+      <div data-approvals-empty="filtered" className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
+        <div className="text-[16px] font-medium text-ink">{t("approvals.empty.filtered")}</div>
+        <button type="button" onClick={onClear} className="ui-button mt-1">{t("approvals.filter.clear")}</button>
+      </div>
     );
   }
   return (
@@ -158,6 +162,7 @@ export function ApprovalsPage() {
   const viewingIgnored = filters.scope === "ignored";
   const notices = useInboxNotices();
   const { data, error, refresh, arrived } = useInbox(filters.tab === "history", signal, viewingIgnored && filters.tab === "pending");
+  const listArrive = useArrivalFade(!data && !error);
   // #4233: what waited while the person was quiet, read here (brief or not)
   const held = useHeldSignals(data?.held, filters.tab === "pending");
   // 2026-10-26: the Journal tab reads its own route, only while it is open
@@ -450,7 +455,7 @@ export function ApprovalsPage() {
             >
               <ApprovalsBulkBar checkedCount={checked.size} decidable={decidable} allChecked={allChecked} setChecked={setChecked} setConfirm={setConfirm} />
               {bulkNote && <div role="status" className="border-b border-hairline/30 px-3 py-1.5 text-[12px] text-ink-secondary">{bulkNote}</div>}
-              <div ref={listRef} role="listbox" tabIndex={0} aria-label={t("approvals.listLabel")} aria-activedescendant={selected ? `approval-${selected}` : undefined} className="min-h-0 flex-1 overflow-y-auto focus:outline-none">
+              <div ref={listRef} role="listbox" tabIndex={0} aria-label={t("approvals.listLabel")} aria-activedescendant={selected ? `approval-${selected}` : undefined} className={cn("min-h-0 flex-1 overflow-y-auto focus:outline-none", listArrive)}>
                 {!data && !error ? (
                   <SkeletonInbox label={t("approvals.loading")} />
                 ) : shown.length === 0 ? (

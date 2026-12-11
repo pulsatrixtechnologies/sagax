@@ -3,7 +3,6 @@ import { CalendarClock, ChevronLeft, ChevronRight, Clock3, FilterX, Hourglass, V
 
 import { LimitMoveItems, type LimitMoves } from "@/components/automations/LimitMoveMenu";
 import { PAGE_SELECT, PageBody, PageEmpty, PageMenu, PageMenuField, PageMenuItem, PageMenuSeparator } from "@/components/content-page";
-import { EmptyState } from "@/components/EmptyState";
 import { CardRow, ProfileCard } from "@/components/profile-card";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { t } from "@/lib/i18n";
@@ -129,9 +128,8 @@ export function RoutinesProfileCalendar({ m, CalendarGrid, query, loading, error
       </div>
       {error ? <p role="alert" className="text-[13px] text-danger">{t("routines.loadError")}</p>
         : loading ? <p role="status" className="text-[13px] text-ink-secondary">{t("routines.loading")}</p>
-        : items.length === 0 && search ? <PageEmpty title={t("routinesOverview.noMatch")}>{t("routinesProfile.noMatchLine")}</PageEmpty>
-        // The grid stays (click a cell to create). The drawing sits with it, not over it.
-        : items.length === 0 && <EmptyState className="py-4" art="calendar" title={t("empty.calendar.title")} action={m.routinesOnly ? undefined : { label: t("empty.calendar.action"), onClick: () => openCreate({ kind: "call" }) }}>{t("empty.calendar.body")}</EmptyState>}
+        // M-20261208-075: an empty week is an empty grid, not a banner over it; only a search that finds nothing says so
+        : items.length === 0 && search && <PageEmpty title={t("routinesOverview.noMatch")}>{t("routinesProfile.noMatchLine")}</PageEmpty>}
       <div className={m.botsOpen ? "grid min-w-0 gap-3 @min-[800px]/profile:grid-cols-[minmax(0,1fr)_220px]" : "grid min-w-0"}>
         <div className="min-w-0">
           <div className="hidden h-[440px] min-w-0 @min-[560px]/profile:flex">

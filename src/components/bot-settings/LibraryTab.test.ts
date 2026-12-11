@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { registerComposerAttach } from "../Composer.tsx-parts/composer-attach";
 import { setLocale } from "@/lib/i18n";
 import type { ArtifactList } from "@/lib/artifacts";
 import type { ThreadFile } from "@/lib/chat-files";
@@ -108,6 +109,21 @@ describe("Library tab", () => {
     expect(html).not.toMatch(/artifact/i);
     expect(html).not.toContain("Files and apps");
     expect(html).not.toContain("data-library-group");
+  });
+
+  it("offers Add a file only while that bot's composer can take it", () => {
+    // D-20261206-088: the action follows the mounted composer, not the bot id alone.
+    expect(render([], list([]), { botId: "bot1" })).not.toContain("Add a file");
+    expect(render([], list([]), { onAddFile: () => {} })).toContain("Add a file");
+    const release = registerComposerAttach("bot1");
+    try {
+      expect(render([], list([]), { botId: "bot1" })).toContain("Add a file");
+      expect(render([], list([]), { botId: "other" })).not.toContain("Add a file");
+      setLocale("fr");
+      expect(render([], list([]), { botId: "bot1" })).toContain("Ajouter un fichier");
+    } finally {
+      release();
+    }
   });
 
   it("shows loading, then a retry on error", () => {

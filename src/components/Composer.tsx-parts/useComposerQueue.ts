@@ -7,6 +7,7 @@ import {
   doubleEnterSteerWindowExpiresAt,
   roomSteersQueued,
 } from "../ComposerQueuedMessages";
+import { registerComposerAttach } from "./composer-attach";
 import { COMPOSER_ATTACH_EVENT, NO_QUEUED } from "./constants";
 import { useStoreSelector } from "@/state/store-selector";
 
@@ -149,7 +150,11 @@ export function useComposerQueue({
       if ((event as CustomEvent<{ botId?: string }>).detail?.botId === attachBotId) fileInput.current?.click();
     };
     window.addEventListener(COMPOSER_ATTACH_EVENT, onAttach);
-    return () => window.removeEventListener(COMPOSER_ATTACH_EVENT, onAttach);
+    const unregister = registerComposerAttach(attachBotId);
+    return () => {
+      window.removeEventListener(COMPOSER_ATTACH_EVENT, onAttach);
+      unregister();
+    };
   }, [attachBotId, fileInput]);
 
   return {

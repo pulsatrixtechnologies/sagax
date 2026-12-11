@@ -156,7 +156,11 @@ describe("ApprovalsPage", () => {
     await click(host.querySelector("[data-chip=question]"));
     // question AND risky: none
     expect(rows()).toHaveLength(0);
-    expect(host.querySelector("[data-approvals-empty=filtered]")).not.toBeNull();
+    const filtered = host.querySelector("[data-approvals-empty=filtered]");
+    expect(filtered).not.toBeNull();
+    // D-20261206-088: a filtered inbox stays one line. The drawing is only for an inbox that is truly empty.
+    expect(filtered?.querySelector(".empty-art")).toBeNull();
+    expect(filtered?.textContent).toContain("Clear filters");
   });
 
   it("opens with the filters an address carries", async () => {

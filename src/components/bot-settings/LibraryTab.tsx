@@ -35,9 +35,10 @@ import { ArtifactDialogs, artifactStatus, useArtifactActions, type ArtifactActio
 import { canOpenArtifactInOwnWindow } from "../artifacts/artifact-windows";
 import { copyablePath, downloadThreadFile, FileHover, MediaPreviewDialog, MenuItem, PopoverMenu, useThreadFiles } from "./FilesSection";
 import { readableError } from "@/lib/plain-error";
+import { useComposerCanTakeFile } from "../Composer.tsx-parts/composer-attach";
 import { COMPOSER_ATTACH_EVENT } from "../Composer.tsx-parts/constants";
 import { EmptyState } from "../EmptyState";
-import { SkeletonRows } from "../Skeleton";
+import { SkeletonRows, useArrivalFade } from "../Skeleton";
 
 /** Opens Connect apps in this bot's install scope. */
 export function openBotPlugins(dispatch: ReturnType<typeof useStore>["dispatch"], botId: string): void {
@@ -243,7 +244,7 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   openMenus?: boolean;
   /** The empty state's line; the bot's by default. */
   emptyText?: string;
-  /** The bot whose composer opens its file picker for Add a file. */
+  /** The bot whose composer opens its file picker. The action shows only while that composer is mounted. */
   botId?: string;
   /** Add a file when there is no composer to open (a gallery, a person). */
   onAddFile?: () => void;
@@ -255,10 +256,12 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   const actions = useArtifactActions(list, setError);
   const at = (file: ThreadFile) => file.threadId ?? threadId;
 
+  const composerOpen = useComposerCanTakeFile(botId);
   const addFile = botId
-    ? () => window.dispatchEvent(new CustomEvent(COMPOSER_ATTACH_EVENT, { detail: { botId } }))
+    ? (composerOpen ? () => window.dispatchEvent(new CustomEvent(COMPOSER_ATTACH_EVENT, { detail: { botId } })) : undefined)
     : onAddFile;
   const loading = (files === null && !filesError) || (list.artifacts === null && !list.error);
+  const arrive = useArrivalFade(loading);
   const failed = (files === null && filesError) && (list.artifacts === null && list.error);
   // #3128: pages shared in the bot's Library (the person's own and the ones
   // others shared) have a section of their own
@@ -335,7 +338,7 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   };
 
   return (
-    <div className="flex flex-col gap-4 px-4 pb-6 pt-2" data-library="">
+    <div className={cn("flex flex-col gap-4 px-4 pb-6 pt-2", arrive)} data-library="">
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       {shownNote && (
         <p role={shownNote.tone === "error" ? "alert" : "status"} className={cn("text-[12px]", shownNote.tone === "error" ? "text-danger" : "text-success")}>{shownNote.text}</p>

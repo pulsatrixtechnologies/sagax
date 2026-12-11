@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -38,5 +39,13 @@ describe("inbox and record shapes", () => {
     const html = renderToStaticMarkup(createElement(SkeletonRecord, { label: "Loading the record" }));
     expect(html).toContain("grid-cols-2");
     expect(html.match(/<div class="flex flex-col gap-1.5">/g)).toHaveLength(6);
+  });
+
+  it("keeps one sweep clock and a 120ms arrival fade under reduced motion", () => {
+    const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+    expect(css).toContain(":root:has(.skeleton-zone)");
+    expect(css).not.toMatch(/\.skeleton-zone \{\s*--sweep/);
+    expect(css).toContain("animation: skeleton-arrive 120ms linear both");
+    expect(css).toContain(":root[data-reduced-motion=\"true\"] .skeleton-arrive { animation: skeleton-arrive 120ms linear both !important; }");
   });
 });

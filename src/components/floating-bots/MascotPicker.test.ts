@@ -95,7 +95,8 @@ describe("the mascot picker", () => {
     const html = render({ character: "shape", shape: "cup" });
     expect(count(html, "data-mascot-color=")).toBe(12);
     expect(html).toMatch(/data-mascot-color="green"[^>]*aria-pressed="true"/);
-    expect(html).toContain('type="color"');
+    expect(html).not.toContain('type="color"');
+    expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain("data-mascot-picker-reset");
     expect(html).not.toContain("data-mascot-color-reset");
     expect(html).not.toContain("data-mascot-picker-title");

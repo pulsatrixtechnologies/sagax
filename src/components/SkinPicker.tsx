@@ -205,7 +205,7 @@ function CustomSwatch({ variant, selected, worn, onWear, preview }: {
           role="dialog"
           aria-label={name}
           data-custom-popover={kind}
-          className={cn(POPOVER_LAYER, "flex w-[min(340px,calc(100vw-24px))] flex-col gap-2 rounded-xl border-[0.5px] border-border popover-surface bg-elevated p-3 text-ink shadow-xl outline-none")}
+          className={cn(POPOVER_LAYER, "flex max-h-[min(640px,calc(100vh-32px))] w-[min(360px,calc(100vw-24px))] flex-col gap-2 overflow-y-auto rounded-xl border-[0.5px] border-border popover-surface bg-elevated p-3 text-ink shadow-xl outline-none")}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
             event.preventDefault();

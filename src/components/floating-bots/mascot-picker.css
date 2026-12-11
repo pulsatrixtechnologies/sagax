@@ -66,7 +66,7 @@
   .mp-swatch:hover { --mp-ring: color-mix(in srgb, var(--color-ink) 22%, transparent); }
 }
 .mp-swatch[aria-pressed="true"], .mp-swatch-custom[data-on] { --mp-ring: color-mix(in srgb, var(--color-ink) 55%, transparent); }
-.mp-swatch:focus-visible, .mp-swatch-custom:has(input:focus-visible) { --mp-ring: var(--color-accent); }
+.mp-swatch:focus-visible, .mp-swatch-custom:focus-visible { --mp-ring: var(--color-accent); }
 /* a very light or very dark colour keeps an edge on its own ground */
 .mp-swatch[data-edge]::before {
   content: "";
@@ -76,7 +76,12 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 22%, transparent);
 }
 
-/* The free colour: a rainbow rim that opens the system colour picker; once picked, its colour fills the middle. */
+/* The free colour: a rainbow rim that opens the shared colour picker; once picked, its colour fills the middle. */
+button.mp-swatch {
+  padding: 0;
+  border: 0;
+  appearance: none;
+}
 .mp-swatch-custom {
   cursor: pointer;
   background:
@@ -87,17 +92,6 @@
   background:
     radial-gradient(circle, var(--mp-swatch) 0 52%, transparent 54%),
     conic-gradient(var(--mp-rainbow));
-}
-.mp-swatch-custom input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  cursor: pointer;
 }
 
 /* The icon pills: the mood as eyes; materials are labeled text [D-20261130-044]. */

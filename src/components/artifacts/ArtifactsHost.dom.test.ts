@@ -7,7 +7,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Retained artifact ids can exceed the page registry length.
+const retainedId = `art_${"a".repeat(60)}`;
 const listed = [
+  { id: retainedId, botId: "b1", threadId: "t3", title: "Retained", favorite: false, popped: false, createdAt: 1, updatedAt: 2, rev: 3, refresh: { state: "ok", failures: 0 } },
   { id: "art_salesboard1", botId: "b1", threadId: "t1", title: "Sales board", favorite: false, popped: false, createdAt: 1, updatedAt: 2, rev: 3, refresh: { state: "ok", failures: 0 } },
   { id: "art_oldwindow01", botId: "b1", threadId: "t2", title: "Queue", favorite: false, popped: true, createdAt: 1, updatedAt: 2, rev: 3, refresh: { state: "ok", failures: 0 } },
 ];
@@ -17,7 +20,8 @@ vi.mock("@/lib/artifacts", () => ({
   setArtifactFlags: async (_botId: string, id: string, flags: unknown) => { patched.push({ id, flags }); return {}; },
 }));
 
-import { openArtifact, openArtifactWindow } from "@/lib/artifact-events";
+import { ARTIFACT_REATTACH_STORAGE_KEY, openArtifact, openArtifactWindow } from "@/lib/artifact-events";
+import { setLibraryPage, useLibraryPage } from "@/lib/library-page";
 import { currentOpenPage, registerPagePanelHost, resetOpenPage } from "@/lib/open-page";
 import { ArtifactsHost } from "./ArtifactsHost";
 import { resetArtifactWindows } from "./artifact-windows";
@@ -45,6 +49,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   resetOpenPage();
+  setLibraryPage(null);
   document.body.innerHTML = "";
   delete (window as { ogb?: unknown }).ogb;
 });
@@ -71,6 +76,30 @@ describe("a self-refreshing page opens in the page reader (D-20261211-001)", () 
       { botId: "b1", artifactId: "page:art_salesboard1", title: "Sales board" },
       { botId: "b1", artifactId: "page:art_salesboard1", title: "Sales board" },
     ]);
+  });
+
+  it("opens a retained artifact with its original id in the shared window", async () => {
+    await act(async () => { openArtifactWindow({ botId: "b1", artifactId: retainedId, title: "Retained" }); });
+    expect(opened).toEqual([{ botId: "b1", artifactId: `page:${retainedId}`, title: "Retained" }]);
+  });
+
+  it("docks in the main window when the conversation is elsewhere", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const subscriber = createRoot(host);
+    const library = vi.fn();
+    function Library() { library(useLibraryPage()); return null; }
+    const detail = { botId: "b1", artifactId: retainedId, title: "Retained" };
+    try {
+      act(() => subscriber.render(createElement(Library)));
+      await act(async () => {
+        window.dispatchEvent(new StorageEvent("storage", { key: ARTIFACT_REATTACH_STORAGE_KEY, newValue: JSON.stringify(detail) }));
+      });
+      expect(library).toHaveBeenLastCalledWith({ ...detail, kind: "artifact", threadId: "t3" });
+      expect(opened).toEqual([]);
+    } finally {
+      act(() => subscriber.unmount());
+    }
   });
 
   it("a window an older Sagax popped out is docked as the page opens in the reader", async () => {

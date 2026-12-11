@@ -24,6 +24,7 @@
 // opened again, is drawn at the same place.
 import { useEffect, useSyncExternalStore } from "react";
 
+import { isPageReaderId } from "../../shared/page-catalog";
 import { openPageInOwnWindow } from "./page-windows";
 
 export interface OpenPage {
@@ -41,7 +42,6 @@ export interface OpenPage {
   onReturn?: () => void;
 }
 
-const ID = /^[A-Za-z0-9_-]{8,40}$/;
 const MAX_PLACES = 200;
 
 let current: OpenPage | null = null;
@@ -98,7 +98,7 @@ export function pageOpenWay(where: PageOpenWhere, hosted: boolean): PageOpenWher
  * when nothing could open (no desktop bridge and no window.open).
  */
 export async function openPage(page: OpenPage, where: PageOpenWhere = "panel"): Promise<PageOpened> {
-  if (!ID.test(page.pageId)) return null;
+  if (!isPageReaderId(page.pageId)) return null;
   const way = pageOpenWay(where, hasPagePanelHost(page.botId));
   if (way === "panel") {
     openPagePanel(page);
@@ -111,7 +111,7 @@ export async function openPage(page: OpenPage, where: PageOpenWhere = "panel"): 
 /** Open a page over its conversation (another open page is replaced).
  * Callers open a page through openPage; this is the panel itself. */
 export function openPagePanel(page: OpenPage): void {
-  if (!ID.test(page.pageId)) return;
+  if (!isPageReaderId(page.pageId)) return;
   current = { ...page, openedAt: page.openedAt ?? Date.now() };
   emit();
 }
@@ -150,7 +150,7 @@ export function useOpenPage(): OpenPage | null {
 
 /** Remember how far down a page its reader is. */
 export function rememberPagePlace(pageId: string, y: number): void {
-  if (!ID.test(pageId) || !Number.isSafeInteger(y) || y < 0) return;
+  if (!isPageReaderId(pageId) || !Number.isSafeInteger(y) || y < 0) return;
   places.delete(pageId);
   places.set(pageId, y);
   while (places.size > MAX_PLACES) places.delete(places.keys().next().value!);

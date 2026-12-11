@@ -14,7 +14,8 @@ import {
   type OpenArtifactDetail,
 } from "@/lib/artifact-events";
 import { useAllArtifacts } from "@/lib/artifacts";
-import { openPage, type PageOpenWhere } from "@/lib/open-page";
+import { setLibraryPage } from "@/lib/library-page";
+import { hasPagePanelHost, openPage, type PageOpenWhere } from "@/lib/open-page";
 import { RecordOwnWindowsHost } from "../record-window/RecordOwnWindow";
 import {
   dockArtifactWindow,
@@ -57,8 +58,15 @@ export function ArtifactsHost() {
     };
   }, [open]);
 
-  // a window an older Sagax popped out asks to come back beside its conversation
-  useEffect(() => listenArtifactReattach((detail) => open(detail, "panel")), [open]);
+  // Docking returns the page to the main window even if its chat is elsewhere.
+  useEffect(() => listenArtifactReattach((detail) => {
+    if (hasPagePanelHost(detail.botId)) {
+      open(detail, "panel");
+      return;
+    }
+    const known = artifacts?.find((artifact) => artifact.id === detail.artifactId);
+    setLibraryPage({ ...detail, kind: "artifact", threadId: known?.threadId });
+  }), [artifacts, open]);
 
   // a record's own desktop window speaks to this window (M-20261210-006)
   return <RecordOwnWindowsHost />;

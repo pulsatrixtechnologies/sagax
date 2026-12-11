@@ -10937,6 +10937,7 @@
   "artifacts.moreAria": "Plus d'options pour {title}",
   "artifacts.openBeside": "Ouvrir sur le côté",
   "artifacts.openWindow": "Ouvrir dans une fenêtre",
+  "artifacts.dockSide": "Rattacher",
   "artifacts.closeWindow": "Fermer la fenêtre",
   "artifacts.delete": "Supprimer",
   "artifacts.deleteTitle": "Supprimer cette app ?",

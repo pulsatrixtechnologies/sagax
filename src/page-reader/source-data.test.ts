@@ -31,12 +31,21 @@ function fakeStream() {
 
 function frameCatching() {
   const posted: unknown[] = [];
-  return { posted, frame: { contentWindow: { postMessage: (message: unknown) => posted.push(message) } } as unknown as HTMLIFrameElement };
+  const frame = Object.assign(new EventTarget(), { contentWindow: { postMessage: (message: unknown) => posted.push(message) } });
+  return { posted, frame: frame as unknown as HTMLIFrameElement, loaded: () => frame.dispatchEvent(new Event("load")) };
+}
+
+function wrapper(readyState: DocumentReadyState) {
+  vi.stubGlobal("location", { pathname: "/pages/view/tok.sig" });
+  vi.stubGlobal("document", { readyState });
+  const target = new EventTarget();
+  vi.stubGlobal("window", target);
+  return target;
 }
 
 describe("a reading link follows its self-refreshing page (D-20261211-002)", () => {
   it("reads the stored last data when its stream says the page refreshed, and hands it to the page's frame", async () => {
-    vi.stubGlobal("location", { pathname: "/pages/view/tok.sig" });
+    wrapper("complete");
     const fetched: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
       fetched.push(url);
@@ -57,6 +66,65 @@ describe("a reading link follows its self-refreshing page (D-20261211-002)", () 
     expect(fetched).toHaveLength(1);
     stop();
     expect(stream.closed).toBe(true);
+  });
+
+  it("takes the authorized snapshot on open and reconnect, including before the frame is ready", async () => {
+    const documentWindow = wrapper("interactive");
+    let value = 7;
+    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ value, at: value }) }));
+    vi.stubGlobal("fetch", fetch);
+    const stream = fakeStream();
+    const { frame, posted, loaded } = frameCatching();
+    const stop = followSourceData(frame, boot(true), stream.open);
+
+    stream.send("open", "");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetch).toHaveBeenCalledWith("/pages/data/tok.sig", expect.anything());
+    expect(posted).toEqual([]);
+    loaded();
+    documentWindow.dispatchEvent(new Event("load"));
+    expect(posted).toEqual([{ type: ARTIFACT_DATA_MESSAGE, data: 7, at: 7 }]);
+
+    value = 9;
+    stream.send("open", "");
+    await vi.waitFor(() => expect(posted.at(-1)).toEqual({ type: ARTIFACT_DATA_MESSAGE, data: 9, at: 9 }));
+    expect(posted).toHaveLength(2);
+    stop();
+  });
+
+  it("flushes a snapshot when the wrapper finishes loading after an already loaded frame", async () => {
+    const documentWindow = wrapper("interactive");
+    vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, json: async () => ({ value: 3, at: 4 }) }));
+    const stream = fakeStream();
+    const { frame, posted } = frameCatching();
+    const stop = followSourceData(frame, boot(true), stream.open);
+    stream.send("open", "");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(posted).toEqual([]);
+    documentWindow.dispatchEvent(new Event("load"));
+    expect(posted).toEqual([{ type: ARTIFACT_DATA_MESSAGE, data: 3, at: 4 }]);
+    stop();
+  });
+
+  it("drops an earlier read that returns after a newer event and drops reads after stop", async () => {
+    wrapper("complete");
+    const pending: Array<(value: number) => void> = [];
+    vi.stubGlobal("fetch", () => new Promise((resolve) => {
+      pending.push((value) => resolve({ ok: true, status: 200, json: async () => ({ value, at: value }) }));
+    }));
+    const stream = fakeStream();
+    const { frame, posted } = frameCatching();
+    const stop = followSourceData(frame, boot(true), stream.open);
+    stream.send("open", "");
+    stream.send("page.changed", '{"change":"data"}');
+    pending[1]!(8);
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
+    pending[0]!(4);
+    stream.send("open", "");
+    stop();
+    pending[2]!(12);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(posted).toEqual([{ type: ARTIFACT_DATA_MESSAGE, data: 8, at: 8 }]);
   });
 
   it("opens no stream for a page that does not refresh itself, nor outside a reading link", () => {

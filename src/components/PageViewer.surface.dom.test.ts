@@ -10,10 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: Array<{ path: string; init?: RequestInit }> = [];
 let summary: Record<string, unknown>;
+let artifactDenied = false;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
+    if (path.startsWith("/api/bots/b1/artifacts/")) {
+      if (artifactDenied) throw Object.assign(new Error("No such artifact"), { status: 404 });
+      return {
+        artifact: { id: summary.id, html: "<p>Live artifact</p>", data: { value: 9, at: 2 } },
+        versions: [{ rev: 1, html: "<p>Historical artifact</p>", data: { value: 4, at: 1 } }],
+      };
+    }
     if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
     if (/\/export\?/.test(path)) return { filename: "bilan.html", html: "<p>Bilan</p>" };
     const version = /\/versions\/(\d+)$/.exec(path);
@@ -28,7 +36,11 @@ vi.mock("@/state/store", () => ({
   ApiError: class ApiError extends Error {},
 }));
 
-vi.mock("./WidgetFrame", () => ({ useWidgetTheme: () => ({ scheme: "dark", css: "" }) }));
+// Keep the real iframe sandbox attributes for the former artifact cases.
+vi.mock("./WidgetFrame", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./WidgetFrame")>(),
+  useWidgetTheme: () => ({ scheme: "dark", css: "" }),
+}));
 
 import { resetOpenPage, rememberPagePlace } from "@/lib/open-page";
 import { PageSurface } from "./PageViewer";
@@ -42,6 +54,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
   calls.length = 0;
+  artifactDenied = false;
   resetOpenPage();
   summary = { id: "abcdefgh12345678", title: "Bilan", status: "draft", access: "private", expiresAt: null, currentVersion: null, botId: "b1", threadId: "t1", createdAt: 1, updatedAt: 1, expired: false, versions: [version(1)] };
   host = document.createElement("div");
@@ -68,8 +81,31 @@ describe("the open page", () => {
     render({});
     await flush();
     expect(frameSrc()).toMatch(/^\/pages\/preview\/abcdefgh12345678\/1\?bare=1&theme=(light|dark)&y=320&appearance=application$/);
-    // the page is never handed over as a srcdoc
+    // Ordinary registry previews continue to use their server URL.
     expect(host.querySelector("iframe[srcdoc]")).toBeNull();
+  });
+
+  it.each([undefined, 1])("opens an authorized former artifact inside the reader (selected version %s)", async (selected) => {
+    const id = `art_${"a".repeat(60)}`;
+    summary = { ...summary, id, artifactPreview: true, versions: [version(1), version(2)] };
+    render({ pageId: id, ...(selected === undefined ? {} : { version: selected }) });
+    await flush();
+    const frame = host.querySelector<HTMLIFrameElement>("iframe[data-page-viewer-frame]");
+    expect(frame?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame?.getAttribute("srcdoc")).toContain("connect-src 'none'");
+    expect(frame?.getAttribute("srcdoc")).toContain(selected === undefined ? "Live artifact" : "Historical artifact");
+    expect(calls.some(({ path }) => path === `/api/bots/b1/artifacts/${id}`)).toBe(true);
+    expect(host.querySelector("[data-page-share]")).toBeNull();
+  });
+
+  it("removes the fallback frame when the artifact route refuses the read", async () => {
+    const id = "art_salesboard1";
+    summary = { ...summary, id, artifactPreview: true };
+    artifactDenied = true;
+    render({ pageId: id });
+    await flush();
+    expect(host.querySelector("iframe")).toBeNull();
+    expect(host.querySelector("[data-page-unavailable=gone]")).not.toBeNull();
   });
 
   it("the title pill renames on Enter, and Escape leaves the title as it was", async () => {

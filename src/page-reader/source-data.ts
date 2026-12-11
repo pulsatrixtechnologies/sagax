@@ -5,7 +5,7 @@
 // to the page's frame, whose data bridge takes it in place
 // (sagax-artifact-data, the message the app's reader posts through the
 // wrapper). The reader's own rights on the link, nothing more: the source
-// never runs for it. A dropped stream is reconnected by the browser itself.
+// never runs for it. Every stream open also catches up from the snapshot.
 import { ARTIFACT_DATA_MESSAGE } from "../../shared/artifacts";
 import { PAGE_LINK_DATA_PREFIX, PAGE_LINK_LIVE_PREFIX, type ReaderBoot } from "../../shared/page-reader";
 import { readerApi } from "./api";
@@ -32,18 +32,46 @@ export function followSourceData(frame: HTMLIFrameElement | null, boot: ReaderBo
   const token = viewToken(location.pathname);
   if (!frame || !token || boot?.refreshes !== true) return () => undefined;
   let asked = 0;
+  let stopped = false;
+  let ready = document.readyState === "complete";
+  let snapshot: ReturnType<typeof parseLinkData> = null;
+  let delivered: ReturnType<typeof parseLinkData> = null;
+  const deliver = () => {
+    if (!ready || !snapshot || delivered === snapshot || !frame.contentWindow) return;
+    frame.contentWindow.postMessage({ type: ARTIFACT_DATA_MESSAGE, data: snapshot.value, at: snapshot.at }, "*");
+    delivered = snapshot;
+  };
+  const frameLoaded = () => {
+    ready = true;
+    delivered = null;
+    deliver();
+  };
+  const documentLoaded = () => {
+    ready = true;
+    deliver();
+  };
+  frame.addEventListener("load", frameLoaded);
+  // The frame can have loaded before this module, while the wrapper is still loading.
+  window.addEventListener("load", documentLoaded, { once: true });
+
   const read = async () => {
     const ticket = ++asked;
     try {
       const data = parseLinkData(await readerApi<unknown>(`${PAGE_LINK_DATA_PREFIX}${token}`));
-      // a later change already asked again: only the newest answer goes in
-      if (!data || ticket !== asked) return;
-      frame.contentWindow?.postMessage({ type: ARTIFACT_DATA_MESSAGE, data: data.value, at: data.at }, "*");
+      if (stopped || !data || ticket !== asked) return;
+      snapshot = data;
+      deliver();
     } catch { /* the page keeps what it shows */ }
   };
   const stream = open(`${PAGE_LINK_LIVE_PREFIX}${token}`);
+  stream.addEventListener("open", () => { void read(); });
   stream.addEventListener("page.changed", (event) => {
     if (linkDataChanged(String((event as MessageEvent<string>).data))) void read();
   });
-  return () => stream.close();
+  return () => {
+    stopped = true;
+    stream.close();
+    frame.removeEventListener("load", frameLoaded);
+    window.removeEventListener("load", documentLoaded);
+  };
 }

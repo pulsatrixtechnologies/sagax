@@ -8,6 +8,7 @@
 // that one too is the page reader (PageSurface), with Share, Refresh and its
 // versions, like any page; there is no second viewer. Its own store, like
 // any other tab of the app. Closing the window docks it (artifact-windows.ts).
+import { Columns2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { StoreProvider, useStore } from "@/state/store";
@@ -21,6 +22,10 @@ import { botIdOfChatWindow } from "@/lib/chat-windows";
 import { BotChatWindow } from "../BotChatWindow";
 import { isRecordWindowId } from "@/lib/record-own-windows";
 import { RecordOwnWindowView } from "../record-window/RecordOwnWindow";
+import { MenuItem } from "../bot-settings/FilesSection";
+import { signalArtifactReattach, type OpenArtifactDetail } from "@/lib/artifact-events";
+import { isArtifactId } from "../../../shared/artifacts";
+import { dockArtifactWindow } from "./artifact-windows";
 
 const ID = /^[a-zA-Z0-9:_-]{1,128}$/;
 
@@ -75,7 +80,7 @@ function ArtifactStandaloneBody() {
   if (isRecordWindowId(target.artifactId)) return <RecordOwnWindowView windowId={target.artifactId} />;
   const pageId = windowPageId(target.artifactId);
   if (pageId) {
-    return <PageStandaloneFit pageId={pageId} />;
+    return <PageStandaloneFit pageId={pageId} legacyWindow={pageId === target.artifactId} />;
   }
   return (
     <main className="flex h-dvh items-center justify-center bg-panel px-6 text-center text-[13px] text-ink-secondary" role="status">
@@ -88,8 +93,9 @@ function ArtifactStandaloneBody() {
  * size the BrowserWindow to it (#2051), its bar (a row above the app,
  * M-20261207-027) included. In a browser tab the bridge is absent and the
  * page fills the viewport as before. */
-function PageStandaloneFit({ pageId }: { pageId: string }) {
+function PageStandaloneFit({ pageId, legacyWindow }: { pageId: string; legacyWindow: boolean }) {
   const rootRef = useRef<HTMLElement>(null);
+  const dockTarget = useRef<OpenArtifactDetail | null>(null);
   const [fitHeight, setFitHeight] = useState<number | null>(null);
 
   useEffect(() => {
@@ -106,6 +112,17 @@ function PageStandaloneFit({ pageId }: { pageId: string }) {
     });
   }, [pageId]);
 
+  const dock = () => {
+    const target = dockTarget.current;
+    if (!target) return;
+    signalArtifactReattach(target);
+    if (legacyWindow) {
+      void dockArtifactWindow({ id: target.artifactId, botId: target.botId }).catch(() => {}).finally(() => window.close());
+    } else {
+      window.close();
+    }
+  };
+
   return (
     <main
       ref={rootRef}
@@ -117,7 +134,14 @@ function PageStandaloneFit({ pageId }: { pageId: string }) {
         pageId={pageId}
         follow
         onClose={() => window.close()}
-        onChange={(page) => { if (page.title) document.title = page.title; }}
+        onChange={(page) => {
+          dockTarget.current = { botId: page.botId, artifactId: page.id, title: page.title };
+          if (page.title) document.title = page.title;
+        }}
+        moreItems={isArtifactId(pageId) ? (close) => (
+          <MenuItem icon={<Columns2 size={14} />} label={t("artifacts.dockSide")} data-artifact-dock-side=""
+            onClick={() => { close(); dock(); }} />
+        ) : undefined}
       />
     </main>
   );

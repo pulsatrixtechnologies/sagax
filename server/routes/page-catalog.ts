@@ -46,7 +46,7 @@ export interface PageCatalogDeps {
  * is the registry's last version when the registry holds it. */
 function formerArtifactEntry(registry: Pick<PageCatalogDeps["pages"]["pages"], "get">, store: Pick<ArtifactStore, "versionMarks">, artifact: Artifact): PublishedPageSummary {
   const earlier = store.versionMarks(artifact.id).map((mark) => formerArtifactVersion(artifact, mark));
-  return formerArtifactPage(summarizeArtifact(artifact), earlier, Buffer.byteLength(artifact.html), registry.get(artifact.id)?.versions.at(-1)?.n);
+  return { ...formerArtifactPage(summarizeArtifact(artifact), earlier, Buffer.byteLength(artifact.html), registry.get(artifact.id)?.versions.at(-1)?.n), artifactPreview: true };
 }
 
 /** The former artifacts this caller sees and was not given as a page,

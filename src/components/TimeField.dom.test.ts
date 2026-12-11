@@ -106,6 +106,43 @@ describe("TimeField", () => {
     expect(onChange).toHaveBeenCalledWith("");
   });
 
+  it("keeps an untouched off-quarter time and commits an empty field on Enter", async () => {
+    const onChange = vi.fn();
+    await render(createElement(TimeField, { value: "09:37", ariaLabel: "Start", onChange }));
+    const input = field();
+    act(() => { input.focus(); });
+    press(input, "Enter");
+    expect(input.value).toBe("9:37 AM");
+    expect(onChange).not.toHaveBeenCalled();
+
+    typeInto(input, "");
+    press(input, "Enter");
+    expect(input.value).toBe("");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("");
+  });
+
+  it("uses Enter to accept an explicitly navigated suggestion", async () => {
+    const onChange = vi.fn();
+    await render(createElement(TimeField, { value: "09:37", ariaLabel: "Start", onChange }));
+    const input = field();
+    act(() => { input.focus(); });
+    press(input, "ArrowDown");
+    press(input, "Enter");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("09:45");
+  });
+
+  it("commits a minute edited in the Traditional Chinese display", async () => {
+    await loadLocale("zh-tw");
+    const onChange = vi.fn();
+    await render(createElement(TimeField, { value: "21:37", ariaLabel: "Start", onChange }));
+    const input = field();
+    expect(input.value).toContain("下午");
+    act(() => { input.focus(); });
+    typeInto(input, input.value.replace("37", "38"));
+    act(() => { input.blur(); });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("21:38");
+  });
+
   it("moves with the arrows and Escape closes only the list", async () => {
     const onChange = vi.fn();
     await render(createElement(TimeField, { value: "09:30", ariaLabel: "Start", onChange }));

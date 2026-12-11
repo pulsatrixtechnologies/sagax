@@ -1,3 +1,4 @@
+import { localeTags } from "@/locales";
 import { describe, expect, it } from "vitest";
 import {
   clockValue,
@@ -53,10 +54,15 @@ describe("formatTimeOfDay", () => {
     expect(formatTimeOfDay(9 * 60 + 30, "de")).not.toBe("9:30 AM");
   });
 
-  it("round-trips a formatted time back to minutes", () => {
+  it("round-trips every displayed minute in every shipped locale", () => {
+    // An editable localized label must survive Enter or blur without changing its time.
+    for (const locale of localeTags) {
+      for (let minutes = 0; minutes < 24 * 60; minutes++) {
+        const label = formatTimeOfDay(minutes, locale);
+        expect(parseTimeOfDay(label, locale), `${locale}: ${label}`).toBe(minutes);
+      }
+    }
     for (const minutes of [0, 9 * 60 + 30, 21 * 60, 21 * 60 + 30]) {
-      expect(parseTimeOfDay(formatTimeOfDay(minutes, "en"))).toBe(minutes);
-      expect(parseTimeOfDay(formatTimeOfDay(minutes, "fr"))).toBe(minutes);
       expect(clockValue(minutes)).toMatch(/^\d{2}:\d{2}$/);
       expect(minutesOfClock(clockValue(minutes))).toBe(minutes);
     }

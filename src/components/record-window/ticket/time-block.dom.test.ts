@@ -29,25 +29,38 @@ function setValue(node: HTMLInputElement, value: string) {
   });
 }
 
+// Date and time are separate controls, while the write still takes a local date-time.
+const dates = () => [...host.querySelectorAll<HTMLInputElement>('input[type="date"]')];
+const times = () => [...host.querySelectorAll<HTMLInputElement>('[data-time-field] input')];
+function setTime(index: number, value: string) {
+  const input = times()[index]!;
+  act(() => input.focus());
+  setValue(input, value);
+  act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+}
+
 describe("a meeting refuses an end that does not follow its start", () => {
   it("blocks the write, then sends once the end follows", async () => {
     const write = vi.fn(async () => {});
     const detail = { choices: async () => [], write } as unknown as RecordDetail;
     await act(async () => { root.render(createElement(PlanForm, { kind: "meeting", detail, onDone: vi.fn() })); });
     await act(async () => { await Promise.resolve(); });
-    const times = () => [...host.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')];
     expect(times()).toHaveLength(2);
-    setValue(times()[0]!, "2026-12-11T10:00");
-    setValue(times()[1]!, "2026-12-11T09:00");
+    expect(dates()).toHaveLength(2);
+    setValue(dates()[0]!, "2026-12-11");
+    setValue(dates()[1]!, "2026-12-11");
+    setTime(0, "1000");
+    expect(host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.disabled).toBe(true);
+    setTime(1, "9 h");
     expect(host.querySelector("[role=alert]")?.textContent).toBe("The end must follow the start.");
     expect(host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.disabled).toBe(true);
     host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.click();
     expect(write).not.toHaveBeenCalled();
 
-    setValue(times()[1]!, "2026-12-11T10:00");
+    setTime(1, "10:00");
     expect(host.querySelector("[role=alert]")?.textContent).toBe("The end must follow the start.");
 
-    setValue(times()[1]!, "2026-12-11T11:30");
+    setTime(1, "1130");
     expect(host.querySelector("[role=alert]")).toBeNull();
     expect(host.textContent).toContain("1 h 30");
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.click(); });
@@ -55,6 +68,25 @@ describe("a meeting refuses an end that does not follow its start", () => {
       action: "schedule.add",
       set: { kind: "meeting", start: "2026-12-11T10:00", end: "2026-12-11T11:30" },
     });
+  });
+});
+
+it("combines a resource's dates and typed times across midnight", async () => {
+  const write = vi.fn(async () => {});
+  const detail = { choices: async () => [], write } as unknown as RecordDetail;
+  await act(async () => { root.render(createElement(PlanForm, { kind: "resource", detail, onDone: vi.fn() })); });
+
+  setTime(0, "11:37 PM");
+  setTime(1, "12:15 AM");
+  setValue(dates()[0]!, "2026-12-11");
+  expect(host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.disabled).toBe(true);
+
+  setValue(dates()[1]!, "2026-12-12");
+  expect(host.textContent).toContain("38 min");
+  await act(async () => { host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.click(); });
+  expect(write).toHaveBeenCalledExactlyOnceWith({
+    action: "schedule.add",
+    set: { kind: "resource", start: "2026-12-11T23:37", end: "2026-12-12T00:15" },
   });
 });
 
@@ -69,7 +101,7 @@ describe("an existing entry whose end is not after its start", () => {
     await act(async () => { root.render(createElement(PlanForm, { kind: "meeting", row, detail, onDone: vi.fn() })); });
     await act(async () => { await Promise.resolve(); });
     expect(host.querySelector("[role=alert]")).toBeNull();
-    const subject = host.querySelector<HTMLInputElement>('input[type="text"]');
+    const subject = host.querySelector<HTMLInputElement>('input[type="text"]:not([role="combobox"])');
     expect(subject?.value).toBe("Standup");
     setValue(subject!, "Retro");
     expect(host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.disabled).toBe(false);
@@ -77,8 +109,7 @@ describe("an existing entry whose end is not after its start", () => {
     expect(write).toHaveBeenCalledWith({ action: "schedule.update", id: "1", set: { kind: "meeting", subject: "Retro" } });
 
     write.mockClear();
-    const times = () => [...host.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')];
-    setValue(times()[1]!, "2026-12-11T14:00");
+    setTime(1, "14 h");
     expect(host.querySelector("[role=alert]")?.textContent).toBe("The end must follow the start.");
     expect(host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.disabled).toBe(true);
     host.querySelector<HTMLButtonElement>("[data-record-form-submit]")?.click();

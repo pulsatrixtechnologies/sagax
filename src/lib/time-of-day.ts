@@ -9,12 +9,67 @@ import { activeLocale, documentLanguage } from "@/lib/i18n";
 const DAY = 24 * 60;
 const NBSP = "\u00a0";
 
+const clockFormatters = new Map<string, Intl.DateTimeFormat>();
+const localizedClocks = new Map<string, {
+  hours: Array<{ before: string; after: string }>;
+  minutes: Map<string, number>;
+}>();
+
+function clockFormatter(locale: string): Intl.DateTimeFormat {
+  const tag = documentLanguage(locale);
+  let formatter = clockFormatters.get(tag);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(tag, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    clockFormatters.set(tag, formatter);
+  }
+  return formatter;
+}
+
+function clockDate(hour: number, minute: number): Date {
+  return new Date(Date.UTC(2000, 0, 1, hour, minute));
+}
+
+function normalizeClockText(text: string): string {
+  return text.toLowerCase().replace(/[\s\p{Bidi_Control}]+/gu, "");
+}
+
+// The locale can put the day period on either side of the hour. Keep the
+// formatter's hour and period together while allowing the minute to be edited.
+function parseLocalizedClock(text: string, locale: string): number | undefined {
+  const tag = documentLanguage(locale);
+  let clock = localizedClocks.get(tag);
+  if (!clock) {
+    const formatter = clockFormatter(locale);
+    const hours = Array.from({ length: 24 }, (_, hour) => {
+      const parts = formatter.formatToParts(clockDate(hour, 0));
+      const minute = parts.findIndex((part) => part.type === "minute");
+      const join = (side: typeof parts) => normalizeClockText(side.map((part) => part.value).join(""));
+      return { before: join(parts.slice(0, minute)), after: join(parts.slice(minute + 1)) };
+    });
+    const digits = new Intl.NumberFormat(tag, { minimumIntegerDigits: 2, useGrouping: false });
+    const minutes = new Map(Array.from({ length: 60 }, (_, minute) => [normalizeClockText(digits.format(minute)), minute]));
+    clock = { hours, minutes };
+    localizedClocks.set(tag, clock);
+  }
+  const value = normalizeClockText(text);
+  for (const [hour, { before, after }] of clock.hours.entries()) {
+    if (!value.startsWith(before) || !value.endsWith(after)) continue;
+    const minute = clock.minutes.get(value.slice(before.length, value.length - after.length));
+    if (minute !== undefined) return hour * 60 + minute;
+  }
+  return undefined;
+}
+
 /** Minutes from midnight, null when the text is empty, undefined when it is not a time. */
-export function parseTimeOfDay(raw: string): number | null | undefined {
+export function parseTimeOfDay(raw: string, locale = activeLocale()): number | null | undefined {
   let text = raw.trim().toLowerCase();
   if (!text) return null;
   if (text === "midi" || text === "noon") return 12 * 60;
   if (text === "minuit" || text === "midnight") return 0;
+  if (!/^(en|fr)(-|$)/i.test(locale)) {
+    const localized = parseLocalizedClock(text, locale);
+    if (localized !== undefined) return localized;
+  }
   const pm = /p\.?\s*m\.?$/.test(text);
   const am = /a\.?\s*m\.?$/.test(text);
   text = text.replace(/[ap]\.?\s*m\.?$/, "").replace(/\s+/g, "");
@@ -98,7 +153,7 @@ export function formatTimeOfDay(minutes: number, locale = activeLocale()): strin
     const hour12 = hour % 12 === 0 ? 12 : hour % 12;
     return `${hour12}:${String(minute).padStart(2, "0")} ${period}`;
   }
-  return new Intl.DateTimeFormat(documentLanguage(locale), { hour: "numeric", minute: "2-digit" }).format(new Date(2000, 0, 1, hour, minute));
+  return clockFormatter(locale).format(clockDate(hour, minute));
 }
 
 export interface TimeChoice {

@@ -98,8 +98,8 @@ function fieldsFor(kind: RecordPlanKind, row?: PlanRow): RecordFormField[] {
   }
   return [
     member,
-    { key: "start", label: t("recordWindow.schedule.start"), kind: "datetime", required: !row, value: localInput(row?.at) },
-    { key: "end", label: t("recordWindow.schedule.end"), kind: "datetime", value: localInput(row?.endAt) },
+    { key: "start", label: t("recordWindow.schedule.start"), kind: "date-with-time", required: !row, value: localInput(row?.at) },
+    { key: "end", label: t("recordWindow.schedule.end"), kind: "date-with-time", value: localInput(row?.endAt) },
     ...(kind === "meeting" ? [{ key: "subject", label: t("recordWindow.schedule.subject"), kind: "text" as const, max: RECORD_SUBJECT_MAX, value: row?.subject ?? "" }] : []),
     { key: "where", label: t("recordWindow.schedule.where"), kind: "choice", choices: [], value: "" },
   ];

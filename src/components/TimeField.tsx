@@ -77,6 +77,7 @@ export function TimeField({
   onChange,
   ariaLabel,
   ariaInvalid = false,
+  ariaRequired = false,
   ariaDescribedBy,
   disabled = false,
   id,
@@ -88,6 +89,7 @@ export function TimeField({
   onChange: (value: string) => void;
   ariaLabel: string;
   ariaInvalid?: boolean;
+  ariaRequired?: boolean;
   ariaDescribedBy?: string;
   disabled?: boolean;
   id?: string;
@@ -105,6 +107,7 @@ export function TimeField({
   const [hint, setHint] = useState("");
   const [typed, setTyped] = useState<number | null>(null);
   const [hi, setHi] = useState(0);
+  const [navigated, setNavigated] = useState(false);
   const current = minutesOfClock(value);
   const choices = useMemo(() => timeChoices(current, typed), [current, typed]);
   const active = Math.max(0, Math.min(choices.length - 1, hi));
@@ -120,6 +123,7 @@ export function TimeField({
     const next = minutes === null ? "" : clockValue(minutes);
     setText(minutes === null ? "" : formatTimeOfDay(minutes));
     setOpen(false);
+    setNavigated(false);
     setBad(false);
     setHint("");
     setTyped(null);
@@ -128,6 +132,7 @@ export function TimeField({
 
   const reveal = (parsed: number | null | undefined) => {
     if (disabled) return;
+    setNavigated(false);
     if (parsed === undefined) {
       setBad(true);
       setHint(t("timeField.unrecognized"));
@@ -148,23 +153,21 @@ export function TimeField({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (disabled || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (disabled || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const start = showing ? active : highlightedIndex(current, typed);
       const next = start + (event.key === "ArrowDown" ? 1 : -1);
       setHi(Math.max(0, Math.min(choices.length - 1, next)));
+      setNavigated(true);
       setOpen(true);
       return;
     }
     if (event.key === "Enter") {
       event.preventDefault();
       event.stopPropagation();
-      if (showing) commit(choices[active]?.minutes ?? current ?? null);
-      else {
-        const parsed = parseTimeOfDay(text);
-        if (parsed !== undefined) commit(parsed);
-      }
+      const parsed = showing && navigated ? choices[active]?.minutes : parseTimeOfDay(text);
+      if (parsed !== undefined) commit(parsed);
       return;
     }
     if (event.key === "Escape" && showing) {
@@ -196,6 +199,7 @@ export function TimeField({
           aria-controls={showing ? listId : undefined}
           aria-activedescendant={showing ? `${listId}-o${active}` : undefined}
           aria-invalid={danger || undefined}
+          aria-required={ariaRequired || undefined}
           aria-describedby={described}
           autoComplete="off"
           spellCheck={false}
@@ -207,6 +211,7 @@ export function TimeField({
             if (disabled) return;
             event.currentTarget.select();
             setTyped(null);
+            setNavigated(false);
             setHi(highlightedIndex(current, null));
             setBad(false);
             setHint("");
@@ -246,7 +251,7 @@ export function TimeField({
           className={cn(MENU_BOX, "z-[80] overflow-y-auto overscroll-contain p-1.5 origin-top-left transition-[opacity,transform] duration-ui ease-out-quint starting:scale-[0.98] starting:-translate-y-1 starting:opacity-0")}
         >
           {choices.map((choice, index) => (
-            <TimeOption key={`${choice.minutes}-${choice.typed ? "t" : "q"}`} choice={choice} index={index} selected={index === active} listId={listId} onTake={commit} onPoint={setHi} />
+            <TimeOption key={`${choice.minutes}-${choice.typed ? "t" : "q"}`} choice={choice} index={index} selected={index === active} listId={listId} onTake={commit} onPoint={(at) => { setHi(at); setNavigated(false); }} />
           ))}
         </div>,
         document.body,

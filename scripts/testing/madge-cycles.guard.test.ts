@@ -23,11 +23,28 @@ const MAX = {
   server: 0,
 } as const;
 
-// Same process plumbing the other spawned children keep (SystemRoot, PATHEXT,
-// COMSPEC, WINDIR). PATH alone does not start a process on Windows: without
-// SystemRoot winsock never comes up, and without PATHEXT libuv does not find
-// pnpm.cmd. Node and pnpm settings stay out; they break the madge CLI.
+// On Windows, pnpm is a .cmd shim. Spawn without a shell cannot run it:
+// libuv searches only .com and .exe and ignores PATHEXT, so the launch dies
+// in milliseconds with status null and no output (#7227). Windows hands the
+// same argv to the shell, which does find pnpm.cmd. cmd.exe treats ^ as an
+// escape, so the exclude regex doubles that caret there and nowhere else.
+// The child still keeps the plumbing cmd.exe needs (SystemRoot, COMSPEC,
+// PATHEXT, WINDIR, plus the temp and profile keys) and still drops node and
+// pnpm settings, which change what the madge CLI prints.
 const PLATFORM_KEYS = new Set(["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE"]);
+
+/** Exclude regex madge must see. One caret. cmd.exe consumes a caret, so the Windows shell form has two. */
+const EXCLUDE_PATTERN = "^\\.\\./";
+
+/** Spawn plan for one root. `platform` is injectable so the Windows shell form is asserted without a Windows runner. */
+export function madgeLaunch(root: string, platform: NodeJS.Platform = process.platform): { command: string; args: string[]; shell: boolean } {
+  const shell = platform === "win32";
+  return {
+    command: "pnpm",
+    args: ["dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", shell ? `^${EXCLUDE_PATTERN}` : EXCLUDE_PATTERN, root],
+    shell,
+  };
+}
 
 /** Environment for the madge child. `source` is injectable so the Windows
  * keys can be asserted without a Windows runner. */
@@ -50,12 +67,16 @@ export function madgeProcessEnv(source: NodeJS.ProcessEnv = process.env): NodeJS
 }
 
 function circularCount(root: keyof typeof MAX): number {
-  const result = spawnSync(
-    "pnpm",
-    ["dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", "^\\.\\./", root],
-    // A minimal environment: the runner's pnpm/node settings break the madge CLI.
-    { cwd: ROOT, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, env: madgeProcessEnv() },
-  );
+  const launch = madgeLaunch(root);
+  const result = spawnSync(launch.command, launch.args, {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 8 * 1024 * 1024,
+    env: madgeProcessEnv(),
+    // macOS and Linux stay a direct spawn. Windows needs the shell so cmd.exe
+    // can start the pnpm.cmd shim.
+    ...(launch.shell ? { shell: true } : {}),
+  });
   const out = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
   if (out.includes("No circular dependency found")) return 0;
   const match = out.match(/Found (\d+) circular dependenc/);
@@ -68,9 +89,8 @@ function circularCount(root: keyof typeof MAX): number {
 }
 
 describe("madge circular dependencies", () => {
-  // Windows CI failed this file with status null and an empty madge report
-  // (#7227): the child environment had PATH, HOME and TMPDIR only. pnpm never
-  // started, so the guard could not count src. Node and pnpm settings stay
+  // cmd.exe needs SystemRoot, COMSPEC and the temp and profile keys once the
+  // Windows launch goes through the shell. Node and pnpm settings stay
   // dropped because they change what the madge CLI prints.
   it("keeps the Windows process plumbing and drops pnpm and node settings", () => {
     const env = madgeProcessEnv({
@@ -98,6 +118,21 @@ describe("madge circular dependencies", () => {
     expect(env.NODE_OPTIONS).toBeUndefined();
     expect("npm_config_registry" in env).toBe(false);
     expect(env.PNPM_HOME).toBeUndefined();
+  });
+
+  // The Windows runner's pnpm is pnpm.CMD. A shell-less spawn cannot run a
+  // .cmd, so every root failed in milliseconds with status null (#7227).
+  // The shell is Windows-only. It doubles the exclude caret because cmd.exe
+  // would otherwise eat it. macOS and Linux keep the direct spawn.
+  it("launches pnpm directly on macOS and Linux, and through a shell on Windows", () => {
+    const direct = ["dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", "^\\.\\./", "src"];
+    expect(madgeLaunch("src", "darwin")).toEqual({ command: "pnpm", args: direct, shell: false });
+    expect(madgeLaunch("src", "linux")).toEqual({ command: "pnpm", args: direct, shell: false });
+    expect(madgeLaunch("server", "win32")).toEqual({
+      command: "pnpm",
+      args: ["dlx", "madge", "--circular", "--extensions", "ts,tsx", "--exclude", "^^\\.\\./", "server"],
+      shell: true,
+    });
   });
 
   it("shared stays at its ceiling", { timeout: hostTimeout(120_000) }, () => {

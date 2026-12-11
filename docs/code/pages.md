@@ -261,7 +261,8 @@ sharing is chosen (open page, Settings > Published pages, the Library):
 Add people or groups (directory people and teams, `POST /api/pages/:id/invite`
 `{ people, teams }`), who has access (Owner, invited), General access
 (People you invite = `private`, Anyone in your organization = `org`, Anyone
-with the link = `link` while the organization's `linkSharing` allows it),
+with the link = `link` only while the organization's `linkSharing` allows it:
+hidden otherwise),
 expiry, Unpublish, Copy link, Open in browser. A `private` page reads for its
 person and the invited people and teams' people (`pageReadable`,
 `teamsOf`). A page not shared yet is published by the person's gesture there.
@@ -666,14 +667,33 @@ The reference design parity, chat rows 31 to 34. Covered by
   our escaper into full-height sections with scroll snapping and Previous /
   Next as in-page anchors: no script at all, same sandbox and CSP as
   Markdown. Present asks the frame element for full screen; the banner stays.
-- Public-link switch: `GET /api/pages/policy` (any person),
-  `GET|PUT /api/admin/pages/policy { linkSharing }` (admins, audited
-  `page.policy`), stored in `published-pages.json` (`policy`, absent = on).
-  Off: publish or PATCH to `link` is 403 `link_sharing_off`, and a page
-  already shared by link reads as `org` (signed-in people only) until it is on
-  again; the link itself is kept. Settings action `org.pagesLinkSharing`
-  (class org: a card at every level). On by default (the page itself still
-  starts private and asks a second press for a link).
+- Public-link switch ("Sagax pages can be public", M-20261210-018):
+  `GET /api/pages/policy` (any person) and `GET /api/admin/pages/policy`.
+  On an organization server the app shows the switch read-only ("Managed in
+  Perspicax") and `PUT /api/admin/pages/policy` with `linkSharing` answers
+  403 `managed_in_perspicax` (D-20261210-031): only the Perspicax console's
+  Politiques writes it (`POST settings` `pagesLinkSharing`, audited
+  `org.settings`). A one-person server keeps the switch, so its admin `PUT`
+  still writes `linkSharing` (audited `page.policy`). `readerComments` stays
+  on that `PUT` either way. One value, stored in `published-pages.json` (`policy`,
+  only what an admin set; server/pages/pages-policy.ts). On an
+  organization server it is off until an admin turns it on (D-20261210-027),
+  existing organizations included: only a choice saved since
+  (`linkSharingChosen`) reads as on. A one-person server keeps it on by
+  default. Off: the result of `propose_page`, and of a bot act that publishes
+  a page or changes who can see it, starts with "Public links are turned off
+  by your organization: share with My organization or keep the page private."
+  (D-20261210-032). Nothing is added while public links are on, and no tool
+  description grows. Publish or PATCH to `link` is still 403 `link_sharing_off` (a bot
+  acting for its person gets the same words), the share dialogs (web, the
+  reader's bar, iPhone and iPad) do not offer Anyone with the link (hidden,
+  not greyed; a page already shared by link keeps its row and the note), and
+  a page already shared by link reads as `org`: signed-in people read it, a
+  reader who is not signed in gets "This page is no longer available" with no
+  title or content (D-20261210-028). The link itself is kept, so turning it
+  on again makes the same links work. Settings action `org.pagesLinkSharing`
+  (class org: a card at every level). The page itself still starts private
+  and asks a second press for a link.
 - Review of #952: every PATCH field is checked before anything changes (no
   rename kept behind a refused access); switching a published page to a link
   asks the same second press as a first publish; a refusal for a closed link

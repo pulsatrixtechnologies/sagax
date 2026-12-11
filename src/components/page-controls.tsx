@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Globe, Lock, Users } from "lucide-react";
 
 import { copyText } from "@/lib/copy-text";
-import { pageReadingUrl } from "@/lib/page-share-plan";
+import { accessOffered, pageReadingUrl } from "@/lib/page-share-plan";
 
 export { expiryFromHours, needsLinkConfirm, pageReadingUrl } from "@/lib/page-share-plan";
 import { t, activeLocale } from "@/lib/i18n";
@@ -127,16 +127,15 @@ export function AccessPicker({ value, onChange, name, disabled, linkOff }: {
   return (
     <fieldset className="space-y-1" disabled={disabled}>
       <legend className="mb-1 text-[12px] font-medium text-ink">{t("pages.whoCanSee")}</legend>
-      {PAGE_ACCESS.map((access) => {
+      {PAGE_ACCESS.filter((access) => accessOffered(access, linkOff === true, value)).map((access) => {
         const Icon = ACCESS_ICON[access];
-        const off = access === "link" && linkOff === true;
         return (
-          <label key={access} className={`flex items-start gap-2 rounded-md px-1.5 py-1 text-[12.5px] ${off ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-raised/50"}`}>
-            <input type="radio" name={name} value={access} checked={value === access} disabled={off} onChange={() => onChange(access)} className="mt-0.5" />
+          <label key={access} className="flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 text-[12.5px] hover:bg-raised/50">
+            <input type="radio" name={name} value={access} checked={value === access} onChange={() => onChange(access)} className="mt-0.5" />
             <Icon size={13} aria-hidden="true" className="mt-0.5 text-ink-secondary" />
             <span>
               <span className="text-ink">{t(ACCESS_LABEL[access])}</span>
-              <span className="block text-[11.5px] text-ink-tertiary">{off ? t("pages.linkOff") : t(ACCESS_HINT[access])}</span>
+              <span className="block text-[11.5px] text-ink-tertiary">{t(ACCESS_HINT[access])}</span>
             </span>
           </label>
         );

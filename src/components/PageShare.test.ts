@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import { sharePlan, teamCandidates, withInvite } from "./PageShare";
-import { showBotLibraryChoice } from "@/lib/page-share-plan";
+import { accessOffered, showBotLibraryChoice } from "@/lib/page-share-plan";
 
 const now = 1_000_000;
 const draft = { status: "draft" as const, access: "private" as const, expiresAt: null, currentVersion: null };
@@ -87,5 +87,15 @@ describe("#3194: the In the bot's Library choice", () => {
     expect(showBotLibraryChoice({ page: personal, org: true, viewerId: "pr_a", bot: { ownerUserId: "pr_a", grants: [{}] } })).toBe(true);
     expect(showBotLibraryChoice({ page: personal, org: true, viewerId: "pr_b", bot: { ownerUserId: "pr_a" } })).toBe(true);
     expect(showBotLibraryChoice({ page: { botShared: true }, org: false, viewerId: "pr_a", bot: undefined })).toBe(true);
+  });
+});
+
+describe("[D-20261210-027] the organization keeps pages from being public", () => {
+  it("hides Anyone with the link (never greyed); a page already shared by link keeps its row", () => {
+    const offered = (linkOff: boolean, current: "private" | "org" | "link") => (["private", "org", "link"] as const).filter((access) => accessOffered(access, linkOff, current));
+    expect(offered(true, "private")).toEqual(["private", "org"]);
+    expect(offered(true, "org")).toEqual(["private", "org"]);
+    expect(offered(true, "link")).toEqual(["private", "org", "link"]);
+    expect(offered(false, "private")).toEqual(["private", "org", "link"]);
   });
 });

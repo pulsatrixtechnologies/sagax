@@ -28,7 +28,7 @@ import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { api, useStore } from "@/state/store";
 import type { PageAccess, PublishedPageSummary } from "../../shared/published-pages";
 import { viewerActorId } from "@/lib/viewer";
-import { needsLinkConfirm, pageReadingUrl, sharePlan, showBotLibraryChoice, withInvite, type ShareChange } from "@/lib/page-share-plan";
+import { accessOffered, needsLinkConfirm, pageReadingUrl, sharePlan, showBotLibraryChoice, withInvite, type ShareChange } from "@/lib/page-share-plan";
 import { ExpirySelect, openReadingLink, pageErrorText } from "./page-controls";
 import { useOrgDirectory } from "./GroupPeoplePicker";
 import { ShareAvatar, ShareRecipientRows, ShareRecipientSearch } from "./ShareRecipients";
@@ -196,18 +196,17 @@ export function PageSharePopover({ page, version, linkOff, onChange, onClose, cl
       <fieldset className="mb-3" disabled={busy}>
         <legend className="mb-1.5 text-[12px] font-medium text-ink-secondary">{t("pages.share.general")}</legend>
         <div className="flex flex-col gap-0.5">
-          {ACCESS_ROWS.map((row) => {
-            const off = row.access === "link" && linkOff && page.access !== "link";
+          {ACCESS_ROWS.filter((row) => accessOffered(row.access, linkOff, page.access)).map((row) => {
             const Icon = row.icon;
             // a page not shared yet reads as "People you invite" until a gesture shares it
             const checked = access === row.access;
             return (
-              <label key={row.access} className={`flex items-start gap-2.5 rounded-lg px-2 py-1.5 ${off ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-hover"}`}>
-                <input type="radio" name={`page-access-${page.id}`} value={row.access} checked={checked} disabled={off} onChange={() => choose(row.access)} className="sr-only" />
+              <label key={row.access} className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
+                <input type="radio" name={`page-access-${page.id}`} value={row.access} checked={checked} onChange={() => choose(row.access)} className="sr-only" />
                 <span className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full ${checked ? "bg-accent text-accent-ink" : "bg-raised text-ink-secondary"}`}><Icon size={13} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13px]">{organization || row.access !== "private" ? t(row.label) : t("pages.access.private")}</span>
-                  <span className="block text-[11.5px] text-ink-tertiary">{off ? t("pages.linkOff") : organization || row.access !== "private" ? t(row.hint) : t("pages.access.privateHint")}</span>
+                  <span className="block text-[11.5px] text-ink-tertiary">{organization || row.access !== "private" ? t(row.hint) : t("pages.access.privateHint")}</span>
                 </span>
                 {checked && <Check size={14} className="mt-1.5 text-accent" aria-hidden="true" />}
               </label>

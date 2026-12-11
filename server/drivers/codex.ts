@@ -223,7 +223,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
        * not come back — the caller must not re-queue those words. */
       steer?: (text: string, steerId?: string) => Promise<SteerOutcome>;
       turnId: string;
-      asks: Map<string, (behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "timeout" | "system") => void>;
+      asks: Map<string, (behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "auto" | "timeout" | "system") => void>;
     }
     const active = new Map<string, Turn>();
     /** #1373: who answers the running turn's escalations, by thread. Ask,

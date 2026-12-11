@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ProviderInstance, ProviderSnapshot, TextGenerationOptions } from "../../contracts.ts";
+import { harnessAnswerSource } from "../../contracts.ts";
 import { cliVersionReader, execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { serverVersion } from "../../environment.ts";
 import { probeCodexSkills } from "../harness-command-probe.ts";
@@ -226,7 +227,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
       const finish = turn?.asks.get(requestId);
       if (!finish) return "unavailable"; // settled, timed out, or turn gone
       // Async questions return their own outcome after the steer settles.
-      return (await finish(decision.behavior, decision.message, "user"))
+      return (await finish(decision.behavior, decision.message, harnessAnswerSource(decision)))
         ?? (decision.behavior === "allow" ? "allowed-once" : decision.behavior === "answer" ? "answered" : "rejected");
     },
     hasSession: (threadId) => active.has(threadId) || sessions.has(threadId),

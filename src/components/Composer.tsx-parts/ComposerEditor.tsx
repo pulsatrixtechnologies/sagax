@@ -1,5 +1,5 @@
 import type { ClipboardEvent, KeyboardEvent, ReactNode, RefObject } from "react";
-import { useDraftText } from "@/lib/drafts";
+import { currentDraftText } from "@/lib/drafts";
 import { activeLocale } from "@/lib/i18n";
 import type { DictationEngine } from "@/lib/composer-dictation";
 import type { ConfigStatus } from "@/state/store";
@@ -42,7 +42,9 @@ function ComposerDraftField({
   setDismissedAt: (v: number | null) => void;
   setDismissedSlashAt: (v: number | null) => void;
 } & Omit<Parameters<typeof MentionTextarea>[0], "value" | "inputRef" | "onChange">) {
-  const text = useDraftText(draftId);
+  // Read on this render only. A key must not subscribe the field: the
+  // textarea keeps what the person typed, and the sizer catches up next frame.
+  const text = currentDraftText(draftId);
   return (
     <MentionTextarea
       {...props}

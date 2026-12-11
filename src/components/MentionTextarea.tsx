@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
-import { useCallback, useRef, type RefObject, type TextareaHTMLAttributes } from "react";
-import { type MentionPeer } from "@/lib/mentions";
+import { useCallback, useEffect, useRef, useState, type RefObject, type TextareaHTMLAttributes } from "react";
+import { mentionRanges, type MentionPeer } from "@/lib/mentions";
 import { MentionText } from "./MentionText";
 
 /** The in-flow text that reserves the field's height. A trailing newline
@@ -13,9 +13,11 @@ function sizerText(value: string): string {
 
 /** A native textarea retains selection, undo, IME and accessibility. Its
  * aria-hidden mirror paints mentions without changing wrapping or caret offsets.
- * Height comes from an in-flow sizer, not from the textarea: sizing the field
- * to its text from inside text insertion lays out the whole window on every key. */
-export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClassName, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+ * Height comes from an in-flow sizer, not from the textarea. A plain key only
+ * writes the text nodes on the next frame and does not render: a render, or a
+ * write during text insertion, lays the window out before the key is finished.
+ * The shape of the mirror (placeholder, plain text, mention chips) still renders. */
+export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClassName, value: valueProp, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   /** Classes for the flex child around the editor: the composer uses it to
    * move the editor onto its own line when the row is too narrow. */
   wrapperClassName?: string;
@@ -24,7 +26,54 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   everyone?: boolean;
 }) {
   const mirrorRef = useRef<HTMLDivElement>(null);
-  const value = String(props.value ?? "");
+  const sizerRef = useRef<HTMLDivElement>(null);
+  const external = String(valueProp ?? "");
+  const latest = useRef(external);
+  const peersRef = useRef(peers);
+  peersRef.current = peers;
+  const everyoneRef = useRef(everyone);
+  everyoneRef.current = everyone;
+  const placeholderRef = useRef(props.placeholder);
+  placeholderRef.current = props.placeholder;
+  const [, renderShape] = useState(0);
+  // A parent render (a restore, a cleared send) is the only time `external`
+  // moves. Keys write the text nodes themselves.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (input && input.value !== external) input.value = external;
+    if (latest.current === external) return;
+    latest.current = external;
+    renderShape((n) => n + 1);
+  }, [external, inputRef]);
+  useEffect(() => {
+    const input = inputRef.current;
+    const sizer = sizerRef.current;
+    const mirror = mirrorRef.current;
+    if (!input || !sizer || !mirror) return;
+    let frame = 0;
+    const onInput = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const text = input.value;
+        latest.current = text;
+        const sizerNode = sizer.firstChild;
+        const plain = mentionRanges(text, peersRef.current, everyoneRef.current).length === 0 && (text.length > 0 || !placeholderRef.current);
+        const mirrorNode = mirror.firstChild;
+        if (plain && sizerNode?.nodeType === Node.TEXT_NODE && mirrorNode?.nodeType === Node.TEXT_NODE) {
+          sizerNode.nodeValue = sizerText(text);
+          mirrorNode.nodeValue = text;
+          return;
+        }
+        renderShape((n) => n + 1);
+      });
+    };
+    input.addEventListener("input", onInput);
+    return () => {
+      input.removeEventListener("input", onInput);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [inputRef]);
   const sync = useCallback(() => {
     const input = inputRef.current;
     const mirror = mirrorRef.current;
@@ -32,15 +81,16 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     mirror.scrollTop = input.scrollTop;
     mirror.scrollLeft = input.scrollLeft;
   }, [inputRef]);
+  const shown = latest.current;
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
-    <div aria-hidden="true" className="mention-editor-sizer">{sizerText(value)}</div>
+    <div ref={sizerRef} aria-hidden="true" className="mention-editor-sizer">{sizerText(shown)}</div>
     <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
       {/* Chrome will not ellipsize a textarea's own placeholder, so the
           mirror paints it on one line while the field is empty. */}
-      {!value && props.placeholder
+      {!shown && props.placeholder
         ? <span className="mention-editor-placeholder">{props.placeholder}</span>
-        : <MentionText text={value} peers={peers} everyone={everyone} />}{"\n"}
+        : <MentionText text={shown} peers={peers} everyone={everyone} />}{"\n"}
     </div>
-    <textarea {...props} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />
+    <textarea {...props} defaultValue={external} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />
   </div>;
 }

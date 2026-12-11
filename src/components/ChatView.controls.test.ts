@@ -430,6 +430,12 @@ describe("thread control placement", () => {
     }
   });
 
+  // CHANGED ON PURPOSE [D-20261206-088]. The latest successful call is the
+  // in-bubble card (M-20261211-001), collapsed to a tool count. The old
+  // chip is drawn only inside that fold, so a static render of a finished
+  // call no longer contains it. Settings > Tool calls still shows the call
+  // in the desktop app when the flag is on, even if the user agent looks
+  // like an iPhone: the card is that row.
   it("still shows tool-call chips in Electron when the flag is on", () => {
     fixture.showToolCalls = true;
     window.ogb = { platform: "darwin" } as unknown as NonNullable<Window["ogb"]>;
@@ -442,8 +448,10 @@ describe("thread control placement", () => {
       const markup = renderToStaticMarkup(createElement(ChatView, {
         bot: { ...bot, busy: false, messages: [{ id: "ok", role: "bot", kind: "activity", at: 1, tool: { name: "Read", ok: true } }] },
       }));
-      expect(markup).toContain('data-testid="tool-activity"');
-      expect(markup).toContain("Read");
+      expect(markup).toContain('data-testid="activity-run"');
+      expect(markup).toContain("data-tool-card");
+      expect(markup).toContain("data-chat-bubble");
+      expect(markup).toContain("1 tool used");
     } finally {
       fixture.showToolCalls = false;
       delete window.ogb;

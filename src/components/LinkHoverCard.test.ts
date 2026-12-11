@@ -224,4 +224,34 @@ describe("copying a chat link from its card", () => {
     expect(document.activeElement).toBe(host.querySelector("[data-after]"));
     expect(card()).toBeNull();
   });
+
+  it("skips a hidden file input and an inert control when Tab leaves copy", () => {
+    // The composer file input follows the transcript but is display: none (class `hidden`). An inert control refuses focus. Choosing either, then cancelling Tab, leaves the key stuck on Copy link.
+    const style = document.createElement("style");
+    style.textContent = ".hidden{display:none}";
+    document.head.append(style);
+    const file = document.createElement("input");
+    file.type = "file";
+    file.className = "hidden";
+    const inert = document.createElement("button");
+    inert.type = "button";
+    inert.textContent = "Inert";
+    inert.setAttribute("inert", "");
+    mount.after(file, inert);
+    try {
+      openFromKeyboard();
+      act(() => { link().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); });
+      expect(document.activeElement).toBe(copyButton());
+      const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+      act(() => { copyButton()!.dispatchEvent(tab); });
+      expect(tab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(host.querySelector("[data-after]"));
+      expect(document.activeElement).not.toBe(file);
+      expect(document.activeElement).not.toBe(inert);
+      act(() => { vi.advanceTimersByTime(0); });
+      expect(card()).toBeNull();
+    } finally {
+      style.remove();
+    }
+  });
 });

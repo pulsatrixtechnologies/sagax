@@ -175,13 +175,31 @@ function firstTabStop(card: HTMLElement | null): HTMLElement | null {
   return [...card.querySelectorAll<HTMLElement>(FOCUSABLE)].find((item) => item.tabIndex >= 0) ?? null;
 }
 
-function focusAfterAnchor(anchor: HTMLElement | null, card: HTMLElement | null) {
-  if (!anchor) return;
+/** A control Tab can land on. The focusable selector also matches the
+ * composer's file input (display: none) and anything inert. Focusing one
+ * of those does nothing, so a Tab already cancelled stays where it was. */
+function isActuallyTabbable(element: HTMLElement): boolean {
+  if (element.tabIndex < 0 || element.closest("[inert], [hidden]")) return false;
+  if (element instanceof HTMLInputElement && element.type === "hidden") return false;
+  const view = element.ownerDocument.defaultView;
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    const style = view?.getComputedStyle(node);
+    if (!style) continue;
+    if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+  }
+  return true;
+}
+
+/** Focus the next control after the link that can take focus. Returns whether
+ * focus moved, so the caller can cancel native Tab only then. */
+function focusAfterAnchor(anchor: HTMLElement | null, card: HTMLElement | null): boolean {
+  if (!anchor) return false;
   const next = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].find((item) =>
-    item.tabIndex >= 0 && item !== anchor && card?.contains(item) !== true
+    isActuallyTabbable(item) && item !== anchor && card?.contains(item) !== true
     && (anchor.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-  if (next) next.focus();
-  else anchor.focus();
+  const target = next ?? anchor;
+  target.focus();
+  return document.activeElement === target;
 }
 
 function dismissOpenCard(options: {
@@ -209,7 +227,7 @@ function hoverCardKeyDown(
   pinned: boolean,
   onEscape: () => void,
   onShiftTabOut: () => void,
-  onTabOut: () => void,
+  onTabOut: () => boolean,
 ) {
   if (event.key === "Escape") {
     if (pinned) return;
@@ -234,9 +252,16 @@ function hoverCardKeyDown(
     return;
   }
   if (!event.shiftKey && (active === last || !card.contains(active))) {
-    event.preventDefault();
-    if (pinned) first.focus();
-    else onTabOut();
+    if (pinned) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    // Cancel native Tab only once a real control after the link will take focus.
+    // A hidden or inert match (the composer file input) refuses focus, and
+    // cancelling first would leave the key stuck on Copy link.
+    const moved = onTabOut();
+    if (moved) event.preventDefault();
   }
 }
 

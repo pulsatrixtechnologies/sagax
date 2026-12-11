@@ -8,8 +8,13 @@ import { createElement, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadLocale, setLocale } from "@/lib/i18n";
+import { applySkin, readSkin } from "@/lib/skins";
+import { setColorUserBubbles } from "@/lib/user-bubble-preference";
+import { StepBoundary } from "./MessageBoundary";
 import type { MyEngine } from "@/lib/perspicax-org";
-import type { Bot, InstanceInfo, Message } from "@/state/store";
+import { createStoreSource, StoreSourceContext } from "@/state/store-selector";
+import type { Action, Bot, InstanceInfo, Message } from "@/state/store";
 import type { ApprovalModeSelector } from "./ApprovalModeSelector";
 import type { ModelPicker } from "./ModelPicker";
 
@@ -53,7 +58,7 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof Mo
 vi.mock("./ApprovalModeSelector", () => ({ ApprovalModeSelector: (_props: ComponentProps<typeof ApprovalModeSelector>) => createElement("span") }));
 
 const { ChatView } = await import("./ChatView");
-const { StreamingPreview } = await import("@/state/store");
+const { initialState, StreamingPreview } = await import("@/state/store");
 
 const bot: Bot = {
   id: "bot", threadId: "selected", name: "Server", title: "", description: "", color: "green",
@@ -206,4 +211,94 @@ it("removes the sign-in card's whole transcript row when the account reconnects"
   render({ ...bot, messages });
   expect(host.querySelector(messageRow)).toBeNull();
   expect(host.querySelector('[data-mid="ask"]')?.textContent).toContain(ask.text);
+});
+
+describe("memoized transcript rows", () => {
+  const row = (id: string) => host.querySelector(`[data-mid="${id}"]`);
+  const bubble = () => row(ask.id)?.querySelector("[data-chat-bubble]");
+  const answer = note("answer", 2_000, "A short answer.");
+
+  it("keeps an unrelated row out of React work and updates a changed message", () => {
+    const store = createStoreSource<typeof initialState, Action>(initialState, fixture.dispatch);
+    const draw = (shown: Bot) => flushSync(() => root.render(createElement(
+      StoreSourceContext.Provider, { value: store }, createElement(ChatView, { bot: shown }),
+    )));
+    const renderBoundary = vi.spyOn(StepBoundary.prototype, "render");
+    try {
+      draw({ ...bot, messages: [ask, answer] });
+      const question = bubble();
+      expect(question).not.toBeNull();
+      renderBoundary.mockClear();
+
+      draw({ ...bot, busy: true, messages: [ask, { ...answer, text: "A corrected answer." }] });
+
+      expect(row(answer.id)?.textContent).toContain("A corrected answer.");
+      expect(bubble()).toBe(question);
+      const renderedIds = renderBoundary.mock.contexts
+        .filter((boundary): boundary is StepBoundary => boundary instanceof StepBoundary)
+        .map((boundary) => boundary.props.stepId);
+      expect(renderedIds).toContain(answer.id);
+      expect(renderedIds).not.toContain(ask.id);
+    } finally {
+      renderBoundary.mockRestore();
+    }
+  });
+
+  it("updates the same activity row when its turn settles", () => {
+    fixture.showToolCalls = true;
+    const messages = [ask, step("s0", 3_000, "Read")];
+    const task = bot.tasks![0]!;
+    render({ ...bot, busy: true, tasks: [{ ...task, busy: true, activity: "working", turnStartedAt: 2_000 }], messages });
+    expect(runs()[0]?.getAttribute("data-live")).toBe("true");
+
+    render({ ...bot, messages });
+    expect(runs()[0]?.getAttribute("data-live")).toBeNull();
+    expect(runs()[0]?.querySelector("[data-step-label]")?.textContent).not.toBe("Working");
+  });
+
+  it("updates existing row labels when the language changes", async () => {
+    setLocale("en");
+    const messages = [{ ...ask, at: Date.now() }];
+    try {
+      render({ ...bot, messages });
+      expect(host.textContent).toContain("Today");
+
+      await loadLocale("fr");
+      render({ ...bot, messages });
+      expect(host.textContent).toContain("Aujourd");
+      expect(host.textContent).not.toContain("Today");
+    } finally {
+      setLocale("en");
+    }
+  });
+
+  it("keeps existing bubbles on the theme's tokens across a skin change", () => {
+    const saved = readSkin();
+    try {
+      applySkin("pulsatrix");
+      render({ ...bot, messages: [ask, answer] });
+      const question = bubble();
+      expect(question?.classList.contains("bg-bubble-user")).toBe(true);
+
+      applySkin("pulsatrix-light");
+      expect(document.documentElement.dataset.skin).toBe("pulsatrix-light");
+      expect(bubble()).toBe(question);
+      expect(question?.classList.contains("bg-bubble-user")).toBe(true);
+    } finally {
+      applySkin(saved);
+    }
+  });
+
+  it("updates an existing user bubble when the person changes its color setting", () => {
+    setColorUserBubbles(false);
+    try {
+      render({ ...bot, messages: [ask, answer] });
+      expect(bubble()?.classList.contains("user-bubble-colored")).toBe(false);
+
+      flushSync(() => { setColorUserBubbles(true); });
+      expect(bubble()?.classList.contains("user-bubble-colored")).toBe(true);
+    } finally {
+      flushSync(() => { setColorUserBubbles(false); });
+    }
+  });
 });

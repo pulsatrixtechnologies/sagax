@@ -81,12 +81,12 @@ export function avatarBot(party: ExchangeParty, bots?: readonly Bot[]): { name: 
 }
 
 /** Centered quiet date, the first line of a visible cluster. */
-export function TranscriptDate({ at }: { at: number }) {
+export function TranscriptDate({ at, now = Date.now() }: { at: number; now?: number }) {
   return (
     <div data-testid="transcript-date" className="py-3 text-center text-[13px] text-ink-secondary">
       {transcriptDateLabel(
         at,
-        Date.now(),
+        now,
         { today: t("chat.day.today"), yesterday: t("chat.day.yesterday") },
         activeLocale(),
         formatTime(at),

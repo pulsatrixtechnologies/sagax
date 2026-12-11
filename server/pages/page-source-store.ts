@@ -208,7 +208,7 @@ export function createPageSourceStore(options: {
   /** A run or a resume: only what is kept beside the index changes. */
   const note = (next: Artifact, durable: boolean): Artifact => {
     const entry = kept.get(next.id);
-    kept.set(next.id, { ...(entry ?? {}), rev: next.rev, refresh: next.refresh, ...(next.data ? { data: next.data } : {}) });
+    kept.set(next.id, { ...entry, rev: next.rev, refresh: next.refresh, ...(next.data ? { data: next.data } : {}) });
     save(durable);
     tell(next.botId, next.id);
     return one(next.id) ?? next;

@@ -7,7 +7,7 @@ function fixture() {
     get threadId() { reads++; return String(index); },
   }));
   const bot = { id: "fern", threadId: "main", tasks } as BotRecord;
-  const store = Object.assign(Object.create(Store.prototype) as Store, { bots: [bot], groups: [] });
+  const store: Store = Object.assign(Object.create(Store.prototype) as Store, { bots: [bot], groups: [] });
   return { store, bot, reads: () => reads };
 }
 
@@ -30,4 +30,32 @@ it("resolves every secondary thread without rescanning all bots' tasks", () => {
   expect(store.botByThread("main")).toBe(store.bots[0]);
   bot.tasks = [];
   expect(store.botByThread("5")).toBeNull();
+});
+
+it("advances all owners without reading unrelated tasks again", () => {
+  const { store, bot, reads } = fixture();
+  const task = { ...bot.tasks![0]!, threadId: "shared", updatedAt: 1 };
+  store.bots.push({ ...bot, id: "elm", tasks: [task] });
+  const copy = { ...task };
+  store.bots.push({ ...bot, id: "ash", tasks: [copy] });
+  store["noteThreadActivity"]("shared", 42);
+  const before = reads();
+  store["noteThreadActivity"]("shared", 57);
+  expect(reads()).toBe(before);
+  expect([task.updatedAt, copy.updatedAt]).toEqual([57, 57]);
+});
+
+it("wakes a shared room once and follows a replacement list without lowering stamps", () => {
+  const { store, bot } = fixture();
+  const roomTask = { threadId: "5", updatedAt: 81, snoozedUntil: 0 };
+  store.groups.push({ id: "garden", threadId: "5", tasks: [roomTask] } as typeof store.groups[number]);
+  let wakes = 0;
+  Object.assign(store, { saveGroupsSoon: () => {}, emit: () => wakes++ });
+  store["noteThreadActivity"]("5", 60);
+  expect(roomTask.updatedAt).toBe(81);
+  expect(roomTask.snoozedUntil).toBeUndefined();
+  const replacement = { ...bot.tasks![5]!, updatedAt: 1 };
+  bot.tasks = [replacement];
+  store["noteThreadActivity"]("5", 90);
+  expect([replacement.updatedAt, roomTask.updatedAt, wakes]).toEqual([90, 90, 1]);
 });

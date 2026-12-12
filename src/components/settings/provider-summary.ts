@@ -52,9 +52,7 @@ export function modelsAndUses(rows: readonly ProviderRow[], where: "computer" | 
 /** What the list says of one provider (#4376): "Connected", "2 accounts
  * connected", "Connected · your bots there too", "Sign in to use it",
  * "6 models on this computer", "1 model on this computer · Images · Voice ·
- * Listening" (#5742); a state to fix in its own words. (#6870: the plan each
- * connected account's answer carries is said on the accounts' own lines,
- * accountPlan; this one line keeps today's words either way.) */
+ * Listening" (#5742); a state to fix in its own words. */
 export function providerSummary(group: ProviderGroup, botsThere = false): ProviderSummary {
   if (group.kind === "computer") return { text: modelsAndUses(group.rows, "computer"), tone: "neutral" };
   if (group.state === "connected") {
@@ -66,10 +64,6 @@ export function providerSummary(group: ProviderGroup, botsThere = false): Provid
     // row, in amber, never hidden behind "Connected" (#4376 review)
     const expired = expiredAccounts(group).length;
     if (expired) return { text: t(expired === 1 ? "providers.summary.reconnectOne" : "providers.summary.reconnectSome", { state, count: expired }), tone: "warning" };
-    // #6870 (#6870 review): the plan belongs to the account, not to the
-    // provider's one line. Two accounts on different plans would drop both
-    // from a group summary, so each account says its own plan on its own
-    // line (accountPlan); this line keeps today's words.
     return { text: state, tone: "neutral" };
   }
   if (group.state === "reconnect") return { text: t("providers.summary.reconnect"), tone: "warning" };
@@ -83,12 +77,10 @@ function expiredAccounts(group: ProviderGroup): ProviderRow[] {
   return group.rows.filter((row) => row.kind === "account" && row.state === "reconnect");
 }
 
-/** The plan to say beside one connected account's connection (#6870, #6870
- * review): the one its own instances report, null when it reports none. Two
- * accounts on different plans each say theirs on their own line. Pure, so the
- * provider page's words are tested without a server. */
+/** The second login shares the primary instance id, but the usage report
+ * only identifies the primary login. Never borrow its plan. */
 export function accountPlan(row: ProviderRow, plans: AccountPlans): string | null {
-  if (row.kind !== "account" || row.state !== "connected") return null;
+  if (row.kind !== "account" || row.state !== "connected" || row.slot) return null;
   for (const instanceId of row.instanceIds) {
     const plan = plans.get(instanceId);
     if (plan) return plan;

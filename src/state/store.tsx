@@ -7,6 +7,7 @@
 // This file re-exports the public API and hosts StoreProvider.
 
 import { resetWritingLive } from "@/lib/writing-live";
+import { createPlanReports, PlanReports } from "./plan-reports";
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { forgetConversation, readLastConversation, rememberConversation } from "@/lib/last-conversation";
 import { selectionListed } from "@/lib/selection-fallback";
@@ -640,13 +641,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Selector reads (store-selector.ts): the same state, for components that
   // render only when the slice they read changes.
   const source = usePublishedStoreSource(state, dispatch);
+  const reports = useMemo(createPlanReports, [state.config?.viewer?.principalId]);
   const commands = useMemo(() => ({ flushBotPatches, refreshInstances, refreshModels }), [flushBotPatches, refreshInstances, refreshModels]);
   return (
     <StoreSourceContext.Provider value={source}>
       <StoreCommandsContext.Provider value={commands}>
         <StoreContext.Provider value={value}>
           <ThreadPrefetchContext.Provider value={threadPrefetch}>
-            <StreamRoot apiRef={streamApiRef}>{children}</StreamRoot>
+            <PlanReports.Provider value={reports}>
+              <StreamRoot apiRef={streamApiRef}>{children}</StreamRoot>
+            </PlanReports.Provider>
           </ThreadPrefetchContext.Provider>
         </StoreContext.Provider>
       </StoreCommandsContext.Provider>

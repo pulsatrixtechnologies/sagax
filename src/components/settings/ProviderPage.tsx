@@ -599,9 +599,6 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const name = row.slot ? t("engineConnect.account.second") : accountName(row, group, list.instances, index, total);
   const address = row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
   const state = row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
-  // #6870 (#6870 review): the account says its own plan on its own line
-  // ("Connected · Pro"); an account whose report names no plan keeps the
-  // plain status. The plan comes from the report the app already loaded.
   const plan = accountPlan(row, useAccountPlans());
   const tone = row.state === "connected" ? "success" : row.state === "reconnect" ? "warning" : "neutral";
   const action = lineAction(row, list);

@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-omb.ts";
 import { removeTempDir, stopGracefully, waitForExit } from "./testing/cleanup.ts";
@@ -171,6 +171,8 @@ async function startOrganization(): Promise<{ base: string; log: () => string; s
     env: {
       PATH: process.env.PATH ?? "",
       HOME: home, USERPROFILE: home, SAGAX_PORT: String(port), SAGAX_WEBHOOK_PORT: String(port + 1),
+      // Keep the fixture's two tiers available without a live account lookup.
+      SAGAX_DISABLE_LIVE_MODEL_LISTS: "1",
       SAGAX_IDENTITY: "perspicax",
       SAGAX_PERSPICAX_ISSUER: idp.issuer,
       SAGAX_PUBLIC_URL: base,
@@ -230,26 +232,34 @@ posixOnly("the call's brain on an organization server (#6841)", () => {
   let local: Awaited<ReturnType<typeof startFakeLocalChat>> | undefined;
   let serverId = "";
 
-  beforeAll(async () => {
+  // The outage case closes its endpoint. No other test may inherit it.
+  beforeEach(async () => {
     organization = await startOrganization();
+  }, 90_000);
+
+  async function addLocal() {
     local = await startFakeLocalChat({ model: "nimbus-mini" });
-    const api = await memberOf(organization.base);
+    const api = await memberOf(organization!.base);
     // the member adds a model server: it is theirs alone
     const added = await api("POST", "/api/instances/openai-compat-servers", { displayName: "Nimbus", url: local.url, key: "nimbus-local-key" }, 201);
     serverId = String(added.instanceId ?? "");
     expect(serverId).not.toBe("");
-    // its model list is read in the background, then the engine reads it
-    const deadline = Date.now() + 20_000;
-    while (local.listed() === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(local.listed()).toBeGreaterThan(0);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    // Wait for the engine to publish the row, not just the HTTP request.
+    await expect.poll(async () => {
+      const instances = (await api("GET", "/api/instances")).instances;
+      return instances.find((row: any) => row.instanceId === serverId)?.models.options.map((option: any) => option.id);
+    }, { timeout: 20_000 }).toContain("nimbus-mini");
     local.options.reply = () => "Oh, sure. Monday is clear.";
-    local.options.firstPieceMs = 0;
-  }, 90_000);
+  }
 
-  afterAll(async () => {
-    await local?.close();
-    await organization?.stop();
+  afterEach(async () => {
+    try {
+      await local?.close();
+    } finally {
+      local = undefined;
+      await organization?.stop();
+      organization = undefined;
+    }
   });
 
   /** A call of the member's on a bot of `selection`, and one spoken line. */
@@ -267,10 +277,11 @@ posixOnly("the call's brain on an organization server (#6841)", () => {
     const utteranceId = `utt-${bot.id}-000001`;
     const receipt = await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text, sendId: `send-${bot.id}-1-00000000`, voiceCall: { callId, utteranceId } }, 202);
     expect(receipt.message).toMatchObject({ role: "user", text });
-    return { bot, thread, callId, utteranceId, say: answerTo, messages, answer: async () => (await answerTo(receipt.message.id)) };
+    return { receipt, utteranceId, messages, answer: async () => (await answerTo(receipt.message.id)) };
   }
 
   it("answers a member's call lines with the local model of their own server", async () => {
+    await addLocal();
     // a bot of a chosen model on the member's server
     const chosen = await line("Quasar", { instanceId: serverId, model: "nimbus-mini" }, "is Monday free");
     await expect.poll(async () => (await chosen.answer())?.text, { timeout: 15_000 }).toBe("Oh, sure. Monday is clear.");
@@ -279,28 +290,49 @@ posixOnly("the call's brain on an organization server (#6841)", () => {
     expect(organization!.log()).toContain(chosen.utteranceId);
   }, 120_000);
 
-  it("answers a bot of another engine with the same local model", async () => {
-    const other = await line("Lyra", { instanceId: "claude", model: "claude-fake-opus" }, "is Monday free");
+  it.each([false, true])("answers a bot of another engine on the local model (auto=%s)", async (auto) => {
+    await addLocal();
+    const other = await line("Lyra", { instanceId: "claude", model: "claude-opus-5-5", ...(auto ? { auto } : {}) }, "is Monday free");
     await expect.poll(async () => (await other.answer())?.text, { timeout: 15_000 }).toBe("Oh, sure. Monday is clear.");
     expect(await other.answer()).toMatchObject({ turnRun: { instanceId: serverId, model: "nimbus-mini" } });
   }, 120_000);
 
-  it("gives the line to the bot's own fast model when the local model does not answer", async () => {
+  it("starts code beside the call even when the bot is pinned to the speaking model", async () => {
+    await addLocal();
+    const code = await line("Vega", { instanceId: serverId, model: "nimbus-mini" }, "fix the bug in the login page code");
+    expect(code.receipt.parallel?.threadId).toBeTruthy();
+    expect((await code.messages()).some((row) => row.parallelTask?.besideCall)).toBe(true);
+  }, 120_000);
+
+  it("uses the offered fast tier for the actual reply when there is no local row", async () => {
+    // A disconnected but still listed endpoint exercises a different hand-off.
+    const api = await memberOf(organization!.base);
+    const engine = (await api("GET", "/api/instances")).instances.find((row: any) => row.instanceId === "claude");
+    expect(engine.models.options.map((option: any) => option.id)).toEqual(expect.arrayContaining(["claude-opus-5-5", "claude-haiku-4-5"]));
+    const own = await line("Atlas", { instanceId: "claude", model: "claude-opus-5-5" }, "is Monday free");
+    await expect.poll(async () => (await own.answer())?.turnRun, { timeout: 60_000 }).toBeTruthy();
+    expect((await own.answer()).turnRun).toMatchObject({ instanceId: "claude", model: expect.stringMatching(/^claude-haiku-/) });
+    expect((await own.messages()).filter((row) => row.role === "user")).toHaveLength(1);
+  }, 120_000);
+
+  it("hands a failed local request to the usual turn", async () => {
+    await addLocal();
     // the member's model server stops answering: the line goes to the
-    // conversation's usual turn on its own model (its engine, the fake CLI)
+    // conversation's usual turn on its fast tier (the fake CLI)
     await local!.close();
-    local = await startFakeLocalChat({ model: "nimbus-mini" });
-    const own = await line("Orion", { instanceId: "claude", model: "claude-fake-opus" }, "is Monday free");
+    local = undefined;
+    const own = await line("Orion", { instanceId: "claude", model: "claude-opus-5-5" }, "is Monday free");
     await expect.poll(async () => (await own.answer())?.turnRun?.instanceId, { timeout: 60_000 }).toBeTruthy();
     const answer = await own.answer();
-    expect(answer.turnRun.instanceId).not.toBe(serverId);
+    // D-20261208-044 also covers an endpoint that disappeared after listing.
+    expect(answer.turnRun).toMatchObject({ instanceId: "claude", model: expect.stringMatching(/^claude-haiku-/) });
     const rows = await own.messages();
     expect(rows.filter((row) => row.role === "user" && row.text === "is Monday free")).toHaveLength(1);
     expect(rows.some((row) => row.kind === "activity" && /^error/i.test(String(row.tool?.name ?? "")))).toBe(false);
     // the server's own log says the local model did not answer, and the line
-    // went to the bot's own model
+    // went to normal admission
     const logged = organization!.log().split("\n").filter((line) => line.includes("[call-brain]") && line.includes(own.utteranceId));
-    expect(logged, `no [call-brain] line for ${own.utteranceId}; the log ends with:\n${organization!.log().slice(-2_500)}`).toHaveLength(1);
-    expect(logged[0]).toMatch(/the bot's own model takes the line$/);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatch(/the usual turn takes the line$/);
   }, 150_000);
 });

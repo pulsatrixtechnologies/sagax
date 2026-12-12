@@ -160,14 +160,17 @@ it("a barge-in cuts the answer being written, and lines said meanwhile become on
 
 it("hands a heavy request to a parallel task on the bot's main model, with the conversation, and its result comes back", async () => {
   const t = await fixture({
-    FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "start_thread", when: "refactor", arguments: { title: "Refactor the export", message: "Refactor the CSV export and fix its failing tests", report_back: true } }]),
+    FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "start_thread", when: "take care of the export", arguments: { title: "Refactor the export", message: "Refactor the CSV export and fix its failing tests", report_back: true } }]),
   });
   try {
     await t.send({ text: "[old-1] the CSV export lives in the billing module" });
     await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(1);
     const mainModel = t.arg(t.launched().at(-1)!.argv, "--model");
     await t.call("start");
-    await t.send(said(1, "please refactor the CSV export"));
+    // #6841 routes explicit code requests before the model can call
+    // start_thread. Use a conversational request to exercise that tool
+    // and keep verifying its expanded brief and returned result.
+    await t.send(said(1, "please take care of the export"));
     // the call turn opened a parallel task of this conversation
     await expect.poll(async () => (await t.messages()).some((m) => m.parallelTask?.role === "card"), { timeout: 20_000 }).toBe(true);
     const card = (await t.messages()).find((m) => m.parallelTask?.role === "card");

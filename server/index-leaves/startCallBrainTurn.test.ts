@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startFakeLocalChat, type FakeLocalChat } from "../testing/fake-local-chat.ts";
 import { VoiceCallSessions } from "../voice/voice-call-session.ts";
 import { VoiceLatencyLog } from "../voice/voice-latency.ts";
-import { chosenBotModel } from "../voice/voice-call-auto-model.ts";
 import { callBrainTurns, createStartCallBrainTurn, stopCallBrainTurn, type Host } from "./startCallBrainTurn.ts";
 
 const CALL = "call-0123456789";
@@ -151,28 +150,58 @@ describe("startCallBrainTurn", () => {
     expect(t.errors).toEqual([]);
   });
 
-  it("answers with the bot's own fast model on a call when no local model is reachable (#6841)", async () => {
+  it("returns only the admitted message when no local model is reachable (#6841)", async () => {
     const t = setup({ autoEnginesFor: () => [] }, { modelSelection: { instanceId: "claude", model: "big" } });
-    // the model the call answers this line with: the model the conversation's turns run on
-    const answersWith = () => chosenBotModel(t.bot, t.host.store.taskByThread(t.bot.id, t.threadId));
-    expect(answersWith()).toEqual({ instanceId: "claude", model: "big", tier: "top" });
-    // the line leaves the call, a receipt, and goes to the conversation's usual turn on that model
+    // A previous Auto record can be stale. Admission must select the fast
+    // tier for the current payer and own the only append, including sendId.
+    t.host.store.taskByThread = () => ({ autoModel: { instanceId: "other", model: "old" } });
     const receipt = await t.say("how's the week looking");
-    expect(receipt).not.toBeNull();
-    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
-    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "how's the week looking", expect.objectContaining({ threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }) }));
-    expect(t.rows).toHaveLength(3);
-    // no local model was asked: nothing streamed, nothing booked, no engine started
+    expect(receipt?.message).toEqual({ id: "fallback" });
+    const options = t.host.startTurn.mock.calls[0][2];
+    expect(options).toMatchObject({
+      threadId: t.threadId, callBrainFallback: true, sendId: "send-1-00000000",
+      speaker: { origin: "person" }, voiceCall: { callId: CALL },
+    });
+    expect(options).not.toHaveProperty("userMessage");
+    expect(t.rows).toHaveLength(2);
     expect(fake.requests).toHaveLength(0);
     expect(t.host.bookTurnUsage).not.toHaveBeenCalled();
     expect(t.busy()).toBe(false);
-    // once the conversation's own record names another model, that is the one the call answers with
-    t.host.store.taskByThread = () => ({ threadId: t.threadId, title: "Chat", autoModel: { instanceId: "claude", model: "claude-haiku", tier: "fast" } });
-    expect(answersWith()).toEqual({ instanceId: "claude", model: "claude-haiku", tier: "fast" });
-    const next = await t.say("how's the week looking");
-    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalledTimes(2));
-    expect(t.host.startTurn).toHaveBeenLastCalledWith("b1", "how's the week looking", expect.objectContaining({ threadId: t.threadId, userMessage: next!.message, voiceCall: expect.objectContaining({ callId: CALL }) }));
-    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  it("releases the local answer when its endpoint disappears before the next line", async () => {
+    fake.options.firstPieceMs = 300;
+    const t = setup();
+    await t.say("how is Monday");
+    expect(t.busy()).toBe(true);
+    t.host.registry.get = () => undefined;
+    const next = await t.say("and Tuesday");
+    expect(next?.message.id).toBe("fallback");
+    expect(t.busy()).toBe(false);
+    expect(callBrainTurns.current(t.threadId)).toBeUndefined();
+  });
+
+  it("leaves disabled Full access to the organization send gate", async () => {
+    const t = setup({ IDENTITY: { kind: "perspicax" }, autoEnginesFor: () => [],
+      approvalModeFor: () => "full", orgFullAccessPolicy: () => false });
+    expect(await t.say("hello")).toBeNull();
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  it("propagates an admission refusal without consuming the sendId", async () => {
+    const t = setup({ autoEnginesFor: () => [] });
+    const start = createStartCallBrainTurn(() => t.host);
+    const input = { botId: t.bot.id, threadId: t.threadId, text: "hello", sendId: "retry-00000000",
+      voiceCall: { callId: CALL, utteranceId: "utt-retry-00000000" } };
+    const refused = Object.assign(new Error("provider changing"), { status: 409 });
+    t.host.startTurn.mockRejectedValueOnce(refused);
+    await expect(start(input)).rejects.toBe(refused);
+    expect(t.rows).toHaveLength(2);
+    expect(t.host.store.setTaskAskedAt).not.toHaveBeenCalled();
+    await expect(start(input)).resolves.toMatchObject({ ok: true, message: { id: "fallback" } });
+    expect(t.host.startTurn).toHaveBeenCalledTimes(2);
     expect(t.errors).toEqual([]);
   });
 
@@ -195,6 +224,8 @@ describe("startCallBrainTurn", () => {
     expect(t.host.startTurn).toHaveBeenCalledWith("b1", "qu'est-ce que j'ai à mon agenda cet après-midi", expect.objectContaining({
       threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }),
     }));
+    // Lookups keep the normal tool turn even when a fast tier is available.
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(false);
     // what was said and kept: the one sentence, never the mark or the invention
     expect(t.replies().map((row) => row.text)).toEqual(["Je regarde ton agenda."]);
     expect(t.replies()[0]).toMatchObject({ requestMessageId: receipt!.message.id, turnRun: { instanceId: "compat-nimbus" } });
@@ -284,18 +315,20 @@ describe("startCallBrainTurn", () => {
     expect(t.rows).toHaveLength(2);
   });
 
-  it("gives the line to the usual model when the first word is late", async () => {
+  it("requests the fast tier through the usual turn when the first word is late", async () => {
     fake.options.firstPieceMs = 3_000;
     const t = setup();
     const receipt = await t.say("how's the week looking");
     await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled(), { timeout: 3_000 });
     expect(t.host.startTurn).toHaveBeenCalledWith("b1", "how's the week looking", expect.objectContaining({ threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }) }));
+    // A timeout also makes the local endpoint unavailable (D-20261208-044).
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(true);
     expect(t.replies()).toHaveLength(0);
     expect(t.streamed()).toBe("");
     await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
   });
 
-  it("gives the line to the usual model at once when the model server is down", async () => {
+  it("gives the line to the usual turn at once when the model server is down", async () => {
     await fake.close();
     const t = setup();
     const started = Date.now();

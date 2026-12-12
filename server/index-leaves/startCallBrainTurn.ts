@@ -4,14 +4,13 @@
  * reachable, by the fast model of the conversation through the usual path.
  * Called by the send route before its usual paths; null means the route goes
  * on as before. */
-import type { AutoTier } from "../../shared/auto-model.ts";
 import type { Message } from "../store.ts";
 import type { VoiceCallMeta } from "../voice/voice-call-prompt.ts";
 import { newEventId } from "../contracts.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { attachmentsInText } from "../models/model-auto.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
-import { callLineIsHeavy, callLineReading, chosenBotModel } from "../voice/voice-call-auto-model.ts";
+import { callLineIsHeavy, callLineReading } from "../voice/voice-call-auto-model.ts";
 import {
   CALL_BRAIN_FIRST_WORD_MS,
   CALL_BRAIN_LINE_CHARS,
@@ -73,22 +72,13 @@ interface Chosen {
   endpoint: CallBrainEndpoint;
 }
 
-/** D-20261208-044: no local model reachable; the bot's own fast model answers
- * the line, the model of the conversation (`chosenBotModel`). */
+/** With no direct endpoint, let turn admission choose from the payer's
+ * available fast models (D-20261208-044). */
 interface ChosenFast {
   bot: any;
-  fast: { instanceId: string; model: string; tier: AutoTier };
+  hold?: never;
 }
 
-/** The brain for this line, or why the route's usual paths take it.
- *
- * D-20261208-044: with no local model reachable, the fast model already
- * offered to the bot on the server answers the call: the model of the
- * conversation (`chosenBotModel`: the last turn's pick, else the one the
- * person chose for the bot), reached through the conversation's own path (the
- * line leaves the call with a receipt and goes to its usual turn, which runs
- * on that model and says it). Not a turn of its own: the call's turn of a bot
- * on Auto is another thing, and keeps one model for the call. */
 function brainFor(host: Host, input: CallBrainSend): Chosen | ChosenFast | { why: string; spoken: boolean } {
   const { botId, threadId, text, voiceCall } = input;
   // a whole line said on the call (never a guess of the duplex mode, never typed)
@@ -102,7 +92,7 @@ function brainFor(host: Host, input: CallBrainSend): Chosen | ChosenFast | { why
   if (isStopIntent(text) || endsTheCall(text)) return no("a stop or the end of the call");
   const bot = host.store.projectBotForTask(botId, threadId);
   const task = host.store.taskByThread(botId, threadId);
-  // #6841 (D-20261208-058): any server (the organization's rules of
+  // #6841 (M-20261208-058): any server (the organization's rules of
   // autoEnginesFor apply as they do to a turn) and a bot of a chosen model,
   // which answers on its fast model when no local model is reachable.
   if (!bot || !task) return no("no such conversation");
@@ -113,14 +103,13 @@ function brainFor(host: Host, input: CallBrainSend): Chosen | ChosenFast | { why
   if (host.cloudGuestDriven(threadId) || host.botmailConfined(threadId)) return no("a confined conversation");
   const engines = host.autoEnginesFor(bot, input.speaker, false, undefined, true);
   const hold = pickCallBrain(engines, host.voiceCalls.heldBrain(threadId));
-  if (!hold) {
-    // D-20261208-044: the bot's own fast model answers, through the usual path
-    const fast = chosenBotModel(bot, task);
-    return fast ? { bot, fast } : no("no local model");
+  const endpoint = hold && resolveCallBrainEndpoint(hold, host.registry.get(hold.instanceId));
+  if (!hold || !endpoint || endpoint.via !== "direct") {
+    if (!bot.modelSelection?.instanceId || !bot.modelSelection.model) return no("no local model");
+    // Leave a disabled Full access request to the send route's refusal.
+    if (host.IDENTITY.kind === "perspicax" && host.approvalModeFor(bot) === "full" && !host.orgFullAccessPolicy()) return no("full access disabled");
+    return { bot };
   }
-  const endpoint = resolveCallBrainEndpoint(hold, host.registry.get(hold.instanceId));
-  if (!endpoint) return no("its model server is not answering");
-  if (endpoint.via !== "direct") return no("a model of another computer");
   host.voiceCalls.holdBrain(threadId, hold);
   return { bot, hold, endpoint };
 }
@@ -142,10 +131,8 @@ export function createStartCallBrainTurn(getHost: () => Host) {
     // beside the call on the usual model, which says it is on it
     // (server/voice/voice-call-auto-model.ts). Past the parallel limit, the
     // usual path takes the line.
-    const read = callLineReading({ bot, task: host.store.taskByThread(botId, threadId), text, auto: (ask) => host.autoPickForTurn({ bot, threadId, speaker: input.speaker, ...ask, role: "orchestration", fallback: "orchestration" }) });
-    // what answers this line: the local model, or the bot's own fast model
-    const answerer: { instanceId: string; model: string; tier: AutoTier } = "hold" in chosen ? { ...chosen.hold, tier: "fast" } : chosen.fast;
-    if (read && callLineIsHeavy(answerer, read)) {
+    const read = callLineReading({ bot, text, auto: (ask) => host.autoPickForTurn({ bot, threadId, speaker: input.speaker, ...ask, role: "orchestration", fallback: "orchestration" }) });
+    if (read && callLineIsHeavy(undefined, read)) {
       const beside: Receipt | null = await host.startParallelTask({
         botId, threadId, text, sendId: input.sendId, sender: input.sender, trigger: input.trigger, speaker: input.speaker,
         voiceCall: input.voiceCall, besideCall: true, auth: input.auth, ...(input.principalId ? { principalId: input.principalId } : {}),
@@ -157,9 +144,22 @@ export function createStartCallBrainTurn(getHost: () => Host) {
     // D-20261207-030: words said while the brain still thinks are answered
     // with the line before them; words said over its answer stop it there.
     // (the conversation stays busy: this line's answer takes over)
-    if (callBrainTurns.cut(threadId) === "busy") {
+    const cut = callBrainTurns.cut(threadId);
+    if (cut === "busy") {
       await callBrainTurns.settle(threadId, OTHER_SEND_WAIT_MS);
       return null;
+    }
+    if (!chosen.hold) {
+      // If the endpoint disappeared mid-answer, release its busy state
+      // before admission, including when the new turn is refused.
+      stopCallBrainTurn(host, botId, threadId, cut);
+      // Admission owns the transcript and sendId. A refusal must be retryable.
+      const message = await host.startTurn(botId, text, {
+        threadId, sendId: input.sendId, sender: input.sender, trigger: input.trigger, speaker: input.speaker,
+        voiceCall: input.voiceCall, callBrainFallback: true,
+      });
+      if (!message) throw Object.assign(new Error("Call turn was not admitted"), { status: 409 });
+      return { ok: true, threadId, message };
     }
     const userMessage: Message = host.store.appendMessage(threadId, {
       role: "user", kind: "text", text,
@@ -172,16 +172,6 @@ export function createStartCallBrainTurn(getHost: () => Host) {
     notePersonWrote({ botId, threadId, text, at: userMessage.at });
     if (host.store.taskByThread(botId, threadId)?.openedBy?.kind !== "agent") host.store.restoreAutoArchived(botId, threadId);
     host.clearUnattended(threadId);
-    // D-20261208-044: no local model reachable. The bot's own fast model
-    // answers through the usual turn, which runs on that model: the line
-    // leaves the call here (a receipt, no engine start), and the turn says it.
-    if (!("hold" in chosen)) {
-      console.log(`[call-brain] ${threadId} utt=${input.voiceCall?.utteranceId}: no local model; the bot's own fast model (${chosen.fast.instanceId} ${chosen.fast.model}) answers through the usual turn`);
-      void host.startTurn(botId, text, {
-        threadId, userMessage, sendId: input.sendId, sender: input.sender, trigger: input.trigger, speaker: input.speaker, voiceCall: input.voiceCall,
-      }).catch(host.reportBackgroundError);
-      return { ok: true, threadId, message: userMessage };
-    }
     // busy, as for any turn: the call's page waits for it to end
     host.store.setTaskActivity(botId, threadId, "working");
     const flight = callBrainTurns.begin(threadId);
@@ -190,7 +180,7 @@ export function createStartCallBrainTurn(getHost: () => Host) {
   };
 }
 
-async function answer(host: Host, input: CallBrainSend, chosen: Extract<Chosen, { hold: CallBrainHold; endpoint: CallBrainEndpoint }>, userMessage: Message, flight: CallBrainFlight): Promise<void> {
+async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMessage: Message, flight: CallBrainFlight): Promise<void> {
   const { botId, threadId, text } = input;
   const { bot, hold, endpoint } = chosen;
   const startedAt = Date.now();
@@ -265,7 +255,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Extract<Chosen, 
   /** The bot's usual model takes the line (the conversation is freed for
    * its turn, which marks it busy again). Until that turn started, another
    * line said waits for it rather than reach the brain. */
-  const toUsualModel = async () => {
+  const toUsualModel = async (reason: "unavailable" | "lookup") => {
     host.store.setTaskActivity(botId, threadId, "idle");
     try {
       // a turn another path started may still be ending (as a resend waits)
@@ -277,6 +267,9 @@ async function answer(host: Host, input: CallBrainSend, chosen: Extract<Chosen, 
       if (last?.id !== userMessage.id || host.threadBusy(botId, threadId)) return;
       await host.startTurn(botId, text, {
         threadId, userMessage, sendId: input.sendId, sender: input.sender, trigger: input.trigger, speaker: input.speaker, voiceCall: input.voiceCall,
+        // A failed local request needs the same fast pick as a missing
+        // endpoint. A lookup needs the conversation's usual tools.
+        callBrainFallback: reason === "unavailable",
       });
     } catch (error) {
       console.warn(`[call-brain] ${threadId}: the bot's own model could not take the line: ${error instanceof Error ? error.message : String(error)}`);
@@ -285,14 +278,14 @@ async function answer(host: Host, input: CallBrainSend, chosen: Extract<Chosen, 
     }
   };
 
-  /** No first word in time, or no answer: the bot's usual model takes the line. */
+  /** No first word in time, or no answer: try the offered fast tier. */
   const giveBack = async (why: string) => {
     if (flight.state !== "waiting") return;
     flight.state = "fallback";
     flight.abort.abort();
-    console.log(`[call-brain] ${threadId} utt=${input.voiceCall?.utteranceId ?? "?"} ${why} after ${Date.now() - startedAt}ms: the bot's own model takes the line`);
+    console.log(`[call-brain] ${threadId} utt=${input.voiceCall?.utteranceId ?? "?"} ${why} after ${Date.now() - startedAt}ms: the usual turn takes the line`);
     host.voiceLatency.restart(threadId);
-    await toUsualModel();
+    await toUsualModel("unavailable");
   };
 
   /** D-20261207-036: the answer needs the person's real data or an action.
@@ -306,7 +299,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Extract<Chosen, 
     stream("end");
     keep(flight.written);
     console.log(`[call-brain] ${threadId} utt=${input.voiceCall?.utteranceId ?? "?"} needs a lookup after ${Date.now() - startedAt}ms: the bot's own model takes the line`);
-    await toUsualModel();
+    await toUsualModel("lookup");
   };
 
   const timer = setTimeout(() => { void giveBack(`no first word in ${CALL_BRAIN_FIRST_WORD_MS}ms`); }, CALL_BRAIN_FIRST_WORD_MS);

@@ -2,7 +2,7 @@
 // and the line reading the call's brain makes for a bot of a chosen model.
 import { describe, expect, it } from "vitest";
 
-import { callLineIsHeavy, callLineReading, chosenBotModel } from "./voice-call-auto-model.ts";
+import { callLineIsHeavy, callLineReading } from "./voice-call-auto-model.ts";
 
 const fast = { instanceId: "one", model: "fast-model", tier: "fast" as const };
 const strong = { instanceId: "one", model: "strong-model", tier: "top" as const };
@@ -46,17 +46,15 @@ describe("callLineIsHeavy", () => {
 // lines leave the call the same way Auto's do.
 describe("the reading of a line said on a call", () => {
   const pinned = { modelSelection: { instanceId: "one", model: "strong-model", auto: undefined } };
-  const task = { autoModel: { instanceId: "one", model: "strong-model", engineLabel: "Claude", modelLabel: "Strong", role: "orchestration" as const, tier: "top" as const, reason: "base" as const, at: 1 } };
-
   it("reads a bot on Auto through Auto's own reading of the line, never a second one", () => {
     const auto = { modelSelection: { instanceId: "one", model: "strong-model", auto: true as const } };
-    expect(callLineReading({ bot: auto, task, text: "tell me a joke", auto: () => ({ pick: pick("two", "other-fast", "quick") }) })).toEqual(pick("two", "other-fast", "quick"));
+    expect(callLineReading({ bot: auto, text: "tell me a joke", auto: () => ({ pick: pick("two", "other-fast", "quick") }) })).toEqual(pick("two", "other-fast", "quick"));
     // Auto reads nothing for it (a guest's turn on a Cloud home): the line stays
-    expect(callLineReading({ bot: auto, task, text: "tell me a joke", auto: () => null })).toBeNull();
+    expect(callLineReading({ bot: auto, text: "tell me a joke", auto: () => null })).toBeNull();
   });
 
   it("reads a bot of a chosen model with the same keyword reading, over the model the conversation runs on", () => {
-    const read = (text: string) => callLineReading({ bot: pinned, task, text })!;
+    const read = (text: string) => callLineReading({ bot: pinned, text, auto: () => null })!;
     expect(read("tell me a joke")).toMatchObject({ selection: { instanceId: "one", model: "strong-model" }, taskClass: "quick" });
     // code: Auto's own reading (classifyTask), so it leaves the call as it does on Auto
     expect(read("fix the bug in the login page code")).toMatchObject({ selection: { instanceId: "one", model: "strong-model" }, taskClass: "coding" });
@@ -66,18 +64,10 @@ describe("the reading of a line said on a call", () => {
     expect(callLineIsHeavy(fast, read("delete every old invoice from the database"))).toBe(true);
     // an ordinary line stays on the call's model
     expect(callLineIsHeavy(fast, read("tell me a joke"))).toBe(false);
-    // over the last turn's pick, which may be another model than the bot's
-    const moved = { ...task, autoModel: { ...task.autoModel!, instanceId: "two", model: "other-strong", tier: "top" as const } };
-    expect(callLineReading({ bot: pinned, task: moved, text: "fix the login code" })).toMatchObject({ selection: { instanceId: "two", model: "other-strong" } });
-  });
-
-  it("takes the model the person chose for the bot before any turn kept one", () => {
-    expect(chosenBotModel(pinned, undefined)).toEqual({ instanceId: "one", model: "strong-model", tier: "top" });
-    expect(chosenBotModel(pinned, task)).toEqual({ instanceId: "one", model: "strong-model", tier: "top" });
-    // a bot with no chosen model has none
-    expect(chosenBotModel({ modelSelection: { instanceId: "", model: "" } }, undefined)).toBeUndefined();
-    expect(callLineReading({ bot: pinned, task: undefined, text: "fix the login code" })).toMatchObject({ selection: { instanceId: "one", model: "strong-model" }, taskClass: "coding" });
-    // nothing of the bot's to read: the line stays with the call's model
-    expect(callLineReading({ bot: undefined, task: undefined, text: "fix the login code" })).toBeNull();
+    // A held Auto turn can run tools. The speech-only brain cannot, even
+    // for a matching model. A stale Auto pick must not decide this either.
+    expect(callLineIsHeavy(undefined, read("fix the login code"))).toBe(true);
+    expect(callLineIsHeavy(undefined, read("delete every old invoice from the database"))).toBe(true);
+    expect(callLineIsHeavy(undefined, read("tell me a joke"))).toBe(false);
   });
 });

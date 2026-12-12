@@ -1,18 +1,18 @@
 // Bot panel > Library: the conversation's files and the pages the bot made
 // for this person in one list. A former artifact is one of those pages
 // (D-20261209-036): it comes in the same catalogue (src/lib/page-catalog.ts),
-// once, and keeps its own frame, refresh and window. What the person pinned sits on top under "Pinned"; the rest is grouped
+// once, and keeps its own frame, refresh and window. What the person marked sits on top under "Favorites"; the rest is grouped
 // by period ("This week", "Older"), each group in a rounded card, one line per
-// item: the type's icon and the name. A file's pin is kept on the server per
-// conversation; a former artifact's pin is its favorite flag, also on the server, so
+// item: the type's icon, the name and a short age. A file's favorite is the same
+// pinned flag on the server per conversation; a former artifact's is its favorite flag, also on the server, so
 // both follow the person to iOS. Skills live on the Personas page and the
 // bot's Claude Code plugins in Connect apps, in that bot's scope.
 // (docs/superpowers/specs/2026-10-16-artifacts-design.md)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, Columns2, Copy, Download, MessageSquare, MoreHorizontal, Pin, PinOff, RefreshCw, RotateCcw, Share, Trash2, Users, X } from "lucide-react";
+import { AppWindow, Columns2, Copy, Download, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Share, Star, Trash2, Users, X } from "lucide-react";
 
-import { api, useStore, type Bot, type Group } from "@/state/store";
+import { api, useStore, useStoreOptional, type Bot, type Group } from "@/state/store";
 import { groupThreadIds } from "@/lib/group-panel";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
@@ -28,16 +28,38 @@ import { FileGlyph, PageRowGlyph } from "./LibraryGlyph";
 import { PageSharePopover } from "../PageShare";
 import { pageReadingUrl, usePagesPolicy } from "../page-controls";
 import { setLibraryPage } from "@/lib/library-page";
-import { fetchPageCatalog, patchFormerArtifact } from "@/lib/page-catalog";
+import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
 import { formerArtifactPage } from "../../../shared/page-catalog";
 import type { PublishedPageSummary } from "../../../shared/published-pages";
 import { ArtifactDialogs, artifactStatus, useArtifactActions, type ArtifactActions } from "../artifacts/ArtifactsSection";
 import { canOpenArtifactInOwnWindow } from "../artifacts/artifact-windows";
-import { copyablePath, downloadThreadFile, FileHover, MediaPreviewDialog, MenuItem, PopoverMenu, useThreadFiles } from "./FilesSection";
+import { copyablePath, downloadThreadFile, FileHover, FilePreviewCard, MediaPreviewDialog, MenuItem, PopoverMenu, useThreadFiles, type LibraryCardFooter } from "./FilesSection";
 import { readableError } from "@/lib/plain-error";
 import { useComposerFilePicker } from "../Composer.tsx-parts/composer-attach";
 import { EmptyState } from "../EmptyState";
 import { SkeletonRows, useArrivalFade } from "../Skeleton";
+import { formatSize } from "@/lib/composer-attachments";
+import { BotAvatar, type BotAvatarProps } from "../Avatar";
+import { PageGlyph } from "../PageUnavailable";
+import {
+  libraryAge,
+  libraryFileByline,
+  libraryFileKind,
+  libraryFileSourceLabel,
+  libraryKindLabel,
+  libraryPageByline,
+  libraryPagePreviewSrc,
+  libraryWhen,
+  type LibraryBylineBot,
+} from "@/lib/library-card";
+
+type LibraryCardBot = BotAvatarProps["bot"] & LibraryBylineBot;
+
+type LibraryCardContext = {
+  cardBot: LibraryCardBot | null;
+  bots: readonly LibraryCardBot[];
+  now: number;
+};
 
 /** Opens Connect apps in this bot's install scope. */
 export function openBotPlugins(dispatch: ReturnType<typeof useStore>["dispatch"], botId: string): void {
@@ -99,7 +121,7 @@ function usePagesWhere(owner: string, key: string, keep: (page: PublishedPageSum
 export function LibraryTab({ bot }: { bot: Bot }) {
   const pages = useBotPages(bot.id);
   const files = useThreadFiles(bot);
-  return <LibraryTabView botId={bot.id} pages={pages} files={files} />;
+  return <LibraryTabView botId={bot.id} pages={pages} files={files} cardBot={bot} />;
 }
 
 /** A group's Library (2026-11-03): the files of the group's open
@@ -181,7 +203,7 @@ export function PersonLibraryBody(props: Omit<Parameters<typeof LibraryBody>[0],
   return <LibraryBody {...props} threadId="" list={props.files === null && props.filesError ? NO_ARTIFACTS_FAILED : NO_ARTIFACTS} pages={[]} emptyText={props.emptyText ?? t("personPanel.library.empty")} />;
 }
 
-function LibraryTabView({ botId, pages, files }: { botId?: string; pages: CatalogPages; files: ReturnType<typeof useThreadFiles> }) {
+function LibraryTabView({ botId, pages, files, cardBot = null }: { botId?: string; pages: CatalogPages; files: ReturnType<typeof useThreadFiles>; cardBot?: LibraryCardBot | null }) {
   const { dispatch } = useStore();
   const advanced = useAdvancedMode();
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -213,12 +235,13 @@ function LibraryTabView({ botId, pages, files }: { botId?: string; pages: Catalo
       advanced={advanced}
       status={status}
       botId={botId}
+      cardBot={cardBot}
     />
   );
 }
 
 /** Everything the tab shows, given the loaded lists (tests render it). */
-export function LibraryBody({ threadId, files, filesError = false, onRetryFiles = () => {}, onJump = () => {}, onPinFile = () => {}, list, pages = null, onPageChange = () => {}, onPageRemoved = () => {}, onAskRefresh, advanced = false, now, status = null, openMenus = false, emptyText, botId, onAddFile }: {
+export function LibraryBody({ threadId, files, filesError = false, onRetryFiles = () => {}, onJump = () => {}, onPinFile = () => {}, list, pages = null, onPageChange = () => {}, onPageRemoved = () => {}, onAskRefresh, advanced = false, now, status = null, openMenus = false, emptyText, botId, onAddFile, cardBot = null }: {
   /** The conversation of the files; a file that names its own (a person's
    * Library, several conversations) is served from that one. */
   threadId: string;
@@ -247,6 +270,8 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   botId?: string;
   /** Add a file when there is no composer to open (a gallery, a person). */
   onAddFile?: () => void;
+  /** The bot this Library belongs to, when the row has no bot of its own. */
+  cardBot?: LibraryCardBot | null;
 }) {
   const [error, setError] = useState("");
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -254,6 +279,12 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   const [media, setMedia] = useState<{ file: ThreadFile; kind: "video" | "audio" } | null>(null);
   const actions = useArtifactActions(list, setError);
   const at = (file: ThreadFile) => file.threadId ?? threadId;
+  const store = useStoreOptional();
+  const cards: LibraryCardContext = {
+    cardBot,
+    bots: store?.state.bots ?? [],
+    now: now ?? Date.now(),
+  };
 
   const composerPicker = useComposerFilePicker(botId, threadId);
   const addFile = botId ? composerPicker : onAddFile;
@@ -305,17 +336,17 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   };
 
   const row = (item: LibraryItem): ReactNode => item.kind === "file"
-    ? <FileRow key={item.key} threadId={at(item.file)} file={item.file} advanced={advanced} openMenus={openMenus} onOpen={open} onJump={onJump} onDownload={download} onCopyPath={copyPath} onPin={onPinFile} />
+    ? <FileRow key={item.key} threadId={at(item.file)} file={item.file} cards={cards} advanced={advanced} openMenus={openMenus} onOpen={open} onJump={onJump} onDownload={download} onCopyPath={copyPath} onPin={onPinFile} />
     : item.kind === "page"
       ? item.page.sharedBy !== undefined
-        ? <SharedPageRow key={item.key} page={item.page} openMenus={openMenus} onDelete={setDeletingPage}
+        ? <SharedPageRow key={item.key} page={item.page} cards={cards} openMenus={openMenus} onDelete={setDeletingPage}
             onRefresh={(page) => {
               onAskRefresh?.(page);
               setNote({ tone: "ok", text: t("pages.refreshAsked") });
             }} />
-        : <PageLibraryRow key={item.key} page={item.page} linkOff={!policy.linkSharing} openMenus={openMenus} onChange={onPageChange}
+        : <PageLibraryRow key={item.key} page={item.page} cards={cards} linkOff={!policy.linkSharing} openMenus={openMenus} onChange={onPageChange}
             onPin={(page) => patchPage(page, { pinned: page.pinned !== true })} onDelete={setDeletingPage} />
-      : <ArtifactLibraryRow key={item.key} artifact={item.artifact} actions={actions} now={now} openMenus={openMenus} />;
+      : <ArtifactLibraryRow key={item.key} artifact={item.artifact} cards={cards} actions={actions} openMenus={openMenus} />;
   const [olderOpen, setOlderOpen] = useState(false);
   const card = (id: string, title: string, rows: LibraryItem[]) => {
     // Older starts at a few rows; "Show more" opens the rest.
@@ -390,20 +421,21 @@ const ROW_BUTTON = "flex size-7 shrink-0 items-center justify-center rounded-md 
 /** Row actions show on hover and focus, and always on a touch screen. */
 const REVEAL = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 touch:opacity-100 motion-reduce:transition-none";
 
-/** One line: the type's icon and the name, the pin and a menu. */
-function LibraryRow({ attr, icon, name, trail, pinned, pinLabel, onTogglePin, menuLabel, menu, openMenus, children }: {
+/** One line: the type's icon and the name, a short age, the menu and the star. */
+function LibraryRow({ attr, icon, name, trail, age, pinned, pinLabel, onTogglePin, menuLabel, menu, openMenus, children }: {
   attr: Record<`data-${string}`, string>;
   icon: ReactNode;
   name: string;
   trail?: ReactNode;
+  age: string;
   pinned: boolean;
   pinLabel: string;
-  /** Absent: the row has no pin (a page someone else shared). */
+  /** Absent: the row has no star (a page someone else shared). */
   onTogglePin?: () => void;
   menuLabel: string;
   menu: (close: () => void) => ReactNode;
   openMenus: boolean;
-  /** The open button around icon and name. */
+  /** Wrap the icon and name in a button only when the item opens. */
   children: (content: ReactNode) => ReactNode;
 }) {
   return (
@@ -415,6 +447,10 @@ function LibraryRow({ attr, icon, name, trail, pinned, pinLabel, onTogglePin, me
           {trail}
         </>,
       )}
+      <span data-library-age="" className="shrink-0 text-[12px] tabular-nums text-ink-tertiary">{age}</span>
+      <PopoverMenu className={REVEAL} buttonClass={ROW_BUTTON} label={menuLabel} icon={<MoreHorizontal size={14} />} menuLabel={name} defaultOpen={openMenus}>
+        {menu}
+      </PopoverMenu>
       {onTogglePin && (
         <button
           type="button"
@@ -423,23 +459,70 @@ function LibraryRow({ attr, icon, name, trail, pinned, pinLabel, onTogglePin, me
           title={pinLabel}
           data-library-pin={pinned ? "on" : "off"}
           onClick={onTogglePin}
-          className={cn(ROW_BUTTON, pinned ? "text-accent" : REVEAL)}
+          className={cn(ROW_BUTTON, pinned ? "text-warning" : "text-ink-tertiary")}
         >
-          <Pin size={14} aria-hidden="true" fill={pinned ? "currentColor" : "none"} />
+          <Star size={14} aria-hidden="true" fill={pinned ? "currentColor" : "none"} />
         </button>
       )}
-      <PopoverMenu className={REVEAL} buttonClass={ROW_BUTTON} label={menuLabel} icon={<MoreHorizontal size={14} />} menuLabel={name} defaultOpen={openMenus}>
-        {menu}
-      </PopoverMenu>
     </li>
   );
 }
 
-const OPEN_BUTTON = "flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-default";
+const OPEN_BUTTON = "flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
-function FileRow({ threadId, file, advanced, openMenus, onOpen, onJump, onDownload, onCopyPath, onPin }: {
+function cardMascot(id: string | null, ctx: LibraryCardContext): LibraryCardBot | null {
+  if (!id) return null;
+  return ctx.bots.find((bot) => bot.id === id) ?? (ctx.cardBot?.id === id ? ctx.cardBot : null);
+}
+
+function LibraryByline({ bot, name }: { bot: LibraryCardBot | null; name: string }) {
+  if (!name && !bot) return null;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      {bot ? <BotAvatar bot={bot} size={18} /> : null}
+      {name ? <span className="truncate">{name}</span> : null}
+    </span>
+  );
+}
+
+function LibraryPreview({ src }: { src: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <PageGlyph size={48} />;
+  return <img src={src} alt="" decoding="async" onError={() => setFailed(true)} className="size-full object-cover object-top" />;
+}
+
+function authorNode(name: string, bot: LibraryCardBot | null): ReactNode {
+  if (!name && !bot) return null;
+  return <LibraryByline bot={bot} name={name} />;
+}
+
+function fileFooter(file: ThreadFile, ctx: LibraryCardContext): LibraryCardFooter {
+  const byline = libraryFileByline(file, ctx);
+  return {
+    kind: libraryKindLabel(libraryFileKind(file)),
+    author: authorNode(byline.name, cardMascot(byline.botId, ctx)),
+    when: libraryWhen(file.at),
+  };
+}
+
+function namedFooter(botId: string | undefined, at: number, ctx: LibraryCardContext, sharedBy?: string): LibraryCardFooter {
+  const byline = libraryPageByline({ botId, sharedBy }, ctx);
+  return {
+    kind: libraryKindLabel("page"),
+    author: authorNode(byline.name, cardMascot(byline.botId, ctx)),
+    when: libraryWhen(at),
+  };
+}
+
+function pagePreviewAddress(page: PublishedPageSummary): string | null {
+  if (page.artifact) return formerArtifactThumbnail(page.artifact, {});
+  return libraryPagePreviewSrc(page);
+}
+
+function FileRow({ threadId, file, cards, advanced, openMenus, onOpen, onJump, onDownload, onCopyPath, onPin }: {
   threadId: string;
   file: ThreadFile;
+  cards: LibraryCardContext;
   advanced: boolean;
   openMenus: boolean;
   onOpen: (file: ThreadFile) => void;
@@ -456,6 +539,7 @@ function FileRow({ threadId, file, advanced, openMenus, onOpen, onJump, onDownlo
       attr={{ "data-library-file": file.id }}
       icon={<FileGlyph threadId={threadId} file={file} />}
       name={file.name}
+      age={libraryAge(file.at, cards.now)}
       pinned={pinned}
       pinLabel={pinLabel}
       onTogglePin={() => onPin(file, !pinned)}
@@ -464,22 +548,27 @@ function FileRow({ threadId, file, advanced, openMenus, onOpen, onJump, onDownlo
       menu={(close) => (
         <>
           <MenuItem icon={<MessageSquare size={14} />} label={t("botPanel.files.jump")} onClick={() => { close(); onJump(file); }} />
-          <MenuItem icon={<Download size={14} />} label={t("attach.download")} ariaLabel={t("botPanel.files.downloadAria", { name: file.name })} disabled={!file.available} onClick={() => { close(); onDownload(file); }} />
-          <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} label={pinLabel} onClick={() => { close(); onPin(file, !pinned); }} />
+          {file.available && <MenuItem icon={<Download size={14} />} label={t("attach.download")} ariaLabel={t("botPanel.files.downloadAria", { name: file.name })} onClick={() => { close(); onDownload(file); }} />}
           {path && <MenuItem icon={<Copy size={14} />} label={t("botPanel.files.copyPath")} title={path} onClick={() => { close(); onCopyPath(path); }} />}
+          <div role="group" aria-label={t("botPanel.library.details")} data-library-details="" className="mt-1 border-t border-hairline-weak px-2.5 py-1.5 text-[11.5px] leading-4 text-ink-tertiary">
+            {file.size !== null && <div>{formatSize(file.size)}</div>}
+            <div>{libraryFileSourceLabel(file.source)}</div>
+          </div>
         </>
       )}
     >
-      {(content) => (
-        <FileHover threadId={threadId} file={file}>{(anchor) => (
+      {(content) => !file.available ? (
+        <span title={t("botPanel.files.unavailableHint")} className={cn(OPEN_BUTTON, "opacity-60")}>{content}</span>
+      ) : (
+        <FileHover threadId={threadId} file={file} card={() => (
+          <FilePreviewCard threadId={threadId} file={file} library={fileFooter(file, cards)} />
+        )}>{(anchor) => (
           <button
             type="button"
             {...(anchor ?? {})}
             onClick={(event) => { anchor?.onClick(event); if (!event.defaultPrevented) onOpen(file); }}
-            disabled={!file.available}
             aria-label={t("botPanel.files.openAria", { name: file.name })}
-            title={file.available ? undefined : t("botPanel.files.unavailableHint")}
-            className={cn(OPEN_BUTTON, !file.available && "opacity-60")}
+            className={OPEN_BUTTON}
           >
             {content}
           </button>
@@ -491,20 +580,22 @@ function FileRow({ threadId, file, advanced, openMenus, onOpen, onJump, onDownlo
 
 /** A former artifact (D-20261209-036): a page like the others, with its own
  * frame, refresh and window. */
-function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: ArtifactSummary; actions: ArtifactActions; now?: number; openMenus: boolean }) {
+function ArtifactLibraryRow({ artifact, cards, actions, openMenus }: { artifact: ArtifactSummary; cards: LibraryCardContext; actions: ArtifactActions; openMenus: boolean }) {
   const opener = useRef<HTMLButtonElement>(null);
   const open = () => {
     if (artifact.popped) actions.closeWindow(artifact);
     setLibraryPage({ kind: "artifact", artifactId: artifact.id, botId: artifact.botId, title: artifact.title, threadId: artifact.threadId, opener: opener.current });
   };
-  const status = artifactStatus(artifact, now);
+  const status = artifactStatus(artifact, cards.now);
   const pinned = artifact.favorite;
   const pinLabel = pinned ? t("botPanel.library.unpin") : t("botPanel.library.pin");
+  const footer = namedFooter(artifact.botId, artifact.updatedAt, cards);
   return (
     <LibraryRow
       attr={{ "data-artifact-row": artifact.id }}
       icon={<PageRowGlyph page={formerArtifactPage(artifact)} />}
       name={artifact.title}
+      age={libraryAge(artifact.updatedAt, cards.now)}
       trail={status.tone === "muted" ? null : (
         <span data-artifact-status={artifact.refresh.state} title={status.detail ? `${status.text} ${status.detail}` : status.text} className={cn("size-1.5 shrink-0 rounded-full", status.tone === "danger" ? "bg-danger" : "bg-warning")} />
       )}
@@ -518,7 +609,6 @@ function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: A
           <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} onClick={() => { close(); open(); }} />
           <MenuItem icon={<Columns2 size={14} />} label={t("artifacts.openBeside")} onClick={() => { close(); actions.open(artifact); }} />
           <MenuItem icon={<AppWindow size={14} />} label={t("artifacts.openWindow")} onClick={() => { close(); actions.openWindow(artifact); }} />
-          <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} label={pinLabel} onClick={() => { close(); actions.toggleFavorite(artifact); }} />
           {artifact.popped && canOpenArtifactInOwnWindow() && (
             <MenuItem icon={<X size={14} />} label={t("artifacts.closeWindow")} onClick={() => { close(); actions.closeWindow(artifact); }} />
           )}
@@ -530,9 +620,13 @@ function ArtifactLibraryRow({ artifact, actions, now, openMenus }: { artifact: A
       )}
     >
       {(content) => (
-        <button ref={opener} type="button" onClick={open} aria-label={t("artifacts.openAria", { title: artifact.title })} className={OPEN_BUTTON}>
-          {content}
-        </button>
+        <FileHover card={() => (
+          <FilePreviewCard title={artifact.title} preview={<LibraryPreview src={formerArtifactThumbnail(artifact, {})} />} library={footer} />
+        )}>{(anchor) => (
+          <button ref={opener} type="button" {...(anchor ?? {})} onClick={(event) => { anchor?.onClick(event); if (!event.defaultPrevented) open(); }} aria-label={t("artifacts.openAria", { title: artifact.title })} className={OPEN_BUTTON}>
+            {content}
+          </button>
+        )}</FileHover>
       )}
     </LibraryRow>
   );
@@ -569,8 +663,9 @@ function RowPopover({ children }: { children: ReactNode }) {
 }
 
 /** The row and its Open menu item resolve the same Library destination. Share uses the page popover. */
-function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }: {
+function PageLibraryRow({ page, cards, linkOff, openMenus, onChange, onPin, onDelete }: {
   page: PublishedPageSummary;
+  cards: LibraryCardContext;
   linkOff: boolean;
   openMenus: boolean;
   onChange: (page: PublishedPageSummary) => void;
@@ -581,12 +676,15 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
   const pinned = page.pinned === true;
   const pinLabel = pinned ? t("botPanel.library.unpin") : t("botPanel.library.pin");
   const opener = useRef<HTMLButtonElement>(null);
+  const title = page.title || t("pages.untitled");
   const open = () => setLibraryPage({ kind: "page", pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title, opener: opener.current });
+  const footer = namedFooter(page.botId, page.updatedAt, cards);
   return (
     <LibraryRow
       attr={{ "data-library-page": page.id }}
       icon={<PageRowGlyph page={page} />}
-      name={page.title || t("pages.untitled")}
+      name={title}
+      age={libraryAge(page.updatedAt, cards.now)}
       trail={sharing || page.botShared === true ? (
         <span className="relative flex items-center">
           {page.botShared === true && <Users size={12} data-page-bot-shared="" className="text-ink-secondary" aria-label={t("pages.share.bot.shared")} />}
@@ -606,15 +704,18 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
         <>
           <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} onClick={() => { close(); open(); }} />
           {!page.conversationOnly && <MenuItem icon={<Share size={14} />} label={t("pages.shareMenu")} onClick={() => { close(); setSharing(true); }} />}
-          <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} label={pinLabel} onClick={() => { close(); onPin(page); }} />
           <MenuItem icon={<Trash2 size={14} />} label={t("pages.deleteMenu")} onClick={() => { close(); onDelete(page); }} />
         </>
       )}
     >
       {(content) => (
-        <button ref={opener} type="button" data-page-open onClick={open} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
-          {content}
-        </button>
+        <FileHover card={() => (
+          <FilePreviewCard title={title} preview={<LibraryPreview src={pagePreviewAddress(page)} />} library={footer} />
+        )}>{(anchor) => (
+          <button ref={opener} type="button" data-page-open {...(anchor ?? {})} onClick={(event) => { anchor?.onClick(event); if (!event.defaultPrevented) open(); }} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
+            {content}
+          </button>
+        )}</FileHover>
       )}
     </LibraryRow>
   );
@@ -623,8 +724,9 @@ function PageLibraryRow({ page, linkOff, openMenus, onChange, onPin, onDelete }:
 /** A page someone else shared in this bot's Library (#3128): you read it
  * through the reader on the main stage and ask the bot to refresh it; its creator and the
  * bot's owner remove it. */
-function SharedPageRow({ page, openMenus, onRefresh, onDelete }: {
+function SharedPageRow({ page, cards, openMenus, onRefresh, onDelete }: {
   page: PublishedPageSummary;
+  cards: LibraryCardContext;
   openMenus: boolean;
   onRefresh: (page: PublishedPageSummary) => void;
   onDelete: (page: PublishedPageSummary) => void;
@@ -635,11 +737,13 @@ function SharedPageRow({ page, openMenus, onRefresh, onDelete }: {
   const open = () => {
     if (link) setLibraryPage({ kind: "reader", title: name, path: `${new URL(link).pathname}?library=1`, opener: opener.current });
   };
+  const footer = namedFooter(page.botId, page.updatedAt, cards, page.sharedBy);
   return (
     <LibraryRow
       attr={{ "data-library-page": page.id, "data-library-shared-page": page.id }}
       icon={<PageRowGlyph page={page} />}
       name={name}
+      age={libraryAge(page.updatedAt, cards.now)}
       trail={page.sharedBy ? <span className="shrink-0 truncate text-[11.5px] text-ink-tertiary" data-page-shared-by="">{t("pages.sharedBy", { name: page.sharedBy })}</span> : null}
       pinned={false}
       pinLabel=""
@@ -647,16 +751,22 @@ function SharedPageRow({ page, openMenus, onRefresh, onDelete }: {
       openMenus={openMenus}
       menu={(close) => (
         <>
-          <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} disabled={!link} onClick={() => { close(); open(); }} />
+          {link && <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} onClick={() => { close(); open(); }} />}
           <MenuItem icon={<RefreshCw size={14} />} label={t("pages.refreshShared")} onClick={() => { close(); onRefresh(page); }} />
           {page.canRemove === true && <MenuItem icon={<Trash2 size={14} />} label={t("pages.deleteMenu")} onClick={() => { close(); onDelete(page); }} />}
         </>
       )}
     >
-      {(content) => (
-        <button ref={opener} type="button" data-page-open disabled={!link} onClick={open} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
-          {content}
-        </button>
+      {(content) => !link ? (
+        <span className={cn(OPEN_BUTTON, "opacity-60")}>{content}</span>
+      ) : (
+        <FileHover card={() => (
+          <FilePreviewCard title={name} preview={<LibraryPreview src={pagePreviewAddress(page)} />} library={footer} />
+        )}>{(anchor) => (
+          <button ref={opener} type="button" data-page-open {...(anchor ?? {})} onClick={(event) => { anchor?.onClick(event); if (!event.defaultPrevented) open(); }} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
+            {content}
+          </button>
+        )}</FileHover>
       )}
     </LibraryRow>
   );

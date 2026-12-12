@@ -11,6 +11,27 @@ afterEach(async () => {
   await fake?.close(); fake = undefined;
 });
 
+it("keeps a literal percent in proxy login fields", async () => {
+  const { createServer } = await import("node:http");
+  const received: boolean[] = [];
+  const proxy = createServer((req, res) => {
+    received.push(req.headers["proxy-authorization"] === `Basic ${Buffer.from("fern@leaf:dew%mist").toString("base64")}`);
+    res.end();
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = proxy.address() as { port: number };
+    for (const login of ["fern%40leaf:dew%mist", "fern%40leaf:dew%25mist"]) {
+      const send = plainHttpProxyFetch({ HTTP_PROXY: `http://${login}@127.0.0.1:${port}` });
+      await (await send!("http://fern.example.test/mcp")).text();
+    }
+    expect(received).toEqual([true, true]);
+  } finally {
+    proxy.closeAllConnections();
+    await new Promise<void>((resolve) => proxy.close(() => resolve()));
+  }
+});
+
 describe("legacy SSE reconnect", () => {
   it("clears the cached endpoint when the stream ends and the next tools/call works", async () => {
     fake = await startFakeHttpMcp({

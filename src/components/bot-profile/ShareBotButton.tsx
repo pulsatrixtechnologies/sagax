@@ -44,7 +44,7 @@ const REMOVE = "remove";
 const ROW = "flex min-h-[48px] min-w-0 items-center gap-3 py-1.5";
 
 /** The chat header's pill: raised ground, the circle hairline, the UI motion. */
-const SHARE_PILL = "inline-flex h-9 items-center gap-1.5 rounded-full bg-raised py-0 pl-3 pr-3.5 text-[14px] leading-5 text-ink shadow-[inset_0_0_0_1px_var(--circle-ring)] transition-colors duration-[var(--transition-duration-ui)] ease-[var(--ease-out-quint)] hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 motion-reduce:transition-none";
+const SHARE_PILL = "inline-flex h-9 items-center gap-1.5 rounded-full bg-raised py-0 pl-3 pr-3.5 text-[14px] leading-5 text-ink shadow-[inset_0_0_0_1px_var(--circle-ring)] transition-colors duration-ui ease-out-quint hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 motion-reduce:transition-none";
 
 const ACCESS_LABEL: Record<AccessMode, LocaleKey> = {
   onlyYou: "botProfile.share.access.onlyYou",

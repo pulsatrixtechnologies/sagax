@@ -45,6 +45,10 @@ export function useMenuMotion(open: boolean, exitMs: number = MENU_EXIT_MS, redu
       return;
     }
     if (!mounted) return;
+    // Chromium can deliver another key before it moves focus out of an
+    // inert subtree. Release it before paint, leaving restored focus alone.
+    const active = document.activeElement;
+    if (active?.closest('[inert][aria-hidden="true"]') && active instanceof HTMLElement) active.blur();
     const wait = reducedMotion() ? reducedExitMs : exitMs;
     if (wait <= 0) {
       setMounted(false);

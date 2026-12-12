@@ -5286,7 +5286,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    the spirit's wisps rise and fade. Slow, soft and never flashing. */
 [data-owl-fx="live"] .owl-fx-foil {
   animation-name: owl-fx-foil;
-  animation-timing-function: var(--ease-standard);
+  animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
   animation-direction: alternate;
 }

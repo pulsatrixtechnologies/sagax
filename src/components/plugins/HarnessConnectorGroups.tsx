@@ -87,7 +87,7 @@ const NOTICE_KEY = {
   unknown: "connectApps.accounts.notice.unknown",
 } as const satisfies Record<string, LocaleKey>;
 
-/** What a notice offers: set the engine up (Settings > Models and voice),
+/** What a notice offers: set the engine up (Settings > Account > Advanced),
  * read again, add a connector on the engine's site, or nothing. */
 export function noticeAction(notice: HarnessGroupNotice): "setup" | "retry" | "manage" | null {
   if (notice.kind === "loading") return null;

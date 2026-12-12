@@ -1,4 +1,4 @@
-// "Reconnect the account" on a claude.ai card opens Settings > Providers on
+// "Reconnect the account" on a claude.ai card opens Settings > Account > Connected accounts on
 // the Claude engine row (#2018).
 import { describe, expect, it, vi } from "vitest";
 

@@ -27,11 +27,10 @@
 // posts to this window; a message counts only when it comes from that very
 // frame, and its fields are plain text (parseAnnotationMessage). Nothing
 // reaches a bot until the person presses Send.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Download, Ellipsis, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, RefreshCw, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { fadeOwnWindow } from "@/lib/morph-transition";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { PageArtifactFrame } from "./PageArtifactFrame";
@@ -169,7 +168,7 @@ export function PageTitlePill({ title, busy, onRename }: { title: string; busy?:
     if (await onRename?.(next)) setDraft(null);
   };
   const pillClass = "flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm";
-  const label = <><PageGlyph size={18} /><span data-morph-title="" className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
+  const label = <><PageGlyph size={18} /><span className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
   if (!onRename) return <span className={pillClass}>{label}</span>;
   if (draft === null) {
     return (
@@ -287,7 +286,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const frameRef = useRef<HTMLIFrameElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef<PageReadingPlace["selection"]>(null);
-  useLayoutEffect(() => { fadeOwnWindow(rootRef.current); }, []);
   const look = useWidgetTheme(rootRef);
   const theme = look.scheme;
   // OS fullscreen of the page's window (#2043): Electron setFullScreen or the

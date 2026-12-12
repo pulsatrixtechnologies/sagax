@@ -1,4 +1,4 @@
-// Settings > Providers > Models > Modes (owner 2026-11-25, M-20261125-074,
+// Settings > Account > Advanced > Modes (owner 2026-11-25, M-20261125-074,
 // M-20261125-075, #5372): the person chooses the model (and the reasoning)
 // Fast and Expert use, and Heavy's experts. Per person, never per
 // organization, and without an admin: the person's own setting for every one

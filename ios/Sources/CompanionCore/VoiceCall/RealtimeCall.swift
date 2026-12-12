@@ -412,7 +412,7 @@ public final class RealtimeVoiceCall {
     private func dropLine(_ drop: RealtimeDrop) -> String {
         switch drop {
         case .auth: return String(localized: "The call could not sign in. Open the app and try again.")
-        case .key: return String(localized: "The realtime voice refused the key. Check your xAI key in Settings > Providers.")
+        case .key: return String(localized: "The realtime voice refused the key. Check your xAI key in Settings > Account > Connected accounts.")
         case .network: return String(localized: "The call lost the network. Try again in a moment.")
         case .server: return String(localized: "The realtime voice could not start. Try again in a moment.")
         }

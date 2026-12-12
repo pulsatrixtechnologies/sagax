@@ -1,4 +1,4 @@
-// Settings > Computer: the loopback servers fold to one line, and the
+// Settings > Bot > Bots' computer: the loopback servers fold to one line, and the
 // computer's activity never shows the platform or host name of a connection.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

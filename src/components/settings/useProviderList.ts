@@ -1,4 +1,4 @@
-// #4329 lot 1: the data of Settings > Providers, read once for the list and
+// #4329 lot 1: the data of Settings > Account > Connected accounts, read once for the list and
 // for a provider's page (a settings sub-page that mounts on its own): the
 // rows of src/lib/provider-rows.ts grouped by the shared providers, this
 // computer's models and the person's model servers for pi.
@@ -23,7 +23,7 @@ import { PI_SERVER_PREFIX, rememberProviderNames } from "./provider-page-id";
 export { PI_SERVER_PREFIX, focusProviderLine, providerIdOfPage, providerPageId, useProviderFocus, useProviderName, PROVIDER_PAGE_PREFIX } from "./provider-page-id";
 
 /** This person's local model servers (the same GET /api/me/local-models as
- * Settings > Computer had; null on an older server). `set` saves a change. */
+ * Settings > Bot > Bots' computer had; null on an older server). `set` saves a change. */
 export function useLocalModels(): { value: LocalModelSettings | null; set: (patch: { expose?: boolean }) => void } {
   const [value, setValue] = useState<LocalModelSettings | null>(null);
   useEffect(() => {

@@ -410,7 +410,7 @@ phone side (below). No message, memory or routine prompt is answered.
 
 `speech` is the bot's effective voice for its owner, so a phone line speaks
 with the voice set on the bot: the bot's own voice (Edit bot > Voice) when
-it has one, else the owner's own (Settings > Voice), with the rules of the
+it has one, else the owner's own (Settings > Bot > Voice), with the rules of the
 app (`effectiveVoiceChoice`, `spokenVoice` in shared/voice-providers.ts,
 `botSpeech` in shared/voice-mode.ts). It is always the owner's preference,
 whoever reads. `xaiVoice` is the xAI realtime voice of that choice;
@@ -1072,7 +1072,7 @@ turn runs from the holder's own folder. Rule and record:
   `kimiAgent`), `engine` its display name. `holder` and `owner` are people
   (`{ principalId, sub, name }`).
 - `state`: `connected`; `signed_out` or `expired` (its holder signs in to it
-  again in Sagax, Settings > Providers); `holder_disabled` (name another
+  again in Sagax, Settings > Account > Connected accounts); `holder_disabled` (name another
   account); `limited` (its engine refused it at its usage limit, back at
   `until`, epoch ms, when known). The unattended work of its bots, and the
   work that hands to other bots, is held until the account can serve again
@@ -1263,7 +1263,7 @@ subscription or key):
   allowed, else on the first allowed engine installed here; a thread's own
   model on such an engine follows its bot again.
 - The list reaches every open Sagax app in its config (`allowedEngines`,
-  refreshed live): the model picker, Settings > Models and New bot list
+  refreshed live): the model picker, Settings > Account > Advanced and New bot list
   only these providers and their models (`shared/offered-engines.ts`). A
   provider the person already connected but no longer allowed is not
   listed.
@@ -1273,7 +1273,7 @@ Perspicax, Model providers: "Members may use their own account on a
 provider that is not allowed") brings back the 2026-10-27 exception: an
 engine outside `allowedEngines` runs for a person on their own
 subscription or key, never on the organization's key. The person sees it
-in the picker and Settings > Models with "Allowed through your own
+in the picker and Settings > Account > Advanced with "Allowed through your own
 account"; Auto still never picks it, and their bot stays on it when the
 list changes. Turning it off moves such bots to Auto at once, as a change
 of the list does. A sign-in the provider refused since (expired) never

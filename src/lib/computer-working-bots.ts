@@ -1,4 +1,4 @@
-// Settings > Computer: the bots working on the bot's computer right now, so a
+// Settings > Bot > Bots' computer: the bots working on the bot's computer right now, so a
 // person can stop one and let a held-back Update through (the server's 409
 // computer_busy). The list comes from GET /api/computer/working-bots
 // (server/routes/computer-working-bots.ts); the stop reuses the ordinary task

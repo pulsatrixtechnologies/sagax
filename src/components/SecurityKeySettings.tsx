@@ -1,4 +1,4 @@
-// Settings > Security: the person's security keys and passkeys, and which
+// Settings > Permissions: the person's security keys and passkeys, and which
 // approvals need one (shared/step-up.ts). #2080 L2: add creates first then
 // names inline; the seven classes fold under one "Ask for a key for" row
 // with HelpTip hints.

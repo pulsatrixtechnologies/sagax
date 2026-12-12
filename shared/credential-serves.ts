@@ -1,4 +1,4 @@
-// Live "what serves what" view for Settings > Providers (#5180).
+// Live "what serves what" view for Settings > Account > Connected accounts (#5180).
 // Pure mapping only: callers pass each aspect's live facts from the
 // existing resolvers. This file never resolves a key and never holds a secret.
 

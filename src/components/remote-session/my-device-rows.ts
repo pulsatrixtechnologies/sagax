@@ -1,4 +1,4 @@
-// The rows of the person's one device list (Settings > Computer > Devices,
+// The rows of the person's one device list (Settings > Permissions > My devices,
 // #6086), built in one place for that page and for any other view of the same
 // devices: the installs the server lists, this computer first; this computer
 // itself where the server lists none; a phone paired to this computer; and a

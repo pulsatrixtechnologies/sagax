@@ -132,7 +132,7 @@ person who answers it, with the exact scope written on the card
 (`approval.always.scopeLine`): this bot, this tool or kind of action, this
 target. The rule is an owner rule (`server/approvals/owner-approval.ts`, store
 `owner-approvals.json`), the person's own, listed and revocable in
-Settings > Security (`MyApprovalRules`, also `rules.owner` and
+Settings > Permissions (`MyApprovalRules`, also `rules.owner` and
 `rules.ownerDelete` in sagax_settings). Rules:
 
 - Scope: an exact shell line (`command`, argv joined), an exact path
@@ -352,7 +352,7 @@ The maintainer's GO on points 1 and 2 of the bot quality diagnostic. Rules:
 ## Security keys for sensitive approvals (2026-10-16)
 
 A person may ask that some kinds of approval need one of their security keys
-or passkeys (WebAuthn) on top of the tap: Settings > Security
+or passkeys (WebAuthn) on top of the tap: Settings > Permissions
 (`src/components/SecurityKeySettings.tsx`). Classes and classifier in
 `shared/step-up.ts`; keys, ceremonies and verification (`@simplewebauthn/server`)
 in `server/auth/security-keys.ts`; the decision in `server/auth/step-up-gate.ts`; routes
@@ -417,7 +417,7 @@ in `server/routes/security-keys.ts`. Rules, covered by
   the person's mailbox can type it). A pairing code, the phone's
   `/api/pair`, an invite link, a renewal, a bot-act copy and an act-as
   session stamp nothing, and a session stored before this change has none
-  (sign in again). "Sign in again" (Settings > Security for the first key,
+  (sign in again). "Sign in again" (Settings > Permissions for the first key,
   the vault export's refusal) is `/auth/oidc/start?fresh=1`
   (`src/lib/sign-in-again.ts`; the desktop app carries `fresh` to the
   system browser): Perspicax gets `prompt=login` and `max_age=0` and asks
@@ -476,7 +476,7 @@ in `server/routes/security-keys.ts`. Rules, covered by
   brings the app back (`security-key:open`, `security-key:returned`,
   `desktopUiOnly`).
 - The first key's fresh sign-in is said before the person tries:
-  `GET /api/security-keys` carries `needsSignIn`, and Settings > Security
+  `GET /api/security-keys` carries `needsSignIn`, and Settings > Permissions
   shows a "Sign in again" row (the server's Pulsatrix sign-in, else `/pair`;
   the desktop opens it in the system browser) and comes back to that page
   after it (`src/lib/settings-return.ts`, sessionStorage, 15 minutes). The phone opens the same ceremony page in an

@@ -1,4 +1,4 @@
-// Isolated preview of Settings > Computer > Computer care's Update / Recover
+// Isolated preview of Settings > Bot > Bots' computer's Update / Recover
 // row with the working-bots list and Stop buttons, plus the Reset row. Used
 // for headless screenshots (busy with two bots, idle, both themes); no real
 // /api is reached, the status and the working-bots list are injected.

@@ -12,7 +12,7 @@ import { providerCatalog, type CatalogInstance } from "../../shared/provider-cat
  * `accounts=claude|claude-one|openai|openai-solo|xai` (#4415, #4426): a provider's Accounts,
  * `computer=media` with providers=1 (#5742): this computer announces images and voice,
  * `grant=1` with org=1 (#5742): the admin gave the organization's means to members).
- * `desk=1` with org=1: Settings > Computer shows an invented desktop (execution, route, activity). */
+ * `desk=1` with org=1: Settings > Bot > Bots' computer shows an invented desktop (execution, route, activity). */
 export function settingsPagesApi(params: URLSearchParams): Record<string, unknown> {
   const DAY = 86_400_000;
   const NOW = Date.UTC(2026, 9, 28, 14);
@@ -113,6 +113,9 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       { id: "sx-5f6a7b8c9d", name: "Demo backup", url: "http://localhost:4102/v1", configured: false, models: [], provider: "px-own-sx-5f6a7b8c9d" },
     ] } } : {}),
     ...(params.get("keyonly") ? { "/api/instances/meta/api-key": { configured: false } } : {}),
+    "/api/me/sessions": { current: "demo", sessions: [
+      { id: "demo", label: "Demo browser", scopes: ["client"], lastSeenAt: NOW, expiresAt: NOW + 30 * 86_400_000 },
+    ] },
     "/api/me/cloud-agent-providers": { providers: [] },
     // Providers > Advanced: the claude.ai connectors; Memes (Other services); the bots link (the xAI provider)
     "/api/me/harness-connectors": { manageUrl: "https://claude.ai/customize/connectors", canManage: true, enabled: true, claude: { available: true, connectors: [
@@ -140,7 +143,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       ] },
       "/api/me/voice-keys": { elevenlabs: { configured: true, last4: "9f3a" }, fish: { configured: false, last4: null }, xai: { configured: false, last4: null }, openai: { configured: false, last4: null } },
     } : {}),
-    // &desk=1: Settings > Computer on an organization server, invented desktop only.
+    // &desk=1: Settings > Bot > Bots' computer on an organization server, invented desktop only.
     ...(params.get("desk") ? {
       "/api/me/desktop-bridge": {
         connected: true, tunnel: false, networkDesktopId: "11111111-1111-4111-8111-111111111111", routedThisSession: 2,
@@ -162,7 +165,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       },
     } : {}),
     "/api/me/providers": { keys: params.get("empty") ? [] : [{ provider: "elevenlabs", last4: "demo" }, { provider: "openai", last4: "demo" }], servers: [] },
-    // #5180: Settings > Providers > What serves what (mockup D-20261128-011)
+    // #5180: Settings > Account > Connected accounts > What serves what (mockup D-20261128-011)
     "/api/me/credential-serves": {
       organization: params.has("org") || params.has("providers"),
       aspects: [
@@ -279,7 +282,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       } : {}),
       ...(params.get("keys") === "unreadable" ? { unavailable: true } : {}),
     },
-    // Settings > Developer > Per bot (#2658): the first bot's technical cards
+    // Settings > General > Advanced > Per bot (#2658): the first bot's technical cards
     "/api/webhooks": { webhooks: [], attempts: [] },
     "/api/mcp/servers": { servers: [] },
     "/api/bots/bot-0/memory": {

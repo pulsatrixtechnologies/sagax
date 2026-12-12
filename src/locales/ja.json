@@ -1213,7 +1213,7 @@
   "botPanel.access.scopeReadHint": "検索、取得、一覧のみです。",
   "botPanel.access.scopeWrite": "読み書き",
   "botPanel.access.scopeWriteHint": "ツールの許可と送信の上限は引き続き適用されます。",
-  "botPanel.browserSwitchedOff": "内蔵ブラウザはアプリ設定のコンピュータでオフです",
+  "botPanel.browserSwitchedOff": "アプリの設定 → Bot → 詳細設定で内蔵ブラウザがオフになっています",
   "botPanel.loading": "読み込み中…",
   "botPanel.overview.refresh": "更新できませんでした。最後に読み込んだ概要を表示しています。",
   "botPanel.overview.does": "すること",

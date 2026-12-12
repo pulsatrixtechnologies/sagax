@@ -1,5 +1,5 @@
 // Parity lot R7 (O2): the bot's computer's scheduled update, read and set
-// from the phone. Same route as the desktop's Settings > Computer
+// from the phone. Same route as the desktop's Settings > Bot > Bots' computer
 // (src/components/settings/ComputerCareSettings.tsx):
 //
 //   GET /api/computer/maintenance -> { schedule, nextWindowAt, lastResult?, running }

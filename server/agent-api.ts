@@ -374,7 +374,7 @@ export interface AgentModelChoice {
   instance_id: string;
   label: string;
   /** `enabled`: false when the person turned the model off by hand in
-   * their settings (Settings > Models); it stays listed, greyed. */
+   * their settings (Settings > Account > Advanced); it stays listed, greyed. */
   models: Array<{ id: string; label: string; enabled?: boolean;
     /** M-20261123-045: the model's own provider when it is not the engine's
      * ("local" for a model of this computer or of a local server), that

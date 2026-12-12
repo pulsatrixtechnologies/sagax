@@ -62,7 +62,7 @@ describe("owner rule buttons", () => {
   });
 
   // 2026-10-20 (owner, after the reference design): Deny, Always allow, Allow once; Always
-  // deny and the rule's scope live in Settings > Security
+  // deny and the rule's scope live in Settings > Permissions
   it("offers exactly Deny, Always allow and Allow once", () => {
     const result = view();
     const labels = result.buttons.map((button) => button.props.children);

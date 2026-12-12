@@ -1,4 +1,4 @@
-// Settings > Model providers on an organization server: the person's own
+// Settings > Account > Advanced on an organization server: the person's own
 // access on each engine card (one "Pays with" line, Connect or Disconnect,
 // a small link to their keys while no subscription is signed in; the
 // separate "My subscriptions and keys" card is gone since 2026-10-02), and

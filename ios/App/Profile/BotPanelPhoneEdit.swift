@@ -273,7 +273,7 @@ struct PhoneBotCallVoiceCard: View {
     }
 
     /// The voice of this bot's provider (2026-10-29: xAI, OpenAI or
-    /// ElevenLabs, as picked in Settings > Voice or Edit bot > Voice).
+    /// ElevenLabs, as picked in Settings > Bot > Voice or Edit bot > Voice).
     private var botVoice: String { settings.forBot(bot.id).voice }
 
     private var voiceBinding: Binding<String> {

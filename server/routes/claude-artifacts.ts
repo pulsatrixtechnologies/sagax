@@ -148,7 +148,7 @@ export function createClaudeArtifactInternalRoutes(deps: {
     if (!result.ok) {
       if ("unavailable" in result) {
         return json(res, 409, { error: result.unavailable === "not_signed_in"
-          ? "claude_not_signed_in: the person has no Claude login in Sagax (Settings > Models, Claude)."
+          ? "claude_not_signed_in: the person has no Claude login in Sagax (Settings > Account > Connected accounts, Claude)."
           : `claude_${result.unavailable}: no claude.ai account for this person.` });
       }
       if ("blocked" in result) return json(res, 200, { blocked: "other_account", ...(result.account ? { account: result.account } : {}) });

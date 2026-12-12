@@ -4,7 +4,6 @@ import SwiftUI
 import CompanionCore
 
 struct TextBubble: View {
-    @Environment(\.recordZoomNamespace) private var recordZoom
     @Environment(\.themePalette) var themePalette
     @Environment(\.chatLatency) private var latency
     let message: Message
@@ -207,11 +206,10 @@ struct TextBubble: View {
                         .background { latencyProbe(.settled(message.id)) }
                         .accessibilityIdentifier("raw-markdown-\(message.id)")
                 } else {
-                    let markdown = RecordLinks.chipText(text: message.text, recordText: message.recordText) ?? ""
                     MarkdownText(
                         // #4572: a bot's record links draw as chips from `recordText`;
                         // everything else (copy, quote, speech) reads `text`
-                        source: markdown,
+                        source: RecordLinks.chipText(text: message.text, recordText: message.recordText) ?? "",
                         scrollIdentifier: "message-\(message.id)-scroll",
                         mentions: context.mentionPeers,
                         mentionEveryone: context.mentionEveryone,
@@ -222,10 +220,6 @@ struct TextBubble: View {
                     ) { url in
                         openLink(url, message)
                     }
-                        .modifier(CardZoomSource(
-                            sourceID: markdown.localizedCaseInsensitiveContains(RecordLinks.prefix) ? message.id : nil,
-                            namespace: recordZoom
-                        ))
                         .background { latencyProbe(.settled(message.id)) }
                         .foregroundStyle(desktop?.ink ?? BubbleColor.theirsText)
                         .textSelection(.enabled)

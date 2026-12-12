@@ -22,7 +22,7 @@ describe("routine readiness on an organization account for bots (D-20261207-043)
     const blocker = answer.checks.find((check) => !check.ok)!;
     expect(blocker).toMatchObject({ kind: "engine", code: "engine_org_account", params: { engine: "Claude", account: "Acme routines" } });
     expect(blocker.line).toContain("never uses its owner's own account");
-    expect(blocker.line).not.toMatch(/Settings > Model providers/);
+    expect(blocker.line).not.toMatch(/Settings > Account > Advanced/);
     expect(loadRoutineReadiness([blocker])).toEqual([blocker]);
   });
 

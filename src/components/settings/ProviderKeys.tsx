@@ -119,7 +119,7 @@ export function KeyInKeys({ row, saved, included = false, optional = false, miss
           type="button"
           data-add-in-keys={row}
           onClick={() => {
-            // 2026-10-30: keys are on Providers; the link opens it with the
+            // 2026-10-30: keys are on Account > Connected accounts; the link opens it with the
             // key's own dialog (the dialog waits for the page to mount)
             dispatch({ type: "toggleAppSettings", open: true, section: "providers" });
             openProviderKeyDialog(row);

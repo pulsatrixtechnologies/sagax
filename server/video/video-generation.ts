@@ -54,7 +54,7 @@ function providerFailure(result: VideoProviderResult): { code: string; error: st
   const detail = result.error?.message?.replace(/https?:\/\/\S+/g, "[link]").replace(/\s+/g, " ").trim().slice(0, 200);
   const advice: Record<string, string> = {
     invalid_argument: "xAI refused the parameters, the image or the content (moderation included). Change them and generate again.",
-    permission_denied: "This xAI API key's team cannot generate videos. Check the account in Settings > Providers.",
+    permission_denied: "This xAI API key's team cannot generate videos. Check the account in Settings > Account > Connected accounts.",
     failed_precondition: "xAI cannot make this video with this model, mode or resolution. Change them and generate again.",
     service_unavailable: "xAI video generation is unavailable right now. Generate again later.",
     internal_error: "xAI failed while generating. Generate again; if it persists, give xAI the request_id.",

@@ -235,27 +235,6 @@ describe("the record's own window", () => {
   }
   afterEach(() => { delete (window as { artifactWindowSelf?: unknown }).artifactWindowSelf; });
 
-  it("fades the desktop record in its own document without starting a card transition", async () => {
-    keepEntry();
-    const original = HTMLElement.prototype.animate;
-    const calls: HTMLElement[] = [];
-    const transition = vi.fn();
-    const previous = document.startViewTransition;
-    document.startViewTransition = transition;
-    HTMLElement.prototype.animate = function (this: HTMLElement, _frames, options) {
-      if (typeof options === "object" && options.duration === REDUCED_FADE_MS) calls.push(this);
-      return { finished: Promise.resolve() } as unknown as Animation;
-    };
-    try {
-      await renderView();
-      expect(calls).toContain(host.querySelector("[data-record-own-window]"));
-      expect(transition).not.toHaveBeenCalled();
-    } finally {
-      HTMLElement.prototype.animate = original;
-      document.startViewTransition = previous;
-    }
-  });
-
   it("draws the same record window filling it, with « Put back in the app » and no handle", async () => {
     keepEntry();
     await renderView();

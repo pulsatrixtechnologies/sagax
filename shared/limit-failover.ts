@@ -207,7 +207,7 @@ export function limitFailoverText(line: LimitFailoverLine, clock: (at: number) =
     case "signedOut":
       return `${line.from} is signed out, so ${line.to} took over this turn.`;
     case "signedOutNotice":
-      return `${line.from} is signed out, so ${line.to} answers meanwhile. Sign in again in Settings → Model providers and accounts to keep using ${line.from}.`;
+      return `${line.from} is signed out, so ${line.to} answers meanwhile. Sign in again in Settings > Account > Advanced to keep using ${line.from}.`;
   }
 }
 

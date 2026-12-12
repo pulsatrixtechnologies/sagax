@@ -28,7 +28,7 @@ export function EngineCard({ instance, personal, bare = false, children }: {
   /** On an organization server: the signed-in person's own access (who
    * pays for their turns) instead of the server's account and readiness. */
   personal?: { ready: boolean; line: string; turns: string };
-  /** 2026-10-30: the body only, inside a row of Settings > Providers that
+  /** 2026-10-30: the body only, inside a row of Settings > Account > Connected accounts that
    * draws its own heading. */
   bare?: boolean;
   children: ReactNode;

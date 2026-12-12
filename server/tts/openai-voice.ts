@@ -87,9 +87,9 @@ export function openAiRefusal(status: number, body = "", catalog = false): strin
   const said = detail(body);
   const tag = `${said.code ?? ""} ${said.type ?? ""}`;
   if (/insufficient_quota|billing|credit/i.test(tag) || status === 402) return catalog ? catalogVoiceWord("credits") : "The OpenAI account needs credits to generate speech.";
-  if (status === 401 || status === 403 || /invalid_api_key|permission/i.test(tag)) return catalog ? catalogVoiceWord("key") : "OpenAI rejected the key or its permissions. Check the OpenAI key in Settings > Providers > Voice.";
+  if (status === 401 || status === 403 || /invalid_api_key|permission/i.test(tag)) return catalog ? catalogVoiceWord("key") : "OpenAI rejected the key or its permissions. Check the OpenAI key in Settings > Bot > Voice.";
   if (status === 429) return catalog ? catalogVoiceWord("busy") : "OpenAI is rate-limiting speech. Wait a moment and try again.";
-  if (status === 404 || (status === 400 && said.param === "voice")) return catalog ? catalogVoiceWord("voice") : "OpenAI could not find that voice. Pick another voice in Settings > Providers > Voice.";
+  if (status === 404 || (status === 400 && said.param === "voice")) return catalog ? catalogVoiceWord("voice") : "OpenAI could not find that voice. Pick another voice in Settings > Bot > Voice.";
   if (catalog) return catalogVoiceWord(status >= 500 ? "down" : "failed", { status });
   return `OpenAI voice failed (HTTP ${status}). Try again later.`;
 }

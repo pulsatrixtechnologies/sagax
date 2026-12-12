@@ -154,13 +154,13 @@ between users. Keep these rules, covered by `server/safety/moderation.test.ts`,
   organization's admins and the operator (a solo server's owner) only
   (`audience`). Admins read `GET /api/moderation/reports` and mark one
   handled (`POST .../:id/resolve`), admin scope; the desktop shows them in
-  Settings > Notifications > Reports. A bot's reply keeps its own Report
+  Settings > Permissions > Privacy > Reports. A bot's reply keeps its own Report
   on iOS (an email to Pulsatrix, `MessageReport.swift`).
 - Block is personal: `GET/POST /api/me/blocks`, `DELETE /api/me/blocks/:id`,
   the session's person only. Clients fold the person's lines into "Message
   from a blocked person" (Show opens it) for that person only; nothing
   changes for anyone else and no admin option turns Report or Block off.
-  Unblock: desktop Settings > Notifications, iOS Settings > Privacy and
+  Unblock: desktop Settings > Permissions > Privacy, iOS Settings > Privacy and
   security, or the message menu.
 - Terms: `GET/POST /api/me/terms`, accepted once per person with the date
   (`TERMS_VERSION`), asked by the desktop (`TermsGate`) and the phone
@@ -202,7 +202,7 @@ covered by `server/messages/read-receipts.test.ts`, `server/messages/read-receip
   a running turn counts when the next prompt carries it. Delivery to a peer
   bot through ask_bot keeps its own receipt (`peerDeliveryReceipt`).
 - Privacy: in a conversation between two people, a person whose preference
-  `sagax.readReceipts.v1` is `off` (Settings > Privacy > Send read receipts,
+  `sagax.readReceipts.v1` is `off` (Settings > Permissions > Privacy > Send read receipts,
   organization server only, synced through `/api/me/preferences`) is shown
   to nobody, sees nobody's, and leaves no new position. Rooms and bots always
   show. Changing the choice sends `{ kind: "thread.read", threadId, reset }`
@@ -290,7 +290,7 @@ rules, covered by `shared/presence.test.ts`, `server/people/presence.test.ts`,
   (`presenceFrameAllowed`); the copy with `audience` (the person's own real
   state) reaches that person only. Presence is never written to a chat, the
   journal, a backup or a package.
-- Privacy: Settings > Privacy (`src/components/PrivacySettings.tsx`, next
+- Privacy: Settings > Permissions > Privacy (`src/components/PrivacySettings.tsx`, next
   to "Send read receipts") > "Show when I am online" (on by default) is the
   synced preference `sagax.presenceVisible.v1` ("0" hides). A hidden
   person reads as offline with no last-seen time for everyone else; they

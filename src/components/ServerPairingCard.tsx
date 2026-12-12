@@ -1,5 +1,5 @@
 // The one-time pairing code of a server (POST /api/auth/pairing): the "Pairing
-// code" way to add a device on the Devices page (Settings > Computer > Devices,
+// code" way to add a device on the Devices page (Settings > Permissions > My devices,
 // #6086), with a QR for the phone app or a link and a code for another client
 // (an MCP client, a command-line client, a second desktop app). It is the form
 // alone: the devices that hold a session are rows of the page's one device list

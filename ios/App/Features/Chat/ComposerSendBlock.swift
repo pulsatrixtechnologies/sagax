@@ -44,7 +44,7 @@ extension ChatView {
     }
 
     /// "Connect <engine>": the engines settings where the app has them (the
-    /// iPad's Settings > Models and voice), the settings sheet on a phone.
+    /// iPad's Settings > Account > Advanced), the settings sheet on a phone.
     func connectSendBlockEngine() {
         dictation.stop()
         composerFocused = false

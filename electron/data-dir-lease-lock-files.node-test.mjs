@@ -19,6 +19,12 @@ import {
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const LEASE_NAME = "openmausbot-server.lease";
+/**
+ * The identifier of a machine that is not this one. A record carrying it names
+ * another computer whatever its host name or boot id, because no second machine
+ * draws the same identifier and no shared file carries it over.
+ */
+const OTHER_MACHINE = "a1b2c3d4e5f60718";
 const roots = [];
 
 function temporaryDirectory(name = "data") {
@@ -221,10 +227,11 @@ test("a crashed stale-lease reaper can be succeeded without concurrent ownership
   const reaperToken = randomUUID();
   const leasePath = path.join(dataDir, LEASE_NAME);
   // Recovery requires a locally verifiable pid on Linux, including for the dead reaper.
-  const { pidns } = recordWrittenByThisProcess(dataDir);
+  const { pidns, mid } = recordWrittenByThisProcess(dataDir);
   const owner = {
     ...(pidns ? { pidns } : {}),
     version: 1,
+    mid,
     pid: deadOwnerPid,
     host: hostname(),
     token: ownerToken,
@@ -233,6 +240,7 @@ test("a crashed stale-lease reaper can be succeeded without concurrent ownership
   const reaper = {
     version: 1,
     ...(pidns ? { pidns } : {}),
+    mid,
     pid: deadReaperPid,
     host: hostname(),
     token: reaperToken,
@@ -307,18 +315,22 @@ test("a foreign-host reaper fails closed and identifies its preserved recovery r
   const leasePath = path.join(dataDir, LEASE_NAME);
   const ownerToken = randomUUID();
   // Prove the owner is dead on Linux so recovery reaches the foreign reaper.
-  const { pidns } = recordWrittenByThisProcess(dataDir);
+  const { pidns, mid } = recordWrittenByThisProcess(dataDir);
   const owner = {
     ...(pidns ? { pidns } : {}),
     version: 1,
+    mid,
     pid: await exitedPid(),
     host: hostname(),
     token: ownerToken,
     createdAt: Date.now() - 2_000,
   };
   const reaperPath = `${leasePath}.reap-${ownerToken}`;
+  // The reaper is another computer's: its own identifier, and a host name that
+  // is not this one's. A shared host name alone would not say so (#7390).
   const reaper = {
     version: 1,
+    mid: OTHER_MACHINE,
     pid: process.pid,
     host: hostname() === "other-host.example" ? "another-host.example" : "other-host.example",
     token: randomUUID(),
@@ -499,7 +511,9 @@ test("a delegated child this computer left under its old hostname cannot block a
 test("a lease under another name from another boot still fails closed, and says how to recover", async () => {
   const { dataDir } = temporaryDirectory();
   const current = recordWrittenByThisProcess(dataDir);
-  const foreign = { host: renamedHost(current), boot: randomUUID(), pid: await exitedPid(), token: randomUUID() };
+  // Another computer's: its own identifier, not this machine's. The name and
+  // the boot id it carries would not settle that on their own (#7390).
+  const foreign = { mid: OTHER_MACHINE, host: renamedHost(current), boot: randomUUID(), pid: await exitedPid(), token: randomUUID() };
   const leasePath = plantOwner(dataDir, foreign);
   const planted = JSON.parse(readFileSync(leasePath, "utf8"));
   assert.throws(() => acquireDataDirLease(dataDir), (error) => {
@@ -668,6 +682,19 @@ function withIdentity(t, { ns, starts = {} }) {
   t.after(() => setProcessIdentityProbesForTesting(null));
 }
 
+/**
+ * A record another computer wrote, kept as it wrote it: its own machine
+ * identifier, its own pid, and the lock mark its owner left behind. The
+ * identifier is the one field a shared file cannot carry over, so the record
+ * names a machine this process is not.
+ */
+function plantAnotherMachine(dataDir, overrides) {
+  const base = { ...recordWrittenByThisProcess(dataDir), ...overrides, mid: OTHER_MACHINE };
+  const leasePath = path.join(dataDir, LEASE_NAME);
+  writeFileSync(leasePath, `${JSON.stringify(base)}\n`, { mode: 0o600 });
+  return { leasePath, record: base };
+}
+
 test("a pid reused by another process in the same namespace no longer blocks startup", (t) => {
   const sleeper = liveSleeper(t);
   withIdentity(t, { ns: "pid:[4026532002]", starts: { [process.pid]: 900, [sleeper.pid]: 950 } });
@@ -827,6 +854,40 @@ test("a live server in a sibling container sharing the volume is refused at once
   assert.equal(dataDirLeaseIsActive(dataDir), false);
   const lease = acquireDataDirLease(dataDir);
   assert.equal(lease.release(), true);
+});
+
+// #7390. Two computers carrying one host name, sharing one data directory on a
+// volume whose locks do not cross machines. Each read the other's record as its
+// own stale one, because a host name and a pid do not name a machine and a share
+// carries a boot id neither computer's kernel wrote. The record now names the
+// machine that wrote it, read from that machine's own system.
+test("a computer carrying the same host name keeps the other's lease, in every record shape", (t) => {
+  const { dataDir } = temporaryDirectory();
+  // The other machine's own pid, alive in this pid space too, so no pid check
+  // can say whose record this is; its lock does not cross to this machine.
+  const sleeper = liveSleeper(t);
+  const kept = (leasePath) => {
+    assert.throws(() => acquireDataDirLease(dataDir), (error) => {
+      assert.match(error.message, /already owned by a process on another machine/i);
+      assert.ok(error.message.includes(`delete ${JSON.stringify(leasePath)} and start again`));
+      return true;
+    });
+    assert.equal(dataDirLeaseIsActive(dataDir), true);
+    return readFileSync(leasePath, "utf8");
+  };
+  for (const lock of [1, undefined]) {
+    const { leasePath, record } = plantAnotherMachine(dataDir, { pid: sleeper.pid, token: randomUUID(), lock });
+    assert.equal(record.host, hostname(), "the two computers carry one host name");
+    assert.equal(JSON.parse(kept(leasePath)).mid, OTHER_MACHINE);
+    rmSync(leasePath);
+  }
+  // A record from before the identifier was written names no machine at all.
+  const { mid: _mid, ...legacy } = recordWrittenByThisProcess(dataDir);
+  const leasePath = path.join(dataDir, LEASE_NAME);
+  writeFileSync(leasePath, `${JSON.stringify({ ...legacy, pid: sleeper.pid, token: randomUUID(), lock: 1 })}\n`, { mode: 0o600 });
+  const planted = readFileSync(leasePath, "utf8");
+  assert.throws(() => acquireDataDirLease(dataDir), /already owned by a process on another machine/i);
+  assert.equal(readFileSync(leasePath, "utf8"), planted);
 });
 
 test("a holder that is frozen or stopped keeps the directory: nothing has to be refreshed", async (t) => {

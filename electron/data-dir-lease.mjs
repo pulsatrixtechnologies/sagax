@@ -14,6 +14,7 @@ const CHILD_LEASE_ENV = "OPENMAUSBOT_INTERNAL_DATA_DIR_LEASE";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_PID = 0x7fffffff;
 const MAX_BOOT_ID = 128;
+const MACHINE_ID = /^[0-9a-f]{1,64}$/;
 const MAX_REAPER_GENERATIONS = 128;
 
 export class DataDirLeaseError extends Error {
@@ -71,6 +72,54 @@ function normalizeBootId(value) {
 function bootSession() {
   if (cachedBootSession === undefined) cachedBootSession = readBootSession();
   return cachedBootSession;
+}
+
+/**
+ * A name is not an identity (2026-12-11, issue #7390). Two computers carrying
+ * one host name that share a data directory on a volume whose locks do not
+ * cross machines could each read the other's lease as a stale one and remove
+ * it, because the record named its owner by host name and pid alone. The boot
+ * id cannot settle that either: a share carries the record but not the kernel
+ * that wrote it, so both read one boot id there.
+ *
+ * This identifier belongs to the machine and nothing else, read from its own
+ * system and never from the data directory: the folder is what the two share,
+ * so a file written there would name the same machine to both. Like the boot
+ * id it only ever proves a record DEAD, never alive; an unreadable one is not a
+ * failure to start, and the lease falls back to the record checks, which fail
+ * closed as they do for a record from an older build.
+ */
+let cachedMachineId;
+
+function normalizeMachineId(value) {
+  const id = String(value).trim().replace(/-/g, "").toLowerCase();
+  return MACHINE_ID.test(id) ? id : null;
+}
+
+function readMachineId() {
+  try {
+    if (process.platform === "linux") return normalizeMachineId(readFileSync("/etc/machine-id", "utf8"));
+    if (process.platform === "darwin") {
+      return normalizeMachineId(execFileSync("/usr/sbin/sysctl", ["-n", "kern.uuid"], {
+        encoding: "utf8",
+        timeout: 5_000,
+        stdio: ["ignore", "pipe", "ignore"],
+      }));
+    }
+  } catch {
+    // An unreadable machine id is not a startup failure.
+  }
+  return null;
+}
+
+/** Stable for the machine's lifetime; a platform with no id reports null there. */
+function machineId() {
+  if (cachedMachineId === undefined) cachedMachineId = readMachineId();
+  return cachedMachineId;
+}
+
+function isMachineIdentity(value) {
+  return value === null || (typeof value === "string" && MACHINE_ID.test(value));
 }
 
 function uptimeMs() {
@@ -189,9 +238,10 @@ function processIdentity() {
  * owner is gone. Inside one pid namespace that verdict is not enough on its
  * own: the pid and its start time still have to agree the owner is gone, so a
  * lock dropped by a plain open and close of the lock file cannot pass a live
- * owner for a dead one. The verdict is trusted only for a record from this
- * kernel (the same boot id; without one, the same host name): a network share
- * may not carry locks between computers, which keep the other-machine refusal.
+ * owner for a dead one. The verdict is trusted only for a record this machine
+ * wrote, which is the one its own identifier marks: a network share may not
+ * carry locks between computers, and a record from one names another computer's
+ * kernel, so both keep the other-machine refusal (#7390).
  *
  * The lock file is never unlinked (a new file would be another lock) and never
  * opened outside SQLite: closing any other descriptor on it would drop this
@@ -339,10 +389,14 @@ function probeDirectoryLock(leasePath) {
   }
 }
 
-/** Whether this kernel sees the owner's lock: the same boot id, or without one (Windows) the same host name. */
+/**
+ * Whether this kernel sees the owner's lock. A record with no identifier of
+ * this machine cannot say whose lock it names: a host name is shared by two
+ * computers, and on a share both read one boot id that neither kernel wrote.
+ * Such a record falls back to the record checks, which fail closed.
+ */
 function lockSeenHere(owner) {
-  const boot = bootSession();
-  return boot !== null ? owner.boot === boot : owner.host === hostname();
+  return owner.mid === machineId();
 }
 
 /** This process and the record share one pid namespace, so the pid can be checked. */
@@ -426,18 +480,19 @@ function ownerIsAlive(owner, lock) {
 }
 
 /**
- * Whether a record was written on this computer. The hostname alone cannot
+ * Whether a record was written on this computer. The host name alone cannot
  * say: macOS renames the host when it joins another network, so a lease left
  * by a crash on one network looked like another machine's on the next and the
- * desktop refused to start until the file was deleted by hand (MOCA-270).
- * The same boot session proves it too — the id is random per boot, so no two
- * computers ever share one. A record from an earlier boot under another name
- * cannot be told apart from another computer's and still fails closed.
+ * desktop refused to start until the file was deleted by hand (MOCA-270). Two
+ * computers that keep one name cannot be told apart by it either (#7390), and
+ * a boot id read from a share names a boot neither computer ran.
+ *
+ * Only the machine's own identifier says so. A record carrying none was
+ * written before the identifier existed: it cannot be told apart from another
+ * computer's, so it fails closed rather than being read as this one's.
  */
 function sameMachine(record) {
-  if (record.host === hostname()) return true;
-  const boot = bootSession();
-  return boot !== null && typeof record.boot === "string" && record.boot === boot;
+  return record.mid === machineId();
 }
 
 /** What to do when a record really does look like another computer's. */
@@ -459,7 +514,9 @@ function isLeaseOwner(value) {
     && Number.isFinite(value.createdAt)
     && value.createdAt > 0
     // Optional so a lease written by an older build stays readable rather
-    // than bricking startup on an "invalid lease" during the upgrade.
+    // than bricking startup on an "invalid lease" during the upgrade. One
+    // without it is this computer's or another's, and fails closed.
+    && (value.mid === undefined || isMachineIdentity(value.mid))
     && (value.boot === undefined || isBootIdentity(value.boot))
     && (value.uptime === undefined || (Number.isInteger(value.uptime) && value.uptime >= 0))
     && (value.pidns === undefined || (typeof value.pidns === "string" && PID_NAMESPACE.test(value.pidns)))
@@ -596,6 +653,7 @@ function newRecord(lock) {
     host: hostname(),
     token: randomUUID(),
     createdAt: Date.now(),
+    mid: machineId(),
     boot: bootSession(),
     uptime: uptimeMs(),
     ...processIdentity(),

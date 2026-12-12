@@ -64,7 +64,10 @@ describe("Sagax data-directory lease", () => {
     // platforms that expose no boot id, so it is checked separately.
     // pidns/start (Linux only) tell a restarted container's reused pid from the owner.
     // lock: the owner holds the directory lock, which ends with its process.
-    const { boot, pidns, start, ...rest } = stored;
+    // mid: which machine wrote it. A host name is shared by two computers that
+    // keep one name, so it cannot tell them apart, and the identifier is read
+    // from the machine's own system rather than the shared data directory.
+    const { boot, pidns, start, mid, ...rest } = stored;
     if (process.platform === "linux") {
       expect(pidns).toMatch(/^pid:\[\d+\]$/);
       expect(Number.isSafeInteger(start)).toBe(true);
@@ -81,8 +84,10 @@ describe("Sagax data-directory lease", () => {
       lock: 1,
     });
     expect(boot === null || (typeof boot === "string" && boot.length > 0)).toBe(true);
+    // Windows has no machine identifier to read, so mid is null there.
+    expect(mid === null || (typeof mid === "string" && /^[0-9a-f]{1,64}$/.test(mid))).toBe(true);
     expect(Object.keys(stored).filter((key) => key !== "pidns" && key !== "start").sort()).toEqual(
-      ["boot", "createdAt", "host", "lock", "pid", "token", "uptime", "version"],
+      ["boot", "createdAt", "host", "lock", "mid", "pid", "token", "uptime", "version"],
     );
     expect(() => acquireDataDirLease(dir)).toThrow(/already using this data directory/i);
 

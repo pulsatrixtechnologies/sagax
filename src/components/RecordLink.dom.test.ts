@@ -653,9 +653,13 @@ describe("the card", () => {
     await act(async () => { chip.click(); });
     await advance(50);
     expect(card()!.getAttribute("aria-busy") ?? card()!.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(card());
+    const mark = card()!.querySelector("[data-record-head] [data-morph-image]");
+    expect(mark).not.toBeNull();
     expect(document.activeElement?.getAttribute("aria-label")).not.toBe("Fermer");
     await act(async () => { release(); await Promise.resolve(); });
     await advance(50);
+    expect(card()!.querySelector("[data-record-head] [data-morph-image]")).toBe(mark);
     expect(document.activeElement?.hasAttribute("data-hover-card-first")).toBe(true);
   });
 

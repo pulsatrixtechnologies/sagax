@@ -133,45 +133,63 @@ suite("composer and record window fluidity in Chrome", () => {
     await page.emulateMedia({ reducedMotion: mode === "system" ? "reduce" : "no-preference" });
     await page.goto(`${base}/src/gallery/record-window.html?lang=en&scene=ticket`);
     if (mode === "in-app") await page.evaluate(() => { document.documentElement.dataset.reducedMotion = "true"; });
-    await page.addStyleTag({ content: `[data-record-card], [data-record-window] { animation-play-state: paused !important; }` });
+    const reduced = mode === "system" || mode === "in-app";
     const chip = page.locator('[data-record-link="ticket"]').first();
     if (mode === "warm") {
       await chip.hover();
       await page.waitForTimeout(250);
     }
-    const source = (await chip.boundingBox())!;
-    await chip.click();
-    const frame = page.locator("[data-record-window]").first();
-    const motion = await frame.evaluate((frame) => {
-      const host = frame.closest("[data-record-card]")!;
-      const style = getComputedStyle(frame);
-      const box = frame.getBoundingClientRect();
-      return {
-        name: style.animationName,
-        duration: style.animationDuration,
-        transform: style.transform,
-        hostName: getComputedStyle(host).animationName,
-        hostDuration: getComputedStyle(host).animationDuration,
-        box: { x: box.x, y: box.y, width: box.width, height: box.height },
+    const source = await chip.boundingBox();
+    if (reduced) await page.evaluate(() => {
+      // Keep a handle even if the short fade ends before the click returns.
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args);
+        if (this.matches("[data-record-card-body], [data-record-card]")) {
+          (window as Window & { recordFade?: Animation }).recordFade = animation;
+        }
+        return animation;
       };
     });
-
-    if (mode === "system" || mode === "in-app") {
-      expect(motion.transform).toBe("none");
-      expect(motion.hostName).toBe("motion-fade-in");
-      expect(motion.hostDuration).toBe(`${MOTION_MS.micro / 1000}s`);
+    // The shared transition animates a snapshot. Under reduced motion the
+    // record frame itself fades. A cancelled grow must fail this check.
+    const measureMotion = async () => (await page.waitForFunction((fade) => {
+      const frame = document.querySelector("[data-record-card-body]");
+      const animation = fade
+        ? (window as Window & { recordFade?: Animation }).recordFade
+        : document.getAnimations().find((a) => a.effect instanceof KeyframeEffect &&
+            a.effect.pseudoElement?.startsWith("::view-transition-group(morph-surface-record"));
+      if (!animation) return false;
+      if (fade) delete (window as Window & { recordFade?: Animation }).recordFade;
+      const effect = animation.effect as KeyframeEffect;
+      const first = effect.getKeyframes()[0]!;
+      const origin = new DOMMatrix(first.transform ? String(first.transform) : undefined);
+      const result = {
+        duration: effect.getComputedTiming().duration,
+        x: origin.e, y: origin.f,
+        width: parseFloat(String(first.width)), height: parseFloat(String(first.height)),
+        transform: first.transform, inert: frame?.closest("[inert]") != null,
+      };
+      return animation.finished.then(() => result);
+    }, reduced, { timeout: 5000 })).jsonValue();
+    await chip.click();
+    const entrance = await measureMotion();
+    if (!entrance) throw new Error("Missing record entrance");
+    expect(entrance.duration).toBe(reduced ? MOTION_MS.micro : MOTION_MS.ui);
+    if (reduced) {
+      expect(entrance.transform).toBeUndefined();
+      await expect.poll(() => page.evaluate(() =>
+        document.activeElement === document.querySelector("[data-record-card] [data-hover-card-first]"),
+      )).toBe(true);
     } else {
-      expect(motion.name).toBe("record-window-grow");
-      expect(motion.duration).toBe(`${MOTION_MS.ui / 1000}s`);
       for (const edge of ["x", "y", "width", "height"] as const) {
-        expect(Math.abs(motion.box[edge] - source[edge])).toBeLessThan(1);
+        expect(Math.abs(entrance[edge] - source![edge])).toBeLessThan(1);
       }
     }
     await page.keyboard.press("Escape");
-    const exit = await page.locator("[data-record-card]").first().evaluate((host) => ({
-      duration: getComputedStyle(host).animationDuration,
-      inert: host.hasAttribute("inert"),
-    }));
-    expect(exit).toEqual({ duration: `${MOTION_MS.micro / 1000}s`, inert: true });
+    const exit = await measureMotion();
+    expect(exit && exit.duration).toBe(MOTION_MS.micro);
+    if (reduced) expect(exit && exit.inert).toBe(true);
+    await page.locator("[data-record-window]").waitFor({ state: "detached" });
   }, 30_000);
 });

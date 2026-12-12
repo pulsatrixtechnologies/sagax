@@ -142,7 +142,12 @@ const RoomyContext = createContext(false);
 /** The card icon, product list icon or a neutral tile with the product's first letter. */
 export function RecordProductMark({ product, iconUrl, className = MARK }: { product?: RecordCardProduct; iconUrl?: string; className?: string }) {
   const logo = iconUrl ?? product?.iconUrl ?? null;
-  return <ServiceIcon key={logo ?? ""} card={{ logo, domain: null, label: product?.name || "?" }} className={cn(className, "text-[10px] leading-none")} />;
+  // Keep the transition target mounted when a late logo replaces the icon.
+  return (
+    <span data-morph-image="" className={cn("inline-flex", className)}>
+      <ServiceIcon key={logo ?? ""} card={{ logo, domain: null, label: product?.name || "?" }} className="size-full rounded-[inherit] text-[10px] leading-none" />
+    </span>
+  );
 }
 
 const BUTTON_INTERACTION = "hover:bg-popover-hover focus-visible:bg-popover-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
@@ -967,7 +972,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     const words = chipTitle(label);
     const title = card && (titleEdit
       ? <RecordTitle key={`${record.product}/${record.kind}/${record.id}`} title={card.title} edit={titleEdit} />
-      : <p dir="auto" className={cn(DIALOG.title, "shrink-0 break-words px-5 pb-4 pt-2", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
+      : <p dir="auto" data-morph-title="" className={cn(DIALOG.title, "shrink-0 break-words px-5 pb-4 pt-2", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
     const body = (() => {
       if (missBody) return <div className="min-h-0 flex-1 overflow-y-auto">{missBody}</div>;
       if (!card) {

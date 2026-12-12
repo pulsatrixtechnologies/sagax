@@ -1229,7 +1229,7 @@
   "botPanel.access.scopeReadHint": "Nur suchen, abrufen und auflisten.",
   "botPanel.access.scopeWrite": "Lesen und schreiben",
   "botPanel.access.scopeWriteHint": "Werkzeugfreigaben und Versandlimits gelten weiter.",
-  "botPanel.browserSwitchedOff": "Der integrierte Browser ist unter Einstellungen → Bot → Advanced deaktiviert",
+  "botPanel.browserSwitchedOff": "Der eingebaute Browser ist unter Einstellungen, Computer ausgeschaltet",
   "botPanel.loading": "Laden…",
   "botPanel.overview.refresh": "Aktualisieren fehlgeschlagen. Der zuletzt geladene Überblick wird gezeigt.",
   "botPanel.overview.does": "Tut",

@@ -1211,7 +1211,7 @@
   "botPanel.access.scopeReadHint": "Solo buscar, obtener y listar.",
   "botPanel.access.scopeWrite": "Lectura y escritura",
   "botPanel.access.scopeWriteHint": "Las concesiones de herramientas y los límites de envío siguen vigentes.",
-  "botPanel.browserSwitchedOff": "El navegador integrado está desactivado en Ajustes → Bot → Advanced",
+  "botPanel.browserSwitchedOff": "El navegador integrado está desactivado en Ajustes, Ordenadores",
   "botPanel.loading": "Cargando…",
   "botPanel.overview.refresh": "No se pudo actualizar. Se muestra el último resumen cargado.",
   "botPanel.overview.does": "Hace",

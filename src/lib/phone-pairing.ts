@@ -1,5 +1,5 @@
 // Phone pairing, as this window can do it, and the request that opens it.
-// The pairing lives on the Devices page (Settings > Permissions > My devices,
+// The pairing lives on the Devices page (Settings > Permissions > Devices,
 // #6086): `phonePairingSettingsAction` opens that page with the phone flow
 // in view. Pairing targets are:
 //

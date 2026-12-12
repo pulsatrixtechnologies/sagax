@@ -140,7 +140,7 @@ pull or build a new release.
 ## Connect ChatGPT from the browser
 
 A browser paired with Full access can connect an installed Codex CLI without opening a
-terminal: **Settings → Account → Advanced → Codex → Connect ChatGPT**. Sagax starts
+terminal: **Settings → Engines → Codex → Connect ChatGPT**. OMB starts
 `codex login --device-auth` on the server and shows a one-time code. Choose
 **Open sign-in page**, enter the code on OpenAI's page, and complete sign-in
 with your own account. OMB checks for completion and refreshes the model list.
@@ -314,13 +314,13 @@ this checkout, so keep the folder in place (and build it again after a
 `git pull`).
 
 Engine CLIs read their logins from the service user's home: sign them in
-from Settings → Account → Advanced (below), or as that user in a terminal, before you
+from Settings → Engines (below), or as that user in a terminal, before you
 rely on routines running unattended.
 
 ## Installing the engines without a terminal
 
 Engines whose installer is an npm package (Claude Code, Codex, OpenCode,
-MiniMax, pi) can be installed and updated from **Settings → Account → Advanced** when
+MiniMax, pi) can be installed and updated from **Settings → Engines** when
 npm is on the server's PATH. OMB runs `npm install -g` as its own user into
 `<data dir>/tools/npm`, so nothing needs sudo and nothing touches a global
 prefix; that folder goes ahead of everything else on the engines' PATH, so
@@ -337,7 +337,7 @@ that makes one read-only request to the provider from the server.
 
 - **Anthropic API key**: while one is saved, every Claude bot runs on it and
   Claude Code reports the real cost per turn to the usage ledger. Nobody has
-  to sign in, and Settings → Account → Advanced shows "workspace API key" instead of a
+  to sign in, and Settings → Engines shows "workspace API key" instead of a
   person. Remove the key to go back to personal logins. The server's own
   `ANTHROPIC_API_KEY` environment variable is deliberately ignored; use the
   page, `config.json`, or `SAGAX_ANTHROPIC_API_KEY`.
@@ -410,7 +410,7 @@ always prints.
 
 ## Signing the engines in without a terminal
 
-On a hosted server, the engine CLIs sign in from Settings → Account → Advanced:
+On a hosted server, the engine CLIs sign in from Settings → Engines:
 
 - **Codex**: "Connect ChatGPT" shows a one-time code to enter on OpenAI's
   device page. Once connected, Settings names the account and offers
@@ -480,7 +480,7 @@ with **Copy** and **Not now**; **Copy** takes you to this computer's
 start it (a server's own page never starts a copy itself). Any time later, that
 button on the server's row replaces what the server has (backed up on the
 server first; **Swap {server} back** puts it back; copying again replaces that
-backup, and the panel says so). On the server's own page, **Settings → General → Backups and storage
+backup, and the panel says so). On the server's own page, **Settings → Backups
 → Import from this computer** leads to the same place. No file, no password: the app uploads the encrypted workspace
 backup directly, continues where a dropped connection left it, and the server
 restarts itself to install it. API keys, engine sign-ins and paired devices
@@ -869,10 +869,10 @@ id).
   can write to it. Removing someone takes effect at once: their lists and
   live updates lose the bot and its thread answers 404.
 - Engine access: the person who speaks pays (2026-10-01; see "Who pays
-  for a turn" below). The keys an admin sets in Settings > Account > Connected accounts are
+  for a turn" below). The keys an admin sets in Settings > Connections are
   the organization's key, used automatically after a person's own
   subscription and key, and only on a key-backed engine (Claude, Mistral,
-  xAI, OpenAI compatible or OpenCode with a key in Settings > Account > Connected accounts).
+  xAI, OpenAI compatible or OpenCode with a key in Settings > Connections).
   The engines logged in on the server itself no longer serve anyone, admins
   included: each person signs in their own. When nothing serves a turn, or
   the bot's engine is not installed on the server, the message is kept and
@@ -932,7 +932,7 @@ id).
   never the secret, and the usage rows carry `access` and
   `payerPrincipalId`.
 - **The organization's key, per person (2026-10-16).** The accounts the
-  organization provides (a key in Settings > Account > Connected accounts, and voice mode on
+  organization provides (a key in Settings > Connections, and voice mode on
   its xAI key) serve an organization admin always, and a member only for
   the engine instances Perspicax lists on their person sheet
   (`sagax_server_engines` in the directory: engine instance ids such as

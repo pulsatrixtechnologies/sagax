@@ -425,6 +425,30 @@ describe("a room turn and the teammates outside the room", () => {
   }, 40_000);
 });
 
+describe("a room thread on Auto", () => {
+  it("stays with the bot the person named there while another thread is the room's current one (upstream #8737)", async () => {
+    const first = await makeBot("Bramble", "Named thread");
+    const named = await makeBot("Larkspur", "Named thread");
+    const room = await makeRoom("Planning", [first.id, named.id], "Named thread", { kind: "auto", fallbackBotId: first.id });
+    // Another thread becomes the room's current one: the first is now a room thread beside it.
+    const opened = await api("POST", `/api/groups/${room.id}/tasks`, {});
+    expect(opened.status, JSON.stringify(opened.body)).toBeLessThan(300);
+    const say = (text: string) => api("POST", `/api/groups/${room.id}/messages`, { text, threadId: room.threadId });
+    const answered = async () => (await messagesOf(room.threadId))
+      .filter((message) => message.role === "bot" && message.kind === "text").map((message) => message.from?.botId);
+    const idle = async () => (field((await api("GET", "/api/bots")).body, "groups") as Array<{ id: string; busyBotId?: string }>)
+      .find((group) => group.id === room.id)?.busyBotId ?? null;
+
+    expect((await say("@Larkspur plan the release")).status).toBe(202);
+    await expect.poll(answered, { timeout: 20_000, interval: 200 }).toEqual([named.id]);
+    await expect.poll(idle, { timeout: 20_000, interval: 200 }).toBeNull();
+    // A follow-up that names no one goes back to Larkspur, not to the room's fallback.
+    expect((await say("and the map?")).status).toBe(202);
+    await expect.poll(answered, { timeout: 20_000, interval: 200 }).toEqual([named.id, named.id]);
+    await api("POST", `/api/groups/${room.id}/interrupt`, {});
+  }, 60_000);
+});
+
 describe("list_rooms discovery", () => {
   it("lists only the rooms the caller belongs to, a room of the person's own bots from two sections included (#1098)", async () => {
     const scout = await makeBot("Scout", "Discovery");

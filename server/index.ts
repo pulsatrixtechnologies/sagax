@@ -47,7 +47,7 @@ import "./safety/network-guard.ts";
 import { serverLog } from "./process/server-log-capture.ts";
 import { startEventLoopLagMonitor } from "./process/event-loop-lag.ts";
 import { settledChipLabel } from "./waits/waiting-chip.ts";
-import { legacyWaitStillHeld } from "./waits/legacy-wait.ts";
+import { legacyWaitStillHeld, pendingSignInWait } from "./waits/legacy-wait.ts";
 import { groupOwnerId, ownsGroup, unlistedOwnRooms, type GroupActor } from "./groups/group-ownership.ts";
 import { groupLeftFrameAllowed } from "./groups/group-leave.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -17678,7 +17678,7 @@ function pendingExpireDaysForThread(threadId: string): number {
  * not only when the engine's request.resolved happens to say so (a safety
  * hold, a bot's ask, the console never did). Still running: working. */
 function settleWaitingActivity(threadId: string): void {
-  if (openPersonCard(threadId)) return;
+  if (openPersonCard(threadId) || pendingSignInWait(store.activePath(threadId))) return;
   const next = runningTurnEngines.has(threadId) ? "working" : "idle";
   const bot = store.botByThread(threadId);
   if (bot && store.taskByThread(bot.id, threadId)?.activity === "waiting-on-you") store.setTaskActivity(bot.id, threadId, next);

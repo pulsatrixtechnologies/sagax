@@ -180,6 +180,16 @@ const messageOf = (err: FailureInput): string => {
   return [err.stderr ?? "", ""].join(" ").trim();
 };
 
+/** Only marked HTTP statuses can veto a retry when the reply also contains counts or IDs. */
+function terminalPatternText(text: string): string {
+  const statusOffsets = new Set<number>();
+  for (const match of text.matchAll(/\(status (\d{3})\b|\bHTTP (\d{3})\b|\bAPI Error:? (\d{3})\b/gi)) {
+    statusOffsets.add(match.index + match[0].search(/\d{3}/));
+  }
+  if (!statusOffsets.size) return text;
+  return text.replace(/\b(?:40[0-4]|422)\b/g, (status, offset: number) => statusOffsets.has(offset) ? status : "?");
+}
+
 /** Classify a thrown error or a CLI exit into retry-worthy vs terminal.
  *
  * Exit-report shape: a nonzero exit with no error text is treated as
@@ -189,6 +199,7 @@ const messageOf = (err: FailureInput): string => {
  */
 export function classifyError(err: FailureInput): ErrorClassification {
   const text = messageOf(err);
+  const terminalText = terminalPatternText(text);
   // A surrounding HTTP 5xx/429 must not replay a provider safety block.
   if (isProviderSafetyBlock(text)) return { transient: false, reason: "provider_safety" };
   // A content-filter or length cut: retrying the same prompt hits the same wall.
@@ -197,7 +208,7 @@ export function classifyError(err: FailureInput): ErrorClassification {
     const { exitCode: code } = err;
     if (code !== null && code < 0) return { transient: false, reason: "interrupted" };
     for (const { pattern, reason } of TERMINAL_PATTERNS) {
-      if (pattern.test(text)) return { transient: false, reason };
+      if (pattern.test(terminalText)) return { transient: false, reason };
     }
     for (const { pattern, reason } of TRANSIENT_PATTERNS) {
       if (pattern.test(text)) return { transient: true, reason };
@@ -206,7 +217,7 @@ export function classifyError(err: FailureInput): ErrorClassification {
   }
   if (isPermissionRefusal(text)) return { transient: false, reason: "permission" };
   for (const { pattern, reason } of TERMINAL_PATTERNS) {
-    if (pattern.test(text)) return { transient: false, reason };
+    if (pattern.test(terminalText)) return { transient: false, reason };
   }
   for (const { pattern, reason } of TRANSIENT_PATTERNS) {
     if (pattern.test(text)) return { transient: true, reason };

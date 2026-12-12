@@ -5,8 +5,9 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
+import { LiveToolsContext } from "@/hooks/use-live-tool-ids";
 import { ActivityRun } from "./ActivityRun";
 import { DigestChip } from "./DigestChip";
 import { ToolActivity } from "./ToolActivity";
@@ -19,6 +20,8 @@ afterEach(() => {
   host?.remove();
   root = undefined;
   host = undefined;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 function mount(element: React.ReactElement): HTMLElement {
@@ -183,6 +186,128 @@ describe("a group of steps", () => {
     const narration: Message = { id: "n2", role: "bot", kind: "text", at: 1, text: "plain narration", turnId: "t" };
     const node = mount(createElement(ActivityRun, { messages: [narration], elapsedMs: 401_000, renderStep, renderMessage }));
     expect(node.textContent).toContain("Worked 6m 41s");
+  });
+});
+
+describe("latest-turn tool cards", () => {
+  it("counts from the transcript timestamp and stops at the provider's final duration", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    const pending = { ...step("clock", "Read"), at: 7_000, tool: { name: "Read" } };
+    const frame = (live: boolean) => createElement(ToolActivity, {
+      tool: live ? pending.tool : { ...pending.tool, ok: true, durationMs: 2_240 },
+      cardAt: pending.at,
+      live,
+    });
+    const node = mount(frame(true));
+    const duration = () => node.querySelector("[data-step-duration]")?.textContent;
+    expect(duration()).toBe("3.0s");
+    const trigger = node.querySelector("button");
+    expect(trigger?.getAttribute("aria-label")).toContain("Running");
+    const timer = node.querySelector('[role="timer"]');
+    expect(timer?.id).toBe(trigger?.getAttribute("aria-describedby"));
+    flushSync(() => vi.advanceTimersByTime(500));
+    expect(duration()).toBe("3.5s");
+    flushSync(() => root!.render(frame(false)));
+    expect(duration()).toBe("2.2s");
+    expect(node.querySelector("button")?.getAttribute("aria-label")).toContain("Completed");
+    flushSync(() => vi.advanceTimersByTime(1_000));
+    expect(duration()).toBe("2.2s");
+  });
+
+  it("copies only the stored arguments or result through the existing clipboard path", async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    try {
+      const node = mount(createElement(ToolActivity, {
+        tool: { name: "Read", ok: true, input: '{"file_path":"notes.txt","value":"[REDACTED]"}', output: '{"count":2}' },
+        cardAt: 1_000,
+      }));
+      click(node.querySelector("button"));
+      click(node.querySelector('button[aria-label="Copy · Arguments"]'));
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify({ file_path: "notes.txt", value: "[REDACTED]" }, null, 2)));
+      click(node.querySelector('button[aria-label="Copy · Result"]'));
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify({ count: 2 }, null, 2)));
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  // AGENTS.md, Words and language: an id nobody can read is never on screen;
+  // it stays in a Copy action.
+  it("shows an unreadable id as an ellipsis in Arguments and copies the stored value", async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    try {
+      const id = "5752d21c-e77c-4a83-84f0-66048216a5df";
+      const input = { bot: id, nested: { ids: [id] }, note: "kept" };
+      const node = mount(createElement(ToolActivity, { tool: { name: "Read", ok: true, input: JSON.stringify(input), output: "done" }, cardAt: 1_000 }));
+      click(node.querySelector("button"));
+      const shown = node.querySelector('[role="group"][aria-label="Arguments"] pre')!.textContent!;
+      expect(shown).not.toContain(id);
+      expect(shown).toContain('"bot": "…"');
+      expect(shown).toContain("kept");
+      click(node.querySelector('button[aria-label="Copy · Arguments"]'));
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify(input, null, 2)));
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("counts parallel calls once in the header and keeps both individual timers", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(6_000);
+    const frame = (live: boolean) => createElement(ActivityRun, {
+      toolCard: true, live,
+      messages: ["one", "two"].map((id) => ({
+        ...step(id, "Read"), at: 1_000, tool: live ? { name: "Read" } : { name: "Read", ok: true, durationMs: 5_000 },
+      })),
+      renderStep: (row) => createElement(ToolActivity, { tool: row.tool!, cardAt: row.at, live }),
+    });
+    const node = mount(frame(true));
+    const group = node.querySelector("button")!;
+    expect(group.querySelector('[role="timer"]')?.textContent).toBe("5.0s");
+    flushSync(() => root!.render(frame(false)));
+    expect(group.querySelector("[data-step-duration]")?.textContent).toBe("5.0s");
+    click(group);
+    const times = node.querySelectorAll('[data-testid="tool-activity"] [data-step-duration]');
+    expect([...times].map((time) => time.textContent)).toEqual(["5.0s", "5.0s"]);
+  });
+
+  it("folds a completed group and reopens each repeated call without merging", () => {
+    const messages = [step("one", "Read", 1_000), step("two", "Read", 2_000)];
+    const node = mount(createElement(ActivityRun, {
+      messages,
+      toolCard: true,
+      renderStep: (message) => createElement(ToolActivity, { tool: message.tool!, cardAt: message.at }),
+    }));
+    const group = node.querySelector("button")!;
+    expect(group.textContent).toContain("2 tools used");
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    click(group);
+    expect(node.querySelectorAll('[data-testid="tool-activity"]')).toHaveLength(2);
+    expect(node.querySelector('[data-testid="activity-run-repeat"]')).toBeNull();
+  });
+
+  it("folds after the live call succeeds and restores focus to the group", () => {
+    const message = { ...step("only", "Read", 1_000), at: Date.now() };
+    const frame = (live: boolean) => createElement(LiveToolsContext.Provider, { value: new Set(live ? ["only"] : []) },
+      createElement(ActivityRun, {
+        messages: [live ? { ...message, tool: { name: "Read" } } : message],
+        toolCard: true,
+        live,
+        renderStep: (row) => createElement(ToolActivity, { tool: row.tool!, cardAt: row.at, live }),
+      }),
+    );
+    const node = mount(frame(true));
+    const group = node.querySelector("button")!;
+    const call = node.querySelector<HTMLButtonElement>('[data-testid="tool-activity"] button')!;
+    call.focus();
+    expect(group.getAttribute("aria-expanded")).toBe("true");
+    flushSync(() => root!.render(frame(false)));
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(group);
+    expect(node.querySelector("[inert]")).not.toBeNull();
   });
 });
 

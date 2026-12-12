@@ -15,6 +15,7 @@ import { RecordCard, RecordProductMark } from "@/components/RecordCard";
 import { prefetchRecordDetail, useRecordDetail, WINDOW_OPEN_SECTIONS } from "@/components/useRecordDetail";
 import { cn } from "@/lib/cn";
 import { HoverCard } from "@/components/LinkHoverCard";
+import { morphItemId } from "@/lib/morph-transition";
 import { useProjectScheduleDisplay } from "@/lib/project-schedule-display";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
 import { openExternalLink } from "@/lib/app-links";
@@ -99,6 +100,7 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
   return (
     <HoverCard
       kind="record-card"
+      morphId={morphItemId("record", `${record.product}:${record.kind}:${record.id}`)}
       pinnable
       warm
       motion
@@ -182,9 +184,9 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
                 <span className="truncate">{schedule.company}</span>
                 <span>·</span>
               </span>
-              <span className="max-w-[calc(100%-5ch)] shrink-0 truncate">{text}</span>
+              <span data-morph-title="" className="max-w-[calc(100%-5ch)] shrink-0 truncate">{text}</span>
             </span>
-          ) : <span className={plain ? undefined : "min-w-0 truncate"}>{text}</span>}
+          ) : <span data-morph-title="" className={plain ? undefined : "min-w-0 truncate"}>{text}</span>}
         </button>
       )}
     </HoverCard>

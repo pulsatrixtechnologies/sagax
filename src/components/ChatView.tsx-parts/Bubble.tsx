@@ -1,6 +1,6 @@
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { recordTextOf } from "../../../shared/record-cards";
-import { memo, use, useEffect, useMemo, useRef, useState } from "react";
+import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -132,6 +132,7 @@ export const Bubble = memo(function Bubble({
   onRegenerate,
   replyTarget,
   onReply,
+  toolRun,
 }: {
   message: Message;
   emerging?: boolean;
@@ -147,6 +148,7 @@ export const Bubble = memo(function Bubble({
   onRegenerate?: () => void;
   replyTarget?: Message;
   onReply: (message: Message) => void;
+  toolRun?: ReactNode;
 }) {
   "use memo";
   const botReplyClass = useBotReplyBubbleClass();
@@ -326,7 +328,7 @@ export const Bubble = memo(function Bubble({
             CHAT_BUBBLE_TEXT_CLASS,
             emerging && "turn-answer",
             "rounded-[18px]",
-            bubbleWidths[chatBubbleWidth({ terminal: columnCard, wide: wideBubble || remoteCard })],
+            bubbleWidths[chatBubbleWidth({ terminal: columnCard, wide: wideBubble || remoteCard || Boolean(toolRun) })],
             user && webhookView
               ? "overflow-hidden border border-accent/25 bg-card text-ink shadow-[0_10px_30px_rgba(0,0,0,0.18)]"
               : (remoteCard || terminalCard) && !visibleText.trim()
@@ -356,6 +358,7 @@ export const Bubble = memo(function Bubble({
               />
             </div>
           )}
+          {toolRun}
           {/* sent from an open page: the page it is about (src/components/PageComposerParts.tsx) */}
           {user && message.dataContext?.page && (
             <div>

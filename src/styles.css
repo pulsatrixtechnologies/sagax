@@ -4141,6 +4141,107 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   animation-duration: var(--transition-duration-ui);
   animation-timing-function: var(--ease-out-quint);
 }
+/* A card grows into its window and shrinks back (D-20261210-041). The group
+   moves and resizes. The title and the image keep one picture, so they do
+   not cross-fade. The root fades on the same duration, or the rest of the
+   page would finish early. Names are per open item (view-transition-class). */
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-group(*),
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-old(root),
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-new(root) {
+  animation-duration: var(--transition-duration-enter);
+  animation-timing-function: var(--ease-emphasized);
+}
+html[data-morph="open"][data-morph-kind="record"]::view-transition-group(*),
+html[data-morph="open"][data-morph-kind="record"]::view-transition-old(root),
+html[data-morph="open"][data-morph-kind="record"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-ui);
+  animation-timing-function: var(--ease-emphasized);
+}
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-group(*),
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-old(root),
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-new(root) {
+  animation-duration: var(--transition-duration-ui);
+  animation-timing-function: var(--ease-exit);
+}
+html[data-morph="close"][data-morph-kind="record"]::view-transition-group(*),
+html[data-morph="close"][data-morph-kind="record"]::view-transition-old(root),
+html[data-morph="close"][data-morph-kind="record"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-micro);
+  animation-timing-function: var(--ease-exit);
+}
+/* The Team Map action popover repeats the same name as its bot card. */
+html[data-morph="open"][data-morph-kind="bot"] [data-team-map-popover] {
+  visibility: hidden;
+}
+/* Keep the bot card's secondary text from stretching into the profile. */
+html[data-morph="open"][data-morph-kind="bot"]::view-transition-old(.morph-surface) {
+  visibility: hidden;
+}
+html[data-morph="open"]::view-transition-image-pair(.morph-surface),
+html[data-morph="close"]::view-transition-image-pair(.morph-surface) {
+  overflow: clip;
+  border-radius: var(--radius-xl);
+}
+html[data-morph="open"]::view-transition-image-pair(.morph-image),
+html[data-morph="close"]::view-transition-image-pair(.morph-image) {
+  overflow: clip;
+  border-radius: var(--radius-xl);
+}
+html[data-morph="open"]::view-transition-old(root),
+html[data-morph="open"]::view-transition-new(root),
+html[data-morph="close"]::view-transition-old(root),
+html[data-morph="close"]::view-transition-new(root) {
+  overflow: clip;
+}
+html[data-morph="open"]::view-transition-old(.morph-title),
+html[data-morph="open"]::view-transition-new(.morph-title),
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="open"]::view-transition-new(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-title),
+html[data-morph="close"]::view-transition-new(.morph-title),
+html[data-morph="close"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-new(.morph-image) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="open"]::view-transition-new(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-new(.morph-image) {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+html[data-morph]::view-transition-old(.morph-title),
+html[data-morph]::view-transition-old(.morph-image) {
+  visibility: hidden;
+}
+html[data-morph]::view-transition-old(.morph-title):only-child,
+html[data-morph="close"]::view-transition-old(.morph-image):only-child {
+  visibility: visible;
+}
+/* A document can start with the same heading as its card. Move the
+   title into the toolbar before revealing it over the document. */
+html[data-morph="open"][data-morph-kind="page-card"]::view-transition-new(.morph-title) {
+  animation: morph-title-in var(--transition-duration-enter) linear both;
+}
+@keyframes morph-title-in {
+  0%, 17% { opacity: 0; }
+  32%, 100% { opacity: 1; }
+}
+/* The card behind the window gets its stationary title and image back
+   as the shared snapshots settle. */
+html[data-morph]::view-transition-old(.morph-resting) {
+  animation: none;
+  visibility: hidden;
+}
+html[data-morph]::view-transition-new(.morph-resting) {
+  animation-name: morph-resting-in;
+}
+@keyframes morph-resting-in {
+  0%, 85% { opacity: 0; }
+  100% { opacity: 1; }
+}
 /* Legacy background-position sheen (RoutineRunCard bar and similar). */
 @keyframes shimmer {
   from { background-position: 200% 50%; }
@@ -4186,6 +4287,51 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     will-change: transform;
   }
 }
+/* Tool calls inside the latest reply. The folded subtree stays inert during its transition. */
+.tool-call-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--transition-duration-ui) var(--ease-out-quint);
+}
+.tool-call-fold[data-open="true"] { grid-template-rows: 1fr; }
+.tool-call-card { --sheen-period: calc(10 * var(--transition-duration-ui)); }
+.tool-call-line {
+  display: grid;
+  grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto auto 14px;
+  grid-template-areas: "icon label target source time chevron";
+  min-height: 34px;
+}
+.tool-call-line [data-step-icon] { grid-area: icon; }
+.tool-call-line [data-step-label] { grid-area: label; color: var(--color-ink); }
+.tool-call-line [data-step-target] { grid-area: target; }
+.tool-call-line [data-step-source] { grid-area: source; max-width: 10ch; }
+.tool-call-line [data-step-duration] { grid-area: time; min-width: 4ch; text-align: end; }
+.tool-call-line [data-step-chevron] { grid-area: chevron; }
+[data-step-tone="tool-call"][data-phase="failed"] [data-step-label] { color: var(--color-danger); }
+[data-step-tone="tool-call"][data-phase="unverified"] [data-step-label] { color: var(--color-ink-secondary); }
+.tool-call-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
+  border-block-start-color: var(--color-accent);
+  animation: tool-call-spin calc(4 * var(--transition-duration-ui)) linear infinite;
+}
+@keyframes tool-call-spin { to { transform: rotate(1turn); } }
+:root[data-reduced-motion="true"] .tool-call-spinner { border-color: var(--color-accent); }
+:root[data-reduced-motion="true"] .tool-call-card .thinking-sheen { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tool-call-spinner { border-color: var(--color-accent); }
+}
+@container (max-width: 28rem) {
+  .tool-call-line {
+    grid-template-columns: 18px minmax(0, 1fr) auto 14px;
+    grid-template-areas: "icon label time chevron" "icon target time chevron";
+    row-gap: 0;
+    min-height: 44px;
+  }
+  .tool-call-line [data-step-source] { display: none; }
+}
 .thinking-shimmer {
   position: relative;
   color: var(--color-ink-secondary);
@@ -4207,7 +4353,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   inset: 0;
   -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%);
   mask-image: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%);
-  animation: sheen-band var(--sheen-period) linear var(--sheen-delay) infinite;
+  animation: sheen-band var(--sheen-period) linear var(--sheen-delay, 0s) infinite;
 }
 .thinking-sheen > span::before {
   content: attr(data-text) / "";
@@ -4217,7 +4363,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--color-ink);
-  animation: sheen-letters var(--sheen-period) linear var(--sheen-delay) infinite;
+  animation: sheen-letters var(--sheen-period) linear var(--sheen-delay, 0s) infinite;
 }
 
 /* Ultracode effort: Claude-console purple, theme-aware and subdued in every skin. */

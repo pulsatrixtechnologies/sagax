@@ -193,19 +193,24 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
   la ligne s'efface et seul son Stop reste là où elle était, révélé de la même façon
   (toute la bande), jusqu'à la fin du tour ; au téléphone, sous la bulle qui s'écrit. La barre du compositeur n'a plus de Stop ;
   Échap dans un champ vide et un message « stop » arrêtent toujours le tour.
-- Rangée du tour (#3581, #4437) : comme dans la référence (chaque message du bot est
-  sa propre rangée, les appels d'outils ne sont jamais mêlés aux textes), chaque texte
-  que le bot écrit à la personne pendant un tour est sa propre bulle, dans l'ordre,
-  dès son premier mot, gardée après le tour et après un rechargement. Seul le travail
-  se range : les étapes entre deux textes passent derrière une rangée d'étape
-  (StepRow, chevron discret), « Au travail » qui scintille tant que l'étape roule,
-  puis « A travaillé 38 s ». Sans « Appels d'outils », aucune rangée n'est dessinée.
-  Même règle au chat direct, dans un salon, dans la fenêtre d'une exécution de
-  routine ou d'un échange (le détail d'activité rend chaque texte du tour, `said`)
-  et dans l'app du téléphone. Tests : `src/lib/activity-runs.test.ts`,
-  `src/components/ChatView.turn-fold.dom.test.ts`, `src/lib/routine-run-exchange.test.ts`.
-  La rangée ne nomme jamais l'étape (la ligne de travail le fait). Une délégation
-  échouée reste visible hors de la rangée. Même rangée que « A travaillé » d'un salon.
+- Activité du tour (#3581, #4437, M-20261211-001). Chaque texte du bot reste une
+  bulle dans l'ordre du chat, dès son premier mot et après le rechargement.
+  Dans le chat direct desktop et web, la bulle d'activité du tour en cours et
+  celle du dernier tour terminé présentent chaque appel avec son état et son
+  minuteur. La carte rejoint la réponse adjacente du même tour. Pendant un
+  appel, le temps part de son `at`. À la fin, il vient de `tool.durationMs`.
+  Le chatoiement « Au travail » reste dans l'en-tête. Les réussites sont
+  grises et les erreurs utilisent la couleur danger. Un appel ouvre ses
+  arguments et son résultat déjà expurgés, avec Copier et Tout afficher.
+  Après réussite, la carte se replie en « 5 outils utilisés ». Tant qu'une
+  erreur attend, elle reste ouverte par défaut. Réessayer appartient à
+  l'appel seulement si le moteur peut reprendre précisément cet appel.
+  « Appels d'outils » règle la visibilité des rangées. Les tours plus anciens,
+  les salons, les exécutions de routine et les échanges gardent le pli
+  `ActivityRun` et la rangée `StepRow`. Une délégation échouée garde sa
+  rangée. Tests `src/lib/activity-runs.test.ts`,
+  `src/components/ChatView.turn-fold.dom.test.ts` et
+  `src/components/StepRow.test.ts`.
 - Suggestions de suite : jusqu'à trois pastilles sous la dernière bulle écrite
   d'un tour terminé, après les actions de la réponse. Un appui remplit le
   compositeur et place le curseur à la fin. Un nouvel envoi retire les
@@ -3912,9 +3917,10 @@ with its id; the rest is an agent's choice, named as such.
 - **One window for every record of every plugin** (M-20261127-101): the head
   (the plugin's mark, the kind and number, the title renamed in place, the
   state pills, close), the tabs, the body, and the foot of the opened card.
-- **Opening and closing** (D-20261210-044). The frame grows from its source card
-  or chip in `ui` (200 ms) and fades out in `micro` (120 ms). Both directions
-  use a 120 ms fade under Reduce Motion.
+- **Opening and closing** (D-20261210-041, D-20261210-044). In the app the frame
+  grows from its preview or chip in `ui` (200 ms) and returns to the visible
+  chip in `micro` (120 ms). A missing chip or Reduce Motion gives a 120 ms
+  fade. On desktop the default separate window fades in its own document.
 - **Moved and resized** (M-20261127-101): moved by its head (a double-click
   on its empty part puts it back in the middle), resized by its sides, its
   bottom edge and its bottom corners with the app's one handle look.

@@ -10,8 +10,11 @@ import type { TranscriptItem } from "@/lib/activity-runs";
 export const USER_COLLAPSE_CHARS = 600;
 export const USER_COLLAPSE_LINES = 8;
 
+export type ChatToolRun = Extract<TranscriptItem, { kind: "run" }>;
+
 export type ListedItem =
-  | TranscriptItem
+  | Exclude<TranscriptItem, { kind: "message" }>
+  | (Extract<TranscriptItem, { kind: "message" }> & { toolRun?: ChatToolRun })
   | { kind: "exchange"; run: ExchangeRun }
   | { kind: "voiceCall"; callId: string; messages: Message[] }
   | GotoGroup

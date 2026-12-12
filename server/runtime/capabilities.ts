@@ -71,6 +71,7 @@ const ENGINES: Readonly<Record<string, EngineRow>> = {
   vibeAgent: { resume: true }, // acp/vibe.ts:51 (initialize loadSession:true on 3.1.4)
   kiroAgent: { resume: true }, // acp/kiro.ts:33 (loadSession:false: the core re-opens and carries the thread)
   minimaxCodeAgent: { resume: true },
+  qoderAgent: { resume: true },
   commandCodeAgent: { resume: true }, // acp/commandcode.ts:32 (initialize loadSession:true on 1.93.5)
   // The chat-completions family (createOpenAIChatRuntime, openai-chat.ts):
   // no native session, every turn replays the transcript, MAX_CHAT_ROUNDS

@@ -4,6 +4,7 @@ const keys = {
   vibe: "chat.error.engineSignIn.vibe",
   kiro: "chat.error.engineSignIn.kiro",
   minimaxCode: "chat.error.engineSignIn.minimaxCode",
+  qoder: "chat.error.engineSignIn.qoder",
   commandCode: "chat.error.engineSignIn.commandCode",
 } as const;
 
@@ -11,6 +12,7 @@ export const ENGINE_SIGN_IN_NOTES = {
   vibe: en[keys.vibe],
   kiro: en[keys.kiro],
   minimaxCode: en[keys.minimaxCode],
+  qoder: en[keys.qoder],
   commandCode: en[keys.commandCode],
 };
 

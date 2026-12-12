@@ -55,6 +55,7 @@ const VENDOR_LABEL: Readonly<Record<string, string>> = {
   vibe: "Mistral Vibe",
   kiro: "Kiro",
   minimaxcode: "MiniMax Code",
+  qoder: "Qoder",
   commandcode: "Command Code",
 };
 
@@ -73,6 +74,7 @@ const TOOL_VENDOR: Readonly<Record<string, string>> = {
   vibeAgent: "vibe",
   kiroAgent: "kiro",
   minimaxCodeAgent: "minimaxcode",
+  qoderAgent: "qoder",
   commandCodeAgent: "commandcode",
 };
 

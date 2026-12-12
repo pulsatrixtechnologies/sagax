@@ -19,6 +19,7 @@ const providers: Record<string, string> = {
   kimiAgent: "Moonshot AI", droidAgent: "Factory", cursorAgent: "Cursor",
   antigravityAgent: "Google", opencodeGo: "OpenCode", qwenAgent: "Qwen",
   hermesAgent: "Nous Research", clineAgent: "Cline", copilotAgent: "GitHub", piAgent: "pi.dev", mistral: "Mistral AI", cerebras: "Cerebras", groq: "Groq", meta: "Meta", museCode: "Meta", deepseekAgent: "DeepSeek", vibeAgent: "Mistral AI", kiroAgent: "Kiro (AWS)", minimaxCodeAgent: "MiniMax Code",
+  qoderAgent: "Qoder",
   commandCodeAgent: "Command Code",
 };
 

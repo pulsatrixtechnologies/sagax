@@ -1042,8 +1042,6 @@ const STATUS_WORDS: Record<string, string> = {
   failed: "failed",
   cancelled: "cancelled",
 };
-/** How much of a result the status answer shows. */
-const RESULT_HEAD = 2_000;
 
 /** One assignment as one line: id, assignee, status, outcome. */
 function assignmentLine(a: Json): string {
@@ -1056,8 +1054,10 @@ function assignmentLine(a: Json): string {
   return `${id} → ${who}: ${STATUS_WORDS[status] ?? status}${outcome}${detail}`;
 }
 
-/** One assignment's line, its parked question, the head of its result and
- * one line per hand-off of its own ({ assignment, children, inbox }). */
+/** One assignment's line, its parked question, its result and one line per
+ * hand-off of its own ({ assignment, children, inbox }). A long result is
+ * returned whole: the agents tool cap saves anything over its limit for
+ * tool_result_read. */
 function renderAssignmentStatus(r: Json, id: string): string {
   const raw = jsonRecord(r.assignment) ? r.assignment as Json : r;
   const a: Json = { id, ...raw };
@@ -1067,7 +1067,7 @@ function renderAssignmentStatus(r: Json, id: string): string {
     lines.push(`It is parked on a question for the person: ${JSON.stringify(question)}. Nothing moves until the person answers it in that thread.`);
   }
   const result = typeof a.result === "string" ? a.result.trim() : "";
-  if (result) lines.push(`Result${result.length > RESULT_HEAD ? " (first part)" : ""}: ${result.slice(0, RESULT_HEAD)}`);
+  if (result) lines.push(`Result: ${result}`);
   const children = Array.isArray(r.children) ? (r.children as unknown[]).filter(jsonRecord) as Json[] : [];
   if (children.length) lines.push("Its own hand-offs:", ...children.map((child) => `- ${assignmentLine(child)}`));
   const settled = a.status === "completed" || a.status === "failed" || a.status === "cancelled";

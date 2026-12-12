@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import type { ModelCatalog, TurnAccessInput } from "../../contracts.ts";
-import { decodeInjectId, hostApiKey, LOCAL_HOSTS, localHost, mergeLocalInject } from "../local-inject.ts";
+import { decodeInjectId, hostApiKey, LOCAL_HOSTS, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { kimiHostToolProfile, withheldWorkspace } from "../host-tools.ts";
 import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
 import { DEVICE_LOGIN_SPECS, deviceLoginFailure } from "../device-login.ts";
@@ -453,9 +453,12 @@ export function ensureKimiInjectAlias(
   }
   if (blocks.length) {
     const prefix = text && !text.endsWith("\n") ? `${text}\n\n` : text ? `${text}\n` : "";
-    writeFileSync(path, `${prefix}${blocks.join("\n")}`);
+    writePrivateEngineConfig(path, `${prefix}${blocks.join("\n")}`);
   } else if (text !== original) {
-    writeFileSync(path, text);
+    writePrivateEngineConfig(path, text);
+  } else {
+    // Nothing to write, but the file this release found still holds the key.
+    makeEngineConfigPrivate(path);
   }
   return alias;
 }

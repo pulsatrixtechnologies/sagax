@@ -83,6 +83,11 @@ async function render(element: ReturnType<typeof createElement>) {
 const side = () => host.querySelector<HTMLElement>("[data-page-side]")!;
 const named = (label: string) => [...side().querySelectorAll<HTMLElement>("button, textarea, [role=switch]")].find((item) => (item.getAttribute("aria-label") ?? item.textContent) === label);
 const click = (item: Element | null | undefined) => act(() => (item as HTMLElement).click());
+/** The person types into a field the app controls. */
+const type = (field: HTMLTextAreaElement, value: string) => act(() => {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+});
 
 /** The header a person relies on: the mode's name, and no close of its own
  * (M-20261212-007: the page's bar ends the mode with Done and Escape). */
@@ -288,6 +293,27 @@ describe("Edit", () => {
     await flush();
     expect(side().querySelector("[data-page-side-notice]")).toBeNull();
     expect(side().querySelector<HTMLTextAreaElement>("[data-page-editor]")!.value).toContain("Harbor notes");
+  });
+
+  it("keeps a draft the person typed, and its kind, across a failed and a successful retry", async () => {
+    fail = (path) => path.endsWith("/source");
+    await render(panel());
+    click(named(t("pages.editor.kind")));
+    const options = [...document.body.querySelectorAll<HTMLElement>("[role=option]")];
+    click(options[1]);
+    await flush();
+    expect(named(t("pages.editor.kind"))?.textContent).toContain(t("pages.kind.markdown"));
+    type(side().querySelector<HTMLTextAreaElement>("[data-page-editor]")!, "a draft of my own");
+    click(side().querySelector("[data-page-side-retry]"));
+    await flush();
+    expect(side().querySelector("[data-page-side-notice='danger']")).not.toBeNull();
+    expect(side().querySelector<HTMLTextAreaElement>("[data-page-editor]")!.value).toBe("a draft of my own");
+    fail = () => false;
+    click(side().querySelector("[data-page-side-retry]"));
+    await flush();
+    expect(side().querySelector("[data-page-side-notice]")).toBeNull();
+    expect(side().querySelector<HTMLTextAreaElement>("[data-page-editor]")!.value).toBe("a draft of my own");
+    expect(named(t("pages.editor.kind"))?.textContent).toContain(t("pages.kind.markdown"));
   });
 });
 

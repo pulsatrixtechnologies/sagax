@@ -1,6 +1,6 @@
 // Edit mode of an open page: the person's own edit of the version on
 // screen, saved as a new version (and published, when the page is online).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pencil, Save } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -38,14 +38,22 @@ export function PageEditorPanel({ shell, pageId, version, page, busy, call, onSa
   const [saved, setSaved] = useState("");
   const [read, setRead] = useState<PanelRead>("loading");
   const [attempt, setAttempt] = useState(0);
+  /** What the person typed for themselves: it survives a retry, failed or not. */
+  const draft = useRef<{ pageId: string; version: number; source: string; kind: PageKind } | null>(null);
   useEffect(() => {
     let live = true;
-    setSource(null);
-    setRead("loading");
+    const edited = draft.current !== null && draft.current.pageId === pageId && draft.current.version === version ? draft.current : null;
+    if (!edited) { setSource(null); setRead("loading"); }
     api<{ version: { kind: PageKind }; content: string }>(`/api/pages/${encodeURIComponent(pageId)}/versions/${version}/source`)
-      .then((answer) => { if (live) { setSource(answer.content); setKind(answer.version.kind); setRead("ready"); } })
-      // the editor still opens, empty: the person can write the page again
-      .catch(() => { if (live) { setSource(""); setRead("failed"); } });
+      .then((answer) => {
+        if (!live) return;
+        // the person's draft wins over what the server holds
+        if (!edited) { setSource(answer.content); setKind(answer.version.kind); }
+        setRead("ready");
+      })
+      // the editor still opens, empty: the person can write the page again;
+      // a draft already typed stays, the read failed or not
+      .catch(() => { if (live) { if (!edited) setSource(""); setRead("failed"); } });
     return () => { live = false; };
   }, [pageId, version, attempt]);
   const save = async (publish: boolean) => {
@@ -85,7 +93,7 @@ export function PageEditorPanel({ shell, pageId, version, page, busy, call, onSa
             <span className="text-[13px] leading-[18px] text-ink">{t("pages.editor.kind")}</span>
             <PillSelect ariaLabel={t("pages.editor.kind")} value={kind} onChange={setKind} options={PAGE_KINDS.map((entry) => ({ value: entry, label: t(KIND_LABEL[entry]) }))} />
           </div>
-          <textarea data-page-editor aria-label={t("pages.edit")} spellCheck={false} value={source} onChange={(event) => setSource(event.target.value)}
+          <textarea data-page-editor aria-label={t("pages.edit")} spellCheck={false} value={source} onChange={(event) => { const next = event.target.value; draft.current = { pageId, version, source: next, kind }; setSource(next); }}
             className={cn(PANEL_GROUND_FIELD, "min-h-[280px] flex-1 resize-none font-mono text-[12px]")} />
           {kind === "presentation" && <p className="px-0.5 text-[12px] leading-4 text-ink-secondary">{t("pages.editor.presentationHint")}</p>}
           {kind === "design" && <p className="px-0.5 text-[12px] leading-4 text-ink-secondary">{t("pages.editor.designHint")}</p>}

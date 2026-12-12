@@ -4,10 +4,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DATA_DIR } from "../../config.ts";
 import { enginesBinDir } from "../../engines/engine-install.ts";
+import { splitCliString } from "../../env-path.ts";
 import { ProviderRegistry } from "../../harness/registry.ts";
 import * as procs from "../../procs.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { KimiAgentDriver } from "./kimi.ts";
+
+/** The person's configured executable for one platform. A shell script on
+ * POSIX; on Windows a command shim, because CreateProcess cannot run a
+ * script. The configured path is this file, never the system Node with the
+ * file as an argument. */
+function writeOwnLauncher(dir: string): string {
+  if (process.platform === "win32") {
+    writeFileSync(join(dir, "custom-engine.js"), "console.log('custom-engine 1.0.0');\n");
+    const launcher = join(dir, "custom-engine.cmd");
+    writeFileSync(launcher, "@echo off\r\nnode \"%~dp0\\custom-engine.js\" %*\r\n");
+    return launcher;
+  }
+  const launcher = join(dir, "custom-engine");
+  writeFileSync(launcher, "#!/bin/sh\nprintf '%s\\n' 'custom-engine 1.0.0'\n", { mode: 0o755 });
+  chmodSync(launcher, 0o755);
+  return launcher;
+}
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -61,7 +79,9 @@ it("detects a newly installed and then signed-in fake Kimi without recreating th
 // CLI's version, never "isn't installed". The negative control moves the same
 // file out of the data folder and into the run's temp folder: it must then
 // read missing, so the pass above cannot rest on a copy the machine carries
-// elsewhere.
+// elsewhere. That file is the configured executable (a shell launcher, or a
+// command launcher on Windows). The system Node with the file as an argument
+// would stay green while a directly configured CLI in this folder was refused.
 it("runs an installed CLI of the data folder outside the engine install folders (#7546)", async () => {
   const data = mkdtempSync(join(tmpdir(), "sagax-probe-data-"));
   // The configured data root is the one server/config.ts reads at load time
@@ -70,16 +90,23 @@ it("runs an installed CLI of the data folder outside the engine install folders 
   // dir under it.
   const own = join(DATA_DIR, `own-bin-${process.pid.toString(36)}-${Date.now().toString(36)}`);
   mkdirSync(own, { recursive: true });
-  expect(join(own, "custom-engine.cjs")).not.toBe(join(enginesBinDir(DATA_DIR), "custom-engine.cjs"));
-  const cli = join(own, "custom-engine.cjs");
-  writeFileSync(cli, "console.log('custom-engine 1.0.0');\n");
-  chmodSync(cli, 0o755);
-  const configuredCli = { cli: `${JSON.stringify(process.execPath)} ${JSON.stringify(cli)}`, fullAuto: false };
+  const launcherName = process.platform === "win32" ? "custom-engine.cmd" : "custom-engine";
+  expect(join(own, launcherName)).not.toBe(join(enginesBinDir(DATA_DIR), launcherName));
+  const cli = writeOwnLauncher(own);
+  expect(cli).toBe(join(own, launcherName));
+  const configuredCli = { cli: cli.includes(" ") ? JSON.stringify(cli) : cli, fullAuto: false };
+  expect(splitCliString(configuredCli.cli)[0]).toBe(cli);
+  if (process.platform !== "win32") {
+    const resolved = procs.resolveCli(configuredCli.cli, ["--version"]);
+    expect(resolved.command).toBe(cli);
+    expect(resolved.args).not.toContain(cli);
+  }
   const registry = new ProviderRegistry([KimiAgentDriver]);
   const readOwn = async () => {
     await registry.load({ own: { driver: "kimiAgent", config: configuredCli } });
     return (await registry.describe()).find((entry) => entry.instanceId === "own")?.snapshot;
   };
+  const parked = join(data, launcherName);
   try {
     expect(await readOwn()).toMatchObject({ state: "available", version: "custom-engine 1.0.0" });
 
@@ -87,9 +114,11 @@ it("runs an installed CLI of the data folder outside the engine install folders 
     // missing, and moving it back reads available again. Discovery under the
     // configured data root is what found the CLI; nothing outside it did.
     registry.forgetSnapshots();
-    renameSync(cli, join(data, "custom-engine.cjs"));
-    expect(await readOwn()).toMatchObject({ state: "unavailable" });
-    renameSync(join(data, "custom-engine.cjs"), cli);
+    renameSync(cli, parked);
+    const missing = await readOwn();
+    expect(missing).toMatchObject({ state: "unavailable" });
+    expect(missing?.reason).toContain("isn't installed");
+    renameSync(parked, cli);
     registry.forgetSnapshots();
     expect(await readOwn()).toMatchObject({ state: "available", version: "custom-engine 1.0.0" });
   } finally {

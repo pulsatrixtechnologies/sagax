@@ -2375,6 +2375,7 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     vibe: { driver: "vibeAgent" },
     kiro: { driver: "kiroAgent" },
     commandCode: { driver: "commandCodeAgent" },
+    minimaxCode: { driver: "minimaxCodeAgent" },
   };
   const CUSTOM_ONLY = {
     qwen: { driver: "qwenAgent" },
@@ -2399,6 +2400,7 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     vibe: { driver: "vibeAgent" },
     kiro: { driver: "kiroAgent" },
     commandCode: { driver: "commandCodeAgent" },
+    minimaxCode: { driver: "minimaxCodeAgent" },
     ...API_KEY_FLEET,
     ...CUSTOM_ONLY,
   } as const;

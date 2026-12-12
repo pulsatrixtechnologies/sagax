@@ -397,7 +397,7 @@ const configOptions = () => {
       options: variant.options,
     }] : []),
     ...(modes.length ? [{
-      id: "mode",
+      id: process.env.FAKE_ACP_MODE_ID || "mode",
       name: "Mode",
       category: "mode",
       type: "select",
@@ -1538,7 +1538,7 @@ function handle(msg: any) {
         result(msg.id, { configOptions: configOptions() });
         break;
       }
-      if (configId === "mode" && modes.includes(value)) {
+      if (configId === (process.env.FAKE_ACP_MODE_ID || "mode") && modes.includes(value)) {
         const ackFile = process.env.FAKE_ACP_MODE_ACK_FILE;
         const ack = ackFile && existsSync(ackFile) ? readFileSync(ackFile, "utf8").trim() : "";
         if (ack === "error") {

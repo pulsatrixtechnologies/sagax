@@ -230,6 +230,7 @@ describe("saveAudio", () => {
     } catch (error) {
       expect(error).toMatchObject({ status: 507 });
       expect(error).toHaveProperty("message", expect.stringMatching(/storage is full/));
+      expect(error).toHaveProperty("message", expect.stringContaining("attachments folder in the workspace data directory"));
     }
     expect(readdirSync(ATTACHMENTS_DIR).every((name) => !name.endsWith(".partial"))).toBe(true);
 

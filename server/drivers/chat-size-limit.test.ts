@@ -442,7 +442,7 @@ process.stdin.on("data", (chunk) => {
     forgetTightChatWindow("window-pins");
   });
 
-  // Changed for D-20261212-016 (upstream #8434): a local model's window keeps room for the reply (replyRoom: 2,500 of
+  // Changed for D-20261212-016: a local model's window keeps room for the reply (replyRoom: 2,500 of
   // these 10,000 tokens), so the largest request that goes whole is one under the window minus that room, no longer
   // one under the window. The second case was 10 messages of 3,300 bytes, past 80% of the window: it is the next test
   // now, trimmed before it leaves. What this test guards is unchanged: a request with room left is never cut.
@@ -455,11 +455,14 @@ process.stdin.on("data", (chunk) => {
     expect(f.requests[0]!.bytes).toBeLessThanOrEqual(windowTokens * 4);
   });
 
+  // The first send stops at the budget (7,500 of these 10,000), not at 70% of it. Aiming there left six messages
+  // from these ten 3,300-character entries before any refusal. Whole messages still round, so the kept count is a bound.
   it("trims a request that fits the announced window but leaves the reply less than its room", async () => {
     const f = await provider(pastWindow, { row: { max_model_len: windowTokens } });
     const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(10, 3_300) });
     expect(done).toMatchObject({ ok: true });
     expect(f.requests).toHaveLength(1);
+    expect(f.requests[0]!.messages.length).toBeGreaterThan(6);
     expect(f.requests[0]!.messages.length).toBeLessThan(12);
     expect(f.requests[0]!.messages[1]).toMatchObject({ role: "assistant", content: expect.stringContaining("omitted to fit the provider's size limit") });
     expect(f.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", content: [{ type: "text" }, { type: "image_url" }] });

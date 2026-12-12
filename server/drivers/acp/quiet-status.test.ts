@@ -82,7 +82,7 @@ describe("describeQuiet", () => {
     expect(quietKey({ kind: "waiting-model", nearFullContext: true })).toBe(quietKey({ kind: "waiting-model", nearFullContext: false }));
   });
 
-  // Upstream #8463: Antigravity keeps a connection open while a timer or a background command of its own still runs.
+  // Antigravity keeps a connection open while a timer or a background command of its own still runs.
   it("does not name the model when an open connection may be the agent's own timer", () => {
     const open = { kind: "waiting-model", nearFullContext: false } as const;
     expect(describeQuiet("Antigravity", open, 60_000, 900_000, "unknown"))

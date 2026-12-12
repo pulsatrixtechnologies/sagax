@@ -191,7 +191,7 @@ export function attachPiRpc(ctx: PiPrepared): PiSendCtx {
   // the same turn never share or overwrite a waiter. Before pi accepted
   // this turn's own prompt, a steer would start a run of its own and pi
   // would reject the prompt as already processing: refused, the words
-  // stay queued for the next turn (upstream #8104).
+  // stay queued for the next turn.
   const steerActiveTurn = async (text: string, steerId?: string) => {
     if (!ctx.promptAccepted || ctx.settled || ctx.child.exitCode !== null || ctx.child.signalCode !== null) return "refused" as const;
     let ack: Promise<unknown>;

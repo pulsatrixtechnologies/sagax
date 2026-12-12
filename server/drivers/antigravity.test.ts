@@ -862,7 +862,7 @@ describe("Antigravity driver over shared ACP", () => {
     ]);
     const mcp = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8"));
     expect(mcp).toEqual([{ name: "docs", command: "docs-mcp", args: ["serve"], env: [{ name: "TOKEN", value: "scoped" }] }]);
-    // Upstream #8463: every prompt ends on the note that keeps Antigravity from holding the turn open to wait.
+    // Every prompt ends on the note that keeps Antigravity from holding the turn open to wait.
     const prompt = JSON.parse(readFileSync(`${dump}.prompt.json`, "utf8")) as Array<{ type: string; text: string }>;
     expect(prompt.at(-1)).toEqual({ type: "text", text: ANTIGRAVITY_WAIT_NOTE });
     expect(prompt[0]!.text).not.toContain(ANTIGRAVITY_WAIT_NOTE);

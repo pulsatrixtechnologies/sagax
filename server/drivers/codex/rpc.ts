@@ -16,7 +16,7 @@ export class CodexRpcError extends Error {
  * continue."), with data { type: "modelProviderMismatch" }. Upstream #4802.
  * codex-cli 0.169.0 refuses while loading the configuration, with no data:
  * "failed to load configuration: Cannot change this thread's model provider
- * from `a` to `b` on resume." Upstream #9269. */
+ * from `a` to `b` on resume." */
 export const codexProviderMismatch = (error: unknown): boolean =>
   error instanceof CodexRpcError && (
     (error.code === -32600 &&

@@ -178,7 +178,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
   const stops = options.localModel ? CHAT_STOP_SEQUENCES : [];
   const wireStops = stops.slice(0, MAX_STOP_SEQUENCES);
   const textStops = stops.slice(MAX_STOP_SEQUENCES);
-  /** Upstream #8434: a local model's reply its window cut off carries at most half a call. Nothing of it runs, and the
+  /** A local model's reply its window cut off carries at most half a call. Nothing of it runs, and the
    * turn asks again with a shorter prompt (chat-reply-room.ts) instead of ending on a malformed call. */
   const cutOffLocally = (finishReason: string | null) => options.localModel === true && finishReason === "length";
 

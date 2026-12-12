@@ -72,7 +72,7 @@ function shortenedToolOutput(message: OpenAIChatMessage): OpenAIChatMessage {
 }
 
 /** Aims at half of `refusedBytes`, or at `targetBytes` for the whole request; null when nothing but the system prompt
- * and `request` could shrink. `newestLast` (upstream #8434) shortens the newest round's tool output, which the model has
+ * and `request` could shrink. `newestLast` shortens the newest round's tool output, which the model has
  * not read yet, only once nothing else is left. */
 export function smallerResend(
   messages: readonly OpenAIChatMessage[],

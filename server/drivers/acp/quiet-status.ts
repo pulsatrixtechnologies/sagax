@@ -376,7 +376,7 @@ const minutes = (ms: number): string => {
 };
 
 /** What an open connection says about a quiet agent: a request to its model, or nothing certain (an agent whose own
- * timers and background commands hold connections too, as Antigravity's do). Upstream #8463. */
+ * timers and background commands hold connections too, as Antigravity's do). */
 export type QuietConnection = "model" | "unknown";
 
 /** The chat notice for a quiet state. */

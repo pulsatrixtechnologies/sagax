@@ -383,7 +383,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   let toolFailed = false;
   let toolStopped = false;
   let correctiveRounds = 0, cutOffs = 0;
-  // Upstream #8434: the room a local model's prompt leaves for its reply in the window its server announces.
+  // The room a local model's prompt leaves for its reply in the window its server announces.
   const room = options.localModel ? createReplyRoom(() => chatWindow(options, turn, model), request) : undefined;
   const denials: string[] = [];
   const seenCalls = new Set<string>();
@@ -472,8 +472,9 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             const shown = holdback && streamKind === "assistant_text" ? holdback.feed(text) : text;
             if (shown) delta(shown, streamKind);
           }, tools.definitions, undefined, undefined, apiKey, turn.effort, turn.threadId);
-          // A reply cut off at the token limit may be a call cut short; running half of one is worse than saying so.
-          cutOff = Boolean(room && tools.definitions.length && completion.finishReason === "length");
+          // A reply cut off at the token limit may be a call cut short, or the answer itself. Running half of a call is
+          // worse than asking again. No tool list is required. Holdback stays only when tools are listed.
+          cutOff = Boolean(room && completion.finishReason === "length");
           if (cutOff && holdback) completion = { ...completion, text: holdback.said() };
           const written = holdback && !completion.toolCalls.length && completion.finishReason !== "length" ? textToolCalls(completion.text, tools.definitions) : null;
           unreadable = written?.kind === "unreadable" && !askedAgain;

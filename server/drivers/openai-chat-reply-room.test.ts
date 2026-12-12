@@ -1,4 +1,4 @@
-// Upstream #8434: a fake llama.cpp server with its own token count. The room a local model's prompt leaves for the
+// A fake local chat server with its own token count. The room a local model's prompt leaves for the
 // reply, a reply the window cut off, and a shared cache that filled.
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import type { RuntimeEvent, SendTurnInput } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { providerReplyCutMessage } from "../../shared/provider-reply-cut.ts";
-import { CUT_OFF_NOTE, replyRoom, textTokens } from "./chat-reply-room.ts";
+import { CUT_OFF_NOTE, createReplyRoom, replyRoom, textTokens } from "./chat-reply-room.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
 interface ChatMessage { role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }>; reasoning_content?: string }
@@ -73,7 +73,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function llamaServer(reply: Reply, window = WINDOW) {
+async function llamaServer(reply: Reply, window = WINDOW, options: { tools?: boolean } = {}) {
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const directory = mkdtempSync(join(tmpdir(), "fixture-reply-room-"));
@@ -106,7 +106,10 @@ async function llamaServer(reply: Reply, window = WINDOW) {
   writeFileSync(helper, MCP_SCRIPT);
   const instance = await OpenAICompatDriver.create({
     instanceId: randomUUID(), displayName: "Local fixture", enabled: true,
-    config: OpenAICompatDriver.decodeConfig({ url: `http://127.0.0.1:${address.port}/v1`, apiKeyEnv: "FIXTURE_KEY", model: "fixture-model" }),
+    config: OpenAICompatDriver.decodeConfig({
+      url: `http://127.0.0.1:${address.port}/v1`, apiKeyEnv: "FIXTURE_KEY", model: "fixture-model",
+      ...(options.tools === false ? { tools: false } : {}),
+    }),
     environment: { FIXTURE_KEY: "fixture-key" },
   });
   await instance.refreshModels?.();
@@ -130,7 +133,11 @@ async function llamaServer(reply: Reply, window = WINDOW) {
     effects: () => existsSync(effectsFile) ? readFileSync(effectsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>) : [],
     run: async (input: Partial<SendTurnInput> = {}) => {
       const threadId = input.threadId ?? randomUUID();
-      await instance.adapter.sendTurn({ threadId, text: "Close the month.", model: "fixture-model", integrations, approvalMode: "full", ...input });
+      await instance.adapter.sendTurn({
+        threadId, text: "Close the month.", model: "fixture-model", approvalMode: "full",
+        ...(options.tools === false ? {} : { integrations }),
+        ...input,
+      });
       return recorder.until((event) => event.type === "turn.completed" && event.threadId === threadId);
     },
     retries: () => recorder.events.filter((event): event is RuntimeEvent & { type: "turn.retrying" } => event.type === "turn.retrying"),
@@ -144,6 +151,30 @@ describe("the room a local model's prompt leaves for its reply", () => {
     expect(replyRoom(32_768)).toBe(8_192);
     expect(replyRoom(4_096)).toBe(1_024);
     expect(replyRoom(262_144)).toBe(32_768);
+  });
+
+  it("stops a first send at the reply budget instead of another thirty percent under it", () => {
+    const window = 10_000;
+    const budget = window - replyRoom(window);
+    const request = { role: "user" as const, content: "Summarize our conversation." };
+    const messages = [
+      { role: "system" as const, content: "Fixture system prompt." },
+      ...Array.from({ length: 10 }, (_, index) => ({
+        role: (index % 2 ? "assistant" : "user") as "assistant" | "user",
+        content: `earlier ${index} ${"x".repeat(3_300)}`,
+      })),
+      request,
+    ];
+    const room = createReplyRoom(() => window, request);
+    const trimmed = room.fit(messages, []);
+    const kept = messages.filter((message) => typeof message.content === "string" && message.content.startsWith("earlier"));
+    // Whole messages round the cut, so the kept count is a bound. Six is what aiming at 70% of the budget (5,250 of
+    // these 7,500) leaves of ten 3,300-character entries. The first send has no server count yet and stops at the budget.
+    expect(trimmed).not.toBeNull();
+    expect(kept.length).toBeGreaterThan(6);
+    expect(kept.length).toBeLessThan(10);
+    expect(trimmed!.after).toBeLessThanOrEqual(budget);
+    expect(trimmed!.after).toBeGreaterThan(Math.floor(budget * 0.7));
   });
 
   it("counts a register's figures at a token per digit, not a quarter of the characters", () => {
@@ -231,6 +262,24 @@ describe("a local model's reply the window cut off", () => {
     expect(f.effects().map((effect) => effect.name)).toEqual(["read", "read", "read", "read"]);
     expect(f.requests).toHaveLength(6);
     // Sagax's own line for a cut reply: the app says it in the reader's language (shared/provider-reply-cut.ts).
+    expect(f.errors()).toEqual([expect.stringContaining(providerReplyCutMessage("length"))]);
+  });
+
+  it("continues one cut answer when no tool is listed, and ends if the next reply is cut too", async () => {
+    let cuts = 0;
+    const f = await llamaServer((_body, response, tokens) => {
+      cuts += 1;
+      const text = cuts === 1 ? "The month closes with " : "three open ";
+      sse(response, [chunk({ content: text }), chunk({}, "length")], { prompt_tokens: tokens, completion_tokens: 6 });
+    }, WINDOW, { tools: false });
+    expect(await f.run()).toMatchObject({ ok: false });
+    expect(f.requests).toHaveLength(2);
+    expect(f.requests.every((request) => !request.body.tools?.length)).toBe(true);
+    expect(f.requests[1]!.body.messages.slice(-2)).toEqual([
+      { role: "assistant", content: "The month closes with " },
+      { role: "user", content: CUT_OFF_NOTE },
+    ]);
+    expect(f.retries()).toEqual([expect.objectContaining({ attempt: 1, delayMs: 0, reason: "context_full" })]);
     expect(f.errors()).toEqual([expect.stringContaining(providerReplyCutMessage("length"))]);
   });
 

@@ -1,4 +1,4 @@
-// Upstream #8434: the room a local model's prompt leaves for its reply in the window its server announces, and what to
+// The room a local model's prompt leaves for its reply in the window its server announces, and what to
 // do when a reply ran out of it. The cut itself is chat-size-limit.ts's (`smallerResend`), as for a refused request.
 import type { ChatToolDefinition } from "./chat-mcp-tools.ts";
 import { requestSize, smallerResend } from "./chat-size-limit.ts";
@@ -95,11 +95,14 @@ export function createReplyRoom(window: () => number | undefined, request: OpenA
       if (guessed > 0) density = Math.max(1, sentTokens / guessed);
       measured = { sent: [...messages], tools: listed, tokens: sentTokens };
     },
-    /** Shrinks the prompt in place when it leaves the reply less than its room. */
+    /** Shrinks the prompt in place when it leaves the reply less than its room. The first send has no server count,
+     * and the estimate already runs high, so it stops at the budget. A later round, once a prompt was counted, stops
+     * lower so the next rounds add to a stable prefix instead of trimming again. */
     fit(messages: OpenAIChatMessage[], tools: readonly ChatToolDefinition[]) {
       const size = window();
       if (!size || estimate(messages, tools) <= budget(size)) return null;
-      return shrinkTo(messages, tools, budget(size) * KEPT_AFTER_TRIM);
+      const goal = measured ? budget(size) * KEPT_AFTER_TRIM : budget(size);
+      return shrinkTo(messages, tools, goal);
     },
     fitsWindow(messages: readonly OpenAIChatMessage[], tools: readonly ChatToolDefinition[]) {
       const size = window();

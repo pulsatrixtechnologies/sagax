@@ -1882,7 +1882,7 @@ describe("PiDriver mid-turn steer (fake CLI)", () => {
     await recorder.until((e) => e.type === "turn.completed");
   });
 
-  // Upstream #8104: a steer written before pi accepted the turn's own prompt starts a run of its own, and pi then
+  // A steer written before pi accepted the turn's own prompt starts a run of its own, and pi then
   // rejects that prompt as already processing: the turn is lost. Refused, the words stay queued for the next turn.
   it("refuses a steer that arrives before the turn's own prompt is accepted", async () => {
     const dir = mkdtempSync(join(tmpdir(), "demo-pi-steer-"));

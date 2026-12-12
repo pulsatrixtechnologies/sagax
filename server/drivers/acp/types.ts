@@ -435,7 +435,7 @@ export interface AcpSupport {
   limitFacts?(text: string, model?: string): { limit: "engine" | "model" };
   /** Compose the session/prompt text. Default prepends the persona. */
   buildPromptText?(turn: SendTurnInput): string;
-  /** Sent as the last text block of every session/prompt: guidance only this engine needs (upstream #8463). */
+  /** Sent as the last text block of every session/prompt: guidance only this engine needs. */
   promptNote?: string;
   /** What an open connection of a quiet agent means; "unknown" for an agent whose own timers hold connections. */
   quietConnection?: QuietConnection;

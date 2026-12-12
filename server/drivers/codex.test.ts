@@ -2427,7 +2427,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
   });
 
   // A session Codex saved under another provider than the one it runs on now. codex-cli 0.167.0 says so with
-  // data.type; 0.169.0 refuses while loading the configuration, in words only (upstream #9269).
+  // data.type; 0.169.0 refuses while loading the configuration, in words only.
   const PROVIDER_MISMATCH = {
     code: -32600,
     data: { type: "modelProviderMismatch", modelProvider: "custom", currentModelProvider: "nimbus" },

@@ -81,9 +81,8 @@ const room = (
     tasks: [{ threadId: "room-thread", title: "Team room", createdAt: 1 }],
     messages: [],
     memberProfiles: members.map((member) => botPublicProfile({ id: member.id, name: member.name, color: "teal", avatarUrl: null })),
-    // #7048: the engine the room runs each member on, announced with the room
-    memberEngines: Object.fromEntries(members.map((member) => [member.id, member.instanceId])),
-    // #7048: server-computed boolean per member for whether its engine opens pictures
+    // #7048: the server sends only whether each member's engine opens pictures,
+    // never the engine id, so a colleague pastes on that boolean alone.
     memberImageSupport: Object.fromEntries(
       members.map((member) => [member.id, member.instanceId === "vision"]),
     ),

@@ -29,8 +29,6 @@ function publicGroupState(record: GroupRecord): WireGroup {
   const activeWorking = host.groupThreadIsWorking(record.id, group.threadId);
   // Organization server: who owns the group's settings (null: its admins).
   const owner = host.IDENTITY.kind === "perspicax" && !group.dm ? { ownerId: groupOwnerId(group) } : {};
-  // #7048: which engine each member runs on, and whether it opens pictures.
-  const memberEngines = host.groupMemberEngines(group);
   return {
     ...group, ...owner,
     // M-20261207-033: always named, so a picture removed here leaves every client
@@ -49,11 +47,11 @@ function publicGroupState(record: GroupRecord): WireGroup {
     // the sidebar, a call and Stop read this.
     working: host.groupIsWorking(record) || openHandoffs.length > 0,
     memberProfiles: host.groupMemberProfiles(group),
-    // #7048: which engine each member runs on, and whether it opens pictures,
-    // so a person who does not own it can be told whether the bot that answers
-    // her paste can open one
-    memberEngines,
-    memberImageSupport: host.groupMemberImageSupport(group, memberEngines, host.engineOpensImages)
+    // #7048: whether each member's engine opens pictures, computed from the
+    // engine the member runs on, so a person who does not own it can be told
+    // whether the bot that answers her paste can open one. Only the boolean
+    // goes on the wire, never the owner's engine id.
+    memberImageSupport: host.groupMemberImageSupport(group, host.memberEngineId, host.engineOpensImages)
   };
 }
   return publicGroupState;

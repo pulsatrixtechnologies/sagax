@@ -75,7 +75,9 @@ const room = {
   memberIds: ["scout"], humanIds: ["pr_me", "pr_ana"], ownerId: "pr_ana",
   defaultResponder: { kind: "member", botId: "scout" },
   memberProfiles: [botPublicProfile({ id: "scout", name: "Scout", color: "teal", avatarUrl: null })],
-  memberEngines: { scout: "vision" },
+  // #7048: the server sends only whether the bot's engine opens pictures,
+  // never the engine id; a colleague pastes on that boolean alone.
+  memberImageSupport: { scout: !refused },
   messages: [], tasks: [],
 } as unknown as Group;
 

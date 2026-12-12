@@ -13,7 +13,8 @@
 // answered the card stays, showing what was chosen.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
-import { api, useStore, type Bot, type Message, type OptionCardData } from "@/state/store";
+import { api, type Bot, type Message, type OptionCardData } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { whenLabel } from "@/lib/schedule-label";
@@ -221,12 +222,14 @@ function QuestionBody({
   embedded = false,
   onCollapse,
 }: QuestionCardProps) {
-  const { state, dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const card = message.card;
   // #4219: a room card addressed to one person: the others see it, only
   // that person's answer counts
   const askTo = card?.askTo;
-  const viewerId = state.config?.viewer?.principalId?.toLowerCase() ?? "";
+  const viewerId = useStoreSelector((state) => state.config?.viewer?.principalId?.toLowerCase() ?? "");
+  // M-20261119-045: a record chip in the bot's words asks in this conversation's composer
+  const draftId = useStoreSelector((state) => cardDraftId(state, bot?.id ?? message.from?.botId, threadId));
   const forOther = Boolean(askTo && viewerId && askTo.id.toLowerCase() !== viewerId);
   const questions = useMemo(
     () => localizedPageTargetQuestions(card?.questionRequest?.questions ?? [], card ?? { title: "", subtitle: "", options: [] }),
@@ -280,8 +283,6 @@ function QuestionBody({
   const settled = Boolean(card.answered) || sent !== null || skipped || card.expired === true;
   const single = questions.length === 1;
   const problemTitle = card.askKey?.startsWith(ROUTINE_PROBLEM_KEY_PREFIX) ? card.title?.trim() : undefined;
-  // M-20261119-045: a record chip in the bot's words asks in this conversation's composer
-  const draftId = cardDraftId(state, bot?.id ?? message.from?.botId, threadId);
 
   // #4490: a form or a checklist: rows with their controls, then the actions
   if (isFormCard(questions)) {

@@ -8,6 +8,7 @@ import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/ph
 import { cwToolRowWidget } from "../widgets/cw-widget-actions.ts";
 import { followUpSuggestionsOf } from "../harness/special-token-filter.ts";
 import { mcpStepProblem } from "../../shared/mcp-failure.ts";
+import { listedRoutine } from "../routines/routine-lookup.ts";
 export function handleItemEvents(event: any, ctx: any, host: any): void {
   const {
     bot, pushMessage, pushAssistantText, routineRun, staleAssistant, liveTurnId,
@@ -94,7 +95,7 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
         // V9: content-free step journal (no args, no body). Fire-and-forget.
         if (bot) {
           const run = routineRun ?? (host.routines ? host.activeRoutineRunForThread(event.threadId) : null);
-          const routineName = run ? host.routines?.listRoutines().find((entry) => entry.id === run.routineId)?.name : undefined;
+          const routineName = run ? listedRoutine(host.routines, run.routineId)?.name : undefined;
           host.appendStep(DATA_DIR, host.stepFromToolEvent({
             botId: bot.id,
             threadId: event.threadId,

@@ -95,6 +95,20 @@ fails on a missing column header, a row taller than one line (from 1024 wide),
 a phone row over two lines, a left edge off the gutter, controls on several
 rows or sideways scrolling.
 
+## One routine or one run by itself
+
+`listRoutines()` works out every routine's health and `listRuns()` sorts and
+copies every run held (up to two thousand). A caller that wants one entry
+asks for it through `server/routines/routine-lookup.ts`: `listedRoutine(manager, id)`,
+`listedRoutineWhere(manager, test)` and `listedRun(manager, id)` give exactly
+what the list has under that id (a copy, the routine with its health) without
+building the list. The test of `listedRoutineWhere` is put to the routine as
+it is held, so it reads only what the routine itself says. A stand-in that
+only lists (a test's) is asked for its list. The two HTTP route modules that
+receive list functions only (`routes/routines-http.ts`,
+`routes/internal-requests-handlers.ts`) still pick from the list, once per
+request. Tests: `server/routines/routine-lookup.test.ts`.
+
 ## Outcomes (#4098, 2026-11-13)
 
 An outcome is a named result that one or more routines of a bot keep true.

@@ -58,6 +58,7 @@ import { problemReason } from "../org/org-problem-log.ts";
 import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared/routine-result.ts";
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
+import { runHeldById } from "./routine-lookup.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -1788,6 +1789,14 @@ export class RoutineManager {
     return this.routines.map(routine => this.routineWithHealth(routine, byRoutine.get(routine.id) ?? []));
   }
 
+  /** One routine as listRoutines() gives it (a copy with its health), without the others worked out: by id, or the
+   * first that passes a test put to it as it is held, which reads only what the routine itself says (routine-lookup.ts). */
+  listedRoutine(id: string): Routine | undefined { return this.listedRoutineWhere(held => held.id === id); }
+  listedRoutineWhere(test: (held: Readonly<Routine>) => boolean): Routine | undefined {
+    const held = this.routines.find(test);
+    return held && this.routineWithHealth(held);
+  }
+
   /** #4527: whether a bot owns any routine, without building every
    * routine's health (server/tools/tool-keep.ts, on every turn). */
   hasRoutineForBot(botId: string): boolean {
@@ -2252,6 +2261,12 @@ export class RoutineManager {
 
   listRuns(from?: number, to?: number): RoutineRun[] {
     return this.listRunsRaw(from, to).map(cloneRun);
+  }
+
+  /** The run listRuns() lists first under this id, a copy as it gives, without every run sorted and copied to find it. */
+  listedRun(id: string): RoutineRun | undefined {
+    const run = runHeldById(this.runs, id);
+    return run && cloneRun(run);
   }
 
   /** #3563: the team goal runs only, for the recovery at a start. A settled

@@ -11,6 +11,7 @@ import type { LimitResetView } from "../usage/limit-reset-host.ts";
 import type { RoutineRequestService } from "../routines/routine-requests.ts";
 import type { Routine, RoutineManager } from "../routines/routines.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { listedRoutine } from "../routines/routine-lookup.ts";
 
 export interface LimitResetRouteDeps {
   /** The asking person's limits (#1918): each engine from the account that pays their turns on it, their own
@@ -81,7 +82,7 @@ export function createLimitResetRoutes(deps: LimitResetRouteDeps): RouteHandler 
           name: `Continue “${short}”`.slice(0, 80), instructions: continueInstructions(short, deps.engineName(engine)), schedule,
         } } });
         const routineId = submitted.result?.resultId;
-        const routine = routineId ? deps.routines.listRoutines().find((candidate) => candidate.id === routineId) : undefined;
+        const routine = routineId ? listedRoutine(deps.routines, routineId) : undefined;
         if (routine) deps.created?.(routine.id, auth);
         return json(res, 201, { routine, messageId: submitted.messageId });
       } catch (error) {

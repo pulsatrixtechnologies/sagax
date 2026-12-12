@@ -810,6 +810,7 @@ import { createReadAndDraft } from "./read-and-draft.ts";
 import { createSavedSteps, savedStepsEnabled } from "./saved-steps/saved-steps.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { routineRunCard, routineRunFallbackText } from "./routines/routine-run-card.ts";
+import { listedRoutine, listedRoutineWhere, listedRun } from "./routines/routine-lookup.ts";
 
 import { routineReportOutcome, routineRunReportable } from "./routines/routine-report.ts";
 import { openRunItems, routineNeedMayMove, routineNeedsPerson, RoutineNeedsWatch, type RoutineOpenRow, type RoutineRunItems } from "./routines/routine-needs-person.ts";
@@ -9123,7 +9124,7 @@ const masteryFrameLookups: Parameters<typeof masteryFrameFacts>[1] = {
     return store.taskByThread(bot.id, threadId)?.autoModel?.tier === "fast";
   },
   routine: (routineId, run) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === routineId);
+    const routine = listedRoutine(routines, routineId);
     const botId = typeof run.botId === "string" ? run.botId : routine?.botId;
     const bot = botId ? store.bot(botId) : undefined;
     const runAs = typeof run.runAs === "string" ? run.runAs : routine?.runAs;
@@ -9927,7 +9928,7 @@ onMessageChange(() => attachmentThreads.clear());
 /** Slice 4: a routine on a bot the caller does not own needs run on it. */
 const NEEDS_RUN = { error: "you need the right to run this bot's routines", code: "needs_run" } as const;
 function routineBotId(routineId: string): string | undefined {
-  return routines?.listRoutines().find((routine) => routine.id === routineId)?.botId ?? undefined;
+  return listedRoutine(routines, routineId)?.botId ?? undefined;
 }
 function routineNeedsRun(auth: RequestAuth, botId: unknown): boolean {
   if (IDENTITY.kind !== "perspicax" || auth.kind !== "session" || typeof botId !== "string") return false;
@@ -16084,7 +16085,7 @@ function threadStillExists(threadId: string): boolean {
 function routineToggleForApprovalViewer<T>(message: T, viewer: ApprovalViewer): T | null {
   return routineToggleForViewer(message, (routine) => {
     if (!viewer.userId) return false;
-    const live = routines?.listRoutines().find((candidate) => candidate.id === routine.id);
+    const live = listedRoutine(routines, routine.id);
     return routineSeenBy(live ?? routine, viewer.userId);
   });
 }
@@ -16647,7 +16648,7 @@ const limitFailover = createLimitFailoverHost({
     if (!routine?.enabled || !routines) return false;
     // Clear a waiting / queued run parked on reconnect or usage wait so the
     // backup run is not stuck behind it.
-    const prior = fromRunId ? routines.listRuns().find((run) => run.id === fromRunId) : undefined;
+    const prior = fromRunId ? listedRun(routines, fromRunId) : undefined;
     if (prior && ["queued", "waiting"].includes(prior.status)) {
       void routines.cancelRun(prior.id, "Continued on a backup engine after a usage limit").catch(reportBackgroundError);
     }
@@ -16657,7 +16658,7 @@ const limitFailover = createLimitFailoverHost({
     return Boolean(routines.runNow(routineId, undefined, routineRerunStartedBy(prior)));
   },
   clearRoutineRun: (runId) => {
-    const prior = routines?.listRuns().find((run) => run.id === runId);
+    const prior = listedRun(routines, runId);
     if (prior && ["queued", "waiting"].includes(prior.status)) {
       void routines!.cancelRun(prior.id, "Waiting for the engine's usage limit to reset").catch(reportBackgroundError);
     }
@@ -17409,7 +17410,7 @@ function serverCardAnswer(auth: RequestAuth, key: string, answer: string, where:
   }
   const done = answerRoutineFix<Routine>(key, answer, {
     opens: where.opens === true,
-    routine: (id) => routines!.listRoutines().find((candidate) => candidate.id === id),
+    routine: (id) => listedRoutine(routines, id),
     words: (routine) => serverApprovalWords(languageOfPerson(effectiveRunAs(routine))),
     stillWrong: (routine) => Boolean(investigationNeed(investigationRuns(routine)) || lastingProblem(routineFixNeed(routine))),
     runNow: (routine) => {
@@ -20913,7 +20914,7 @@ const botEventDestinationCheck = async (url: URL): Promise<void> => {
   if (IDENTITY.kind === "perspicax") await checkMediaDestination(url);
 };
 const subscriptionRoutine = (id: string) => {
-  const routine = routines?.listRoutines().find((candidate) => candidate.id === id);
+  const routine = listedRoutine(routines, id);
   return routine ? { id: routine.id, botId: routine.botId, name: routine.name, prompt: routine.prompt, runOn: routine.runOn } : undefined;
 };
 const botEventSubscriptions = new BotEventSubscriptions({
@@ -25471,7 +25472,7 @@ const inboundMail = createBotInboundMailRoute({
       ...(routine.mailAlias ? { mailAlias: routine.mailAlias } : {})
     })),
   wakeRoutine: (routineId, event, dedupeKey) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === routineId);
+    const routine = listedRoutine(routines, routineId);
     if (!routine || !routine.enabled || routine.suspended) return null;
     const now = Date.now();
     // Synthetic webhook id: missing from the trigger list, so S2 confinement
@@ -25733,7 +25734,7 @@ productFixCards.resume();
 /** Whose a `perspicax` trigger is: the person its routine runs as, else its
  * bot's owner. */
 function productTriggerPerson(hook: { botId: string; routineId?: string }): string | undefined {
-  const routine = hook.routineId ? routines?.listRoutines().find((candidate) => candidate.id === hook.routineId) : undefined;
+  const routine = hook.routineId ? listedRoutine(routines, hook.routineId) : undefined;
   const runAs = routine?.runAs?.principalId?.trim().toLowerCase();
   if (runAs) return runAs;
   const bot = store.bot(hook.botId);
@@ -29917,7 +29918,7 @@ ROUTES.push(createRoutineWatchCheckRoutes({
   hiddenTarget: (auth, path, botId) => hiddenRoutineTarget({ botId }, visibleTo(viewerFor(auth, path))),
   needsRun: (auth, botId) => routineNeedsRun(auth, botId),
   needsRunBody: NEEDS_RUN,
-  routine: (routineId, botId) => routines!.listRoutines().find((routine) => routine.id === routineId && routine.botId === botId),
+  routine: (routineId, botId) => listedRoutineWhere(routines, (routine) => routine.id === routineId && routine.botId === botId),
   effectiveRunAs: (routine) => effectiveRunAs(routine),
   actorPrincipalId: (auth) => routineActor(auth)?.actorPrincipalId
 }));
@@ -30684,7 +30685,7 @@ ROUTES.push(createRoutineAwayRoutes<Routine>({
   },
   verdict: (auth) => routineAwayVerdict(auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined),
   routineFor: (auth, id) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === id);
+    const routine = listedRoutine(routines, id);
     if (!routine) return undefined;
     if (auth.kind !== "session" || auth.scopes.includes("admin")) return routine;
     const viewer = auth.session.principalId?.trim().toLowerCase();
@@ -35036,7 +35037,7 @@ const agentApi = createAgentApi({
     if (caller.kind !== "person") {
       return agentRefuse(403, "forbidden_caller", "update_routine is for a person's AI client. A bot uses propose_routine_action.");
     }
-    const current = patch.requiresComputer !== undefined ? routines?.listRoutines().find((candidate) => candidate.id === routineId) : undefined;
+    const current = patch.requiresComputer !== undefined ? listedRoutine(routines, routineId) : undefined;
     const body = agentRoutineBody(patch, current?.requires);
     const patched = await performAsMember(memberForAgentCaller(caller), {
       method: "PATCH",

@@ -345,6 +345,8 @@ export interface AcpSupport {
   acceptsLoadedSession?(ctx: { turn: SendTurnInput; currentModelId?: string }): boolean;
   /** Some agents acknowledge a live load without applying new MCP credentials. */
   restartOnMcpChange?: boolean;
+  /** A resumed session keeps the app bearer it was opened with. One opened under an older bearer is rebuilt from history. */
+  freshSessionOnBearerChange?: boolean;
   builtinMcpHttp?: boolean;
   /** sendTurn honours warmOnly (voice accept or composer prewarm): the pooled
    * process is started and pays initialize, authenticate, session/load|new

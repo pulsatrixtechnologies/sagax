@@ -1050,6 +1050,48 @@ describe("Antigravity driver over shared ACP", () => {
       .toHaveLength(sequence.length - 1);
   });
 
+  it("rebuilds the session when the app bearer changed, and still resumes when only another key changed", async () => {
+    ensureDirs();
+    const fake = fakeRuntime();
+    const rpcDump = join(fake.directory, "rpc.json");
+    const instanceId = "antigravity-bearer";
+    const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+    mkdirSync(tokenDirectory, { recursive: true });
+    writeFileSync(join(tokenDirectory, "acp_token.json"), "{}", { mode: 0o600 });
+    instance = await AntigravityDriver.create({
+      instanceId,
+      displayName: "Antigravity",
+      environment: {
+        FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODELS: "gemini-3.8-flash-high",
+        FAKE_ACP_MODES: "default,yolo,auto_edit",
+        FAKE_ACP_RPC_DUMP: rpcDump,
+      },
+      enabled: true,
+      config: { cli: fake.executable, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    const methods = () => JSON.parse(readFileSync(rpcDump, "utf8")) as string[];
+    const agents = (env: Record<string, string>) => ({ agents: { command: "agents-mcp", args: [], env } });
+    const turn = async (text: string, env: Record<string, string>, resume: boolean) => {
+      const { turnId } = await instance!.adapter.sendTurn({
+        threadId: "thread-bearer",
+        text,
+        model: "gemini-3.8-flash-high",
+        cwd: fake.directory,
+        ...(resume ? { resumeCursor: "fake-acp-session", recoveryText: `Earlier notes.\n\n${text}` } : {}),
+        integrations: agents(env),
+      });
+      expect(await recorder!.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+    };
+    await turn("first", { SAGAX_COMMS_TOKEN: "bearer-a", TOKEN: "computer-a" }, false);
+    await turn("second", { SAGAX_COMMS_TOKEN: "bearer-b", TOKEN: "computer-b" }, true);
+    expect(methods().filter((method) => method === "session/resume")).toHaveLength(0);
+    expect(recorder!.events.some((event) => event.type === "session.started" && event.rebuilt === true)).toBe(true);
+    await turn("third", { SAGAX_COMMS_TOKEN: "bearer-b", TOKEN: "computer-c" }, true);
+    expect(methods().filter((method) => method === "session/resume")).toHaveLength(1);
+  });
+
   it.each(["empty", "error"] as const)(
     "never prompts a pooled session whose stricter mode was not confirmed (%s answer), and replaces its process",
     async (answer) => {

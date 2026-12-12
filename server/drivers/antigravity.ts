@@ -86,6 +86,8 @@ const support: AcpSupport = {
   // the launch depends on it, so an approval change keeps the process.
   sessionScopedApproval: true,
   resumeMethod: "resume",
+  // A new process resuming a session opened under an older app bearer still sends that bearer.
+  freshSessionOnBearerChange: true,
   clientFileSystem: true,
   redactStderr: true,
   sanitizeToolPayload: true,

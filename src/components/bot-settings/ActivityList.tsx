@@ -25,7 +25,7 @@ function Cards({ items, label, actions }: { items: BotActivityItem[]; label: str
         <li
           key={item.id}
           data-activity-fading={actions.fading?.(item) ? "" : undefined}
-          className={cn("transition-opacity ease-out-quint", actions.fading?.(item) && "opacity-0")}
+          className={cn("transition-opacity ease-out", actions.fading?.(item) && "opacity-0")}
           style={{ transitionDuration: `${FINISHED_FADE_MS}ms` }}
         >
           <ActivityCard item={item} onOpen={actions.onOpen} now={actions.now} onStop={actions.onStop} stopping={actions.stopping?.has(item.id)} where={actions.where?.(item)} current={actions.currentId === item.id} />

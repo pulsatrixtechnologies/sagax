@@ -502,7 +502,7 @@ export function ModeChoice({ busy, redoName, guideName, engineReady = true, onCo
   otherStarts?: OtherStarts;
 }) {
   const needsEngine = !guideName && !engineReady;
-  const card = "group flex min-h-[180px] flex-1 flex-col items-start gap-3 rounded-2xl border border-hairline/50 bg-elevated p-5 text-left transition-[border-color,transform] duration-micro hover:border-accent-border active:scale-[0.99] disabled:opacity-50 motion-reduce:transition-none";
+  const card = "group flex min-h-[180px] flex-1 flex-col items-start gap-3 rounded-2xl border border-hairline/50 bg-elevated p-5 text-left transition-[border-color,transform] duration-150 hover:border-accent-border active:scale-[0.99] disabled:opacity-50 motion-reduce:transition-none";
   return (
     <div className="flex flex-col gap-6 overflow-y-auto px-5 pb-7 sm:px-8" data-wizard-mode-choice="">
       <p className="text-[13.5px] leading-relaxed text-ink-secondary">

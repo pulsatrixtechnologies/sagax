@@ -302,7 +302,7 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
       <li key={task.id} data-bot-task={task.state} data-bot-task-finishing={done ? finishing[task.id] ?? "check" : undefined}
         onContextMenu={(event) => { event.preventDefault(); openMenu(task, event.currentTarget, { x: event.clientX, y: event.clientY }); }}
         style={{ transitionDuration: `${BOT_TASK_DONE_FOLD_MS}ms` }}
-        className={cn("group/task grid transition-[grid-template-rows,opacity] ease-out-quint", folding ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+        className={cn("group/task grid transition-[grid-template-rows,opacity] ease-out", folding ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
           waiting ? "bg-accent/[0.07] hover:bg-accent/[0.11]" : "hover:bg-hover", "border-b border-hairline-weak last:border-b-0")}>
       <div className="flex min-h-0 items-center gap-2.5 overflow-hidden px-3 py-2">
         <StateIcon state={task.state} />

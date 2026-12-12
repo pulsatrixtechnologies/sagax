@@ -40,13 +40,12 @@ const VIEWS = [
   { name: "desktop", width: 1280, height: 800, touch: false },
   { name: "phone", width: 390, height: 844, touch: true },
 ];
-// The hidden sizing probe is also a textarea. Click and measure only the editable field.
-const FIELD = '[data-tour="composer"] textarea:not([aria-hidden])';
+const FIELD = '[data-tour="composer"] textarea';
 
 /** Where the mirror paints its text, against the textarea's first line. */
 const layers = () => {
   const editor = document.querySelector('[data-tour="composer"] .mention-editor')!;
-  const input = editor.querySelector<HTMLTextAreaElement>("textarea:not([aria-hidden])")!;
+  const input = editor.querySelector("textarea")!;
   const mirror = editor.querySelector<HTMLElement>(".mention-editor-mirror")!;
   const hint = mirror.querySelector<HTMLElement>(".mention-editor-placeholder");
   const style = getComputedStyle(input);

@@ -12,7 +12,6 @@
 // entrance) are adapted from Arc, Copyright (c) 2026 Elia Kuratli, used under
 // the MIT License (third_party/arc-library/LICENSE).
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { MOTION_MS } from "@/lib/motion";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, CircleDot, Copy, GitCommitHorizontal, GitBranch, GitPullRequest, Globe, Hash, X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -137,7 +136,7 @@ export const HOVER_WARM_WINDOW_MS = 300;
 /** ...which then opens after this long instead of HOVER_OPEN_DELAY_MS. */
 export const HOVER_WARM_OPEN_MS = 80;
 /** The exit of a card that animates (`motion`). */
-export const HOVER_EXIT_MS = MOTION_MS.instant;
+export const HOVER_EXIT_MS = 120;
 
 /** What a card's render function is told while it is open. */
 export interface HoverCardState {
@@ -310,7 +309,7 @@ function usePinnedHoverCardFocus(pinned: boolean, cardRef: RefObject<HTMLDivElem
   }, [pinned, cardRef]);
 }
 
-function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource }: {
+function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock }: {
   open: boolean;
   pinned: boolean;
   requestClose: () => void;
@@ -318,7 +317,6 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
   anchorRef: RefObject<HTMLElement | null>;
   cardRef: RefObject<HTMLDivElement | null>;
   lock: RefObject<HoverCardOffset | null>;
-  pinSource: RefObject<DOMRect | null>;
 }) {
   useLayoutEffect(() => {
     if (!open) return;
@@ -353,16 +351,6 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
       box.style.visibility = "visible";
     };
     update();
-    const frame = pinned ? cardRef.current?.querySelector<HTMLElement>("[data-record-window]") : null;
-    const source = pinSource.current;
-    if (frame && source && frame.offsetWidth && frame.offsetHeight) {
-      const host = cardRef.current!;
-      frame.style.setProperty("--pin-x", `${source.left - host.offsetLeft - frame.offsetLeft}px`);
-      frame.style.setProperty("--pin-y", `${source.top - host.offsetTop - frame.offsetTop}px`);
-      frame.style.setProperty("--pin-scale-x", String(source.width / frame.offsetWidth));
-      frame.style.setProperty("--pin-scale-y", String(source.height / frame.offsetHeight));
-      frame.dataset.pinOrigin = "";
-    }
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (anchorRef.current?.contains(target) || cardRef.current?.contains(target)) return;
@@ -390,7 +378,7 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
       window.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [open, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource]);
+  }, [open, pinned, requestClose, place, anchorRef, cardRef, lock]);
 }
 
 /** The same mechanics around any card: `card` is called only while open
@@ -412,9 +400,9 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
  *   stays closed until the pointer has left the anchor;
  * - `warm`: a card that closed less than 300 ms ago makes the next one open
  *   after 80 ms;
- * - `motion`: a preview rises in over 120 ms (a 50 ms fade when warm) and
- *   fades out over 50 ms. A record window grows from its card or chip in
- *   200 ms and fades out in 120 ms. Reduced motion uses a 120 ms fade;
+ * - `motion`: the card fades in over 160 ms with a 4 px rise from the side
+ *   of the anchor, and out over 120 ms; a fade only when warm or under
+ *   reduced motion;
  * - `place`: the card is too large to sit against its anchor (a record card,
  *   #5053). It sits where `place` says in the window, whatever the anchor and
  *   the scroll, and `room` is the height it may take there
@@ -478,11 +466,6 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   // Tab left the last action and nothing follows the link. The next Tab is the browser's.
   const released = useRef(false);
   const wasOpen = useRef(false);
-  // A pinned record window keeps its window timings through the close: `pinned`
-  // flips off before the exit plays, and the exit would otherwise fall back
-  // to the hover card's 50 ms.
-  const wasPinned = useRef(false);
-  const pinSource = useRef<DOMRect | null>(null);
   // where the card sits against its anchor once the person navigates inside it:
   // kept until it closes, so a card that changes height never flips or jumps
   const lock = useRef<HoverCardOffset | null>(null);
@@ -560,11 +543,6 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
    * leaves this one unseen until that close really runs, and this pin never happened at all
    * when the answer is to keep the other card, so the question is never covered. */
   const takePin = () => {
-    if (motion && modeNow.current !== "pinned") {
-      const preview = modeNow.current === "hover" ? cardRef.current?.querySelector("[data-record-card-body]") : null;
-      const source = preview ?? anchorRef.current;
-      pinSource.current = source?.getBoundingClientRect() ?? null;
-    }
     const other = pinnedHolder;
     if (!other || other === handOff) {
       setMode("pinned");
@@ -589,12 +567,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   };
   useEffect(() => () => { clear(); clearIntent(); }, []);
 
-  if (pinned) wasPinned.current = true;
-  const windowTiming = pinned || wasPinned.current;
-  const anim = useMenuMotion(motion && open, windowTiming ? MOTION_MS.micro : HOVER_EXIT_MS);
+  const anim = useMenuMotion(motion && open, HOVER_EXIT_MS);
   const rendered = motion ? anim.shown : open;
-  const showAsWindow = pinned || (motion && anim.closing && wasPinned.current);
-  if (motion && !anim.shown) wasPinned.current = false;
 
   const closedHook = useRef(onClosed);
   closedHook.current = onClosed;
@@ -630,7 +604,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   });
 
   usePinnedHoverCardFocus(pinned, cardRef);
-  useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource });
+  useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock });
 
   // Escape anywhere closes a pinnable card and keeps it closed while the
   // pointer still rests on the anchor
@@ -789,7 +763,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     },
   };
 
-  const motionClass = !motion ? "" : anim.closing ? "hover-card-out" : !pinned && openedWarm.current ? "hover-card-warm" : "hover-card-in";
+  const motionClass = !motion ? "" : anim.closing ? "hover-card-out" : openedWarm.current ? "hover-card-warm" : "hover-card-in";
 
   return (
     <>
@@ -798,10 +772,10 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
         <div
           ref={cardRef}
           id={id}
-          role={showAsWindow || actionFocused ? "dialog" : "tooltip"}
-          aria-label={showAsWindow || actionFocused ? label : undefined}
+          role={pinned || actionFocused ? "dialog" : "tooltip"}
+          aria-label={pinned || actionFocused ? label : undefined}
           {...{ [`data-${kind}`]: "" }}
-          data-pinned={showAsWindow ? "" : undefined}
+          data-pinned={pinned ? "" : undefined}
           className={cn("fixed z-50", motionClass)}
           style={{ left: 0, top: 0, visibility: "hidden" }}
           {...(motion ? anim.exitProps : {})}

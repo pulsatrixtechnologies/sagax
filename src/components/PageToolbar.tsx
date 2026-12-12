@@ -120,7 +120,7 @@ export function PageActionCluster({ label, open, onOpenChange, children }: {
         data-open={open ? "true" : "false"}
         aria-hidden={open ? undefined : true}
         className={cn(
-          "grid transition-[grid-template-columns,opacity] duration-ui ease-out-quint motion-reduce:transition-none",
+          "grid transition-[grid-template-columns,opacity] duration-[var(--transition-duration-moderate)] ease-[var(--ease-out-quint)] motion-reduce:transition-none",
           open ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0",
         )}
       >

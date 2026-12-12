@@ -182,7 +182,7 @@ export function SplitWorkspace({ main, panelSlot = null }: { main: ReactNode; pa
         <div
           aria-hidden
           data-split-drop={zone.edge ?? "center"}
-          className="pointer-events-none absolute z-50 rounded-lg border-2 border-accent/70 bg-accent/15 transition-[left,top,width,height] duration-micro"
+          className="pointer-events-none absolute z-50 rounded-lg border-2 border-accent/70 bg-accent/15 transition-[left,top,width,height] duration-100"
           style={{ left: zone.rect.left + 4, top: zone.rect.top + 4, width: Math.max(0, zone.rect.width - 8), height: Math.max(0, zone.rect.height - 8) }}
         />
       )}
@@ -350,7 +350,7 @@ function SplitHandle({ branch, index, row, containerRef, hideNarrow }: { branch:
       <span
         aria-hidden
         className={cn(
-          "absolute bg-transparent transition-colors duration-micro group-hover/split-handle:bg-accent/55 group-focus-visible/split-handle:bg-accent/55 group-data-[resizing]/split-handle:bg-accent/55",
+          "absolute bg-transparent transition-colors duration-[120ms] group-hover/split-handle:bg-accent/55 group-focus-visible/split-handle:bg-accent/55 group-data-[resizing]/split-handle:bg-accent/55",
           row ? "inset-y-0 -left-[3px] w-[7px]" : "inset-x-0 -top-[3px] h-[7px]",
         )}
       />

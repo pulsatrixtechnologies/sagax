@@ -64,7 +64,7 @@ vi.mock("react", async (importOriginal) => ({
   useLayoutEffect: react.useLayoutEffect,
 }));
 
-const { MENU_EXIT_MS, REDUCED_FADE_MS, REVEAL_EXIT_MS, useHeldMenuMotion, useMenuMotion, useReveal } = await import("./MenuMotion");
+const { MENU_EXIT_MS, REVEAL_EXIT_MS, useHeldMenuMotion, useMenuMotion, useReveal } = await import("./MenuMotion");
 
 let reduced = false;
 beforeEach(() => {
@@ -104,30 +104,10 @@ describe("menu motion", () => {
     expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
   });
 
-  it("stays mounted through the reduced-motion fade", () => {
-    // Reduced motion used to unmount on the close render, so the 120 ms fade
-    // never painted. Both the system setting and the in-app switch now keep
-    // the menu inert until that fade ends. [D-20261206-088]
-    const root = document.documentElement as { dataset: Record<string, string> };
-    for (const arm of ["system", "in-app"] as const) {
-      react.reset();
-      reduced = arm === "system";
-      root.dataset.reducedMotion = arm === "in-app" ? "true" : "";
-      react.render(() => useMenuMotion(true));
-      const closing = react.render(() => useMenuMotion(false));
-      expect(closing).toMatchObject({
-        shown: true,
-        closing: true,
-        className: "animate-pop-out pointer-events-none",
-        exitProps: { inert: true, "aria-hidden": true },
-      });
-      vi.advanceTimersByTime(REDUCED_FADE_MS - 1);
-      expect(react.render(() => useMenuMotion(false)).shown).toBe(true);
-      vi.advanceTimersByTime(1);
-      expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
-    }
-    root.dataset.reducedMotion = "";
-    reduced = false;
+  it("closes at once under reduced motion", () => {
+    reduced = true;
+    react.render(() => useMenuMotion(true));
+    expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
   });
 
   it("reopens a menu that is still closing as a live menu", () => {
@@ -149,13 +129,11 @@ describe("menu motion", () => {
 });
 
 describe("menu timing", () => {
-  it("pops in at `fast` and out quicker, opacity and a tiny scale only", async () => {
+  it("pops in over 100ms and out quicker, opacity and a tiny scale only", async () => {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
     expect(css).toContain("--animate-pop-in: pop-in var(--transition-duration-fast) var(--ease-out-quint);");
-    // the exit cites the token its timer reads (M-20261210-020), not a raw value
-    expect(css).toContain("--animate-pop-out: pop-out var(--transition-duration-instant) var(--ease-exit) forwards;");
-    expect(css).toContain(`--transition-duration-instant: ${MENU_EXIT_MS}ms;`);
+    expect(css).toContain(`--animate-pop-out: pop-out ${MENU_EXIT_MS}ms var(--ease-exit) forwards;`);
     expect(MENU_EXIT_MS).toBeLessThan(100);
     const frames = css.match(/@keyframes pop-in \{[^@]*?\n\}/)?.[0] ?? "";
     expect(frames).toContain("scale(0.98)");

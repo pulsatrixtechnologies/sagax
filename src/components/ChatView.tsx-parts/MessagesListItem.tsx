@@ -622,8 +622,7 @@ function sameTarget(a: GotoTarget, b: GotoTarget): boolean {
   return a.kind === "thread" && b.kind === "thread" && a.message === b.message;
 }
 
-// Grouping can change what a row paints even when its messages are reused.
-export function sameListedItem(a: ListedItem, b: ListedItem): boolean {
+function sameListedItem(a: ListedItem, b: ListedItem): boolean {
   if (a === b) return true;
   if (a.kind === "message") return b.kind === "message" && a.message === b.message && a.askedBy === b.askedBy;
   if (a.kind === "exchange") return b.kind === "exchange" && sameExchange(a.run, b.run);

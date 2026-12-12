@@ -266,7 +266,7 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   `src/gallery/bot-panel-head.html`).
 - **Ouverture (#6319, D-20261204-019)** : le panneau glisse de la droite avec un léger
   ressort, comme une feuille iOS (96 px à côté du chat, toute la largeur quand il couvre
-  le chat sur un téléphone ; il dépasse sa place de 4 px puis s'y pose, en `enter`, 320 ms). Puis la
+  le chat sur un téléphone ; il dépasse sa place de 4 px puis s'y pose, 340 ms). Puis la
   mascotte et le nom, les onglets et chaque carte montent de 10 px l'un après l'autre,
   20 ms d'écart, tout en place vers 350 ms. Un changement de bot panneau ouvert (#5228)
   et un changement d'onglet ne rejouent rien ; « Réduire les animations » (système ou
@@ -1894,25 +1894,12 @@ quelles dans les habillages Pulsatrix, Studio et Atelier.
 
 ### Mouvement
 
-- Un seul langage (M-20261210-020), des jetons seulement (`src/styles.css`,
-  `src/lib/motion.ts`) : court `micro` 120 ms (survol, pression, couleur, menu ou
-  popover qui apparaît), moyen `ui` 200 ms (fenêtre, panneau, barre latérale, onglet,
-  carte qui arrive dans la conversation), long `enter` 320 ms (feuille, page, toast
-  qui apparaît). La sortie prend le pas plus court que l'entrée. Un menu ou un
-  popover sort en `instant` 50 ms. Courbes : `--ease-out-quint` (arrivée ordinaire),
-  `--ease-emphasized` (arrivée qui mérite un temps de plus : fenêtre, page, réponse),
-  `--ease-exit` (sortie), `--ease-standard` (changement d'état dans les deux sens),
-  `--ease-spring-out` (chaque jambe du ressort du panneau du bot). Pas de rebond, sauf à
-  l'ouverture d'un bot : le panneau du bot arrive avec un léger ressort, voir 2.3
-  (D-20261204-019). Le test `scripts/testing/motion-tokens.guard.test.ts` refuse une
-  durée ou une courbe brute ; les mascottes, le film d'accueil et une célébration
-  gardent leur propre rythme.
+- Courbes par jeton (`--ease-standard`, `--ease-emphasized`, `--ease-exit`), 150 à
+  250 ms. Pas de rebond, sauf à l'ouverture d'un bot : le panneau du bot arrive avec un
+  léger ressort, voir 2.3 (D-20261204-019).
 - Ce qui bouge : chevron qui tourne, panneau qui glisse, pastille qui apparaît en fondu,
-  scintillement d'une étape en cours, mascottes vivantes. Seulement `transform` et
-  `opacity` pour une surface qui arrive ou repart.
-- `prefers-reduced-motion` (ou le réglage de l'app) : rien ne bouge ; une surface qui
-  glissait ou grandissait (menu, popover, carte, panneau, fenêtre, réponse) apparaît en
-  fondu court (`--transition-duration-fade`, 120 ms, jamais réduit à zéro).
+  scintillement d'une étape en cours, mascottes vivantes.
+- `prefers-reduced-motion` : tout passe en fondu court ou rien.
 
 ### Densité et états
 
@@ -3913,9 +3900,6 @@ with its id; the rest is an agent's choice, named as such.
 - **One window for every record of every plugin** (M-20261127-101): the head
   (the plugin's mark, the kind and number, the title renamed in place, the
   state pills, close), the tabs, the body, and the foot of the opened card.
-- **Opening and closing** (D-20261210-044). The frame grows from its source card
-  or chip in `ui` (200 ms) and fades out in `micro` (120 ms). Both directions
-  use a 120 ms fade under Reduce Motion.
 - **Moved and resized** (M-20261127-101): moved by its head (a double-click
   on its empty part puts it back in the middle), resized by its sides, its
   bottom edge and its bottom corners with the app's one handle look.

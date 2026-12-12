@@ -52,6 +52,10 @@ public enum ThreadFileRules {
         "application/xml", "application/x-sh", "application/x-httpd-php", "application/sql", "application/toml",
         "application/yaml", "application/x-yaml", "text/javascript", "text/typescript", "text/html", "text/css",
         "text/xml", "text/yaml",
+        // A draw.io diagram (#7158). Its type ends in "drawio", not "+xml",
+        // so the suffix rule below does not reach it: it is named here, as
+        // the desktop's own CODE_MIMES names it.
+        "application/x-drawio",
     ]
     private static let archiveMimes: Set<String> = [
         "application/zip", "application/gzip", "application/x-gzip", "application/x-tar",

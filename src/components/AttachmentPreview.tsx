@@ -1,7 +1,7 @@
 // Same-origin attachment previews plus the reusable image viewer used by
 // Markdown. Transcript paths are resolved through attachmentImageUrl; model
 // text never gets to turn an arbitrary local path into a browser request.
-import { contentReferrerPolicy, isExternalImageSource } from "@/lib/content-referrer";
+import { contentReferrerPolicy, externalImageHost, isExternalImageSource } from "@/lib/content-referrer";
 import {
   useEffect,
   useId,
@@ -457,6 +457,7 @@ export function MarkdownImagePreview({
 
   const shouldLoadLocalImage = localMessageImage && (visibleLocalImageKey === localImageKey || open);
   const externalAllowed = !external || approvedExternalSource === src;
+  const host = externalAllowed ? null : externalImageHost(src);
   const visibleSource = externalAllowed
     ? localMessageImage
       ? shouldLoadLocalImage && filePath && threadId && messageId && localSourceOffset !== null
@@ -484,6 +485,7 @@ export function MarkdownImagePreview({
           <span className="flex aspect-[4/3] max-h-96 flex-col items-center justify-center gap-2 rounded-xl border border-hairline/40 bg-inset px-4 text-center text-[12px] text-ink-secondary">
             <ImageOff size={20} />
             <span>{t("attach.externalHidden")}</span>
+            {host && <bdi className="max-w-full break-all text-ink-tertiary">{host}</bdi>}
             <button type="button" className="rounded-md border border-hairline/50 bg-panel px-2.5 py-1 text-ink hover:bg-raised" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setApprovedExternalSource(src); }}>{t("attach.loadImage")}</button>
           </span>
         ) : filePath && (!threadId || !messageId || localSourceOffset === null) ? (

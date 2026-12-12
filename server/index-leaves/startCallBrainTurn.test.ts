@@ -1,14 +1,17 @@
-// The call's brain end to end in the server's own terms (D-20261207-027):
-// the send route hands it a spoken line, it writes the line, streams the
-// local model's answer through the same runtime frames every turn uses,
+// The call's brain end to end in the server's own terms (D-20261207-027,
+// #6841): the send route hands it a spoken line, it writes the line, streams
+// the local model's answer through the same runtime frames every turn uses,
 // writes the reply, the ledger row and the latency line; code goes beside
 // the call; anything else, and a model that is late or down, takes the
-// usual path. The model is a fake server on this machine.
+// usual path; on any server and on a bot of a chosen model, and with no
+// local model reachable, on the bot's own fast model. The model is a fake
+// server on this machine.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { startFakeLocalChat, type FakeLocalChat } from "../testing/fake-local-chat.ts";
 import { VoiceCallSessions } from "../voice/voice-call-session.ts";
 import { VoiceLatencyLog } from "../voice/voice-latency.ts";
+import { chosenBotModel } from "../voice/voice-call-auto-model.ts";
 import { callBrainTurns, createStartCallBrainTurn, stopCallBrainTurn, type Host } from "./startCallBrainTurn.ts";
 
 const CALL = "call-0123456789";
@@ -45,7 +48,7 @@ function setup(over: Record<string, unknown> = {}, botOver: Record<string, unkno
       },
       activePath: () => rows,
       projectBotForTask: () => bot,
-      taskByThread: () => ({ threadId, title: "Chat" }),
+      taskByThread: (_bot: string, thread: string) => (thread === threadId ? { threadId, title: "Chat" } : undefined),
       groupByThread: () => null,
       setTaskAskedAt: vi.fn(),
       restoreAutoArchived: vi.fn(),
@@ -125,6 +128,51 @@ describe("startCallBrainTurn", () => {
     expect(t.notices[0]).toContain("(on Nimbus Mini (local, direct),");
     expect(t.voiceCalls.heldBrain(t.threadId)).toEqual({ instanceId: "compat-nimbus", model: "nimbus-mini", label: "Nimbus Mini" });
     expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.errors).toEqual([]);
+  });
+
+  it("answers on an organization server too, where it refused before (#6841)", async () => {
+    const t = setup({ IDENTITY: { kind: "perspicax" } });
+    const receipt = await t.say("how's the week looking");
+    expect(receipt).not.toBeNull();
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(t.replies()[0]).toMatchObject({ text: "Oh, nice. It went well, thanks.", turnRun: { instanceId: "compat-nimbus", model: "nimbus-mini" } });
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.errors).toEqual([]);
+  });
+
+  it("answers a bot of a chosen model, as it did on Auto (#6841)", async () => {
+    const t = setup({}, { modelSelection: { instanceId: "claude", model: "big" } });
+    const receipt = await t.say("how's the week looking");
+    expect(receipt).not.toBeNull();
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(t.replies()[0]).toMatchObject({ text: "Oh, nice. It went well, thanks.", turnRun: { instanceId: "compat-nimbus", model: "nimbus-mini" } });
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.errors).toEqual([]);
+  });
+
+  it("answers with the bot's own fast model on a call when no local model is reachable (#6841)", async () => {
+    const t = setup({ autoEnginesFor: () => [] }, { modelSelection: { instanceId: "claude", model: "big" } });
+    // the model the call answers this line with: the model the conversation's turns run on
+    const answersWith = () => chosenBotModel(t.bot, t.host.store.taskByThread(t.bot.id, t.threadId));
+    expect(answersWith()).toEqual({ instanceId: "claude", model: "big", tier: "top" });
+    // the line leaves the call, a receipt, and goes to the conversation's usual turn on that model
+    const receipt = await t.say("how's the week looking");
+    expect(receipt).not.toBeNull();
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "how's the week looking", expect.objectContaining({ threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }) }));
+    expect(t.rows).toHaveLength(3);
+    // no local model was asked: nothing streamed, nothing booked, no engine started
+    expect(fake.requests).toHaveLength(0);
+    expect(t.host.bookTurnUsage).not.toHaveBeenCalled();
+    expect(t.busy()).toBe(false);
+    // once the conversation's own record names another model, that is the one the call answers with
+    t.host.store.taskByThread = () => ({ threadId: t.threadId, title: "Chat", autoModel: { instanceId: "claude", model: "claude-haiku", tier: "fast" } });
+    expect(answersWith()).toEqual({ instanceId: "claude", model: "claude-haiku", tier: "fast" });
+    const next = await t.say("how's the week looking");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalledTimes(2));
+    expect(t.host.startTurn).toHaveBeenLastCalledWith("b1", "how's the week looking", expect.objectContaining({ threadId: t.threadId, userMessage: next!.message, voiceCall: expect.objectContaining({ callId: CALL }) }));
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
     expect(t.errors).toEqual([]);
   });
 
@@ -223,13 +271,15 @@ describe("startCallBrainTurn", () => {
     expect(t.rows).toHaveLength(2);
   });
 
-  it.each([
-    ["a pinned model", {}, { modelSelection: { instanceId: "claude", model: "big" } }],
-    ["a busy conversation", { threadBusy: () => true }, {}],
-    ["an organization server", { IDENTITY: { kind: "perspicax" } }, {}],
-    ["no local model", { autoEnginesFor: () => [] }, {}],
-  ])("leaves the line to the usual path with %s", async (_name, over, botOver) => {
-    const t = setup(over, botOver);
+  it("leaves the line to the usual path when the conversation is busy", async () => {
+    const t = setup({ threadBusy: () => true });
+    expect(await t.say("how's the week looking")).toBeNull();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  it("leaves the line to the usual path with no local model and nothing to fall back on", async () => {
+    // a bot of a chosen model whose conversation keeps no model of its own
+    const t = setup({ autoEnginesFor: () => [] }, { modelSelection: { instanceId: "", model: "" } });
     expect(await t.say("how's the week looking")).toBeNull();
     expect(t.rows).toHaveLength(2);
   });

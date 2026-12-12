@@ -785,17 +785,23 @@ spoken line in order. Waiting lines from the same call can be drained
 together with the earlier lines as context for the latest one
 (`voiceQueuePrompt`).
 
-## The call's brain (D-20261207-027)
+## The call's brain (D-20261207-027, #6841)
 
-On the person's own computer (a solo server), a bot on Auto answers a
-spoken line with the person's local model, as the voice test page does,
-and leaves code and big work to its usual model beside the call. This is
-what aims at two seconds or less from the end of speech to the first sound.
+On any server, a bot answers a spoken line with the person's local model,
+as the voice test page does, and leaves code and big work to its usual
+model beside the call. This is what aims at two seconds or less from the
+end of speech to the first sound. It answers on an organization server
+(D-20261208-058: its members' engines, the organization's rules as they
+are for a turn, one person's model never answering another's line), and
+on a bot of a chosen model, not only on Auto (#6841): with no local model
+reachable, the fast model the bot already runs on answers it
+(D-20261208-044, below).
 
 - **Which lines.** A whole line said on the call
   (`voiceCall.utteranceId`, never a duplex guess), while the conversation is
   free (no turn running, nothing queued, no room turn). Auto's own keyword
-  reading goes first (`classifyTask`, `heavyWorthy`, `callLineIsHeavy`): a
+  reading goes first (`classifyTask`, `heavyWorthy`, `callLineIsHeavy`;
+  `callLineReading`, the same reading for a bot of a chosen model): a
   line of code, a script asked for (D-20261207-037: "script", "bash",
   "powershell" are among Auto's code words, and "un script" or "a python
   script" counts once more, so a word like "documents" or "photos" beside it
@@ -805,7 +811,10 @@ what aims at two seconds or less from the end of speech to the first sound.
   before. A stop, a line that may end the call (`endsTheCall`: bye, au
   revoir, hang up, c'est tout...), a reply to a message, a command or an
   attachment take the usual path, where the bot can still hang up
-  (`end_call`). A bot with a pinned model, or a chosen mode, is unchanged.
+  (`end_call`). A bot of a chosen model leaves its lines the same way: the
+  same keyword reading over the model its conversation runs on
+  (`chosenBotModel`), so its code and its big work start beside the call as
+  well (#6841).
 - **Which model.** A row Auto lists for the person and never picks on its
   own (`autoEnginesFor(...).unranked`, so every rule of the organization and
   the person applies): a model this computer has loaded first, then a model
@@ -814,7 +823,14 @@ what aims at two seconds or less from the end of speech to the first sound.
   One resolver gives its address, key and model (`resolveCallBrainEndpoint`):
   a `host::model` row through its host, a server on this network through its
   engine (`ProviderInstance.localChatEndpoint`). A model of another computer,
-  through the desktop app, is the next lot.
+  through the desktop app, is refused (`a model of another computer`).
+  With none reachable, the fast model the bot already runs on answers the
+  line through the conversation's usual turn (D-20261208-044, #6841): the
+  last turn's pick, else the model the person chose for the bot
+  (`chosenBotModel`), and is then said and answered as a call turn of that
+  bot is (its engine, its account). It leaves the call with a receipt, and
+  the log says why (`no local model; the bot's own fast model`), as the
+  existing lot says a late local model (`no first word in 1200ms`).
 - **What it is told.** A short call instruction (two short sentences, a
   small reaction first, the tone of a conversation, D-20261207-028; never a
   follow-up question at the end, D-20261207-029; never an answer it would

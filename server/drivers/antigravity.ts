@@ -85,6 +85,8 @@ const support: AcpSupport = {
   // configureSession sets the permission mode on every turn and nothing in
   // the launch depends on it, so an approval change keeps the process.
   sessionScopedApproval: true,
+  // A live resume retains the original MCP registrations.
+  restartOnMcpChange: true,
   resumeMethod: "resume",
   clientFileSystem: true,
   redactStderr: true,

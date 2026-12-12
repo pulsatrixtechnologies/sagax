@@ -568,7 +568,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (object(delta)) sawChoice = true;
         if (delta?.function_call) throw new ChatProtocolError("legacy function_call is unsupported; use structured tool_calls");
         calls.add(delta?.tool_calls, true);
-        details.add(delta?.reasoning_details);
+        details.add(delta?.reasoning_details, true);
         if (choice?.finish_reason) finishReason = choice.finish_reason;
         const reasoningPart = reasoningText(delta?.reasoning_content, delta?.reasoning);
         if (typeof reasoningPart === "string") protocolReasoning += reasoningPart;

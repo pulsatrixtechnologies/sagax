@@ -185,9 +185,9 @@ function parseLocalVmStatusPayload(raw: JsonValue) {
 }
 
 /**
- * Keep only UI-safe readiness facts. The server response also contains a
- * secret-bearing viewer_url and may contain arbitrary diagnostic text; neither
- * is retained in React state.
+ * Keep only UI-safe readiness facts. The server response may contain arbitrary
+ * diagnostic text, and the one asked for with localVmViewerPath also carries a
+ * secret-bearing viewer_url; neither is retained in React state.
  */
 export function sanitizeLocalVmWorkspaceStatus(raw: JsonValue): LocalVmWorkspaceStatus {
   const value = parseLocalVmStatusPayload(raw);
@@ -215,4 +215,48 @@ export function readyLocalVmViewerUrl(raw: JsonValue): string | null {
   const value = parseLocalVmStatusPayload(raw);
   if (!value || !sanitizeLocalVmWorkspaceStatus(raw).ready) return null;
   return value.viewer_url ?? null;
+}
+
+/** Where the screen's address is asked for: the status read that names the open. Every other status answer (the read
+ * on mount and every few seconds, the answer of an action) comes without it, so only the moment a person opens a
+ * screen may use this path, and its answer goes to the opener, never into state. */
+export function localVmViewerPath(botId?: string): string {
+  return `${botId ? `/api/bots/${botId}/local-computer` : "/api/local-computer"}?viewer=open`;
+}
+
+/** A status answer without its viewer address, which on the person's own computer carries the Local VM's VNC password
+ * in its fragment: what a component may keep in state. The server already leaves it out of routine answers; this
+ * holds against a server that predates that. */
+export function withoutViewerUrl<T>(raw: unknown): T {
+  const { viewer_url: _viewerUrl, ...rest } = (raw ?? {}) as { viewer_url?: unknown };
+  return rest as T;
+}
+
+/** Opens the Local VM's screen with an address asked for at that moment (`read` asks localVmViewerPath). `page` is
+ * reserved during the click (reserveConnectionPage): the default browser from the desktop app, a new tab on the web.
+ * The address goes from the answer to the opener and is kept nowhere. False when nothing opened. */
+export async function openLocalVmViewer(
+  read: () => Promise<Response>,
+  page: { open(url: string): Promise<boolean>; cancel(): void },
+): Promise<boolean> {
+  let target: string | null = null;
+  try {
+    const response = await read();
+    const url = response.ok ? readyLocalVmViewerUrl(await response.json().catch(() => null)) : null;
+    // A server reached from elsewhere answers with a path of its own; the opener wants a full address.
+    target = url ? new URL(url, window.location.href).href : null;
+  } catch {
+    target = null;
+  }
+  if (!target) {
+    page.cancel();
+    return false;
+  }
+  try {
+    return await page.open(target);
+  } catch {
+    // A page the main process does not trust for its bridge: the window's own link path, as the former link did.
+    window.open(target, "_blank", "noopener,noreferrer");
+    return true;
+  }
 }

@@ -9,6 +9,7 @@ import {
   createLocalComputerRoutes,
   type LocalComputerRouteDeps,
 } from "./local-computer.ts";
+import { createLocalComputerAutoRoutes } from "./local-computer-auto.ts";
 
 const loopback: RequestAuth = {
   kind: "loopback",
@@ -156,6 +157,71 @@ describe("createLocalComputerRoutes", () => {
     const result = await call(deps, { method: "GET", path: "/api/local-computer" });
     expect(result.sent?.status).toBe(200);
     expect(result.sent?.body).toMatchObject({ ready: true, mode: "shared" });
+  });
+
+  // The screen's address carries the Local VM's VNC password in its fragment on the person's own computer. A status
+  // read (on mount, then every few seconds) and the answer of an action are routine: none of them carries it.
+  describe("the screen's address stays out of routine answers", () => {
+    const VIEWER = "http://127.0.0.1:1/vnc.html#password=demo-invented-password";
+    const withViewer = () => baseDeps({
+      sharedPayload: vi.fn(async () => ({ ready: true, mode: "shared", viewer_port: 1, viewer_url: VIEWER })),
+      botPayload: vi.fn(async () => ({ ready: true, mode: "per-bot", viewer_port: 1, viewer_url: VIEWER })),
+      runSharedAction: vi.fn(async () => ({ ready: true, runtime: "podman", commands: [], viewer_url: VIEWER })),
+      runBotAction: vi.fn(async () => ({ ready: true, runtime: "podman", commands: [], viewer_url: VIEWER })),
+    });
+    const json = { "content-type": "application/json" };
+
+    it.each([
+      ["GET", "/api/local-computer", {}],
+      ["GET", "/api/bots/b1/local-computer", {}],
+      ["POST", "/api/local-computer/start", json],
+      ["POST", "/api/bots/b1/local-computer/start", json],
+    ] as const)("%s %s answers without it, for the person's own computer and for a session", async (method, path, headers) => {
+      for (const auth of [loopback, sessionClient]) {
+        const result = await call(withViewer(), { method, path, headers, auth });
+        expect(result.sent?.status).toBe(200);
+        expect(result.sent?.body).toMatchObject({ ready: true });
+        expect(result.sent?.body).not.toHaveProperty("viewer_url");
+        expect(JSON.stringify(result.sent?.body)).not.toContain("password");
+      }
+    });
+
+    it("answers with it only when the open is asked for, and that answer is never stored", async () => {
+      for (const path of ["/api/local-computer", "/api/bots/b1/local-computer"]) {
+        const opened = await call(withViewer(), { method: "GET", path, query: "viewer=open" });
+        expect(opened.sent?.body).toMatchObject({ ready: true, viewer_url: VIEWER });
+        expect(opened.headersOut["cache-control"]).toBe("private, no-store");
+        // Any other value of the parameter is a routine read.
+        const other = await call(withViewer(), { method: "GET", path, query: "viewer=1" });
+        expect(other.sent?.body).not.toHaveProperty("viewer_url");
+      }
+    });
+
+    it("leaves it out of the answer of a reset too", async () => {
+      const sent: Array<{ status: number; body: unknown }> = [];
+      const reset = createLocalComputerAutoRoutes({
+        localVmAuto: null,
+        hostRefusal: () => undefined,
+        setupBusy: () => false,
+        botUsesLocalVm: () => false,
+        botHoldsLease: () => false,
+        listTargets: async () => [],
+        withLifecycleBusy: async (_targets, run) => { await run(); },
+        removeVm: async () => undefined,
+        sharedPayload: async () => ({ ready: false, mode: "shared", viewer_url: VIEWER }),
+      });
+      await reset({
+        req: { headers: json } as RouteContext["req"],
+        res: {} as ServerResponse,
+        url: new URL("http://x/api/local-computer/reset"),
+        path: "/api/local-computer/reset",
+        method: "POST",
+        auth: loopback,
+        json: ((_r, status, body) => { sent.push({ status, body }); }) as RouteContext["json"],
+        readBody: (async () => ({ confirm: true })) as RouteContext["readBody"],
+      });
+      expect(sent[0]).toEqual({ status: 200, body: { ready: false, mode: "shared" } });
+    });
   });
 
   it("refuses shared lifecycle when the host may not run a desktop", async () => {

@@ -252,9 +252,9 @@ export function RoomMessageItem({
         />
       )
     ) : null;
-  if (!row) return divider && <div key={m.id} className="contents">{divider}</div>;
+  if (!row) return divider && <div key={m.sendId ?? m.id} className="contents">{divider}</div>;
   return (
-    <div key={m.id} className="contents">
+    <div key={m.sendId ?? m.id} className="contents">
       {newDay && <TranscriptDate at={m.at} />}
       {divider}
       <div className="contents" data-mid={m.id}>

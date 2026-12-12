@@ -8,3 +8,14 @@ export function legacyWaitStillHeld(
 ): boolean {
   return tasks.some((task) => task.threadId !== settledThreadId && !task.closedBy && task.activity === "waiting-on-you");
 }
+
+/** The active request keeps its sign-in failure through a restart. A resend clears it at dispatch. */
+export function pendingSignInWait(path: readonly {
+  role: string;
+  requestPending?: boolean;
+  requestCancelled?: boolean;
+  requestSignInFailure?: string;
+}[]): boolean {
+  const request = path.findLast((message) => message.role === "user");
+  return Boolean(request?.requestPending && !request.requestCancelled && request.requestSignInFailure);
+}

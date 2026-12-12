@@ -22,7 +22,8 @@ import type { AskQuestion } from "../../shared/ask-question";
 import { cardRecordParts } from "../../shared/card-record-texts";
 import type { InboxApproval } from "../../shared/approvals-inbox";
 import type { ServedWaitingItem } from "../../shared/waiting-items";
-import { ApprovalDetail } from "./approvals/ApprovalDetail";
+import { InboxOpenCard } from "./approvals/InboxTrayCard";
+import type { InboxTrayList } from "./approvals/useInboxTrayList";
 import { AskFactsTable } from "./AskFactsTable";
 import { CardRecordText, CardRecordWords, hasCardRecord } from "./CardRecordText";
 import { PinnedWaitingCard, usePinnedWaiting } from "./Composer.tsx-parts/PinnedWaitingCard";
@@ -372,13 +373,15 @@ describe("the card pinned over the message field", () => {
   });
 });
 
-describe("Today's detail", () => {
+describe("the Inbox tray's open card", () => {
   it("draws the same card: the reference opens, nothing is answered", async () => {
     const message = questionMessage(ASK);
-    const entry = { requestId: "req-q", kind: "question", botId: "orla", botName: "Orla", threadId: "main", at: 1, scope: "mine", decidable: true, message } as unknown as InboxApproval;
+    const entry = { key: "main:req-q", requestId: "req-q", kind: "question", botId: "orla", botName: "Orla", threadId: "main", at: 1, scope: "mine", decidable: true, message } as unknown as InboxApproval;
     let decided = 0;
-    await mount(createElement(ApprovalDetail, { entry, bot, now: 2, onDecided: () => { decided += 1; }, onDecideFailed: () => {}, onOpenThread: () => {}, onCancelTurn: () => {} }));
-    const detail = host.querySelector<HTMLElement>('[data-approval-detail="question"]')!;
+    const list = { bots: new Map([[bot.id, bot]]), now: 2, bulk: { selecting: false, checked: new Set() }, changingIgnore: null,
+      onDecided: () => { decided += 1; }, onDecideFailed: () => {}, openChat: () => {}, changeIgnored: async () => {}, skip: () => {}, cancelTurn: () => {} } as unknown as InboxTrayList;
+    await mount(createElement(InboxOpenCard, { entry, list }));
+    const detail = host.querySelector<HTMLElement>('[data-inbox-open="question"]')!;
     const row = detail.querySelector<HTMLElement>("[data-ask-row]")!;
     await click(chips(row)[0]!);
     expect(recordWindow()).not.toBeNull();

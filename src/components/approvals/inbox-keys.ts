@@ -1,9 +1,15 @@
-// The Approvals screen's keys: Y yes, N no, J / K (or the arrows) to move,
-// Enter to open the card, Escape to step back, X to tick a row for a bulk
-// answer. Plain keys only, and never while typing or choosing inside a
-// question card (its letters pick its own options there).
+// The Inbox tray's keys: Y yes, N no, S skip, J / K (or the arrows) to move,
+// Escape to step back, X to tick a request for a bulk answer, A, B, C for an
+// open question's choices. Plain keys only, and never while typing or
+// choosing inside a question card (its letters pick its own options there).
+// A key that answers (INBOX_ANSWER_KEYS) counts once per press and only with
+// the keyboard inside the tray (InboxTray.tsx): a held key never answers the
+// request that moved up, and a key typed elsewhere never answers one.
 
-export type InboxKeyAction = "next" | "previous" | "open" | "close" | "allow" | "deny" | "toggle";
+export type InboxKeyAction = "next" | "previous" | "open" | "close" | "allow" | "deny" | "toggle" | "skip";
+
+/** The keys that answer or tick a request: once per press, the keyboard in the tray. */
+export const INBOX_ANSWER_KEYS: ReadonlySet<InboxKeyAction> = new Set(["allow", "deny", "skip", "toggle"]);
 
 interface KeyLike {
   key: string;
@@ -11,6 +17,8 @@ interface KeyLike {
   ctrlKey?: boolean;
   metaKey?: boolean;
   shiftKey?: boolean;
+  /** the key is held down: the browser repeats it */
+  repeat?: boolean;
   isComposing?: boolean;
   target?: EventTarget | null;
   defaultPrevented?: boolean;
@@ -37,8 +45,23 @@ export function inboxKeyAction(event: KeyLike): InboxKeyAction | null {
     case "y": case "Y": return "allow";
     case "n": case "N": return "deny";
     case "x": case "X": return "toggle";
+    case "s": case "S": return "skip";
     default: return null;
   }
+}
+
+/** The letters the tray keeps for itself: a question's choice never takes them. */
+const RESERVED = new Set(["j", "k", "n", "s", "x", "y"]);
+
+/** The open question's choice a plain letter picks (A the first), or -1:
+ * the same letters as on the card itself (QuestionSheet's sheetKey). */
+export function inboxChoiceIndex(event: KeyLike, count: number): number {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return -1;
+  const target = event.target as { closest?: (selector: string) => unknown } | null | undefined;
+  if (target && typeof target.closest === "function" && target.closest(OWN_KEYS)) return -1;
+  if (event.key.length !== 1 || RESERVED.has(event.key.toLowerCase())) return -1;
+  const index = event.key.toUpperCase().charCodeAt(0) - 65;
+  return index >= 0 && index < count ? index : -1;
 }
 
 /** The next selection after a move, clamped to the list. */

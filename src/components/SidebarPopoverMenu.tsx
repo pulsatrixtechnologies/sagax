@@ -13,8 +13,6 @@ import { Check, ChevronRight, Pencil, Star } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { bindHoverIntent, createHoverIntent } from "./sidebar-hover-intent";
 import { useMenuMotion } from "./MenuMotion";
-import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
-import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { trackInputModality } from "@/lib/input-modality";
 import { GLASS_POPUP_CHROME_TOP } from "@/lib/glass-popup";
@@ -48,8 +46,6 @@ export interface SidebarMenuItem {
    * place (the update check) keeps it open */
   keepOpen?: boolean;
   onSelect: () => void;
-  onContextMenu?: (event: React.MouseEvent<HTMLButtonElement>) => void;
-  onKeyDown?: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   /** `data-tour` id, so the guided tour can point at this item */
   tourId?: string;
   /** a value in grey at the trailing edge, before the chevron (the reference design's
@@ -346,9 +342,8 @@ export function SidebarPopoverMenu({
   banner?: (close: () => void) => React.ReactNode;
   /** "above" stretches over the trigger's width and opens upward (the
    * sidebar's bottom menus); "below" hangs under the trigger's right edge
-   * and sizes to its labels (a header icon). A clipped header slot needs
-   * the list on the body, below its start. */
-  placement?: "above" | "below" | "below-start";
+   * and sizes to its labels (a header icon). */
+  placement?: "above" | "below";
   /** The menu stays open in the page's flow above its trigger, with the same
    * rows and second levels, instead of floating over it (Settings > Appearance
    * "Show the account menu above my name"). The trigger still opens and
@@ -447,11 +442,9 @@ export function SidebarPopoverMenu({
       observer?.disconnect();
     };
   }, [sub, subShown]);
-  const floating = placement === "below-start" && !docked;
-  const panelRef = useRef<HTMLDivElement>(null);
   const dismissRef = useRef({
     contains: (target: unknown) => Boolean(
-      rootRef.current?.contains(target as Node) || panelRef.current?.contains(target as Node) || (subRef.current && subRef.current.contains(target as Node)),
+      (rootRef.current && rootRef.current.contains(target as Node)) || (subRef.current && subRef.current.contains(target as Node)),
     ),
   });
   const focusSub = (key: string) => {
@@ -459,10 +452,6 @@ export function SidebarPopoverMenu({
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-submenu="${CSS.escape(key)}"] [role="menuitem"]:not([disabled])`)?.focus());
   };
   const motion = useMenuMotion(open);
-  useAnchoredPopover(floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start" });
-  useLayoutEffect(() => {
-    if (floating && open) focusFirstMenuItem(panelRef.current);
-  }, [floating, open]);
   // A click leaves the trigger focused, and a key pressed afterwards
   // (Escape) would make that focus :focus-visible and draw the ring: the
   // app's one rule marks a pointer focus and keeps the ring for the
@@ -506,11 +495,6 @@ export function SidebarPopoverMenu({
 
   const panel = (docked ? open : motion.shown) && (
     <div
-      ref={panelRef}
-      onKeyDown={floating ? (event) => {
-        if (event.key === "Escape") rootRef.current?.querySelector("button")?.focus();
-        if (moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
-      } : undefined}
       id={menuId}
       role="menu"
       aria-label={ariaLabel}
@@ -522,10 +506,10 @@ export function SidebarPopoverMenu({
         // row corners; its fill, hairline and shadow are `.menu-surface`
         MENU_SURFACE,
         MENU_FIT_ROW,
-        docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
+        docked ? "relative mb-1 w-full" : "absolute z-40",
         // above: the foot's width (w-auto), still on the shared floor.
         // below: the labels' width.
-        docked || floating ? undefined : placement === "below" ? "top-full right-0 mt-1" : cn("bottom-full mb-1 w-auto", menuClassName),
+        docked ? undefined : placement === "below" ? "top-full right-0 mt-1" : cn("bottom-full mb-1 w-auto", menuClassName),
         docked ? undefined : motion.className,
       )}
     >
@@ -548,19 +532,12 @@ export function SidebarPopoverMenu({
             disabled={item.disabled}
             aria-haspopup={item.submenu ? "menu" : undefined}
             aria-expanded={item.submenu ? sub === item.key : undefined}
-            onContextMenu={item.onContextMenu && ((event) => {
-              item.onContextMenu?.(event);
-              if (event.defaultPrevented) close();
-            })}
             onKeyDown={item.submenu ? (event) => {
               if (event.key !== "ArrowRight") return;
               event.preventDefault();
               setSub(item.key);
               focusSub(item.key);
-            } : item.onKeyDown && ((event) => {
-              item.onKeyDown?.(event);
-              if (event.defaultPrevented) close();
-            })}
+            } : undefined}
             onClick={() => {
               if (item.submenu) {
                 const next = sub === item.key ? null : item.key;
@@ -694,7 +671,7 @@ export function SidebarPopoverMenu({
         {renderTrigger({ open, attention, attentionTone })}
       </button>
 
-      {!docked && panel && (floating ? createPortal(panel, document.body) : panel)}
+      {!docked && panel}
     </div>
   );
 }

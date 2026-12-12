@@ -280,7 +280,7 @@ describe("no UUID on screen", () => {
       { key: `run:${THREAD_ID}`, at: "2026-10-26T12:01:00.000Z", botId: BOT_ID, botName: BOT_ID, threadId: THREAD_ID, tool: `mcp__${BOT_ID}__read`,
         outcome: "allowed" as const, decider: "grant" as const, guard: { allow: false, reason: "speaker_not_granted", mode: "shadow", scope: "agents:admin" }, answeredBy: PERSON_ID },
     ];
-    expectNoUuid(visibleText(createElement(ApprovalsJournal, { data: { entries, days: 7 }, loading: false, days: 7, onDays: () => {}, query: "", onQuery: () => {} })));
+    expectNoUuid(visibleText(createElement(ApprovalsJournal, { data: { entries, days: 7 }, loading: false, days: 7, query: "", onQuery: () => {} })));
     expectNoUuid(visibleText(createElement(RuleTestResults, { result: {
       days: 7, scanned: 2, matched: 1, counts: { allowed: 0, asked: 0, denied: 1, cardStays: 0, changed: 1 },
       hits: [{ key: THREAD_ID, at: "2026-10-26T12:00:00.000Z", botName: "Quasar", tool: "Bash", summary: `cat /srv/${BOT_ID}`, actual: "allowed", would: "denied", changed: true }],

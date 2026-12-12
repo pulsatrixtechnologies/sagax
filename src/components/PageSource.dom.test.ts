@@ -94,12 +94,12 @@ describe("a self-refreshing page in the page reader (D-20261211-001)", () => {
   it("opens like any page, with Share, Refresh now, its versions and its refresh state, and holds its lease", async () => {
     await open();
     expect(shown().getAttribute("src")).toContain(`/pages/preview/${ID}/2`);
-    expect(host.querySelector<HTMLButtonElement>("[data-page-share]")!.disabled).toBe(false);
-    expect(host.querySelector("[data-page-source-refresh]")).not.toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-more] button, button[data-page-more]")!.click(); });
+    expect(document.querySelector<HTMLButtonElement>("[data-page-share]")!.disabled).toBe(false);
+    expect(document.querySelector("[data-page-source-refresh]")).not.toBeNull();
     expect(host.querySelector("[data-page-source-state]")!.getAttribute("data-page-source-state")).toBe("ok");
     expect(asked.filter((call) => call.path === "/api/artifacts/watch").map((call) => call.body)).toEqual([{ ids: [ID] }]);
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-more] button, button[data-page-more]")!.click(); });
-    expect([...document.querySelectorAll("[role=menuitem]")].some((item) => /2/.test(item.textContent ?? "") && /ersion/.test(item.textContent ?? ""))).toBe(true);
+    expect([...document.querySelectorAll("[data-page-versions]")].some((item) => /2/.test(item.textContent ?? "") && /ersion/.test(item.textContent ?? ""))).toBe(true);
   });
 
   it("hands its new data to its wrapper when the live stream says so: the frame is not drawn again", async () => {
@@ -123,7 +123,8 @@ describe("a self-refreshing page in the page reader (D-20261211-001)", () => {
   it("Refresh now runs its source with its person's route and hands the page the answer", async () => {
     await open();
     wrapperCatches(shown());
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-source-refresh]")!.click(); });
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-more] button, button[data-page-more]")!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>("[data-page-source-refresh]")!.click(); });
     await flush();
     expect(asked.filter((call) => call.method === "POST" && call.path.endsWith("/refresh")).map((call) => call.path)).toEqual([`/api/bots/b1/artifacts/${ID}/refresh`]);
     expect(posted).toEqual([{ type: ARTIFACT_DATA_MESSAGE, data: { count: 9 }, at: 3_000 }]);
@@ -132,7 +133,8 @@ describe("a self-refreshing page in the page reader (D-20261211-001)", () => {
   it("a page that does not refresh itself has no Refresh, no lease, and is drawn again for new data as before", async () => {
     summary = { ...summary, id: "plainPage0001", artifact: undefined };
     await open();
-    expect(host.querySelector("[data-page-source-refresh]")).toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-more] button, button[data-page-more]")!.click(); });
+    expect(document.querySelector("[data-page-source-refresh]")).toBeNull();
     expect(host.querySelector("[data-page-source-state]")).toBeNull();
     expect(asked.some((call) => call.path === "/api/artifacts/watch")).toBe(false);
     wrapperCatches(shown());

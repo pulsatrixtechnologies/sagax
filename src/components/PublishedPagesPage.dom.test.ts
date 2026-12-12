@@ -445,11 +445,11 @@ describe("the published pages page", () => {
     // the list stays mounted under it, out of reach
     expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(true);
     expect(body.isConnected).toBe(true);
-    // the conversation's bar: X, the title, the pin, ⋯, Full screen, Share.
+    // the conversation's bar: title, Options and Close.
     // Download is a row of ⋯, not an icon (M-20261207-079). What needs the
     // conversation it was opened from is not drawn (hidden, not greyed).
     expect(opened.querySelector("[data-page-title]")!.textContent).toBe("Page livePage01");
-    for (const control of ["[data-page-close]", "[data-page-pin-bar]", "[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
+    for (const control of ["[data-page-close]", "[data-page-more]"]) {
       expect(opened.querySelector(control), control).not.toBeNull();
     }
     expect(opened.querySelector("[data-page-download]")).toBeNull();
@@ -459,11 +459,12 @@ describe("the published pages page", () => {
     // ⋯ holds the conversation's entries, Open in a window included
     await click(opened.querySelector("[data-page-more] button, button[data-page-more]"));
     const items = [...document.querySelectorAll("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]")].map((item) => item.textContent);
-    // this fixture has no version to save, so Download stays out (hidden, not
-    // greyed). Pin to top bar is no longer a row (M-20261207-079).
-    expect(items).toEqual(["Annotate the app", "Present", "Edit", "Comments", "Open in a window"]);
-    expect(document.querySelector("[data-page-download-item]")).toBeNull();
-    expect(document.querySelector("[data-page-pin-bar-item]")).toBeNull();
+    // D-20261211-020: the pin moved into Options. With only a current version number,
+    // Share works, but source, editing and download need the version record.
+    expect(items).toContain("Open in a window");
+    expect(document.querySelector("[data-page-share]")).not.toBeNull();
+    expect(document.querySelector("[data-page-pin-bar]")).not.toBeNull();
+    expect(document.querySelector("[data-page-download-item], [data-page-edit], [data-page-source], [data-page-chat-toggle]")).toBeNull();
     await click(document.querySelector("[data-page-open-window]"));
     expect(openPage).toHaveBeenCalledWith({ pageId: "livePage01", botId: "bot1", threadId: "t1", title: "Page livePage01" }, "window");
     expect(host.querySelector('[data-my-apps-open-app="livePage01"]')).not.toBeNull();
@@ -507,13 +508,13 @@ describe("the published pages page", () => {
       await click(host.querySelector('[data-page-app="livePage01"] [data-page-tile-open]'));
       const frame = () => host.querySelector('[data-my-apps-open-app="livePage01"] [data-page-viewer-frame]')!.getAttribute("src");
       expect(frame()).toContain("/pages/preview/livePage01/1");
-      // a version is on screen: Download is one row of ⋯, the pin stays an icon (M-20261207-079)
+      // a version is on screen: Download is one row of ⋯, the pin is another (D-20261211-020)
       await click(host.querySelector("[data-page-more] button, button[data-page-more]"));
       const items = [...document.querySelectorAll("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]")].map((item) => item.textContent);
       expect(items.filter((text) => text === "Download")).toEqual(["Download"]);
-      expect(items.some((text) => text?.includes("Pin to top bar"))).toBe(false);
+      expect(document.querySelectorAll("[data-page-pin-bar]")).toHaveLength(1);
       expect(host.querySelector("[data-page-download]")).toBeNull();
-      expect(host.querySelector("[data-page-pin-bar]")).not.toBeNull();
+
       // the bot writes version 2 while the app is open: drawn in place as the
       // app's live stream says so (D-20261210-026), no timer
       myPages = [page("livePage01", { currentVersion: 2, versions: [version(1), version(2)] })];
@@ -634,7 +635,8 @@ describe("a former artifact in My apps (D-20261209-036)", () => {
     expect(opened.querySelector("[data-page-surface]")).not.toBeNull();
     expect(opened.querySelector("iframe[data-page-viewer-frame]")!.getAttribute("src")).toContain(`/pages/preview/${formerArtifact.id}/4`);
     expect(opened.querySelector("[data-artifact-frame]")).toBeNull();
-    expect(opened.querySelector("[data-page-share]")).not.toBeNull();
+    await click(opened.querySelector("[data-page-more]"));
+    expect(document.querySelector("[data-page-share]")).not.toBeNull();
     expect(opened.querySelector("[data-page-more]")).not.toBeNull();
     expect(opened.querySelector("[data-page-source-state]")).not.toBeNull();
     expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(true);

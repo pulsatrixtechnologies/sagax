@@ -80,19 +80,16 @@ describe("own page window: chrome until hover (#2336)", () => {
     render({ follow: true });
     await flush();
     // no × here (M-20261207-067: the system's buttons close the window).
-    // The icon actions fold into one button (D-20261210-029): that button
-    // stays in the tab order and reveals the header. The icons inside stay
-    // out of the tab order until the button opens, then a focused one
-    // reveals the header too.
-    const control = host.querySelector("[data-page-actions]") as HTMLButtonElement;
-    const pin = host.querySelector("[data-page-pin-bar]") as HTMLButtonElement;
+    // D-20261211-020: only Options participates in the tab order before opening.
+    const control = host.querySelector("[data-page-more]") as HTMLButtonElement;
     expect(control.tabIndex).toBe(0);
-    expect(pin.tabIndex).toBe(-1);
+    expect(document.querySelector("[data-page-pin-bar]")).toBeNull();
     act(() => { control.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
     expect(surface().dataset.pageChrome).toBe("shown");
     act(() => { control.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null })); });
     expect(surface().dataset.pageChrome).toBe("hidden");
     act(() => { control.click(); });
+    const pin = document.querySelector<HTMLButtonElement>("[data-page-pin-bar]")!;
     expect(pin.tabIndex).toBe(0);
     act(() => { pin.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
     expect(surface().dataset.pageChrome).toBe("shown");
@@ -116,10 +113,10 @@ describe("own page window: chrome until hover (#2336)", () => {
     // bar's start cell since the title is centred in its own column (#4099,
     // #4354), so the order is read in the document, not among the header's
     // direct children.
-    const pin = host.querySelector("[data-page-pin-bar]")!;
+    const options = host.querySelector("[data-page-more]")!;
     expect(header.contains(refreshed)).toBe(true);
     expect(refreshed.parentElement!.querySelectorAll("button")).toHaveLength(0);
-    expect(refreshed.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(refreshed.compareDocumentPosition(options) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("follows the cursor that main reports, even over the content frame", async () => {

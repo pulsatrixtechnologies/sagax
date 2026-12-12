@@ -6,7 +6,7 @@ import type { LocaleKey } from "@/locales";
 import { PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE } from "../../shared/published-pages";
 import type { PageQuote } from "../../shared/page-threads";
 
-export const PAGE_MODES = ["comments", "annotate", "versions", "edit", "design", "fullscreen", "present"] as const;
+export const PAGE_MODES = ["comments", "annotate", "versions", "source", "edit", "design", "fullscreen", "present"] as const;
 export type PageMode = (typeof PAGE_MODES)[number];
 
 /** The words of the pill. Short names. The menu rows keep their own labels. */
@@ -14,15 +14,16 @@ export const PAGE_MODE_LABEL = {
   comments: "pages.comments.title",
   annotate: "pages.mode.annotate",
   versions: "pages.mode.versions",
+  source: "code.title",
   edit: "pages.edit",
   design: "pages.designSystem",
   fullscreen: "pages.fullscreen",
   present: "pages.present",
 } as const satisfies Record<PageMode, LocaleKey>;
 
-const PANELS = new Set<PageMode>(["comments", "annotate", "versions", "edit", "design"]);
+const PANELS = new Set<PageMode>(["comments", "annotate", "versions", "source", "edit", "design"]);
 
-export type PagePanel = "comments" | "annotate" | "versions" | "edit" | "design";
+export type PagePanel = "comments" | "annotate" | "versions" | "source" | "edit" | "design";
 
 /** The side panel a mode opens, or none (full screen and present fill the window). */
 export function pageModePanel(mode: PageMode | null): PagePanel | null {

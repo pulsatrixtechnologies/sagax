@@ -21,7 +21,7 @@ export function LibraryPageStage({ page, onClose }: { page: LibraryPage; onClose
 function LibraryPageSurface({ page, onClose }: { page: Exclude<LibraryPage, { kind: "reader" }>; onClose(): void }) {
   const opened = page.kind === "page" ? page : { pageId: page.artifactId, botId: page.botId, threadId: page.threadId ?? "", title: page.title };
   return (
-    <PageSurface key={opened.pageId} pageId={opened.pageId} initialTitle={opened.title} follow="quiet" onClose={onClose} focusClose commentButton
+    <PageSurface key={opened.pageId} pageId={opened.pageId} initialTitle={opened.title} follow="quiet" onClose={onClose} focusClose
       moreItems={(close) => <PageOpenWindowItem page={opened} close={close} />} />
   );
 }

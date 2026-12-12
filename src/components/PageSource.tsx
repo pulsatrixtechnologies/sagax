@@ -1,7 +1,7 @@
 // A page that refreshes itself, open in the page reader like any page
 // (D-20261211-001): one place for every page. Its person's reader holds the
 // watch lease while it is on screen (the source re-runs on its interval,
-// server/pages/page-source-refresh.ts), shows its refresh state and Refresh
+// server/pages/page-source-refresh.ts), shows its refresh state and offers Refresh
 // now, and hands the page its new data in place: when the app's live stream
 // says the page has new data (page.changed, shared/page-changed.ts) or its
 // refresh state changed, the reader reads it with its person's own rights
@@ -9,10 +9,7 @@
 // (sagax-artifact-data, WRAPPER_DATA_RELAY_SOURCE). The frame is never drawn
 // again for new data. Any other page: nothing here.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
 
-import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
 import { fetchArtifact, refreshArtifact, useArtifactsChanged, useArtifactWatch } from "@/lib/artifacts";
 import { ARTIFACT_DATA_MESSAGE, summarizeArtifact, type Artifact, type ArtifactSummary } from "../../shared/artifacts";
 import type { PublishedPageSummary } from "../../shared/published-pages";
@@ -76,17 +73,6 @@ export function usePageSource(page: PublishedPageSummary | null, wrapper: () => 
   }, [botId, id, refreshing, take]);
   if (!id || !summary) return null;
   return { summary, refreshing, refresh, dataChanged: read };
-}
-
-/** Refresh now, in the reader's bar: only when the page has a source. */
-export function PageSourceRefresh({ source, className }: { source: PageSource | null; className: string }) {
-  if (!source?.summary.source) return null;
-  return (
-    <button type="button" data-page-source-refresh="" disabled={source.refreshing} aria-label={t("artifacts.refreshNow")} title={t("artifacts.refreshNow")}
-      className={className} onClick={source.refresh}>
-      <RefreshCw size={17} aria-hidden="true" className={cn(source.refreshing && "animate-spin motion-reduce:animate-none")} />
-    </button>
-  );
 }
 
 /** When its data is from and how often it refreshes, or why it does not. */

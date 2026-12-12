@@ -347,7 +347,8 @@ describe("the foremost approval surface", () => {
     await render([approval()]);
     await act(async () => openPagePanel({ pageId: "example-page", title: "Notes", botId: bot.id, threadId: bot.threadId }));
     decisionsIn("[data-page-panel] [data-page-stage-chat]");
-    const toggle = host.querySelector<HTMLButtonElement>("[data-page-chat-toggle]");
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-more]")!.click(); });
+    const toggle = document.querySelector<HTMLButtonElement>("[data-page-chat-toggle]");
     if (size === 390) expect(toggle).toBeNull();
     else {
       expect(toggle).not.toBeNull();

@@ -5,6 +5,7 @@
 // roots the message file route uses. Nothing in this tab turns a host path
 // into a request.
 import { copyText } from "@/lib/copy-text";
+import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Check,
@@ -551,7 +552,7 @@ export function FilesBrowser({ threadId, files, error, onRetry, onJump, initialF
 
 /** A button that opens a small menu under it; a click outside or Escape
  * closes it. The menu's items get `close` to shut it after acting. */
-export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, className, defaultOpen = false, ...data }: {
+export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, className, defaultOpen = false, keyboardNavigation = false, ...data }: {
   label: string;
   icon: React.ReactNode;
   buttonClass: string;
@@ -559,6 +560,7 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
   children: (close: () => void) => React.ReactNode;
   className?: string;
   defaultOpen?: boolean;
+  keyboardNavigation?: boolean;
 } & Record<`data-${string}`, string>) {
   const [open, setOpen] = useState(defaultOpen);
   const ref = useRef<HTMLDivElement>(null);
@@ -566,12 +568,14 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
   const menuElRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!open) return;
+    if (keyboardNavigation) focusFirstMenuItem(menuElRef.current);
     const onPointer = (event: PointerEvent) => {
       if (event.target instanceof Node && !ref.current?.contains(event.target) && !menuElRef.current?.contains(event.target)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
+      if (keyboardNavigation) { event.preventDefault(); buttonRef.current?.focus(); }
       setOpen(false);
     };
     window.addEventListener("pointerdown", onPointer);
@@ -580,7 +584,7 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [open]);
+  }, [open, keyboardNavigation]);
   const close = () => setOpen(false);
   return (
     <div ref={ref} className={cn("relative", className)}>
@@ -588,7 +592,10 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
         {icon}
       </button>
       {open && (
-        <AnchoredPopover anchorRef={buttonRef} popoverRef={menuElRef} role="menu" aria-label={menuLabel} align="end" className={cn(MENU_SURFACE, MENU_FIT_ROW)}>
+        <AnchoredPopover anchorRef={buttonRef} popoverRef={menuElRef} role="menu" aria-label={menuLabel}
+          onKeyDown={keyboardNavigation ? (event) => {
+            if (moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
+          } : undefined} align="end" className={cn(MENU_SURFACE, MENU_FIT_ROW)}>
           {children(close)}
         </AnchoredPopover>
       )}

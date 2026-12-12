@@ -286,28 +286,32 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
   });
 });
 
-// the chat toggle of the page's top bar (#4099), no longer in « ⋯ »
-const chatToggle = () => container.querySelector<HTMLButtonElement>("[data-page-header] button[data-page-chat-toggle]");
+// D-20261211-020: the conversation toggle is a checked Options row.
+const chatToggle = () => document.querySelector<HTMLButtonElement>("[role=menu] button[data-page-chat-toggle]");
+async function openOptions() {
+  await act(async () => { container.querySelector<HTMLButtonElement>("button[data-page-more]")!.click(); });
+}
+
+async function showConversation() {
+  await openOptions();
+  expect(chatToggle()?.textContent).toBe(t("pages.showConversation"));
+  await act(async () => { chatToggle()!.click(); });
+}
 
 describe("the optional side conversation", () => {
-  async function showConversation() {
-    expect(chatToggle()?.getAttribute("aria-label")).toBe(t("pages.showConversation"));
-    await act(async () => { chatToggle()!.click(); });
-  }
-
-  it("is in the top bar, not in « ⋯ »", async () => {
+  it("offers one toggle in Options", async () => {
     await openTheCard();
-    expect(chatToggle()).not.toBeNull();
-    await act(async () => { container.querySelector<HTMLButtonElement>("button[data-page-more]")!.click(); });
-    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((node) => node.textContent ?? "");
-    expect(items.some((text) => text.includes(t("pages.showConversation")) || text.includes(t("pages.hideConversation")))).toBe(false);
+    expect(chatToggle()).toBeNull();
+    await openOptions();
+    expect(document.querySelectorAll("[data-page-chat-toggle]")).toHaveLength(1);
   });
 
   it("puts the transcript beside the page on a wide host, with the composer in it, and the same button hides it", async () => {
     await openTheCard();
     await showConversation();
-    expect(chatToggle()?.getAttribute("aria-pressed")).toBe("true");
-    expect(chatToggle()?.getAttribute("aria-label")).toBe(t("pages.hideConversation"));
+    await openOptions();
+    expect(chatToggle()?.getAttribute("aria-checked")).toBe("true");
+    expect(chatToggle()?.textContent).toBe(t("pages.hideConversation"));
     expect(panel()?.getAttribute("data-page-surface-mode")).toBe("beside");
     expect(host().hasAttribute("data-page-beside")).toBe(true);
     expect(chatColumn().hasAttribute("inert")).toBe(false);
@@ -319,7 +323,8 @@ describe("the optional side conversation", () => {
     expect(chatColumn().className).toContain("order-2");
     await act(async () => { chatToggle()!.click(); });
     expect(panel()?.getAttribute("data-page-surface-mode")).toBe("stage");
-    expect(chatToggle()?.getAttribute("aria-pressed")).toBe("false");
+    await openOptions();
+    expect(chatToggle()?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("falls back to covering when this host (a split pane) gets narrow, then comes back", async () => {
@@ -337,12 +342,12 @@ describe("the optional side conversation", () => {
     for (const width of [700, 390]) {
       await resize(width);
       await openTheCard();
+      await openOptions();
       expect(chatToggle()).toBeNull();
       expect(document.querySelector("[data-page-download]")).toBeNull();
       expect(document.querySelector("[data-page-pin-bar]")).not.toBeNull();
-      await act(async () => { container.querySelector<HTMLButtonElement>("button[data-page-more]")!.click(); });
       expect(document.querySelectorAll("[data-page-download-item]")).toHaveLength(1);
-      expect(document.querySelector("[data-page-pin-bar-item]")).toBeNull();
+      expect(document.querySelectorAll("[data-page-pin-bar]")).toHaveLength(1);
       expect(host().hasAttribute("data-page-cover")).toBe(true);
       await act(async () => { closePagePanel(); });
     }
@@ -397,7 +402,7 @@ describe("split views and live version cards", () => {
     };
     await draw();
     await openTheCard();
-    await act(async () => { chatToggle()!.click(); });
+    await showConversation();
     const chip = container.querySelector<HTMLElement>('[data-testid="bot-exchange-chip"]');
     expect(chip).not.toBeNull();
     const opener = chip!.matches("button") ? chip! : chip!.querySelector<HTMLElement>("button")!;

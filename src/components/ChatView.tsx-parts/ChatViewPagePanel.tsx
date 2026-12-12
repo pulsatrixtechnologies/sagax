@@ -155,13 +155,12 @@ export function ChatViewPagePanel({
         {...(latestPageVersion !== undefined ? { latestVersion: latestPageVersion } : {})}
         onClose={onClose}
         focusClose={Boolean(openPage.onReturn)}
-        commentButton={Boolean(openPage.onReturn)}
         onChange={(next) => renameOpenPage(next.id, next.title)}
         className="h-full min-h-0 [container-type:size]"
         scrollEndInset={waitingOverlay.height}
         moreItems={(close) => <PageOpenWindowItem page={openPage} close={close} />}
         // The optional side transcript (the reference's canvas chat pane) is
-        // the top bar's chat toggle (#4099); the page still covers the chat
+        // the conversation toggle in Options; the page still covers the chat
         // by default, and on a narrow host it can only cover it, so the
         // toggle is not drawn there (PageSurface hides it while disabled).
         chat={{

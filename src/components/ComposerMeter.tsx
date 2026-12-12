@@ -53,6 +53,7 @@ import { useCompact } from "./ContextWarning";
 import { EngineLimitActions, useEngineLimitDetail } from "./LimitResetContinue";
 import type { PlanUsageViewProps } from "./PlanUsage";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";
+import { RollingNumber } from "./RollingNumber";
 import { UsagePill, usagePillLabel } from "./UsagePill";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE } from "./menu-look";
 
@@ -66,7 +67,7 @@ function MeterRing({ percent }: { percent: number }) {
   return (
     <svg data-meter-ring="" aria-hidden="true" width={RING} height={RING} viewBox={`0 0 ${RING} ${RING}`} fill="none" className="shrink-0">
       <circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke="currentColor" strokeOpacity={0.25} strokeWidth={2} />
-      <circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke="currentColor" strokeWidth={2} strokeLinecap="round"
+      <circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="rolling-meter"
         strokeDasharray={`${share * CIRCUMFERENCE} ${CIRCUMFERENCE}`} transform={`rotate(-90 ${RING / 2} ${RING / 2})`} />
     </svg>
   );
@@ -166,7 +167,7 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
             className={HALF}>
             <MeterRing percent={contextAlone.percent} />
             {/* #7162: a bare "{percent}%" here was the same spot as the account limit */}
-            <span className={FIGURE}>{t("usagePill.context", { percent: contextAlone.percent })}</span>
+            <span className={FIGURE}><RollingNumber value={t("usagePill.context", { percent: contextAlone.percent })} /></span>
           </button>
         )}
         {usageShown && (

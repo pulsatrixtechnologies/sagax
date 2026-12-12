@@ -12,6 +12,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 
+import { RollingNumber } from "@/components/RollingNumber";
 import { cn } from "@/lib/cn";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 
@@ -232,7 +233,7 @@ export function UsageChartCard({ rangeLabel, onPrev, onNext, totalLabel, total, 
         </span>
       </div>
       {totalLabel !== undefined && <div className="mt-2 text-[13px] leading-[18px] text-ink-secondary">{totalLabel}</div>}
-      {total !== undefined && <div data-usage-chart-total="" className="tabular-nums text-[28px] leading-8 text-ink">{total}</div>}
+      {total !== undefined && <div data-usage-chart-total="" className="tabular-nums text-[28px] leading-8 text-ink"><RollingNumber value={total} /></div>}
 
       {nothing && empty ? (
         <div data-usage-chart-empty="" className="flex min-h-[120px] items-center text-[13px] leading-[18px] text-ink-secondary">{empty}</div>

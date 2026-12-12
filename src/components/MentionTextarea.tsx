@@ -189,6 +189,20 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     const mirror = mirrorRef.current;
     const sizer = sizerRef.current;
     if (!input || !mirror || !sizer || typeof ResizeObserver === "undefined") return;
+    // The height write lands on the next frame. Written inside the callback,
+    // the new box is measured in the same frame's second round; the write is
+    // delivered again, and when the delivered box matches nothing the browser
+    // ends the round as "ResizeObserver loop completed with undelivered
+    // notifications" (one per height change, #7389).
+    let frame = 0;
+    let pendingHeight: number | null = null;
+    const writeHeight = () => {
+      frame = 0;
+      if (pendingHeight === null) return;
+      const height = pendingHeight;
+      pendingHeight = null;
+      applyHeight(height);
+    };
     const observer = new ResizeObserver((entries) => {
       if (entries.some(({ target }) => target === input)) {
         // The classic scrollbar is already included in the mirror padding.
@@ -199,14 +213,19 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
       // The native probe is out of flow. Its height changes only on a real
       // wrap, and the browser supplies it without a layout read on every key.
       const height = size.borderBoxSize?.[0]?.blockSize;
-      if (nativeSizing && height !== undefined) applyHeight(height);
-      else measureFallback();
+      if (nativeSizing && height !== undefined) {
+        pendingHeight = height;
+        if (!frame) frame = requestAnimationFrame(writeHeight);
+      } else {
+        measureFallback();
+      }
     });
     observer.observe(sizer, { box: "border-box" });
     observer.observe(input);
     if (!nativeSizing) document.fonts?.addEventListener("loadingdone", measureFallback);
     return () => {
       observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
       if (!nativeSizing) document.fonts?.removeEventListener("loadingdone", measureFallback);
     };
   }, [inputRef, nativeSizing, applyHeight, measureFallback, sync]);

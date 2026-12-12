@@ -5,6 +5,7 @@ import { BROWSER_VIEWPORT_ARGS, browserRuntimeEnv, ownsBrowserViewport, type Bro
 import { closeBrowserSession } from "./browser-engine.ts";
 import { browserInContainer } from "./browser-container.ts";
 import { parseDescribedElement, teachDescribeScript, TeachRecordings, type TeachRecorder } from "./browser-teach.ts";
+import { subscribeHeartbeat } from "../streams/sse-fanout.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 const execute = execChildAsync;
@@ -251,7 +252,7 @@ interface Viewer extends OpenOptions {
   socket?: WebSocket;
   closed: boolean;
   blocked: boolean;
-  heartbeat?: NodeJS.Timeout;
+  stopHeartbeat?: () => void;
   drainTimer?: NodeJS.Timeout;
   frameSeq?: number;
   frameAt?: number;
@@ -365,7 +366,8 @@ export class BrowserLive {
     viewer.abort.abort();
     viewer.unwatch();
     this.viewers.delete(viewer.id);
-    clearTimeout(viewer.heartbeat); clearTimeout(viewer.drainTimer);
+    viewer.stopHeartbeat?.();
+    clearTimeout(viewer.drainTimer);
     viewer.socket?.close();
     viewer.hiddenFrame = undefined; viewer.pendingFrame = undefined;
     // the person's last view of this browser: their recording waits a little
@@ -622,12 +624,11 @@ export class BrowserLive {
         socket.addEventListener("open", () => { clearTimeout(timer); socket.removeEventListener("error", failed); socket.removeEventListener("close", failed); resolve(); }, { once: true });
       });
       if (!this.current(viewer)) { this.close(viewer); return; }
-      viewer.heartbeat = setInterval(() => {
+      viewer.stopHeartbeat = subscribeHeartbeat(HEARTBEAT_MS, () => {
         if (!this.current(viewer) || (viewer.frameAt && Date.now() - viewer.frameAt > 2 * HEARTBEAT_MS)) { this.close(viewer); return; }
         this.control(viewer.session);
         this.send(viewer, { type: "heartbeat" });
-      }, HEARTBEAT_MS);
-      viewer.heartbeat.unref();
+      });
     } catch (error) {
       if (error instanceof BrowserOfflineError) {
         // An expected answer, not a failure: say it on the stream and end it.

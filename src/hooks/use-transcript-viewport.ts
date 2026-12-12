@@ -176,7 +176,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     setBottomFollow(false);
     setTranscriptWindow({ key: transcriptKey, start: range.start, end: range.end });
   }, [threadId, messages, setBottomFollow, focusMessage, transcriptKey]);
-  useFocusMessage(threadId, messages.length > 0);
+  // A waiting card can arrive after the first page. Start the DOM retry
+  // window when that row arrives, even on a slow connection.
+  useFocusMessage(threadId, !!focusMessage && (focusMessage.consumed || messages.some(message => message.id === focusMessage.messageId)));
 
   // Sending a message re-arms follow: the person wants the reply in view, even
   // if an earlier stray gesture switched follow off. Declared before the pin

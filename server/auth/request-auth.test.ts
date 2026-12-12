@@ -1263,6 +1263,13 @@ describe("a browser on this machine is not the owner", () => {
   it("lets the desktop app's own window in with its owner header, on http and WebSocket alike", () => {
     const desktop = { desktopToken: "owner-token-123" };
     const owner = { "x-openmausbot-desktop-owner": "owner-token-123" };
+    const stale = { ...ownUi, cookie: `${cookieName}=forgotten` };
+    const repair = "/api/auth/session?repairLocal=1";
+    expect(check({ ...stale, ...owner }, repair, "GET", desktop)).toMatchObject({
+      auth: null, status: 401, code: "session_unknown", clearUnknownCookie: true,
+    });
+    expect(check(stale, repair, "GET", desktop).clearUnknownCookie).toBeUndefined();
+    expect(check({ ...stale, ...owner }, "/api/auth/session", "GET", desktop).clearUnknownCookie).toBeUndefined();
     expect(check({ ...ownUi, ...owner }, "/api/bots", "GET", desktop).auth?.kind).toBe("loopback");
     expect(check({ ...ownUi, ...owner }, "/api/bots/bot-1", "PATCH", desktop).auth?.kind).toBe("loopback");
     expect(check({ ...socket, origin: "http://127.0.0.1:8799", ...owner }, "/api/desktop-viewer/local/shared/websockify", "GET", desktop).auth?.kind).toBe("loopback");

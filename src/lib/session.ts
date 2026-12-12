@@ -61,10 +61,10 @@ export type SessionState =
  * decide whether to show the sign-in screen. Each answer also leaves its mark
  * for this tab (noteSessionAnswer), which is how a sign-in that ended mid-use
  * reads differently from a device that never paired. */
-export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise<SessionState> {
+export async function readSessionState(fetchImpl: typeof fetch = fetch, repairLocal = false): Promise<SessionState> {
   let res: Response;
   try {
-    res = await fetchImpl("/api/auth/session", { credentials: "same-origin", cache: "no-store" });
+    res = await fetchImpl(repairLocal ? "/api/auth/session?repairLocal=1" : "/api/auth/session", { credentials: "same-origin", cache: "no-store" });
   } catch (error) {
     return { kind: "unreachable", error: readableError(error) };
   }
@@ -126,14 +126,22 @@ export async function resolveSessionState(options: {
   const budget = options.unreachableBudgetMs ?? 30_000;
   let waited = 0;
   let unknown = 0;
+  const bridge = typeof window !== "undefined" ? window.ogb : undefined;
+  const local = Boolean(bridge?.desktopAppVersion && bridge.remoteClient?.active === false);
   let attempt = 0;
   for (;;) {
-    const state = await readSessionState(options.fetchImpl ?? fetch);
+    const state = await readSessionState(options.fetchImpl ?? fetch, local && unknown === UNKNOWN_SESSION_RETRIES - 1);
     if (state.kind === "session" || state.kind === "loopback") return state;
     attempt += 1;
     if (state.kind === "unauthenticated") {
       unknown += 1;
-      if (signInScreenDue(state, unknown)) return state;
+      if (signInScreenDue(state, unknown)) {
+        // The refusal cleared this server's cookie. Probe once with the app's own header.
+        if (local && (state.code === "session_expired" || state.code === "session_revoked" || state.code === "session_unknown")) {
+          return readSessionState(options.fetchImpl ?? fetch);
+        }
+        return state;
+      }
     } else if (waited >= budget) {
       return state;
     }

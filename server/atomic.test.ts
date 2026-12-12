@@ -266,6 +266,34 @@ describe("OwnedFile", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it.each(["sync", "deferred"])("rewrites rolled-back state after a %s rename reports failure", async (mode) => {
+    const path = join(dir, "bots.json");
+    const file = new OwnedFile(path);
+    file.write("original");
+    const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    vi.mocked(spied.renameSync).mockImplementationOnce((from, to) => {
+      fs.renameSync(from, to);
+      throw new Error("failure after rename");
+    });
+    if (mode === "sync") {
+      expect(() => file.write("changed")).toThrow("failure after rename");
+    } else {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        file.writeSoon(() => "changed");
+        await file.flush();
+        expect(logged).toHaveBeenCalledOnce();
+      } finally {
+        logged.mockRestore();
+      }
+    }
+    expect(readFileSync(path, "utf8")).toBe("changed");
+    file.writeSoon(() => "original");
+    await file.flush();
+    expect(readFileSync(path, "utf8")).toBe("original");
+    expect(file.write("original")).toBe(false);
+  });
+
   it("skips a write whose text equals the last one written or loaded", () => {
     const path = join(dir, "bots.json");
     const file = new OwnedFile(path, { mode: 0o600 });

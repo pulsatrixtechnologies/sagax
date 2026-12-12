@@ -668,7 +668,7 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   // Sagax reveal is POST today; the GET address form stays gated if added.
   if (upper === "GET" && /^\/api\/webhooks\/[\w-]+\/(?:address|reveal)$/.test(path)) return true;
   // The detailed MCP server list returns each server's address and arguments as saved, and a key is sometimes kept
-  // in them (upstream #8626). A bot's own acts carry the desktop capability (performBotActRoute); the sign-in status
+  // in them. A bot's own acts carry the desktop capability (performBotActRoute); the sign-in status
   // and tool-name reads are not this path.
   if (upper === "GET" && path === "/api/mcp/servers") return true;
   // The installed plugins are the same servers, each with its address as saved. The catalog search beside it holds

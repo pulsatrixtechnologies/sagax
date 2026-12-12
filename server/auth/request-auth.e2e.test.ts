@@ -70,7 +70,7 @@ describe("a browser on a self-hosted server's own machine", () => {
     }
   }, 60_000);
 
-  it("on a packaged desktop, is not given the keys saved in an MCP server's arguments without the desktop's token (upstream #8626)", async () => {
+  it("on a packaged desktop, is not given the keys saved in an MCP server's arguments without the desktop's token", async () => {
     const owner = randomBytes(32).toString("base64url");
     const fixture = await launchVerificationServer({ ...process.env, SAGAX_TEST_DESKTOP_OWNER_TOKEN: owner });
     const url = fixture.info.url;

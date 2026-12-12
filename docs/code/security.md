@@ -43,7 +43,7 @@ Decision: PORT COMPLET of upstream a5f9183bc. Three walls, each with tests:
 - **Reads that hand out a stored secret need the desktop capability**
   (`mutatingPublicRoute`): on a packaged desktop, a loopback GET of a webhook
   address, a Local VM status, the detailed MCP server list (`GET
-  /api/mcp/servers`: each address and arguments as saved, upstream #8626) or
+  /api/mcp/servers`: each address and arguments as saved) or
   the installed plugins (`GET /api/plugins/installed`: the same servers, each
   address as saved) is refused 403 without the owner header. A bot's own acts
   carry it (`server/index-leaves/performBotActRoute.ts`); a paired device reads

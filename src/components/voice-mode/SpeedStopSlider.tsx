@@ -109,7 +109,7 @@ export function SpeedStopSlider({
             data-voice-speed-stop={stop}
             className={cn(
               "pointer-events-none absolute top-1/2 size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full",
-              filled ? "bg-white/70" : "bg-ink-tertiary",
+              filled ? "bg-ink/70" : "bg-ink-tertiary",
             )}
             style={{ left: `calc(${SPEED_STOP_PAD}px + ${at} * (100% - ${SPEED_STOP_PAD * 2}px))` }}
           />
@@ -117,7 +117,7 @@ export function SpeedStopSlider({
       })}
       <div
         aria-hidden
-        className="pointer-events-none absolute top-[2px] size-6 -translate-x-1/2 rounded-full bg-white shadow-sm transition-[left] duration-micro ease-out-quint motion-reduce:transition-none"
+        className="pointer-events-none absolute top-[2px] size-6 -translate-x-1/2 rounded-full bg-control shadow-sm transition-[left] duration-micro ease-out-quint motion-reduce:transition-none"
         style={{ left: center }}
       />
     </div>

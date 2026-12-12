@@ -7,7 +7,7 @@
 // two-word trait from the locale catalogs; ElevenLabs keeps its own
 // description. The old "Not set" card is the provider's default voice, marked.
 // Stateless and hook-free: the bar holds which list is open and what the voices are.
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2, Play, Square } from "lucide-react";
 
 import { CALL_PAUSES, type CallSettings } from "@/lib/voice-mode/call-settings";
@@ -194,6 +194,77 @@ function providerDescription(voice: VoiceOption): string {
   return (voice.description ?? "").trim();
 }
 
+/** A card's own preview handler, a plain function so it keeps its voice id. */
+function cardPreview(onPreview: (voiceId: string) => void, id: string) {
+  return () => onPreview(id);
+}
+
+/** A card's own pick handler, a plain function so it keeps its voice id. */
+function cardPicker(handlers: { onChange(patch: Partial<VoiceModeSettings>): void; onOpen(list: VoiceModeList | null): void }, id: string) {
+  return () => { handlers.onChange({ voice: id }); handlers.onOpen(null); };
+}
+
+/** One voice card. Its voice id arrives as a prop: the React Compiler
+ * memoizes this file's closures, and an inline handler that reads the loop's
+ * voice then reads the last voice of the list for every card. The pick and
+ * preview handlers are plain functions for the same reason. */
+function VoiceCard({
+  voice, selected, markedDefault, name, trait, playing, loading, onPreview, onPick, children,
+}: {
+  voice: string;
+  selected: boolean;
+  markedDefault: boolean;
+  name: string;
+  trait: string;
+  playing: boolean;
+  loading: boolean;
+  onPreview(): void;
+  onPick(): void;
+  children?: ReactNode;
+}) {
+  return (
+    <li
+      role="option"
+      aria-selected={selected}
+      data-value={voice}
+      data-voice-card={voice}
+      className={cn(
+        "relative flex min-h-[72px] flex-col justify-end rounded-xl border px-2.5 pb-2.5 pt-6 text-left transition-colors duration-micro ease-standard motion-reduce:transition-none",
+        selected ? "border-accent/50 bg-accent/10" : "border-hairline/60 bg-raised/40 hover:bg-raised",
+      )}
+    >
+      {children}
+      <button
+        type="button"
+        data-preview={voice}
+        aria-label={t("voiceMode.preview", { voice: name })}
+        onClick={onPreview}
+        className={cn(
+          "absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full text-ink-secondary shadow-sm hover:text-ink",
+          playing ? "bg-accent text-accent-ink" : "bg-panel",
+        )}
+      >
+        {playing ? (loading ? <Loader2 size={11} className="animate-spin motion-reduce:animate-none" /> : <Square size={10} />) : <Play size={11} />}
+      </button>
+      <button
+        type="button"
+        tabIndex={selected ? 0 : -1}
+        onClick={onPick}
+        className="flex min-w-0 flex-col items-start text-left"
+      >
+        {markedDefault && (
+          <span className={cn("absolute top-2 text-[10.5px] text-ink-tertiary", selected ? "left-8" : "left-2.5")} data-voice-default="">
+            {t("voiceProviders.localDefault")}
+          </span>
+        )}
+        <span className="truncate text-[13px] font-medium text-ink">{name}</span>
+        {trait ? <span className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-tertiary" data-voice-trait="">{trait}</span> : null}
+        {selected && <span className="sr-only">{t("voiceMode.selected")}</span>}
+      </button>
+    </li>
+  );
+}
+
 export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
   const {
     settings, voices, voicesError, open, previewing, onOpen, onChange, onPreview,
@@ -204,9 +275,21 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
   const showSpeed = Boolean(speeds && speeds.length > 0);
   const showLanguage = Boolean(languages && languages.length > 0);
   const accentColor = accent || "var(--color-accent)";
+  // A local speech server that publishes no voice lists one card with the
+  // empty id: the server's default. Picking it stores "" and the panel keeps
+  // that card selected.
   const listed = voices?.filter((voice) => voice.id) ?? [];
+  const unnamed = Boolean(voices?.some((voice) => !voice.id));
   const defaultId = providerDefaultVoiceId(settings.tts, listed);
-  const chosen = settings.voice === "" ? defaultId : settings.voice;
+  // With only the empty card there is nothing to mark beside it.
+  const markedDefaultId = listed.length ? defaultId : undefined;
+  const defaultCardId = unnamed ? "" : markedDefaultId ?? "";
+  // The card the arrow keys move to, unnamed card included.
+  const cardIds = [defaultCardId, ...listed.map((voice) => voice.id)];
+  const chosen = settings.voice === "" ? defaultCardId : settings.voice;
+  // The cards on screen: the unnamed default card of a local server, else the
+  // voices with an id.
+  const cards = voices === null ? [] : unnamed ? voices : listed;
 
   return (
     <div className="flex flex-col px-1 pb-2" data-voice-settings>
@@ -244,33 +327,34 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
               const target = event.target as { closest?: (selector: string) => { getAttribute(name: string): string | null } | null };
               const card = target.closest?.("[data-voice-card]");
               if (!card) return;
-              const next = voiceCardStep(listed.map((voice) => voice.id), card.getAttribute("data-voice-card") ?? "", event.key);
-              if (!next || next === card.getAttribute("data-voice-card")) return;
+              const next = voiceCardStep(cardIds, card.getAttribute("data-voice-card") ?? "", event.key);
+              if (next === undefined || next === card.getAttribute("data-voice-card")) return;
               event.preventDefault();
-              onChange({ voice: next });
+              onChange({ voice: defaultCardId === next && unnamed ? "" : next });
               onOpen(null);
               const list = event.currentTarget as { querySelector?: (selector: string) => { focus?: () => void } | null };
               const escapeId = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(next) : next;
               queueMicrotask(() => list.querySelector?.(`[data-voice-card="${escapeId}"] button:not([data-preview])`)?.focus?.());
             }}
           >
-            {listed.map((voice) => {
+            {cards.map((voice) => {
               const selected = chosen === voice.id;
-              const markedDefault = voice.id === defaultId;
+              const markedDefault = voice.id !== "" && voice.id === markedDefaultId;
               const playing = previewing?.id === voice.id;
-              const name = shownVoiceName(voice.label, { provider: settings.tts, own: voice.own });
-              const trait = voiceTraitText(settings.tts, voice.id) || providerDescription(voice);
+              const voiceName = shownVoiceName(voice.label, { provider: settings.tts, own: voice.own });
+              const trait = voice.id ? voiceTraitText(settings.tts, voice.id) || providerDescription(voice) : "";
               return (
-                <li
-                  key={voice.id}
-                  role="option"
-                  aria-selected={selected}
-                  data-value={voice.id}
-                  data-voice-card={voice.id}
-                  className={cn(
-                    "relative flex min-h-[72px] flex-col justify-end rounded-xl border px-2.5 pb-2.5 pt-6 text-left transition-colors duration-micro ease-standard motion-reduce:transition-none",
-                    selected ? "border-accent/50 bg-accent/10" : "border-hairline/60 bg-raised/40 hover:bg-raised",
-                  )}
+                <VoiceCard
+                  key={voice.id || "default"}
+                  voice={voice.id}
+                  selected={selected}
+                  markedDefault={markedDefault}
+                  name={voiceName}
+                  trait={trait}
+                  playing={playing}
+                  loading={Boolean(previewing?.loading)}
+                  onPreview={cardPreview(onPreview, voice.id)}
+                  onPick={cardPicker({ onChange, onOpen }, voice.id)}
                 >
                   {selected && bot && (
                     <span className="absolute left-2 top-2" data-voice-card-avatar="">
@@ -282,34 +366,7 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
                       <Check size={10} strokeWidth={3} />
                     </span>
                   )}
-                  <button
-                    type="button"
-                    data-preview={voice.id}
-                    aria-label={t("voiceMode.preview", { voice: name })}
-                    onClick={() => onPreview(voice.id)}
-                    className={cn(
-                      "absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full text-ink-secondary shadow-sm hover:text-ink",
-                      playing ? "bg-accent text-white" : "bg-panel",
-                    )}
-                  >
-                    {playing ? (previewing?.loading ? <Loader2 size={11} className="animate-spin motion-reduce:animate-none" /> : <Square size={10} />) : <Play size={11} />}
-                  </button>
-                  <button
-                    type="button"
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => { onChange({ voice: voice.id }); onOpen(null); }}
-                    className="flex min-w-0 flex-col items-start text-left"
-                  >
-                    {markedDefault && (
-                      <span className={cn("absolute top-2 text-[10.5px] text-ink-tertiary", selected ? "left-8" : "left-2.5")} data-voice-default="">
-                        {t("voiceProviders.localDefault")}
-                      </span>
-                    )}
-                    <span className="truncate text-[13px] font-medium text-ink">{name}</span>
-                    {trait ? <span className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-tertiary" data-voice-trait="">{trait}</span> : null}
-                    {selected && <span className="sr-only">{t("voiceMode.selected")}</span>}
-                  </button>
-                </li>
+                </VoiceCard>
               );
             })}
           </ul>

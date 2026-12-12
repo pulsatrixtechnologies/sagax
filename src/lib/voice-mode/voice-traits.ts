@@ -3,7 +3,7 @@
 // ElevenLabs and any other provider keep the description they send.
 import type { LocaleKey } from "@/locales";
 import { t } from "@/lib/i18n";
-import { OPENAI_DEFAULT_VOICE, XAI_DEFAULT_VOICE } from "../../../shared/voice-providers";
+import { fallbackVoiceId, isLocalSpeechVoiceProvider } from "../../../shared/voice-providers";
 
 const XAI_TRAITS = {
   ara: "voiceTrait.xai.ara",
@@ -56,21 +56,28 @@ export function voiceTraitText(provider: string | undefined, id: string): string
   return key ? t(key) : undefined;
 }
 
-/** Which listed voice is the provider's default. A voice flagged by the
- * provider wins. Otherwise xAI's and OpenAI's built-in defaults, or the
- * first voice ElevenLabs would speak when none is named. */
+/** The voice id shown on the marked card and stored when it is picked: the
+ * voice the provider speaks with when none is saved, or "" when the server
+ * reads an empty voice as its own default (a local speech server). Undefined
+ * when this provider has no default voice here. A voice the provider flags as
+ * its default wins. With nothing named, ElevenLabs speaks the first voice its
+ * key lists, so that one goes first; for a local speech server the empty id
+ * stays empty, which is what the server reads as its own default. */
 export function providerDefaultVoiceId(
   provider: string | undefined,
   voices: readonly { id: string; isDefault?: boolean }[],
 ): string | undefined {
   const flagged = voices.find((voice) => voice.isDefault && voice.id);
   if (flagged) return flagged.id;
-  if (provider === "openai") return voices.some((voice) => voice.id === OPENAI_DEFAULT_VOICE) ? OPENAI_DEFAULT_VOICE : undefined;
   if (provider === "elevenlabs") return voices.find((voice) => voice.id)?.id;
-  if (!provider || provider === "auto" || provider === "xai") {
-    return voices.some((voice) => voice.id === XAI_DEFAULT_VOICE) ? XAI_DEFAULT_VOICE : undefined;
-  }
-  return undefined;
+  // No provider or Auto starts on xAI, whose default is Ara. A local speech
+  // server has no built-in default: its voices come from its own catalog, and
+  // when that names none the empty id is its default.
+  if (!provider || provider === "auto") return fallbackVoiceId("xai", "");
+  if (isLocalSpeechVoiceProvider(provider as never)) return "";
+  const fallback = fallbackVoiceId(provider, "");
+  if (fallback === undefined) return undefined;
+  return voices.some((voice) => voice.id === fallback) ? fallback : undefined;
 }
 
 /** The voice an arrow key lands on in the two-column grid. Left and right

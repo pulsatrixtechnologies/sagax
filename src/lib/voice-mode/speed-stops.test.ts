@@ -50,6 +50,18 @@ describe("voice traits and the provider default", () => {
     expect(providerDefaultVoiceId("openai", [{ id: "cedar" }, { id: "marin" }])).toBe("marin");
     expect(providerDefaultVoiceId("elevenlabs", [{ id: "rachel" }, { id: "adam" }])).toBe("rachel");
     expect(providerDefaultVoiceId("openai", [{ id: "cedar", isDefault: true }, { id: "marin" }])).toBe("cedar");
+    // A local speech server that publishes no voice leaves the empty id as
+    // the server's default; a server that names its default marks that one.
+    expect(providerDefaultVoiceId("chatterbox", [])).toBe("");
+    expect(providerDefaultVoiceId("server:model.local", [{ id: "" }])).toBe("");
+    expect(providerDefaultVoiceId("chatterbox", [{ id: "", isDefault: true }])).toBe("");
+    expect(providerDefaultVoiceId("server:model.local", [{ id: "willow", isDefault: true }, { id: "" }])).toBe("willow");
+    expect(providerDefaultVoiceId("server:model.local", [{ id: "", isDefault: true }, { id: "willow" }])).toBe("");
+    // A provider with no built-in default marks nothing.
+    expect(providerDefaultVoiceId("fish", [{ id: "abc123" }])).toBeUndefined();
+    // No provider stored yet starts on xAI: its default is marked when listed.
+    expect(providerDefaultVoiceId(undefined, voices)).toBe("ara");
+    expect(providerDefaultVoiceId("auto", [{ id: "marin" }, { id: "cedar" }])).toBe("ara");
   });
 
   it("steps the two-column voice grid by one card or one row", () => {

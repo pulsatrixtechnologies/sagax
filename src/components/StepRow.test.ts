@@ -254,6 +254,26 @@ describe("latest-turn tool cards", () => {
     }
   });
 
+  it("counts parallel calls once in the header and keeps both individual timers", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(6_000);
+    const frame = (live: boolean) => createElement(ActivityRun, {
+      toolCard: true, live,
+      messages: ["one", "two"].map((id) => ({
+        ...step(id, "Read"), at: 1_000, tool: live ? { name: "Read" } : { name: "Read", ok: true, durationMs: 5_000 },
+      })),
+      renderStep: (row) => createElement(ToolActivity, { tool: row.tool!, cardAt: row.at, live }),
+    });
+    const node = mount(frame(true));
+    const group = node.querySelector("button")!;
+    expect(group.querySelector('[role="timer"]')?.textContent).toBe("5.0s");
+    flushSync(() => root!.render(frame(false)));
+    expect(group.querySelector("[data-step-duration]")?.textContent).toBe("5.0s");
+    click(group);
+    const times = node.querySelectorAll('[data-testid="tool-activity"] [data-step-duration]');
+    expect([...times].map((time) => time.textContent)).toEqual(["5.0s", "5.0s"]);
+  });
+
   it("folds a completed group and reopens each repeated call without merging", () => {
     const messages = [step("one", "Read", 1_000), step("two", "Read", 2_000)];
     const node = mount(createElement(ActivityRun, {

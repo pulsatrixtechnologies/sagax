@@ -620,14 +620,16 @@ function sameTarget(a: GotoTarget, b: GotoTarget): boolean {
 
 function sameListedItem(a: ListedItem, b: ListedItem): boolean {
   if (a === b) return true;
-  if (a.kind === "message") return b.kind === "message" && a.message === b.message && a.askedBy === b.askedBy;
+  if (a.kind === "message") return b.kind === "message" && a.message === b.message && a.askedBy === b.askedBy &&
+    (a.toolRun === b.toolRun || Boolean(a.toolRun && b.toolRun && sameListedItem(a.toolRun, b.toolRun)));
   if (a.kind === "exchange") return b.kind === "exchange" && sameExchange(a.run, b.run);
   if (a.kind === "voiceCall") return b.kind === "voiceCall" && a.callId === b.callId && shallowEqual(a.messages, b.messages);
   if (b.kind === "message" || b.kind === "exchange" || b.kind === "voiceCall") return false;
   if (a.id !== b.id || !shallowEqual(a.messages, b.messages)) return false;
   switch (a.kind) {
     case "run":
-      return b.kind === "run" && a.closed === b.closed && a.elapsedMs === b.elapsedMs && shallowEqual(a.askedBy, b.askedBy);
+      return b.kind === "run" && a.closed === b.closed && a.toolCard === b.toolCard &&
+        a.cardStartedAt === b.cardStartedAt && a.elapsedMs === b.elapsedMs && shallowEqual(a.askedBy, b.askedBy);
     case "askLine":
       return b.kind === "askLine" && equalRows(a.asks, b.asks);
     case "incomingLine":
@@ -704,6 +706,7 @@ function ChatActivityRun({ item, messages, place, focusedId, nameOf, liveRun, re
     <ActivityRun
       messages={messages}
       elapsedMs={item.elapsedMs}
+      cardStartedAt={item.cardStartedAt}
       live={legacyLive || liveRunNow}
       toolCard={item.toolCard}
       focusedId={focusedId}

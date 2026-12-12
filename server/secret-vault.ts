@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
-import { HELD_SECRET_MASK } from "../shared/redact.ts";
+import { cutOutsideValues, HELD_SECRET_MASK } from "../shared/redact.ts";
 import { variants } from "./vault/credential-fill.ts";
 import { inSecretFolder, SECRET_FOLDER } from "./secret-folder.ts";
 
@@ -247,9 +247,9 @@ export class SecretVault {
   scrub(text: string): string {
     if (!text || this.held.length === 0) return text;
     const now = this.now();
-    // Security: every live form is found in the original text, then matches that overlap are masked as one
-    // (upstream #9040). Masking value by value searched text an earlier mask had rewritten, so a short value ate the
-    // start of a longer one and the rest of the longer one stayed readable.
+    // Security: every live form is found in the original text, then matches that overlap are masked as one.
+    // Masking value by value searched text an earlier mask had rewritten, so a short value ate the start of a longer
+    // one and the rest of the longer one stayed readable.
     const spans: Array<[start: number, end: number]> = [];
     for (const entry of this.held) {
       if (entry.until <= now) continue;
@@ -275,11 +275,17 @@ export class SecretVault {
     return out + text.slice(copied, start) + HELD_SECRET_MASK + text.slice(end);
   }
 
+  /** Where a text read piece by piece may be cut without cutting a held value in two (cutOutsideValues). */
+  cut(text: string, at: number): number {
+    const now = this.now();
+    return cutOutsideValues(text, at, this.held.flatMap((entry) => entry.until > now ? entry.forms : []));
+  }
+
   private hold(value: string, until: number): void {
     const forms = variants(value).sort((a, b) => b.length - a.length);
     if (!forms.length) return;
     this.held.push({ forms, until });
-    // Security: the cap bounds memory, but a value that has not expired stays masked (upstream #8336). Dropping the
+    // Security: the cap bounds memory, but a value that has not expired stays masked. Dropping the
     // oldest whatever its age showed a live one again; when every value is live the list waits for sweep().
     if (this.held.length > HELD_LIMIT) {
       const now = this.now();

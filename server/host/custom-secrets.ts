@@ -66,7 +66,7 @@ export function createCustomSecretVault(deps: {
   redeemMcpServer: <T>(body: T, botId: string, threadId: string) => ReturnType<SecretVault["redeem"]>;
 } {
   const vault = new SecretVault();
-  addHeldSecretScrubber((text) => vault.scrub(text));
+  addHeldSecretScrubber((text) => vault.scrub(text), (text, at) => vault.cut(text, at));
 
   const sweepBases = (): string[] => {
     const under = (folder: string) => {

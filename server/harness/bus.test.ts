@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENTS_DIR, ensureDirs } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
+import { noteFilledSecret, resetFilledSecrets } from "../vault/filled-secret-guard.ts";
 import { EventBus, GATE_MAX_MS } from "./bus.ts";
 
 const redactCalls = vi.hoisted(() => ({ texts: [] as string[] }));
@@ -444,7 +445,11 @@ describe("EventBus streamed text", () => {
     expect(summary(seen)).toEqual(["thread-1:assistant_text:Hel", "thread-1:assistant_text:lo, world"]);
     expect(seen[1]).toMatchObject({ eventId: "d2", turnId: "turn-1" });
     await bus.flush();
-    expect(summary(logged("thread-1"))).toEqual(["thread-1:assistant_text:Hel", "thread-1:assistant_text:lo, world"]);
+    // The log wrote one line per published text ("Hel", then "lo, world"). It now writes a line of text once that
+    // line has ended, so a secret that arrives in two texts is never written in two halves (the tests below): the
+    // same words, on one line, under the id of the text that finished them.
+    expect(summary(logged("thread-1"))).toEqual(["thread-1:assistant_text:Hello, world"]);
+    expect(logged("thread-1")[0]).toMatchObject({ eventId: "d2" });
 
     bus.publish(delta("!", { eventId: "d4" }));
     expect(seen).toHaveLength(2);
@@ -501,6 +506,92 @@ describe("EventBus streamed text", () => {
     expect(summary(seen)).toEqual(expected);
     await bus.flush();
     expect(summary(logged("thread-1"))).toEqual(expected);
+  });
+
+  // A secret that arrives in two published texts: each half alone passes the masking, and the two lines of the log
+  // put end to end gave it back whole.
+  describe("a secret that arrives in pieces", () => {
+    const file = (threadId: string) => readFileSync(join(EVENTS_DIR, `${threadId}.ndjson`), "utf8");
+    const text = (threadId: string) => logged(threadId).map((event) => (event.type === "content.delta" ? event.delta : "")).join("");
+    const end = () => testEvent({ eventId: "end", type: "turn.completed", ok: true, turnId: "turn-1" } as Partial<RuntimeEvent>);
+    afterEach(() => resetFilledSecrets());
+
+    it("writes a held value masked whole when it is cut across the first text and two merged ones", async () => {
+      noteFilledSecret("Zq7-invented-marker-Kp9");
+      const bus = new EventBus();
+      const seen: RuntimeEvent[] = [];
+      bus.subscribe((event) => seen.push(event));
+      bus.publish(delta("the code is Zq7-inven"));
+      bus.publish(delta("ted-mar"));
+      vi.advanceTimersByTime(50);
+      bus.publish(delta("ker-Kp9, kept\nsafe. And Zq7-inv"));
+      vi.advanceTimersByTime(50);
+      // the person's own stream is untouched: every text whole, when it was published
+      expect(summary(seen)).toEqual([
+        "thread-1:assistant_text:the code is Zq7-inven", "thread-1:assistant_text:ted-mar", "thread-1:assistant_text:ker-Kp9, kept\nsafe. And Zq7-inv",
+      ]);
+      // an end that only starts the value is not it: the stream ends and it is written as it stands
+      bus.publish(end());
+      await bus.flush();
+      expect(text("thread-1")).toBe("the code is [credential], kept\nsafe. And Zq7-inv");
+      expect(file("thread-1")).not.toMatch(/Zq7-inven|ted-mar|ker-Kp9/);
+    });
+
+    it("writes a held value on several lines masked whole, though the log's lines end at line breaks", async () => {
+      noteFilledSecret("invented-first-line\ninvented-second-line");
+      const bus = new EventBus();
+      bus.publish(delta("note:\ninvented-first-line\ninvented-sec"));
+      bus.publish(delta("ond-line\nand after"));
+      vi.advanceTimersByTime(50);
+      bus.publish(end());
+      await bus.flush();
+      expect(text("thread-1")).toBe("note:\n[credential]\nand after");
+      expect(file("thread-1")).not.toMatch(/invented-(?:first|sec)/);
+    });
+
+    it("writes a key, a header and a private key block masked whole when they are cut in three", async () => {
+      const key = `sk-ant-api03-${"q".repeat(40)}`;
+      const token = "Qw3rTy".repeat(6);
+      const body = ["MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", "invented0block0line0two0AAAAAAAA"];
+      const bus = new EventBus();
+      const pieces = [
+        "my key is sk-", "ant-ap", `i03-${"q".repeat(40)} for now\ncurl -H "Authorization: Bearer `, `${token.slice(0, 9)}`, `${token.slice(9)}" there\n-----BEGIN PRIVATE KEY-----\n${body[0]}\n`,
+        `${body[1]}\n-----END PRIV`, "ATE KEY-----\ndone",
+      ];
+      for (const piece of pieces) {
+        bus.publish(delta(piece));
+        vi.advanceTimersByTime(50);
+      }
+      bus.publish(end());
+      await bus.flush();
+      const written = file("thread-1");
+      for (const secret of [key, key.slice(0, 20), key.slice(-20), token, token.slice(0, 9), token.slice(9), ...body]) expect(written).not.toContain(secret);
+      expect(text("thread-1")).toMatch(/^my key is «redacted \d+ chars» for now\ncurl -H "Authorization: Bearer «redacted \d+ chars»" there\n-----BEGIN PRIVATE KEY-----\n«redacted \d+ chars»\n-----END PRIVATE KEY-----\ndone$/);
+    });
+
+    it("writes the text it was keeping when the stream ends, changes or is flushed, and keeps another instance's on a detach", async () => {
+      // the lines as they reach the disk, without a flush: a flush also writes what the log is keeping
+      const lines: RuntimeEvent[] = [];
+      const bus = new EventBus((_path, data) => { for (const line of data.trim().split("\n")) lines.push(JSON.parse(line) as RuntimeEvent); });
+      bus.publish(delta("first line\nunfinished", { eventId: "a1" }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(summary(lines)).toEqual(["thread-1:assistant_text:first line\n"]);
+      bus.publish(delta("thinking", { eventId: "r1", streamKind: "reasoning_text" } as Partial<RuntimeEvent>));
+      bus.publish(testEvent({ eventId: "tool", type: "item.started", itemType: "tool", title: "Read", turnId: "turn-1" } as Partial<RuntimeEvent>));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(summary(lines)).toEqual([
+        "thread-1:assistant_text:first line\n", "thread-1:assistant_text:unfinished", "thread-1:reasoning_text:thinking", "thread-1:item.started",
+      ]);
+      // a text written in two lines keeps its id on the first; a text written whole later keeps its own
+      expect(lines.map((event) => event.eventId).filter((id) => ["a1", "r1", "tool"].includes(id))).toEqual(["a1", "r1", "tool"]);
+
+      bus.publish(delta("still streaming", { threadId: "thread-2", providerInstanceId: "inst-2" }));
+      bus.detach("inst-1");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lines.filter((event) => event.threadId === "thread-2")).toEqual([]);
+      await bus.flush();
+      expect(summary(lines.filter((event) => event.threadId === "thread-2"))).toEqual(["thread-2:assistant_text:still streaming"]);
+    });
   });
 
   it("never merges across threads, stream kinds, turns or synthetic text", async () => {

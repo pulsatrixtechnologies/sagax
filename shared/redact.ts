@@ -38,6 +38,28 @@ export function maskValues(text: string, values: Iterable<string>, replacement: 
   return out + text.slice(cursor);
 }
 
+/** Where `text` may be cut at or before `at` without cutting one of `values` in two: `at`, or the start of the
+ * earliest value lying across the cut. The end of the text counts when it starts a value without finishing it: the
+ * text that follows may finish it. */
+export function cutOutsideValues(text: string, at: number, values: Iterable<string>): number {
+  const list = [...new Set(values)].filter(Boolean);
+  let cut = at;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const value of list) {
+      let start = text.indexOf(value, Math.max(0, cut - value.length + 1));
+      if (start === -1 || start >= cut) {
+        start = -1;
+        for (let from = Math.max(0, text.length - value.length + 1); from < cut; from++) {
+          if (text.charCodeAt(from) === value.charCodeAt(0) && value.startsWith(text.slice(from))) { start = from; break; }
+        }
+      }
+      if (start !== -1 && start < cut) { cut = start; moved = true; }
+    }
+  }
+  return cut;
+}
+
 // ── content-shaped secrets ────────────────────────────────────────────
 // High precision on purpose: a generic "long hex/base64" heuristic would
 // rewrite real code in the transcript, so only shapes that are unmistakably
@@ -138,11 +160,13 @@ export function redactCutSecrets(text: string): string {
 /** What a held secret becomes wherever it would have appeared (upstream tip). */
 export const HELD_SECRET_MASK = "••••••";
 
-const heldSecretScrubbers = new Set<(text: string) => string>();
+/** Each scrubber, with where a text may be cut without cutting one of its values (cutOutsideValues) when it says. */
+const heldSecretScrubbers = new Map<(text: string) => string, ((text: string, at: number) => number) | undefined>();
 
-/** Register a scrubber for held secret values; returns its removal. */
-export function addHeldSecretScrubber(scrub: (text: string) => string): () => void {
-  heldSecretScrubbers.add(scrub);
+/** Register a scrubber for held secret values; returns its removal. `cut` tells a text read piece by piece where
+ * it may be cut without cutting one of those values in two (streamedSecretCut). */
+export function addHeldSecretScrubber(scrub: (text: string) => string, cut?: (text: string, at: number) => number): () => void {
+  heldSecretScrubbers.set(scrub, cut);
   return () => { heldSecretScrubbers.delete(scrub); };
 }
 
@@ -150,7 +174,7 @@ export function addHeldSecretScrubber(scrub: (text: string) => string): () => vo
 export function scrubHeldSecrets(text: string): string {
   if (!text || heldSecretScrubbers.size === 0) return text;
   let out = text;
-  for (const scrub of heldSecretScrubbers) out = scrub(out);
+  for (const scrub of heldSecretScrubbers.keys()) out = scrub(out);
   return out;
 }
 
@@ -169,4 +193,39 @@ export function redactSecretsInText(text: string): string {
   out = out.replace(SECRET_FLAG, (_m, flag: string, quote: string, value: string) => `${flag}${quote}${mask(value)}${quote}`);
   out = out.replace(URL_USERINFO, (_m, lead: string, secret: string, at: string) => `${lead}${mask(secret)}${at}`);
   return out;
+}
+
+/** The longest unfinished line that waits for its end, and the longest open private key block. Past them the text is
+ * written as it stands: a line that long is not a key, a header or an assignment. */
+const UNFINISHED_LINE_MAX = 4096;
+const UNFINISHED_KEY_BLOCK_MAX = 16_384;
+
+/** A text that arrives piece by piece is redacted piece by piece, and a secret cut in two passes the masking one half
+ * at a time. This is where the text read so far may be cut: what comes before is redacted now, what comes after waits
+ * for the text that follows and is redacted with it. The cut is at the last line break, since a key, a header or an
+ * assignment is read on one line (the last word alone, for a line longer than UNFINISHED_LINE_MAX); before a private
+ * key block whose end is not on a finished line; and never inside a held value, or an end that starts one. */
+export function streamedSecretCut(text: string): number {
+  let cut = text.lastIndexOf("\n") + 1;
+  if (text.length - cut > UNFINISHED_LINE_MAX) {
+    cut = text.length;
+    while (cut > text.length - UNFINISHED_LINE_MAX && !/\s/.test(text[cut - 1]!)) cut--;
+  }
+  if (text.includes("PRIVATE KEY-----")) {
+    let begin = -1;
+    PEM_BEGIN.lastIndex = 0;
+    for (let found = PEM_BEGIN.exec(text); found && found.index < cut; found = PEM_BEGIN.exec(text)) begin = found.index;
+    PEM_END.lastIndex = Math.max(begin, 0);
+    const end = begin === -1 ? null : PEM_END.exec(text);
+    if (begin !== -1 && text.length - begin <= UNFINISHED_KEY_BLOCK_MAX && (!end || end.index + end[0].length > cut)) cut = begin;
+  }
+  // until no list moves it: a cut one list moved back may now lie inside a value of another
+  for (let moved = cut > 0; moved;) {
+    moved = false;
+    for (const outside of heldSecretScrubbers.values()) {
+      const at = outside && cut > 0 ? outside(text, cut) : cut;
+      if (at < cut) { cut = at; moved = true; }
+    }
+  }
+  return cut;
 }

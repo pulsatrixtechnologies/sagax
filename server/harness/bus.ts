@@ -12,6 +12,13 @@
 // text for at most DELTA_MERGE_MS and publishes it as one delta, sooner when
 // anything else happens on that thread, so the order
 // of events never changes.
+//
+// The log redacts each published text on its own, so a secret that arrives
+// in two of them would be written in two halves no masking recognizes. Per
+// stream, the log's copy of a text stops where a secret may still be
+// unfinished (streamedSecretCut); the rest is written with the text that
+// follows, or on its own line when the stream ends. Listeners get every
+// text whole and at once: only the log's lines are cut differently.
 import { basename, join } from "node:path";
 
 import { EVENTS_DIR } from "../config.ts";
@@ -19,7 +26,7 @@ import { flushNativeLog } from "../drivers/native.ts";
 import { appendLog, logAppended, registerSealedLog, sealLogLines } from "../encryption/content-at-rest.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { toolKeepSteps } from "../tools/tool-keep.ts";
-import { redactSecrets } from "../redact.ts";
+import { redactSecrets, streamedSecretCut } from "../redact.ts";
 import { batchSaves } from "../save-batch.ts";
 import { capThreadLog, currentThreadLogCap } from "../threads/thread-log-rotation.ts";
 import { newId, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener } from "../contracts.ts";
@@ -126,6 +133,8 @@ export class EventBus {
    * words), so the first delta of a new stream is published at once.
    * Forgotten on the thread's next non-text event. */
   private lastStreamed = new Map<string, TextDelta>();
+  /** Per thread: the end of a stream's text the log has not written yet, as the line that will carry it. */
+  private unlogged = new Map<string, TextDelta>();
   private readonly appendLog: EventLogAppend;
   /** Accepted events not yet handed to the append, in publish order. */
   private queued: QueuedLog[] = [];
@@ -308,8 +317,15 @@ export class EventBus {
   /** Publish every thread's waiting text now, and wait until the canonical
    * log has accepted every event already queued. Detach and shutdown call
    * this; a terminal event flushes the same queue. */
-  flush(): Promise<void> {
+  flush(instanceId?: string): Promise<void> {
     this.flushPendingText();
+    // Nothing follows a shutdown, or a detached instance's streams: the text the log was keeping is written as it
+    // stands. Another instance's stream goes on, so its text keeps waiting.
+    for (const [threadId, rest] of this.unlogged) {
+      if (instanceId !== undefined && rest.providerInstanceId !== instanceId) continue;
+      this.unlogged.delete(threadId);
+      this.queueLine(rest);
+    }
     return this.flushDisk();
   }
 
@@ -350,7 +366,30 @@ export class EventBus {
     void this.flushDisk().catch(reportBackgroundError);
   }
 
+  /** Queue the event's line, a stream's text cut where no secret is left unfinished (streamedSecretCut). */
   private enqueue(event: RuntimeEvent) {
+    const rest = this.unlogged.get(event.threadId);
+    if (event.type !== "content.delta" || typeof event.delta !== "string") {
+      // the stream ended: what the log was keeping goes first, on a line of its own
+      if (rest) {
+        this.unlogged.delete(event.threadId);
+        this.queueLine(rest);
+      }
+      this.queueLine(event);
+      return;
+    }
+    const same = rest !== undefined && sameStream(rest, event);
+    if (rest && !same) this.queueLine(rest);
+    const text = (same ? rest.delta : "") + event.delta;
+    const cut = streamedSecretCut(text);
+    // The rest waits as the line that will carry it: this event's own line when nothing of its text is written now,
+    // a line with an id of its own otherwise. A text that waits whole writes no line yet.
+    if (cut < text.length) this.unlogged.set(event.threadId, { ...event, ...(cut > 0 ? { eventId: newId() } : {}), delta: text.slice(cut) });
+    else this.unlogged.delete(event.threadId);
+    if (cut > 0) this.queueLine({ ...event, delta: text.slice(0, cut) });
+  }
+
+  private queueLine(event: RuntimeEvent) {
     const line = logLine(event);
     const bytes = Buffer.byteLength(line);
     const overCount = this.queued.length >= MAX_QUEUED_EVENTS;
@@ -509,6 +548,6 @@ export class EventBus {
   detach(instanceId: string) {
     this.unsubscribes.get(instanceId)?.();
     this.unsubscribes.delete(instanceId);
-    void this.flush().catch(reportBackgroundError);
+    void this.flush(instanceId).catch(reportBackgroundError);
   }
 }

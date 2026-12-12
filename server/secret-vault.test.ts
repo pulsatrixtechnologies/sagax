@@ -209,6 +209,18 @@ describe("held-secret redaction when one live value starts like another", () => 
     expect(vault.scrub("code zqzqzqz end")).toBe(`code ${HELD_SECRET_MASK} end`);
   });
 
+  it("says where a text read in pieces may be cut without cutting a value it holds in two", () => {
+    const vault = new SecretVault(clock);
+    vault.saveRef(ATLAS, "card-lines", "lines", "invented-first\ninvented-second");
+    const text = "note\ninvented-first\ninvented-sec";
+    expect(vault.cut(text, "note\ninvented-first\n".length)).toBe("note\n".length);
+    expect(vault.cut("note\nplain line\n", 16)).toBe(16);
+    // a value that expired is masked no more, and holds no text back
+    now += SECRET_FILE_TTL_MS + 1;
+    expect(vault.scrub("invented-first\ninvented-second")).toBe("invented-first\ninvented-second");
+    expect(vault.cut(text, "note\ninvented-first\n".length)).toBe("note\ninvented-first\n".length);
+  });
+
   it("keeps one mask per value when two values only touch, and the text around them", () => {
     const vault = new SecretVault(clock);
     vault.saveRef(ATLAS, "card-one", "one", "invented-one");

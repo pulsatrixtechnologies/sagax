@@ -4,8 +4,8 @@
 // object form — so a change to either shape breaks the test, not the secret.
 import { describe, expect, it } from "vitest";
 
-import { maskValues } from "../shared/redact.ts";
-import { redactSecrets, restoreMaskedSecrets } from "./redact.ts";
+import { cutOutsideValues, maskValues } from "../shared/redact.ts";
+import { redactSecrets, restoreMaskedSecrets, streamedSecretCut } from "./redact.ts";
 
 const flat = (value: unknown) => JSON.stringify(value);
 
@@ -442,6 +442,51 @@ describe("maskValues", () => {
     expect(maskValues("prefix-sensitive-suffix / prefix", ["prefix", "prefix-sensitive-suffix"], "[r]")).toBe("[r] / [r]");
     expect(maskValues("keep a.b+c here", ["a.b+c", ""], "[r]")).toBe("keep [r] here");
     expect(maskValues("nothing", ["absent"], "[r]")).toBe("nothing");
+  });
+});
+
+// A text that arrives in pieces is redacted piece by piece: the cut says how much of it can be redacted now, so no
+// secret is redacted one half at a time (the event log's lines, server/harness/bus.test.ts).
+describe("streamedSecretCut", () => {
+  it("cuts at the last line break, and at the last word of a line too long to be a key", () => {
+    expect(streamedSecretCut("no line break yet")).toBe(0);
+    expect(streamedSecretCut("first line\nsecond li")).toBe("first line\n".length);
+    expect(streamedSecretCut("whole line\n")).toBe("whole line\n".length);
+    const long = `${"word ".repeat(1000)}sk-ant-ap`;
+    expect(streamedSecretCut(long)).toBe(long.length - "sk-ant-ap".length);
+  });
+
+  it("cuts before a private key block until its end is on a finished line", () => {
+    const open = "before\n-----BEGIN PRIVATE KEY-----\ninvented0block0line\n";
+    expect(streamedSecretCut(open)).toBe("before\n".length);
+    expect(streamedSecretCut(`${open}-----END PRIVATE KEY-----`)).toBe("before\n".length);
+    expect(streamedSecretCut(`${open}-----END PRIVATE KEY-----\nafter`)).toBe(`${open}-----END PRIVATE KEY-----\n`.length);
+  });
+
+  it("never cuts inside a held value, whichever list holds it, nor after an end that starts one", () => {
+    const lists = [["AAA-invented-two"], ["two-invented\nBBB"]];
+    const removals = lists.map((values) => addHeldSecretScrubber((text) => maskValues(text, values, "[r]"), (text, at) => cutOutsideValues(text, at, values)));
+    try {
+      // the line break is inside the second list's value, which starts inside the first list's
+      expect(streamedSecretCut("say AAA-invented-two-invented\nBBB")).toBe("say ".length);
+      expect(streamedSecretCut("line\nsay two-invented\n")).toBe("line\nsay ".length);
+      expect(streamedSecretCut("line\nsay two-invented\nCCC\n")).toBe("line\nsay two-invented\nCCC\n".length);
+    } finally {
+      for (const remove of removals) remove();
+    }
+  });
+});
+
+describe("cutOutsideValues", () => {
+  it("moves the cut to the start of a value lying across it, or of an end of the text that starts one", () => {
+    expect(cutOutsideValues("code invented-value end", 12, ["invented-value"])).toBe(5);
+    expect(cutOutsideValues("code invented-value end", 19, ["invented-value"])).toBe(19);
+    expect(cutOutsideValues("code invented-value end", 5, ["invented-value"])).toBe(5);
+    expect(cutOutsideValues("line\ninvented-va", 5, ["invented-value"])).toBe(5);
+    expect(cutOutsideValues("say invented-\n", 14, ["invented-\nvalue"])).toBe(4);
+    expect(cutOutsideValues("say invented-\n", 14, ["invented-value", ""])).toBe(14);
+    // one value moved the cut inside another
+    expect(cutOutsideValues("a left-invented-right b", 17, ["invented-right", "left-invented"])).toBe(2);
   });
 });
 

@@ -70,10 +70,13 @@ export interface LostEngineAccessBook {
 export function createLostEngineAccess(options: { file?: string | null; now?: () => number } = {}): LostEngineAccessBook {
   const now = options.now ?? Date.now;
   const file = options.file ?? null;
-  const rows = new Map<string, LostEngineAccess>();
+  // Keep the event time for the Inbox. Age live notices from receipt on
+  // this clock, and restored notices from the timestamp saved on disk.
+  const rows = new Map<string, { entry: LostEngineAccess; since: number }>();
+  const entries = () => [...rows.values()].map(({ entry }) => entry);
   const save = () => {
     if (!file) return;
-    try { writeFileAtomic(file, JSON.stringify([...rows.values()]), { mode: 0o600 }); } catch (error) { reportBackgroundError(error); }
+    try { writeFileAtomic(file, JSON.stringify(entries()), { mode: 0o600 }); } catch (error) { reportBackgroundError(error); }
   };
   if (file) {
     let saved: unknown;
@@ -83,16 +86,17 @@ export function createLostEngineAccess(options: { file?: string | null; now?: ()
         || typeof row.person !== "string" || !row.person.trim() || typeof row.at !== "number" || !Number.isFinite(row.at)) continue;
       // a refusal's stretch is forgotten past this (engine-refusals.ts)
       if (row.at <= now() - SIGNED_OUT_STRETCH_MS) continue;
-      rows.set(idOf({ person: row.person, botId: row.botId, cause: row.cause }), {
+      const entry: LostEngineAccess = {
         botId: row.botId, cause: row.cause as LostEngineAccessCause, engine: row.engine,
         ...(typeof row.account === "string" ? { account: row.account } : {}), person: row.person, at: row.at,
-      });
+      };
+      rows.set(idOf(entry), { since: entry.at, entry });
     }
   }
-  const drop = (gone: (entry: LostEngineAccess) => boolean): number => {
+  const drop = (gone: (entry: LostEngineAccess, since: number) => boolean): number => {
     let ended = 0;
-    for (const [id, entry] of rows) {
-      if (!gone(entry)) continue;
+    for (const [id, { entry, since }] of rows) {
+      if (!gone(entry, since)) continue;
       rows.delete(id);
       ended += 1;
     }
@@ -104,15 +108,16 @@ export function createLostEngineAccess(options: { file?: string | null; now?: ()
       if (!entry.botId || !entry.engine || !entry.person.trim()) return false;
       const id = idOf(entry);
       const earlier = rows.get(id);
+      const since = now();
       // the same stretch: said once, and its account follows the last refusal
-      if (earlier && earlier.engine === entry.engine && earlier.at > now() - SIGNED_OUT_STRETCH_MS) {
-        if (earlier.account !== entry.account) {
-          rows.set(id, { ...earlier, ...(entry.account !== undefined ? { account: entry.account } : {}) });
+      if (earlier && earlier.entry.engine === entry.engine && earlier.since > since - SIGNED_OUT_STRETCH_MS) {
+        if (earlier.entry.account !== entry.account) {
+          earlier.entry = { ...earlier.entry, ...(entry.account !== undefined ? { account: entry.account } : {}) };
           save();
         }
         return false;
       }
-      rows.set(id, { ...entry, person: entry.person.trim() });
+      rows.set(id, { since, entry: { ...entry, person: entry.person.trim() } });
       save();
       return true;
     },
@@ -120,8 +125,9 @@ export function createLostEngineAccess(options: { file?: string | null; now?: ()
     botAnswered: (botId, engine, person) => drop((entry) => same(entry.person, person) && entry.botId === botId && entry.engine === engine),
     listFor(person, still) {
       if (!person.trim()) return [];
-      drop((entry) => entry.at <= now() - SIGNED_OUT_STRETCH_MS || !still(entry));
-      return [...rows.values()].filter((entry) => same(entry.person, person)).sort((a, b) => a.at - b.at);
+      const cutoff = now() - SIGNED_OUT_STRETCH_MS;
+      drop((entry, since) => since <= cutoff || !still(entry));
+      return entries().filter((entry) => same(entry.person, person)).sort((a, b) => a.at - b.at);
     },
   };
 }

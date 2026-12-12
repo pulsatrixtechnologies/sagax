@@ -20,13 +20,16 @@ describe("virtualized rows (#2755)", () => {
     expect(eagerTailStart([], 1350, 160, () => undefined)).toBe(0);
   });
 
-  it("remembers heights by key, rounded, and ignores a missing size", () => {
+  // #7337: a zero is no measurement. A row with no box of its own (a test
+  // window, a row still off the page) used to remember 0, and a row held at 0
+  // is a row gone from the list.
+  it("remembers heights by key, rounded, and ignores a missing or empty size", () => {
     rememberRowHeight("unit:a", 41.6);
     expect(rememberedRowHeight("unit:a")).toBe(42);
     rememberRowHeight("unit:a", Number.NaN);
     expect(rememberedRowHeight("unit:a")).toBe(42);
     rememberRowHeight("unit:b", 0);
-    expect(rememberedRowHeight("unit:b")).toBe(0);
+    expect(rememberedRowHeight("unit:b")).toBeUndefined();
   });
 
   it("forgets the oldest heights past its bound", () => {

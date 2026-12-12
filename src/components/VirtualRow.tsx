@@ -26,6 +26,10 @@ const REMEMBERED_LIMIT = 4000;
 
 export function rememberRowHeight(key: string, height: number): void {
   if (!(height >= 0)) return;
+  // A zero is no measurement: a row with no box of its own (a test window, a
+  // row still off the page) says nothing about its height, and holding that
+  // zero would collapse the row (#7337).
+  if (!(height > 0)) return;
   rememberedHeights.delete(key);
   rememberedHeights.set(key, Math.round(height));
   if (rememberedHeights.size > REMEMBERED_LIMIT) {
@@ -172,6 +176,18 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
   liveRef.current = live;
   const eagerRef = useRef(eager);
   eagerRef.current = eager;
+  // #7337: a row the scroller holds keeps its box in the commit that draws it.
+  // Picking a bot draws its row at once, so its box changed in that commit and
+  // the browser's scroll anchoring read it as a row above the reader moving:
+  // the list went back to its top. The row it holds now keeps the height it
+  // had until the frame after that commit; the scroller takes it from there.
+  const settled = useRef(live);
+  const heldHeight = useRef<number | null>(null);
+  // The height the row holds now, read as its box changes: the one it was drawn
+  // at, or the last one a ResizeObserver measured for it.
+  const holding = (element: HTMLDivElement | null): number | null => element?.getBoundingClientRect().height || null;
+  if (!settled.current && live) heldHeight.current = holding(ref.current);
+  useLayoutEffect(() => { settled.current = true; }, []);
   // The key a height is remembered by can change without the row moving (the
   // sidebar's density is part of it): the observers stay, only the key follows.
   // Re-observing every row on a density change queued one intersection and one
@@ -243,7 +259,7 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
       watcher.visible.unobserve(element);
     };
   }, []);
-  const held = live ? undefined : rememberedRowHeight(rowKey) ?? estimate;
+  const held = live && settled.current ? undefined : heldHeight.current ?? rememberedRowHeight(rowKey) ?? estimate;
   return (
     <div
       ref={ref}

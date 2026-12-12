@@ -84,6 +84,9 @@ try {
 // app on mobile stays out until a public link exists (SAGAX_MOBILE_URL), as
 // in the app.
 const parity = params.get("parity") === "1";
+// The organization server (Settings > Organization): GET /api/org answers with
+// its identity, which is what puts the sidebar in its organization mode.
+const org = params.get("org") === "1" ? "example-org" : null;
 const handoffExpired = params.get("handoff") === "expired";
 // #4163 ?pill=long: the chat header's pill with a long name and title;
 // ?select=<id> opens another bot's chat (nova for a short one).
@@ -126,6 +129,14 @@ const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
   if (url.pathname === "/api/config") return reply({ profile: { name: "Alex Gagnon" } });
+  if (org && url.pathname === "/api/org") {
+    return reply({
+      org: { name: "Example org", identity: { kind: "perspicax", issuer: "https://org.example", serverId: org } },
+      viewerRole: "member",
+      settings: { orgKeyConfigured: true },
+    });
+  }
+  if (org && url.pathname === "/api/org/directory") return reply({ people: [] });
   // D-20261210-038: Perspicax unreachable, already past the quiet wait, drawn in the sidebar
   if (params.get("notice") === "perspicax" && url.pathname === "/api/connector-status") {
     return reply({ perspicax: { state: "unreachable", since: Date.now() - 60_000 } });
@@ -242,6 +253,21 @@ const team: Bot[] = [
   bot("lina", "Lina", { title: fr ? "Juridique" : "Legal", color: "purple", mascotBody: "circle", section: "My team" }, fr ? "Aucune routine restante." : "No routine left.", 130),
   bot("veille", fr ? "Veille" : "Watch", { color: "blue", mascotBody: "capsule" }, fr ? "Trois avis à lire." : "Three advisories to read.", 320),
 ];
+// Every bot of this page carries the threads its conversation holds: the one
+// it opens on, and the ones a person opened on it. A sidebar of many bots is a
+// sidebar of many rows and of the threads under them.
+const withThreads = (entry: Bot): Bot => ({
+  ...entry,
+  tasks: [
+    { threadId: `t-${entry.id}`, title: "General", createdAt: at, updatedAt: at + 60_000 },
+    ...Array.from({ length: 5 }, (_, index) => ({
+      threadId: `t-${entry.id}-${index + 1}`,
+      title: `Ticket queue ${index + 1}`,
+      createdAt: at - (index + 1) * 3_600_000,
+      updatedAt: at - (index + 1) * 1_800_000,
+    })),
+  ],
+});
 // ?hidden=N (#3576): N more bots, each hidden from the sidebar.
 const hiddenTeam: Bot[] = Array.from({ length: Math.min(Number(params.get("hidden")) || 0, 30) }, (_, i) =>
   bot(`hidden-${i + 1}`, `Tester ${i + 1}`, { color: "blue", mascotBody: "circle" }, fr ? "Rien de neuf." : "Nothing new.", 400 + i));
@@ -327,7 +353,10 @@ const start: AppState = {
   hydrated: true,
   selectedId: selectParam ?? "atlas",
   config: { profile: { name: "Alex Gagnon" }, features: { skillAuthoring: true } } as AppState["config"],
-  bots: stateTeam.length ? stateTeam : shapeCount ? shapeTeam : [...team, ...(scene ? moreBots(fr, at) : []), ...hiddenTeam],
+  // The organization server files every bot of a person in that person's own
+  // section, whatever its `section` field says (useSidebarSections, orgMode).
+  bots: (stateTeam.length ? stateTeam : shapeCount ? shapeTeam : [...team, ...(scene ? moreBots(fr, at) : []), ...hiddenTeam])
+    .map((entry) => withThreads(org ? { ...entry, section: entry.id === "nova" ? "My team" : "Operations" } : entry)),
   sections: scene || shapeCount ? ["My team", "Ops"] : ["My team"],
   // ?panel=1 opens the bot panel beside the chat, as App.tsx docks it (#2141).
   settingsOpen: params.get("panel") === "1" || Boolean(scene),

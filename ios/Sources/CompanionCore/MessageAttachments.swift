@@ -385,36 +385,26 @@ public enum LocalMessageLink: Equatable, Sendable {
         return homeOrDrive ? hasSlash || hasExtension : hasSlash && hasExtension
     }
 
-    /// A file path a bot wrote in backticks is the file link it looks like
-    /// (#7350): the desktop turns the span into that link before drawing
-    /// (shared/markdown-plain-paths.ts), and the phone's text already links
-    /// a Markdown path, so the backticks become the same link here. Returns
-    /// the text with every backticked path rewritten as a Markdown link to
-    /// its own path; a span that is not a path stays code.
-    public static func linkingBacktickedPaths(in text: String) -> String {
-        var result = ""
-        var rest = Substring(text)
-        while let open = rest.firstIndex(of: "`") {
-            let after = rest.index(after: open)
-            guard let close = rest[after...].firstIndex(of: "`"),
-                  after < close
-            else {
-                result += rest
-                break
-            }
-            let span = rest[after..<close]
-            result += rest[..<open]
-            let path = String(span).trimmingCharacters(in: .whitespacesAndNewlines)
-            if looksLikeLocalPath(path) {
-                // the label keeps the span as written: Foundation draws the
-                // backticks again inside the link's code span
-                result += "[`\(span)`](\(path))"
+    /// #7350: Only a reply with its own attachment route can open these files.
+    /// Let Foundation handle delimiters and existing links before adding targets.
+    public static func linkCodePaths(in text: inout AttributedString, hasAttachmentScope: Bool) {
+        guard hasAttachmentScope else { return }
+        for run in text.runs where run.link == nil && run.inlinePresentationIntent?.contains(.code) == true {
+            let path = String(text[run.range].characters).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard looksLikeLocalPath(path) else { continue }
+            let target: URL?
+            if path.lowercased().hasPrefix("file://") {
+                target = URL(string: path)
             } else {
-                result += "`\(span)`"
+                // Encode separators too. The resolver decodes relative targets
+                // once, while an absolute path string is already a raw filename.
+                let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/:%"))
+                target = path.addingPercentEncoding(withAllowedCharacters: allowed).flatMap { URL(string: $0) }
             }
-            rest = rest[rest.index(after: close)...]
+            if let target, case .desktopFile = resolve(target) {
+                text[run.range].link = target
+            }
         }
-        return result + rest
     }
 }
 

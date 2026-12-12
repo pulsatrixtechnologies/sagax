@@ -107,43 +107,65 @@ final class MessageAttachmentsTests: XCTestCase {
         XCTAssertFalse(LocalMessageLink.looksLikeLocalPath(""))
     }
 
-    /// A backticked path becomes the Markdown link a tap already follows;
-    /// code that is not a path stays code.
-    func testBacktickedPathsBecomeFileLinks() {
-        XCTAssertEqual(
-            LocalMessageLink.linkingBacktickedPaths(in: "Saved it to `~/Desktop/drawing.svg`, take a look."),
-            "Saved it to [`~/Desktop/drawing.svg`](~/Desktop/drawing.svg), take a look."
-        )
-        XCTAssertEqual(
-            LocalMessageLink.linkingBacktickedPaths(in: "Open `/Users/someone/My Reports/q3 final.md` now."),
-            "Open [`/Users/someone/My Reports/q3 final.md`](/Users/someone/My Reports/q3 final.md) now."
-        )
-        XCTAssertEqual(
-            LocalMessageLink.linkingBacktickedPaths(in: "See `C:\\Users\\someone\\report.md` for the report."),
-            "See [`C:\\Users\\someone\\report.md`](C:\\Users\\someone\\report.md) for the report."
-        )
-        // plain code that is not a path stays a code span
-        XCTAssertEqual(
-            LocalMessageLink.linkingBacktickedPaths(in: "Run `npm test` in `src`."),
-            "Run `npm test` in `src`."
-        )
-        // two paths in one reply, and code that is not a path between them:
-        // each span is judged on its own
-        XCTAssertEqual(
-            LocalMessageLink.linkingBacktickedPaths(in: "Open `~/Desktop/my drawing.svg` now, then run `npm test`."),
-            "Open [`~/Desktop/my drawing.svg`](~/Desktop/my drawing.svg) now, then run `npm test`."
-        )
-        // an API route in backticks stays code next to a real path
-        XCTAssertEqual(
-            LocalMessageLink.linkingBacktickedPaths(in: "Try `/api/bots/42` or `/tmp/report.pdf`."),
-            "Try `/api/bots/42` or [`/tmp/report.pdf`](/tmp/report.pdf)."
-        )
-        // after a span whose content is not a path, the search resumes past
-        // its closing backtick: the text after is kept once
-        XCTAssertEqual(
-            LocalMessageLink.linkingBacktickedPaths(in: "`npm test` reads ~/Desktop/a.svg"),
-            "`npm test` reads ~/Desktop/a.svg"
-        )
+    /// #7350: A Markdown rewrite can look correct while Foundation draws literal
+    /// markup or opens a different file. Check the displayed runs and tap instead.
+    private func rendered(_ source: String, scoped: Bool = true) throws -> AttributedString {
+        var text = try AttributedString(markdown: source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+        LocalMessageLink.linkCodePaths(in: &text, hasAttachmentScope: scoped)
+        return text
+    }
+
+    func testBacktickedPathsBecomeFileLinks() throws {
+        for path in ["~/Desktop/drawing.svg", "~/Desktop/my drawing.svg", "/reports/q3 final.md",
+                     "~/Desktop/plan#2.pdf", "/reports/plan#2.pdf", "/reports/été (1) [a] %20.pdf",
+                     #"C:\Reports\q3.md"#, #"C:\Reports\q3 #2.md"#, #"\\atlas\team\q3 #2.md"#] {
+            let text = try rendered("Open `\(path)` now.")
+            XCTAssertEqual(String(text.characters), "Open \(path) now.")
+            let links = text.runs.filter { $0.link != nil }
+            XCTAssertEqual(links.count, 1, path)
+            guard let run = links.first, let target = run.link else { continue }
+            XCTAssertEqual(String(text[run.range].characters), path)
+            XCTAssertTrue(run.inlinePresentationIntent?.contains(.code) == true)
+            XCTAssertEqual(LocalMessageLink.resolve(target), .desktopFile(path: path))
+        }
+        let file = try rendered("`file:///reports/My%20Report.md`")
+        XCTAssertEqual(LocalMessageLink.resolve(try XCTUnwrap(file.runs.first?.link)),
+                       .desktopFile(path: "/reports/My Report.md"))
+    }
+
+    func testExistingLinkKeepsItsDestination() throws {
+        let text = try rendered("See [`~/Desktop/plan.pdf`](https://example.com/original) now.")
+        XCTAssertEqual(String(text.characters), "See ~/Desktop/plan.pdf now.")
+        XCTAssertEqual(text.runs.compactMap { $0.link?.absoluteString }, ["https://example.com/original"])
+    }
+
+    func testOnlyPathsInCodeBecomeLinks() throws {
+        let text = try rendered("Run `npm test` in `src`. Try `/api/bots/42` or `/tmp/report.pdf`.")
+        XCTAssertEqual(String(text.characters), "Run npm test in src. Try /api/bots/42 or /tmp/report.pdf.")
+        XCTAssertEqual(text.runs.compactMap { $0.link }.compactMap { LocalMessageLink.resolve($0) },
+                       [.desktopFile(path: "/tmp/report.pdf")])
+        let plain = try rendered("`npm test` reads ~/Desktop/a.svg")
+        XCTAssertEqual(String(plain.characters), "npm test reads ~/Desktop/a.svg")
+        XCTAssertTrue(plain.runs.allSatisfy { $0.link == nil })
+    }
+
+    func testUnmatchedBacktickKeepsTheTailOnce() throws {
+        let text = try rendered("Read `unfinished")
+        XCTAssertEqual(String(text.characters), "Read `unfinished")
+    }
+
+    func testDoubleBackticksDoNotHideLaterPaths() throws {
+        let text = try rendered("Run ``npm test`` in `~/Desktop/a.svg` then `~/Desktop/b.svg`.")
+        XCTAssertEqual(String(text.characters), "Run npm test in ~/Desktop/a.svg then ~/Desktop/b.svg.")
+        XCTAssertEqual(text.runs.compactMap { $0.link }.compactMap { LocalMessageLink.resolve($0) },
+                       [.desktopFile(path: "~/Desktop/a.svg"), .desktopFile(path: "~/Desktop/b.svg")])
+    }
+
+    func testUnscopedMarkdownLeavesPathsAsCode() throws {
+        let text = try rendered("`~/Desktop/a.svg`", scoped: false)
+        XCTAssertEqual(String(text.characters), "~/Desktop/a.svg")
+        XCTAssertNil(text.runs.first?.link)
+        XCTAssertTrue(text.runs.first?.inlinePresentationIntent?.contains(.code) == true)
     }
 
     func testAttachmentPolicyAcceptsSupportedImageAndMarkdown() throws {

@@ -17248,5 +17248,8 @@
   "inbox.tray.restoreAll": "Restore the ignored ({count})",
   "inbox.tray.key.move": "Next or previous request",
   "inbox.tray.key.choose": "Pick an answer",
-  "inbox.tray.key.tick": "Tick, to answer several at once"
+  "inbox.tray.key.tick": "Tick, to answer several at once",
+  "skills.scanWarning.base64Blob": "Contains a long Base64 block that may hide instructions or payloads.",
+  "skills.scanWarning.curlPipeSh": "Pipes a download directly into a shell (curl|sh). Check why before enabling.",
+  "skills.scanWarning.invisibleUnicode": "Contains invisible Unicode characters (zero-width or bidirectional controls)."
 }

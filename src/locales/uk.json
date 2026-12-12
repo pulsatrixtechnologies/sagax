@@ -2282,5 +2282,8 @@
   "listening.computerDenied": "Для звуку комп'ютера потрібен системний дозвіл на запис екрана й системного звуку.",
   "listening.openSettings": "Відкрити налаштування",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "Оновлюється {date}"
+  "usage.headline.renews": "Оновлюється {date}",
+  "skills.scanWarning.base64Blob": "Містить довгий блок Base64, що може приховувати інструкції або код.",
+  "skills.scanWarning.curlPipeSh": "Передає завантаження прямо в оболонку (curl|sh). Перед увімкненням перевірте причину.",
+  "skills.scanWarning.invisibleUnicode": "Містить невидимі символи Unicode (нульової ширини або керування напрямком)."
 }

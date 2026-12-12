@@ -2,6 +2,9 @@
   "version": 1,
   "locales": {
     "de": {
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",
       "achievements.toast.group.more": "1a2612705dd797842beda42948a2979b5b6c763ee71acf4f87868f5c2c254420",
       "achievements.toast.group.open": "f3568aa295c0b7ba575c00ae18b9db8ca923024b441b1e9c540763cf4483166f",
@@ -1855,6 +1858,9 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "es": {
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",
       "achievements.toast.group.more": "1a2612705dd797842beda42948a2979b5b6c763ee71acf4f87868f5c2c254420",
       "achievements.toast.group.open": "f3568aa295c0b7ba575c00ae18b9db8ca923024b441b1e9c540763cf4483166f",
@@ -3697,6 +3703,9 @@
       "inbox.tray.key.move": "ee1a53d069b7751a2eefd31be9d630816dc0379382c768b50486b385b374ecd5",
       "inbox.tray.key.choose": "8ca302cda057b52cae22f5339ecbeaa6250908f79e3d59706dcefaf3d634a58c",
       "inbox.tray.key.tick": "1ab87cef376c90cf7ba0f85c7ecc6a23b55a05e90854353760e8dbe2c80255f9",
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "connectApps.mac.onThisMac": "34fe38a1b852ca03952ab63367a1cf549746c21af4dd3baa1968ab0b49b9a3a0",
       "connectApps.mac.worksOnline": "3fa616b1a9a3a2cbff46591f0220105f28f189f93e39105191e767bac81f1134",
       "connectApps.mac.disconnect": "acfc5be785a9bb3da11c9f05adb69bd5633096f09002aa44813a1b3207e912ad",
@@ -20958,6 +20967,9 @@
       "settings.followUpSuggestions.title": "4e59cb8c96bdadadbcb4666fe716422ba90d56ae87c2b196b76e204bb3e4ddb5"
     },
     "hi": {
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",
       "achievements.toast.group.more": "1a2612705dd797842beda42948a2979b5b6c763ee71acf4f87868f5c2c254420",
       "achievements.toast.group.open": "f3568aa295c0b7ba575c00ae18b9db8ca923024b441b1e9c540763cf4483166f",
@@ -22783,6 +22795,9 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "ja": {
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",
       "achievements.toast.group.more": "1a2612705dd797842beda42948a2979b5b6c763ee71acf4f87868f5c2c254420",
       "achievements.toast.group.open": "f3568aa295c0b7ba575c00ae18b9db8ca923024b441b1e9c540763cf4483166f",
@@ -26386,6 +26401,9 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "pt-br": {
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "widget.aria.suggestions": "266f6915bcfdae10e8726ac44c443071669f2cd8152cad2f988b77b89dbf6582",
       "model.engines.aria": "b9bf0c84842bfa7937024fad674df9af19acc232461e6f089fc21f1a96e916d7",
       "model.engines.all": "a52ace420f2175d08b1577a1bea5445e36801229c074ef9ed6c55a73401fd9c2",
@@ -29007,6 +29025,9 @@
       "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1"
     },
     "uk": {
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",
       "achievements.toast.group.more": "1a2612705dd797842beda42948a2979b5b6c763ee71acf4f87868f5c2c254420",
       "achievements.toast.group.open": "f3568aa295c0b7ba575c00ae18b9db8ca923024b441b1e9c540763cf4483166f",
@@ -31316,6 +31337,9 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "zh": {
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",
       "achievements.toast.group.more": "1a2612705dd797842beda42948a2979b5b6c763ee71acf4f87868f5c2c254420",
       "achievements.toast.group.open": "f3568aa295c0b7ba575c00ae18b9db8ca923024b441b1e9c540763cf4483166f",
@@ -33882,6 +33906,9 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "zh-tw": {
+      "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
+      "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
+      "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",
       "achievements.toast.group.more": "1a2612705dd797842beda42948a2979b5b6c763ee71acf4f87868f5c2c254420",
       "achievements.toast.group.open": "f3568aa295c0b7ba575c00ae18b9db8ca923024b441b1e9c540763cf4483166f",

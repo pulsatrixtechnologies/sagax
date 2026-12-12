@@ -40,7 +40,6 @@
       "test": "S2 parks a teammate on NEEDS INPUT, passes her question to the Chief once, carries the person's answer into her next turn, and resumes the Chief with the result",
       "platforms": [
         "macos-latest",
-        "ubuntu-latest",
         "windows-latest"
       ],
       "owner": "unassigned",
@@ -52,7 +51,6 @@
       "test": "S2b resumes the Chief once with a parked question, keeps one question card across a restart and names the parked thread as waiting on the person",
       "platforms": [
         "macos-latest",
-        "ubuntu-latest",
         "windows-latest"
       ],
       "owner": "unassigned",
@@ -64,7 +62,6 @@
       "test": "S2d re-parks a question during an early boot store write without a listener throwing",
       "platforms": [
         "macos-latest",
-        "ubuntu-latest",
         "windows-latest"
       ],
       "owner": "unassigned",

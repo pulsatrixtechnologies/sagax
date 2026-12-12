@@ -12,14 +12,6 @@
 // text for at most DELTA_MERGE_MS and publishes it as one delta, sooner when
 // anything else happens on that thread, so the order
 // of events never changes.
-//
-// The log redacts each published text on its own, so a secret that arrives
-// in two of them would be written in two halves no masking recognizes. Per
-// stream, the log's copy of a text stops where a secret may still be
-// unfinished (streamedSecretCut). Another event, and another stream, leave
-// that tail where it is until the turn ends. A flush writes it with an
-// unfinished secret's prefix masked. Listeners get every text whole and at
-// once: only the log's lines are cut differently.
 import { basename, join } from "node:path";
 
 import { EVENTS_DIR } from "../config.ts";
@@ -27,7 +19,7 @@ import { flushNativeLog } from "../drivers/native.ts";
 import { appendLog, logAppended, registerSealedLog, sealLogLines } from "../encryption/content-at-rest.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { toolKeepSteps } from "../tools/tool-keep.ts";
-import { maskUncertainSecretPrefix, redactSecrets, streamedSecretCut, unfinishedSecretTail } from "../redact.ts";
+import { redactSecrets } from "../redact.ts";
 import { batchSaves } from "../save-batch.ts";
 import { capThreadLog, currentThreadLogCap } from "../threads/thread-log-rotation.ts";
 import { newId, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener } from "../contracts.ts";
@@ -134,12 +126,6 @@ export class EventBus {
    * words), so the first delta of a new stream is published at once.
    * Forgotten on the thread's next non-text event. */
   private lastStreamed = new Map<string, TextDelta>();
-  /** Per stream: the end of its text the log has not written yet. Keyed so one stream's tail waits through another
-   * stream and through any event that is not the end of its turn. */
-  private unlogged = new Map<string, TextDelta>();
-  /** A stream whose open secret was already written masked. The raw tail stays so the rest of the value can arrive;
-   * writing that same tail again would put the partial value back. */
-  private openFlushed = new Set<string>();
   private readonly appendLog: EventLogAppend;
   /** Accepted events not yet handed to the append, in publish order. */
   private queued: QueuedLog[] = [];
@@ -322,11 +308,8 @@ export class EventBus {
   /** Publish every thread's waiting text now, and wait until the canonical
    * log has accepted every event already queued. Detach and shutdown call
    * this; a terminal event flushes the same queue. */
-  flush(instanceId?: string): Promise<void> {
+  flush(): Promise<void> {
     this.flushPendingText();
-    // Nothing follows a shutdown, or a detached instance's streams. The tail is not a finished line: an unfinished
-    // secret's prefix is masked. Another instance's stream goes on, so its text keeps waiting.
-    this.releaseUnlogged((rest) => instanceId === undefined || rest.providerInstanceId === instanceId, true);
     return this.flushDisk();
   }
 
@@ -367,57 +350,7 @@ export class EventBus {
     void this.flushDisk().catch(reportBackgroundError);
   }
 
-  /** One stream's identity. Two deltas share a tail only when sameStream says they are one reply. */
-  private streamKey(event: TextDelta): string {
-    return [event.threadId, event.provider, event.providerInstanceId ?? "", event.turnId ?? "", event.itemId ?? "", event.streamKind, event.synthetic ? "1" : ""].join("\0");
-  }
-
-  /** Write the tails `match` selects. `maskPrefix` is a flush: the reply may continue nowhere, so an unfinished
-   * secret's prefix is masked. The keyword of an open value stays with that stream, so characters that arrive after
-   * the flush are masked with it. A turn's end writes a tail that has grown since that flush; the ordinary redaction
-   * then masks the whole value. A tail the flush already masked, with nothing added, is not written again. */
-  private releaseUnlogged(match: (rest: TextDelta) => boolean, maskPrefix: boolean) {
-    for (const [key, rest] of this.unlogged) {
-      if (!match(rest)) continue;
-      const keep = maskPrefix ? unfinishedSecretTail(rest.delta) : "";
-      if (maskPrefix && keep && this.openFlushed.has(key) && keep === rest.delta) continue;
-      if (!maskPrefix && this.openFlushed.has(key)) {
-        this.unlogged.delete(key);
-        this.openFlushed.delete(key);
-        continue;
-      }
-      this.unlogged.delete(key);
-      this.queueLine(maskPrefix ? { ...rest, delta: maskUncertainSecretPrefix(rest.delta) } : rest);
-      if (keep) {
-        this.unlogged.set(key, { ...rest, eventId: newId(), delta: keep });
-        this.openFlushed.add(key);
-      } else this.openFlushed.delete(key);
-    }
-  }
-
-  /** Queue the event's line, a stream's text cut where no secret is left unfinished (streamedSecretCut). */
   private enqueue(event: RuntimeEvent) {
-    if (event.type === "content.delta" && typeof event.delta === "string") {
-      const key = this.streamKey(event);
-      const rest = this.unlogged.get(key);
-      if (rest) this.openFlushed.delete(key);
-      const text = (rest ? rest.delta : "") + event.delta;
-      const cut = streamedSecretCut(text);
-      // The rest waits as the line that will carry it: this event's own line when nothing of its text is written now,
-      // a line with an id of its own otherwise. A text that waits whole writes no line yet.
-      if (cut < text.length) this.unlogged.set(key, { ...event, ...(cut > 0 ? { eventId: newId() } : {}), delta: text.slice(cut) });
-      else this.unlogged.delete(key);
-      if (cut > 0) this.queueLine({ ...event, delta: text.slice(0, cut) });
-      return;
-    }
-    // A turn's end closes its streams. A usage line, a tool or another stream does not: the tail stays with its stream.
-    if (isTerminalEvent(event)) {
-      this.releaseUnlogged((rest) => rest.threadId === event.threadId && (event.type === "session.exited" || event.turnId === undefined || rest.turnId === event.turnId), false);
-    }
-    this.queueLine(event);
-  }
-
-  private queueLine(event: RuntimeEvent) {
     const line = logLine(event);
     const bytes = Buffer.byteLength(line);
     const overCount = this.queued.length >= MAX_QUEUED_EVENTS;
@@ -576,6 +509,6 @@ export class EventBus {
   detach(instanceId: string) {
     this.unsubscribes.get(instanceId)?.();
     this.unsubscribes.delete(instanceId);
-    void this.flush(instanceId).catch(reportBackgroundError);
+    void this.flush().catch(reportBackgroundError);
   }
 }

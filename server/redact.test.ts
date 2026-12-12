@@ -4,8 +4,8 @@
 // object form — so a change to either shape breaks the test, not the secret.
 import { describe, expect, it } from "vitest";
 
-import { cutOutsideValues, maskValues } from "../shared/redact.ts";
-import { maskUncertainSecretPrefix, redactSecrets, restoreMaskedSecrets, streamedSecretCut } from "./redact.ts";
+import { maskValues } from "../shared/redact.ts";
+import { redactSecrets, restoreMaskedSecrets } from "./redact.ts";
 
 const flat = (value: unknown) => JSON.stringify(value);
 
@@ -442,133 +442,6 @@ describe("maskValues", () => {
     expect(maskValues("prefix-sensitive-suffix / prefix", ["prefix", "prefix-sensitive-suffix"], "[r]")).toBe("[r] / [r]");
     expect(maskValues("keep a.b+c here", ["a.b+c", ""], "[r]")).toBe("keep [r] here");
     expect(maskValues("nothing", ["absent"], "[r]")).toBe("nothing");
-  });
-});
-
-// A text that arrives in pieces is redacted piece by piece: the cut says how much of it can be redacted now, so no
-// secret is redacted one half at a time (the event log's lines, server/harness/bus.test.ts).
-describe("streamedSecretCut", () => {
-  it("cuts at the last line break, and at the last word of a line too long to be a key", () => {
-    expect(streamedSecretCut("no line break yet")).toBe(0);
-    expect(streamedSecretCut("first line\nsecond li")).toBe("first line\n".length);
-    expect(streamedSecretCut("whole line\n")).toBe("whole line\n".length);
-    const long = `${"word ".repeat(1000)}sk-ant-ap`;
-    expect(streamedSecretCut(long)).toBe(long.length - "sk-ant-ap".length);
-  });
-
-  it("cuts before a private key block until its end is on a finished line", () => {
-    const open = "before\n-----BEGIN PRIVATE KEY-----\ninvented0block0line\n";
-    expect(streamedSecretCut(open)).toBe("before\n".length);
-    expect(streamedSecretCut(`${open}-----END PRIVATE KEY-----`)).toBe("before\n".length);
-    expect(streamedSecretCut(`${open}-----END PRIVATE KEY-----\nafter`)).toBe(`${open}-----END PRIVATE KEY-----\n`.length);
-  });
-
-  it("never cuts inside a held value, whichever list holds it, nor after an end that starts one", () => {
-    const lists = [["AAA-invented-two"], ["two-invented\nBBB"]];
-    const removals = lists.map((values) => addHeldSecretScrubber((text) => maskValues(text, values, "[r]"), (text, at) => cutOutsideValues(text, at, values)));
-    try {
-      // the line break is inside the second list's value, which starts inside the first list's
-      expect(streamedSecretCut("say AAA-invented-two-invented\nBBB")).toBe("say ".length);
-      expect(streamedSecretCut("line\nsay two-invented\n")).toBe("line\nsay ".length);
-      expect(streamedSecretCut("line\nsay two-invented\nCCC\n")).toBe("line\nsay two-invented\nCCC\n".length);
-    } finally {
-      for (const remove of removals) remove();
-    }
-  });
-
-  // A line longer than the chunk is cut on a space. That space must not be the one between a secret keyword and its
-  // value, on either side of the chunk boundary: the value would be redacted apart from the keyword and stay readable.
-  it("does not cut a long line between a secret keyword and its value", () => {
-    const marker = "Qw7InventedMarker";
-    // Minimum value length the masking requires, and whether more characters after that length still match.
-    const seams: [string, number, boolean][] = [
-      ["Bearer ", 12, true], ["Authorization: Basic ", 4, true], ["password=", 8, true], ["password: ", 8, true],
-      ["api_key=", 8, true], ["api-key=", 8, true], ["apikey:", 8, true], ["secret=", 8, true], ["secrets=", 8, true],
-      ["token=", 8, true], ["passwd=", 8, true], ["authorization=", 8, true], ["auth_token=", 8, true],
-      ["access_key=", 8, true], ["private_key=", 8, true], ["custom_key=", 1, true], ["--password=", 1, true],
-      ["--token ", 1, true], ["https://user:", 1, true], ["sk-", 16, true], ["sk-ant-", 16, true], ["sk-proj-", 16, true],
-      ["sk_live_", 16, true], ["rk_test_", 16, true], ["xai-", 20, true], ["gsk_", 40, true], ["csk-", 32, true],
-      ["LLM|123456|", 16, true], ["hf_", 30, true], ["pypi-AgE", 82, true], ["ghp_", 20, true], ["gho_", 20, true],
-      ["github_pat_", 20, true], ["xoxb-", 20, true], ["xapp-1-", 20, true], ["glpat-", 20, true], ["AIza", 30, true],
-      ["npm_", 20, true], ["whsec_", 1, true], ["ntn_", 46, false], ["pplx-", 48, false], ["omd_", 43, false],
-      ["omg_", 43, false], ["sgx_brg_", 43, false],
-    ];
-    const lineFor = (length: number, side: "end" | "cross", seam: string, min: number, grows: boolean) => {
-      const close = seam === "https://user:" ? "@h" : "";
-      if (side === "cross") {
-        if (!grows) return "";
-        const fill = length - seam.length - marker.length - close.length;
-        if (fill < 0) return "";
-        return `${seam}${"x".repeat(fill)}${marker}${close}`;
-      }
-      const body = `${"Q".repeat(Math.max(0, min - marker.length))}${marker}${close}`;
-      const tail = seam + body;
-      if (tail.length > length) return "";
-      if (tail.length === length) return tail;
-      return `${"a".repeat(length - tail.length - 1)} ${tail}`;
-    };
-    for (const length of [4095, 4096, 4097, 8200]) {
-      for (const side of ["end", "cross"] as const) {
-        for (const [seam, min, grows] of seams) {
-          const line = lineFor(length, side, seam, min, grows);
-          if (!line) continue;
-          const label = `${seam.trim()} ${side} ${length}`;
-          expect(redactSecrets(line), label).not.toContain(marker);
-          const cut = streamedSecretCut(line);
-          const halves = String(redactSecrets(line.slice(0, cut))) + String(redactSecrets(line.slice(cut)));
-          expect(halves, label).not.toContain(marker);
-        }
-      }
-    }
-    // A keyword whose shape is not a single token: the same cut, with the marker on each side of the chunk boundary.
-    const akia = "QW7INVENTEDXXXXX";
-    const jwt = `eyJ${"Q".repeat(8)}.${"Q".repeat(8)}.${marker}`;
-    const sendgrid = `SG.${"Q".repeat(22)}.${"Q".repeat(26)}${marker}`;
-    for (const length of [4095, 4096, 4097, 8200]) {
-      for (const [label, tail, secret] of [
-        ["aws", `AKIA${akia}`, akia], ["asia", `ASIA${akia}`, akia], ["jwt", jwt, marker], ["sendgrid", sendgrid, marker],
-      ] as const) {
-        const line = tail.length >= length ? tail.slice(0, length) : `${"a".repeat(length - tail.length - 1)} ${tail}`;
-        if (!line.endsWith(secret) && !line.includes(secret)) continue;
-        expect(redactSecrets(tail), label).not.toContain(secret);
-        const cut = streamedSecretCut(line);
-        const halves = String(redactSecrets(line.slice(0, cut))) + String(redactSecrets(line.slice(cut)));
-        expect(halves, `${label} ${length}`).not.toContain(secret);
-      }
-    }
-  });
-});
-
-describe("maskUncertainSecretPrefix", () => {
-  // Four value characters are under the assignment floor, so a flush writes them in the clear and the rest of the
-  // value arrives later with no keyword. The flush masks the partial value; the bus test keeps the keyword for the rest.
-  it("masks a password assignment flushed after four value characters", () => {
-    const marker = "Qw7InventedMarker";
-    const four = marker.slice(0, 4);
-    for (const key of ["password", "api_key", "api-key", "apikey", "secret", "secrets", "token", "passwd", "authorization", "auth_token", "access_key", "private_key"]) {
-      expect(maskUncertainSecretPrefix(`${key}=${four}`), key).not.toContain(four);
-      expect(maskUncertainSecretPrefix(`${key}: ${four}`), key).not.toContain(four);
-    }
-    expect(maskUncertainSecretPrefix(`custom_key=${four}`)).not.toContain(four);
-    expect(maskUncertainSecretPrefix(`--password=${four}`)).not.toContain(four);
-    expect(maskUncertainSecretPrefix(`--token ${four}`)).not.toContain(four);
-    expect(maskUncertainSecretPrefix(`Authorization: Basic ${four}`)).not.toContain(four);
-    expect(maskUncertainSecretPrefix(`Bearer ${four}`)).not.toContain(four);
-    expect(maskUncertainSecretPrefix(`https://user:${four}`)).not.toContain(four);
-    expect(maskUncertainSecretPrefix("say password=leave this blank")).toContain("leave");
-  });
-});
-
-describe("cutOutsideValues", () => {
-  it("moves the cut to the start of a value lying across it, or of an end of the text that starts one", () => {
-    expect(cutOutsideValues("code invented-value end", 12, ["invented-value"])).toBe(5);
-    expect(cutOutsideValues("code invented-value end", 19, ["invented-value"])).toBe(19);
-    expect(cutOutsideValues("code invented-value end", 5, ["invented-value"])).toBe(5);
-    expect(cutOutsideValues("line\ninvented-va", 5, ["invented-value"])).toBe(5);
-    expect(cutOutsideValues("say invented-\n", 14, ["invented-\nvalue"])).toBe(4);
-    expect(cutOutsideValues("say invented-\n", 14, ["invented-value", ""])).toBe(14);
-    // one value moved the cut inside another
-    expect(cutOutsideValues("a left-invented-right b", 17, ["invented-right", "left-invented"])).toBe(2);
   });
 });
 

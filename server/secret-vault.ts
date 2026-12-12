@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
-import { cutOutsideValues, HELD_SECRET_MASK } from "../shared/redact.ts";
+import { HELD_SECRET_MASK } from "../shared/redact.ts";
 import { variants } from "./vault/credential-fill.ts";
 import { inSecretFolder, SECRET_FOLDER } from "./secret-folder.ts";
 
@@ -273,12 +273,6 @@ export class SecretVault {
       [start, end] = [nextStart, nextEnd];
     }
     return out + text.slice(copied, start) + HELD_SECRET_MASK + text.slice(end);
-  }
-
-  /** Where a text read piece by piece may be cut without cutting a held value in two (cutOutsideValues). */
-  cut(text: string, at: number): number {
-    const now = this.now();
-    return cutOutsideValues(text, at, this.held.flatMap((entry) => entry.until > now ? entry.forms : []));
   }
 
   private hold(value: string, until: number): void {

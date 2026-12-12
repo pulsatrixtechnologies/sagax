@@ -6,7 +6,7 @@
 // Wired into shared/redact.ts via addHeldSecretScrubber (Lot A0 / upstream tip)
 // so every redactSecretsInText pass scrubs filled values without a second
 // parallel list of scrubbers.
-import { addHeldSecretScrubber, cutOutsideValues } from "../../shared/redact.ts";
+import { addHeldSecretScrubber } from "../../shared/redact.ts";
 import { REDACTED_CREDENTIAL, variants } from "./credential-fill.ts";
 
 // A value is kept while it was used within the last day, whoever filled it:
@@ -63,11 +63,5 @@ export function resetFilledSecrets(): void {
   clock = Date.now;
 }
 
-/** Where a text read piece by piece may be cut without cutting a filled value, or an encoding of it, in two. */
-function filledSecretCut(text: string, at: number): number {
-  expire(clock());
-  return noted.size === 0 ? at : cutOutsideValues(text, at, Array.from(noted.keys()).flatMap(variants));
-}
-
 // One registration for the process: shared redactSecretsInText runs this first.
-addHeldSecretScrubber(redactFilledSecrets, filledSecretCut);
+addHeldSecretScrubber(redactFilledSecrets);

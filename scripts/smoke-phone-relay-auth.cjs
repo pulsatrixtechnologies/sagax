@@ -20,7 +20,8 @@ const owner = randomBytes(32).toString("base64url");
 const relay = randomBytes(32).toString("base64url");
 // The companion control port opens only with the launching app's per-launch token (upstream port).
 const controlToken = randomBytes(32).toString("base64url");
-const controlHeaders = { "x-openmausbot-control-token": controlToken };
+const makeControlHeaders = (controlToken) => ({ "x-openmausbot-control-token": controlToken });
+const controlHeaders = makeControlHeaders(controlToken);
 async function freePort() {
   const listener = createServer();
   listener.listen(0, "127.0.0.1");
@@ -112,14 +113,18 @@ app.whenReady().then(async () => {
   await sidecarExited;
   const nextRelay = randomBytes(32).toString("base64url");
   harness.postMessage({ type: "openmausbot:desktop-mutation-token", token: owner, companionToken: nextRelay });
+  const nextControl = randomBytes(32).toString("base64url");
   const restarted = fork("dist-companion/index.js", env);
-  restarted.once("spawn", () => restarted.postMessage({ type: "openmausbot:companion-mutation-token", token: nextRelay, controlToken: randomBytes(32).toString("base64url") }));
+  restarted.once("spawn", () => restarted.postMessage({ type: "openmausbot:companion-mutation-token", token: nextRelay, controlToken: nextControl }));
   await until(() => phone("/api/bots").then((r) => r.status === 200).catch(() => false));
   assert.equal((await phone(`/api/bots/${id}/read`, "POST", {})).status, 200);
   assert.equal((await api(phonePort, `/api/bots/${id}/read`, "POST", {})).status, 401);
   assert.equal((await phone("/api/config", "PUT", {})).status, 403);
   assert.equal((await phone("/api/internal/anything", "POST", {})).status, 404);
-  assert.equal((await api(controlPort, `/devices/${paired.body.device.id}`, "DELETE", undefined, controlHeaders)).status, 200);
+  // Restart rotates the control credential too. The old one must no longer revoke a device.
+  const devicePath = `/devices/${paired.body.device.id}`;
+  assert.equal((await api(controlPort, devicePath, "DELETE", undefined, controlHeaders)).status, 403);
+  assert.equal((await api(controlPort, devicePath, "DELETE", undefined, makeControlHeaders(nextControl))).status, 200);
   assert.equal((await phone(`/api/bots/${id}/read`, "POST", {})).status, 401);
   console.log(JSON.stringify({ passed: true, realPairing: true, old403Reproduced: true,
     botCreated: true, readMarked: true, replyVerified: true, forgedHeadersIgnored: true,

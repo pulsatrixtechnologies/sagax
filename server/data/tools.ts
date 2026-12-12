@@ -15,7 +15,6 @@ import type { ValidateFunction } from "ajv";
 
 import {
   DATA_LIMITS,
-  DATA_RESULTS_SCHEMA,
   type DataCard,
   type DataColumn,
   type DataError,
@@ -29,12 +28,12 @@ import { compileToolSchema, schemaProblems } from "../mcp/mcp-schema-validator.t
 import { downloadGuarded } from "./download.ts";
 import type { DataSheetStore } from "./sheet.ts";
 import { atExportPath } from "./export-path.ts";
-import { tableIdentifierParts, tableNameFrom } from "./identifiers.ts";
+import { quoteIdent, quoteLiteral, resultRelation, tableIdentifierParts, tableNameFrom } from "./identifiers.ts";
 import { queryRelation, singleStatement, type Token } from "./sql-statements.ts";
 import { DataFailure, type BotDatabase, type ChartCompiler, type ChartRenderer, type DataConnection, type DataExtension, type RunOptions, type RunResult, type VegaLiteValidator } from "./types.ts";
 
 export { resolveExportPath } from "./export-path.ts";
-export { tableNameFrom } from "./identifiers.ts";
+export { quoteIdent, quoteLiteral, resultRelation, tableNameFrom } from "./identifiers.ts";
 
 // ── the catalog ──
 
@@ -145,14 +144,6 @@ export function dataToolCallProblem(name: unknown, args: unknown): string | null
   }
   return null;
 }
-
-// ── SQL building blocks ──
-
-export const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
-export const quoteLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`;
-
-/** A relation expression for a result table in DATA_RESULTS_SCHEMA. */
-export const resultRelation = (name: string) => `${DATA_RESULTS_SCHEMA}.${quoteIdent(name)}`;
 
 const fail = (code: DataErrorCode, message: string, extra: Partial<DataError> = {}): DataFailure =>
   new DataFailure({ code, message, ...extra });
@@ -845,14 +836,7 @@ export async function runSql(ctx: DataContext, input: SqlInput): Promise<SqlOutp
     const bounded = boundRows(result.rows, limit, DATA_LIMITS.sqlBytesMax);
     return { table: null, columns: result.columns, rowCount: result.rowCount, rows: bounded.rows, truncated: bounded.truncated || result.truncated, elapsedMs: Date.now() - started };
   }
-  const name = input.name ? tableNameFrom(input.name) : ctx.sheet.nextResultName();
-  if (input.name && ctx.sheet.cards().some((card) =>
-    card.result === name || (!card.result && card.status === "running" && card.id === name)
-  )) {
-    throw fail("invalid_input", `Result name "${name}" belongs to a saved card.`, {
-      hint: "Choose another result name, or update the card with data_show and its id.",
-    });
-  }
+  const name = ctx.sheet.queryResultName(input.name);
   const materialised = await ctx.database.materialise(input.sql, name, runOptions(ctx));
   const page = await ctx.database.run(`SELECT * FROM ${materialised.table} LIMIT ${limit + 1}`, runOptions(ctx, { maxRows: limit + 1 }));
   const bounded = boundRows(page.rows, limit, DATA_LIMITS.sqlBytesMax);

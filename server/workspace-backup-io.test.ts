@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { createWorkspaceBackupSnapshot, stageWorkspaceBackup } from "./workspace-backup.ts";
 
-const io = vi.hoisted(() => ({ shortReads: false, shortWrites: false }));
+const io = vi.hoisted(() => ({ shortReads: false }));
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
   return {
@@ -16,20 +16,13 @@ vi.mock("node:fs", async (original) => {
       }
       return Reflect.apply(fs.readSync, fs, args);
     },
-    writeSync(...args: unknown[]) {
-      const buffer = args[1];
-      if (io.shortWrites && Buffer.isBuffer(buffer) && buffer.length === 16) {
-        return fs.writeSync(args[0] as number, buffer, 0, 3);
-      }
-      return Reflect.apply(fs.writeSync, fs, args);
-    },
   };
 });
 
 const homes: string[] = [];
 afterEach(() => {
   io.shortReads = false;
-  io.shortWrites = false;
+  vi.restoreAllMocks();
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
@@ -53,6 +46,18 @@ it("imports a complete encrypted backup when metadata reads return short chunks"
 });
 
 it("writes the complete authentication tag before reporting a successful export", async () => {
-  io.shortWrites = true;
+  // writeFileSync retries through the native fs object, outside the module mock.
+  const write = fs.writeSync;
+  const offsets: number[] = [];
+  vi.spyOn(fs, "writeSync").mockImplementation((...args: unknown[]) => {
+    const buffer = args[1];
+    if (Buffer.isBuffer(buffer) && buffer.length === 16) {
+      const offset = typeof args[2] === "number" ? args[2] : 0;
+      offsets.push(offset);
+      return write(args[0] as number, buffer, offset, Math.min(3, buffer.length - offset));
+    }
+    return Reflect.apply(write, fs, args);
+  });
   await roundTrip();
+  expect(offsets).toEqual([0, 3, 6, 9, 12, 15]);
 });

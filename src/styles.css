@@ -680,6 +680,7 @@
      column keeps at least its minimum width while a panel is docked; the
      panel gives way instead of running past the window's right edge. */
   --app-topbar-height: 56px;
+  --call-header-pad: calc(2.5 * var(--spacing)); /* ChatHeaderBar py-2.5 */
   --app-frame-gap: 8px;
   --app-chat-min-width: 360px;
   /* Mascot shadow: a drop shadow that follows the character's silhouette on light
@@ -2655,10 +2656,11 @@
 .content-topbar {
   min-height: var(--app-topbar-height);
 }
-/* A 68px call pill centered in the 56px bar is clipped at the window top.
-   Grow this bar to the pill, and only while the pill is in it. */
-[data-chat-header-bar]:has([data-voice-pill]) {
-  min-height: 68px;
+/* The absolute call center cannot size the row. Keep the header's inset
+   around CallBarRow and align the sidebar buttons with its center. */
+[data-chat-header-bar]:has([data-voice-pill]),
+.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > div:has(button) {
+  min-height: calc(68px + 2 * var(--call-header-pad));
 }
 @media (min-width: 1024px) {
   .app-docked-panel {
@@ -6068,8 +6070,9 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   height: 52px;
 }
 .bot-chat-window [data-chat-header-bar]:has([data-voice-pill]) {
+  /* The detached center is in flow, so its row supplies the height. */
   height: auto;
-  min-height: 68px;
+  padding-block: var(--call-header-pad);
 }
 .bot-chat-window[data-inset="true"] [data-chat-header-bar] {
   padding-left: 84px;

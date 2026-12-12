@@ -4,10 +4,31 @@ import { recordEvents } from "../testing/events.ts";
 import { buildTurnContext, replaysNatively } from "../turns/turn-context.ts";
 import { instanceConfigs } from "../config.ts";
 import { localOnlyEngine, selectDefaultModelSelection } from "../models/default-model-selection.ts";
+import { SEED_ENDPOINTS } from "../../shared/desktop-local-models.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 import { flushNativeLogs } from "./native.ts";
 
 describe("OpenAICompatDriver", () => {
+  it("keeps the public local catalog and its secondary requests anonymous", async () => {
+    const url = SEED_ENDPOINTS.find(row => row.id === "desk8000")!.baseUrl;
+    const seen: boolean[] = [];
+    vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers).has("authorization"));
+      return Response.json({ data: [{ id: "luma" }] });
+    });
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "luma", displayName: "Luma", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url, apiKeyEnv: "DEMO_KEY" }),
+      environment: { DEMO_KEY: "demo-pass" },
+    });
+    try {
+      await instance.refreshModels!();
+      expect(instance.models.options[0]?.id).toBe("luma");
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen).not.toContain(true);
+    } finally { await instance.dispose(); }
+  });
+
   const savedUrl = process.env.OPENAI_COMPAT_URL;
   const savedKey = process.env.OPENAI_COMPAT_API_KEY;
 

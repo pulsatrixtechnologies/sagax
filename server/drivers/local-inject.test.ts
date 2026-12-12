@@ -1300,3 +1300,15 @@ it("uses the saved credential on the fixed host for discovery and saved selectio
     expect(env.OPENAI_API_KEY).toBe("fixture");
   }
 });
+
+it("does not leak a saved discovery key through a second status probe", async () => {
+  const baseUrl = SEED_ENDPOINTS.find(row => row.id === "desk8000")!.baseUrl;
+  upsertOwnInjectHost({ id: "ownabc123", label: "Luma", baseUrl, apiKey: "demo-pass" });
+  const calls: Array<string | null> = [];
+  await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async (url, init) => {
+    if (!String(url).startsWith(new URL(baseUrl).origin + "/")) return Response.json({});
+    calls.push(new Headers(init?.headers).get("authorization"));
+    return String(url).endsWith("/health") ? Response.json({ ready: true }) : new Response(null, { status: 401 });
+  });
+  expect(calls).toEqual([null, null]);
+});

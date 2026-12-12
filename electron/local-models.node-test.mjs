@@ -572,6 +572,7 @@ test("the probe uses the per-endpoint key, so a key-required server flips from n
   const models = { data: [{ id: "demo-chat" }] };
   // The fixture returns 401 until the client sends the configured key.
   const serverFor = (right) => async (url, init) => {
+    if (url.endsWith("/health")) return Response.json({ ready: true, model_loaded: true, engine_type: "demo", model_lifecycle: null });
     const auth = init.headers?.Authorization ?? init.headers?.authorization;
     if (auth !== `Bearer ${right}`) return new Response("API key required", { status: 401 });
     return String(url).endsWith("/messages")
@@ -819,4 +820,32 @@ test("a call that stops listening stops the relay and closes the computer's requ
 
 test("the first loopback suggestion uses the generic local server label", () => {
   assert.equal(SEED_ENDPOINTS[0].label, SEED_ENDPOINTS.find((row) => row.id === "desk8002").label);
+});
+
+test("a shared local model server must identify itself before a keyed retry", async () => {
+  const base = SEED_ENDPOINTS.find((row) => row.id === "desk8000").baseUrl;
+  const identity = { ready: false, model_loaded: false, engine_type: "demo", model_lifecycle: null };
+  for (const health of [null, {}, { ...identity, model_loaded: "false" }, { ...identity, model_lifecycle: undefined }, "redirect", identity]) {
+    const sent = [];
+    const result = await probeLoopbackCatalog(base, async (url, init) => {
+      assert.equal(init.redirect, "error");
+      const keyed = new Headers(init.headers).has("authorization");
+      sent.push(keyed);
+      if (url.endsWith("/health")) return health === "redirect" ? new Response(null, { status: 302 }) : Response.json(health);
+      if (!keyed) return new Response(null, { status: 401 });
+      return Response.json({ data: [] });
+    }, "demo-pass");
+    assert.deepEqual(sent, health === identity ? [false, false, true] : [false, false]);
+    assert.equal(result.status, health === identity ? "empty" : "needs_key");
+  }
+});
+
+test("a local model server lists only the text models of the announcing owner", () => {
+  assert.deepEqual(modelIdsFromPayload({ data: [
+    { id: "embed-story", owned_by: "luma", capabilities: ["text"] },
+    { id: "paint", owned_by: "luma", capabilities: ["image"] },
+    { id: "other", owned_by: "nova", capabilities: ["text"] },
+    { id: "silent", owned_by: "luma" },
+    { id: "broken", owned_by: "luma", capabilities: "text" },
+  ] }), ["embed-story"]);
 });

@@ -279,3 +279,13 @@ describe("pi own model servers", () => {
     expect((await probeModelServer("http://h/v1", undefined, down)).ok).toBe(false);
   });
 });
+
+it("keeps the local mark on the person's own provider until they clear it", async () => {
+  const h = harness();
+  const added = await h.call("POST", BASE, { name: "Luma", url: "https://luma.example/v1", local: true });
+  const { id, provider } = added.sent.body.server;
+  const list = async () => (await h.call("GET", BASE)).sent.body.servers;
+  expect(ownServerOnThisNetwork(await list(), provider + "/story")).toBe(true);
+  await h.call("PATCH", BASE + "/" + id, { local: false });
+  expect(ownServerOnThisNetwork(await list(), provider + "/story")).toBe(false);
+});

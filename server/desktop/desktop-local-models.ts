@@ -533,7 +533,7 @@ export class DesktopLocalModels {
       if (typeof row.id !== "string" || !allowed.has(row.id) || !Array.isArray(row.models)) continue;
       const models: string[] = [];
       for (const model of row.models) {
-        if (typeof model !== "string" || !usableModel(model) || models.includes(model)) continue;
+        if (typeof model !== "string" || !usableModel(model, row.details) || models.includes(model)) continue;
         models.push(model);
         if (models.length >= 200) break;
       }

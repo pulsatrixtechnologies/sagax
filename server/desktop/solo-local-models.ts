@@ -90,7 +90,7 @@ export class SoloLocalModels {
       }
       probes.push({ id: endpoint.id, status: probed.status });
       const models = Array.isArray(probed.models)
-        ? probed.models.filter((id: unknown): id is string => typeof id === "string" && usableModel(id))
+        ? probed.models.filter((id: unknown): id is string => typeof id === "string" && usableModel(id, probed.details))
         : [];
       if (!models.length) continue;
       const details = parseDetails(probed.details, models);

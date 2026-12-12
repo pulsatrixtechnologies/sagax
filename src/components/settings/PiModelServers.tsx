@@ -12,6 +12,7 @@ import { api, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { ConfirmPill, EditorBox, EditorField, FIELD, PILL, PRIMARY_PILL } from "../SettingsPrimitives";
+import { LocalServerChoice } from "./OpenAiCompatServers";
 import { StatusText } from "./SettingsPatterns";
 
 export interface PiServerRow {
@@ -19,6 +20,7 @@ export interface PiServerRow {
   name: string;
   url: string;
   configured: boolean;
+  local?: boolean;
   models: { id: string; contextWindow?: number }[];
   checkedAt?: string;
   provider: string;
@@ -32,6 +34,7 @@ const BASE = "/api/me/pi-model-servers";
 /** The add or edit form. `server` set: edit (an empty key keeps the saved one). */
 export function PiServerForm({ server, onDone }: { server?: PiServerRow; onDone: (answer?: ServerAnswer) => void }) {
   const [name, setName] = useState(server?.name ?? "");
+  const [local, setLocal] = useState(server?.local === true);
   const [url, setUrl] = useState(server?.url ?? "");
   const [key, setKey] = useState("");
   const [dropKey, setDropKey] = useState(false);
@@ -42,11 +45,12 @@ export function PiServerForm({ server, onDone }: { server?: PiServerRow; onDone:
     if (busy || !ready) return;
     const body = server
       ? {
+        ...(local !== (server.local === true) ? { local } : {}),
         ...(name.trim() !== server.name ? { name: name.trim() } : {}),
         ...(url.trim() !== server.url ? { url: url.trim() } : {}),
         ...(key.trim() ? { key: key.trim() } : dropKey ? { key: "" } : {}),
       }
-      : { name: name.trim(), url: url.trim(), ...(key.trim() ? { key: key.trim() } : {}) };
+      : { ...(local ? { local: true } : {}), name: name.trim(), url: url.trim(), ...(key.trim() ? { key: key.trim() } : {}) };
     if (server && Object.keys(body).length === 0) { onDone(); return; }
     setBusy(true);
     setError(null);
@@ -72,6 +76,7 @@ export function PiServerForm({ server, onDone }: { server?: PiServerRow; onDone:
         <EditorField label={t("piServers.url")} hint={t("piServers.urlHint")}>
           <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://127.0.0.1:11434/v1" spellCheck={false} className={cn(FIELD, "font-mono")} />
         </EditorField>
+        <LocalServerChoice checked={local} onChange={setLocal} disabled={busy} />
         <EditorField label={t("piServers.key")} hint={server?.configured ? t("piServers.keyKeep") : t("piServers.keyHint")}>
           <input type="password" value={key} onChange={(e) => { setKey(e.target.value); if (e.target.value) setDropKey(false); }} autoComplete="off" placeholder={t("piServers.keyPlaceholder")} className={cn(FIELD, "font-mono")} />
         </EditorField>

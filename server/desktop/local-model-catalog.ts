@@ -46,9 +46,12 @@ export function readyMedia(endpoint: PublishedEndpoint): AnnouncedModels {
   return announcedModels(ready.map((id) => ({ id, ...endpoint.details?.[id] })));
 }
 
-export function usableModel(id: string): boolean {
+export function usableModel(id: string, details?: unknown): boolean {
   if (!MODEL_ID.test(id)) return false;
   const low = id.toLowerCase();
+  // An explicit chat capability is stronger than a guess from the name.
+  if (Array.isArray(details) && details.some(row => row?.id === id &&
+    Array.isArray(row.capabilities) && row.capabilities.includes("chat.completions"))) return true;
   return !low.includes("embed") && !low.includes("bge-") && !low.includes("nomic");
 }
 

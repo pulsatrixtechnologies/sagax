@@ -14086,6 +14086,7 @@
   "compatServers.key": "API key",
   "compatServers.keyPlaceholder": "API key (optional)",
   "compatServers.keyKeep": "Leave empty to keep the saved key",
+  "compatServers.local": "This server runs a local model",
   "compatServers.hint": "Each server is a provider of its own in the model picker, under this name. Its models come from its /models list.",
   "capabilities.form.plugin": "Plugin",
   "capabilities.form.skill": "Skill",

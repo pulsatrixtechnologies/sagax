@@ -18,14 +18,25 @@ export interface CompatServerRow {
   name: string;
   url: string;
   configured: boolean;
+  local?: boolean;
 }
 
 const FIELD = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[12.5px] text-ink placeholder:text-ink-secondary focus:outline-none";
+
+export function LocalServerChoice({ checked, onChange, disabled }: { checked: boolean; onChange(value: boolean): void; disabled: boolean }) {
+  return (
+    <label className="flex min-h-[44px] items-center gap-2 text-[12.5px] text-ink md:min-h-0">
+      <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} disabled={disabled} />
+      {t("compatServers.local")}
+    </label>
+  );
+}
 
 /** The add or edit form. `server` set: edit (an empty key keeps the saved one). */
 export function ServerForm({ server, onDone }: { server?: CompatServerRow; onDone: () => void }) {
   const { refreshInstances } = useStore();
   const [name, setName] = useState(server?.name ?? "");
+  const [local, setLocal] = useState(server?.local === true);
   const [url, setUrl] = useState(server?.url ?? "");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,9 +46,10 @@ export function ServerForm({ server, onDone }: { server?: CompatServerRow; onDon
     if (busy || !name.trim() || !url.trim()) return;
     setBusy(true);
     setError(null);
+    const mark = local !== (server?.local === true) ? { local } : {};
     const body = server
-      ? { ...(name.trim() !== server.name ? { displayName: name.trim() } : {}), ...(url.trim() !== server.url ? { url: url.trim() } : {}), ...(key.trim() ? { key: key.trim() } : {}) }
-      : { displayName: name.trim(), url: url.trim(), ...(key.trim() ? { key: key.trim() } : {}) };
+      ? { ...mark, ...(name.trim() !== server.name ? { displayName: name.trim() } : {}), ...(url.trim() !== server.url ? { url: url.trim() } : {}), ...(key.trim() ? { key: key.trim() } : {}) }
+      : { ...mark, displayName: name.trim(), url: url.trim(), ...(key.trim() ? { key: key.trim() } : {}) };
     if (server && Object.keys(body).length === 0) { setBusy(false); onDone(); return; }
     api(server ? `/api/instances/openai-compat-servers/${encodeURIComponent(server.instanceId)}` : "/api/instances/openai-compat-servers", {
       method: server ? "PATCH" : "POST",
@@ -54,6 +66,7 @@ export function ServerForm({ server, onDone }: { server?: CompatServerRow; onDon
       <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://my-resource.openai.azure.com/openai/v1" aria-label={t("compatServers.url")} spellCheck={false} className={cn(FIELD, "font-mono")} />
       <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off"
         placeholder={server?.configured ? t("compatServers.keyKeep") : t("compatServers.keyPlaceholder")} aria-label={t("compatServers.key")} className={cn(FIELD, "font-mono")} />
+      <LocalServerChoice checked={local} onChange={setLocal} disabled={busy} />
       <p className="text-[11.5px] leading-relaxed text-ink-secondary">{t("compatServers.hint")}</p>
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <div className="flex justify-end gap-2">

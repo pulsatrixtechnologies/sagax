@@ -7,6 +7,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { discoverModelCatalog, sharedModelPort, textCatalogOwner } from "../../electron/local-models.mjs";
 import { fetchLocalModel } from "./local-model-fetch.ts";
 import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
@@ -349,7 +350,13 @@ function idsFromModelsPayload(payload: unknown): string[] {
       : payload && typeof payload === "object" && Array.isArray((payload as { models?: unknown }).models)
         ? (payload as { models: unknown[] }).models
         : [];
+  const owner = textCatalogOwner(records);
   return records.flatMap((record) => {
+    if (owner) {
+      const row = record as { owned_by?: unknown; capabilities?: unknown; id?: unknown } | null;
+      return row?.owned_by === owner && Array.isArray(row.capabilities) && row.capabilities.includes("text")
+        && typeof row.id === "string" && MODEL_ID.test(row.id) ? [row.id] : [];
+    }
     if (typeof record === "string") return MODEL_ID.test(record) ? [record] : [];
     if (!record || typeof record !== "object") return [];
     if (!chatCapable(record)) return [];
@@ -371,10 +378,16 @@ async function timedJson(
   const timer = setTimeout(() => controller.abort(), 1200);
   timer.unref?.();
   try {
-    const response = await fetchLocalModel(url, {
+    const key = hostApiKey(host, env);
+    const shared = sharedModelPort(host.baseUrl);
+    const placeholder = key === "local" || (HOST_BY_ID.has(host.id) && key === host.apiKey);
+    const init: RequestInit = {
       signal: controller.signal,
-      headers: { Authorization: `Bearer ${hostApiKey(host, env)}` },
-    }, fetchImpl);
+      ...(!shared || !placeholder ? { headers: { Authorization: `Bearer ${key}` } } : {}),
+    };
+    const response = shared
+      ? (await discoverModelCatalog(host.baseUrl, (input, options) => fetchLocalModel(String(input), options ?? {}, fetchImpl), init)).response
+      : await fetchLocalModel(url, init, fetchImpl);
     if (!response.ok) return null;
     return await response.json();
   } catch {
@@ -388,7 +401,10 @@ async function timedJson(
 export function loadedIdsFromPayloads(_host: LocalHost, catalog: unknown, extra: unknown): Set<string> {
   const loaded = new Set<string>();
   const catalogIds = new Set(idsFromModelsPayload(catalog));
+  const records = (catalog as { data?: unknown } | null)?.data;
+  const explicit = Array.isArray(records) && textCatalogOwner(records) !== undefined;
   const add = (id: string) => {
+    if (explicit && !catalogIds.has(id)) return;
     const base = id.split(":")[0]!;
     if (catalogIds.size && !catalogIds.has(id) && !catalogIds.has(base)) return;
     if (!MODEL_ID.test(id)) return;
@@ -476,7 +492,7 @@ export async function probeLocalInjects(
   const pages = await Promise.all(
     hosts.map(async (host) => {
       const catalogUrl = `${host.baseUrl.replace(/\/$/, "")}/models`;
-      const extraUrl = loadedProbeUrl(host);
+      const extraUrl = sharedModelPort(host.baseUrl) ? null : loadedProbeUrl(host);
       const [catalog, extra] = await Promise.all([
         timedJson(catalogUrl, env, host, fetchImpl),
         extraUrl ? timedJson(extraUrl, env, host, fetchImpl) : Promise.resolve(null),

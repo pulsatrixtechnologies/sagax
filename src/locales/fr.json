@@ -14052,6 +14052,7 @@
   "compatServers.key": "Clé API",
   "compatServers.keyPlaceholder": "Clé API (facultative)",
   "compatServers.keyKeep": "Laisser vide pour garder la clé enregistrée",
+  "compatServers.local": "Ce serveur exécute un modèle local",
   "compatServers.hint": "Chaque serveur est un fournisseur distinct dans le sélecteur de modèle, sous ce nom. Ses modèles viennent de sa liste /models.",
   "capabilities.form.plugin": "Plugin",
   "capabilities.form.skill": "Compétence",

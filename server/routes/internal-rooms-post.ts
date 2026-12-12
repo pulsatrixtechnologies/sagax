@@ -1,6 +1,7 @@
 // POST /api/internal/post-to-room (#1383). Matches this path itself and returns PASS otherwise.
 import { peerApprovalFailure, requestPeerApproval } from "../peers/peer-approval.ts";
 import { decideRoomPost, emptyRoomPostBudget, type RoomPostAttempt } from "../rooms/room-post-budget.ts";
+import { roomPostThread } from "../rooms/room-post-thread.ts";
 import type { Message } from "../store.ts";
 import { ROOM_POST_MAX_CHARS, type InternalRoomsBot, type InternalRoomsCall, type InternalRoomsGroup } from "./internal-rooms-types.ts";
 import { PASS } from "./table.ts";
@@ -197,7 +198,8 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
         parked.filter((attachment) => attachment.kind !== "audio"),
       );
   }
-  const posted = store.appendMessage(room.threadId, {
+  // A current thread the person archived is hidden: the post opens a fresh current thread instead (room-post-thread.ts).
+  const posted = store.appendMessage(roomPostThread(store, room, message), {
     role: "bot",
     kind: "text",
     text: message,

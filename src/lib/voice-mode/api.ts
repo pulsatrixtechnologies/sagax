@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
 import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
 import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "./settings";
+import { readSpeechClip, type SpeechClip } from "../tts/speech-clip";
 import { readableError } from "../plain-error";
-import { activeLocale } from "../i18n";
+import { activeLocale, t } from "../i18n";
 
 /** What a voice request says about who speaks (2026-10-29): the providers
  * this bot speaks and hears with for this person, and a voice for each.
@@ -247,15 +248,16 @@ export async function fetchVoiceModeVoices(botId: string, signal?: AbortSignal, 
   return Array.isArray(body.voices) ? body.voices.filter((voice) => typeof voice?.id === "string" && typeof voice?.label === "string") : [];
 }
 
-export async function prepareVoiceModeText(botId: string, text: string, signal?: AbortSignal, settings = readVoiceModeSettings()): Promise<string[]> {
+export async function prepareVoiceModeText(botId: string, text: string, signal?: AbortSignal, settings = readVoiceModeSettings(), readAloud = false): Promise<string[]> {
   const res = await fetch(`${base(botId)}/prepare`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text, tts: voiceSettingsForBot(settings, botId).tts }),
+    body: JSON.stringify({ text, tts: voiceSettingsForBot(settings, botId).tts, ...(readAloud ? { readAloud } : {}) }),
     signal,
   });
   if (!res.ok) throw await failure(res);
-  const body = (await res.json()) as { utterances?: string[] };
+  const body = (await res.json()) as { utterances?: string[]; readAloud?: boolean };
+  if (readAloud && body.readAloud !== true) throw new Error(t("chat.speak.serverUpdate"));
   return body.utterances ?? [];
 }
 
@@ -266,15 +268,27 @@ export async function speakVoiceMode(
   threadId?: string,
   signal?: AbortSignal,
 ): Promise<Blob> {
+  return (await requestVoiceClip({ botId, text, settings, threadId, signal })).blob;
+}
+
+export async function requestVoiceClip({ botId, text, settings, threadId, signal, readAloud, readAloudBinding }: {
+  botId: string;
+  text: string;
+  settings: VoiceModeSettings;
+  threadId?: string;
+  signal?: AbortSignal;
+  readAloud?: boolean;
+  readAloudBinding?: string;
+}): Promise<SpeechClip> {
   const res = await fetch(`${base(botId)}/speak`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text, ...voiceBody(botId, settings), ...(threadId ? { threadId } : {}) }),
+    body: JSON.stringify({ text, ...voiceBody(botId, settings), ...(threadId ? { threadId } : {}), ...(readAloud ? { readAloud, readAloudBinding } : {}) }),
     signal,
   });
   if (!res.ok) throw await failure(res);
   noteVoiceKeyHeaders(res.headers);
-  return res.blob();
+  return readSpeechClip(res);
 }
 
 /** A clause's POST with no first byte, or no next chunk, for this long has

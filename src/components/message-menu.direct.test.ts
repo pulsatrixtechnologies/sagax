@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadLocale, setLocale, t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import type { ChatRows } from "./ChatView.tsx-parts/types";
+import { refreshVoiceMode } from "@/lib/voice-mode/api";
+import { SpeakButton } from "./SpeakButton";
 import { speaker } from "@/lib/tts";
 
 const calls = vi.hoisted(() => ({
@@ -114,6 +116,27 @@ afterEach(async () => {
 });
 
 describe("one-to-one message menu", () => {
+  it("uses shared speech availability even without a call and explains missing keys and voices", async () => {
+    // A call alone cannot read a reply. Any eligible speech provider can.
+    const botId = "bot-reader";
+    const props = { botId, text: sentence, messageId: "reply", localVoice: false, tts: { provider: "xai" as const, configured: true, ready: true, voice: "ara" } };
+    await refreshVoiceMode(botId, async () => ({ state: "ready", status: { provider: "xai", available: true } }));
+    await act(async () => root.render(createElement(SpeakButton, props)));
+    const button = host.querySelector<HTMLButtonElement>("[data-read-aloud-trigger]")!;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe(t("chat.speak.needsSetup"));
+    await act(async () => root.render(createElement(SpeakButton, { ...props, tts: undefined })));
+    expect(button.title).toBe(t("chat.speak.needsKey"));
+    await act(async () => root.render(createElement(SpeakButton, { ...props, tts: { ...props.tts, voice: "", ready: false } })));
+    expect(button.title).toBe(t("chat.speak.needsVoice"));
+    await act(async () => {
+      await refreshVoiceMode(botId, async () => ({ state: "ready", status: { provider: "xai", available: false, readAloud: true } }));
+    });
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(speaker.speak).toHaveBeenCalledWith(sentence, expect.objectContaining({ botId, readAloud: true }));
+  });
+
   it("lists the short summary and the bug report in the same order as a room", async () => {
     expect(viewKeys(longText, "m-nova", readable[0]!)).toEqual(["speak", "voice-summary", "raw", "report"]);
     await draw(longText);
@@ -159,7 +182,8 @@ describe("one-to-one message menu", () => {
       clicked: { id: "m-nova", text: shown },
       menu: { id: "m-nova", text: shown },
     }));
-    expect(speaker.speak).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ messageId: "m-nova:summary", botId: "bot-nova" }));
+    // Summaries share the reply's binding, including on a later clip.
+    expect(speaker.speak).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ messageId: "m-nova:summary", botId: "bot-nova", readAloud: true }));
     await act(async () => host.querySelector<HTMLButtonElement>("[data-more-button]")!.click());
     await act(async () => item(t("chat.reportBug")).click());
     expect(calls.reportMessageBug).toHaveBeenCalledWith(expect.objectContaining({

@@ -138,6 +138,12 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 - Colonne de lecture étroite et centrée (environ 70 caractères). Les messages du bot sont
   des blocs à fond légèrement plus clair, coins d'environ 12 px, sans avatar répété à
   chaque message. Les messages de la personne s'alignent à droite.
+- Lecture à voix haute (D-20261210-046, M-20261211-001). Sous une réponse lisible,
+  la barre de message ajoute le haut-parleur entre Répondre et le menu. Le mini-lecteur
+  s'ouvre sous la barre, avec lecture et pause, progression, temps, vitesse et arrêt.
+  Un fond léger suit la phrase, un fond plus marqué suit le mot. Un clic sur un mot
+  y saute. Au clavier, les flèches déplacent le focus entre les mots et Entrée active
+  le mot. Le mouvement réduit garde les deux surlignages et enlève leur transition.
 - Encre de la bulle de la personne (#4096) : la référence écrit toute bulle en couleur
   d'accent en blanc (son jeton « texte sur primaire », blanc en clair et presque blanc en
   sombre), jamais en foncé, et elle garde pour chaque teinte sa propre nuance de bulle,

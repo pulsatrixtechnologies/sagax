@@ -3,8 +3,8 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import { perBotLocalVmTarget, SHARED_LOCAL_VM_TARGET } from "../computer/container-computer.ts";
 import { localVmMemberView, perBotLocalVmScreenAllows } from "./desktop-viewer-targets.ts";
 
-const member = { kind: "session", scopes: ["client"] } as RequestAuth;
-const admin = { kind: "session", scopes: ["admin", "client"] } as RequestAuth;
+const member = { kind: "session", scopes: ["client"] } as unknown as RequestAuth;
+const admin = { kind: "session", scopes: ["admin", "client"] } as unknown as RequestAuth;
 const bots = [{ id: "ada" }, { id: "other" }];
 const owns = (auth: RequestAuth, bot: { id: string }) => auth === member && bot.id === "ada";
 
@@ -13,7 +13,7 @@ describe("per-bot Local VM screen", () => {
     const allows = perBotLocalVmScreenAllows(perBotLocalVmTarget("ada"), () => "per-bot", bots, owns);
     expect(allows?.(member)).toBe(true);
     expect(allows?.(admin)).toBe(true);
-    expect(allows?.({ kind: "session", scopes: ["client"] } as RequestAuth)).toBe(false);
+    expect(allows?.({ kind: "session", scopes: ["client"] } as unknown as RequestAuth)).toBe(false);
     expect(perBotLocalVmScreenAllows(perBotLocalVmTarget("ada"), () => "shared", bots, owns)?.(member)).toBe(false);
     expect(perBotLocalVmScreenAllows(SHARED_LOCAL_VM_TARGET, () => "per-bot", bots, owns)).toBeUndefined();
   });

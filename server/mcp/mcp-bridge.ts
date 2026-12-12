@@ -26,12 +26,12 @@
 //      VPS dropping mid-turn leaves the exec silently wedged until the OS
 //      gives up — the harness sees a hung tool call, not an error.
 import { spawn } from "node:child_process";
-import { StringDecoder } from "node:string_decoder";
 
 import { CONTROL_ACT_WITHIN_MS, CONTROL_UNCONFIRMED, CONTROL_WAITED, controlRefusal, createControlClient, type ControlState } from "../control-client.ts";
 import { augmentedPath, resolveCliSpawn } from "../env-path.ts";
 import { createToolListNormalizer } from "./mcp-tool-schema.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { attachStdioFrameReader } from "./stdio-frame-reader.ts";
 import { toolSchemaProfileFromEnv } from "../tool-schema-profile.ts";
 
 // 45s of TOTAL silence before the bridge even probes. An MCP session is
@@ -169,33 +169,6 @@ export function stoppedAnswer(frame: { id?: unknown; method?: unknown }, text: s
     : { jsonrpc: "2.0", id: frame.id, error: { code: -32000, message: text } });
 }
 
-/** Collect a byte stream into complete newline-terminated lines. MCP's
- * stdio transport is one JSON-RPC frame per line, so line boundaries are
- * the only safe place to inspect — or inject — anything. */
-export function createLineSplitter(onLine: (line: string) => void): {
-  push: (chunk: Buffer | string) => void;
-  flush: () => void;
-} {
-  let pending = "";
-  const decoder = new StringDecoder("utf8");
-  return {
-    push(chunk) {
-      pending += typeof chunk === "string" ? chunk : decoder.write(chunk);
-      let newline: number;
-      while ((newline = pending.indexOf("\n")) !== -1) {
-        const line = pending.slice(0, newline);
-        pending = pending.slice(newline + 1);
-        onLine(line);
-      }
-    },
-    flush() {
-      pending += decoder.end();
-      if (pending) onLine(pending);
-      pending = "";
-    },
-  };
-}
-
 /** The gate itself, factored free of process wiring so a test can drive it
  * with plain strings. Frames are handled on a serialized queue: the
  * check is async, and answering frame N+1 before frame N would
@@ -279,6 +252,18 @@ export function createMcpBridgeInterceptor(
     }
     return afterPing(line);
   };
+}
+
+/** Keep blank lines in wire order, outside response rewriting. */
+export function wireBridgeOutput(
+  stdout: NodeJS.ReadableStream,
+  rewrite: (line: string) => string | undefined,
+  write: (text: string) => void,
+): void {
+  attachStdioFrameReader(stdout, (line) => {
+    const response = rewrite(line);
+    if (response !== undefined) write(response + "\n");
+  }, undefined, { onBlankLine: write });
 }
 
 export function runMcpBridge(options: BridgeOptions): void {
@@ -407,38 +392,31 @@ export function runMcpBridge(options: BridgeOptions): void {
   });
   const toolLists = createToolListNormalizer(toolSchemaProfileFromEnv(), (line) => process.stderr.write(`${options.label}: ${line}\n`));
   let pendingInput = Promise.resolve();
-  const inbound = createLineSplitter((line) => {
+  const inbound = attachStdioFrameReader(process.stdin, (line) => {
     toolLists.observeRequest(line);
     const completion = intercept(line);
     if (completion) pendingInput = completion;
-  });
-
-  const onStdin = (chunk: Buffer) => inbound.push(chunk);
-  process.stdin.on("data", onStdin);
-  process.stdin.on("end", () => {
-    inbound.flush();
+  }, () => {
     // A final tools/call can still be awaiting the control endpoint. Do not
     // close the far end before the serialized gate has forwarded it.
     void Promise.all([pendingInput, sending]).finally(() => child.stdin.end()).catch(reportBackgroundError);
   });
 
   // Injected responses and refusals must never land inside one of the
-  // child's half-written frames, so the child's stdout is re-emitted at
-  // line granularity as well.
+  // child's half-written frames, so the child's stdout is re-emitted through
+  // the shared reader (#6093), including the output of a replacement child.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
   const wireChildOutput = (proc: typeof child, take: (line: string) => boolean) => {
-    const outbound = createLineSplitter((line) => {
-      if (take(line)) return;
+    wireBridgeOutput(proc.stdout, (line) => {
+      if (take(line)) return undefined;
       if (respawn) noteResponse(line);
-      process.stdout.write(rewrite(toolLists.rewriteResponse(line)) + "\n");
-    });
-    proc.stdout.on("data", (chunk) => outbound.push(chunk));
-    proc.stdout.on("end", () => outbound.flush());
+      return rewrite(toolLists.rewriteResponse(line));
+    }, (text) => process.stdout.write(text));
   };
   wireChildOutput(child, () => false);
 
   const detach = () => {
-    process.stdin.off("data", onStdin);
+    inbound.close();
     process.stdin.pause();
   };
 

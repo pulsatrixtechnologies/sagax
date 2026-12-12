@@ -58,6 +58,30 @@ describe("custom MCP probe", () => {
     });
   });
 
+  it("lists a command whose tools/list answer carries U+2028 and U+2029 as one frame", async () => {
+    // #6093: the probe reads through the shared frame reader, which splits on
+    // "\n" only. A reader that also ended a line at either separator would
+    // cut this answer in three and never see a complete tools/list.
+    const separator = " ";
+    const paragraph = " ";
+    // Keep the fixture name neutral so it needs no term exception.
+    const dir = mkdtempSync(join(tmpdir(), "probe-sep-"));
+    try {
+      writeFileSync(join(dir, "tools.json"), JSON.stringify([{
+        name: "sep_notes",
+        description: `first${separator}second${paragraph}third`,
+        inputSchema: { type: "object", properties: {} },
+      }]));
+      const result = await probeMcpServer({
+        command: process.execPath,
+        args: ["--experimental-strip-types", fakeServer],
+        env: { FAKE_MCP_TOOLS_FILE: join(dir, "tools.json") },
+        enabled: false,
+      }, 2_000);
+      expect(result).toEqual({ ok: true, tools: [{ name: "sep_notes", description: `first${separator}second${paragraph}third` }] });
+    } finally { await removeTempDir(dir); }
+  });
+
   it("times out a server that never completes initialization", async () => {
     await expect(probeMcpServer({
       command: process.execPath,

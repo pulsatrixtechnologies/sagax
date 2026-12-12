@@ -1035,7 +1035,7 @@ describe("the person's session on a host (#3393)", () => {
       });
 
       it("the first call of a person, with its cleanup, stays under the tool timeout", () => {
-        const source = readFileSync(new URL("../drivers/pi-mcp-extension.ts", import.meta.url), "utf8");
+        const source = readFileSync(new URL("../mcp/stdio-mcp-client.ts", import.meta.url), "utf8");
         const toolTimeoutMs = Number(/const MCP_TOOL_TIMEOUT_MS = (\d+) \* 60_000;/.exec(source)![1]) * 60_000;
         expect(hostFirstCallWorstCaseMs()).toBeLessThanOrEqual(toolTimeoutMs - 10_000);
         expect(hostCallWorstCaseMs()).toBeLessThanOrEqual(toolTimeoutMs - 10_000);
@@ -1065,7 +1065,7 @@ describe("the person's session on a host (#3393)", () => {
     });
 
     it("leaves at least 90 s under the bot's tool timeout", () => {
-      const source = readFileSync(new URL("../drivers/pi-mcp-extension.ts", import.meta.url), "utf8");
+      const source = readFileSync(new URL("../mcp/stdio-mcp-client.ts", import.meta.url), "utf8");
       const found = /const MCP_TOOL_TIMEOUT_MS = (\d+) \* 60_000;/.exec(source);
       expect(found).not.toBeNull();
       const toolTimeoutMs = Number(found![1]) * 60_000;
@@ -1081,7 +1081,7 @@ describe("the person's session on a host (#3393)", () => {
   // #3518: the whole call, gateway calls and the first OS read included.
   describe("the longest one whole exec call can take (#3518)", () => {
     const toolTimeoutMs = () => {
-      const source = readFileSync(new URL("../drivers/pi-mcp-extension.ts", import.meta.url), "utf8");
+      const source = readFileSync(new URL("../mcp/stdio-mcp-client.ts", import.meta.url), "utf8");
       return Number(/const MCP_TOOL_TIMEOUT_MS = (\d+) \* 60_000;/.exec(source)![1]) * 60_000;
     };
 

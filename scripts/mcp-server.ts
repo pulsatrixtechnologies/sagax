@@ -4,7 +4,7 @@
 // Old names set in an MCP client config (OPENMAUSBOT_URL) become SAGAX_* first.
 import "../electron/legacy-env-boot.mjs";
 import { HEALTH_APP, isOwnHealth } from "../electron/legacy-names.mjs";
-import readline from "node:readline";
+import { attachStdioFrameReader } from "../server/mcp/stdio-frame-reader.ts";
 
 export function validateBaseUrl(url: string): string {
   const trimmed = url.replace(/\/+$/, "");
@@ -1451,15 +1451,9 @@ export async function processMcpMessage(
 
 // Start stdio interface when executed directly
 if (process.argv[1] && (process.argv[1].endsWith("mcp-server.ts") || process.argv[1].endsWith("mcp-server.js"))) {
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-    terminal: false,
-  });
-
   const activeRequests = new Set<Promise<void>>();
 
-  rl.on("line", (line) => {
+  attachStdioFrameReader(process.stdin, (line) => {
     const task = (async () => {
       try {
         const response = await processMcpMessage(line);
@@ -1474,9 +1468,7 @@ if (process.argv[1] && (process.argv[1].endsWith("mcp-server.ts") || process.arg
     task.finally(() => {
       activeRequests.delete(task);
     });
-  });
-
-  rl.on("close", async () => {
+  }, async () => {
     for (const controller of activeMcpControllers) {
       controller.abort(new DOMException("Request cancelled", "AbortError"));
     }
@@ -1484,7 +1476,7 @@ if (process.argv[1] && (process.argv[1].endsWith("mcp-server.ts") || process.arg
       await Promise.allSettled(Array.from(activeRequests));
     }
     // Do not force an exit here: stdout may still be flushing the final
-    // JSON-RPC frame. With stdin and readline closed, Node exits naturally
+    // JSON-RPC frame. With stdin closed, Node exits naturally
     // once that buffered write has drained.
     process.exitCode = 0;
   });

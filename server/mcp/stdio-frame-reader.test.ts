@@ -125,6 +125,84 @@ describe("createStdioFrameReader", () => {
     expect(errors).toEqual([{ frame: '{"id":2}', message: "handler down" }]);
   });
 
+  it("refuses a frame past the byte cap and delivers nothing after it", () => {
+    const frames: string[] = [];
+    let tooBig = 0;
+    const reader = createStdioFrameReader({
+      onFrame: (frame) => { frames.push(frame); },
+      onClose: () => undefined,
+      maxFrameBytes: 8,
+      onFrameTooLarge: () => { tooBig += 1; },
+    });
+    reader.write('{"id":1}\n');
+    reader.write('{"id":999999}\n{"id":2}\n');
+    expect(frames).toEqual(['{"id":1}']);
+    expect(tooBig).toBe(1);
+    reader.write('{"id":3}\n');
+    expect(frames).toEqual(['{"id":1}']);
+  });
+
+  it("counts the cap on raw wire bytes, not decoded characters", () => {
+    // The first chunk fills exactly 10 bytes. The third é alone must
+    // cross the cap before the closing quote or newline arrives.
+    const frames: string[] = [];
+    let tooBig = 0;
+    const reader = createStdioFrameReader({
+      onFrame: (frame) => { frames.push(frame); },
+      onClose: () => undefined,
+      maxFrameBytes: 10,
+      onFrameTooLarge: () => { tooBig += 1; },
+    });
+    reader.write('{"t":"éé');
+    expect(tooBig).toBe(0);
+    reader.write("é");
+    expect(tooBig).toBe(1);
+    reader.write('"}\n');
+    expect(tooBig).toBe(1);
+    expect(frames).toEqual([]);
+  });
+
+  it("halts on a multi byte character cut across the cap boundary", () => {
+    // Byte 9 was past the character. Split after byte 7 and send only
+    // the first excess byte to prove refusal does not wait for LF.
+    const frames: string[] = [];
+    let tooBig = 0;
+    const reader = createStdioFrameReader({
+      onFrame: (frame) => { frames.push(frame); },
+      onClose: () => undefined,
+      maxFrameBytes: 7,
+      onFrameTooLarge: () => { tooBig += 1; },
+    });
+    const bytes = Buffer.from('{"t":"é"}\n', "utf8");
+    reader.write(bytes.subarray(0, 7));
+    expect(tooBig).toBe(0);
+    reader.write(bytes.subarray(7, 8));
+    expect(tooBig).toBe(1);
+    expect(frames).toEqual([]);
+  });
+
+  it.each([
+    Buffer.from("\uFEFF{}\n"),
+    Buffer.from([123, 125, 0xc3]),
+  ])("charges even bytes hidden by the decoder and closes once", (bytes) => {
+    const events: string[] = [];
+    const reader = createStdioFrameReader({
+      onFrame: (line) => events.push(line),
+      onFrameTooLarge: () => events.push("overflow"),
+      onClose: () => events.push("close"),
+      maxFrameBytes: 2,
+    });
+    reader.write(bytes);
+    expect(events).toEqual(["overflow", "close"]);
+    reader.write("{}\n");
+    reader.end();
+    expect(events).toEqual(["overflow", "close"]);
+  });
+
+  it("includes the decoder flush in an unterminated frame", () => {
+    expect(collect([Buffer.from([123, 125, 0xc3])]).frames).toEqual(["{}\uFFFD"]);
+  });
+
   it("reports a throwing handler through onError even at the very end", () => {
     const errors: string[] = [];
     const reader = createStdioFrameReader({

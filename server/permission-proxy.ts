@@ -29,6 +29,7 @@ import { parseAskQuestions, QUESTION_UNANSWERED_NOTE, questionAnswersByQuestion,
 import { allowsTool, parseToolScope } from "../shared/tool-scope.ts";
 import { preallowedFromEnv, searchedServersFromEnv } from "../shared/searched-tool-call.ts";
 import { reportBackgroundError } from "./background-error.ts";
+import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
 import {
   ASK_USER_QUESTION,
   allowPermissionResult,
@@ -231,20 +232,11 @@ async function handle(msg: any) {
   }
 }
 
-let inBuf = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  inBuf += chunk;
-  let nl;
-  while ((nl = inBuf.indexOf("\n")) !== -1) {
-    const line = inBuf.slice(0, nl);
-    inBuf = inBuf.slice(nl + 1);
-    if (!line.trim()) continue;
-    try {
-      void handle(JSON.parse(line)).catch(reportBackgroundError);
-    } catch {
-      /* ignore malformed lines */
-    }
+attachStdioFrameReader(process.stdin, (line) => {
+  if (!line.trim()) return;
+  try {
+    void handle(JSON.parse(line)).catch(reportBackgroundError);
+  } catch {
+    /* ignore malformed lines */
   }
-});
-process.stdin.on("end", () => process.exit(0));
+}, () => process.exit(0));

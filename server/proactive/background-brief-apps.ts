@@ -4,7 +4,7 @@ import { probeEnvironment, probeMcpServer, type McpProbeResult } from "../mcp/mc
 import { RemoteMcpClient } from "../mcp/mcp-http.ts";
 import { isRemoteMcpServer, type StoredMcpServer } from "../mcp/mcp-registry.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
-import { createLineSplitter } from "../mcp/mcp-bridge.ts";
+import { attachStdioFrameReader } from "../mcp/stdio-frame-reader.ts";
 import type { McpServerSpec } from "../contracts.ts";
 import { briefReadTools, type BriefApp } from "./background-brief.ts";
 
@@ -81,7 +81,9 @@ function callStdio(server: McpServerSpec, tool: string, signal: AbortSignal): Pr
       }
     };
     let initialized = false;
-    const splitter = createLineSplitter((line) => {
+    // #6093: the shared frame reader, so a frame carrying U+2028/U+2029 or
+    // cut across chunks stays whole here as everywhere else.
+    attachStdioFrameReader(child.stdout, (line) => {
       if (settled || !line.trim()) return;
       let frame: unknown;
       try {
@@ -99,7 +101,6 @@ function callStdio(server: McpServerSpec, tool: string, signal: AbortSignal): Pr
       }
       if (value.id === 2) finish(textOf(value.result));
     });
-    child.stdout.on("data", (chunk: Buffer) => splitter.push(chunk));
     child.stderr.resume();
     child.once("error", () => finish(null));
     child.once("close", () => finish(null));

@@ -14,7 +14,7 @@
 //
 // stdout is the MCP transport. Never log there.
 import { readFileSync } from "node:fs";
-import readline from "node:readline";
+import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
 import { reportBackgroundError } from "./background-error.ts";
 
 type Json = Record<string, unknown>;
@@ -114,11 +114,10 @@ async function forward(message: Json): Promise<void> {
   send(parsed);
 }
 
-const input = readline.createInterface({ input: process.stdin, terminal: false });
 // Frames are answered in the order they are handled; the harness runs them
 // one after another on the one MCP session.
 let queue: Promise<void> = Promise.resolve();
-input.on("line", (line) => {
+attachStdioFrameReader(process.stdin, (line) => {
   const trimmed = line.trim();
   if (!trimmed) return;
   let message: Json;
@@ -130,7 +129,6 @@ input.on("line", (line) => {
     return;
   }
   queue = queue.then(() => forward(message)).catch(reportBackgroundError);
-});
-input.on("close", () => {
+}, () => {
   void queue.finally(() => process.exit(0)).catch(reportBackgroundError);
 });

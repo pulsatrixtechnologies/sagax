@@ -36,7 +36,12 @@ export function createInstanceText(deps: InstanceTextDeps) {
       const env = childEnv();
       if (support.snapshot) return support.snapshot(env, config, instanceId);
       const probe = await new Promise<{ version?: string; reason?: string }>((resolve) => {
-        execCli(config.cli, ["--version"], { timeout: 8000, env }, (err, stdout, stderr) => {
+        execCli(config.versionCommand ?? config.cli, config.versionCommand ? [] : ["--version"], { timeout: 8000, env }, (err, stdout, stderr) => {
+          if (config.versionCommand) {
+            const version = !err && versionFromProbe(stdout, stderr);
+            resolve(version ? { version } : { reason: "Check config.versionCommand. The command failed or returned no version." });
+            return;
+          }
           if (err) {
             const failure = err as NodeJS.ErrnoException & { killed?: boolean };
             const reason = failure.code === "ENOENT"

@@ -176,3 +176,20 @@ describe("the repeating provider-accounts failure (#3519)", () => {
     expect(lines).toHaveLength(2);
   });
 });
+
+it("seals request headers separately and never forwards them to a replacement address", async () => {
+  const { accounts, dataDir } = fixture();
+  const server = { instanceId: "iris", name: "Iris", url: "https://iris.example/v1", protocol: "openai" as const, models: [] };
+  const headers = { "X-Iris": "invented-iris-value" };
+  const view = await accounts.setServer(undefined, "iris", { ...server, headers });
+  expect(view.servers[0]?.headerNames).toEqual(["x-iris"]);
+  expect(JSON.stringify(view)).not.toContain(headers["X-Iris"]);
+  const { readFileSync } = await import("node:fs");
+  expect(readFileSync(join(dataDir, "provider-servers.json"), "utf8")).not.toContain(headers["X-Iris"]);
+  expect(accounts.headers(undefined, server)).toEqual({ "x-iris": headers["X-Iris"] });
+  for (const invalid of [{ Authorization: "bad" }, { Host: "bad" }, { Origin: "bad" }, { "Content-Type": "bad" }, { "X-Iris": "a\r\nb" }, { "X-Iris": "a", "x-iris": "b" }]) {
+    await expect(accounts.setServer(undefined, "iris", { ...server, headers: invalid })).rejects.toMatchObject({ status: 400 });
+  }
+  await accounts.setServer(undefined, "iris", { ...server, url: "https://rose.example/v1" });
+  expect(accounts.headers(undefined, server)).toEqual({});
+});

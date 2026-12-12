@@ -28,6 +28,7 @@ export type AccountErrorCode = Extract<ProviderErrorCode,
 
 export interface AcpConfig {
   cli: string;
+  versionCommand?: string;
   fullAuto: boolean;
   /** Optional home for this instance's sessions. */
   workspace?: string;

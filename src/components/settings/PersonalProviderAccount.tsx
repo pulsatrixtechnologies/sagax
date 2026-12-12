@@ -61,6 +61,7 @@ export function PersonalProviderServerForm({ server, onDone }: { server?: Person
   const [name, setName] = useState(server?.name ?? "");
   const [url, setUrl] = useState(server?.url ?? "");
   const [protocol, setProtocol] = useState<PersonalProviderServer["protocol"]>(server?.protocol ?? "openai");
+  const [headers, setHeaders] = useState<{ name: string; value: string }[] | null>(null);
   const [models, setModels] = useState(server?.models.map((model) => model.id === model.label ? model.id : `${model.id} | ${model.label}`).join("\n") ?? "");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,7 +77,11 @@ export function PersonalProviderServerForm({ server, onDone }: { server?: Person
           return { id, label: at < 0 ? id : line.slice(at + 1).trim() || id };
         }) };
       if (remove) await removePersonalServer(instanceId);
-      else await api(path, { method: "PUT", body: JSON.stringify(value) });
+      else {
+        const entries = headers?.map(({ name, value }) => [name.trim().toLowerCase(), value] as const);
+        if (entries && new Set(entries.map(([name]) => name)).size !== entries.length) throw new Error(t("providers.headers.invalid"));
+        await api(path, { method: "PUT", body: JSON.stringify({ ...value, ...(entries ? { headers: Object.fromEntries(entries) } : {}) }) });
+      }
       if (!remove && key.trim()) await api(`${PROVIDER_ACCOUNTS_PATH}/keys/${encodeURIComponent(`compat:${instanceId}`)}`, { method: "PUT", body: JSON.stringify({ key: key.trim() }) });
       setKey(""); providerAccountsChanged(); await Promise.resolve(refreshInstances()).catch(() => {}); onDone();
     } catch (failure) { providerAccountsChanged(); setError(failure instanceof Error ? failure.message : t("voiceKeys.error")); }
@@ -89,6 +94,23 @@ export function PersonalProviderServerForm({ server, onDone }: { server?: Person
     <div className="flex flex-col items-start gap-1 text-[12px] text-ink-secondary">{t("providers.server.protocol")}<PillSelect<PersonalProviderServer["protocol"]> value={protocol} onChange={setProtocol} disabled={busy} ariaLabel={t("providers.server.protocol")} options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Anthropic" }]} /></div>
     <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">{t("providers.server.models")}<textarea className={FIELD} rows={3} value={models} onChange={(event) => setModels(event.target.value)} disabled={busy} /></label>
     <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">{name.trim() ? t("voiceKeys.key", { provider: name }) : t("webSearch.key.optional")}<input type="password" autoComplete="off" className={FIELD} value={key} onChange={(event) => setKey(event.target.value)} disabled={busy} /></label>
+    <div className="flex flex-col items-start gap-2 text-[12px] text-ink-secondary">
+      {headers === null && !!server?.headerNames?.length && <span>{server.headerNames.join(", ")}</span>}
+      {headers?.map((row, index) => (
+        <div key={index} className="flex w-full gap-2">
+          {(["name", "value"] as const).map((field) => (
+            <input key={field} className={FIELD} type={field === "value" ? "password" : "text"} autoComplete="off"
+              placeholder={t(field === "name" ? "providers.headers.name" : "providers.headers.value")}
+              aria-label={t(field === "name" ? "providers.headers.name" : "providers.headers.value")}
+              required disabled={busy} value={row[field]} onChange={(event) => setHeaders(headers.map((item, i) => i === index ? { ...item, [field]: event.target.value } : item))} />
+          ))}
+          <button type="button" className={PILL} disabled={busy} onClick={() => setHeaders(headers.filter((_, i) => i !== index))}>{t("compatServers.remove")}</button>
+        </div>
+      ))}
+      <button type="button" className={PILL} disabled={busy} onClick={() => setHeaders([...(headers ?? []), { name: "", value: "" }])}>
+        {t(headers === null && server?.headerNames?.length ? "providers.headers.replace" : "providers.headers.add")}
+      </button>
+    </div>
     <div className="flex flex-wrap gap-2"><button type="submit" className={PILL} disabled={busy || !name.trim() || !url.trim()}>{t("voiceKeys.save")}</button>{server && <button type="button" className={PILL} disabled={busy} onClick={() => void save(true)}>{t("compatServers.remove")}</button>}<button type="button" className={PILL} onClick={onDone}>{t("common.cancel")}</button></div>
     {server && <PersonalProviderKey provider={`compat:${instanceId}`} name={server.name} />}
     {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}

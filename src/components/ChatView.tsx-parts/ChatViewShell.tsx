@@ -1,5 +1,5 @@
 import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
-import { citationReplyAction } from "@/lib/citation-reply";
+import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
 import { TurnPresence } from "../TurnPresence";
@@ -380,7 +380,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <CitationSelectionToolbar
         key={`${bot.id}:${bot.threadId}`}
         viewportRef={scrollRef}
-        onReply={(citation) => dispatch(citationReplyAction(citation, "bot", bot.id, bot.threadId))}
+        onReply={(citation) => sendCitationReply(dispatch, citation, "bot", bot.id, bot.threadId)}
         onAdd={(citation) => appendDraftAttachments(`bot:${bot.id}:${bot.threadId}`, [citation])}
       />
       )}

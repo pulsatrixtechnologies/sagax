@@ -71,7 +71,7 @@ suite("Settings > Account > Connected accounts on the real renderer (#4376)", ()
 
   async function open(query: string, lang = "en", width = 1100): Promise<Page> {
     const page = await browser!.newPage({ viewport: { width, height: 900 } });
-    await page.goto(`${base}?section=providers&lang=${lang}&${query}`);
+    await page.goto(`${base}?section=account&lang=${lang}&${query}`);
     await page.waitForSelector("[data-providers-page] [data-provider], [data-provider-page] [data-settings-group]", { timeout: 120_000 });
     // every stand-in answer in (instances, accounts, keys, the bots link)
     await page.waitForLoadState("networkidle");
@@ -261,7 +261,7 @@ suite("Settings > Account > Connected accounts on the real renderer (#4376)", ()
 
   for (const mode of MODES) {
     it(`the models unfold in place and a switch there is Active models' switch (${mode.name})`, async () => {
-      const page = await open(`${mode.query}&subPage=providers.provider:anthropic`);
+      const page = await open(`${mode.query}&activeModels=1&subPage=providers.provider:anthropic`);
       try {
         const models = page.locator('[data-provider-models="anthropic"]');
         await models.locator("button[aria-expanded]").click();
@@ -271,9 +271,9 @@ suite("Settings > Account > Connected accounts on the real renderer (#4376)", ()
         await expect.poll(() => first.getAttribute("data-model-offer")).toBe("on");
         await first.locator("button[role=switch]").click();
         await expect.poll(() => first.getAttribute("data-model-offer")).toBe("personOff");
-        // Settings > Models > Active models shows the same switch off
-        await page.locator("nav button, [role=navigation] button, aside button").filter({ hasText: /^Models$/ }).first().click();
-        const same = page.locator(`[data-model-switches="anthropic"] [data-model-switch="${id}"]`);
+        // #4376: Active models must show the same switch off. M-20261208-087
+        // hides that card in Settings, so compare it in the gallery's store.
+        const same = page.locator(`[data-model-switches-page] [data-model-switches="anthropic"] [data-model-switch="${id}"]`);
         await expect.poll(() => same.getAttribute("data-model-offer"), { timeout: 30_000 }).toBe("personOff");
       } finally {
         await page.close();

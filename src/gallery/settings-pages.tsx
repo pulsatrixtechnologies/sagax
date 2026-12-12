@@ -20,6 +20,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { ConfirmProvider } from "../components/ConfirmProvider";
 import { ModelPicker } from "../components/ModelPicker";
+import { ModelSwitchesSettings } from "../components/settings/ModelSwitchesSettings";
 import { SettingsModal } from "../components/SettingsModal";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -39,7 +40,7 @@ if (params.get("mode") === "simple") { try { localStorage.setItem("sagax.interfa
 const API = settingsPagesApi(params);
 applyStoredGalleryNames(API);
 
-// #2636: the desktop shell's diagnostics and logs exist, so Settings > Developer draws its Diagnostics card.
+// #2636: the desktop shell's diagnostics and logs exist, so Settings > General > Advanced draws its Diagnostics card.
 {
   const ogb = ((window as { ogb?: Record<string, unknown> }).ogb ??= {});
   ogb.exportDiagnostics ??= async () => null;
@@ -144,7 +145,7 @@ function OpenSettings() {
   useEffect(() => {
     // The store hydrates only after the live stream says hello; this page has
     // no stream, so it hands the store its bots itself (#2658: Settings >
-    // Developer > Per bot draws the first bot's technical cards).
+    // General > Advanced > Per bot draws the first bot's technical cards).
     const { bots } = API["/api/bots"] as { bots: unknown[] };
     dispatch({ type: "hydrate", bots, groups: [], sections: [], computerControl: {} } as never);
     // This page has no live stream, so the model menus read the stand-in engines directly.
@@ -169,6 +170,9 @@ createRoot(document.getElementById("root")!).render(
       <ConfirmProvider>
         <div className="flex h-screen bg-app text-ink" data-gallery-settings-pages="">
           <OpenSettings />
+          {/* M-20261208-087 hides Active models in the app. The gallery can
+              still compare both consumers of the same model switches. */}
+          {params.has("activeModels") && <ModelSwitchesSettings />}
           {params.has("picker") ? <OpenModelPicker /> : <SettingsModal />}
         </div>
       </ConfirmProvider>

@@ -319,8 +319,7 @@ export function SettingsModal() {
               <span aria-hidden="true" className={cn("truncate text-[15px] font-medium leading-6 text-ink transition-opacity duration-fast motion-reduce:transition-none", compact ? "opacity-100" : "opacity-0")}>{title}</span>
             </div>
             <div className="flex shrink-0 items-center gap-3 px-4 pb-1 sm:pl-[46px] sm:pr-8 sm:pt-[30px] max-sm:has-[[data-settings-page-actions]:empty]:sr-only">
-              {/* M-20261208-090: align Usage with the shared heading and row insets. */}
-              <div className={cn("min-w-0 flex-1", section === "usage" && "ps-3.5")}>
+              <div className="min-w-0 flex-1">
                 <h2 data-settings-page-title="" className="hidden truncate text-[22px] font-medium leading-8 tracking-[-0.01em] text-ink sm:block">{title}</h2>
               </div>
               <div ref={setPageActions} data-settings-page-actions="" className="flex shrink-0 items-center gap-2 empty:hidden" />

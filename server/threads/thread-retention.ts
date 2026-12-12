@@ -10,6 +10,7 @@
 // until they grow one.
 import { unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { isStoreId } from "../store-id.ts";
 import { EVENTS_DIR, NATIVE_DIR } from "../config.ts";
 
 export interface ThreadLogRetentionCandidate {
@@ -55,6 +56,7 @@ export function sweepThreadEventLogs(
 export const RETENTION_SWEEP_BATCH = 50;
 
 function removeThreadEventLogs(threadId: string): boolean {
+  if (!isStoreId(threadId)) return false;
   let removedAny = false;
   for (const dir of [EVENTS_DIR, NATIVE_DIR]) {
     const path = join(dir, `${threadId}.ndjson`);

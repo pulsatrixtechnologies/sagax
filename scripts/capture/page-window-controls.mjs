@@ -3,7 +3,7 @@
  * Headless screenshots of a page's own desktop window (M-20261207-027): the
  * page's bar keeping clear of the system's window buttons, the Windows
  * caption buttons the page draws, and the window's drag region in each state
- * of the window (the page, its bar's controls hidden, the app loading, the
+ * of the window (the page, its bar at rest, the app loading, the
  * app deleted, the first frame, the error screen). Gallery
  * src/gallery/page-window.html in headless Chromium only: no window is
  * shown, nothing is clicked on the screen.
@@ -295,7 +295,6 @@ try {
       const caption = [...document.querySelectorAll("button")].filter((button) => ["Minimize", "Maximize", "Close"].includes(button.getAttribute("aria-label") ?? "")).map((button) => button.getBoundingClientRect());
       const right = [...(element?.querySelectorAll("button") ?? [])].map((button) => button.getBoundingClientRect());
       return {
-        chrome: element?.closest("[data-page-surface]")?.getAttribute("data-page-chrome") ?? null,
         paddingLeft: style?.paddingLeft ?? null,
         paddingRight: style?.paddingRight ?? null,
         captionButtons: caption.length,
@@ -304,9 +303,7 @@ try {
         captionLeft: caption.length ? Math.round(Math.min(...caption.map((box) => box.left))) : null,
       };
     });
-    // a click on the app's own buttons, only where Electron would let it
-    // through, and only with the pointer over the window (a click there
-    // focuses the app, which shows the bar, #2336)
+    // Exercise reachable app buttons in pointer shots. Keep idle shots untouched.
     let clicks = 0;
     for (const result of Object.values(facts.app)) {
       if (!result.reaches || !shot.hover) continue;

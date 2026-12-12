@@ -177,8 +177,6 @@ try {
     } else {
       await page.goto(`${base}/page-viewer.html?skin=${shot.skin}&lang=fr&window=1`, { waitUntil: "networkidle", timeout: 180_000 });
       await page.waitForSelector("iframe[data-page-viewer-frame]");
-      // the own window's bar shows while the pointer is over the window (#2336)
-      await page.mouse.move(640, 400);
     }
     if (shot.open) {
       // the open app's frame, never a card's thumbnail

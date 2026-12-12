@@ -20,6 +20,7 @@
 //      each key this page has not changed meanwhile, and tells the modules
 //      with a `storage` event for that key so they read it again.
 // Anywhere else the server answers 404 and nothing here runs.
+import { mergeUiLayout, UI_LAYOUT_KEY } from "../../shared/ui-layout";
 import { DEVICE_PREFERENCE_KEYS } from "../../shared/settings-actions";
 import { USER_PREFERENCE_KEYS, cleanUserPreferences, type UserPreferences } from "../../shared/user-preferences";
 
@@ -261,7 +262,8 @@ export function announceServerPreferences(frame: { preferences?: unknown; update
 export function applyBotPreference(key: string, value: string): void {
   if (typeof window === "undefined" || !DEVICE_PREFERENCE_KEYS.has(key)) return;
   try {
-    window.localStorage.setItem(key, value);
+    const next = key === UI_LAYOUT_KEY ? mergeUiLayout(window.localStorage.getItem(key), value) : value;
+    window.localStorage.setItem(key, next);
   } catch {
     return;
   }

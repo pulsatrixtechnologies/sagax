@@ -22,6 +22,7 @@ import {
   setUiLayout,
   USAGE_PILL_PLACEMENT_LEGACY_KEY,
 } from "./preference";
+import { hideInZone } from "./draft";
 import { UI_LAYOUT_KEY } from "./types";
 
 function installMemoryStorage(): void {
@@ -115,6 +116,29 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
     expect(localStorage.getItem(USAGE_PILL_PLACEMENT_LEGACY_KEY)).toBe("below");
   });
 
+  it("keeps fields received from the phone while a desktop draft was already open", () => {
+    const draft = hideInZone(getUiLayout(), "botPanelButtons", "share");
+    const pageBar = { person: "ada", order: ["comments"], shown: ["comments"] };
+    const phone = { version: 1, zones: { composerBar: { extra: 4 } }, pageBar, future: true };
+    localStorage.setItem(UI_LAYOUT_KEY, JSON.stringify(phone));
+    setUiLayout(draft);
+    expect(getUiLayout()).toMatchObject(phone);
+    expect(getUiLayout().zones.botPanelButtons.hidden).toContain("share");
+  });
+
+  it("round trips a phone layout through a desktop draft, including fields this version cannot edit", () => {
+    const pageBar = { person: "ada", order: ["comments"], shown: ["comments"], extra: 3 };
+    const future = { flags: [null, true] };
+    const zones = { composerBar: { hidden: ["usage"], extra: future }, mobile: future };
+    localStorage.setItem(UI_LAYOUT_KEY, JSON.stringify({ version: 1, zones, pageBar, future }));
+    setUiLayout(hideInZone(getUiLayout(), "botPanelButtons", "share"));
+    expect(JSON.parse(localStorage.getItem(UI_LAYOUT_KEY)!)).toMatchObject({ zones, pageBar, future });
+    resetUiLayoutToDefaults();
+    expect(getUiLayout().pageBar).toBeFalsy();
+    // Omission means an older writer, so a global reset must send an explicit clear.
+    expect(JSON.parse(localStorage.getItem(UI_LAYOUT_KEY)!)).toMatchObject({ pageBar: null, future });
+  });
+
   it("resets the whole interface to defaults", () => {
     setUiLayout({
       ...defaultUiLayout(),
@@ -129,8 +153,9 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
       },
     });
     const reset = resetUiLayoutToDefaults();
-    expect(reset).toEqual(defaultUiLayout());
-    expect(getUiLayout()).toEqual(defaultUiLayout());
+    // An explicit clear distinguishes Reset from an older phone omitting the field.
+    expect(reset).toEqual({ ...defaultUiLayout(), pageBar: null });
+    expect(getUiLayout()).toEqual(reset);
   });
 
   it("keeps composer-bar-layout and usagePillPlacement facades working", () => {

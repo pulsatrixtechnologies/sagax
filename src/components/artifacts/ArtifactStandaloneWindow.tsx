@@ -22,7 +22,6 @@ import { botIdOfChatWindow } from "@/lib/chat-windows";
 import { BotChatWindow } from "../BotChatWindow";
 import { isRecordWindowId } from "@/lib/record-own-windows";
 import { RecordOwnWindowView } from "../record-window/RecordOwnWindow";
-import { MenuItem } from "../bot-settings/FilesSection";
 import { signalArtifactReattach, type OpenArtifactDetail } from "@/lib/artifact-events";
 import { isArtifactId } from "../../../shared/artifacts";
 import { dockArtifactWindow } from "./artifact-windows";
@@ -138,10 +137,9 @@ function PageStandaloneFit({ pageId, legacyWindow }: { pageId: string; legacyWin
           dockTarget.current = { botId: page.botId, artifactId: page.id, title: page.title };
           if (page.title) document.title = page.title;
         }}
-        moreItems={isArtifactId(pageId) ? (close) => (
-          <MenuItem icon={<Columns2 size={14} />} label={t("artifacts.dockSide")} data-artifact-dock-side=""
-            onClick={() => { close(); dock(); }} />
-        ) : undefined}
+        extraAction={isArtifactId(pageId) ? {
+          id: "dock-side", Icon: Columns2, label: t("artifacts.dockSide"), run: dock,
+        } : null}
       />
     </main>
   );

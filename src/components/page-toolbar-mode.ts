@@ -1,5 +1,5 @@
 // One mode of an open page at a time, and the place the page returns to
-// when that mode ends (D-20261210-029). The toolbar shows the mode's name
+// when that mode ends (D-20261210-029). The toolbar shows the mode's icon
 // and Done. Escape leaves it, unless focus is in a text field the mode
 // uses: that Escape only leaves the field.
 import type { LocaleKey } from "@/locales";
@@ -9,7 +9,7 @@ import type { PageQuote } from "../../shared/page-threads";
 export const PAGE_MODES = ["comments", "annotate", "versions", "edit", "design", "fullscreen", "present"] as const;
 export type PageMode = (typeof PAGE_MODES)[number];
 
-/** The words of the pill. Short names. The menu rows keep their own labels. */
+/** Short accessible names for the mode icons. The menu rows keep their own labels. */
 export const PAGE_MODE_LABEL = {
   comments: "pages.comments.title",
   annotate: "pages.mode.annotate",
@@ -29,7 +29,7 @@ export function pageModePanel(mode: PageMode | null): PagePanel | null {
   return mode !== null && PANELS.has(mode) ? mode as PagePanel : null;
 }
 
-/** Present and full screen both fill the monitor. The pill says which one. */
+/** Present and full screen both fill the monitor. The icon shows which one. */
 export function pageModeFullscreen(mode: PageMode | null): boolean {
   return mode === "fullscreen" || mode === "present";
 }

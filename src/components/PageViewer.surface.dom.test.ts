@@ -171,7 +171,6 @@ describe("the open page", () => {
       fitContent: async () => null,
       isAlwaysOnTop: async () => false,
       setAlwaysOnTop: async () => true,
-      onPointer: () => () => {},
     };
     try {
       render({ follow: true, onClose });

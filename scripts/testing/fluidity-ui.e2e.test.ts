@@ -178,7 +178,9 @@ suite("composer and record window fluidity in Chrome", () => {
     expect(entrance.duration).toBe(reduced ? MOTION_MS.micro : MOTION_MS.ui);
     if (reduced) {
       expect(entrance.transform).toBeUndefined();
-      expect(await page.locator("[data-record-card] :focus, [data-record-card]:focus").count()).toBe(1);
+      await expect.poll(() => page.evaluate(() =>
+        document.activeElement === document.querySelector("[data-record-card] [data-hover-card-first]"),
+      )).toBe(true);
     } else {
       for (const edge of ["x", "y", "width", "height"] as const) {
         expect(Math.abs(entrance[edge] - source![edge])).toBeLessThan(1);

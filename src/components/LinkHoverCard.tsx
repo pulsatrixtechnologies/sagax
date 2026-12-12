@@ -288,21 +288,26 @@ function usePinnedHoverCardFocus(pinned: boolean, cardRef: RefObject<HTMLDivElem
     if (!pinned) return;
     let observer: MutationObserver | undefined;
     let giveUp: ReturnType<typeof setTimeout> | undefined;
-    const focusFirst = () => {
-      const first = cardRef.current?.querySelector<HTMLElement>("[data-hover-card-first]");
-      first?.focus({ preventScroll: true });
-      return Boolean(first);
-    };
     const frame = requestAnimationFrame(() => {
       const box = cardRef.current;
-      if (!box || focusFirst()) return;
-      // During a reduced-motion open the record dialog is already visible.
-      // Give it focus while loading, then hand off to the first action.
-      if (reducedMotion() && box.hasAttribute("data-record-card") && !box.contains(document.activeElement)) {
-        box.focus({ preventScroll: true });
-      }
+      if (!box) return;
+      const focusFirst = () => {
+        // A synchronous fade can mount the portal before placement. Chrome
+        // ignores focus on hidden controls, even when the action exists.
+        if (box.style.visibility === "hidden") return false;
+        const first = box.querySelector<HTMLElement>("[data-hover-card-first]");
+        if (first) {
+          first.focus({ preventScroll: true });
+          return document.activeElement === first;
+        }
+        if (reducedMotion() && box.hasAttribute("data-record-card") && !box.contains(document.activeElement)) {
+          box.focus({ preventScroll: true });
+        }
+        return false;
+      };
+      if (focusFirst()) return;
       observer = new MutationObserver(() => { if (focusFirst()) { observer?.disconnect(); if (giveUp) clearTimeout(giveUp); } });
-      observer.observe(box, { childList: true, subtree: true });
+      observer.observe(box, { childList: true, subtree: true, attributeFilter: ["style"] });
       giveUp = setTimeout(() => {
         observer?.disconnect();
         if (box === document.activeElement || !box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });

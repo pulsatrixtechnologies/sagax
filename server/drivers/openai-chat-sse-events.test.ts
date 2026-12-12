@@ -1,4 +1,4 @@
-// Upstream #9412. A provider may send one JSON value over several `data:`
+// A provider may send one JSON value over several `data:`
 // lines of one event, or end its lines with a lone CR. Both chat APIs read
 // the stream one line at a time, so that event was lost (chat completions:
 // the passage is missing from the reply) or ended the turn (Responses: "a

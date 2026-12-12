@@ -155,9 +155,9 @@ export interface AutoEngine {
   instanceId: string;
   driverKind: string;
   displayName: string;
-  models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean }> };
+  models: { default: string; options: ReadonlyArray<{ id: string; label: string; contextWindow?: number; custom?: boolean; local?: boolean; localNetwork?: boolean; images?: boolean }> };
   /** Rows the catalogue never ranks, available for explicit model choices. */
-  unranked?: ReadonlyArray<{ id: string; label: string; contextWindow?: number; local?: boolean; localNetwork?: boolean; loaded?: boolean }>;
+  unranked?: ReadonlyArray<{ id: string; label: string; contextWindow?: number; local?: boolean; localNetwork?: boolean; loaded?: boolean; images?: boolean }>;
   effortLevels?: readonly EffortLevel[];
   via?: AutoPayerVia;
   /** The bot's fast model (ModelSelection.fast) when this engine lists it,
@@ -673,14 +673,15 @@ export function pickFast(request: AutoRequest, role: AutoPick["role"], tier: Tie
   };
 }
 
-/** The bot's photo model for a turn whose message carries pictures (upstream
- * #8668, #8669): the model its owner chose by hand, so a row the catalogue
- * never ranks counts too (a model of the person's computer, D-20261119-027).
- * Null when the bot has none, when it is the model the turn already runs
- * on, or when it cannot run now (its engine is not usable for this turn, no
- * longer lists the model, takes no pictures, or a refusal took it out): the
- * turn then runs as if none was set, and the choice is kept. A refusal goes
- * back to the conversation's own model. */
+/** The bot's photo model for a turn whose message carries pictures: the
+ * model its owner chose by hand, so a row the catalogue never ranks counts
+ * too (a model of the person's computer, D-20261119-027). It reads the
+ * pictures and writes that turn's answer. Null when the bot has none, when
+ * it is the model the turn already runs on, or when it cannot run now (its
+ * engine is not usable for this turn, no longer lists the model, takes no
+ * pictures, the row is known not to read them, or a refusal took it out):
+ * the turn then runs as if none was set, and the choice is kept. A refusal
+ * goes back to the conversation's own model. */
 export function pickPhotoModel(request: AutoRequest, role: AutoPick["role"]): AutoPick | null {
   const wanted = request.photos;
   if (!wanted) return null;
@@ -689,7 +690,10 @@ export function pickPhotoModel(request: AutoRequest, role: AutoPick["role"]): Au
   const engine = request.engines.find((candidate) => candidate.instanceId === wanted.instanceId);
   if (!engine || engine.images !== true) return null;
   const row = engine.models.options.find((option) => option.id === wanted.model) ?? engine.unranked?.find((option) => option.id === wanted.model);
-  if (!row) return null;
+  if (!row || row.images === false) return null;
+  // A catalogue row known not to take pictures is not a photo model. An
+  // announced pictures flag wins, and a row the server did not classify stays.
+  if (row.images !== true && request.catalog(engine.driverKind, row.id)?.vision === false) return null;
   if ((request.skip ?? []).some((entry) => entry.instanceId === wanted.instanceId && entry.model === wanted.model)) return null;
   const own = request.engines.find((candidate) => candidate.instanceId === base.instanceId);
   const first: AutoChainEntry = { instanceId: engine.instanceId, model: row.id };
@@ -880,7 +884,9 @@ export function explainPick(pick: AutoPick): string {
   const payer = PAYER_PHRASE[pick.via ?? "server"];
   // the bot's own photo model: the owner's choice, whatever the turn is
   if (pick.reason === "photos") {
-    return `Photos: ${pick.modelLabel} on ${pick.engineLabel} reads this message's photos; ${pick.fromEngineLabel ?? "the bot's own model"} keeps writing the rest.`;
+    return pick.fromEngineLabel
+      ? `Photos: ${pick.modelLabel} on ${pick.engineLabel} answered this message.`
+      : `Photos: ${pick.modelLabel} answered this message.`;
   }
   if (pick.role === "worker") {
     const cls = pick.taskClass ? CLASS_LABEL[pick.taskClass] : "general";

@@ -17,7 +17,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
 import { fallbackWithModel } from "../../../shared/handoff-model";
-import { currentTaskBot, useStore, visibleMessages, type Bot } from "@/state/store";
+import { currentTaskBot, useStore, visibleMessages, type Bot, type InstanceInfo } from "@/state/store";
 import { pendingApprovals } from "../PendingApproval";
 import { engineOfferContext, useOfferedInstances } from "@/lib/offered-instances";
 import { engineHidden, engineOffer } from "../../../shared/offered-engines";
@@ -95,16 +95,17 @@ export function ModelSection({ bot }: { bot: Bot }) {
   );
 }
 
-/** "Photo model" (upstream #8668, #8671): the model that reads the photos a
- * message carries, while the bot's own model writes everything else. The
- * same model menu as the bot's model, in its pick-only form, over the
- * engines that take pictures; its first row goes back to the bot's own
- * model. A saved model no engine offers now stays named, and says so. */
+/** "Photo model": the model that reads the photos a message carries and
+ * writes that turn's answer. The same model menu as the bot's model, in
+ * its pick-only form, over the engines that take pictures; a model known
+ * not to read pictures is left out. Its first row goes back to the bot's
+ * own model. A saved model no engine offers now stays named, and says so. */
 export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }) {
   const { state, dispatch } = useStore();
   const plain = useSettingsSurface() === "plain";
   const saved = bot.imageModelSelection ?? null;
-  const reads = state.instances.filter((instance) => instance.capabilities?.images === true);
+  const photoEngine = (instance: InstanceInfo) => instance.capabilities?.images === true && instance.models.options.some((option) => option.images !== false);
+  const reads = state.instances.filter(photoEngine);
   const engine = saved ? reads.find((instance) => instance.instanceId === saved.instanceId) : undefined;
   const row = saved ? engine?.models.options.find((option) => option.id === saved.model) : undefined;
   const missing = Boolean(saved) && (!row || engine?.snapshot.state !== "available");
@@ -129,7 +130,8 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
             value: saved,
             label: name,
             keep: { label: t("botModel.photos.same"), onKeep: () => save(null) },
-            engine: (instance) => instance.capabilities?.images === true,
+            engine: photoEngine,
+            model: (option) => option.images !== false,
             onPick: (pick) => { if (pick.instanceId) save({ instanceId: pick.instanceId, model: pick.model }); },
           }}
         />

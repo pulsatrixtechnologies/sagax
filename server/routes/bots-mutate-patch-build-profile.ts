@@ -245,7 +245,7 @@ export async function buildBotPatchProfile(env: BotsMutateEnv, state: BotPatchSt
     }
     patch.fallback = chain;
   }
-  // Upstream #8668: the model that reads the pictures a message carries; null clears it.
+  // The model that reads the pictures a message carries and writes that turn; null clears it.
   if (body.imageModelSelection !== undefined) {
     const photo = checkedPhotoModel(body.imageModelSelection, {
       checked: (raw) => env.checkedModelSelection(raw, undefined, false, env.sessionPrincipal(env.auth), existingBot ? env.effectiveBotOwner(existingBot) : undefined),

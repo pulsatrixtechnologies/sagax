@@ -1,8 +1,8 @@
-// A bot's photo model (WireBot.imageModelSelection; upstream #8668): the
-// model its owner chose to read the pictures a message carries, while the
-// bot's own model keeps writing everything else. The turn's side is
-// pickPhotoModel (server/models/model-auto.ts). This file checks what a
-// person saves (PATCH /api/bots/:id `imageModelSelection`, null clears it).
+// A bot's photo model (WireBot.imageModelSelection): the model its owner
+// chose to read the pictures a message carries and to write that turn's
+// answer. The turn's side is pickPhotoModel (server/models/model-auto.ts).
+// This file checks what a person saves (PATCH /api/bots/:id
+// `imageModelSelection`, null clears it).
 import type { ModelSelection } from "../../shared/model-selection.ts";
 
 export type PhotoModel = Pick<ModelSelection, "instanceId" | "model">;

@@ -1,9 +1,9 @@
-/** Isolated gallery for Bot > Model with its "Photo model" row (upstream
- * #8668, #8671): the real ModelSection and the real model menu on synthetic
- * engines, and the one line a conversation shows when the photo model took a
- * turn. No server. Every name is synthetic. Not shipped.
- * ?case=same (default): no photo model, the bot's own model reads
- * ?case=chosen: a model of the person's computer reads the photos
+/** Isolated gallery for Bot > Model with its "Photo model" row: the real
+ * ModelSection and the real model menu on synthetic engines, and the one
+ * line a conversation shows when the photo model answered a turn. No server.
+ * Every name is synthetic. Not shipped.
+ * ?case=same (default): no photo model, the bot's own model answers
+ * ?case=chosen: a model of the person's computer answers the photos
  * ?case=unavailable: the chosen model's computer is closed
  * ?case=none: no connected provider reads images
  * ?room=1: room above the card, for a capture of the model menu open on the row
@@ -24,17 +24,17 @@ applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? ski
 await loadLocale(params.get("lang") ?? "fr");
 const view = params.get("case") ?? "same";
 
-const engine = (instanceId: string, displayName: string, driverKind: string, images: boolean, models: Array<[string, string, boolean?]>, state = "available"): InstanceInfo => ({
+const engine = (instanceId: string, displayName: string, driverKind: string, images: boolean, models: Array<[string, string, boolean?, boolean?]>, state = "available"): InstanceInfo => ({
   instanceId, displayName, driverKind, access: "api", cliDefault: instanceId,
   snapshot: { state, authenticated: true },
   capabilities: { images, effortLevels: [] },
-  models: { default: models[0]![0], options: models.map(([id, label, local]) => ({ id, label, contextWindow: 128_000, ...(local ? { local: true } : {}) })) },
+  models: { default: models[0]![0], options: models.map(([id, label, local, reads]) => ({ id, label, contextWindow: 128_000, ...(local ? { local: true } : {}), ...(reads === undefined ? {} : { images: reads }) })) },
 } as unknown as InstanceInfo);
 
 const LOCAL_HOST = LOCAL_HOSTS.find((host) => host.id === "llamaserver")!.id;
 const writer = engine("writer", "Nimbus", "openaiCompat", false, [["nimbus-large", "Nimbus Large"], ["nimbus-small", "Nimbus Small"]]);
 // an engine that also runs the models of the person's computer (`host::model` rows)
-const computer = engine("computer", "Studio", "piAgent", true, [["studio-cloud", "Studio Cloud"], [`${LOCAL_HOST}::acme-vision`, "Acme Vision", true], [`${LOCAL_HOST}::acme-text`, "Acme Text", true]], view === "unavailable" ? "unavailable" : "available");
+const computer = engine("computer", "Studio", "piAgent", true, [["studio-cloud", "Studio Cloud"], [`${LOCAL_HOST}::acme-vision`, "Acme Vision", true, true], [`${LOCAL_HOST}::acme-text`, "Acme Text", true, false]], view === "unavailable" ? "unavailable" : "available");
 const cloud = engine("cloud", "Orbit", "openaiCompat", true, [["orbit-eye", "Orbit Eye"]]);
 const instances = view === "none" ? [writer] : [writer, computer, cloud];
 const photo = view === "chosen" || view === "unavailable" ? { instanceId: "computer", model: `${LOCAL_HOST}::acme-vision` } : undefined;
@@ -48,7 +48,7 @@ const bot = {
 /** The row a conversation shows when the photo model answered a message. */
 const line = statusActivity({
   id: "m1", at: 0, role: "bot", kind: "activity", text: "",
-  tool: { name: "notice: Photos: Acme Vision on Studio reads this message's photos; Nimbus keeps writing the rest.", ok: true },
+  tool: { name: "notice: Photos: Acme Vision on Studio answered this message.", ok: true },
   autoModel: { instanceId: "computer", model: "acme-vision", engineLabel: "Studio", modelLabel: "Acme Vision", role: "orchestration", tier: "vision", taskClass: "vision", reason: "photos", fromEngineLabel: "Nimbus", at: 0 },
 } as unknown as Message);
 

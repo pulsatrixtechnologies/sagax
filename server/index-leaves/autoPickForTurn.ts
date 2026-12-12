@@ -24,7 +24,7 @@ function autoPickForTurn(input: {
   withModes?: boolean;
   /** A continuation of a live call: the pick the call holds, not the thread's last. */
   held?: AutoModelRecord;
-  /** How many pictures the message this turn answers carries (upstream #8669). */
+  /** How many pictures the message this turn answers carries. */
   photos?: number;
 }): { pick: AutoPick; payer: string; modes?: Record<ModelMode, ModeResolution> } | null {
   const host = getHost();
@@ -87,11 +87,12 @@ function autoPickForTurn(input: {
     }
   }
   const worker = input.role === "worker" || (input.role === "continue" && input.fallback === "worker");
-  // Upstream #8669: a message that carries pictures runs on the bot's photo
-  // model, the owner's own choice: before a mode, Heavy or the words decide.
+  // A message that carries pictures runs on the bot's photo model, the
+  // owner's own choice: before a mode, Heavy or the words decide. Auto's
+  // effort still holds when that engine accepts it.
   if (input.photos && bot.imageModelSelection) {
     const photo = pickPhotoModel({ ...request, photos: bot.imageModelSelection }, worker ? "worker" : "orchestration");
-    if (photo) return { payer, pick: photo };
+    if (photo) return { payer, pick: held(photo) };
   }
   if (worker) {
     const role = [bot.title, bot.soul?.slice(0, 2_000)].filter(Boolean).join("\n");

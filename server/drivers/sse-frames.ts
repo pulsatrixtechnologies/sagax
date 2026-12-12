@@ -1,4 +1,4 @@
-// The events of a provider's SSE stream (upstream #9412). Both chat APIs
+// The events of a provider's SSE stream. Both chat APIs
 // (chat completions and Responses, server/drivers/openai-chat-completion.ts)
 // used to read the stream one line at a time. The format lets one event hold
 // several `data:` lines, joined with newlines, and lets a line end with LF,

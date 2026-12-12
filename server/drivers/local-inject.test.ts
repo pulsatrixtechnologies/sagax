@@ -331,6 +331,39 @@ describe("mergeLocalInject", () => {
     expect(modelFactsFromPayload(null).size).toBe(0);
   });
 
+  it("keeps a model's announced pictures, and says nothing when the server does not", () => {
+    const facts = modelFactsFromPayload({ data: [
+      { id: "eye", capabilities: ["vision"] },
+      { id: "pen", capabilities: ["chat.completions"] },
+      { id: "quiet" },
+      { id: "photo", supported_input_modalities: ["text", "image"] },
+      { id: "text", supported_input_modalities: ["text"], supported_output_modalities: ["text"] },
+    ] });
+    expect(facts.get("eye")).toEqual({ images: true });
+    expect(facts.get("pen")).toEqual({});
+    expect(facts.get("quiet")).toEqual({});
+    expect(facts.get("photo")).toEqual({ images: true });
+    expect(facts.get("text")).toEqual({ images: false });
+  });
+
+  it("puts an announced pictures flag on the local row, and leaves a quiet server's row unmarked", async () => {
+    const catalog = await mergeLocalInject(
+      { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5", label: "Claude Sonnet 5" }] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => String(url) === "http://127.0.0.1:9337/v1/models"
+        ? new Response(JSON.stringify({ data: [
+          { id: "eye", capabilities: ["vision"] },
+          { id: "text", supported_input_modalities: ["text"], supported_output_modalities: ["text"] },
+          { id: "quiet" },
+        ] }), { status: 200 })
+        : new Response("nope", { status: 500 }),
+    );
+    const row = (id: string) => catalog.options.find((option) => option.id === `llamaserver::${id}`);
+    expect(row("eye")?.images).toBe(true);
+    expect(row("text")?.images).toBe(false);
+    expect(row("quiet")?.images).toBeUndefined();
+  });
+
   it("drops a leftover custom API id that a live inject already covers", async () => {
     const catalog = await mergeLocalInject(
       {

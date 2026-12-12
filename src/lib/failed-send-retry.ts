@@ -37,8 +37,18 @@ export function composerImageTargetsSupport(
     if (candidate.publicProfile) return group?.memberImageSupport?.[candidate.id] === true;
     return false;
   };
+  // A direct chat whose own engine takes no pictures can still attach one
+  // when the bot's photo model is available and can read it. A room does not.
+  const photoChoiceReads = (candidate?: Bot) => {
+    const photo = candidate?.imageModelSelection;
+    if (!photo?.instanceId || !photo.model) return false;
+    const engine = instances.find((instance) => instance.instanceId === photo.instanceId);
+    if (!engine || engine.capabilities?.images !== true || engine.snapshot.state !== "available") return false;
+    const option = engine.models.options.find((row) => row.id === photo.model);
+    return option !== undefined && option.images !== false;
+  };
   const imageTargetsSupport = (message: string, mode: SendMode) => {
-    if (!group) return botSupportsImages(bot);
+    if (!group) return botSupportsImages(bot) || photoChoiceReads(bot);
     if (mode === "goal") {
       return botSupportsImages(goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined);
     }

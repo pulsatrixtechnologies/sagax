@@ -14,7 +14,7 @@ const deps = (over: Partial<PhotoModelDeps> = {}): PhotoModelDeps => ({
   ...over,
 });
 
-describe("saving a bot's photo model (upstream #8668)", () => {
+describe("saving a bot's photo model", () => {
   it("keeps the engine and the model only", () => {
     expect(checkedPhotoModel({ instanceId: "computer", model: "acme-vision", effort: "high" }, deps())).toEqual({ ok: true, value: { instanceId: "computer", model: "acme-vision" } });
   });

@@ -1153,7 +1153,7 @@ describe("Chat MCP tool directory", () => {
     await expect(session.execute("tool_call", { name: "big_op_150", arguments: { value: "x" } }, big.controller.signal)).resolves.toMatchObject({ ok: true, text: "ran:op_150" });
   });
 
-  // Upstream #8333. Sagax defers what passes the limit behind tool_search and
+  // Sagax defers what passes the limit behind tool_search and
   // tool_call, so a low limit never empties one server's share. Under two
   // tools there is room for neither a tool nor those two: the turn used to
   // start with no tool at all and no word about it.

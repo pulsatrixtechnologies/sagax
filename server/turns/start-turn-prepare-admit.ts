@@ -475,7 +475,7 @@ export function createPrepareAdmitStartTurn(
     }
   } else {
     autoTurnsByThread.delete(state.threadId);
-    // Upstream #8669: the photo model answered instead of the model the chip
+    // The photo model answered instead of the model the chip
     // names, so the turn says it in one line (a card's continuation said it).
     if (state.photoPick && !state.warmOnly && !state.opts?.cardContinuation && !state.opts?.computerSelectionContinuation) {
       store.appendMessage(state.threadId, {

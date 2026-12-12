@@ -558,7 +558,7 @@ export interface Bot {
   /** The selected thread's turn-start anchor (epoch ms) while busy, else null;
    * fed to the Thinking timer so elapsed time survives thread switches. */
   turnStartedAt?: number | null;
-  modelSelection: ModelSelection; /** Photos (upstream #8668): the model that reads a message's pictures; null while a clear is on its way. */ imageModelSelection?: { instanceId: string; model: string } | null;
+  modelSelection: ModelSelection; /** Photos: the model that reads a message's pictures and writes that turn's answer; null while a clear is on its way. */ imageModelSelection?: { instanceId: string; model: string } | null;
   /** Driver kind this bot runs with. Absent: no choice of its own. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts);
@@ -1211,7 +1211,7 @@ export interface InstanceInfo {
     /** #3085: a pi row the person's (or the organization's) key pays for. */
     keyPaid?: boolean;
     /** Per-model reasoning levels and default (shared/model-capabilities.ts). */
-    effortLevels?: EffortLevel[]; defaultEffort?: EffortLevel }> };
+    effortLevels?: EffortLevel[]; defaultEffort?: EffortLevel; /** False when this model is known not to read pictures. Absent: the server did not say. */ images?: boolean }> };
   capabilities?: {
     computerMcp?: boolean;
     agentsMcp?: boolean;

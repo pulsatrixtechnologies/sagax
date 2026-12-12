@@ -132,8 +132,7 @@ type PlacedPayload = FollowupPayload & { front?: boolean };
 /** Puts a waiting line in its thread's queue: at the end, or with `front`
  * ahead of the thread's other lines, the thread itself ahead of the same
  * bot's other waiting threads. A live send and a restart both place a line
- * here, in the order the rows were written, so the two orders cannot drift
- * (upstream #8031). */
+ * here, in the order the rows were written, so the two orders cannot drift. */
 function placeQueuedItem(threadId: string, entry: QueueEntry, item: QueueEntry["items"][number], front: boolean): void {
   if (front) {
     entry.items.unshift(item);

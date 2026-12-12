@@ -1,6 +1,7 @@
-// A bot's photo model (WireBot.imageModelSelection, upstream #8668 #8669):
-// the model its owner chose to read the pictures a message carries. Pure,
-// like the rest of model-auto: the engines usable for the turn are passed in.
+// A bot's photo model (WireBot.imageModelSelection): the model its owner
+// chose to read the pictures a message carries and to write that turn's
+// answer. Pure, like the rest of model-auto: the engines usable for the
+// turn are passed in.
 import { describe, expect, it } from "vitest";
 
 import { autoModelRecord, explainPick, pickPhotoModel, type AutoEngine, type CatalogLookup } from "./model-auto.ts";
@@ -32,9 +33,9 @@ describe("a bot's photo model", () => {
     expect(pick?.chain).toEqual([{ instanceId: "computer", model: "acme-vision" }, { instanceId: "writer", model: "nimbus-large" }]);
   });
 
-  it("says in one line which model read the pictures", () => {
+  it("says in one line which model answered", () => {
     const pick = pickPhotoModel({ base, engines: [writer, computer], catalog, photos }, "orchestration")!;
-    expect(explainPick(pick)).toBe("Photos: Acme Vision on This computer reads this message's photos; Nimbus keeps writing the rest.");
+    expect(explainPick(pick)).toBe("Photos: Acme Vision on This computer answered this message.");
     expect(autoModelRecord(pick, 7)).toMatchObject({ reason: "photos", instanceId: "computer", model: "acme-vision", at: 7 });
   });
 
@@ -43,6 +44,7 @@ describe("a bot's photo model", () => {
     const pick = pickPhotoModel({ base, engines: [both], catalog, photos: { instanceId: "writer", model: "nimbus-eye" } }, "orchestration");
     expect(pick?.selection).toEqual({ instanceId: "writer", model: "nimbus-eye", effort: "high" });
     expect(pick?.fromEngineLabel).toBeUndefined();
+    expect(explainPick(pick!)).toBe("Photos: Nimbus Eye answered this message.");
   });
 
   it("changes nothing when none is set, or when it is the model the turn already runs on", () => {
@@ -62,5 +64,15 @@ describe("a bot's photo model", () => {
   it("never sends pictures to an engine that takes none", () => {
     const blind: AutoEngine = { ...computer, images: undefined };
     expect(pickPhotoModel({ base, engines: [writer, blind], catalog, photos }, "orchestration")).toBeNull();
+  });
+
+  it("leaves the turn on the bot's model when the chosen row cannot read pictures", () => {
+    const text: AutoEngine = { ...computer, unranked: [{ id: "acme-text", label: "Acme Text", local: true, images: false }] };
+    expect(pickPhotoModel({ base, engines: [writer, text], catalog, photos: { instanceId: "computer", model: "acme-text" } }, "orchestration")).toBeNull();
+    const dark: CatalogLookup = (driver, id) => id === "nimbus-eye" ? { name: "Nimbus Eye", vision: false } : catalog(driver, id);
+    const both: AutoEngine = { ...writer, models: { default: "nimbus-large", options: [...writer.models.options, { id: "nimbus-eye", label: "Nimbus Eye" }] } };
+    expect(pickPhotoModel({ base, engines: [both], catalog: dark, photos: { instanceId: "writer", model: "nimbus-eye" } }, "orchestration")).toBeNull();
+    const announced: AutoEngine = { ...both, models: { default: "nimbus-large", options: both.models.options.map((option) => option.id === "nimbus-eye" ? { ...option, images: true } : option) } };
+    expect(pickPhotoModel({ base, engines: [announced], catalog: dark, photos: { instanceId: "writer", model: "nimbus-eye" } }, "orchestration")?.selection.model).toBe("nimbus-eye");
   });
 });

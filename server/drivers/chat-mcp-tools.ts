@@ -606,7 +606,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
     const limit = Math.max(0, Math.floor(toolLimit));
     // Within the provider's limit every tool is listed. Past it, the highest
     // tiers ride every request and the rest are deferred behind two tools of
-    // their own. Under two there is room for neither: the turn ends, saying so (upstream #8333).
+    // their own. Under two there is room for neither: the turn ends, saying so.
     const ranked = candidates.length > limit ? candidates.map((entry, index) => ({ ...entry, index })).sort((a, b) => a.tier - b.tier || a.index - b.index) : candidates;
     const listed = candidates.length > limit ? Math.max(0, limit - 2) : candidates.length;
     if (candidates.length > limit && limit < 2) throw new Error(`The model's limit of ${limit} ${limit === 1 ? "tool" : "tools"} leaves this turn none of its ${candidates.length} tools, and no room to search them`);

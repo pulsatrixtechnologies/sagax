@@ -1,6 +1,6 @@
-// Upstream #8668, #8669: a bot's photo model (WireBot.imageModelSelection)
-// takes the turn of a message that carries pictures, on Auto, under a mode
-// and on a model its owner picked, and only that turn.
+// A bot's photo model (WireBot.imageModelSelection) takes the turn of a
+// message that carries pictures, on Auto, under a mode and on a model its
+// owner picked, and only that turn.
 import { describe, expect, it } from "vitest";
 
 import type { AutoEngine, CatalogFacts } from "../models/model-auto.ts";
@@ -52,6 +52,18 @@ describe("a bot on Auto with a photo model", () => {
   it("holds under Fast, Expert and Heavy: the owner chose who reads pictures", () => {
     const pickFor = world({ offered: [writer, computer] });
     for (const mode of ["fast", "expert", "heavy"]) expect(turn(pickFor, { auto: true, mode }, 1)?.pick).toMatchObject({ reason: "photos", selection: PHOTO });
+  });
+
+  it("keeps High when the photos run on another engine that accepts it", () => {
+    const lens: AutoEngine = {
+      instanceId: "lens", driverKind: "codex", displayName: "Lens", effortLevels: ["low", "high"], images: true,
+      models: { default: "lens-eye", options: [{ id: "lens-eye", label: "Lens Eye" }] },
+    };
+    const photo = { instanceId: "lens", model: "lens-eye" };
+    const picked = world({ offered: [writer, lens] })({
+      bot: bot({ auto: true, effort: "high" }, photo), threadId: "t1", speaker: { origin: "person" }, role: "orchestration", text: "what is on this picture?", photos: 1,
+    });
+    expect(picked?.pick.selection).toEqual({ instanceId: "lens", model: "lens-eye", effort: "high" });
   });
 
   it("goes on as before while the photo model cannot run", () => {

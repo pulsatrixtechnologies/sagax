@@ -1,4 +1,4 @@
-// The SSE event framer both chat APIs read through (upstream #9412).
+// The SSE event framer both chat APIs read through.
 import { expect, it } from "vitest";
 import { SseFrames, sseFrameData } from "./sse-frames.ts";
 

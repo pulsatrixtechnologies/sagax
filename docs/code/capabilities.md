@@ -105,7 +105,7 @@ rest behind `tool_search` and `tool_call`, so no server is left without its
 tools. A limit under two tools has room for neither a tool nor those two:
 the mount ends the turn with the reason ("The model's limit of 1 tool leaves
 this turn none of its 3 tools, and no room to search them") instead of
-running it with no tool (upstream #8333). No shipped driver sets a limit
+running it with no tool. No shipped driver sets a limit
 that low (`PROVIDER_TOOL_LIMITS`, 128). Test:
 `server/drivers/chat-mcp-tools.test.ts`.
 

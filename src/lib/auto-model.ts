@@ -35,7 +35,7 @@ export function autoWorkerLine(record: AutoModelRecord): string {
   return t("model.auto.worker", { engine: record.engineLabel, model: record.modelLabel, class: autoTaskClassLabel(record.taskClass) });
 }
 
-/** "Photos: Acme Vision on This computer reads this message's photos; Nimbus keeps writing the rest." */
+/** "Photos: Acme Vision on This computer answered this message." */
 export function photoModelLine(record: AutoModelRecord): string {
   const params = { model: record.modelLabel, engine: record.engineLabel, from: record.fromEngineLabel ?? "" };
   return record.fromEngineLabel ? t("botModel.photos.line", params) : t("botModel.photos.lineOwn", params);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// Bot > Model > Photo model (upstream #8668, #8671): the model that reads the
-// photos a message carries. It reuses the bot's model menu in its pick-only
-// form, over the engines that take pictures, and saves on the bot.
+// Bot > Model > Photo model: the model that reads the photos a message
+// carries and writes that turn's answer. It reuses the bot's model menu in
+// its pick-only form, over the engines that take pictures, and saves on the bot.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,10 +36,10 @@ vi.mock("./BotHostSettings", () => ({ BotHostSettings: () => null }));
 const { ModelSection } = await import("./ModelSection");
 const { BotEditorContext } = await import("./BotEditorContext");
 
-const engine = (instanceId: string, displayName: string, models: Array<[string, string]>, images: boolean, state = "available"): InstanceInfo => ({
+const engine = (instanceId: string, displayName: string, models: Array<[string, string, boolean?]>, images: boolean, state = "available"): InstanceInfo => ({
   instanceId, driverKind: "codex", displayName, access: "api", cliDefault: instanceId,
   snapshot: { state, authenticated: true }, capabilities: { images },
-  models: { default: models[0]![0], options: models.map(([id, label]) => ({ id, label })) },
+  models: { default: models[0]![0], options: models.map(([id, label, reads]) => ({ id, label, ...(reads === undefined ? {} : { images: reads }) })) },
 } as InstanceInfo);
 
 const bot = (over: Partial<Bot> = {}): Bot => ({
@@ -89,6 +89,22 @@ describe("Bot > Model > Photo model", () => {
   it("offers the engines that take pictures only, in the bot's own model menu", async () => {
     await render(bot());
     expect(fixture.instances.filter((instance) => choose().engine!(instance)).map((instance) => instance.instanceId)).toEqual(["computer"]);
+  });
+
+  it("leaves a model known not to read images out of the photo menu", async () => {
+    fixture.instances = [
+      engine("writer", "Nimbus", [["nimbus-large", "Nimbus Large"]], false),
+      engine("computer", "This computer", [["acme-vision", "Acme Vision", true], ["acme-text", "Acme Text", false]], true),
+      engine("blind", "Blind", [["pen", "Pen", false]], true),
+    ];
+    await render(bot());
+    const menu = choose();
+    const computer = fixture.instances.find((instance) => instance.instanceId === "computer")!;
+    const vision = computer.models.options.find((option) => option.id === "acme-vision")!;
+    const text = computer.models.options.find((option) => option.id === "acme-text")!;
+    expect(menu.model!(vision)).toBe(true);
+    expect(menu.model!(text)).toBe(false);
+    expect(fixture.instances.filter((instance) => menu.engine!(instance)).map((instance) => instance.instanceId)).toEqual(["computer"]);
   });
 
   it("saves the picked model on the bot, and null when the first row puts the bot's own model back", async () => {

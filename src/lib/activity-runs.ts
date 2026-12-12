@@ -93,7 +93,7 @@ export function statusActivity(message: Message): { kind: "recovery" | "notice" 
   if (workspace) return { kind: "notice", text: workspaceLineText(workspace) };
   if (name?.startsWith("notice:")) {
     // Auto's worker row reads in the person's language (src/lib/auto-model.ts).
-    // The bot's photo model took this turn (upstream #8669), in the person's language too.
+    // The bot's photo model answered this turn, in the person's language too.
     if (message.autoModel?.reason === "photos") return { kind: "notice", text: photoModelLine(message.autoModel) };
     if (message.autoModel?.role === "worker") return { kind: "notice", text: autoWorkerLine(message.autoModel) };
     return { kind: "notice", text: name.slice("notice:".length).trim() };

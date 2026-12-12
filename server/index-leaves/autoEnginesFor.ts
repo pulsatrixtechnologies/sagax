@@ -90,6 +90,7 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
         ...(option.local ? { local: true as const } : {}),
         ...(option.localNetwork ? { localNetwork: true as const } : {}),
         ...(option.loaded ? { loaded: true as const } : {}),
+        ...(option.images === true || option.images === false ? { images: option.images } : {}),
       }));
     engines.push({
       instanceId: instance.instanceId,

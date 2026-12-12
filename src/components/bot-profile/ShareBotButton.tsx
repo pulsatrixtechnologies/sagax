@@ -61,6 +61,15 @@ const ACCESS_DETAIL: Record<AccessMode, LocaleKey> = {
 
 const ACCESS_ICON = { onlyYou: Lock, people: Users, everyone: Building2, admins: Building2 } as const;
 
+/** The stored list as text (one address per line), however the wire wrote
+ * it: { people } today, older copies of a bot may differ. */
+function storedAddresses(visibility: Bot["visibility"]): string {
+  const list: unknown[] = visibility && typeof visibility === "object" && Array.isArray((visibility as { people?: unknown[] }).people)
+    ? (visibility as { people: unknown[] }).people
+    : [];
+  return list.filter((entry): entry is string => typeof entry === "string").join("\n");
+}
+
 /** "Only you" is the private state. It is not a value the server stores, so
  * it stays selectable only while the bot is still private. */
 function accessChoices(current: AccessMode): AccessMode[] {
@@ -183,10 +192,19 @@ function TeamIntro({ viewerName, botName, onClose }: { viewerName: string; botNa
 function AccessModeRow({ bot, editable }: { bot: Bot; editable: boolean }) {
   const org = usePerspicaxOrg();
   const stored = accessModeOf(bot);
+  const storedPeople = storedAddresses(bot.visibility);
   const [picked, setPicked] = useState<AccessMode | null>(null);
-  const [people, setPeople] = useState("");
+  // The field starts from the stored list: saving a new address replaces the
+  // whole list (VisibilitySection did the same).
+  const [people, setPeople] = useState(storedPeople);
   const [error, setError] = useState<string | null>(null);
   const mode = picked ?? stored;
+  // The stored value changed (another person, or this save echoed back by
+  // the live stream): the field follows it, the way VisibilitySection did.
+  const storedKey = JSON.stringify(bot.visibility ?? "");
+  useEffect(() => {
+    setPeople(storedAddresses(JSON.parse(storedKey) as Bot["visibility"]));
+  }, [bot.id, storedKey]);
   const Icon = ACCESS_ICON[mode];
   const showPeople = editable && mode === "people" && org === null;
   const choose = (next: AccessMode) => {

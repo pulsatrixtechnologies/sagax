@@ -243,6 +243,13 @@ export function QuestionCard({
   const questionsRef = useRef(questions);
   questionsRef.current = questions;
   const sendRef = useRef<(final: Record<number, Draft>) => void>(() => {});
+  // The card stops asking (answered, skipped, expired, or a different ask
+  // lands on this message): the armed send goes with it, so the composer's
+  // next words are sent as their own message (#7296).
+  const closedHere = Boolean(card?.answered || card?.skipped || card?.expired || !card?.requestId);
+  useEffect(() => {
+    if (closedHere) clearQuestionOtherTaker(takerId.current);
+  }, [closedHere]);
   useEffect(() => () => { clearQuestionOtherTaker(takerId.current); }, []);
 
   const answered = useMemo(
@@ -317,6 +324,8 @@ export function QuestionCard({
   const chooseOther = () => {
     const index = currentIndex;
     setFailed(false);
+    // A single-select keeps one answer: the armed send is replaced.
+    if (questions[index]!.multiSelect) { takerId.current = 0; clearQuestionOtherTaker(takerId.current); }
     if (!questions[index]!.multiSelect) update(index, { picked: [] });
     setOpened((previous) => ({ ...previous, [index]: true }));
     // One question: the composer already answers it. A set arms the next send.
@@ -343,7 +352,10 @@ export function QuestionCard({
       return;
     }
     // Single-select is a radio group: picking replaces, and picking an
-    // option means the free-text answer was not the one they wanted.
+    // option means the free-text answer was not the one they wanted. The
+    // armed composer send goes with it: its words would otherwise leave
+    // the composer on the next send, eaten instead of sent.
+    clearQuestionOtherTaker(takerId.current);
     update(currentIndex, { picked: [label], other: false, custom: "" });
     setOpened((previous) => ({ ...previous, [currentIndex]: false }));
     if (oneTap) {

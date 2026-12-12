@@ -119,6 +119,30 @@ describe("an answer of their own sends from its field (#4468)", () => {
     expect(decides()[0]!.message).toContain("East");
   });
 
+  it("a set: a preset pick replaces the armed send, the next composer words are their own", () => {
+    mount([plan, region]);
+    act(() => row("Something else").click());
+    // back to a preset answer: the card moves on, the armed send goes with it
+    act(() => row("Pro").click());
+    expect(selectedTab()).toBe("Region");
+    expect(takeQuestionOtherText("Enterprise")).toBe(false);
+    // the next composer send is not eaten by the settled card
+    expect(takeQuestionOtherText("hello there")).toBe(false);
+  });
+
+  it("a settled card never eats the composer: the card answered elsewhere disarms it", () => {
+    mount([plan, region]);
+    act(() => row("Something else").click());
+    const message = {
+      id: "m1", role: "bot", kind: "options", at: 1,
+      card: { title: "", subtitle: "", options: [], requestId: "req-1", answered: "answer", questionRequest: { version: 1, questions: [plan, region] } },
+    } as unknown as Message;
+    const store = { state: {}, dispatch } as unknown as ReturnType<typeof useStore>;
+    act(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(QuestionCard, { threadId: "t1", bot: { name: "Dev" }, message }) })));
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(takeQuestionOtherText("hello there")).toBe(false);
+  });
+
   it("a set answered elsewhere first: the composer answer on the last question owed sends at once", () => {
     mount([plan, region]);
     act(() => tab("Region").click());

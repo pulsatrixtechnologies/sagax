@@ -208,6 +208,22 @@ describe("ShareBotButton", () => {
     expect(open("everyone")).not.toContain("data-bot-share-org");
   });
 
+  // Without an organization the people field starts from the stored list:
+  // saving adds to it instead of replacing it with one new address.
+  it("starts the people field from the stored list, without an organization", () => {
+    fixture.org = null;
+    const markup = renderToStaticMarkup(createElement(ShareBotButton, {
+      bot: { ...bot, visibility: { people: ["ada@example.test", "bob@example.test"] } } as Bot,
+      open: true,
+      onOpenChange: () => {},
+      visibility: true,
+    }));
+    const field = markup.slice(markup.indexOf("data-bot-share-people"));
+    expect(markup).toContain("data-bot-share-access-mode=\"people\"");
+    expect(field.slice(0, field.indexOf("</textarea>"))).toContain("ada@example.test");
+    expect(field.slice(0, field.indexOf("</textarea>"))).toContain("bob@example.test");
+  });
+
   it("draws the chat header pill instead of the round icon when asked", () => {
     const markup = renderToStaticMarkup(createElement(ShareBotButton, { bot, open: false, onOpenChange: () => {}, variant: "pill" }));
     expect(markup).toContain("data-chat-share-pill");

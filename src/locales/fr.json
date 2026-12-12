@@ -12118,6 +12118,7 @@
   "pages.designSystem.loadFailed": "Les design systems n'ont pas pu être chargés.",
   "pages.designSystem.empty": "Aucun design system à choisir pour l'instant.",
   "pages.readers.approveShort": "Approuver",
+  "pages.readers.loadFailed": "Les commentaires des lecteurs n'ont pas pu être chargés.",
   "pages.admin.readerComments": "Commentaires des lecteurs",
   "pages.admin.readerCommentsHint": "Permet aux personnes d'accepter des commentaires sur leurs apps (désactivés sur chaque app tant qu'elles ne les activent pas; chaque commentaire attend leur approbation). Désactivé : aucune app ne reçoit ni n'affiche de commentaires de lecteurs.",
   "vault.onePassword.stepsTitle": "Pour connecter 1Password :",

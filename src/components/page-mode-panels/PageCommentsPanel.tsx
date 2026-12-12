@@ -93,13 +93,24 @@ export function PageCommentsPanel({ shell, pageId, version, count, call, onCount
  * reader's comment waits here until the person approves it. */
 function ReaderComments({ pageId, call }: { pageId: string; call: PageCall }) {
   const [state, setState] = useState<{ comments: ReaderComment[]; enabled: boolean; allowed: boolean } | null>(null);
+  const [read, setRead] = useState<PanelRead>("loading");
+  const [attempt, setAttempt] = useState(0);
   const load = useCallback(() => {
     api<{ comments: ReaderComment[]; enabled: boolean; allowed: boolean }>(`/api/pages/${encodeURIComponent(pageId)}/reader-comments`)
-      .then(setState)
-      .catch(() => setState(null));
+      .then((answer) => { setState(answer); setRead("ready"); })
+      // this read stands on its own: the person's own Try again asks for it too
+      .catch(() => setRead("failed"));
   }, [pageId]);
-  useEffect(load, [load]);
-  if (!state) return null;
+  useEffect(() => { load(); }, [load, attempt]);
+  if (!state) {
+    return (
+      <section aria-label={t("pages.readers.title")} data-page-readers className="flex flex-col gap-2">
+        {read === "failed"
+          ? <PanelNotice tone="danger" action={<PanelRetry onRetry={() => setAttempt((n) => n + 1)} />}>{t("pages.readers.loadFailed")}</PanelNotice>
+          : <PanelLoading rows={1} />}
+      </section>
+    );
+  }
   const toggle = async (next: boolean) => {
     const answer = await call<{ page: PublishedPageSummary }>("", { method: "PATCH", body: JSON.stringify({ readerComments: next }) });
     if (answer) setState({ ...state, enabled: next });

@@ -14,14 +14,14 @@ const calls: Array<{ path: string; init?: RequestInit }> = [];
 /** What each read answers; a test that wants a failure sets `fail`. */
 let answers: { comments: unknown[]; readers: unknown; systems: unknown[]; source: string };
 let fail: (path: string) => boolean;
-/** While set, the comments' read waits on it. */
+/** While set, the comments and the readers' comments reads wait on it. */
 let hold: Promise<void> | null;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
     if (fail(path)) throw new Error("refused");
-    if (hold && path.endsWith("/comments")) await hold;
+    if (hold && (path.endsWith("/comments") || path.endsWith("/reader-comments"))) await hold;
     if (path.endsWith("/source")) return { version: { kind: "design" }, content: answers.source };
     if (path.endsWith("/reader-comments")) return answers.readers;
     if (path.endsWith("/comments")) return { comments: answers.comments };
@@ -200,6 +200,32 @@ describe("Comments", () => {
     await flush();
     expect(side().querySelector("[data-page-side-notice]")).toBeNull();
     expect(side().querySelector("[data-page-side-empty]")).not.toBeNull();
+  });
+
+  it("holds the readers' comments read apart: its loading, its failure, and its own Try again", async () => {
+    let release = () => {};
+    hold = new Promise<void>((done) => { release = done; });
+    await render(panel());
+    // both reads are on their way: each shows its loading of its own
+    expect(side().querySelector("[data-page-side-loading]")).not.toBeNull();
+    expect(side().querySelector("[data-page-readers] [data-page-side-loading]")).not.toBeNull();
+    release();
+    await flush();
+    expect(side().querySelector("[role=switch]")).not.toBeNull();
+    // a read of the readers' comments that fails says so on its own, and
+    // its Try again reads it again
+    await render(createElement("div"));
+    fail = (path) => path.endsWith("/reader-comments");
+    await render(panel());
+    const notice = side().querySelector("[data-page-readers] [data-page-side-notice='danger']")!;
+    expect(notice.getAttribute("role")).toBe("alert");
+    expect(notice.textContent).toContain(t("pages.readers.loadFailed"));
+    expect(side().querySelector("[role=switch]")).toBeNull();
+    fail = () => false;
+    click(notice.querySelector("[data-page-side-retry]"));
+    await flush();
+    expect(side().querySelector("[data-page-readers] [data-page-side-notice]")).toBeNull();
+    expect(side().querySelector("[role=switch]")).not.toBeNull();
   });
 
   it("shows the shape of what is coming while the comments are read", async () => {

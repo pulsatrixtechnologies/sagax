@@ -12117,6 +12117,7 @@
   "pages.designSystem.loadFailed": "The design systems could not be loaded.",
   "pages.designSystem.empty": "No design system to choose yet.",
   "pages.readers.approveShort": "Approve",
+  "pages.readers.loadFailed": "The readers' comments could not be loaded.",
   "pages.admin.readerComments": "Reader comments",
   "pages.admin.readerCommentsHint": "Lets people allow comments on their own apps (off on each app until they turn it on; every comment waits for their approval). Off: no app takes or shows reader comments.",
   "vault.onePassword.stepsTitle": "To connect 1Password:",

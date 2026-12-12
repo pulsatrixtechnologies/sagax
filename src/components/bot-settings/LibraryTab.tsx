@@ -10,7 +10,7 @@
 // (docs/superpowers/specs/2026-10-16-artifacts-design.md)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, Columns2, Copy, Download, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Share, Star, StarOff, Trash2, Users, X } from "lucide-react";
+import { AppWindow, Columns2, Copy, Download, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Share, Star, Trash2, Users, X } from "lucide-react";
 
 import { api, useStore, useStoreOptional, type Bot, type Group } from "@/state/store";
 import { groupThreadIds } from "@/lib/group-panel";
@@ -435,7 +435,7 @@ function LibraryRow({ attr, icon, name, trail, age, pinned, pinLabel, onTogglePi
   menuLabel: string;
   menu: (close: () => void) => ReactNode;
   openMenus: boolean;
-  /** The open button around icon and name. */
+  /** Wrap the icon and name in a button only when the item opens. */
   children: (content: ReactNode) => ReactNode;
 }) {
   return (
@@ -468,7 +468,7 @@ function LibraryRow({ attr, icon, name, trail, age, pinned, pinLabel, onTogglePi
   );
 }
 
-const OPEN_BUTTON = "flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-default";
+const OPEN_BUTTON = "flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 function cardMascot(id: string | null, ctx: LibraryCardContext): LibraryCardBot | null {
   if (!id) return null;
@@ -548,8 +548,7 @@ function FileRow({ threadId, file, cards, advanced, openMenus, onOpen, onJump, o
       menu={(close) => (
         <>
           <MenuItem icon={<MessageSquare size={14} />} label={t("botPanel.files.jump")} onClick={() => { close(); onJump(file); }} />
-          <MenuItem icon={<Download size={14} />} label={t("attach.download")} ariaLabel={t("botPanel.files.downloadAria", { name: file.name })} disabled={!file.available} onClick={() => { close(); onDownload(file); }} />
-          <MenuItem icon={pinned ? <StarOff size={14} /> : <Star size={14} />} label={pinLabel} onClick={() => { close(); onPin(file, !pinned); }} />
+          {file.available && <MenuItem icon={<Download size={14} />} label={t("attach.download")} ariaLabel={t("botPanel.files.downloadAria", { name: file.name })} onClick={() => { close(); onDownload(file); }} />}
           {path && <MenuItem icon={<Copy size={14} />} label={t("botPanel.files.copyPath")} title={path} onClick={() => { close(); onCopyPath(path); }} />}
           <div role="group" aria-label={t("botPanel.library.details")} data-library-details="" className="mt-1 border-t border-hairline-weak px-2.5 py-1.5 text-[11.5px] leading-4 text-ink-tertiary">
             {file.size !== null && <div>{formatSize(file.size)}</div>}
@@ -558,7 +557,9 @@ function FileRow({ threadId, file, cards, advanced, openMenus, onOpen, onJump, o
         </>
       )}
     >
-      {(content) => (
+      {(content) => !file.available ? (
+        <span title={t("botPanel.files.unavailableHint")} className={cn(OPEN_BUTTON, "opacity-60")}>{content}</span>
+      ) : (
         <FileHover threadId={threadId} file={file} card={() => (
           <FilePreviewCard threadId={threadId} file={file} library={fileFooter(file, cards)} />
         )}>{(anchor) => (
@@ -566,10 +567,8 @@ function FileRow({ threadId, file, cards, advanced, openMenus, onOpen, onJump, o
             type="button"
             {...(anchor ?? {})}
             onClick={(event) => { anchor?.onClick(event); if (!event.defaultPrevented) onOpen(file); }}
-            disabled={!file.available}
             aria-label={t("botPanel.files.openAria", { name: file.name })}
-            title={file.available ? undefined : t("botPanel.files.unavailableHint")}
-            className={cn(OPEN_BUTTON, !file.available && "opacity-60")}
+            className={OPEN_BUTTON}
           >
             {content}
           </button>
@@ -610,7 +609,6 @@ function ArtifactLibraryRow({ artifact, cards, actions, openMenus }: { artifact:
           <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} onClick={() => { close(); open(); }} />
           <MenuItem icon={<Columns2 size={14} />} label={t("artifacts.openBeside")} onClick={() => { close(); actions.open(artifact); }} />
           <MenuItem icon={<AppWindow size={14} />} label={t("artifacts.openWindow")} onClick={() => { close(); actions.openWindow(artifact); }} />
-          <MenuItem icon={pinned ? <StarOff size={14} /> : <Star size={14} />} label={pinLabel} onClick={() => { close(); actions.toggleFavorite(artifact); }} />
           {artifact.popped && canOpenArtifactInOwnWindow() && (
             <MenuItem icon={<X size={14} />} label={t("artifacts.closeWindow")} onClick={() => { close(); actions.closeWindow(artifact); }} />
           )}
@@ -706,7 +704,6 @@ function PageLibraryRow({ page, cards, linkOff, openMenus, onChange, onPin, onDe
         <>
           <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} onClick={() => { close(); open(); }} />
           {!page.conversationOnly && <MenuItem icon={<Share size={14} />} label={t("pages.shareMenu")} onClick={() => { close(); setSharing(true); }} />}
-          <MenuItem icon={pinned ? <StarOff size={14} /> : <Star size={14} />} label={pinLabel} onClick={() => { close(); onPin(page); }} />
           <MenuItem icon={<Trash2 size={14} />} label={t("pages.deleteMenu")} onClick={() => { close(); onDelete(page); }} />
         </>
       )}
@@ -754,17 +751,19 @@ function SharedPageRow({ page, cards, openMenus, onRefresh, onDelete }: {
       openMenus={openMenus}
       menu={(close) => (
         <>
-          <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} disabled={!link} onClick={() => { close(); open(); }} />
+          {link && <MenuItem icon={<AppWindow size={14} />} label={t("pages.open")} onClick={() => { close(); open(); }} />}
           <MenuItem icon={<RefreshCw size={14} />} label={t("pages.refreshShared")} onClick={() => { close(); onRefresh(page); }} />
           {page.canRemove === true && <MenuItem icon={<Trash2 size={14} />} label={t("pages.deleteMenu")} onClick={() => { close(); onDelete(page); }} />}
         </>
       )}
     >
-      {(content) => (
+      {(content) => !link ? (
+        <span className={cn(OPEN_BUTTON, "opacity-60")}>{content}</span>
+      ) : (
         <FileHover card={() => (
           <FilePreviewCard title={name} preview={<LibraryPreview src={pagePreviewAddress(page)} />} library={footer} />
         )}>{(anchor) => (
-          <button ref={opener} type="button" data-page-open disabled={!link} {...(anchor ?? {})} onClick={(event) => { anchor?.onClick(event); if (!event.defaultPrevented) open(); }} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
+          <button ref={opener} type="button" data-page-open {...(anchor ?? {})} onClick={(event) => { anchor?.onClick(event); if (!event.defaultPrevented) open(); }} aria-label={t("pages.cardOpen", { title: page.title })} className={OPEN_BUTTON}>
             {content}
           </button>
         )}</FileHover>

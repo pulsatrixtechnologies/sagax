@@ -31,16 +31,15 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** Every observed element reports this width; `resize` changes it. */
-const observed = vi.hoisted(() => ({ width: 1280, targets: new Set<Element>(), callbacks: new Map<Element, () => void>() }));
+const observed = vi.hoisted(() => ({ width: 1280, targets: new Map<Element, TestResizeObserver>() }));
 class TestResizeObserver {
-  constructor(private readonly callback: () => void) {}
+  constructor(readonly callback: ResizeObserverCallback) {}
   observe(target: Element) {
-    observed.targets.add(target);
-    observed.callbacks.set(target, this.callback);
+    observed.targets.set(target, this);
   }
-  unobserve(target: Element) { observed.targets.delete(target); observed.callbacks.delete(target); }
+  unobserve(target: Element) { observed.targets.delete(target); }
   disconnect() {
-    for (const [target, callback] of observed.callbacks) if (callback === this.callback) { observed.targets.delete(target); observed.callbacks.delete(target); }
+    for (const [target, observer] of observed.targets) if (observer === this) this.unobserve(target);
   }
 }
 
@@ -110,7 +109,13 @@ async function frames() {
 }
 async function resize(width: number) {
   observed.width = width;
-  await act(async () => { for (const target of observed.targets) observed.callbacks.get(target)?.(); });
+  // The composer now reads its width from the observer entry to avoid a layout on each key.
+  await act(async () => {
+    for (const [target, observer] of observed.targets) {
+      const contentRect = target.getBoundingClientRect();
+      observer.callback([{ target, contentRect } as ResizeObserverEntry], observer);
+    }
+  });
 }
 async function openTheCard() {
   const button = container.querySelector<HTMLButtonElement>(`[data-page-card="${pageId}"] [data-page-open]`)

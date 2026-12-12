@@ -4,13 +4,11 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { UiCustomizeContextMenu } from "../components/ui-customize/UiCustomizeMenu";
 import { ChatHeaderBar } from "../components/ChatHeaderBar";
 import { ChatPinnedPages } from "../components/ChatPinnedPages";
 import { PageSurface } from "../components/PageViewer";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
-import { MAX_WEB_PANELS } from "../lib/web-panels";
 import { setWebPanels } from "../lib/web-panel-preferences";
 import { BotEditorStore, type useStore } from "../state/store";
 import type { PublishedPageSummary } from "../../shared/published-pages";
@@ -73,8 +71,6 @@ window.fetch = async (input, init) => {
   const base = `/api/pages/${pageId}`;
   if (url.pathname === "/api/auth/session") return reply({});
   if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true });
-  const pinned = pinnedPanels.find((item) => url.pathname === "/api/pages/" + item.page.pageId);
-  if (pinned) return reply({ page: { ...page, id: pinned.page.pageId, title: pinned.name } });
   if (!url.pathname.startsWith(base)) return realFetch(input, init);
   if (url.pathname === base) return reply({ page });
   if (/\/versions\/\d+$/.test(url.pathname)) {
@@ -94,14 +90,13 @@ function Sample() {
     <div data-gallery-sample className="flex h-screen w-screen flex-col bg-app text-ink">
       <div className="relative min-h-0 flex-1">
         <ChatHeaderBar
-          data-ui-customize-zone="conversationHeader"
           align="center"
-          start={count > 0 ? <ChatPinnedPages panels={count > MAX_WEB_PANELS ? pinnedPanels : undefined} /> : undefined}
+          start={count > 0 ? <ChatPinnedPages panels={pinnedPanels} /> : undefined}
           startClassName={count > 0 ? "max-w-none overflow-hidden" : undefined}
           center={
-            <button type="button" data-chat-pill="" className="rounded-full border border-hairline/50 bg-raised px-3 py-1.5 text-[13px] font-medium shadow-sm">
+            <span className="rounded-full border border-hairline/50 bg-raised px-3 py-1.5 text-[13px] font-medium shadow-sm">
               {lang === "fr" ? "Éclaireur" : "Scout"}
-            </button>
+            </span>
           }
         >
           <div data-chathead-controls className="flex shrink-0 items-center gap-2">
@@ -125,7 +120,6 @@ function Sample() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BotEditorStore value={store}>
-      <UiCustomizeContextMenu />
       <Sample />
     </BotEditorStore>
   </StrictMode>,

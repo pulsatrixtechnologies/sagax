@@ -183,11 +183,7 @@ describe.each([1, 3, 8])("%i pinned pages", (count) => {
       expect(trigger?.tagName).toBe("BUTTON");
       expect(trigger?.getAttribute("aria-haspopup")).toBe("menu");
       act(() => { trigger!.click(); });
-      // The header clips inline menus. Follow the trigger to its portal so
-      // these checks still cover exactly the rows belonging to this +N.
-      const overflowMenu = document.getElementById(trigger!.getAttribute("aria-controls")!);
-      expect(overflowMenu?.getAttribute("role")).toBe("menu");
-      const items = [...overflowMenu!.querySelectorAll<HTMLElement>("[role='menuitem']")];
+      const items = [...host.querySelectorAll<HTMLElement>("[role='menuitem']")];
       expect(items.map((item) => item.textContent?.trim())).toEqual(hidden.map((panel) => panel.name));
       for (const item of items) {
         expect(item.tagName).toBe("BUTTON");

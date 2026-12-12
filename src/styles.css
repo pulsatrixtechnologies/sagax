@@ -4212,7 +4212,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   border-block-start-color: var(--color-accent);
-  animation: tool-call-spin calc(4 * var(--transition-duration-ui)) var(--ease-standard) infinite;
+  animation: tool-call-spin calc(4 * var(--transition-duration-ui)) linear infinite;
 }
 @keyframes tool-call-spin { to { transform: rotate(1turn); } }
 :root[data-reduced-motion="true"] .tool-call-spinner { border-color: var(--color-accent); }

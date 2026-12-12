@@ -130,7 +130,7 @@ describe("an app opened as a page has a bot chat's fades (M-20261207-049)", () =
   it("a side panel's first line starts past the bar's fade", async () => {
     await render();
     act(() => host.querySelector<HTMLButtonElement>("[data-page-more]")!.click());
-    const comments = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent?.startsWith(t("pages.comments.title")));
+    const comments = [...document.querySelectorAll<HTMLElement>("[data-page-comments]")].find((item) => item.textContent?.startsWith(t("pages.comments.title")));
     act(() => comments!.click());
     await flush();
     const side = host.querySelector<HTMLElement>("[data-page-side]")!;

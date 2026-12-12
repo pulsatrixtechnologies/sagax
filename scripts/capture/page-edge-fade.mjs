@@ -119,7 +119,7 @@ function measure() {
     return Boolean(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(selector));
   };
   return {
-    barControlsReachable: { close: control("[data-page-close]"), title: control("[data-page-title]"), share: control("[data-page-share]") },
+    barControlsReachable: { close: control("[data-page-close]"), options: control("[data-page-more]") },
     bar: round(header?.getBoundingClientRect()),
     chatHeader: round(chatHeader?.getBoundingClientRect()),
     frame: round(at),

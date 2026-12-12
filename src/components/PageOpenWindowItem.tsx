@@ -13,11 +13,12 @@ export function PageOpenWindowItem({ page, close }: {
   page: { pageId: string; botId?: string; threadId?: string; title?: string };
   close(): void;
 }) {
+  const { botId, threadId } = page;
+  if (!botId || !threadId) return null;
   return (
     <MenuItem icon={<AppWindow size={14} />} label={t("pages.openWindow")} data-page-open-window="" onClick={() => {
       close();
-      if (!page.botId || !page.threadId) return;
-      void openPage({ pageId: page.pageId, botId: page.botId, threadId: page.threadId, title: page.title ?? "" }, "window");
+      void openPage({ pageId: page.pageId, botId, threadId, title: page.title ?? "" }, "window");
     }} />
   );
 }

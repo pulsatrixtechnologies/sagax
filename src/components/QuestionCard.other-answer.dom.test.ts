@@ -41,7 +41,7 @@ function mount(questions: AskQuestion[], requestId = "req-1") {
 }
 
 const row = (label: string) =>
-  Array.from(host.querySelectorAll<HTMLButtonElement>("[data-ask-choice]")).find((element) => element.textContent?.trim().slice(1) === label)!;
+  Array.from(host.querySelectorAll<HTMLButtonElement>("[data-ask-choice]")).find((element) => element.textContent?.trim().slice(element.getAttribute("role") === "checkbox" ? 0 : 1) === label)!;
 const tab = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((element) => element.textContent?.trim() === label)!;
 const field = () => host.querySelector<HTMLTextAreaElement>("textarea")!;
 const arrow = () => field().parentElement!.querySelector<HTMLButtonElement>("button")!;
@@ -77,6 +77,50 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   composer.parentElement?.remove();
+});
+
+describe("Something else without a composer", () => {
+  beforeEach(() => { composer.parentElement!.remove(); });
+
+  it("focuses the local field and sends a single answer on Enter", () => {
+    mount([plan]);
+    act(() => row("Something else").click());
+    expect(field()).not.toBeNull();
+    expect(document.activeElement).toBe(field());
+    expect(row("Something else").getAttribute("aria-label")).toBe("Something else");
+    type("Enterprise");
+    enter();
+    expect(decides()).toMatchObject([{ message: expect.stringContaining("Enterprise") }]);
+  });
+
+  it("sends checked choices with the typed answer from the arrow", () => {
+    mount([{ ...plan, multiSelect: true }]);
+    act(() => row("Pro").click());
+    act(() => row("Something else").click());
+    expect(field()).not.toBeNull();
+    type("Enterprise");
+    act(() => arrow().click());
+    expect(decides()).toHaveLength(1);
+    expect(decides()[0]!.message).toContain("Pro");
+    expect(decides()[0]!.message).toContain("Enterprise");
+  });
+
+  it("opens the field per question and sends the completed set once", () => {
+    mount([plan, region]);
+    act(() => row("Something else").click());
+    expect(field()).not.toBeNull();
+    type("Enterprise");
+    enter();
+    expect(selectedTab()).toBe("Region");
+    expect(field()).toBeNull();
+    expect(decides()).toHaveLength(0);
+    act(() => row("Something else").click());
+    type("North");
+    enter();
+    expect(decides()).toHaveLength(1);
+    expect(decides()[0]!.message).toContain("Enterprise");
+    expect(decides()[0]!.message).toContain("North");
+  });
 });
 
 describe("an answer of their own sends from its field (#4468)", () => {

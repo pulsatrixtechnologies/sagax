@@ -66,6 +66,8 @@ describe("QuestionCard keys", () => {
     wrap.append(composer);
     document.body.append(wrap);
     mount([plan, { ...plan, question: "Which region?" }]);
+    // #7297: only the fixture with a composer can promise a message box.
+    expect(host.querySelector('[data-ask-choice][aria-keyshortcuts="D"]')?.getAttribute("aria-label")).toContain("message box");
     press(radios()[3]!, "d");
     expect(host.querySelector("textarea")).toBeNull();
     expect(document.activeElement).toBe(composer);
@@ -93,14 +95,11 @@ describe("QuestionCard keys", () => {
   });
 
   // #3471: the one quiet X is a skip (the server closes it as skipped).
-  // D-20261206-088: Something else also names itself, because choosing it
-  // moves the caret to the composer, so the skip is no longer the only
-  // labelled button.
   it("offers one X on a waiting question, and it skips", () => {
     mount([plan]);
     const skips = host.querySelectorAll("button[data-card-skip]");
     expect(skips).toHaveLength(1);
     expect(skips[0]!.hasAttribute("aria-label")).toBe(true);
-    expect(host.querySelector('[data-ask-choice][aria-keyshortcuts="D"]')?.getAttribute("aria-label")).toContain("message box");
+    expect(radios()[3]!.getAttribute("aria-label")).toBe("Something else");
   });
 });

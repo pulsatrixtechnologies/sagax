@@ -2017,6 +2017,7 @@
   "question.tab.numbered": "質問 {index}",
   "question.progress": "{count} 件中 {answered} 件回答済み",
   "question.multiHint": "当てはまるものをすべて選んでください",
+  "question.other": "その他",
   "question.otherPlaceholder": "自分の回答を入力",
   "question.submit": "回答を送信",
   "question.submitAll": "回答をまとめて送信",

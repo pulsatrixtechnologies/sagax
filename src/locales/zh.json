@@ -1149,6 +1149,7 @@
   "question.tab.numbered": "问题 {index}",
   "question.progress": "已回答 {answered}/{count} 个问题",
   "question.multiHint": "可复选",
+  "question.other": "其他",
   "question.otherPlaceholder": "输入你的答案",
   "question.submit": "提交答案",
   "question.submitAll": "提交答案",

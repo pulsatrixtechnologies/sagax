@@ -55,6 +55,8 @@ describe("QuestionCard in a room (#4219)", () => {
     const markup = render(message(), "p-ben");
     expect(markup).toContain("For Ana");
     expect(markup).toContain("Waiting for Ana&#x27;s answer");
+    // #7297: check the renamed free-text row too, so a bystander cannot answer.
+    expect(markup).not.toContain("Something else");
     expect(markup).not.toContain("Other");
     expect(markup).toContain("Take it");
   });

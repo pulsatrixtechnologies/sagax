@@ -66,6 +66,7 @@
   "question.tab.numbered": "Запитання {index}",
   "question.progress": "{answered} з {count} відповідено",
   "question.multiHint": "Оберіть усі варіанти, що підходять",
+  "question.other": "Інше",
   "question.otherPlaceholder": "Введіть власну відповідь",
   "question.submit": "Надіслати відповідь",
   "question.submitAll": "Надіслати відповіді",

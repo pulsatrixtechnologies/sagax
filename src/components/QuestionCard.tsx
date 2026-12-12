@@ -8,7 +8,7 @@
 // The question itself is the title. Its options are the rows of the shared
 // QuestionSheet, each keyed by a letter (A, B, C) that is also its keyboard
 // shortcut, with a grey "Something else" row that puts the caret in the
-// composer. A question with no options keeps its field. A set of questions
+// composer or, outside chat, in the card itself. A set of questions
 // gets one tab each and a single send. Once
 // answered the card stays, showing what was chosen.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -233,8 +233,8 @@ function QuestionBody({
   );
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [active, setActive] = useState(0);
-  /** the questions whose "Other" field is open */
-  const [opened, setOpened] = useState<Record<number, boolean>>({});
+  const [opened, setOpened] = useState<Record<number, "field" | "composer" | false>>({});
+  const [hasComposer, setHasComposer] = useState(false);
   // The server settles the card, but only after a round trip. Holding the
   // sent answer here closes the window where the buttons are still live.
   const [sent, setSent] = useState<string | null>(null);
@@ -245,6 +245,14 @@ function QuestionBody({
   /** #2048: remember this publish target as the bot's default. */
   const [rememberTarget, setRememberTarget] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
+  const currentIndex = Math.min(active, questions.length - 1);
+  const localField = opened[currentIndex] === "field";
+  useLayoutEffect(() => {
+    setHasComposer(Boolean(composerForCard(sheet.current)));
+  });
+  useLayoutEffect(() => {
+    if (localField) sheet.current?.querySelector<HTMLTextAreaElement>("[data-question-field]")?.focus();
+  }, [currentIndex, localField]);
   const cancel = useRef<(() => void) | undefined>(undefined);
   const returnFocus = () => {
     cancel.current?.();
@@ -314,7 +322,6 @@ function QuestionBody({
     return <SettledQuestion draftId={draftId} problemTitle={problemTitle} questions={questions} answer={answer} closed={closed} closedNote={closedNote} answeredBy={closed ? undefined : answererName(card.answeredBy)} answerNote={closed ? undefined : card.answerNote} technical={card.technicalDetails} title={bot ? t("question.card.named", { name: bot.name }) : t("question.card.title")} />;
   }
 
-  const currentIndex = Math.min(active, questions.length - 1);
   const current = questions[currentIndex]!;
   const draft = drafts[currentIndex] ?? initialDraft(current);
   const oneTap = answersInOneTap(questions);
@@ -322,9 +329,7 @@ function QuestionBody({
   const complete = answeredCount === questions.length;
   const multi = Boolean(current.multiSelect);
   const freeText = current.custom !== false;
-  // A question with nothing to pick keeps its field. Something else does not
-  // open a second field: the composer is the one place to write.
-  const fieldOpen = current.options.length === 0;
+  const fieldOpen = current.options.length === 0 || localField;
 
   const update = (index: number, next: Partial<Draft>) =>
     setDrafts((previous) => ({ ...previous, [index]: { ...(previous[index] ?? initialDraft(questions[index]!)), ...next } }));
@@ -333,10 +338,17 @@ function QuestionBody({
     const index = currentIndex;
     setFailed(false);
     const input = composerForCard(sheet.current);
-    if (!input || !card.requestId) return;
+    if (!card.requestId) return;
     cancel.current?.();
+    // Keep a local draft in its field even if a composer has since appeared.
+    if (localField || !input) {
+      setOpened((previous) => ({ ...previous, [index]: localField ? false : "field" }));
+      if (localField) update(index, { custom: "", other: false });
+      else if (!multi) update(index, { picked: [] });
+      return;
+    }
     if (!questions[index]!.multiSelect) update(index, { picked: [] });
-    setOpened((previous) => ({ ...previous, [index]: true }));
+    setOpened((previous) => ({ ...previous, [index]: "composer" }));
     // Ordinary single picks keep the pinned send's retry behavior.
     focusDraftEnd(input);
     if (single && !multi) return;
@@ -475,12 +487,13 @@ function QuestionBody({
   // a last option the bot wrote as "Other" / "Autre fuseau" becomes the
   // card's own Other row, so the card never shows two of them (#2804)
   const botOther = freeText ? otherChoiceIndex(current.options.map((option) => option.label)) : -1;
-  const otherName = t("question.otherToComposer", { label: t("question.other") });
+  const otherLabel = t("question.other");
+  const otherName = hasComposer && !localField ? t("question.otherToComposer", { label: otherLabel }) : otherLabel;
   const choices: SheetChoice[] = [
     ...current.options.map((option, index) => (index === botOther ? { ...option, id: OTHER_ROW, muted: true, name: otherName } : option)),
     // an options-only question (an ACP engine answers with an option id,
     // never text) has no free-text answer it could send
-    ...(freeText && current.options.length && botOther < 0 ? [{ label: t("question.other"), id: OTHER_ROW, muted: true, name: otherName }] : []),
+    ...(freeText && current.options.length && botOther < 0 ? [{ label: otherLabel, id: OTHER_ROW, muted: true, name: otherName }] : []),
   ];
   const picked = opened[currentIndex] && current.options.length ? [...draft.picked, OTHER_ROW] : draft.picked;
   // a send of its own only where one tap is not the answer: several picks,

@@ -23,8 +23,20 @@ export function composerImageTargetsSupport(
   members: Bot[],
   viewerId: string | undefined,
 ) {
-  const botSupportsImages = (candidate?: Bot) => Boolean(candidate &&
-    instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId)?.capabilities?.images);
+  // #7048: a bot the viewer knows only through the room (someone else's,
+  // shared with them) comes from its public profile (groupMemberBots), which
+  // names no engine, so its own frame never answers. The server sends a
+  // boolean per member (group.memberImageSupport) computed from the engine the
+  // member runs on; when that engine is not in the viewer's instance list, read
+  // that boolean instead of looking it up. Only the boolean reaches the wire,
+  // never the owner's engine id.
+  const botSupportsImages = (candidate?: Bot) => {
+    if (!candidate) return false;
+    const own = instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
+    if (own) return Boolean(own.capabilities?.images);
+    if (candidate.publicProfile) return group?.memberImageSupport?.[candidate.id] === true;
+    return false;
+  };
   const imageTargetsSupport = (message: string, mode: SendMode) => {
     if (!group) return botSupportsImages(bot);
     if (mode === "goal") {

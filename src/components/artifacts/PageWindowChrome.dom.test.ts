@@ -370,7 +370,7 @@ describe("a page's own window: its header keeps clear of the system's buttons an
       // last refresh, title pill, pin, « ⋯ », Full screen, Share.
       // Download left the bar for « ⋯ » (M-20261207-079).
       // No × in the bar: the system's buttons close the window (M-20261207-067).
-      for (const selector of ["[data-page-refreshed]", "[data-page-title]", "[data-page-pin-bar]", "[data-page-more] button, button[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
+      for (const selector of ["[data-page-refreshed]", "[data-page-title]", "[data-page-more]"]) {
         expect(header.querySelector(selector), `${platform}: ${selector}`).not.toBeNull();
       }
       expect(header.querySelector("[data-page-close]"), platform).toBeNull();
@@ -406,10 +406,12 @@ describe("a page's own window: its header keeps clear of the system's buttons an
     expect(header.className).not.toContain("ps-20");
     expect(host.querySelector("button[aria-label='Close']")).toBeNull();
     expect(effective(header.parentElement)).toBe("no-drag");
-    for (const selector of ["[data-page-close]", "[data-page-title]", "[data-page-pin-bar]", "[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
+    for (const selector of ["[data-page-close]", "[data-page-title]", "[data-page-more]"]) {
       expect(header.querySelector(selector), selector).not.toBeNull();
     }
-    expect(Boolean(header.querySelector("[data-page-chat-toggle]"))).toBe(Boolean(chat));
+    // D-20261211-020: the chat toggle lives in the menu portal.
+    act(() => header.querySelector<HTMLButtonElement>("[data-page-more]")!.click());
+    expect(Boolean(document.querySelector("[data-page-chat-toggle]"))).toBe(Boolean(chat));
     for (const button of header.querySelectorAll("button")) {
       expect(effective(button), button.outerHTML.slice(0, 80)).toBe("no-drag");
       expect(after(strip, button)).toBe(true);

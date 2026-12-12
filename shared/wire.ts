@@ -1866,8 +1866,8 @@ export interface WireGroup extends GroupPicture {
   working: boolean;
   /** Each bot in the room as every person in it sees it (name, label,
    * look), whoever owns it: never its settings or other threads. Computed
-   * at projection time (shared/bot-public-profile.ts). */
-  memberProfiles?: BotPublicProfile[];
+   * at projection time (shared/bot-public-profile.ts). */ memberProfiles?: BotPublicProfile[];
+  /** #7048: whether each member's engine opens pictures, computed server-side from the engine it runs on (shared/room-member-engines.ts); only the boolean goes on the wire. */ memberImageSupport?: import("./room-member-engines.ts").RoomMemberImageSupport;
   /** A direct-message channel's turn ceiling. Null on the wire means the
    * global group limit. Channel conversations store theirs on each task. */
   turnTimeoutMinutes?: number | null;

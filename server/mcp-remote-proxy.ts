@@ -11,7 +11,7 @@
 // the server says it changed, and a small catalog still passes through. The
 // same setting carries the bot's tool selection, so search, describe and
 // call_tool only ever see the tools the bot may use.
-import { createInterface } from "node:readline";
+import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
 import { maskValues, redactSecretsInText } from "../shared/redact.ts";
 import { allowsTool, MCP_SERVER_NAME, parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 
@@ -444,8 +444,7 @@ async function handle(message: Json): Promise<void> {
   } finally { pending.delete(id); }
 }
 
-const input = createInterface({ input: process.stdin });
-input.on("line", (line) => {
+const input = attachStdioFrameReader(process.stdin, (line) => {
   if (closing || !line.trim()) return;
   let value: unknown;
   try { value = JSON.parse(line); } catch { error(null, -32700, "Invalid JSON-RPC frame"); return; }
@@ -453,7 +452,7 @@ input.on("line", (line) => {
   const task = handle(value);
   tasks.add(task);
   void task.finally(() => tasks.delete(task)).catch(reportBackgroundError);
-});
+}, () => { void shutdown().catch(reportBackgroundError); });
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
@@ -464,6 +463,5 @@ async function shutdown(): Promise<void> {
   await client.close();
   process.exit(0);
 }
-input.on("close", () => { void shutdown().catch(reportBackgroundError); });
 process.on("SIGTERM", () => { void shutdown().catch(reportBackgroundError); });
 process.on("SIGINT", () => { void shutdown().catch(reportBackgroundError); });

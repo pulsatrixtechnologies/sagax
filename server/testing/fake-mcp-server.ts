@@ -40,7 +40,7 @@ else {
     if (frame.method === "tools/call") {
       if (process.env.FAKE_MCP_CALL_FILE) writeFileSync(process.env.FAKE_MCP_CALL_FILE, JSON.stringify(frame.params));
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: frame.id,
-        result: { content: [{ type: "text", text: "Fixture notes read through MCP." }] } })}\n`);
+        result: { content: [{ type: "text", text: process.env.FAKE_MCP_CALL_TEXT ?? "Fixture notes read through MCP." }] } })}\n`);
     }
   });
 }

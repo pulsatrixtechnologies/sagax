@@ -5,6 +5,7 @@
 // roots the message file route uses. Nothing in this tab turns a host path
 // into a request.
 import { copyText } from "@/lib/copy-text";
+import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Check,
@@ -150,47 +151,81 @@ export function Thumbnail({ threadId, file, kind, className, iconSize = 20 }: { 
   );
 }
 
-/** The hover card of a library file (reference design): a fixed-size card,
- * so nothing moves while its text loads. Text is read only once it opens. */
-export function FilePreviewCard({ threadId, file }: { threadId: string; file: ThreadFile }) {
-  const kind = classifyFile(file);
-  const preview = filePreviewKind(file);
+/** Footer of a Library hover card: kind, title, then who and when. */
+export type LibraryCardFooter = { kind: string; author: ReactNode; when: string };
+
+/** The hover card of a library file: a fixed-size card, so nothing moves
+ * while its text loads. Text is read only once it opens. The Files tab keeps
+ * source, size and date. A Library card passes `library` and, for a page,
+ * its own preview. */
+export function FilePreviewCard({ threadId, file, library, preview, title }: {
+  threadId?: string;
+  file?: ThreadFile;
+  library?: LibraryCardFooter;
+  preview?: ReactNode;
+  title?: string;
+}) {
+  const kind = file ? classifyFile(file) : "other";
+  const shown = file ? filePreviewKind(file) : "meta";
   const Icon = KIND_ICON[kind];
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const fileId = file?.id;
   useEffect(() => {
-    if (preview !== "text") return;
+    if (!fileId || shown !== "text" || !threadId) return;
     const controller = new AbortController();
-    loadTextPreview(threadFileUrl(threadId, file.id), controller.signal)
+    loadTextPreview(threadFileUrl(threadId, fileId), controller.signal)
       .then((value) => { if (!controller.signal.aborted) setText(value); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [preview, threadId, file.id]);
+  }, [shown, threadId, fileId]);
+  const name = title ?? file?.name ?? "";
   return (
-    <div data-file-preview-card={preview} className="w-72 overflow-hidden rounded-2xl bg-composer text-ink shadow-lg ring-1 ring-hairline/40">
+    <div data-file-preview-card={shown} className="w-72 overflow-hidden rounded-2xl bg-composer text-ink shadow-lg ring-1 ring-hairline/40">
       <div className="flex h-40 items-center justify-center overflow-hidden bg-inset text-ink-secondary">
-        {preview === "image" && !failed ? (
-          <img src={threadFileUrl(threadId, file.id, true)} alt="" decoding="async" onError={() => setFailed(true)} className="size-full object-cover" />
-        ) : preview === "text" && text !== null && !failed ? (
+        {preview ?? (file && shown === "image" && !failed ? (
+          <img src={threadFileUrl(threadId ?? "", file.id, true)} alt="" decoding="async" onError={() => setFailed(true)} className="size-full object-cover" />
+        ) : file && shown === "text" && text !== null && !failed ? (
           <pre dir="auto" className="size-full overflow-hidden whitespace-pre-wrap break-words px-3 py-2 text-left font-mono text-[11px] leading-[13px] text-ink-secondary">{text || " "}</pre>
-        ) : preview === "text" && !failed ? (
+        ) : file && shown === "text" && !failed ? (
           <LoaderCircle size={18} aria-label={t("botPanel.files.previewLoading")} className="animate-spin motion-reduce:animate-none" />
         ) : (
           <Icon size={32} aria-hidden="true" />
-        )}
+        ))}
       </div>
       <div className="min-w-0 px-3 py-2.5">
-        <div className="truncate text-[13px] font-semibold leading-5">{file.name}</div>
-        <div className="truncate text-[11.5px] leading-4 text-ink-secondary">{file.available ? meta(file) : t("botPanel.files.unavailable")}</div>
+        {library ? (
+          <>
+            <div data-library-card-kind="" className="text-[12px] leading-4 text-ink-secondary">{library.kind}</div>
+            <div data-library-card-title="" className="truncate text-[14px] font-medium leading-5">{name}</div>
+            <div data-library-card-byline="" className="mt-0.5 flex min-w-0 items-center gap-1 text-[12px] leading-4 text-ink-secondary">
+              {library.author}
+              {library.author ? <span aria-hidden="true">·</span> : null}
+              <span className="shrink-0">{library.when}</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="truncate text-[13px] font-semibold leading-5">{name}</div>
+            <div className="truncate text-[11.5px] leading-4 text-ink-secondary">{file?.available ? meta(file) : t("botPanel.files.unavailable")}</div>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-/** A file's open button with its hover card. */
-export function FileHover({ threadId, file, children }: { threadId: string; file: ThreadFile; children: (anchor: AnchorProps | null) => ReactNode }) {
-  if (!file.available) return <>{children(null)}</>;
-  return <HoverCard kind="file-preview" card={() => <FilePreviewCard threadId={threadId} file={file} />}>{(anchor) => children(anchor)}</HoverCard>;
+/** A file's open button with its hover card. One card for a file and a page. */
+export function FileHover({ threadId, file, card, children }: {
+  threadId?: string;
+  file?: ThreadFile;
+  card?: () => ReactNode;
+  children: (anchor: AnchorProps | null) => ReactNode;
+}) {
+  if (file && !file.available) return <>{children(null)}</>;
+  if (!file && !card) return <>{children(null)}</>;
+  const render = card ?? (() => <FilePreviewCard threadId={threadId} file={file} />);
+  return <HoverCard kind="file-preview" card={render}>{(anchor) => children(anchor)}</HoverCard>;
 }
 
 function meta(file: ThreadFile): string {
@@ -551,7 +586,7 @@ export function FilesBrowser({ threadId, files, error, onRetry, onJump, initialF
 
 /** A button that opens a small menu under it; a click outside or Escape
  * closes it. The menu's items get `close` to shut it after acting. */
-export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, className, defaultOpen = false, ...data }: {
+export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, className, menuClassName, defaultOpen = false, keyboardNavigation = false, ...data }: {
   label: string;
   icon: React.ReactNode;
   buttonClass: string;
@@ -559,6 +594,8 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
   children: (close: () => void) => React.ReactNode;
   className?: string;
   defaultOpen?: boolean;
+  keyboardNavigation?: boolean;
+  menuClassName?: string;
 } & Record<`data-${string}`, string>) {
   const [open, setOpen] = useState(defaultOpen);
   const ref = useRef<HTMLDivElement>(null);
@@ -566,12 +603,14 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
   const menuElRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!open) return;
+    if (keyboardNavigation) focusFirstMenuItem(menuElRef.current);
     const onPointer = (event: PointerEvent) => {
       if (event.target instanceof Node && !ref.current?.contains(event.target) && !menuElRef.current?.contains(event.target)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
+      if (keyboardNavigation) { event.preventDefault(); buttonRef.current?.focus(); }
       setOpen(false);
     };
     window.addEventListener("pointerdown", onPointer);
@@ -580,7 +619,7 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [open]);
+  }, [open, keyboardNavigation]);
   const close = () => setOpen(false);
   return (
     <div ref={ref} className={cn("relative", className)}>
@@ -588,7 +627,10 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
         {icon}
       </button>
       {open && (
-        <AnchoredPopover anchorRef={buttonRef} popoverRef={menuElRef} role="menu" aria-label={menuLabel} align="end" className={cn(MENU_SURFACE, MENU_FIT_ROW)}>
+        <AnchoredPopover anchorRef={buttonRef} popoverRef={menuElRef} role="menu" aria-label={menuLabel}
+          onKeyDown={keyboardNavigation ? (event) => {
+            if (moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
+          } : undefined} align="end" className={cn(MENU_SURFACE, MENU_FIT_ROW, menuClassName)}>
           {children(close)}
         </AnchoredPopover>
       )}

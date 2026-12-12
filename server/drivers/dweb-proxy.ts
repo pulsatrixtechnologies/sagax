@@ -10,7 +10,7 @@
 // Speaks raw JSON-RPC 2.0 over stdio (no MCP SDK — house style, matches
 // agents-proxy / computer-proxy / permission-proxy). Config comes from env:
 //   DWEB_URL  base URL of the local dweb daemon (http://127.0.0.1:49737)
-import readline from "node:readline";
+import { attachStdioFrameReader } from "../mcp/stdio-frame-reader.ts";
 
 const DWEB = (process.env.DWEB_URL ?? "http://127.0.0.1:49737").replace(/\/+$/, "");
 const DWEB_DISPLAY = (() => {
@@ -179,8 +179,7 @@ async function handle(msg: Json) {
   }
 }
 
-const rl = readline.createInterface({ input: process.stdin, terminal: false });
-rl.on("line", (line) => {
+attachStdioFrameReader(process.stdin, (line) => {
   const t = line.trim();
   if (!t) return;
   let msg: Json;
@@ -192,5 +191,4 @@ rl.on("line", (line) => {
   void handle(msg).catch((e) => {
     if (msg.id !== undefined) rpcErr(msg.id, -32603, (e as Error).message);
   });
-});
-rl.on("close", () => process.exit(0));
+}, () => process.exit(0));

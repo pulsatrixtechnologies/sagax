@@ -148,7 +148,7 @@ window.fetch = async (input, init) => {
 };
 
 const store = {
-  state: {},
+  state: { bots: [] },
   dispatch: (action: unknown) => { window.__sent.push(action); },
   flushBotPatches: async () => null,
 } as unknown as ReturnType<typeof useStore>;

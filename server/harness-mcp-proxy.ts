@@ -7,6 +7,7 @@
 import { DATA_INSTRUCTIONS } from "./data/instructions.ts";
 import { isProgramEntry } from "./program-entry.ts";
 import { reportBackgroundError } from "./background-error.ts";
+import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
 import { harnessMcpTokenEnv } from "./harness-mcp-token.ts";
 
 const MAX_INPUT_BYTES = 1_048_576;
@@ -106,7 +107,6 @@ export async function harnessMcpRequest(
 
 function run(kind: HarnessMcpKind): void {
   const connection = { url: process.env.SAGAX_HARNESS_URL ?? "", token: process.env[harnessMcpTokenEnv(kind)] ?? "", kind };
-  let input = Buffer.alloc(0);
   let pending = 0;
   const output = (message: unknown) => {
     if (message === undefined) return;
@@ -119,27 +119,20 @@ function run(kind: HarnessMcpKind): void {
     process.stdout.write(line);
   };
   process.stdout.on("error", () => { process.stdin.destroy(); process.exitCode = 1; });
-  process.stdin.on("data", (chunk: Buffer) => {
-    input = Buffer.concat([input, chunk]);
-    let newline: number;
-    while ((newline = input.indexOf(10)) !== -1) {
-      if (newline > MAX_INPUT_BYTES) { process.stdin.destroy(); process.exitCode = 1; return; }
-      const line = input.subarray(0, newline).toString("utf8");
-      input = input.subarray(newline + 1);
-      if (!line.trim()) continue;
-      let frame: unknown;
-      try { frame = JSON.parse(line); }
-      catch { output(failure(null, null, "Parse error.", -32700)); continue; }
-      if (pending >= MAX_PENDING) {
-        const request = frame as { id?: RpcId; method?: unknown } | null;
-        if (request && Object.hasOwn(request, "id")) output(failure(request.id ?? null, request.method, `Too many pending ${kind} requests.`));
-        continue;
-      }
-      pending++;
-      void harnessMcpRequest(frame, connection).then(output).finally(() => { pending--; }).catch(reportBackgroundError);
+  const refuseSize = () => { process.stdin.destroy(); process.exitCode = 1; };
+  attachStdioFrameReader(process.stdin, (line) => {
+    if (!line.trim()) return;
+    let frame: unknown;
+    try { frame = JSON.parse(line); }
+    catch { output(failure(null, null, "Parse error.", -32700)); return; }
+    if (pending >= MAX_PENDING) {
+      const request = frame as { id?: RpcId; method?: unknown } | null;
+      if (request && Object.hasOwn(request, "id")) output(failure(request.id ?? null, request.method, `Too many pending ${kind} requests.`));
+      return;
     }
-    if (input.length > MAX_INPUT_BYTES) { process.stdin.destroy(); process.exitCode = 1; }
-  });
+    pending++;
+    void harnessMcpRequest(frame, connection).then(output).finally(() => { pending--; }).catch(reportBackgroundError);
+  }, undefined, { maxFrameBytes: MAX_INPUT_BYTES, onFrameTooLarge: refuseSize });
 }
 
 if (isProgramEntry("harness-mcp-proxy", process.argv[1], import.meta.url)) {

@@ -10,8 +10,8 @@
 // Delivery contract:
 //   - write(chunk) delivers every complete frame it completes, in order.
 //   - end() delivers a final frame with no trailing newline, then closes.
-//   - onClose is called exactly once, at the end.
-//   - Empty and whitespace-only lines are ignored.
+//   - onClose runs once at end or immediately after overflow.
+//   - Blank lines are ignored unless onBlankLine requests LF and CRLF.
 //   - If onFrame throws for a frame, the frame is reported through
 //     onError({ frame, error }) and delivery continues; an error from a
 //     frame completed at end() is reported the same way, before onClose.
@@ -27,6 +27,11 @@ export interface StdioFrameReaderOptions {
   onFrame: (frame: string) => void;
   onError?: (info: FrameError) => void;
   onClose: () => void;
+  /** Refuse one frame, or an unfinished frame, longer than this many bytes. */
+  maxFrameBytes?: number;
+  /** Forward an empty LF or CRLF line after assembling its bytes. */
+  onBlankLine?: (ending: string) => void;
+  onFrameTooLarge?: () => void;
 }
 
 export interface StdioFrameReader {
@@ -40,6 +45,10 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
   const decoder = new TextDecoder("utf8");
   let pending = "";
   let closed = false;
+  // The cap runs on raw wire bytes, never on decoded text: a multi byte
+  // character counts as its bytes, and an unfinished frame counts while it
+  // grows, before any "\n" arrives.
+  let held = 0;
 
   const deliver = (frame: string) => {
     if (frame.trim() === "") return;
@@ -50,38 +59,93 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
     }
   };
 
-  const drain = (flush: boolean) => {
-    let at = 0;
-    for (;;) {
-      const newline = pending.indexOf("\n", at);
-      if (newline === -1) break;
-      const frame = pending.slice(at, newline);
-      at = newline + 1;
-      deliver(frame.endsWith("\r") ? frame.slice(0, -1) : frame);
-    }
-    pending = pending.slice(at);
-    if (flush && pending !== "") {
-      const frame = pending;
-      pending = "";
-      deliver(frame.endsWith("\r") ? frame.slice(0, -1) : frame);
-    }
-  };
-
   return {
-    write(chunk: string | Buffer) {
+    write(chunk) {
       if (closed) return;
-      // stream: true keeps a multi byte character cut across chunks in the
-      // decoder until its bytes are complete.
-      const text = typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-      pending = pending === "" ? text : pending + text;
-      drain(false);
+      const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+      let start = 0;
+      while (!closed && start < bytes.length) {
+        // LF cannot occur inside a UTF-8 character. Charge every other byte,
+        // including CR, a BOM and any incomplete character, before decoding.
+        const lf = bytes.indexOf(10, start);
+        const end = lf === -1 ? bytes.length : lf;
+        held += end - start;
+        if (options.maxFrameBytes !== undefined && held > options.maxFrameBytes) {
+          pending = "";
+          closed = true;
+          try {
+            options.onFrameTooLarge?.();
+          } finally {
+            options.onClose();
+          }
+          return;
+        }
+        if (lf === -1) {
+          pending += decoder.decode(bytes.subarray(start), { stream: true });
+          return;
+        }
+        // Include LF so the decoder flushes incomplete sequences at the
+        // boundary and only consumes a BOM at the start of the stream.
+        const line = pending + decoder.decode(bytes.subarray(start, lf + 1), { stream: true }).slice(0, -1);
+        pending = "";
+        held = 0;
+        start = lf + 1;
+        if (line === "" || line === "\r") options.onBlankLine?.(line + "\n");
+        else deliver(line.endsWith("\r") ? line.slice(0, -1) : line);
+      }
     },
     end() {
       if (closed) return;
-      decoder.decode(Buffer.alloc(0)); // flush any character held in the decoder
-      drain(true);
       closed = true;
+      const frame = pending + decoder.decode();
+      pending = "";
+      if (frame) deliver(frame.endsWith("\r") ? frame.slice(0, -1) : frame);
       options.onClose();
     },
   };
+}
+
+/** A readable whose chunks are MCP frames. */
+interface FrameStream {
+  on(event: "data", listener: (chunk: string | Buffer) => void): unknown;
+  on(event: "end", listener: () => void): unknown;
+  on(event: "error", listener: (error: unknown) => void): unknown;
+  off(event: "data", listener: (chunk: string | Buffer) => void): unknown;
+  off(event: "end", listener: () => void): unknown;
+  off(event: "error", listener: (error: unknown) => void): unknown;
+}
+
+/** Stops reading and flushes a final frame, then reports the close once. */
+export interface AttachedStdioFrames {
+  close(): void;
+}
+
+/** Reads one stdio MCP stream with {@link createStdioFrameReader}. */
+export function attachStdioFrameReader(
+  input: FrameStream,
+  onFrame: (frame: string) => void,
+  onClose?: () => void,
+  options?: { maxFrameBytes: number; onFrameTooLarge: () => void } | { onBlankLine: (ending: string) => void },
+): AttachedStdioFrames {
+  let stopped = false;
+  const reader = createStdioFrameReader({
+    onFrame,
+    onClose: () => { onClose?.(); },
+    ...options,
+  });
+  const onData = (chunk: string | Buffer) => {
+    if (!stopped) reader.write(chunk);
+  };
+  const finish = () => {
+    if (stopped) return;
+    stopped = true;
+    input.off("data", onData);
+    input.off("end", finish);
+    input.off("error", finish);
+    reader.end();
+  };
+  input.on("data", onData);
+  input.on("end", finish);
+  input.on("error", finish);
+  return { close: finish };
 }

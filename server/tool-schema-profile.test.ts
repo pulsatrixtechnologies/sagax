@@ -7,6 +7,28 @@ import externalAgents from "./drivers/agents-catalog-goldens/external-full.tools
 import { createPageSchema, wideSchema } from "./testing/oversized-tool-schema.ts";
 import { fitToolSchema, schemaBytes, toolSchemaProfile, toolSchemaProfileFor, type ToolSchemaProfile } from "./tool-schema-profile.ts";
 
+it("sends Gemini resolved local references without schema extensions", () => {
+  const schema = {
+    type: "object", $defs: { tint: { type: "string", "x-hint": "sky" } },
+    properties: { "x-shade": { $ref: "#/$defs/tint", description: "Shade" } },
+  };
+  const profile = toolSchemaProfileFor({ engine: "geminiAgent" });
+  const sent = profile ? fitToolSchema(schema, profile) : { schema };
+  expect(sent).toMatchObject({ schema: { properties: { "x-shade": { type: "string", description: "Shade" } } } });
+  expect(sent).not.toHaveProperty("schema.$defs");
+  expect(JSON.stringify(sent)).not.toMatch(/x-hint|\$ref/);
+  expect(schema.properties["x-shade"]).toHaveProperty("$ref");
+});
+
+it("keeps the original reference graph when one Gemini reference cannot resolve", () => {
+  const schema = {
+    type: "object", $defs: { tint: { type: "string" } },
+    properties: { first: { $ref: "#/$defs/tint" }, next: { $ref: "#/$defs/missing" } },
+  };
+  const fit = fitToolSchema(schema, toolSchemaProfile("gemini")!);
+  expect(fit.outcome === "kept" && fit.schema).toBe(schema);
+});
+
 type Json = Record<string, unknown>;
 const MOONSHOT = toolSchemaProfile("moonshot")!;
 const isObject = (value: unknown): value is Json => Boolean(value) && typeof value === "object" && !Array.isArray(value);

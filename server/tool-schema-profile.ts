@@ -142,11 +142,23 @@ function inlineRefs(schema: Json): Json | undefined {
 function geminiSchema(schema: Json): Json {
   const copy = structuredClone(schema);
   let changed = false;
+  let hasRefs = false;
   walk(copy, 0, (node) => {
+    if (typeof node.$ref === "string") hasRefs = true;
+    for (const key of Object.keys(node)) {
+      if (!key.startsWith("x-")) continue;
+      delete node[key];
+      changed = true;
+    }
     if ("items" in node || !(node.type === "array" || (Array.isArray(node.type) && node.type.includes("array")))) return;
     node.items = { type: "string" };
     changed = true;
   });
+  // Keep the complete graph on cycles, unresolved pointers or expansion budget exhaustion.
+  if (hasRefs) {
+    const resolved = inlineRefs(copy);
+    if (resolved && !JSON.stringify(resolved).includes('"$ref"')) return resolved;
+  }
   return changed ? copy : schema;
 }
 

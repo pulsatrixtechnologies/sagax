@@ -4,7 +4,7 @@
 // is written. Replacing them restyles the page (#7154).
 import { avatarFrame, type FrameShape } from "open-bot-avatar";
 import { describe, expect, it } from "vitest";
-import { liveCssMatrix, livePictureOf, paintEyeLayer, paintShapes, sameLivePicture, shapeDefinition } from "./shape-avatar";
+import { paintShapes, shapeDefinition, shapesMarkup } from "./shape-avatar";
 
 const ink = "#112233";
 const prefix = "p-";
@@ -38,35 +38,28 @@ function host(): SVGGElement {
   return g;
 }
 
-function paintsAt(size: number): number {
-  const def = shapeDefinition("cup");
-  let prev = livePictureOf(avatarFrame(def, { motion: "idle", time: 0, reducedMotion: false }));
-  let paints = 1;
-  for (let i = 1; i <= 90; i++) {
-    const next = livePictureOf(avatarFrame(def, { motion: "idle", time: i / 30, reducedMotion: false }));
-    if (!sameLivePicture(prev, next, size, false)) {
-      paints += 1;
-      prev = next;
-    }
-  }
-  return paints;
-}
-
-describe("sameLivePicture", () => {
-  it("holds the slices through an idle sway at sidebar size", () => {
-    // three seconds at 30 fps used to rebuild every frame. On a sidebar icon the
-    // whole sway is under the hold, so the slices stay on the first frame.
-    expect(paintsAt(32)).toBe(1);
-  });
-
-  it("repaints a large mascot when the sway passes half a pixel", () => {
-    const paints = paintsAt(96);
-    expect(paints).toBeGreaterThan(1);
-    expect(paints).toBeLessThan(20);
-  });
-});
-
 describe("paintShapes", () => {
+  // #7463. A subpixel hold and separate CSS eyes both changed edge pixels.
+  // Keep the DOM savings at both sizes, checking every frame against the
+  // complete SVG, including a glance, its blink and the slice transforms.
+  it.each([32, 96])("reuses idle nodes without freezing the view at %i px", (size) => {
+    const g = host();
+    g.ownerSVGElement?.setAttribute("width", String(size));
+    const reference = host();
+    const def = shapeDefinition("cup");
+    let previous: Element | null = null;
+    let reused = 0;
+    for (let i = 0; i <= 90; i++) {
+      const { shapes } = avatarFrame(def, { motion: "idle", time: i / 30, reducedMotion: false });
+      paintShapes(g, shapes, ink, prefix);
+      reference.innerHTML = shapesMarkup(shapes, ink, prefix);
+      expect(g.innerHTML).toBe(reference.innerHTML);
+      if (previous === g.firstElementChild) reused++;
+      previous = g.firstElementChild;
+    }
+    expect(reused).toBeGreaterThan(70);
+  });
+
   // React can restore the still between identical live frames, even at the same child count.
   it("reclaims the live slices when a redraw replaces the cached nodes", () => {
     const g = host();
@@ -95,38 +88,7 @@ describe("paintShapes", () => {
     expect(eyeNode?.innerHTML).toContain('height="1"');
   });
 
-  it("moves an eye on its own layer and leaves the slice svg alone", () => {
-    const layer = document.createElement("span");
-    document.body.appendChild(layer);
-    paintEyeLayer(layer, [slice("body", "outline", 0), eye(4)], ink, 36);
-    const span = layer.children[0] as HTMLElement;
-    const svg = span.firstElementChild;
-    const first = span.style.transform;
-    expect(layer.childElementCount).toBe(1);
-    expect(first).toContain("matrix(");
-    // a blink scales the open eye; it does not rebuild the svg
-    paintEyeLayer(layer, [slice("body", "outline", 9), { ...eye(1), matrix: [1, 0, 0, 1, 8, 5] }], ink, 36);
-    expect(layer.children[0]).toBe(span);
-    expect(svg).toBe(span.firstElementChild);
-    expect(span.style.transform).not.toBe(first);
-    expect(svg?.innerHTML).toContain('height="4"');
-  });
-
-  it("keeps a glance out of the pill and on the transform", () => {
-    const layer = document.createElement("span");
-    document.body.appendChild(layer);
-    paintEyeLayer(layer, [eye(4)], ink, 36, [{ dx: 5, dy: 1 }]);
-    const svg = layer.children[0]?.firstElementChild;
-    // the rect stays where the eye sits at rest; the look is the CSS translation
-    expect(svg?.innerHTML).toContain('x="-4"');
-    expect(svg?.innerHTML).toContain('y="1"');
-    expect((layer.children[0] as HTMLElement).style.transform).toContain("matrix(");
-  });
-
   it("moves an eye on the eye node and leaves the slice node where it was", () => {
-    // the live loop drops the eyes out of paintShapes (they sit on the HTML
-    // layer), but paintShapes still keeps a node per shape when only the pose
-    // changes: moving an eye writes only its own node's transform (#7154).
     const g = host();
     paintShapes(g, [slice("body", "outline", 0), eye(4)], ink, prefix);
     const sliceNode = g.children[0];
@@ -138,33 +100,6 @@ describe("paintShapes", () => {
     expect(sliceNode?.getAttribute("transform")).toBe("matrix(1 0 0 1 0 0)");
     expect(eyeNode?.getAttribute("transform")).toBe("matrix(1 0 0 1 8 5)");
     expect(eyeNode?.innerHTML).toContain('height="1"');
-  });
-
-  it("scales a CSS translation with the laid-out size, not a fixed one", () => {
-    // the eye and root moves are CSS translations in a box that is 84% of the
-    // drawing's laid-out size (#7154). A holder that draws a mascot larger than
-    // its box (drawSize > size) must move it by the pixels it really takes.
-    const root: [number, number, number, number, number, number] = [1, 0, 0, 1, 10, 6];
-    expect(liveCssMatrix(root, 32)).toBe("matrix(1,0,0,1,2.69,1.61)");
-    expect(liveCssMatrix(root, 96)).toBe("matrix(1,0,0,1,8.06,4.84)");
-    // the eye box scales by the size paintEyeLayer is given, the same 84% of it
-    const layer = document.createElement("span");
-    document.body.appendChild(layer);
-    const eyeShape: FrameShape = { kind: "eye", key: "eye-0", matrix: [1, 0, 0, 1, 0, 0], mark: { shape: "pill", x: 0, y: 0, width: 3, height: 4, radius: 1.5 } };
-    paintEyeLayer(layer, [eyeShape], ink, 32, [{ dx: 0, dy: 0 }]);
-    const at32 = (layer.children[0] as HTMLElement).style.transform;
-    paintEyeLayer(layer, [eyeShape], ink, 96, [{ dx: 0, dy: 0 }]);
-    const at96 = (layer.children[0] as HTMLElement).style.transform;
-    expect(at32).toBe("matrix(1,0,0,1,0,0)");
-    expect(at96).toBe("matrix(1,0,0,1,0,0)");
-    // shift the eye and the CSS translation scales with the drawn size: at 96 it
-    // is three times the one at 32 (the two boxes are 84% of 32 and 84% of 96)
-    paintEyeLayer(layer, [{ ...eyeShape, matrix: [1, 0, 0, 1, 10, 6] }], ink, 32, [{ dx: 0, dy: 0 }]);
-    const shift32 = (layer.children[0] as HTMLElement).style.transform;
-    paintEyeLayer(layer, [{ ...eyeShape, matrix: [1, 0, 0, 1, 10, 6] }], ink, 96, [{ dx: 0, dy: 0 }]);
-    const shift96 = (layer.children[0] as HTMLElement).style.transform;
-    const tx = (value: string) => Number(value.slice("matrix(1,0,0,1,".length).split(",")[0]);
-    expect(Math.round((tx(shift96) / tx(shift32)) * 100) / 100).toBeCloseTo(3, 2);
   });
 
   it("builds new nodes when the set of slices changes", () => {

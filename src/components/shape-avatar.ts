@@ -414,7 +414,7 @@ export function shapesMarkup(shapes: readonly FrameShape[], ink: string, prefix 
       const id = `${prefix}${shape.key}`;
       out +=
         `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2)}" y2="${f2(y2)}">` +
-        stops.map((stop, i) => `<stop offset="${stops.length > 1 ? f2(i / (stops.length - 1)) : "0"}" stop-color="${stop}"/>`).join("") +
+        ribbonStops(stops) +
         `</linearGradient><path d="${shape.d}" fill="url(#${id})" transform="${matrixAttr(shape.matrix)}" data-shape-ribbon=""/>`;
       continue;
     }
@@ -427,15 +427,10 @@ export function shapesMarkup(shapes: readonly FrameShape[], ink: string, prefix 
  * the same string again. Replacing a mascot's body every frame restyles the
  * page; the slice key stays put across frames so the nodes can stay too. */
 const writtenMarkup = new WeakMap<Element, { html: string; first: ChildNode | null }>();
-const writtenAttrs = new WeakMap<Element, Map<string, string>>();
 const paintedStructure = new WeakMap<Element, { structure: string; first: ChildNode | null }>();
 
 function writeAttr(el: Element, name: string, value: string): void {
-  let bag = writtenAttrs.get(el);
-  if (!bag) writtenAttrs.set(el, (bag = new Map()));
-  if (bag.get(name) === value) return;
-  bag.set(name, value);
-  el.setAttribute(name, value);
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
 }
 
 /** Assign innerHTML only when the markup changed. */
@@ -493,136 +488,20 @@ export function paintShapes(parent: Element, shapes: readonly FrameShape[], ink:
     const node = parent.children[index++];
     if (!node) break;
     writeAttr(node, "transform", matrixAttr(shape.matrix));
-    if (shape.kind === "eye") writeMarkup(node, eyeMarkup(shape.mark, ink));
-  }
-}
-
-/** CSS matrix for a user-space matrix in a box that is 84% of the drawing's
- * laid-out size, `drawn` (the svg's viewBox is 100 wide). `drawn` is the size
- * the box really takes: `drawSize ?? size` of the mascot, not `size` alone,
- * which a holder that lays the mascot out larger than its box (#5426 one size
- * rule, `BotAvatar` fillBox) would under-scale the move. */
-export function liveCssMatrix(m: Matrix, drawn: number): string {
-  const k = ((drawn > 0 ? drawn : 100) * 0.84) / 100;
-  const n4 = (v: number) => String(Math.round(v * 10000) / 10000);
-  const n2 = (v: number) => String(Math.round(v * 100) / 100);
-  const [a, b, c, d, e, f] = m;
-  return `matrix(${n4(a)},${n4(b)},${n4(c)},${n4(d)},${n2(e * k)},${n2(f * k)})`;
-}
-
-const writtenEyeCss = new WeakMap<Element, string>();
-/** The open pill, so a blink can scale it instead of rewriting the svg. */
-const eyeOpen = new WeakMap<Element, { h: number; y: number }>();
-
-/**
- * Eyes on their own HTML boxes, over the slices. A glance and a blink are CSS
- * transforms on that box. The pill svg stays as it was drawn open (#7154).
- * `drawn` is the size the box is laid out at (`drawSize ?? size`).
- */
-export function paintEyeLayer(layer: HTMLElement, shapes: readonly FrameShape[], ink: string, drawn: number, gaze: readonly { dx: number; dy: number }[] = []): void {
-  const eyes = shapes.filter((shape) => shape.kind === "eye");
-  const key = eyes.map((eye) => eye.mark.shape).join(",");
-  if (layer.dataset.eyes !== key || layer.childElementCount !== eyes.length) {
-    layer.dataset.eyes = key;
-    const nodes = eyes.map(() => {
-      const span = document.createElement("span");
-      span.className = "pointer-events-none absolute inset-0";
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 100 100");
-      svg.setAttribute("overflow", "visible");
-      svg.setAttribute("class", "block h-full w-full");
-      span.append(svg);
-      return span;
-    });
-    layer.replaceChildren(...nodes);
-  }
-  eyes.forEach((eye, i) => {
-    const span = layer.children[i];
-    if (!(span instanceof HTMLElement)) return;
-    // Gaze is a translation in the eye's plane. Kept on the CSS transform, the
-    // pill svg stays put while the eye looks around.
-    const look = gaze[i] ?? { dx: 0, dy: 0 };
-    let mark = eye.mark;
-    let matrix: Matrix = eye.matrix;
-    if (eye.mark.shape === "pill") {
-      const source = eye.mark;
-      const rested = { ...source, x: source.x - look.dx, y: source.y - look.dy };
-      const known = eyeOpen.get(span);
-      const open = !known || rested.height >= known.h - 0.05 ? { h: rested.height, y: rested.y } : known;
-      if (!known || open.h !== known.h || open.y !== known.y) eyeOpen.set(span, open);
-      const scale = open.h > 0 ? rested.height / open.h : 1;
-      const cy = open.y + open.h / 2;
-      const tx = look.dx;
-      // scaleY is about the origin. The extra term parks the open center on the
-      // blinked center, so the lid still drops a little as the eye closes.
-      const ty = look.dy + (rested.y + rested.height / 2) - cy * scale;
-      const m = eye.matrix;
-      matrix = [m[0], m[1], m[2] * scale, m[3] * scale, m[0] * tx + m[2] * ty + m[4], m[1] * tx + m[3] * ty + m[5]];
-      mark = { ...rested, y: open.y, height: open.h, radius: Math.min(rested.width, open.h) / 2 };
+    if (shape.kind === "eye") {
+      // Preserve the pill through a blink or a glance, including its actual
+      // corner radius. Scaling an open pill flattens its rounded ends.
+      const mark = shape.mark;
+      const rect = node.firstElementChild;
+      if (mark.shape === "pill" && rect) {
+        writeAttr(rect, "x", f2(mark.x));
+        writeAttr(rect, "y", f2(mark.y));
+        writeAttr(rect, "width", f2(mark.width));
+        writeAttr(rect, "height", f2(mark.height));
+        writeAttr(rect, "rx", f2(mark.radius));
+      } else writeMarkup(node, eyeMarkup(mark, ink));
     }
-    const value = liveCssMatrix(matrix, drawn);
-    if (writtenEyeCss.get(span) !== value) {
-      writtenEyeCss.set(span, value);
-      span.style.transformOrigin = "0px 0px";
-      span.style.willChange = "transform";
-      span.style.transform = value;
-    }
-    const svg = span.firstElementChild;
-    if (svg) writeMarkup(svg, eyeMarkup(mark, ink));
-  });
-}
-
-/** Half a CSS pixel. Below that, a live flat mascot keeps its slices and only
- * the root moves (breath, roll, hop). Rebuilding the slices every frame
- * restyles the page (#7154). The canvas mascots already use this threshold. */
-export const LIVE_PICTURE_EPS_PX = 0.6;
-
-export interface LivePicture {
-  view: { cY: number; sY: number; cP: number; sP: number };
-  eyes: string;
-  scale: number;
-}
-
-const PICTURE_RX = 35;
-const PICTURE_RY = 35;
-const PICTURE_RZ = 12;
-
-function eyeMarkKey(mark: EyeMark): string {
-  if (mark.shape === "pill") return `p:${Math.round(mark.width * 20)},${Math.round(mark.height * 20)},${Math.round(mark.radius * 20)}`;
-  if (mark.shape === "arc") return `a:${Math.round(mark.strokeWidth * 20)}:${mark.d}`;
-  return `d:${mark.d}`;
-}
-
-function eyesPictureKey(eyes: AvatarFrame["surface"]["eyes"]): string {
-  return eyes.map((eye) => `${Math.round(eye.dx * 20)},${Math.round(eye.dy * 20)},${eyeMarkKey(eye.mark)}`).join("|");
-}
-
-function pictureShift(a: LivePicture["view"], b: LivePicture["view"]): number {
-  const dx = PICTURE_RX * Math.abs(a.cY - b.cY) + PICTURE_RZ * Math.abs(a.sY - b.sY);
-  const dy =
-    PICTURE_RY * Math.abs(a.cP - b.cP) +
-    PICTURE_RX * Math.abs(a.sY * a.sP - b.sY * b.sP) +
-    PICTURE_RZ * Math.abs(a.cY * a.sP - b.cY * b.sP);
-  return Math.hypot(dx, dy);
-}
-
-export function livePictureOf(frame: AvatarFrame): LivePicture {
-  return { view: frame.surface.view, eyes: eyesPictureKey(frame.surface.eyes), scale: frame.surface.scale };
-}
-
-/** A mascot this wide keeps the half-pixel rule. Below it, the idle sway is a
- * couple of pixels and repainting every icon to show it restyles the page. */
-const LARGE_PICTURE_MIN = 88;
-const SMALL_HOLD_PX = 3;
-
-/** True when `next` can reuse the slices held in `prev` at this CSS size.
- * Eyes are not the slices: a blink or a glance does not rebuild the body.
- * `overlay` is a mark or a ribbon, which the slices have to draw. */
-export function sameLivePicture(prev: LivePicture, next: LivePicture, size: number, overlay: boolean): boolean {
-  if (overlay) return false;
-  if (Math.abs(next.scale - prev.scale) >= 1e-4) return false;
-  const eps = size >= LARGE_PICTURE_MIN ? LIVE_PICTURE_EPS_PX : SMALL_HOLD_PX;
-  return pictureShift(next.view, prev.view) * (Math.max(1, size) / 100) < eps;
+  }
 }
 
 /** A still as a standalone SVG (renderAvatarSvg's markup, from a baked frame): no title or role, the host names the mascot. */

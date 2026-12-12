@@ -131,10 +131,11 @@ function writeRootTransform(el: Element, value: string): void {
 
 /** The body's 2D motion as a CSS transform. The SVG transform attribute restyles
  * every slice it moves; a promoted CSS transform does not (#7154). The svg is
- * 84% of the mascot box and the viewBox is 100 units wide. */
+ * 84% of the drawing's laid-out box (`drawn`, the viewBox is 100 units wide), so
+ * the move scales with the size the box really takes, not `size` alone. */
 const writtenCss = new WeakMap<Element, string>();
-function writeCssRoot(el: HTMLElement | SVGElement, m: Matrix, size: number): void {
-  const value = liveCssMatrix(m, size);
+function writeCssRoot(el: HTMLElement | SVGElement, m: Matrix, drawn: number): void {
+  const value = liveCssMatrix(m, drawn);
   // React may put the SVG attribute back on a later commit. Both would apply.
   if (el.hasAttribute("transform")) el.removeAttribute("transform");
   if (writtenCss.get(el) === value) return;
@@ -392,6 +393,11 @@ interface LiveInput {
   depth: number | undefined;
   followPointer: boolean;
   size: number;
+  /** The size the box is laid out and painted at (`drawSize ?? size`): the CSS
+   * root and eye moves scale with it, so a holder that lays the mascot out
+   * larger than its box (#5426) moves the drawing by the pixels it really takes.
+   * `size` alone stays the live threshold and the skin's detail. */
+  drawn: number;
   /** The move playing (a Shapes move), its body for the moves' timelines. */
   move: { clip: ShapeMove; key: number } | null;
   moveShape: BodyShape;
@@ -514,16 +520,17 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
         const eyeLayer = refs.eyeLayer.current;
         if (body) {
           // The root (breath, roll, lift) is a CSS transform on the HTML box.
-          // An SVG transform here restyles every slice on every frame.
+          // An SVG transform here restyles every slice on every frame. It scales
+          // with the laid-out size (input.drawn), the pixels the box really takes.
           const box = refs.box.current;
           if (box) {
-            writeCssRoot(box, frame.root, input.size);
+            writeCssRoot(box, frame.root, input.drawn);
             if (body.hasAttribute("transform")) body.removeAttribute("transform");
             releaseCssRoot(body);
-          } else writeCssRoot(body, frame.root, input.size);
+          } else writeCssRoot(body, frame.root, input.drawn);
           if (!hold) paintShapes(body, eyeLayer ? frame.shapes.filter((shape) => shape.kind !== "eye") : frame.shapes, input.ink, `${uid}-`);
         }
-        if (eyeLayer && (!hold || eyesMoved)) paintEyeLayer(eyeLayer, frame.shapes, input.ink, input.size, gaze);
+        if (eyeLayer && (!hold || eyesMoved)) paintEyeLayer(eyeLayer, frame.shapes, input.ink, input.drawn, gaze);
         if (input.skinned) {
           const face = skinFace(frame);
           for (const node of [refs.face.current, refs.under.current, host.current?.querySelector<SVGGElement>("[data-skin-around]") ?? null]) {
@@ -685,6 +692,7 @@ export function ShapeMascot({
     depth,
     followPointer: followPointer && settings.followPointer,
     size,
+    drawn: drawSize ?? size,
     move: playing,
     moveShape: isBodyShape(known) ? known : "circle",
     skinned: !flatSkin,

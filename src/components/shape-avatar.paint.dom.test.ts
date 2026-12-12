@@ -4,7 +4,7 @@
 // is written. Replacing them restyles the page (#7154).
 import { avatarFrame, type FrameShape } from "open-bot-avatar";
 import { describe, expect, it } from "vitest";
-import { livePictureOf, paintEyeLayer, paintEyes, paintShapes, sameLivePicture, shapeDefinition } from "./shape-avatar";
+import { liveCssMatrix, livePictureOf, paintEyeLayer, paintShapes, sameLivePicture, shapeDefinition } from "./shape-avatar";
 
 const ink = "#112233";
 const prefix = "p-";
@@ -110,16 +110,48 @@ describe("paintShapes", () => {
     expect((layer.children[0] as HTMLElement).style.transform).toContain("matrix(");
   });
 
-  it("moves an eye and leaves the slices where they were", () => {
+  it("moves an eye on the eye node and leaves the slice node where it was", () => {
+    // the live loop drops the eyes out of paintShapes (they sit on the HTML
+    // layer), but paintShapes still keeps a node per shape when only the pose
+    // changes: moving an eye writes only its own node's transform (#7154).
     const g = host();
     paintShapes(g, [slice("body", "outline", 0), eye(4)], ink, prefix);
     const sliceNode = g.children[0];
+    const eyeNode = g.children[1];
     const looked = { ...eye(1), matrix: [1, 0, 0, 1, 8, 5] as FrameShape["matrix"] };
-    paintEyes(g, [slice("body", "outline", 9), looked], ink, prefix);
+    paintShapes(g, [slice("body", "outline", 0), looked], ink, prefix);
     expect(g.children[0]).toBe(sliceNode);
+    expect(g.children[1]).toBe(eyeNode);
     expect(sliceNode?.getAttribute("transform")).toBe("matrix(1 0 0 1 0 0)");
-    expect(g.children[1]?.getAttribute("transform")).toBe("matrix(1 0 0 1 8 5)");
-    expect(g.children[1]?.innerHTML).toContain('height="1"');
+    expect(eyeNode?.getAttribute("transform")).toBe("matrix(1 0 0 1 8 5)");
+    expect(eyeNode?.innerHTML).toContain('height="1"');
+  });
+
+  it("scales a CSS translation with the laid-out size, not a fixed one", () => {
+    // the eye and root moves are CSS translations in a box that is 84% of the
+    // drawing's laid-out size (#7154). A holder that draws a mascot larger than
+    // its box (drawSize > size) must move it by the pixels it really takes.
+    const root: [number, number, number, number, number, number] = [1, 0, 0, 1, 10, 6];
+    expect(liveCssMatrix(root, 32)).toBe("matrix(1,0,0,1,2.69,1.61)");
+    expect(liveCssMatrix(root, 96)).toBe("matrix(1,0,0,1,8.06,4.84)");
+    // the eye box scales by the size paintEyeLayer is given, the same 84% of it
+    const layer = document.createElement("span");
+    document.body.appendChild(layer);
+    const eyeShape: FrameShape = { kind: "eye", key: "eye-0", matrix: [1, 0, 0, 1, 0, 0], mark: { shape: "pill", x: 0, y: 0, width: 3, height: 4, radius: 1.5 } };
+    paintEyeLayer(layer, [eyeShape], ink, 32, [{ dx: 0, dy: 0 }]);
+    const at32 = (layer.children[0] as HTMLElement).style.transform;
+    paintEyeLayer(layer, [eyeShape], ink, 96, [{ dx: 0, dy: 0 }]);
+    const at96 = (layer.children[0] as HTMLElement).style.transform;
+    expect(at32).toBe("matrix(1,0,0,1,0,0)");
+    expect(at96).toBe("matrix(1,0,0,1,0,0)");
+    // shift the eye and the CSS translation scales with the drawn size: at 96 it
+    // is three times the one at 32 (the two boxes are 84% of 32 and 84% of 96)
+    paintEyeLayer(layer, [{ ...eyeShape, matrix: [1, 0, 0, 1, 10, 6] }], ink, 32, [{ dx: 0, dy: 0 }]);
+    const shift32 = (layer.children[0] as HTMLElement).style.transform;
+    paintEyeLayer(layer, [{ ...eyeShape, matrix: [1, 0, 0, 1, 10, 6] }], ink, 96, [{ dx: 0, dy: 0 }]);
+    const shift96 = (layer.children[0] as HTMLElement).style.transform;
+    const tx = (value: string) => Number(value.slice("matrix(1,0,0,1,".length).split(",")[0]);
+    expect(Math.round((tx(shift96) / tx(shift32)) * 100) / 100).toBeCloseTo(3, 2);
   });
 
   it("builds new nodes when the set of slices changes", () => {

@@ -493,9 +493,13 @@ export function paintShapes(parent: Element, shapes: readonly FrameShape[], ink:
   }
 }
 
-/** CSS matrix for a user-space matrix in a box that is 84% of `size` (the svg's viewBox is 100 wide). */
-export function liveCssMatrix(m: Matrix, size: number): string {
-  const k = ((size > 0 ? size : 100) * 0.84) / 100;
+/** CSS matrix for a user-space matrix in a box that is 84% of the drawing's
+ * laid-out size, `drawn` (the svg's viewBox is 100 wide). `drawn` is the size
+ * the box really takes: `drawSize ?? size` of the mascot, not `size` alone,
+ * which a holder that lays the mascot out larger than its box (#5426 one size
+ * rule, `BotAvatar` fillBox) would under-scale the move. */
+export function liveCssMatrix(m: Matrix, drawn: number): string {
+  const k = ((drawn > 0 ? drawn : 100) * 0.84) / 100;
   const n4 = (v: number) => String(Math.round(v * 10000) / 10000);
   const n2 = (v: number) => String(Math.round(v * 100) / 100);
   const [a, b, c, d, e, f] = m;
@@ -509,8 +513,9 @@ const eyeOpen = new WeakMap<Element, { h: number; y: number }>();
 /**
  * Eyes on their own HTML boxes, over the slices. A glance and a blink are CSS
  * transforms on that box. The pill svg stays as it was drawn open (#7154).
+ * `drawn` is the size the box is laid out at (`drawSize ?? size`).
  */
-export function paintEyeLayer(layer: HTMLElement, shapes: readonly FrameShape[], ink: string, size: number, gaze: readonly { dx: number; dy: number }[] = []): void {
+export function paintEyeLayer(layer: HTMLElement, shapes: readonly FrameShape[], ink: string, drawn: number, gaze: readonly { dx: number; dy: number }[] = []): void {
   const eyes = shapes.filter((shape) => shape.kind === "eye");
   const key = eyes.map((eye) => eye.mark.shape).join(",");
   if (layer.dataset.eyes !== key || layer.childElementCount !== eyes.length) {
@@ -551,7 +556,7 @@ export function paintEyeLayer(layer: HTMLElement, shapes: readonly FrameShape[],
       matrix = [m[0], m[1], m[2] * scale, m[3] * scale, m[0] * tx + m[2] * ty + m[4], m[1] * tx + m[3] * ty + m[5]];
       mark = { ...rested, y: open.y, height: open.h, radius: Math.min(rested.width, open.h) / 2 };
     }
-    const value = liveCssMatrix(matrix, size);
+    const value = liveCssMatrix(matrix, drawn);
     if (writtenEyeCss.get(span) !== value) {
       writtenEyeCss.set(span, value);
       span.style.transformOrigin = "0px 0px";
@@ -561,27 +566,6 @@ export function paintEyeLayer(layer: HTMLElement, shapes: readonly FrameShape[],
     const svg = span.firstElementChild;
     if (svg) writeMarkup(svg, eyeMarkup(mark, ink));
   });
-}
-
-/** A blink or a glance. The eyes move; the slices stay where they were painted. */
-export function paintEyes(parent: Element, shapes: readonly FrameShape[], ink: string, prefix: string): void {
-  const structure = shapeStructure(shapes, ink, prefix);
-  const expected = shapes.reduce((count, shape) => count + (shape.kind === "ribbon" ? 2 : 1), 0);
-  if (paintedStructure.get(parent) !== structure || parent.childElementCount !== expected) {
-    paintShapes(parent, shapes, ink, prefix);
-    return;
-  }
-  let index = 0;
-  for (const shape of shapes) {
-    if (shape.kind === "ribbon") {
-      index += 2;
-      continue;
-    }
-    const node = parent.children[index++];
-    if (!node || shape.kind !== "eye") continue;
-    writeAttr(node, "transform", matrixAttr(shape.matrix));
-    writeMarkup(node, eyeMarkup(shape.mark, ink));
-  }
 }
 
 /** Half a CSS pixel. Below that, a live flat mascot keeps its slices and only

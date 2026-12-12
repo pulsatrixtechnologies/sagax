@@ -465,7 +465,12 @@ struct MarkdownText: View {
         // the desktop drops a link whose address holds a raw backtick (not a
         // URL its sanitizer keeps) and draws its text as written: a code
         // span stays a code span (`[`x`](x`)`), never a blue link
-        let inlineSource = desktop == nil ? text : Self.droppingBacktickLinks(text)
+        let dropped = desktop == nil ? text : Self.droppingBacktickLinks(text)
+        // #7350: a path a bot wrote in backticks is a file link on the
+        // phone the way it is on the desktop (shared/markdown-plain-paths.ts
+        // links the inlineCode): the backticks become the same link to the
+        // path the taps already resolve through LocalMessageLink.
+        let inlineSource = LocalMessageLink.linkingBacktickedPaths(in: dropped)
         let parsed = cacheable ? MarkdownParseCache.inline(inlineSource) : MarkdownParseCache.parseInline(inlineSource)
         let styled = parsed.map { parsed -> AttributedString in
             var attributed = parsed

@@ -75,6 +75,77 @@ final class MessageAttachmentsTests: XCTestCase {
         XCTAssertNil(LocalMessageLink.resolve("/tmp/bad\0name.md"))
     }
 
+    // MARK: - A path in backticks is a file link (#7350)
+
+    /// The desktop links a backticked span only when the chat's one file-path
+    /// rule (shared/local-path.ts) judges it a local path. The phone's rule
+    /// must say the same: every case below is one of the desktop's tests
+    /// (shared/local-path.test.ts, shared/markdown-plain-paths.test.ts).
+    func testBacktickedPathJudgedByTheChatFilePathRule() {
+        // home, absolute and UNC paths, `file://` URLs: places on the computer
+        XCTAssertTrue(LocalMessageLink.looksLikeLocalPath("~/Desktop/note.md"))
+        XCTAssertTrue(LocalMessageLink.looksLikeLocalPath("/Users/ada/reports/q3.md"))
+        XCTAssertTrue(LocalMessageLink.looksLikeLocalPath("/tmp/report.pdf"))
+        // a folder under a home, drive or share root is a place too
+        XCTAssertTrue(LocalMessageLink.looksLikeLocalPath("~/Desktop/reports"))
+        XCTAssertTrue(LocalMessageLink.looksLikeLocalPath(#"D:\Sagax\Exports"#), "drive folder: D:\\Sagax\\Exports")
+        XCTAssertTrue(LocalMessageLink.looksLikeLocalPath(#"\\fileserver\team\plans"#), "UNC share root")
+        XCTAssertTrue(LocalMessageLink.looksLikeLocalPath("file:///Users/ada/My%20Report.md"))
+        // a bare root is not a file, and neither is an API route: no
+        // extension, no home or drive prefix
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("/Users"))
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("/service/tickets/123"))
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("/api/bots"))
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("reports/q3.md"), "relative: the route resolves it, not this rule")
+        // prose, commands, identifiers, web links, wildcards
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("npm test"))
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("useState"))
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("and/or"))
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("https://example.com/a.md"))
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("/Users/ada/a*.md"))
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath("/Users/ada/\(String(repeating: "x", count: 1100)).md"), "over 1024")
+        XCTAssertFalse(LocalMessageLink.looksLikeLocalPath(""))
+    }
+
+    /// A backticked path becomes the Markdown link a tap already follows;
+    /// code that is not a path stays code.
+    func testBacktickedPathsBecomeFileLinks() {
+        XCTAssertEqual(
+            LocalMessageLink.linkingBacktickedPaths(in: "Saved it to `~/Desktop/drawing.svg`, take a look."),
+            "Saved it to [`~/Desktop/drawing.svg`](~/Desktop/drawing.svg), take a look."
+        )
+        XCTAssertEqual(
+            LocalMessageLink.linkingBacktickedPaths(in: "Open `/Users/someone/My Reports/q3 final.md` now."),
+            "Open [`/Users/someone/My Reports/q3 final.md`](/Users/someone/My Reports/q3 final.md) now."
+        )
+        XCTAssertEqual(
+            LocalMessageLink.linkingBacktickedPaths(in: "See `C:\\Users\\someone\\report.md` for the report."),
+            "See [`C:\\Users\\someone\\report.md`](C:\\Users\\someone\\report.md) for the report."
+        )
+        // plain code that is not a path stays a code span
+        XCTAssertEqual(
+            LocalMessageLink.linkingBacktickedPaths(in: "Run `npm test` in `src`."),
+            "Run `npm test` in `src`."
+        )
+        // two paths in one reply, and code that is not a path between them:
+        // each span is judged on its own
+        XCTAssertEqual(
+            LocalMessageLink.linkingBacktickedPaths(in: "Open `~/Desktop/my drawing.svg` now, then run `npm test`."),
+            "Open [`~/Desktop/my drawing.svg`](~/Desktop/my drawing.svg) now, then run `npm test`."
+        )
+        // an API route in backticks stays code next to a real path
+        XCTAssertEqual(
+            LocalMessageLink.linkingBacktickedPaths(in: "Try `/api/bots/42` or `/tmp/report.pdf`."),
+            "Try `/api/bots/42` or [`/tmp/report.pdf`](/tmp/report.pdf)."
+        )
+        // after a span whose content is not a path, the search resumes past
+        // its closing backtick: the text after is kept once
+        XCTAssertEqual(
+            LocalMessageLink.linkingBacktickedPaths(in: "`npm test` reads ~/Desktop/a.svg"),
+            "`npm test` reads ~/Desktop/a.svg"
+        )
+    }
+
     func testAttachmentPolicyAcceptsSupportedImageAndMarkdown() throws {
         let attachments = [
             PendingMessageAttachment(

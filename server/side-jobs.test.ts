@@ -63,7 +63,7 @@ function backgroundEngine(instanceId: string, driverKind: string) {
 
 const bot = (id: string, instanceId: string): SideJobBot => ({ id, name: `Bot ${id}`, modelSelection: { instanceId } });
 
-function setup(options: { helper?: { instanceId: string; model?: string } | null; modelAllowed?: SideJobsDeps["modelAllowed"]; signIn?: SideJobsDeps["signIn"] } = {}) {
+function setup(options: { helper?: { instanceId: string; model?: string } | null; modelAllowed?: SideJobsDeps["modelAllowed"]; signIn?: SideJobsDeps["signIn"]; summaryModel?: SideJobsDeps["summaryModel"] } = {}) {
   const claude = textEngine("claude", "claudeAgent");
   const openrouter = textEngine("openrouter", "openai-compat");
   const acp = backgroundEngine("grok", "grokAgent");
@@ -91,6 +91,7 @@ function setup(options: { helper?: { instanceId: string; model?: string } | null
     helper: () => state.helper,
     ...(options.modelAllowed ? { modelAllowed: options.modelAllowed } : {}),
     ...(options.signIn ? { signIn: options.signIn } : {}),
+    ...(options.summaryModel ? { summaryModel: options.summaryModel } : {}),
     assertWithinBudget: () => {
       if (state.overBudget) throw new Error("this workspace has reached its monthly spend limit");
     },
@@ -533,6 +534,27 @@ describe("when the helper is not used", () => {
     // and an engine with its own text call is held to the same gate, as before
     state.instances.set("claude", { ...state.instances.get("claude")!, adapter: { capabilities: { agentsMcp: false } } });
     expect(jobs.text("skill-review", "claude")).toBeNull();
+  });
+
+  it("writes the compaction summary with the chosen model and leaves other jobs on the bot", async () => {
+    const { jobs, state, claude, openrouter } = setup({
+      summaryModel: (row) => row.id === "claude" ? { instanceId: "openrouter", model: "nimbus-brief" } : null,
+    });
+    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
+    await jobs.text("compaction", "claude")!.generateText("summarize");
+    expect(openrouter.calls.at(-1)?.options?.model).toBe("nimbus-brief");
+    expect(claude.calls).toEqual([]);
+    await jobs.text("memory", "claude")!.generateText("remember");
+    expect(claude.calls.at(-1)?.options?.model).toBe("nimbus-chat");
+  });
+
+  it("keeps the bot's own model when the chosen summary engine cannot write", async () => {
+    const { jobs, state, claude } = setup({
+      summaryModel: () => ({ instanceId: "missing-engine", model: "nimbus-brief" }),
+    });
+    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
+    await jobs.text("compaction", "claude")!.generateText("summarize");
+    expect(claude.calls.at(-1)?.options?.model).toBe("nimbus-chat");
   });
 });
 

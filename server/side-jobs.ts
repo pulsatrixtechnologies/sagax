@@ -46,6 +46,7 @@
 import { randomUUID } from "node:crypto";
 
 import { backgroundTextModel } from "../shared/model-selection.ts";
+import type { SummaryModel } from "../shared/summary-choice.ts";
 import { helperModelAllowed } from "../shared/wire.ts";
 import type { ProviderAdapter, ProviderInstance, TextGenerationOptions } from "./contracts.ts";
 import type { UsageRow, UsageTrigger } from "./usage/usage-ledger.ts";
@@ -96,6 +97,8 @@ export interface SideJobsDeps {
   /** #3519: the bot's own engine signs in as the bot's turn does (its
    * owner's account on an organization server). Absent: the call as is. */
   signIn?: (botId: string, instance: SideJobInstance, call: TextCall) => TextCall;
+  /** The person's summary model, when they have chosen one. Absent: the bot's own. */
+  summaryModel?: (bot: SideJobBot) => SummaryModel | null;
 }
 
 export interface SideJobs {
@@ -115,6 +118,24 @@ function ownCall(job: SideJob, instance: SideJobInstance): TextCall | undefined 
   // the summary a turn is waiting on.
   const call = job === "compaction" ? instance.generateText : instance.generateText ?? instance.generateMemoryText;
   return call?.bind(instance);
+}
+
+/** The summary model when the person chose one and that engine can write.
+ * Otherwise the bot's own call. A missing engine is not a silent other model. */
+function compactionCall(
+  deps: SideJobsDeps,
+  bot: SideJobBot,
+  own: SideJobInstance,
+  call: TextCall,
+  model: string | undefined,
+): { call: TextCall; model?: string } {
+  const summary = deps.summaryModel?.(bot) ?? null;
+  if (!summary) return { call, ...(model ? { model } : {}) };
+  if (summary.instanceId === own.instanceId) return { call, model: summary.model };
+  const other = deps.instance(summary.instanceId);
+  const otherUnsigned = other && other.enabled && !deps.refusal(other) ? ownCall("compaction", other) : undefined;
+  if (!other || !otherUnsigned) return { call, ...(model ? { model } : {}) };
+  return { call: deps.signIn ? deps.signIn(bot.id, other, otherUnsigned) : otherUnsigned, model: summary.model };
 }
 
 export function createSideJobs(deps: SideJobsDeps): SideJobs {
@@ -234,11 +255,12 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
         // a local queue that serves interactive work first would put that turn
         // behind its own summary (#5928).
         if (job === "compaction") {
+          const picked = compactionCall(deps, bot, own, call, model);
           return {
             via: "engine",
-            generateText: model
-              ? (prompt, options) => call(prompt, { ...options, model })
-              : call,
+            generateText: picked.model
+              ? (prompt, options) => picked.call(prompt, { ...options, model: picked.model })
+              : picked.call,
           };
         }
         return { via: "engine", generateText: booked(job, bot, own, call, { kind: "bot", botId: bot.id }, model) };

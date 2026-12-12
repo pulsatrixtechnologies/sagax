@@ -20,6 +20,9 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
         // just that something ended. A client abort stores no reply text.
         const choices = followUpSuggestionsOf(event);
         pushAssistantText(event.text, event.turnId ?? (choices ? liveTurnId : undefined), choices);
+        if (!choices && bot && typeof host.draftSummaryFollowUps === "function") {
+          void host.draftSummaryFollowUps(bot, event.threadId, event.text, event.turnId ?? liveTurnId);
+        }
       } else if (event.itemType === "assistant_image") {
         // #4205: a picture a tool returned to the model is what the bot read
         // (a ticket's scanned page, a screenshot it checked), not what it shows:

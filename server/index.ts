@@ -1610,6 +1610,8 @@ import { accountPickText, accountSwitchSettingOf, cleanAccountSwitchDefaults, ty
 import { createAccountMeter } from "./usage/account-meter.ts";
 import { createAccountSwitch } from "./usage/account-switch-host.ts";
 import { cleanModeModels, type ModeModels } from "../shared/mode-models.ts";
+import { cleanSummaryModel, followUpCarrier, smallTaskModel, type SummaryModel } from "../shared/summary-choice.ts";
+import { draftFollowUpLines } from "./messages/summary-follow-ups.ts";
 import { outcomeOfSettledTurn } from "./usage/learned-routing.ts";
 import { createUsageForecast } from "./usage/usage-forecast.ts";
 import { addedAccount, providerFirstAccount } from "../shared/added-account.ts";
@@ -2820,6 +2822,8 @@ bindLeafHost({
   get isExternalContextMarker() { return isExternalContextMarker; },
   get latestCompaction() { return latestCompaction; },
   get sagaxCompactionOn() { return sagaxCompactionOn; },
+  get summaryModelFor() { return summaryModelFor; },
+  get draftSummaryFollowUps() { return draftSummaryFollowUps; },
   get peerReplayText() { return peerReplayText; },
   get reservedThreadUnused() { return reservedThreadUnused; },
   get voiceCallEndedAudience() { return voiceCallEndedAudience; },
@@ -18033,6 +18037,7 @@ const sideJobs = createSideJobs({
     const engine = registry.get(instance.instanceId);
     return bot && engine ? botOneShotText(bot, engine, call) : call;
   },
+  summaryModel: (bot) => summaryModelFor(bot),
 });
 
 // Memory upkeep (server/memory/memory-upkeep.ts): background capture, About me
@@ -18315,7 +18320,22 @@ function botOneShotText<O extends TextGenerationOptions>(bot: BotRecord, instanc
 /** A thread title's one-shot (generateThreadTitle) on the bot's own engine,
  * signed in as its turn is (#3519), its usage booked (D-20261210-017). */
 function botTitleEngine(bot: BotRecord, instance: ProviderInstance): Pick<ProviderInstance, "generateText"> {
-  return instance.generateText ? { generateText: bookedOneShot(bot, instance, "title") } : instance;
+  const task = smallTaskModel(summaryModelFor(bot), { instanceId: bot.modelSelection.instanceId, model: bot.modelSelection.model });
+  const target = registry.get(task.instanceId) ?? instance;
+  if (!target?.generateText) return instance.generateText ? { generateText: bookedOneShot(bot, instance, "title") } : instance;
+  const call = bookedOneShot(bot, target, "title");
+  return { generateText: (prompt, options) => call(prompt, { ...options, ...(task.model ? { model: task.model } : {}) }) };
+}
+async function draftSummaryFollowUps(bot: BotRecord, threadId: string, text: string, turnId?: string): Promise<void> {
+  const summary = summaryModelFor(bot);
+  const enabled = followUpPreference.enabled(effectiveBotOwner(bot) || undefined) === true;
+  if (!summary || followUpCarrier(summary, enabled) !== "summary") return;
+  const instance = registry.get(summary.instanceId);
+  if (!instance?.generateText) return;
+  const lines = await draftFollowUpLines(text, bookedOneShot(bot, instance, "follow-up"), summary.model);
+  if (!lines?.length) return;
+  const reply = store.activePath(threadId).findLast((row) => row.kind === "text" && row.role === "bot" && (!turnId || row.turnId === turnId));
+  if (reply && !reply.followUpSuggestions) store.patchMessage(threadId, reply.id, { followUpSuggestions: lines });
 }
 function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens" | "background">) => Promise<string> } | null {
   const bot = store.bot(botId);
@@ -30906,6 +30926,18 @@ ROUTES.push(createModelSwitchRoutes({
       }
     },
   },
+  summaryModel: {
+    read: (owner) => summaryModelOf(owner),
+    save: (owner, value) => {
+      const next = value === null ? null : cleanSummaryModel(value);
+      if (owner === "installation") {
+        saveConfig({ summaryModel: next });
+        cfg.summaryModel = next;
+      } else {
+        personSettings.setSummaryModel(owner, next);
+      }
+    },
+  },
   // #5014: the person's account strategy per provider, read per turn
   accountSwitchDefaults: {
     read: (owner) => accountSwitchDefaultsOf(owner),
@@ -33810,6 +33842,14 @@ function personModeModels(principalId: string | null | undefined): ModeModels {
 /** The same setting for a settings owner (GET/PUT /api/me/models). */
 function modeModelsOf(owner: string | "installation"): ModeModels {
   return owner === "installation" ? cleanModeModels(cfg.modeModels) : { ...personSettings.get(owner).modeModels };
+}
+function summaryModelOf(owner: string | "installation"): SummaryModel | null {
+  return owner === "installation" ? cleanSummaryModel(cfg.summaryModel) : cleanSummaryModel(personSettings.get(owner).summaryModel);
+}
+function summaryModelFor(bot: { ownerUserId?: string | null } | null | undefined): SummaryModel | null {
+  if (IDENTITY.kind !== "perspicax") return cleanSummaryModel(cfg.summaryModel);
+  const owner = personSettingsOwner(effectiveBotOwner(bot));
+  return owner ? cleanSummaryModel(personSettings.get(owner).summaryModel) : null;
 }
 /** #5014: the same map for a settings owner (GET/PUT /api/me/models). */
 function accountSwitchDefaultsOf(owner: string | "installation"): Record<string, AccountSwitchSetting> {
@@ -37493,6 +37533,7 @@ function runRoutes(...args: any[]) {
 
 const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   followUpPreference,
+  summaryModelFor,
   RoomTurnDeadline,
   roomMemberContexts,
   broadcast,
@@ -37805,6 +37846,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
 
 const startTurnRunner = createStartTurn({
   followUpPreference,
+  summaryModelFor,
   AUTO_COMPUTER_RULES,
   forgetThreadEngineSessions,
   proactiveAskForTurn,

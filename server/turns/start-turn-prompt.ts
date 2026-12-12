@@ -16,6 +16,7 @@ import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAge
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { peerLimitRetryFor } from "./peer-limit-retry.ts";
 import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
+import { followUpOnBotPrompt } from "../../shared/summary-choice.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
 export function createPromptStartTurn(host: StartTurnHost) {
@@ -93,6 +94,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     resolveComputerPromptKind,
     richOutputPrompt,
     followUpPreference,
+    summaryModelFor,
     roomHandoffProblem,
     rulesSystemPrompt,
     runningTurnEngines,
@@ -238,9 +240,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "profile", label: "Profile changes", text: state.profilePrompt },
       { id: "learn", label: "Skill authoring", text: state.learnPrompt },
       { id: "rich-output", label: "Rich output", text: richOutputPrompt((state.liveBot ?? state.bot).emailDrafts !== false) },
-      followUpPromptPart(!state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
+      followUpPromptPart(followUpOnBotPrompt(summaryModelFor?.(state.liveBot ?? state.bot) ?? null, !state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
         (state.speaker?.origin === "operator" || (state.speaker?.origin === "person" && Boolean(state.speaker.principalId))) &&
-        followUpPreference?.enabled(state.speaker.principalId) === true),
+        followUpPreference?.enabled(state.speaker.principalId) === true)),
       { id: "dev-pods", label: "Coding view", text: devPodsPrompt(devPodsThreads.isOn(state.threadId)) },
       { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(state.bot.section) },
       { id: "team-memory", label: "Team memory", text: teamMemoryPromptFor(state.bot) + (state.integrations.agents ? teamMemoryToolPrompt() : "") },

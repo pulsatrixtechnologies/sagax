@@ -2,7 +2,9 @@
 // The Local VM's direct viewer address carries its VNC password in the
 // fragment. Settings shows a "Watch screen" control for the shared VM: the
 // address must never sit in the page (state, a link's href), and is asked for
-// only at the click.
+// only at the click. The routine status read (on mount, then every few
+// seconds) does not even receive it: the fake server below answers like the
+// real one, with the address only on the read that names the open.
 import { act, createElement, type FC } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,7 +44,6 @@ const readyStatus = {
   max_instances: 1,
   idle_timeout_ms: 600_000,
   auto: null,
-  viewer_url: VIEWER,
   commands: { install: null, runtimeStart: null, pull: null, run: null, start: null, stop: null, remove: null, view: "http://127.0.0.1:6080/vnc.html" },
 };
 
@@ -55,13 +56,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function mount(): Promise<{ host: HTMLElement; statusReads: () => number }> {
+async function mount(): Promise<{ host: HTMLElement; statusReads: () => number; viewerAsks: () => number }> {
   let reads = 0;
+  let asks = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input);
     if (path === "/api/local-computer") {
       reads += 1;
       return new Response(JSON.stringify(readyStatus), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (path === "/api/local-computer?viewer=open") {
+      asks += 1;
+      return new Response(JSON.stringify({ ...readyStatus, viewer_url: VIEWER }), { status: 200, headers: { "content-type": "application/json" } });
     }
     return new Response(JSON.stringify({ instances: [], maxInstances: 1 }), { status: 200, headers: { "content-type": "application/json" } });
   }));
@@ -70,7 +76,7 @@ async function mount(): Promise<{ host: HTMLElement; statusReads: () => number }
   root = createRoot(host);
   await act(async () => { root!.render(createElement(LocalComputerSection as FC<{ part?: "main" | "advanced" }>, { part: "advanced" })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-  return { host, statusReads: () => reads };
+  return { host, statusReads: () => reads, viewerAsks: () => asks };
 }
 
 const watchControl = (host: HTMLElement) =>
@@ -78,8 +84,11 @@ const watchControl = (host: HTMLElement) =>
 
 describe("Local VM settings: Watch screen", () => {
   it("offers the control for a ready shared VM without the viewer address anywhere in the page", async () => {
-    const { host } = await mount();
+    const { host, statusReads, viewerAsks } = await mount();
 
+    // Mounting read the status and never asked for the address.
+    expect(statusReads()).toBeGreaterThan(0);
+    expect(viewerAsks()).toBe(0);
     const control = watchControl(host);
     expect(control).toBeDefined();
     expect(control!.getAttribute("href")).toBeNull();
@@ -91,15 +100,15 @@ describe("Local VM settings: Watch screen", () => {
     const openExternal = vi.fn(async (_url: string) => true);
     (window as unknown as { ogb?: unknown }).ogb = { openExternal };
     try {
-      const { host, statusReads } = await mount();
-      const before = statusReads();
+      const { host, viewerAsks } = await mount();
+      expect(viewerAsks()).toBe(0);
 
       await act(async () => {
         watchControl(host)!.click();
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
-      expect(statusReads()).toBe(before + 1);
+      expect(viewerAsks()).toBe(1);
       expect(openExternal).toHaveBeenCalledExactlyOnceWith(VIEWER);
       expect(host.innerHTML).not.toContain(PASSWORD);
     } finally {

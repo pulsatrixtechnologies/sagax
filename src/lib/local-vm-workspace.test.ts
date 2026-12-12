@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   initialLocalVmWorkspaceSlots,
   nativeViewOverlayIntersects,
+  localVmViewerPath,
   openLocalVmViewer,
   readyLocalVmViewerUrl,
   reconcileLocalVmWorkspaceSlots,
@@ -236,6 +237,11 @@ describe("Local VM viewer address (Settings: Watch screen)", () => {
     expect(JSON.stringify(status)).not.toContain("demo-invented-password");
     expect(status).toMatchObject({ ready: true, mode: "shared", max_instances: 1 });
     expect(withoutViewerUrl(null)).toEqual({});
+  });
+
+  it("asks for the address on the status read that names the open, for the shared VM and for a bot's", () => {
+    expect(localVmViewerPath()).toBe("/api/local-computer?viewer=open");
+    expect(localVmViewerPath("b1")).toBe("/api/bots/b1/local-computer?viewer=open");
   });
 
   it("hands the address of a ready VM to the page reserved at the click", async () => {

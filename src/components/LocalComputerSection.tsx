@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { t } from "@/lib/i18n";
 import { waitForLocalVmReady } from "@/lib/local-vm-readiness";
-import { openLocalVmViewer, withoutViewerUrl } from "@/lib/local-vm-workspace";
+import { localVmViewerPath, openLocalVmViewer, withoutViewerUrl } from "@/lib/local-vm-workspace";
 import type { LocaleKey } from "@/locales";
 import {
   AlertTriangle,
@@ -1160,7 +1160,7 @@ export function LocalComputerSection({ part = "main" }: {
         inventories.bumpInventoryRefresh();
       }}
       onAct={(action) => void act(action)}
-      onWatch={() => void openLocalVmViewer(() => fetch(...computerInventoryRequest("status")), reserveConnectionPage()).then((opened) => { if (!opened) setError(t("notice.openFailed")); })}
+      onWatch={() => void openLocalVmViewer(() => fetch(localVmViewerPath()), reserveConnectionPage()).then((opened) => { if (!opened) setError(t("notice.openFailed")); })}
       onEnsure={() => void ensureVm()}
       onReset={() => void resetVm()}
       onSavePolicy={(mode, max) => void savePolicy(mode, max)}

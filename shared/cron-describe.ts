@@ -9,6 +9,13 @@ const MONTH_NAMES = {
   en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
   fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
 } as const;
+// A yearly expression has no fixed year, so February 29 can occur.
+const MAX_MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+export function isPossibleCronDate(day: number, month: number): boolean {
+  return day >= 1 && day <= (MAX_MONTH_DAYS[month - 1] ?? 0);
+}
+
 const DAY_NAMES = {
   en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
   fr: ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"],
@@ -165,6 +172,9 @@ export function describeCron(expression: string, locale: CronLocale): string | n
 /** Which days: "weekdays, in June", or "" for every day; null when it
  * cannot be said. */
 function leadPhrase(dom: Field, month: Field, dow: Field, locale: CronLocale): string | null {
+  // Lists and named months bypass the short yearly label. Keep a mixed
+  // schedule if at least one selected date can occur.
+  if (!dom.star && !month.star && !month.values.some((m) => dom.values.some((d) => isPossibleCronDate(d, m)))) return null;
   const parts: string[] = [];
   const days = dow.star ? "" : daysPhrase(dow, locale);
   if (days === null) return null;

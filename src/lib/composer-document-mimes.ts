@@ -32,7 +32,7 @@ export const DOCUMENT_MIMES: Readonly<Record<string, string>> = {
   reg: "text/x-reg",
   kix: "text/x-kix",
   // A draw.io diagram a browser types as nothing (#7158). A plain .xml is
-  // not here: only a browser that declares "application/xml" sends one.
+  // not here, as before: the composer knows no type for it.
   drawio: "application/x-drawio",
   properties: "text/plain",
   rtf: "application/rtf",

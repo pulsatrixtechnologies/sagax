@@ -22,11 +22,6 @@ export function routeSamples(kind: RouteKind, route: string): string[] | null {
   return samples.every((sample) => re.test(sample)) ? samples : null;
 }
 
-/** The first form of a route, for a table that shows one path per route. */
-export function routeSample(kind: RouteKind, route: string): string | null {
-  return routeSamples(kind, route)?.[0] ?? null;
-}
-
 function classChar(body: string): string {
   if (body.startsWith("^")) return "a";
   const first = body.startsWith("\\") ? body.slice(0, 2) : body[0] ?? "a";

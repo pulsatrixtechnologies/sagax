@@ -1481,16 +1481,6 @@ export function vpsComputerMcp(cfg: AppConfig, botId: string, containerRef?: str
   };
 }
 
-export function vpsDriverError(driverKind: string, computerMcp: boolean): string | null {
-  if (driverKind === "boxAgent") {
-    return "The Computer engine runs its agent on Boat and cannot use a self-hosted VPS — choose Claude or an ACP engine";
-  }
-  if (!computerMcp) {
-    return "This model cannot mount a self-hosted VPS computer — choose Claude or an ACP model provider";
-  }
-  return null;
-}
-
 /** One desktop script for the phone's remote input (server/computer/computer-input.ts)
  * in the bot's VPS container, as the desktop user on its X display. The
  * container name is derived from the bot id, never taken from a request. */

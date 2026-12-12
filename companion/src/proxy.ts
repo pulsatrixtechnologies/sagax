@@ -40,10 +40,6 @@ import { createSseScrubber, isJson, scrub } from "./wire.ts";
 
 export { proxyHeadersTimeoutMs };
 
-/** How long a phone may wait while the harness restarts on this machine.
- * Matches Caddy's lb_try_duration (docs/zero-downtime-deploy.md). */
-export const HARNESS_RESTART_HOLD_MS = 25_000;
-
 /** True when the harness is gone mid-restart (connection refused/reset). */
 export function isHarnessRestartError(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;

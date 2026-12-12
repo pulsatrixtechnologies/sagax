@@ -10,7 +10,6 @@ export interface LocalVmComputerTool {
 }
 
 export declare function localVmComputerCatalog(): LocalVmComputerTool[];
-export declare function localVmComputerCatalogText(): string;
 
 export type LocalVmComputerCall =
   | { tool: string; arguments: Record<string, unknown>; image: boolean }

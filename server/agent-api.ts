@@ -7,7 +7,7 @@ import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
 import { isTurnPrompt, legacyDelegationAnchor, turnAnchorIndex } from "./turns/turn-anchor.ts";
 import { b64, HANDLE_TTL_MS, handleLifetime, signHandle, unb64, verifyHandle, type HandleBody } from "./turns/turn-handle.ts";
-export { HANDLE_TTL_MS, handleExpiresAt, handleLifetime, signHandle, signTurnHandle, verifyHandle, type VerifyHandleResult } from "./turns/turn-handle.ts";
+export { HANDLE_TTL_MS, signHandle, signTurnHandle, verifyHandle } from "./turns/turn-handle.ts";
 import { restartCauseNotResumed, restartPendingRow } from "./turns/restart-line-words.ts";
 import { botTextIn, readerLanguage, serverLineIn } from "./people/person-words.ts";
 import { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR } from "../shared/turn-cause-words.ts";
@@ -67,19 +67,12 @@ import type { BotSpeech } from "../shared/voice-mode.ts";
 import { soulSortNote, type SoulSortReport } from "../shared/soul-sort.ts";
 
 export {
-  AGENT_PRIMARY_FIELD,
   AGENT_SETTINGS_FIELDS,
   applySkillAndPluginSwitches,
-  RUNTIME_SETTINGS_FIELDS,
   formatEngineCandidates,
-  isAgentSettingsField,
-  isRuntimeSettingsField,
   partitionAgentSettings,
   plainFieldRefusalReason,
   resolveEngineInstance,
-  type EngineCandidate,
-  type ResolveEngineResult,
-  type RuntimeSettingsField,
 } from "./fleet-agent-settings.ts";
 
 export const AGENT_TOOL_NAMES = [

@@ -99,8 +99,21 @@ describe("default VPS command runner", () => {
     const { killCliTree: realStop } = await vi.importActual<typeof import("../procs.ts")>("../procs.ts");
     stopMock.mockImplementation(realStop);
     const idle = "setInterval(() => {}, 1000)";
-    const helperCode = `process.on('SIGTERM', () => {}); console.log(process.pid); ${idle}`;
-    const dockerCode = `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(helperCode)}], { stdio: ['ignore', 'inherit', 'inherit'] }); ${idle}`;
+    // The grandchild writes its pid only after its SIGTERM handler is
+    // installed, and the parent relays it on its own stdout as soon as the
+    // grandchild reports it, so the pid read below is one the tree is
+    // already holding against SIGTERM. console.log in the grandchild is the
+    // wrong source: FORCE_COLOR colors the number, so it is not a plain
+    // integer. A 1s runner deadline also lost the race against process
+    // startup, killed the tree before a pid existed, and this test then
+    // waited until its own limit. The runner deadline (5s for the timeout
+    // case) still leaves the TERM grace, the final SIGKILL, and the
+    // follow-up command inside the 15s limit.
+    const helperCode = `process.on('SIGTERM', () => {}); process.stdout.write('ready\\n'); ${idle}`;
+    const dockerCode = `const { spawn } = require('node:child_process');`
+      + `const helper = spawn(process.execPath, ['-e', ${JSON.stringify(helperCode)}], { stdio: ['ignore', 'pipe', 'inherit'] });`
+      + `let seen = ''; helper.stdout.on('data', (chunk) => { seen += chunk; if (!seen.includes('ready')) return;`
+      + ` process.stdout.write(helper.pid + '\\n'); }); ${idle}`;
     let docker!: ChildProcess;
     spawnMock.mockImplementation((_command, _args, options) => {
       docker = realSpawn(process.execPath, ["-e", dockerCode], options);
@@ -110,7 +123,7 @@ describe("default VPS command runner", () => {
     const masterClosed = new Promise<void>((resolve) => master.once("close", () => resolve()));
     let helper = 0;
     const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-    const result = defaultRunner(["info"], { timeoutMs: failure === "timeout" ? 1_000 : 20_000 });
+    const result = defaultRunner(["info"], { timeoutMs: failure === "timeout" ? 5_000 : 20_000 });
     const rejected = expect(result).rejects.toThrow(failure === "timeout" ? "command timed out" : "stdin failed");
     try {
       helper = Number(await new Promise<string>((resolve) => docker.stdout!.once("data", (chunk) => resolve(String(chunk).trim()))));
@@ -122,7 +135,7 @@ describe("default VPS command runner", () => {
       expect(docker.stdin!.destroyed && docker.stdout!.destroyed && docker.stderr!.destroyed).toBe(true);
       expect(alive(master.pid!)).toBe(true);
       // A subsequent command uses fresh handles; no automatic replay occurs.
-      spawnMock.mockImplementation((_command, _args, options) => realSpawn(process.execPath, ["-e", "console.log('recovered')"], options));
+      spawnMock.mockImplementation((_command, _args, options) => realSpawn(process.execPath, ["-e", "process.stdout.write('recovered\\n')"], options));
       await expect(defaultRunner(["info"], { timeoutMs: 2_000 })).resolves.toMatchObject({ stdout: "recovered\n" });
     } finally {
       await realStop(docker, 0);

@@ -5,10 +5,8 @@
 // U+2028/U+2029 cuts do not apply, and a frame or a multi byte character cut
 // across chunks stays whole.
 //
-// Behaviour kept exactly: the 32 MB frame ceiling on the raw bytes of one
-// frame (completed or not), the final unterminated frame is dropped when the
-// server exits (only an input `end` delivers it), a server→client request is
-// answered -32601, a tools/list_changed bumps the catalog version.
+// The 32 MB ceiling covers complete and unfinished frames. A final
+// unterminated response is delivered when stdout drains.
 import { type ChildProcessWithoutNullStreams } from "node:child_process";
 
 import { spawnChild } from "../process/spawn-helper.ts";
@@ -111,11 +109,8 @@ export class StdioMcp {
       onFrameTooLarge: () => this.closeWithError(new Error(`MCP frame exceeded ${MCP_MAX_FRAME_BYTES} bytes`)),
     });
     this.child.on("error", (err) => this.closeWithError(err));
-    // A server that starts and then dies emits `exit`, never `error`; without
-    // settling on it, an in-flight init/listTools would hang the extension
-    // load for the whole turn. The final unterminated frame is dropped, as
-    // before: only an input `end` delivers it.
-    this.child.on("exit", (code) => {
+    // Exit can precede the last stdout bytes. Close follows stdio drain.
+    this.child.on("close", (code) => {
       this.frames.close();
       this.closeWithError(new Error(`MCP server exited (code ${code ?? "?"})`));
     });
@@ -230,7 +225,7 @@ export class StdioMcp {
       {
         protocolVersion: "2024-11-05",
         capabilities: {},
-        clientInfo: { name: "openmausbot-pi", version: "1" },
+        clientInfo: { name: "sagax-pi", version: "1" },
       },
       budget,
     );

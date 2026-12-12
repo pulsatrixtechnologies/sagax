@@ -2,6 +2,7 @@
 // e2e wait is too slow for the suite, and the property that matters is not
 // the constant but the decision table — silence alone never kills, only
 // silence PLUS a failed liveness probe does, and traffic always vetoes.
+import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 import { CONTROL_REFUSAL_PLAIN, CONTROL_UNCONFIRMED, CONTROL_WAITED, type ControlState } from "../control-client.ts";
@@ -10,6 +11,7 @@ import {
   createInactivityWatchdog,
   createMcpBridgeInterceptor,
   runLivenessProbe,
+  wireBridgeOutput,
 } from "./mcp-bridge.ts";
 
 /** a probe whose answers the test scripts one call at a time */
@@ -136,12 +138,31 @@ describe("runLivenessProbe", () => {
   });
 });
 
-// #6093: the bridge's own createLineSplitter is gone; both of its streams
-// now run through the shared frame reader. These two properties (reassembling
-// lines across chunk boundaries, and a UTF-8 character split between buffers)
-// moved with it: stdio-frame-reader.test.ts covers them for the reader, and
-// the bridge's wireChildOutput blank-line forwarding is covered end to end in
-// stdio-frame-wiring.test.ts.
+// The gate tests bypass the bridge. Exercise its actual child stdout callback
+// so a separate LF cannot be mistaken for a blank line before assembly.
+describe("wireBridgeOutput", () => {
+  it("rewrites complete replies and forwards only genuine blank lines unchanged", () => {
+    const stdout = new PassThrough();
+    const output: string[] = [];
+    wireBridgeOutput(stdout, (line) => "reply:" + line, (text) => output.push(text));
+    stdout.write('{"id":');
+    stdout.write('1}');
+    expect(output).toEqual([]);
+    stdout.write('\n{"id":2}\n\n\r');
+    stdout.end('\n');
+    expect(output).toEqual(['reply:{"id":1}\n', 'reply:{"id":2}\n', "\n", "\r\n"]);
+  });
+
+  it("keeps a UTF-8 character split between child buffers", () => {
+    const stdout = new PassThrough();
+    const output: string[] = [];
+    wireBridgeOutput(stdout, (line) => line, (text) => output.push(text));
+    const bytes = Buffer.from('{"t":"é"}\n');
+    stdout.write(bytes.subarray(0, 7));
+    stdout.end(bytes.subarray(7));
+    expect(output).toEqual([bytes.toString()]);
+  });
+});
 
 describe("createGateInterceptor", () => {
   const frame = (method: string, id?: number) => JSON.stringify({ jsonrpc: "2.0", id, method, params: {} });

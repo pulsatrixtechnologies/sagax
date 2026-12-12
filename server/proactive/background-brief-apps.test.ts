@@ -34,14 +34,9 @@ describe("background brief app reads", () => {
 
   it("reads one tool whose answer carries both separators as one frame", async () => {
     const text = `first${LS}second${PS}third`;
-    const dir = mkdtempSync(join(tmpdir(), "sagax-brief-apps-"));
-    try {
-      // The fake server answers a tools/call with fixed text; point it at a
-      // description carrying the separators instead, so the answer frame is
-      // the one under test.
-      writeFileSync(join(dir, "tools.json"), JSON.stringify([{ name: "read_notes", description: text, inputSchema: { type: "object", properties: {} } }]));
-      const result = await readBriefTool(server({ FAKE_MCP_TOOLS_FILE: join(dir, "tools.json") }), "read_notes", AbortSignal.timeout(4_000));
-      expect(result).toBe("Fixture notes read through MCP.");
-    } finally { await removeTempDir(dir); }
+    // A tools/list description never reaches tools/call. Put the separators
+    // in the actual reply so a split frame fails this assertion.
+    const result = await readBriefTool(server({ FAKE_MCP_CALL_TEXT: text }), "read_notes", AbortSignal.timeout(4_000));
+    expect(result).toBe(text);
   });
 });

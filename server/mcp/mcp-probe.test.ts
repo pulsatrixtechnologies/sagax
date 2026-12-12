@@ -64,7 +64,8 @@ describe("custom MCP probe", () => {
     // cut this answer in three and never see a complete tools/list.
     const separator = " ";
     const paragraph = " ";
-    const dir = mkdtempSync(join(tmpdir(), "omb-probe-sep-"));
+    // Keep the fixture name neutral so it needs no term exception.
+    const dir = mkdtempSync(join(tmpdir(), "probe-sep-"));
     try {
       writeFileSync(join(dir, "tools.json"), JSON.stringify([{
         name: "sep_notes",

@@ -31,7 +31,7 @@ import { CONTROL_ACT_WITHIN_MS, CONTROL_UNCONFIRMED, CONTROL_WAITED, controlRefu
 import { augmentedPath, resolveCliSpawn } from "../env-path.ts";
 import { createToolListNormalizer } from "./mcp-tool-schema.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { attachStdioFrameReader, createStdioFrameReader } from "./stdio-frame-reader.ts";
+import { attachStdioFrameReader } from "./stdio-frame-reader.ts";
 import { toolSchemaProfileFromEnv } from "../tool-schema-profile.ts";
 
 // 45s of TOTAL silence before the bridge even probes. An MCP session is
@@ -254,6 +254,18 @@ export function createMcpBridgeInterceptor(
   };
 }
 
+/** Keep blank lines in wire order, outside response rewriting. */
+export function wireBridgeOutput(
+  stdout: NodeJS.ReadableStream,
+  rewrite: (line: string) => string | undefined,
+  write: (text: string) => void,
+): void {
+  attachStdioFrameReader(stdout, (line) => {
+    const response = rewrite(line);
+    if (response !== undefined) write(response + "\n");
+  }, undefined, { onBlankLine: write });
+}
+
 export function runMcpBridge(options: BridgeOptions): void {
   const env = options.env ?? { ...process.env, PATH: augmentedPath() };
   const { command, args } = resolveCliSpawn(options.command, options.args, env);
@@ -392,42 +404,14 @@ export function runMcpBridge(options: BridgeOptions): void {
 
   // Injected responses and refusals must never land inside one of the
   // child's half-written frames, so the child's stdout is re-emitted through
-  // the shared reader (#6093), which keeps a frame or a multi byte character
-  // cut across chunks whole. The reader skips blank lines, so blank lines of
-  // their own are passed through untouched first: the far end may be waiting
-  // for one to finish a write of its own.
+  // the shared reader (#6093), including the output of a replacement child.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
   const wireChildOutput = (proc: typeof child, take: (line: string) => boolean) => {
-    const outbound = createStdioFrameReader({
-      onFrame: (line) => {
-        if (take(line)) return;
-        if (respawn) noteResponse(line);
-        process.stdout.write(rewrite(toolLists.rewriteResponse(line)) + "\n");
-      },
-      onClose: () => undefined,
-    });
-    proc.stdout.on("data", (chunk: Buffer | string) => {
-      const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
-      let at = 0;
-      let from = 0;
-      for (;;) {
-        const newline = text.indexOf("\n", at);
-        if (newline === -1) break;
-        const raw = text.slice(from, newline);
-        at = newline + 1;
-        if (raw === "" || raw === "\r") {
-          // A blank line ends here; everything before it goes to the reader
-          // (its own bytes, kept whole), the blank line is written as it came.
-          process.stdout.write(text.slice(from, at));
-        } else {
-          outbound.write(text.slice(from, at));
-        }
-        from = at;
-      }
-      // No line end in what is left: the reader keeps it for the next chunk.
-      outbound.write(text.slice(from));
-    });
-    proc.stdout.on("end", () => outbound.end());
+    wireBridgeOutput(proc.stdout, (line) => {
+      if (take(line)) return undefined;
+      if (respawn) noteResponse(line);
+      return rewrite(toolLists.rewriteResponse(line));
+    }, (text) => process.stdout.write(text));
   };
   wireChildOutput(child, () => false);
 

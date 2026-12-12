@@ -4,7 +4,7 @@ import {
   PROVIDER_CREDENTIAL_ENV,
   stripWorkspaceCredentialEnv,
 } from "../config.ts";
-import { attachStdioFrameReader } from "./stdio-frame-reader.ts";
+import { createStdioFrameReader } from "./stdio-frame-reader.ts";
 import { MAX_REMOTE_MCP_BYTES, McpHttpError, McpRpcError, REMOTE_MCP_STARTUP_MS, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth } from "./mcp-oauth-discovery.ts";
 import { isRemoteMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "./mcp-registry.ts";
@@ -309,7 +309,7 @@ function probeStdioMcpServer(
     };
     // #6093: the shared frame reader, so a frame carrying U+2028/U+2029 or
     // cut across chunks stays whole here as everywhere else.
-    const frames = attachStdioFrameReader(child.stdout, (line) => {
+    const onFrame = (line: string) => {
       if (settled || !line.trim()) return;
       let frame: unknown;
       try {
@@ -332,19 +332,24 @@ function probeStdioMcpServer(
         return;
       }
       finish({ ok: true, ...publicTools(result.tools, server.env, serverName) });
-    });
+    };
+    const frames = createStdioFrameReader({ onFrame, onClose: () => undefined });
 
     timer = setTimeout(() => {
       finish({ ok: false, error: publicProbeError("timeout"), reason: "timeout" });
     }, timeoutMs);
     signal?.addEventListener("abort", onAbort, { once: true });
     child.stdout.on("data", (chunk: Buffer) => {
+      if (settled) return;
       stdoutBytes += chunk.byteLength;
       if (stdoutBytes > MAX_STDOUT_BYTES) {
-        frames.close();
         finish({ ok: false, error: publicProbeError("protocol") });
+        return;
       }
+      frames.write(chunk);
     });
+    child.stdout.once("end", () => { if (!settled) frames.end(); });
+    child.stdout.once("error", () => finish({ ok: false, error: publicProbeError("closed") }));
     // Drain without retaining it. Child stderr often contains secrets or
     // arbitrary native logs and is not part of the MCP protocol.
     child.stderr.resume();

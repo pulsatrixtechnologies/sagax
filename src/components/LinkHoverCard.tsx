@@ -381,6 +381,43 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
   }, [open, pinned, requestClose, place, anchorRef, cardRef, lock]);
 }
 
+type CloseGuard = (close: (taken?: boolean) => void) => void;
+
+function usePinnedCardHandOff(guard: RefObject<CloseGuard | undefined>, closeNow: () => void) {
+  // The card waiting on this one's answer.
+  const handOffWait = useRef<((taken: boolean) => void) | null>(null);
+  /** this card's place in the one-card-at-a-time registry, for as long as it is pinned:
+   * the card that wants that place calls it instead of taking it, and hears the answer
+   * when the person gives it. No guard: the place is handed over at once, as before. */
+  const handOff = useCallback((answered: (taken: boolean) => void) => {
+    const ask = guard.current;
+    if (!ask) {
+      closeNow();
+      answered(true);
+      return;
+    }
+    handOffWait.current = answered;
+    ask((taken = true) => {
+      if (handOffWait.current === answered) handOffWait.current = null;
+      if (!taken) {
+        answered(false);
+        return;
+      }
+      closeNow();
+      answered(true);
+    });
+  }, [closeNow]);
+  /** this card went without answering the card waiting on it (its own close took it, its
+   * content closed it): the place is free, so that card takes it */
+  const releaseHandOff = () => {
+    const waiting = handOffWait.current;
+    handOffWait.current = null;
+    waiting?.(true);
+  };
+
+  return { handOff, releaseHandOff };
+}
+
 /** The same mechanics around any card: `card` is called only while open
  * (so it may load what it shows lazily), `kind` names the floating box
  * (`data-<kind>`). Used by links, by the bot library's files and by record
@@ -435,7 +472,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   /** asked before the card closes, with the close to take: it calls `close` now, later, or
    * never, and `close(false)` answers that the card stays (a card waiting to take its place
    * reads that answer) */
-  guardClose?: (close: (taken?: boolean) => void) => void;
+  guardClose?: CloseGuard;
   /** pin the card as it mounts, as a click on the anchor would */
   openPinned?: boolean;
   /** a card that was open went away */
@@ -501,42 +538,12 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
     else closeNow();
   }, [closeNow, go]);
 
-  // the card waiting on this one's answer, the mode this card goes back to when its own
-  // pin is refused, and the hand it asked with (a later one supersedes it)
-  const handOffWait = useRef<((taken: boolean) => void) | null>(null);
+  const { handOff, releaseHandOff } = usePinnedCardHandOff(guard, closeNow);
+  // The mode to restore if the pin is refused, and the attempt that asked for it.
   const pendingFrom = useRef<Mode>("closed");
   const pinTry = useRef(0);
   const modeNow = useRef(mode);
   modeNow.current = mode;
-
-  /** this card's place in the one-card-at-a-time registry, for as long as it is pinned:
-   * the card that wants that place calls it instead of taking it, and hears the answer
-   * when the person gives it. No guard: the place is handed over at once, as before. */
-  const handOff = useCallback((answered: (taken: boolean) => void) => {
-    const ask = guard.current;
-    if (!ask) {
-      closeNow();
-      answered(true);
-      return;
-    }
-    handOffWait.current = answered;
-    ask((taken = true) => {
-      if (handOffWait.current === answered) handOffWait.current = null;
-      if (!taken) {
-        answered(false);
-        return;
-      }
-      closeNow();
-      answered(true);
-    });
-  }, [closeNow]);
-  /** this card went without answering the card waiting on it (its own close took it, its
-   * content closed it): the place is free, so that card takes it */
-  const releaseHandOff = () => {
-    const waiting = handOffWait.current;
-    handOffWait.current = null;
-    waiting?.(true);
-  };
 
   /** this card pins. The pinned card it takes the place of is asked first, like any other
    * close. A card with nothing to hold gives way on the spot; a card that stops to ask

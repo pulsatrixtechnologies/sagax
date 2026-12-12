@@ -203,9 +203,8 @@ function processIdentity() {
  * owner is gone. Inside one pid namespace that verdict is not enough on its
  * own: the pid and its start time still have to agree the owner is gone, so a
  * lock dropped by a plain open and close of the lock file cannot pass a live
- * owner for a dead one. The verdict is trusted only for a record this machine
- * wrote according to sameMachine: a network share may not carry locks
- * between computers (#7390).
+ * owner for a dead one. After sameMachine excludes conflicting IDs,
+ * lockSeenHere still checks whether this kernel can see the lock.
  *
  * The lock file is never unlinked (a new file would be another lock) and never
  * opened outside SQLite: closing any other descriptor on it would drop this
@@ -353,6 +352,18 @@ function probeDirectoryLock(leasePath) {
   }
 }
 
+/** Whether this kernel sees the owner's lock: the same boot id, or without one (Windows) the same host name. */
+function lockSeenHere(owner) {
+  const boot = bootSession();
+  return boot !== null ? owner.boot === boot : owner.host === hostname();
+}
+
+/** This process and the record share one pid namespace, so the pid can be checked. */
+function samePidNamespace(owner) {
+  const ns = pidNamespace();
+  return ns !== null && owner.pidns === ns;
+}
+
 /**
  * true: alive, false: gone, undefined: the lock cannot tell.
  * A free lock removes a marked record only when the pid cannot be checked
@@ -361,8 +372,8 @@ function probeDirectoryLock(leasePath) {
  */
 function lockVerdict(owner, lock) {
   if (lock === "held") return true;
-  if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && sameMachine(owner)) {
-    if (!ownerPidIsUnverifiable(owner)) return undefined;
+  if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && lockSeenHere(owner)) {
+    if (samePidNamespace(owner)) return undefined;
     return false;
   }
   return undefined;
@@ -427,18 +438,17 @@ function ownerIsAlive(owner, lock) {
   return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
-// Known IDs take precedence even if the host names or boot IDs match (#7390).
-// Only pre-ID builds used the host name as fallback. Preserve that rule so
-// upgrading after a crash does not strand their lease across a reboot.
-function sameMachine(record, parentAuthorized = false) {
-  if (record.mid !== undefined && record.mid !== null) {
+// Different known IDs veto a shared host name or boot ID (#7390).
+// Otherwise keep the original rules, including recovery after a reboot
+// by host name and after a host rename by matching boot session.
+function sameMachine(record) {
+  if (typeof record.mid === "string") {
     const local = machineId();
-    if (local !== null) return record.mid === local;
+    if (local !== null && local !== record.mid) return false;
   }
-  if (parentAuthorized) return true;
+  if (record.host === hostname()) return true;
   const boot = bootSession();
-  return (boot !== null && record.boot === boot)
-    || (record.mid === undefined && record.host === hostname());
+  return boot !== null && record.boot === boot;
 }
 
 /** What to do when a record really does look like another computer's. */
@@ -460,8 +470,7 @@ function isLeaseOwner(value) {
     && Number.isFinite(value.createdAt)
     && value.createdAt > 0
     // Optional so a lease written by an older build stays readable rather
-    // than bricking startup on an "invalid lease" during the upgrade. One
-    // without it is this computer's or another's, and fails closed.
+    // than bricking startup on an "invalid lease" during the upgrade.
     && (value.mid === undefined || isMachineIdentity(value.mid))
     && (value.boot === undefined || isBootIdentity(value.boot))
     && (value.uptime === undefined || (Number.isInteger(value.uptime) && value.uptime >= 0))
@@ -761,8 +770,7 @@ function validateChildDelegation(dataDir, encoded) {
   const matchesLiveParent = (owner) => Boolean(owner
     && owner.pid === capability.pid
     && owner.token === capability.token
-    // The private capability proves delegation even if both probes fail.
-    && sameMachine(owner, true)
+    && sameMachine(owner)
     && ownerIsAlive(owner, probeDirectoryLock(parentLeasePath)));
   if (!matchesLiveParent(readOwner(parentLeasePath))) {
     throw invalid();

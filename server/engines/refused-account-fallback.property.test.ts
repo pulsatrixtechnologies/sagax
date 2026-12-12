@@ -5,7 +5,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { accountHoldsFrom, holdForModel } from "../../shared/account-hold.ts";
+import { accountHoldsFrom, holdForModel, runsOnNoAccount } from "../../shared/account-hold.ts";
 import { moveUnattendedRefusedAccount, type AccountChoice } from "./refused-account-fallback.ts";
 
 const ACCOUNTS = ["acct-a", "acct-b", "acct-c", "acct-d"];
@@ -64,6 +64,17 @@ function holdsOf(input: Input): Array<{ instanceId: string; kind: string; model?
   }
   return out;
 }
+
+// The mirror above and the expected move below answer for ids the generated
+// inputs use: "m1" to "m3" plain, no "::" computer row and no local flag, so
+// runsOnNoAccount is false for every one of them and the account-wide hold
+// covers every model of its account, exactly as the comment says. The
+// generated shapes are pinned so a future id shape that reads as a computer
+// model fails here first, not silently inside a property.
+it("the generated models are plain ids no account hold steps aside for", () => {
+  for (const model of MODELS) expect(runsOnNoAccount(model)).toBe(false);
+  expect(MODELS.some((model) => model.includes("::"))).toBe(false);
+});
 
 /** What the rules ask for, spelled out from the input. Null: the turn stays. */
 function expectedMove(input: Input): null | {

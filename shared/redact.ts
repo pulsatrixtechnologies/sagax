@@ -229,3 +229,32 @@ export function streamedSecretCut(text: string): number {
   }
   return cut;
 }
+
+/** A text the log has to write before its stream ends. The prefix of a secret that has not arrived yet is masked;
+ * a finished secret is left for the ordinary redaction, and ordinary words stay as they are. */
+export function maskUncertainSecretPrefix(text: string): string {
+  if (!text) return text;
+  let cut = text.length;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const outside of heldSecretScrubbers.values()) {
+      const at = outside ? outside(text, cut) : cut;
+      if (at < cut) { cut = at; moved = true; }
+    }
+  }
+  const begin = text.search(/-----BEGIN [A-Z ]*PRIVATE KEY-----/);
+  if (begin !== -1 && begin < cut) {
+    PEM_END.lastIndex = begin;
+    if (!PEM_END.exec(text)) cut = begin;
+  }
+  const line = text.slice(text.lastIndexOf("\n") + 1);
+  const shaped = /(?:^|[^A-Za-z0-9_])((?:om[dg]_|sk-|sk_|rk_|xai-|gsk_|csk-|hf_|pypi-AgE|gh[pousr]_|github_pat_|xox[abposr]-|xapp-|gl(?:pat|dt|rtr?)-|(?:AKIA|ASIA)|AIza|npm_|whsec_|ntn_|pplx-|SG\.|eyJ)[A-Za-z0-9._~+/=-]*)$/.exec(line);
+  const bearer = /Bearer\s+([A-Za-z0-9._~+/=-]+)$/i.exec(line);
+  for (const found of [shaped, bearer]) {
+    if (!found) continue;
+    const token = found[1]!;
+    const at = text.length - token.length;
+    if (at < cut && redactSecretsInText(token) === token) cut = at;
+  }
+  return cut < text.length ? text.slice(0, cut) + HELD_SECRET_MASK : text;
+}

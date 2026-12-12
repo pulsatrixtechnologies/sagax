@@ -505,7 +505,12 @@ describe("EventBus streamed text", () => {
     ];
     expect(summary(seen)).toEqual(expected);
     await bus.flush();
-    expect(summary(logged("thread-1"))).toEqual(expected);
+    // Listeners still receive each text when it is published, before the next event. The log does not: a text with
+    // no line break may still be the start of a secret, so each stream keeps its tail until the turn ends, even
+    // when a tool event arrives between the pieces. One line, the words in order.
+    expect(summary(logged("thread-1"))).toEqual([
+      "thread-1:item.started", "thread-1:item.completed", "thread-1:assistant_text:Let me checkDone late", "thread-1:turn.completed",
+    ]);
   });
 
   // A secret that arrives in two published texts: each half alone passes the masking, and the two lines of the log
@@ -569,8 +574,10 @@ describe("EventBus streamed text", () => {
       expect(text("thread-1")).toMatch(/^my key is «redacted \d+ chars» for now\ncurl -H "Authorization: Bearer «redacted \d+ chars»" there\n-----BEGIN PRIVATE KEY-----\n«redacted \d+ chars»\n-----END PRIVATE KEY-----\ndone$/);
     });
 
-    it("writes the text it was keeping when the stream ends, changes or is flushed, and keeps another instance's on a detach", async () => {
-      // the lines as they reach the disk, without a flush: a flush also writes what the log is keeping
+    it("writes the text it was keeping when the stream ends or is flushed, and keeps another stream's and another instance's", async () => {
+      // the lines as they reach the disk, without a flush: a flush also writes what the log is keeping.
+      // A stream change, a tool line or a usage line is not that end: each stream keeps its own tail until the turn
+      // ends. Writing the tail because another event arrived is what split a secret into two lines.
       const lines: RuntimeEvent[] = [];
       const bus = new EventBus((_path, data) => { for (const line of data.trim().split("\n")) lines.push(JSON.parse(line) as RuntimeEvent); });
       bus.publish(delta("first line\nunfinished", { eventId: "a1" }));
@@ -578,12 +585,17 @@ describe("EventBus streamed text", () => {
       expect(summary(lines)).toEqual(["thread-1:assistant_text:first line\n"]);
       bus.publish(delta("thinking", { eventId: "r1", streamKind: "reasoning_text" } as Partial<RuntimeEvent>));
       bus.publish(testEvent({ eventId: "tool", type: "item.started", itemType: "tool", title: "Read", turnId: "turn-1" } as Partial<RuntimeEvent>));
+      bus.publish(testEvent({ eventId: "usage", type: "thread.token-usage.updated", input: 2, output: 1, turnId: "turn-1" } as Partial<RuntimeEvent>));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(summary(lines)).toEqual(["thread-1:assistant_text:first line\n", "thread-1:item.started", "thread-1:thread.token-usage.updated"]);
+      bus.publish(testEvent({ eventId: "end", type: "turn.completed", ok: true, turnId: "turn-1" } as Partial<RuntimeEvent>));
       await vi.advanceTimersByTimeAsync(0);
       expect(summary(lines)).toEqual([
-        "thread-1:assistant_text:first line\n", "thread-1:assistant_text:unfinished", "thread-1:reasoning_text:thinking", "thread-1:item.started",
+        "thread-1:assistant_text:first line\n", "thread-1:item.started", "thread-1:thread.token-usage.updated",
+        "thread-1:assistant_text:unfinished", "thread-1:reasoning_text:thinking", "thread-1:turn.completed",
       ]);
       // a text written in two lines keeps its id on the first; a text written whole later keeps its own
-      expect(lines.map((event) => event.eventId).filter((id) => ["a1", "r1", "tool"].includes(id))).toEqual(["a1", "r1", "tool"]);
+      expect(lines.map((event) => event.eventId).filter((id) => ["a1", "r1", "tool"].includes(id))).toEqual(["a1", "tool", "r1"]);
 
       bus.publish(delta("still streaming", { threadId: "thread-2", providerInstanceId: "inst-2" }));
       bus.detach("inst-1");
@@ -591,6 +603,52 @@ describe("EventBus streamed text", () => {
       expect(lines.filter((event) => event.threadId === "thread-2")).toEqual([]);
       await bus.flush();
       expect(summary(lines.filter((event) => event.threadId === "thread-2"))).toEqual(["thread-2:assistant_text:still streaming"]);
+    });
+
+    const usage = () => testEvent({ eventId: "usage", type: "thread.token-usage.updated", input: 4, output: 1, turnId: "turn-1" } as Partial<RuntimeEvent>);
+
+    it("keeps one held value masked when a usage event arrives between the two halves of the same item", async () => {
+      noteFilledSecret("Zq7-invented-marker-Kp9");
+      const bus = new EventBus();
+      bus.publish(delta("say Zq7-inven", { itemId: "reply-1", eventId: "a" }));
+      bus.publish(usage());
+      bus.publish(delta("ted-marker-Kp9 now", { itemId: "reply-1", eventId: "b" }));
+      bus.publish(end());
+      await bus.flush();
+      const written = file("thread-1");
+      expect(written).not.toMatch(/Zq7-inven|ted-marker-Kp9|Zq7-invented-marker-Kp9/);
+      const deltas = logged("thread-1").filter((event) => event.type === "content.delta");
+      expect(deltas).toHaveLength(1);
+      expect(deltas[0]).toMatchObject({ delta: "say [credential] now" });
+      expect(logged("thread-1").some((event) => event.type === "thread.token-usage.updated")).toBe(true);
+    });
+
+    it("masks a held value's unfinished prefix when the log is flushed before the rest of it arrives", async () => {
+      noteFilledSecret("Zq7-invented-marker-Kp9");
+      const bus = new EventBus();
+      bus.publish(delta("say Zq7-inven", { itemId: "reply-1" }));
+      bus.publish(usage());
+      await bus.flush();
+      const written = file("thread-1");
+      expect(written).not.toMatch(/Zq7-inven|Zq7-invented/);
+      expect(written).toContain("••••••");
+      expect(written).toContain("say ");
+    });
+
+    it("holds two streams at once, so each held value stays whole across the other stream and a usage event", async () => {
+      noteFilledSecret("Zq7-invented-marker-Kp9");
+      noteFilledSecret("Qw8-other-marker-Lm2");
+      const bus = new EventBus();
+      bus.publish(delta("A Zq7-inven", { itemId: "reply-a" }));
+      bus.publish(delta("B Qw8-othe", { itemId: "reply-b", streamKind: "reasoning_text" }));
+      bus.publish(usage());
+      bus.publish(delta("ted-marker-Kp9.", { itemId: "reply-a" }));
+      bus.publish(delta("r-marker-Lm2.", { itemId: "reply-b", streamKind: "reasoning_text" }));
+      bus.publish(end());
+      await bus.flush();
+      const written = file("thread-1");
+      expect(written).not.toMatch(/Zq7-inven|ted-marker|Qw8-othe|r-marker|invented-marker|other-marker/);
+      expect(text("thread-1")).toBe("A [credential].B [credential].");
     });
   });
 

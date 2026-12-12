@@ -95,14 +95,33 @@ function ReaderComments({ pageId, call }: { pageId: string; call: PageCall }) {
   const [state, setState] = useState<{ comments: ReaderComment[]; enabled: boolean; allowed: boolean } | null>(null);
   const [read, setRead] = useState<PanelRead>("loading");
   const [attempt, setAttempt] = useState(0);
+  // the re-read after an action waits for its own effect pass, so its
+  // loading and its failure always reach the screen even when the previous
+  // list is still on it
+  const [readTick, setReadTick] = useState(0);
   const load = useCallback(() => {
+    // the read is on its way again: the actions of the list it will answer
+    // about are stale until it does
+    setRead("loading");
     api<{ comments: ReaderComment[]; enabled: boolean; allowed: boolean }>(`/api/pages/${encodeURIComponent(pageId)}/reader-comments`)
       .then((answer) => { setState(answer); setRead("ready"); })
-      // this read stands on its own: the person's own Try again asks for it too
+      // this read stands on its own: a re-read that fails after an approve or
+      // a delete shows its failure beside the list it could not answer for,
+      // and Try again reads it again without acting a second time
       .catch(() => setRead("failed"));
   }, [pageId]);
   useEffect(() => { load(); }, [load, attempt]);
-  if (!state) {
+  // the re-read runs on its own tick, after the action's render pass: the
+  // panel then shows the read on its way (or its failure) instead of the
+  // stale list, even while the previous list is still on the screen
+  useEffect(() => {
+    if (readTick === 0) return;
+    const timer = setTimeout(load, 0);
+    return () => clearTimeout(timer);
+  }, [readTick, load]);
+  // loading and failure are handled even when a previous list exists: the
+  // stale actions stay out until the read answers
+  if (!state || read !== "ready") {
     return (
       <section aria-label={t("pages.readers.title")} data-page-readers className="flex flex-col gap-2">
         {read === "failed"
@@ -116,7 +135,7 @@ function ReaderComments({ pageId, call }: { pageId: string; call: PageCall }) {
     if (answer) setState({ ...state, enabled: next });
   };
   const act = async (path: string, init: RequestInit) => {
-    if (await call<{ ok: true }>(path, init)) load();
+    if (await call<{ ok: true }>(path, init)) setReadTick((n) => n + 1);
   };
   const pending = state.comments.filter((entry) => entry.status === "pending");
   const approved = state.comments.filter((entry) => entry.status === "approved");

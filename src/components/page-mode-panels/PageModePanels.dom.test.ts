@@ -52,7 +52,7 @@ const page = {
 
 let root: Root | null = null;
 let host: HTMLElement;
-const call = vi.fn(async () => ({ ok: true, page, version: 4, comment: { id: "c9", at: 1, text: "Kept" } }));
+const call = vi.fn(async (...args: [string, RequestInit]) => ({ ok: true, page, version: 4, comment: { id: "c9", at: 1, text: "Kept" }, ...(args[1].method ? { usedMethod: args[1].method } : {}) }));
 const shell = (name: string, closing = false): PanelShell => ({ name, motion: { closing, exitProps: closing ? { inert: true, "aria-hidden": true } : {} } });
 
 beforeEach(() => {
@@ -228,6 +228,32 @@ describe("Comments", () => {
     await flush();
     expect(side().querySelector("[data-page-readers] [data-page-side-notice]")).toBeNull();
     expect(side().querySelector("[role=switch]")).not.toBeNull();
+  });
+
+  it("hides the stale actions once a reader's comment changed and the next read fails, and Try again reads without acting again", async () => {
+    vi.useFakeTimers();
+    answers.readers = { enabled: true, allowed: true, comments: [{ id: "r1", at: 60_000, name: "Ada", text: "Clear.", status: "pending" }] };
+    await render(panel());
+    click(side().querySelector<HTMLButtonElement>("[data-reader-comment-approve]")!);
+    await flush();
+    expect(call).toHaveBeenCalledWith("/reader-comments/r1/approve", expect.objectContaining({ method: "POST" }));
+    // the approval went through; the read that follows it fails
+    fail = (path) => path.endsWith("/reader-comments");
+    await act(async () => { await Promise.resolve(); vi.advanceTimersByTime(0); });
+    // the stale Approve is gone and the failed read says so
+    const notice = side().querySelector("[data-page-readers] [data-page-side-notice='danger']")!;
+    expect(notice.textContent).toContain(t("pages.readers.loadFailed"));
+    expect(side().querySelector("[data-reader-comment-approve]")).toBeNull();
+    // Try again reads the readers' comments again and acts nothing
+    fail = () => false;
+    click(notice.querySelector("[data-page-side-retry]"));
+    await flush();
+    expect(side().querySelector("[data-page-readers] [data-page-side-notice]")).toBeNull();
+    expect(side().querySelector("[role=switch]")).not.toBeNull();
+    // the approval is not repeated: no second action, only the read that
+    // failed is asked for again
+    expect(call.mock.calls.map(([path]) => path).filter((path) => path.endsWith("/approve"))).toHaveLength(1);
+    expect(call.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual(["POST"]);
   });
 
   it("shows the shape of what is coming while the comments are read", async () => {

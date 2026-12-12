@@ -13,7 +13,7 @@ const problem = (id: string, kind: ProblemRow["kind"], reason: string): ProblemR
   id, at: NOW - 1000, kind, reason, botId: "b", botName: "Atlas", ownerPrincipalId: "pr_a", threadId: "t", title: "Digest", engine: "claude", detail: "429",
 });
 
-function setup() {
+function setup(overrides: Partial<OpsDeps> = {}) {
   const saved: SettingsChanges[] = [];
   const ring = new ServerLogRing({ now: () => NOW });
   ring.push("info", "[engines] ok");
@@ -29,6 +29,7 @@ function setup() {
       saved.push(changes);
     },
     now: () => NOW,
+    ...overrides,
   };
   return { saved, console: fakeConsole(opsRoutes(deps), () => NOW) };
 }
@@ -74,6 +75,38 @@ describe("ops", () => {
     expect(all.body.items[0]).toMatchObject({ kind: "failed", bot: { id: "b", name: "Atlas" }, reason: "rate_limited", label: "Le fournisseur limite le débit", threadId: "t", title: "Digest" });
     expect((await console.call("GET", "incidents?kind=stalled")).body.items.map((item: { id: string }) => item.id)).toEqual(["p3"]);
     expect((await console.call("GET", "incidents?kind=refused")).status).toBe(400);
+  });
+
+  it("incidents of a shared bot: a member reads only the rows of their own conversations, an administrator reads all (D-20261210-003)", async () => {
+    // One bot of pr_ada's shared with pr_beck, one bot of pr_beck's own. Each row records whose conversation it is;
+    // the last row of the shared bot was written before that, and names no one.
+    const row = (id: string, botId: string, owner: string, person: string | undefined, threadId: string, title: string): ProblemRow => ({
+      ...problem(id, "failed", "rate_limited"), botId, botName: botId === "shared" ? "Shared" : "Helper", ownerPrincipalId: owner, threadId, title,
+      ...(person ? { personPrincipalId: person } : {}),
+    });
+    const { console } = setup({
+      problems: () => [
+        row("ada-row", "shared", "pr_ada", "pr_ada", "t-ada", "Lighthouse lamps"),
+        row("beck-row", "shared", "pr_ada", "pr_beck", "t-beck", "Harbor survey"),
+        row("old-row", "shared", "pr_ada", undefined, "t-old", "Tide tables"),
+        row("beck-own", "helper", "pr_beck", "pr_beck", "t-helper", "Pier lights"),
+      ],
+      botsOwnedBy: (principalId) => (principalId === "pr_ada" ? ["shared"] : principalId === "pr_beck" ? ["helper"] : []),
+    });
+    const items = async (input: { principalId?: string; ownOnly?: boolean; role?: "employee" }, query = "") =>
+      (await console.call("GET", `incidents${query}`, input)).body.items as Array<{ id: string; threadId: string; title: string }>;
+    // the owner of the shared bot: their own conversation only; nothing of the other person's, title and thread id included
+    const ada = await items({ principalId: "pr_ada", ownOnly: true, role: "employee" });
+    expect(ada.map((item) => [item.id, item.threadId, item.title])).toEqual([["ada-row", "t-ada", "Lighthouse lamps"]]);
+    expect(JSON.stringify(ada)).not.toMatch(/t-beck|Harbor survey|t-old|Tide tables/);
+    expect(await items({ principalId: "pr_ada", ownOnly: true, role: "employee" }, "?q=harbor")).toEqual([]);
+    // the person the bot is shared with: the page is open to them for their own bot only, and there they read theirs
+    const beck = await items({ principalId: "pr_beck", ownOnly: true, role: "employee" });
+    expect(beck.map((item) => [item.id, item.threadId, item.title])).toEqual([["beck-own", "t-helper", "Pier lights"]]);
+    // the administrator: every row, as before, the one that names no person included
+    expect((await items({ principalId: "pr_admin" })).map((item) => [item.id, item.threadId, item.title])).toEqual([
+      ["ada-row", "t-ada", "Lighthouse lamps"], ["beck-row", "t-beck", "Harbor survey"], ["old-row", "t-old", "Tide tables"], ["beck-own", "t-helper", "Pier lights"],
+    ]);
   });
 
   it("settings: the shape, strict changes, refusals", async () => {

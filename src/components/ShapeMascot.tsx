@@ -522,9 +522,9 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
           // The root (breath, roll, lift) is a CSS transform on the HTML box.
           // An SVG transform here restyles every slice on every frame. It scales
           // with the laid-out size (input.drawn), the pixels the box really takes.
-          // The old svg move group was inside the root. Keep that order on
-          // the common box so the eyes, skin and move effects turn together.
-          const root = playing ? mul(frame.root, motionNumbers(playing.motion)) : frame.root;
+          // The SVG move group wrapped the body. Apply the root first so
+          // an orbit rotates the pose's offset along with the body and eyes.
+          const root = playing ? mul(motionNumbers(playing.motion), frame.root) : frame.root;
           const box = refs.box.current;
           if (box) {
             writeCssRoot(box, root, input.drawn);

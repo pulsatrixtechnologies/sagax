@@ -170,7 +170,73 @@ describe("the protocol revision", () => {
     await client.initialize("fixture", AbortSignal.timeout(5_000));
     await client.request("tools/list", {}, AbortSignal.timeout(5_000));
     expect(fake.initializes).toEqual([{ protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fixture", version: "1" } }]);
-    expect(fake.seenHeaders.at(-1)?.["mcp-protocol-version"]).toBe("2025-06-18");
+    const carried = fake.seenHeaders.map((headers) => headers["mcp-protocol-version"]).filter((value): value is string => typeof value === "string");
+    expect(carried, "the revision the server answered, on the initialized notice and on tools/list").toEqual(["2025-06-18", "2025-06-18"]);
+  });
+
+  it("asks a strict older server once more, with the previous revision, when it refuses this one", async () => {
+    const offered: string[] = [];
+    client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, { fetch: async (_url, init) => {
+      const frame = JSON.parse(String(init?.body)) as { id?: number; method?: string; params?: { protocolVersion?: string } };
+      if (frame.method === "initialize") offered.push(frame.params?.protocolVersion ?? "");
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0", id: frame.id ?? null,
+        error: { code: -32022, message: "Unsupported protocol version", data: { supported: ["2024-10-07"], requested: frame.params?.protocolVersion } },
+      }), { status: 400, headers: { "content-type": "application/json" } });
+    } });
+    await expect(client.initialize("fixture", AbortSignal.timeout(5_000)), "a second refusal stops there").rejects.toMatchObject({ kind: "status", status: 400 });
+    expect(offered).toEqual(["2025-11-25", "2025-06-18"]);
+  });
+
+  it("does not ask again when the refusal is not about the revision", async () => {
+    let initializes = 0;
+    client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, { fetch: async (_url, init) => {
+      const frame = JSON.parse(String(init?.body)) as { id?: number; method?: string };
+      if (frame.method === "initialize") initializes += 1;
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: frame.id ?? null, error: { code: -32600, message: "Invalid request" } }), { status: 400, headers: { "content-type": "application/json" } });
+    } });
+    await expect(client.initialize("fixture", AbortSignal.timeout(5_000))).rejects.toMatchObject({ kind: "status", status: 400 });
+    expect(initializes, "only an explicit version refusal is retried").toBe(1);
+  });
+
+  it("reaches that server on the previous revision and keeps the session it accepted", async () => {
+    const seen: string[] = [];
+    client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, { fetch: async (_url, init) => {
+      const frame = JSON.parse(String(init?.body)) as { id?: number; method?: string; params?: { protocolVersion?: string } };
+      const headers = new Headers(init?.headers);
+      const revision = frame.params?.protocolVersion ?? headers.get("mcp-protocol-version") ?? "-";
+      seen.push(`${frame.method}:${revision}:${headers.get("mcp-session-id") ?? "-"}`);
+      if (frame.method === "initialize" && frame.params?.protocolVersion === "2025-11-25") {
+        return new Response(JSON.stringify({
+          jsonrpc: "2.0", id: frame.id,
+          error: { code: -32022, message: "Unsupported protocol version", data: { supported: ["2025-06-18"], requested: "2025-11-25" } },
+        }), { status: 400, headers: { "content-type": "application/json" } });
+      }
+      if (frame.method === "tools/list" && seen.filter((line) => line.startsWith("tools/list:")).length > 1) {
+        return new Response(JSON.stringify({
+          jsonrpc: "2.0", id: frame.id,
+          error: { code: -32022, message: "Unsupported protocol version", data: { supported: ["2025-06-18"] } },
+        }), { status: 400, headers: { "content-type": "application/json" } });
+      }
+      if (frame.id === undefined) return new Response(null, { status: 202 });
+      const result = frame.method === "initialize"
+        ? { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "lab", version: "1" } }
+        : { tools: [{ name: "notes" }] };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }), {
+        headers: { "content-type": "application/json", ...(frame.method === "initialize" ? { "mcp-session-id": "sess-kept" } : {}) },
+      });
+    } });
+    await client.initialize("fixture", AbortSignal.timeout(5_000));
+    await expect(client.request("tools/list", {}, AbortSignal.timeout(5_000))).resolves.toEqual({ tools: [{ name: "notes" }] });
+    const before = seen.length;
+    await expect(client.request("tools/list", {}, AbortSignal.timeout(5_000)), "a later refusal does not open the handshake again").rejects.toMatchObject({ status: 400 });
+    expect(seen.slice(0, before)).toEqual([
+      "initialize:2025-11-25:-",
+      "initialize:2025-06-18:-",
+      "notifications/initialized:2025-06-18:sess-kept",
+      "tools/list:2025-06-18:sess-kept",
+    ]);
+    expect(seen.slice(before).every((line) => !line.startsWith("initialize:"))).toBe(true);
   });
 
   it("never puts on the wire an answered revision that is not a date", async () => {

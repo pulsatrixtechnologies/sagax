@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import type { AppConfig } from "../config.ts";
-import { AFTER_TIMEOUT_START_MS } from "../mcp/mcp-health.ts";
 import { claimedNotice, createMcpServersHost } from "./mcp-servers-host.ts";
 
 const dirs: string[] = [];
@@ -175,7 +174,7 @@ it("a start check that ran out of time is told apart, and the check after it get
   expect(Object.keys(host.mounted(PAUL)), "left out after its check ran out of time").toEqual([]);
   host.health.engineFailed(PAUL.id, ["mail"]);
   await host.health.settled();
-  expect(waits, "the usual short wait first, then the longer one").toEqual([undefined, AFTER_TIMEOUT_START_MS]);
+  expect(waits, "the usual short wait first, then the longer one").toEqual([undefined, 20_000]);
   expect(Object.keys(host.mounted(PAUL))).toEqual(["mail"]);
 });
 

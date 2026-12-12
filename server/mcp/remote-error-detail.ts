@@ -59,7 +59,8 @@ export async function readHttpErrorDetail(response: Response, signal?: AbortSign
 
 /** Everything configured for a URL server that its error text must not echo: the address (whole, without its query,
  * its path, long path segments, query values), every header value (whole, the key after an authorization scheme, and
- * word by word) and any `more`. Longest first, so a value that holds another is masked whole. */
+ * word by word) and any `more`. Empty text is left out; a short header is not. Longest first, so a value that holds
+ * another is masked whole. */
 export function configuredRemoteValues(spec: { url: string; headers: Record<string, string> }, more: ReadonlyArray<string | undefined> = []): string[] {
   const values = new Set<string>([spec.url]);
   try {
@@ -77,5 +78,5 @@ export function configuredRemoteValues(spec: { url: string; headers: Record<stri
     for (const word of value.split(/\s+/)) if (word.length >= 8) values.add(word);
   }
   for (const value of more) if (value) values.add(value);
-  return [...values].filter((value) => value.length >= 4).sort((a, b) => b.length - a.length);
+  return [...values].filter((value) => value.length > 0).sort((a, b) => b.length - a.length);
 }

@@ -61,6 +61,8 @@ export class McpRpcError extends McpHttpError {
  * keeps talking cannot fill memory. */
 export const MAX_REMOTE_MCP_BYTES = 32 * 1024 * 1024;
 const PROTOCOL_VERSION = "2025-11-25";
+/** Asked once more when a server explicitly refuses the revision above. */
+const PRIOR_PROTOCOL_VERSION = "2025-06-18";
 
 /** How long a URL server may take to initialize and list its tools, over
  * the internet: the Test button's budget, and a searched server's at a bot's
@@ -88,6 +90,13 @@ interface Pending {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** The server named the protocol revision as what it refused (HTTP 400, or a JSON-RPC error). Any other refusal stands. */
+function explicitVersionRefusal(error: unknown): boolean {
+  const named = (text: string) => /protocol[\s_-]?version/i.test(text);
+  if (error instanceof McpRpcError) return error.code === -32022 || named(error.detail);
+  return error instanceof McpHttpError && error.kind === "status" && error.status === 400 && named(error.responseDetail ?? "");
 }
 
 /** Validate private proxy configuration without including secrets in errors. */
@@ -275,11 +284,20 @@ export class RemoteMcpClient {
   }
 
   private async initializeSession(clientName: string, signal: AbortSignal): Promise<unknown> {
-    const result = await this.request("initialize", {
-      protocolVersion: PROTOCOL_VERSION,
+    const handshake = (revision: string) => ({
+      protocolVersion: revision,
       capabilities: {},
       clientInfo: { name: clientName, version: "1" },
-    }, signal);
+    });
+    let result: unknown;
+    try {
+      result = await this.request("initialize", handshake(PROTOCOL_VERSION), signal);
+    } catch (error) {
+      // One more try, with the previous revision, only when the server says the revision is what it refused.
+      // A server that answers with an older revision does not throw, so a connection it already accepted is not opened again.
+      if (!explicitVersionRefusal(error)) throw error;
+      result = await this.request("initialize", handshake(PRIOR_PROTOCOL_VERSION), signal);
+    }
     const generation = this.sseGeneration;
     // Only a revision shaped like one goes on later requests: the answer is the server's text, and it becomes a header.
     if (isRecord(result) && typeof result.protocolVersion === "string" && /^\d{4}-\d{2}-\d{2}$/.test(result.protocolVersion)) this.protocolVersion = result.protocolVersion;

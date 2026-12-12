@@ -631,7 +631,7 @@ describe("remote MCP probe", () => {
   });
 
   it("says what the server answered with a refused request, with nothing configured left in it", async () => {
-    const key = "plum-header-key-41", short = "qz7k2m";
+    const key = "plum-header-key-41", short = "qz7k2m", tiny = "k7q";
     let said = `Bad request for ${key}`;
     const strict = await strictServer((frame) => (frame.method === "initialize" ? null : { code: -32022, message: said, data: { supported: ["2025-11-25"] } }));
     try {
@@ -641,6 +641,10 @@ describe("remote MCP probe", () => {
       said = `Refused\n  the   credential ${short}`;
       const shortKey = await probeMcpServer({ type: "http", url: strict.url, headers: { Authorization: `Bearer ${short}` }, enabled: false }, 2_000);
       expect(shortKey, "a short key after its scheme is hidden too, on one line").toEqual({ ok: false, error: "The server answered HTTP 400: Refused the credential [redacted] (supported: 2025-11-25)" });
+
+      said = `Refused the fixture header ${tiny}`;
+      const tinyHeader = await probeMcpServer({ type: "http", url: strict.url, headers: { "X-Fixture": tiny }, enabled: false }, 2_000);
+      expect(tinyHeader, "a three-character header is hidden too").toEqual({ ok: false, error: "The server answered HTTP 400: Refused the fixture header [redacted] (supported: 2025-11-25)" });
 
       said = `${"x".repeat(230)} ${key}`;
       const long = await probeMcpServer({ type: "http", url: strict.url, headers: { Authorization: `Bearer ${key}` }, enabled: false }, 2_000);

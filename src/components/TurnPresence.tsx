@@ -6,6 +6,7 @@
 // the pointer is over the line or it has the keyboard focus, always on a touch
 // screen; the chat bar has no Stop of its own.
 import { useEffect, useRef, useState } from "react";
+import type { WireTurnTiming } from "../../shared/wire";
 import { Square } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -70,6 +71,7 @@ export function TurnPresence({
   seed = "",
   answering = false,
   since = null,
+  timing,
   ultracode = false,
   streamThreadId = null,
   typing,
@@ -89,6 +91,7 @@ export function TurnPresence({
   answering?: boolean;
   /** Turn start (epoch ms). The elapsed readout counts from this while thinking. */
   since?: number | null;
+  timing?: WireTurnTiming;
   /** Ultracode effort: purple activity shimmer while the turn runs. */
   ultracode?: boolean;
   /** the thread whose in-flight answer text (useStreaming) means typing */
@@ -156,6 +159,12 @@ export function TurnPresence({
     ) : null;
   }
   const showWorking = presencePhase !== "answer";
+  const startup = mode === "thinking" && phase === THINKING_PHASE && timing?.wakeAt !== undefined
+    ? timing.launchingAt !== undefined ? { key: "chat.activity.startEngine" as const, at: timing.launchingAt }
+      : timing.toolsAt !== undefined ? { key: "chat.activity.connectTools" as const, at: timing.toolsAt }
+        : { key: "chat.activity.wake" as const, at: timing.wakeAt }
+    : undefined;
+  const clock = startup?.at ?? since;
   const list = phrases && phrases.length > 0 ? phrases : label ? [label] : undefined;
   return (
     <div className={cn("turn-presence flex flex-col items-start", ultracode && visible && "ultracode-active")}>
@@ -171,14 +180,14 @@ export function TurnPresence({
           <BotActivityIndicator
             bot={bot}
             mode={mode}
-            phrases={list}
-            phase={phase ?? (list ? `label:${list[0]}` : THINKING_PHASE)}
+            phrases={startup ? [t(startup.key)] : list}
+            phase={startup?.key ?? phase ?? (list ? `label:${list[0]}` : THINKING_PHASE)}
             seed={seed}
             ultracode={ultracode}
             active={presencePhase === "think"}
           />
-          {presencePhase === "think" && since != null && (
-            <WorkingTimer since={since} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
+          {presencePhase === "think" && clock != null && (
+            <WorkingTimer since={clock} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
           )}
           {presencePhase === "think" && mode === "thinking" && quietSince != null && <QuietAge since={quietSince} />}
           {stop && <TurnStopButton onStop={stop} />}

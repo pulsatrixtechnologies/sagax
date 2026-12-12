@@ -350,6 +350,7 @@ export function ChatViewShell(m: Record<string, any>) {
             phase={activity.phase}
             quietSince={activity.stepSince ?? null}
             seed={`${bot.id}:${bot.threadId ?? ""}:${busySince ?? ""}`}
+            timing={currentTask?.turnTiming}
             since={busySince}
             answering={popping !== null}
             // D-20261204-015: the conversation's Stop, where the bar is

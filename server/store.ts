@@ -4001,7 +4001,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * instead of keeping one of them beside the new ones. */
   noteConversationTiming(threadId: string, timing: WireTurnTiming): void {
     const clean: WireTurnTiming = {};
-    for (const key of ["queueMs", "firstResponseMs", "firstWordMs", "engineStartMs", "totalMs"] as const) {
+    for (const key of ["queueMs", "firstResponseMs", "firstWordMs", "engineStartMs", "totalMs", "wakeAt", "toolsAt", "launchingAt"] as const) {
       const value = wholeMs(timing[key]);
       if (value !== undefined) clean[key] = value;
     }

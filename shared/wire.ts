@@ -228,6 +228,10 @@ export interface CacheKeepWarmStatus {
  * (server/turns/turn-trace.ts). Each field is there once its moment
  * happened. #4215: send to first word, where it went, and the total. */
 export interface WireTurnTiming {
+  /** Live startup milestones (epoch ms). Omitted once the engine is ready. */
+  wakeAt?: number;
+  toolsAt?: number;
+  launchingAt?: number;
   /** the send arrived (or, when it did not wait for a warm-up, the person's
    * message was stored) -> the turn was handed to the engine */
   queueMs?: number;

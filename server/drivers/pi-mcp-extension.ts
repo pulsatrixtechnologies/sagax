@@ -11,13 +11,15 @@
 // frame per line (no MCP SDK, no Content-Length framing) — see
 // server/mcp/mcp-bridge.ts and server/drivers/agents-proxy.ts. This client matches
 // that exactly.
+import { PI_SIGN_IN_VARIABLES } from "./pi-sign-in-env.ts";
+export { PI_SIGN_IN_VARIABLES, withoutSignIns } from "./pi-sign-in-env.ts";
+
 import { Type, type TObjectOptions, type TSchema, type TSchemaOptions } from "typebox";
 import { readFileSync, writeFileSync } from "node:fs";
 import { foreignMailboxAccessDenied } from "../../shared/mailbox-user.ts";
 import { allowsTool, canUseMcpServer, parseToolScope, type ToolIdentity } from "../../shared/tool-scope.ts";
 import { ASK_USER_TOOL, formatQuestionAnswers, MAX_OPTIONS, MAX_QUESTIONS, parseAskQuestions, QUESTION_UNANSWERED_NOTE } from "../../shared/ask-question.ts";
 import { CALL_TOOL, directoryCallTarget, isDirectoryTool } from "../mcp/mcp-directory.ts";
-import { PI_SIGN_IN_VARIABLES } from "../mcp/pi-sign-ins.ts";
 import {
   StdioMcp,
   type McpServerDef,
@@ -174,10 +176,6 @@ interface PiExtensionApi {
   getActiveTools?(): string[];
   setActiveTools?(names: string[]): void;
 }
-
-// #4410: the sign-in list this file and the stdio MCP client share lives in
-// server/mcp/pi-sign-ins.ts (PI_SIGN_IN_VARIABLES), below both, so the client
-// does not import this module for it (the cycle #7429 found).
 
 /** #4410: a `tool_call` of pi's shell runs its command with the sign-ins
  * unset first (pi's shell inherits pi's variables). Mutates the call's

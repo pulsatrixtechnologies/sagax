@@ -267,7 +267,17 @@ describe("madge circular dependencies", () => {
     expect(circularCount("src")).toBe(MAX.src);
   });
 
+  // #7429 recorded 15 cycles before #7411. The zero check is a known
+  // failure, so an increase needs its own test name for CI to reject it.
+  // Share the scan even when either test runs alone or in shuffled order.
+  let serverCycles: number | undefined;
+  const serverCount = () => (serverCycles ??= circularCount("server"));
+
+  it("server does not exceed the 15 cycles recorded in #7429", { timeout: hostTimeout(180_000) }, () => {
+    expect(serverCount()).toBeLessThanOrEqual(15);
+  });
+
   it("server stays at its ceiling", { timeout: hostTimeout(180_000) }, () => {
-    expect(circularCount("server")).toBe(MAX.server);
+    expect(serverCount()).toBe(MAX.server);
   });
 });

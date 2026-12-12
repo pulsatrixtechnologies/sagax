@@ -46,8 +46,7 @@ import type { createChatCompletions } from "./openai-chat-completion.ts";
 import { MAX_DELIVERED_THREADS } from "./openai-chat-shared.ts";
 
 /** A server that reads this many prompt tokens a second or more keeps the
- * wide core: the tools it adds to the short list (4 tools, about 735 tokens,
- * in a direct chat) are read in a fraction of a second, less than the one
+ * wide core: the tools it adds to the short list are read in a fraction of a second, less than the one
  * extra model call a search costs. */
 export const FAST_PROMPT_READ_TOKENS_PER_SECOND = 5_000;
 /** Fewer tokens read than this say nothing about speed: the wait is then
@@ -76,15 +75,13 @@ export interface ChatToolListServer {
   now?: () => number;
 }
 
-/** The short list of a compact turn: the chat-turn core, the bot's own pins,
- * and every tool `named` by the conversation's own prompt or by a guide it
- * can be served (prompt-named-tools.ts) that the wide list of this turn
- * lists, so a bot is never told to call a tool it is not shown. A tool the
- * wide list itself leaves to a search stays there. If this mount exceeds
- * the fold, openai-chat-turn.ts restores the original core and pins. */
+const GUIDE_SEARCH = "If a guide names a Sagax tool missing from your list, use agents_search_tools with its name, then agents_call_tool to run it.";
+
+/** Add only names the wide core would have listed. The window fallback
+ * restores the original pins if even this list exceeds the fold. */
 export function shortToolList<T extends CompactPromptInput>(compact: T, agentsEnv?: Record<string, string | undefined>, named: Iterable<string> = []): T {
   const coordinating = agentsEnv ? catalogProfileFromEnv(agentsEnv).coordinating : false;
-  const kept = [...new Set([...guideNamedTools(), ...named])].filter((name) =>
+  const kept = [...named].filter((name) =>
     compactListed(name, { core: "default", pinned: NO_PINS, coordinating }) && !compactListed(name, { core: "used", pinned: NO_PINS, coordinating }));
   const core = chatTurnCore(compact);
   return { ...core, agents: { ...core.agents, pinned: [...new Set([...compact.agents.pinned, ...kept])].sort() } };
@@ -164,7 +161,16 @@ export function createChatToolList(server: ChatToolListServer = {}) {
       if (!decided) return turn;
       const kept = new Set([...(named.get(turn.threadId) ?? []), ...agentToolsNamedIn(turnPromptTexts(turn))]);
       remember(named, turn.threadId, kept);
-      return { ...turn, compactPrompt: shortToolList(compact, turn.integrations?.agents?.env, kept) };
+      // D-20261212-010: local turns search for tools named only by a guide.
+      // Keep the online union even when a measured slow reader gets a short list.
+      const names = server.localModel ? kept : new Set([...guideNamedTools(), ...kept]);
+      const compactPrompt = shortToolList(compact, turn.integrations?.agents?.env, names);
+      if (!server.localModel || !turn.integrations?.agents) return { ...turn, compactPrompt };
+      const system = [turn.system, GUIDE_SEARCH].filter(Boolean).join("\n\n");
+      return {
+        ...turn, compactPrompt, system,
+        ...(turn.systemStable !== undefined ? { systemStable: [turn.systemStable, GUIDE_SEARCH].filter(Boolean).join("\n\n") } : {}),
+      };
     },
     /** `complete` with the list in its fixed order, and each streamed answer measured. */
     measured(complete: ChatComplete): ChatComplete {

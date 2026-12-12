@@ -103,7 +103,7 @@ describe("an injected local model's engine config", () => {
     expect(mode(join(kimi, "config.toml"))).toBe(0o600);
   });
 
-  // Ours, not upstream's: a person who keeps the engine config as a link to a file elsewhere keeps that link.
+  // A person who keeps the engine config as a link to a file elsewhere keeps that link.
   it.skipIf(!posix)("keeps a config.toml that is a link, and tightens the file it points to", () => {
     const root = temp("demo-grok-linked-config-");
     const elsewhere = join(root, "elsewhere");

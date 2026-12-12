@@ -125,13 +125,17 @@ describe("schedule model, property tests (#6173)", () => {
       // seven days come back as daily, Monday to Friday as weekdays, the
       // last day of a year as 31, so the model itself may differ.
       const secondExpression = expressionOf(second as ScheduleModel);
-      // Two distinct parses of one expression must give the same model:
-      // this fails when a read-back drops a time or changes a day, which
-      // comparing the same serialization twice would not catch.
-      const again = cronToScheduleModel(built.expression);
-      expect(again, built.expression).not.toBeNull();
-      expect(secondExpression, built.expression).toBe(expressionOf(again as ScheduleModel));
-    }), { seed: 6173, numRuns: 100 });
+      // Reparse the normalized output. Reading the original twice hides
+      // a parser that consistently drops one more time on each round trip.
+      const again = cronToScheduleModel(secondExpression);
+      expect(again, secondExpression).not.toBeNull();
+      expect(expressionOf(again as ScheduleModel), built.expression).toBe(secondExpression);
+    }), {
+      seed: 6173,
+      numRuns: 100,
+      // Three hours sharing a minute expose successive losses from a single hour list.
+      examples: [[defaultScheduleModel({ frequency: "daily", times: ["01:10", "02:10", "03:10"] })]],
+    });
   });
 
   it("a built expression with a default model never fails to read back as a model", () => {

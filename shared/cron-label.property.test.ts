@@ -5,9 +5,8 @@
 // fields, empty, Unicode, very long, with or without ";"), the words of the
 // schedule never throw, never carry "undefined"/"NaN"/"null", and either say
 // the schedule clearly or fall back to the custom label, never the raw
-// expression. The fallback itself is protected by:
-//   "out of range fields fall back: month 99 reads as Custom schedule"
-//   ("61 9 * * *", kept as a passing property, not a defect).
+// expression.
+// Check invalid fields and impossible calendar dates in both languages.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -130,40 +129,46 @@ describe("the sentence of a schedule (#6173, parsing what a person stated)", () 
     );
   });
 
-  // Kept property, fails on main and passes with the fix: "61 9 * * *" once
-  // read "Every day at 61:00", a time no clock has. Now the minute is in
-  // range, so the sentence falls back to the custom label and its next runs
-  // say the rest.
-  it("out of range fields fall back: month 99 reads as Custom schedule", () => {
+  // Day 31 passes the field range check even in April. Exercise the
+  // selected month as well as the individual fields in both languages.
+  it("falls back to the custom label for invalid fields and impossible dates", () => {
     fc.assert(
       fc.property(
         fc.oneof(
           fc.integer({ min: 60, max: 500 }).map((minute) => `${minute} 9 * * *`),
           fc.integer({ min: 24, max: 100 }).map((hour) => `30 ${hour} * * *`),
           fc.integer({ min: 32, max: 100 }).map((day) => `30 9 ${day} * *`),
-          // A yearly day no month has: "30 9 32 6 *" once read "Yearly on
-          // June 32", "30 9 0 6 *" "June 0"; now the custom label, in both
-          // languages.
-          fc
-            .tuple(
-              fc.integer({ min: 0, max: 0 }),
-              fc.integer({ min: 1, max: 12 }),
-            )
+          fc.constant("30 9 0 * *"),
+          fc.tuple(fc.oneof(fc.constant(0), fc.integer({ min: 32, max: 100 })), fc.integer({ min: 1, max: 12 }))
             .map(([day, month]) => `30 9 ${day} ${month} *`),
-          fc
-            .tuple(
-              fc.integer({ min: 32, max: 100 }),
-              fc.integer({ min: 1, max: 12 }),
-            )
-            .map(([day, month]) => `30 9 ${day} ${month} *`),
+          fc.constantFrom("30 2", "31 2", "31 4", "31 6", "31 9", "31 11", "31 APR")
+            .map((date) => `30 9 ${date} *`),
         ),
-        fc.constantFrom(...LOCALES),
-        (expression, locale) => {
-          const schedule = { type: "cron" as const, expression, timeZone: "UTC" };
-          expect(cronScheduleWords(schedule, locale)).toBe(cronCustomLabel(locale));
+        (expression) => {
+          for (const locale of LOCALES) {
+            expect(cronScheduleWords({ expression }, locale), expression).toBe(cronCustomLabel(locale));
+          }
         },
       ),
-      { numRuns: 200 },
+      {
+        numRuns: 200,
+        examples: [["30 9 31 2 *"], ["30 9 31 4 *"], ["30 9 31 APR *"], ["30 9 31 4 *; 15 12 31 4 *"]],
+      },
     );
+  });
+
+  it("keeps the last possible day of each month, including leap day", () => {
+    // A yearly schedule can run in a leap year even if this year is not one.
+    // A month list can still match March even when February has no 31st.
+    for (const locale of LOCALES) {
+      expect(cronScheduleWords({ expression: "30 9 31 FEB,MAR *" }, locale)).toContain("31");
+    }
+    for (let month = 1; month <= 12; month++) {
+      const day = new Date(Date.UTC(2000, month, 0)).getUTCDate();
+      const expression = `30 9 ${day} ${month} *`;
+      for (const locale of LOCALES) {
+        expect(cronScheduleWords({ expression }, locale), expression).toContain(String(day));
+      }
+    }
   });
 });

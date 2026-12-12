@@ -1,4 +1,4 @@
-import { describeCron, describeCronList, type CronLocale } from "./cron-describe.ts";
+import { describeCron, describeCronList, isPossibleCronDate, type CronLocale } from "./cron-describe.ts";
 import { plainTimeZone } from "./plain-time-zone.ts";
 import type { RoutineCronSchedule } from "./routine-schedule.ts";
 
@@ -52,9 +52,8 @@ export function cronScheduleWords(schedule: Pick<RoutineCronSchedule, "expressio
       // describeCron (its day field only takes 1 to 31), so the short form
       // must not say "day 32" (#6173).
       else if (monthDay !== null && monthDay >= 1 && monthDay <= 31) label = fr ? `Le ${monthDay === 1 ? "1er" : monthDay} du mois à ${time}` : `Monthly on day ${monthDay} at ${time}`;
-    // Same for a yearly schedule ("30 9 32 6 *"): no June has a day 32, so
-    // the sentence must not say "June 32" and fall back instead (#6173).
-    } else if (weekday === "*" && /^\d+$/.test(month ?? "") && monthDay !== null && monthDay >= 1 && monthDay <= 31) {
+    } else if (weekday === "*" && /^\d+$/.test(month ?? "") && monthDay !== null) {
+      if (!isPossibleCronDate(monthDay, Number(month))) return cronCustomLabel(locale);
       const name = MONTHS[locale][Number(month) - 1];
       if (name) label = fr ? `Chaque année, le ${monthDay === 1 ? "1er" : monthDay} ${name}, à ${time}` : `Yearly on ${name} ${monthDay} at ${time}`;
     } else if (day === "*" && month === "*") {

@@ -101,7 +101,8 @@ export function ModelSection({ bot }: { bot: Bot }) {
  * its pick-only form, over the engines that take pictures; a model known
  * not to read pictures, including one the catalogue marked, is left out.
  * Its first row goes back to the bot's
- * own model. A saved model no engine offers now stays named, and says so. */
+ * own model. A saved model no engine offers now, or one that cannot read
+ * pictures, stays named, and says so. */
 export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }) {
   const { state, dispatch } = useStore();
   const plain = useSettingsSurface() === "plain";
@@ -110,7 +111,7 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
   const reads = state.instances.filter(photoEngine);
   const engine = saved ? reads.find((instance) => instance.instanceId === saved.instanceId) : undefined;
   const row = saved ? engine?.models.options.find((option) => option.id === saved.model) : undefined;
-  const missing = Boolean(saved) && (!row || engine?.snapshot.state !== "available");
+  const missing = Boolean(saved) && (!row || !modelReadsPictures(row) || engine?.snapshot.state !== "available");
   const name = saved ? row?.label ?? saved.model : t("botModel.photos.same");
   const save = (imageModelSelection: { instanceId: string; model: string } | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection } });
   const label = (

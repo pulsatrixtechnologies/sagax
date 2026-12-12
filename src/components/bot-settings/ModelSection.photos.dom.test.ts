@@ -124,6 +124,19 @@ describe("Bot > Model > Photo model", () => {
     expect(fixture.instances.filter((instance) => menu.engine!(instance)).map((instance) => instance.instanceId)).toEqual(["lens"]);
   });
 
+  it("shows a saved choice the catalogue says cannot read pictures as unavailable after a refresh, beside a text-only main engine", async () => {
+    const [writer, lens] = withCatalogPictures([
+      engine("writer", "Nimbus", [["nimbus-large", "Nimbus Large"]], false),
+      engine("lens", "Lens", [["lens-eye", "Lens Eye"], ["lens-open", "Lens Open"]], true),
+    ], (_driver, id) => (id === "lens-eye" ? { vision: false } : undefined));
+    fixture.instances = [writer!, lens!];
+    const row = await render(bot({ imageModelSelection: { instanceId: "lens", model: "lens-eye" } }));
+    const eye = lens!.models.options.find((option) => option.id === "lens-eye")!;
+    expect(choose().model!(eye)).toBe(false);
+    expect(row?.dataset.botPhotoModel).toBe("unavailable");
+    expect(row?.querySelector("[data-photo-model-unavailable]")?.textContent).toBe("This model is not available right now. The bot's own model reads the photos until it comes back.");
+  });
+
   it("saves the picked model on the bot, and null when the first row puts the bot's own model back", async () => {
     await render(bot());
     choose().onPick({ instanceId: "computer", model: "acme-vision" });

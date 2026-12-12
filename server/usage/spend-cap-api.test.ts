@@ -16,6 +16,10 @@ import { ORGANIZE_MARKER } from "../memory/memory-organize.ts";
 import { TIDY_MARKER } from "../memory/memory-tidy.ts";
 import { readUsage } from "./usage-ledger.ts";
 
+// D-20261210-017: the helper now picks the newest small model in the
+// fixture catalog. Give it a fixture price independent of the live list.
+const helperModel = "claude-haiku-5-5";
+
 describe("spend cap and prices through real turns", () => {
   let session: VerificationServer;
   let layerDir: string;
@@ -82,7 +86,7 @@ describe("spend cap and prices through real turns", () => {
     }
     await expect.poll(rows).toHaveLength(1);
     expect(rows()[0]).toMatchObject({
-      botId: bot.id, botName: bot.name, driverKind: "claudeAgent", model: "claude-haiku-4-5",
+      botId: bot.id, botName: bot.name, driverKind: "claudeAgent", model: helperModel,
       input: 15, output: 5, cachedInput: 2, costUsd: 0.01, costSource: "reported",
       trigger: { kind: "bot", botId: bot.id }, threadId: expect.stringMatching(/^memory-/),
     });
@@ -133,6 +137,9 @@ describe("spend cap and prices through real turns", () => {
     session = await launchVerificationServer({ ...process.env,
       FAKE_CLAUDE_TEXT_RESULT: JSON.stringify({ type: "result", result: '{"moves":[]}', ...metadata }),
     }, undefined, undefined, undefined, { dir: layerDir, licenseKey: "fixture-key" });
+    expect((await put({ billing: { currency: "USD", prices: {
+      [helperModel]: { inputPerMillion: 1, outputPerMillion: 5 },
+    } } })).status).toBe(200);
     const { bot } = await control(["new-bot", "--name", "Helper usage"]);
     expect((await api(`/api/bots/${bot.id}/memory/file`, {
       method: "PUT", headers: { "content-type": "application/json" },

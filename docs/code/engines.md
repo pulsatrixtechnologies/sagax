@@ -661,6 +661,24 @@ Test: `server/auto-limit-continue.e2e.test.ts` (fake CLI
 `FAKE_CLAUDE_LIMIT_MID_TURN_FILE`), `server/usage/limit-failover-host.test.ts`
 (account rotation).
 
+## Both chat APIs read whole stream events (upstream #9412)
+
+The chat completions reader and the Responses reader
+(`server/drivers/openai-chat-completion.ts`) take a provider's stream through
+`SseFrames` (`server/drivers/sse-frames.ts`), one event at a time, never one
+line at a time: an event's `data:` lines are joined with newlines, and a line
+may end with LF, CRLF or a lone CR. A JSON value sent over several `data:`
+lines used to be a malformed frame (chat completions: "provider stream
+contained a malformed completion frame"; Responses: "a malformed response
+event"), and a stream of lone CRs was never read. A server that ends each
+`data:` line with one newline and never sends a blank line still reads line
+by line: an event ends as soon as its joined data is a whole JSON value or
+`[DONE]`. What a closed stream leaves unfinished keeps its rule: only the
+last piece may be incomplete, and a plain JSON body answered to a stream
+request is still read as an error body. An `error:` line is not read by these
+readers, as before. Tests: `server/drivers/sse-frames.test.ts`,
+`server/drivers/openai-chat-sse-events.test.ts`.
+
 ## OpenAI's API runs on /v1/responses (2026-10-29)
 
 The OpenAI instance (`openai-compat` with `catalog: "openai"`) sends a bot's

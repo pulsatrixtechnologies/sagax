@@ -355,7 +355,7 @@ class AttachmentReservation {
     if (available < required) {
       throw statusError(
         507,
-        `attachments storage is full (limit ${ATTACHMENTS_MAX_BYTES} bytes)`,
+        `attachments storage is full (limit ${ATTACHMENTS_MAX_BYTES} bytes). Free space in the attachments folder in the workspace data directory.`,
       );
     }
     // Unknown-length HTTP bodies reserve in bounded chunks. Taking whatever

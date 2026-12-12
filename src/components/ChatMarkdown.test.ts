@@ -1295,3 +1295,9 @@ it("renders mermaid strictly and serves repeat views from cache", async () => {
     vi.doUnmock("mermaid");
   }
 });
+
+it("preserves ordered list numbering after intervening prose", () => {
+  const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: "1. Seed\n\nPause here.\n\n7. Harvest\n\nPause again.\n\n0. Reset" }));
+  expect(html).toMatch(/<ol\b[^>]*start="7"/);
+  expect(html).toMatch(/<ol\b[^>]*start="0"/);
+});

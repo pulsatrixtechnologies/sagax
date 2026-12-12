@@ -28,14 +28,19 @@ it("lowers only shrinking pins, removes deleted pins, and preserves the rest of 
     ].join("\r\n");
     writeFileSync(pinFile, source);
 
-    lowerSizePins(root);
+    expect(lowerSizePins(root)).toEqual([
+      '- `"src/shrunk.ts"`: 1200 to 2 lines',
+      '- `"src/empty.ts"`: 1200 to 0 lines',
+      '- `"src/deleted.ts"`: removed (file deleted, previously 1200 lines)',
+    ]);
     const expected = source
       .replace("1200, // keep this comment", "2, // keep this comment")
       .replace('"src/empty.ts": 1200,', '"src/empty.ts": 0,')
       .replace('  "src/deleted.ts": 1200,\r\n', "");
     expect(readFileSync(pinFile, "utf8")).toBe(expected);
 
-    lowerSizePins(root);
+    // The only mismatch left is a larger file. Never raise its pin or propose a PR.
+    expect(lowerSizePins(root)).toEqual([]);
     expect(readFileSync(pinFile, "utf8")).toBe(expected);
   } finally {
     rmSync(root, { recursive: true, force: true });

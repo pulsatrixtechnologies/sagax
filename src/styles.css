@@ -4156,6 +4156,16 @@ html[data-morph="close"][data-morph-kind="record"]::view-transition-new(root) {
   animation-duration: var(--transition-duration-micro);
   animation-timing-function: var(--ease-exit);
 }
+/* Without a returning card, only the old profile snapshot fades. */
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-group(*),
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-old(*),
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-new(*) {
+  animation-duration: var(--transition-duration-fade);
+  animation-timing-function: linear;
+}
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-old(.morph-image) {
+  visibility: visible;
+}
 /* The Team Map action popover repeats the same name as its bot card. */
 html[data-morph="open"][data-morph-kind="bot"] [data-team-map-popover] {
   visibility: hidden;

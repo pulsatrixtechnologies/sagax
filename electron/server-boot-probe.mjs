@@ -55,6 +55,21 @@ export function listeningSignal() {
   };
 }
 
+/**
+ * A boot that ran out of time while this child is still ours is not a dead
+ * server (#6833). Stopping it posts a shutdown the child reads only once it
+ * finishes loading, which shuts down a server that was only slow, and the
+ * recovery dialog says the bot server stopped while that process is still
+ * coming up. Keep it and adopt it when it answers. A switch pauses the
+ * supervisor and must still reap the child it started.
+ *
+ * @param {{ outcome?: string }} identity
+ * @param {{ exited?: boolean, current?: boolean, shuttingDown?: boolean, paused?: boolean }} state
+ */
+export function keepSlowBootChild(identity, { exited = false, current = false, shuttingDown = false, paused = false } = {}) {
+  return identity?.outcome === "timeout" && current === true && exited !== true && shuttingDown !== true && paused !== true;
+}
+
 /** @param {number} port @param {{ outcome: string, waitedMs?: number }} identity */
 export function bootFailureMessage(port, identity) {
   if (identity.outcome === "exited") return `child on port ${port} exited before answering /api/health`;

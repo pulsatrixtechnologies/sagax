@@ -39,12 +39,16 @@ import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials,
 import { flushSessionCookies } from "./session-persistence.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
 import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
-import { authorizeDesktopServerBoot, bootFailureMessage, listeningSignal, pollServerIdentity, syncDesktopMutationToken, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
+import { authorizeDesktopServerBoot, bootFailureMessage, keepSlowBootChild, listeningSignal, pollServerIdentity, syncDesktopMutationToken, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
 import { createServerSupervisor } from "./server-supervisor.mjs";
 import { createBootUiHandler } from "./boot-ui.mjs";
 import { forwardBootUiRequest } from "./boot-ui-forward.mjs";
 import { createUiSnapshotStore } from "./ui-snapshot.mjs";
 import { serverChildLaunch } from "./server-child-launch.mjs";
+import { serverChildEnvironment } from "./server-child-environment.mjs";
+import { buildBootErrorPage } from "./boot-error-page.mjs";
+import { adoptWhenReady } from "./server-child-adoption.mjs";
+import { listUserDataNames, stopServerChild, UTILITY_SERVER_STOP_TIMEOUT_MS } from "./utility-server-stop.mjs";
 import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-link.mjs";
 import { createOrganizationEntry, ORGANIZATION_DEEP_LINK, isOrganizationDeepLink, takeOrganizationDeepLink, organizationRestartIntent, withOrganizationRestartIntent, withoutOrganizationRestartIntent } from "./organization-entry.mjs";
 import { chatLinkFrom, chatLinkFromCommandLine as chatLinkInArgv } from "./chat-link.mjs";
@@ -852,7 +856,6 @@ let companyRestoreCommitting = false;
 let companyBackupConfigurationRevision = 0;
 const managedDesktopRelay = createManagedDesktopRelay();
 const utilityServerExits = new WeakMap();
-const UTILITY_SERVER_STOP_TIMEOUT_MS = 6_500;
 const trustedApprovalMode = createTrustedApprovalModeCoordinator({ randomId: randomUUID });
 const desktopMutationToken = randomBytes(32).toString("base64url");
 // One id for this launch of the app, given to every server child it starts:
@@ -952,45 +955,8 @@ function desktopDataDir() {
   return resolvedDesktopDataDir;
 }
 
-async function stopUtilityServer(proc, timeoutMs = UTILITY_SERVER_STOP_TIMEOUT_MS) {
-  if (!proc) return true;
-  const exited = utilityServerExits.get(proc);
-  if (!exited) return false;
-  const kill = () => {
-    try {
-      proc.kill();
-    } catch {
-      // The tracked exit promise below is still the authority. A throw can mean
-      // the process crossed the exit boundary immediately before kill().
-    }
-  };
-  const exitWithin = (ms) => {
-    let timer;
-    return Promise.race([
-      exited.then(() => true),
-      new Promise((resolve) => {
-        timer = setTimeout(() => resolve(false), ms);
-        timer.unref?.();
-      }),
-    ]).finally(() => clearTimeout(timer));
-  };
-  // The server's graceful stop (server/process/graceful-shutdown.ts): its
-  // turns drain and its deferred saves land. Windows has no SIGTERM, and
-  // kill() there ends the process at once, so it is asked over the parent
-  // port, and killed only when it did not stop in time (#4107, #3812).
-  let asked = false;
-  try {
-    proc.postMessage({ type: "sagax:graceful-stop" });
-    asked = true;
-  } catch {
-    // Already gone, or its port closed: kill() below.
-  }
-  const windowsAsked = asked && process.platform === "win32";
-  if (!windowsAsked) kill();
-  const stopped = await exitWithin(timeoutMs);
-  if (stopped || !windowsAsked) return stopped;
-  kill();
-  return exitWithin(timeoutMs);
+function stopUtilityServer(proc, options = {}) {
+  return stopServerChild(proc, utilityServerExits.get(proc), UTILITY_SERVER_STOP_TIMEOUT_MS, options);
 }
 let phoneSecretIdentity = null;
 let desktopRemoteAccess = null;
@@ -1840,6 +1806,31 @@ function receivePhoneSecretSave(proc, rawMessage) {
   return true;
 }
 
+// The boot probe already gave up, and the child is still the one we forked:
+// poll once more and adopt it if it answers as ours (electron/server-child-
+// adoption.mjs; one decision for the boot, recovery and the environment
+// switch). giveUp only when this was a recovery hold (the supervisor is
+// waiting); a first boot that never became ready leaves the window's own
+// error page alone.
+function adoptKeptChild(proc, port, listening, onFailed) {
+  void adoptWhenReady({
+    proc, port, listening,
+    bootTimeoutMs: SERVER_LISTENING_GRACE_MS,
+    listeningGraceMs: SERVER_LISTENING_GRACE_MS,
+    capability: { token: desktopMutationToken, companionToken: companionMutationToken },
+    isCurrent: () => serverSupervisor.isCurrent(proc),
+    isShuttingDown: () => desktopShutdownStarted,
+    // The claim is spent here: only a child this start still owns adopts.
+    adopt: (adopted, adoptedPort) => {
+      SERVER_PORT = adoptedPort;
+      return serverSupervisor.ready(adopted);
+    },
+    log: (line) => slog(line),
+  }).then((outcome) => {
+    if (outcome === "failed") onFailed();
+  });
+}
+
 async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir())) {
   if (desktopShutdownStarted) return { proc: null, abort: true };
   // A bootstrap beside index.js that turns on Node's compile cache for this
@@ -1848,44 +1839,20 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     resourcesPath: process.resourcesPath,
     userData: app.getPath("userData"),
   });
-  const childEnv = {
-    ...process.env,
-    // The desktop parent owns the durable data-directory lease. Each utility
-    // server gets only a private capability that validates that same live
-    // owner; fallback-port children must not race to replace the parent lease.
-    ...desktopDataDirLease.utilityServerLeaseEnvironment(),
-    SAGAX_DATA_DIR: dataDir,
-    // The app's language, for the first bot's greeting (#2803).
-    SAGAX_DESKTOP_LANGUAGE: recoveryLanguage(),
-    // A packaged utility child must never fall back to a descriptor inherited
-    // from the launching shell. It starts fail-closed until this exact main
-    // process sends the private in-memory connection after spawn.
-    SAGAX_DESKTOP_PARENT: "1",
-    SAGAX_DESKTOP_LAUNCH_ID: desktopLaunchId,
-    SAGAX_STATIC_DIR: path.join(process.resourcesPath, "ui"),
-    SAGAX_RESOURCES_PATH: process.resourcesPath,
-    SAGAX_SKILLS_DIR: path.join(process.resourcesPath, "skills"),
-    SAGAX_PORT: String(port),
-    // the server advertises this to remote clients so version skew is visible
-    SAGAX_APP_VERSION: app.getVersion(),
-    SAGAX_USER_DATA: app.getPath("userData"),
-    // "we could not read your keys" must not reach the UI as "you have none"
-    SAGAX_CREDENTIAL_STORE: credentialStoreUnavailable ? "unavailable" : "ok",
-    // one env var per stored workspace secret (xai/box/voice/OpenCode Go);
-    // the server prefers these over config.json, whose plaintext fields
-    // the boot migration has deleted
-    ...workspaceCredentialEnv(secureCredentials),
-    // The key of the server's encrypted MCP sign-in vault. It lives in
-    // credentials.bin; without it the server refuses to invent another.
-    ...(typeof secureCredentials.mcpOAuthKey === "string" && /^[0-9a-f]{64}$/.test(secureCredentials.mcpOAuthKey)
-      ? { SAGAX_MCP_OAUTH_KEY: secureCredentials.mcpOAuthKey }
-      : {}),
-  };
-  // After "Reset saved keys" the key above is new: the server moves aside the stores sealed with the dropped one.
-  delete childEnv.SAGAX_VAULT_KEY_RESET;
-  const credentialReset = lastCredentialReset(listUserDataNames());
-  if (credentialReset) childEnv.SAGAX_VAULT_KEY_RESET = credentialReset;
-  delete childEnv.SAGAX_BROWSER_CONNECTION;
+  const childEnv = serverChildEnvironment({
+    dataDir,
+    port,
+    resourcesPath: process.resourcesPath,
+    appVersion: app.getVersion(),
+    userData: app.getPath("userData"),
+    language: recoveryLanguage(),
+    credentialStoreStatus: credentialStoreUnavailable ? "unavailable" : "ok",
+    credentialEnv: workspaceCredentialEnv(secureCredentials),
+    mcpOAuthKey: secureCredentials.mcpOAuthKey,
+    leaseEnv: desktopDataDirLease.utilityServerLeaseEnvironment(),
+    launchId: desktopLaunchId,
+    vaultKeyReset: lastCredentialReset(listUserDataNames(CREDENTIALS_FILE)),
+  });
   // Set here or not at all, never inherited from the launching shell. The
   // bootstrap removes it before the server runs, so nothing the server
   // spawns sees it.
@@ -1951,6 +1918,15 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     resolveServerExit();
     slog(`exited code=${code}`);
   });
+  // A previous start's child that outlived its probe or its stop still holds
+  // the port: refuse to fork a sibling onto it (#6833). The pending child is
+  // never reaped here: whoever kept it owns it, and the fork above stays a
+  // child of this process like every other, so a quit stops it.
+  const pending = serverSupervisor.pendingChild();
+  if (pending && pending !== proc) {
+    slog(`child on port ${port} is still running; refusing to start a sibling server`);
+    return { proc: null, reason: "stuck-child", abort: true };
+  }
   serverSupervisor.watch(proc);
   // wait for the port to answer (fresh machine: first boot writes data dirs).
   // Identity check is by PID: a dev harness server has the same API shape,
@@ -1994,9 +1970,38 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   });
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };
   slog(bootFailureMessage(port, identity));
-  const stopped = await stopUtilityServer(proc);
+  // #6833: a child that is only slow stays the owned server. Stopping it, or
+  // reporting recovery exhausted when the stop does not land, is the dialog
+  // "The bot server stopped" while the process later answers. A paused
+  // supervisor (an environment switch) still reaps the child it started.
+  if (keepSlowBootChild(identity, {
+    exited,
+    current: serverSupervisor.isCurrent(proc),
+    shuttingDown: desktopShutdownStarted,
+    paused: serverSupervisor.isPaused(),
+  })) {
+    slog(`child on port ${port} is still starting; keeping it until it answers`);
+    // Tracked as pending before the adoption can report: no other caller
+    // reads this child as dead, and the next start does not fork a sibling
+    // onto the port it still holds (#6833).
+    serverSupervisor.holdPending(proc);
+    adoptKeptChild(proc, port, listening, () => serverSupervisor.giveUp());
+    return { proc: null, reason: identity.outcome, abort: true, pending: true };
+  }
+  // Never-ready: do not post a graceful stop. The child applies that message
+  // when it finishes loading, and shuts down a server that was only slow.
+  const stopped = await stopUtilityServer(proc, { graceful: false });
+  if (!stopped && serverSupervisor.isCurrent(proc) && !desktopShutdownStarted && !serverSupervisor.isPaused()) {
+    slog(`child on port ${port} did not exit after termination; waiting before giving up`);
+    serverSupervisor.holdPending(proc);
+    adoptKeptChild(proc, port, listening, () => serverSupervisor.giveUp());
+    return { proc: null, reason: "stuck-child", abort: true, pending: true };
+  }
   if (!stopped) {
     slog(`child on port ${port} did not exit after termination; refusing to start a sibling server`);
+    // The child outlived its termination: it holds the port. Track it so
+    // nothing forks a sibling onto that port and it cannot look dead (#6833).
+    serverSupervisor.holdPending(proc);
   }
   return { proc: null, reason: stopped ? identity.outcome : "stuck-child", abort: !stopped };
 }
@@ -2016,6 +2021,11 @@ async function startServerPackagedOnce() {
     let sawForeignOwner = false;
     for (const port of PACKAGED_SERVER_PORTS) {
       if (desktopShutdownStarted) return false;
+      // A kept slow child (timed out, still loading) owns the app now:
+      // adoptWhenReady will make it the server or report it stopped once.
+      // The remaining ports of this schedule must not fork siblings onto
+      // the same machine while it runs (#6833).
+      if (serverSupervisor.pendingChild()) return false;
       const started = await startServerOn(port);
       if (started.proc) {
         SERVER_PORT = port;
@@ -2037,28 +2047,9 @@ async function startServerPackagedOnce() {
   return false;
 }
 
-// The page is built at failure time (not import time): the message depends on
-// how the boot failed, and the log path comes from LOG_DIR so Windows and
-// Linux users see their real location instead of a macOS guess. The link
-// opens the log through the window's setWindowOpenHandler, which routes to
-// the platform handler.
-function escapeHtml(value) {
-  return value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-}
-
-function buildErrorPage({ allPortsOccupied }) {
-  const serverLogPath = path.join(LOG_DIR, "server.log");
-  const serverLogHref = pathToFileURL(serverLogPath).href;
-  const reason = allPortsOccupied
-    ? "Every Sagax port answered health checks from another process — likely a second copy of the app, or another program on ports 8799–28799. Quit that program, then quit and reopen Sagax."
-    : "The background server didn't come up in time — this is usually slow startup, not a port conflict. Quit and reopen Sagax.";
-  return (
-    "data:text/html;charset=utf-8," +
-    encodeURIComponent(
-      `<body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;background:#070707;color:#fcfcfc;font:15px -apple-system,system-ui"><div style="text-align:center;max-width:360px"><div style="font-size:40px">🐭</div><h2 style="font-weight:600;margin:12px 0 6px">Couldn't start the bot server</h2><p style="color:#fcfcfc99;line-height:1.5">${escapeHtml(reason)} If it keeps happening, check <a target="_blank" rel="noopener" href="${serverLogHref}" style="color:#fcfcfc">${escapeHtml(serverLogPath)}</a>.</p></div></body>`,
-    )
-  );
-}
+// The page the window shows when the server never came up: the message and
+// the log link live in electron/boot-error-page.mjs (#6833: moved, unchanged).
+const buildErrorPage = ({ allPortsOccupied }) => buildBootErrorPage({ allPortsOccupied, serverLogPath: path.join(LOG_DIR, "server.log"), toHref: (value) => pathToFileURL(value).href });
 
 // How long one packaged-server child gets to answer /api/health before the
 // parent reaps it and tries the next port. Wall-clock, deliberately generous:
@@ -3137,8 +3128,14 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
           // with the lease still held — the same "stuck-child" refusal
           // startServerOn applies to a sibling server. An absent or
           // already-exited child is a successful stop.
-          const proc = serverProc;
+          // The supervisor's pending child, not a reference this switch took
+          // at ready(): a kept slow child is owned without being ready
+          // (#6833), and its start's own adoption claims it here.
+          const proc = serverSupervisor.pendingChild();
+          if (proc && !serverSupervisor.claimPending(proc)) return;
           if (proc && !(await stopUtilityServer(proc))) throw new Error("the server child did not stop");
+          const ready = serverProc;
+          if (ready && !(await stopUtilityServer(ready))) throw new Error("the server child did not stop");
         },
         releaseLease: async () => {
           desktopDataDirLease?.release();
@@ -3164,7 +3161,14 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
         rollback: async () => {
           // Owns the restart on every failure path: kill a survived child,
           // hand the lease back, bring the old environment up.
-          if (startedProc) await stopUtilityServer(startedProc);
+          if (startedProc) {
+            // A kept slow child the target's start left behind: the switch
+            // owns it now (the start's adoption will not claim it), so it
+            // cannot keep writing to the target folder after the lease
+            // moves back (#6833).
+            serverSupervisor.forgetPending(startedProc);
+            await stopUtilityServer(startedProc);
+          }
           try {
             desktopDataDirLease?.release();
           } catch (error) {
@@ -5665,10 +5669,6 @@ async function saveWorkspaceCredential(name, value, options) {
     },
     applyToHarness,
   );
-}
-
-function listUserDataNames() {
-  try { return fs.readdirSync(path.dirname(CREDENTIALS_FILE)); } catch { return []; }
 }
 
 // Saved keys this launch could not read, and the person's way out: move the unreadable file aside and restart.

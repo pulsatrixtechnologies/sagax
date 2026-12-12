@@ -208,6 +208,62 @@ describe("loadedIdsFromPayloads", () => {
 });
 
 describe("mergeLocalInject", () => {
+  it("keeps the native catalog window and chat id, and the old loaded flags when that catalog is absent", async () => {
+    const native = await mergeLocalInject(
+      { default: "", options: [] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        const href = String(url);
+        if (href.endsWith(":1234/api/v1/models")) {
+          return new Response(JSON.stringify({ models: [
+            { type: "llm", key: "harbor-chat", id: "harbor-chat-variant", max_context_length: 32000, loaded_instances: [
+              { config: { context_length: 12000 } }, { config: { context_length: 6000 } },
+            ] },
+            { type: "llm", key: "harbor-shelf", max_context_length: 16000, loaded_instances: [] },
+            { type: "llm", key: "harbor-odd", max_context_length: 3.2 },
+            { type: "llm", key: "harbor-quiet" },
+            { type: "embedding", key: "harbor-embed", max_context_length: 2048 },
+          ] }), { status: 200 });
+        }
+        if (href.endsWith(":1234/v1/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "harbor-chat-variant" }, { id: "old-only" }] }), { status: 200 });
+        }
+        if (href.endsWith(":1234/api/v0/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "old-only", state: "loaded" }] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    const rows = native.options.filter((option) => option.id.startsWith("lmstudio::")).map((option) => ({
+      id: option.id,
+      ...(option.contextWindow ? { contextWindow: option.contextWindow } : {}),
+      ...(option.loaded ? { loaded: true as const } : {}),
+    }));
+    expect(rows).toEqual([
+      { id: "lmstudio::harbor-chat", contextWindow: 6000, loaded: true },
+      { id: "lmstudio::harbor-shelf", contextWindow: 16000 },
+      { id: "lmstudio::harbor-odd" },
+      { id: "lmstudio::harbor-quiet" },
+    ]);
+
+    const old = await mergeLocalInject(
+      { default: "", options: [] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        const href = String(url);
+        if (href.endsWith(":1234/v1/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat" }, { id: "other" }] }), { status: 200 });
+        }
+        if (href.endsWith(":1234/api/v0/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat", state: "loaded" }, { id: "other", state: "not-loaded" }] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    expect(old.options.find((option) => option.id === "lmstudio::demo-chat")?.loaded).toBe(true);
+    expect(old.options.find((option) => option.id === "lmstudio::other")?.loaded).toBeUndefined();
+  });
+
   it("marks oMLX /v1/models/status loaded rows, not the default_model", async () => {
     const catalog = await mergeLocalInject(
       { default: "keep", options: [{ id: "keep", label: "Keep" }] },

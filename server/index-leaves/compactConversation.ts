@@ -4,6 +4,7 @@
  * conversation it read and its context entries, so the turn's context
  * selection does not read and turn every message into text a second time. */
 import { foldPoint, deterministicSummary, draftSummary } from "../context/compaction-summary.ts";
+import { compactionLine, compactionWriter } from "../../shared/summary-choice.ts";
 import { contextWindowFor, nativeCompactionPoint, shouldCompact, compactBudget, compactAtFor } from "../context/context-budget.ts";
 import { selectReplay, MAX_SUMMARY_BYTES, DEFAULT_REBUILD_BYTES } from "../context/context-rebuild.ts";
 import { autoCompactWindow } from "../drivers/claude.ts";
@@ -37,21 +38,36 @@ async function compactConversation(input: {
   const history = selected.transcript.filter(entry => entry.id);
   if (!history.length) return unchanged;
   // A stale engine session (2026-10-20) is not resumed: fold now so the
-  // turn starts a new one from the summary and the latest turns. The
-  // summary is the deterministic one: no model call on the person's wait.
+  // turn starts a new one from the summary and the latest turns. A long
+  // pause uses the summary model when one is chosen and the bot's model
+  // is not an explicit pin. Otherwise the fold stays deterministic.
   const stale = manual ? null : host.staleEngineSession(threadId, task, instance, messages, excludedIds);
   if (stale) {
     const fresh = history.some(entry => entry.id !== record?.id);
     const fold = foldPoint(history) ?? foldPoint(history, 1) ?? { folded: history, firstKeptId: "" };
     const foldedThroughId = fold.folded.at(-1)?.id;
     const anchorId = context.at(-1)?.id;
+    const idlePlan = stale === "idle"
+      ? compactionWriter({
+        idle: true,
+        summary: host.summaryModelFor?.(bot) ?? null,
+        bot: { instanceId: instance.instanceId, model, explicit: bot.modelSelection?.auto !== true },
+      })
+      : { writer: null, note: null };
+    let idleSwitched = false;
     if (fresh && foldedThroughId && foldedThroughId !== record?.id && anchorId) {
       const id = `ctx-${createHash("sha256").update(`${threadId}:${anchorId}:${fold.firstKeptId}`).digest("hex").slice(0, 24)}`;
       const current = host.store.taskByThread(bot.id, threadId);
       if (!current) return;
       if (!current.contextSummaries?.some(entry => entry.id === id)) {
         const bytes = history.reduce((n, entry) => n + Buffer.byteLength(entry.text), 0);
-        const entry = { id, at: Date.now(), summary: redactSecretsInText(remindAfterCompaction(deterministicSummary(fold.folded), bot.finishUntil)), firstKeptId: fold.firstKeptId,
+        let summary = deterministicSummary(fold.folded);
+        if (idlePlan.writer?.source === "summary") {
+          const writer = host.sideJobs?.text("compaction", bot.id, { instance });
+          summary = await draftSummary(fold.folded, { signal: AbortSignal.timeout(20_000), generateText: writer?.generateText });
+          idleSwitched = summary.includes("Model-written historical summary");
+        }
+        const entry = { id, at: Date.now(), summary: redactSecretsInText(remindAfterCompaction(summary, bot.finishUntil)), firstKeptId: fold.firstKeptId,
           foldedThroughId, anchorId, tokensBefore: Math.ceil(bytes / 4), stale: true as const };
         host.store.patchTask(bot.id, threadId, { contextSummaries: [...(current.contextSummaries ?? []), entry].slice(-host.CONTEXT_SUMMARIES_KEPT) });
       }
@@ -64,7 +80,8 @@ async function compactConversation(input: {
           ? { contextSummaries: current.contextSummaries.map(entry => entry.id === record.id ? { ...entry, stale: true as const } : entry) } : {})
       });
     } else return;
-    console.info(`[context] ${bot.id} ${threadId}: engine session not resumed (${stale === "idle" ? "thread quiet for hours" : "session too large"}); new session from the summary`);
+    const idleLine = `[context] ${bot.id} ${threadId}: engine session not resumed (${stale === "idle" ? "thread quiet for hours" : "session too large"}); new session from the summary`;
+    console.info(compactionLine(idleLine, idleSwitched ? idlePlan.note : null));
     return;
   }
   const measurement = task.lastContextModel === `${instance.instanceId}:${model}` && !task.rewound ? task.usage?.context : undefined;

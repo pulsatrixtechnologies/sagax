@@ -142,6 +142,20 @@ describe("createBotsMessagesRoutes", () => {
       });
     }
 
+    it.each(["/api/threads/work/respond", "/api/bots/worker/respond"])("%s checks access before reporting replacement", async path => {
+      const answerNote = "Replaced by a newer question";
+      const deps = approvalDeps({
+        requestedTaskBot: () => ({ ...bot, id: "worker", threadId: "work" }),
+        store: { ...baseDeps().store, messagesFor: () => [{ card: { requestId: "old", expired: true, answerNote } }] },
+        cardAnswerRefusal: vi.fn().mockReturnValueOnce("Not addressed to you").mockReturnValue(null),
+      });
+      const body = { threadId: "work", requestId: "old", behavior: "answer" };
+      expect((await call(deps, { path, body })).sent).toEqual({ status: 403, body: { error: "Not addressed to you" } });
+      expect((await call(deps, { path, body })).sent).toEqual({ status: 409, body: { error: answerNote } });
+      expect(deps.saveOwnerRuleFromCard).not.toHaveBeenCalled();
+      expect(deps.answerRequest).not.toHaveBeenCalled();
+    });
+
     it.each(["/api/threads/t1/respond", "/api/bots/b1/respond"])("%s answers through the original owner, key, rule and engine checks", async path => {
       const deps = approvalDeps();
       const result = await call(deps, { path, body: { threadId: "t1", requestId: "view-1", behavior: "allow", rule: "allow", stepUp: "signed-key" } });

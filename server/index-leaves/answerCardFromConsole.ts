@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** answerCardFromConsole (#1388). Pure move from server/index.ts. */
+import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 export type Host = Record<string, any>;
 
 export function createAnswerCardFromConsole(getHost: () => Host): any {
@@ -17,7 +18,10 @@ async function answerCardFromConsole(viewer: OrgAdminViewer, threadId: string, r
   if (!message || !card || !host.isApprovalCardMessage(message)) return { ok: false, status: 404, code: "not_found", message: "No such approval." };
   const bot = host.botForApproval(threadId, message);
   if (!bot) return { ok: false, status: 404, code: "not_found", message: "No such approval." };
-  if (card.answered || card.dismissed || card.expired) return { ok: false, status: 409, code: "card_not_pending", message: "This approval was already answered or has expired." };
+  if (card.answered || card.dismissed || card.expired) {
+    const replaced = supersededAnswerRefusal(card);
+    return { ok: false, status: 409, code: "card_not_pending", message: replaced ?? "This approval was already answered or has expired." };
+  }
   const kind = card.adminApproval ? "admin" : "owner";
   if (host.store.isConfidentialThread(threadId) && kind === "admin") return { ok: false, status: 404, code: "not_found", message: "No such approval." };
   if (kind === "admin" ? !viewer.orgAdmin : host.cardAnswererId(bot, threadId, card) !== viewer.principalId) {

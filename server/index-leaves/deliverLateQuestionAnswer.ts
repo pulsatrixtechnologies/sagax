@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { questionAnswersByQuestion, visibleQuestionAnswer } from "../../shared/ask-question.ts";
 import { serverCardKind } from "../../shared/fix-card-keys.ts";
 import { answerWithNote } from "../../shared/options-card.ts";
+import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { answeredByWith } from "../rooms/room-ask-cards.ts";
 import { cardAnsweredBy } from "./answeringCardAs.ts";
 export type Host = Record<string, any>;
@@ -49,6 +50,8 @@ async function deliverLateQuestionAnswer(
   opens?: boolean,
 ): Promise<{ queued: boolean }> {
   const host = getHost();
+  const replaced = supersededAnswerRefusal(cardMessage?.card);
+  if (replaced) throw Object.assign(new Error(replaced), { status: 409 });
   // the isolated / as-is question of a bot computer (#2727): remember the
   // answer for that host and bot; the bot still reads it as the next message
   try { host.hostComputers?.answer(requestId, answer); } catch (error) { console.warn(`host computer answer: ${String(error)}`); }
@@ -68,7 +71,7 @@ async function deliverLateQuestionAnswer(
   if (askKey && serverCardKind(askKey) && typeof host.serverCardAnswer === "function") {
     const open = host.store.messagesFor(threadId).find((message) => message.id === cardMessage.id)?.card;
     if (!open || open.answered || open.dismissed) throw Object.assign(new Error("this question has already been answered"), { status: 409 });
-    if (open.expired) throw Object.assign(new Error("this question is closed"), { status: 409 });
+    if (open.expired) throw Object.assign(new Error(supersededAnswerRefusal(open) ?? "this question is closed"), { status: 409 });
     const questions = open.questionRequest?.questions ?? [];
     const picked = questions.length === 1 ? (questionAnswersByQuestion(answer, questions)[questions[0]!.question] ?? shown) : shown;
     const direct = await host.serverCardAnswer(auth, askKey, picked.trim(), { threadId, messageId: cardMessage.id, opens: opens === true && via !== "call" });
@@ -142,7 +145,7 @@ async function deliverLateCardTurn(auth: RequestAuth, input: {
     }
     // #4205: a closed card (its run cancelled or superseded, its key
     // retired) starts nothing
-    if (latestCard.expired) throw Object.assign(new Error("this question is closed"), { status: 409 });
+    if (latestCard.expired) throw Object.assign(new Error(supersededAnswerRefusal(latestCard) ?? "this question is closed"), { status: 409 });
     assertWithinBudget(host.cfg, DATA_DIR);
     // #4219: the answering turn of a keyed room card names who answered,
     // in the card's one answeredBy: written here, in the sequenced delivery,

@@ -242,8 +242,8 @@
       ]
     },
     "pi": {
-      "version": "1.9.1",
-      "captured": "2026-12-11",
+      "version": "1.10.0",
+      "captured": "2026-12-12",
       "how": "keys of createAllTools in the package; org: --no-builtin-tools",
       "solo": [
         "bash",

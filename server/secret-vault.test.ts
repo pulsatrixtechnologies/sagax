@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { HELD_SECRET_MASK } from "../shared/redact.ts";
 import { NOT_A_REF_TEXT, SECRET_FILE_TTL_MS, SECRET_FOLDER, SECRET_REF_TTL_MS, SecretVault } from "./secret-vault.ts";
 
 const ATLAS = { botId: "atlas", threadId: "thread-1" };
@@ -160,5 +161,24 @@ posix("secret files", () => {
     expect(lstatSync(base).isDirectory()).toBe(true);
     expect(existsSync(join(base, "thread-1"))).toBe(false);
     expect(readFileSync(join(keep, "important"), "utf8")).toBe("x");
+  });
+});
+
+describe("held-secret redaction when many values are live", () => {
+  it("still masks a value that has not expired once the list is full", () => {
+    const vault = new SecretVault(clock);
+    const oldest = "first-invented-value";
+    vault.saveRef(ATLAS, "card-0", "first", oldest);
+    for (let index = 1; index <= 200; index += 1) vault.saveRef(ATLAS, `card-${index}`, `later ${index}`, `later-invented-${index}-padding`);
+    expect(vault.scrub(`token ${oldest}`)).toBe(`token ${HELD_SECRET_MASK}`);
+  });
+
+  it("drops only the expired values when the list is full", () => {
+    const vault = new SecretVault(clock);
+    vault.saveRef(ATLAS, "card-0", "first", "first-invented-value");
+    now += SECRET_FILE_TTL_MS;
+    for (let index = 1; index <= 200; index += 1) vault.saveRef(ATLAS, `card-${index}`, `later ${index}`, `later-invented-${index}-padding`);
+    expect((vault as unknown as { held: unknown[] }).held).toHaveLength(200);
+    expect(vault.scrub("token later-invented-1-padding")).toBe(`token ${HELD_SECRET_MASK}`);
   });
 });

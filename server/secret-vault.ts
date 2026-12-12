@@ -259,7 +259,12 @@ export class SecretVault {
     const forms = variants(value).sort((a, b) => b.length - a.length);
     if (!forms.length) return;
     this.held.push({ forms, until });
-    if (this.held.length > HELD_LIMIT) this.held.shift();
+    // Security: the cap bounds memory, but a value that has not expired stays masked (upstream #8336). Dropping the
+    // oldest whatever its age showed a live one again; when every value is live the list waits for sweep().
+    if (this.held.length > HELD_LIMIT) {
+      const now = this.now();
+      this.held = this.held.filter((entry) => entry.until > now);
+    }
   }
 }
 

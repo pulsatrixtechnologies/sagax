@@ -3460,5 +3460,8 @@
   "settings.intro.updates": "此應用程式的版本和更新、關於以及進階選項。",
   "settings.intro.security": "你的機器人無需詢問即可做的事、你的隱私和你的金鑰。",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "{date} 重設"
+  "usage.headline.renews": "{date} 重設",
+  "skills.scanWarning.base64Blob": "包含可能隱藏指令或程式碼的長 Base64 資料區塊。",
+  "skills.scanWarning.curlPipeSh": "將下載內容直接傳給 shell (curl|sh)。啟用前請確認原因。",
+  "skills.scanWarning.invisibleUnicode": "包含不可見的 Unicode 字元（零寬字元或雙向控制字元）。"
 }

@@ -83,6 +83,10 @@ export type RuntimeEvent = RuntimeEventBase &
         stopReason?: string | null;
         cost?: number | null;
         denials?: string[];
+        /** With `stopReason: "tool_error"`: every call that failed was refused by the turn's own gate (the person's
+         * no on a card, or a rule's) and the reply was sent beside it, so none of them ran. A routine run that ends
+         * so completes with the refused step as its problem; the reply stands. */
+        refusedAfterReply?: boolean;
         /** THIS turn's token total, as the provider reports it at the end.
          * The one figure the harness accumulates — thread.token-usage.updated
          * is a live indicator whose meaning differs per driver (a per-call

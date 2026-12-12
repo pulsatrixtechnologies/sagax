@@ -3,6 +3,7 @@
 import { botMaxConcurrentThreads } from "../bots/bot-runtime-settings.ts";
 import { heavyAgentThreads } from "../heavy-team.ts";
 import { steerDispatching } from "../turns/steer-queue.ts";
+import { listedRun } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createBotAtThreadCapacity(getHost: () => Host): any {
@@ -27,7 +28,7 @@ function botAtThreadCapacity(botId: string, personThreadId?: string, opts?: { ex
     // #4901: a Heavy turn's agents are that turn's own work, not parallel threads of the person's
     if (heavyAgentThreads.has(task.threadId)) return false;
     if (opts?.excludeProactive && task.routineRunId && host.routines) {
-      const run = host.routines.listRuns().find((candidate) => candidate.id === task.routineRunId);
+      const run = listedRun(host.routines, task.routineRunId);
       if (run?.proactive) return false;
     }
     return true;

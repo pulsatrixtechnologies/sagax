@@ -95,6 +95,20 @@ fails on a missing column header, a row taller than one line (from 1024 wide),
 a phone row over two lines, a left edge off the gutter, controls on several
 rows or sideways scrolling.
 
+## One routine or one run by itself
+
+`listRoutines()` works out every routine's health and `listRuns()` sorts and
+copies every run held (up to two thousand). A caller that wants one entry
+asks for it through `server/routines/routine-lookup.ts`: `listedRoutine(manager, id)`,
+`listedRoutineWhere(manager, test)` and `listedRun(manager, id)` give exactly
+what the list has under that id (a copy, the routine with its health) without
+building the list. The test of `listedRoutineWhere` is put to the routine as
+it is held, so it reads only what the routine itself says. A stand-in that
+only lists (a test's) is asked for its list. The two HTTP route modules that
+receive list functions only (`routes/routines-http.ts`,
+`routes/internal-requests-handlers.ts`) still pick from the list, once per
+request. Tests: `server/routines/routine-lookup.test.ts`.
+
 ## Outcomes (#4098, 2026-11-13)
 
 An outcome is a named result that one or more routines of a bot keep true.
@@ -361,6 +375,16 @@ problem whatever the bot says (a refused send, a missing tool), and so do a
 connector sign-in to renew, the loop guard, failed steps with no final
 message, a teammate's failed work, an unanswered approval and an engine
 error.
+
+A chat-driver turn that stops on a failed tool call (`tool_error`) fails its
+run, with one exception: every failed call was refused by the turn's own
+gate (the person's no on a card, or a rule's) and the bot's reply was in the
+message that carried it. Nothing ran there and the reply was already out, so
+the driver marks the turn's end (`turn.completed.refusedAfterReply`,
+`server/drivers/refused-beside-reply.ts`) and the run completes with the
+refused step as its problem (`routineRefusedStepsProblem`). A step that
+broke, a card nobody answered, or a reply that only follows the refusal
+still fails the run (`server/routines/routine-refused-step.test.ts`).
 
 The chat (desktop `MessagesList`, a group's `Transcript`, receipts) leaves
 out the rows of runs stored before (`routineRunRowOutOfChat`); they stay in

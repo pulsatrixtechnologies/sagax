@@ -8,6 +8,7 @@ import { isModelRefusal } from "../models/model-auto.ts";
 import { deliverableNotification } from "../notify.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { limitKindOf } from "../usage/limit-reset-time.ts";
+import { setupRecoveryOf } from "./setup-recovered.ts";
 import { accountHoldKind, runsOnNoAccount } from "../../shared/account-hold.ts";
 export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
   const {
@@ -238,7 +239,10 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
       // dead until something changes, not merely idle. The next successful
       // dispatch moves it to working; turn.completed (which follows a setup
       // failure) is told to leave "dead" alone.
-      if (event.setup && bot) host.store.setTaskActivity(bot.id, event.threadId, "dead");
+      if (event.setup && bot) {
+        host.store.setTaskActivity(bot.id, event.threadId, "dead");
+        setupRecoveryOf(host.store).failed(bot.id, event.threadId);
+      }
       break;
     }
     case "thread.token-usage.updated":

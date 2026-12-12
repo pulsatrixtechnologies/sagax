@@ -185,9 +185,9 @@ async function openApp(context, info) {
       for (const item of items) { await sleep(400); await page.getByRole("menuitem", { name: item, exact: true }).click(); }
       await sleep(1500);
     },
-    settingsPage: async (title) => {
+    settingsPage: async (section) => {
       await ui.profileMenu("Settings");
-      await page.locator("[data-settings-nav-group] button, nav button").filter({ hasText: title }).first().click();
+      await page.locator(`[data-settings-nav-row="${section}"]`).click();
       await sleep(1500);
     },
     openPanel: async () => { await page.click("[data-bot-header-pill]"); await sleep(1500); },
@@ -229,15 +229,19 @@ async function captureAppStill(browser, info, name, theme) {
       }
       case "memory": await ui.profileMenu("Tools", "Memory"); break;
       case "connect-apps": await ui.openBot("nova"); await page.click("[data-sidebar-connect-apps]"); await sleep(1800); break;
-      case "computer": await ui.openBot("nova"); await ui.settingsPage("Bot"); break;
+      case "computer": {
+        await ui.openBot("nova"); await ui.settingsPage("bot");
+        await page.locator('[data-settings-group="botsComputerMain"]').scrollIntoViewIfNeeded();
+        break;
+      }
       case "voice": {
         // Voice is a group of Settings > Bot (who speaks, who listens, Live calls)
-        await ui.openBot("nova"); await ui.settingsPage("Bot");
+        await ui.openBot("nova"); await ui.settingsPage("bot");
         await page.locator('[data-voice-providers="person"]').first().evaluate((el) => el.scrollIntoView({ block: "start" }));
         await sleep(800);
         break;
       }
-      case "providers": await ui.openBot("nova"); await ui.settingsPage("Account"); break;
+      case "providers": await ui.openBot("nova"); await ui.settingsPage("account"); break;
     }
     // never keep a picture of the app's error page in place of the surface
     if (await page.getByText("This page hit an error.").count()) throw new Error(`${name}: the app showed its error page, no capture written`);

@@ -170,7 +170,7 @@ app.whenReady().then(async () => {
   const noBar = await win.webContents.executeJavaScript(`!document.querySelector("[data-voice-bar]")`);
   check("no voice bar opens without a key", noBar);
   await win.webContents.executeJavaScript(`document.querySelector('[data-voice-action="open-connections"]').click(); true`);
-  const settingsOpen = await until("Settings > Account > Connected accounts", async () => win.webContents.executeJavaScript(`/Models|Modèles/.test(document.body.innerText) && Boolean(document.querySelector('[role=dialog]'))`), 5_000).catch(() => false);
+  const settingsOpen = await until("Settings > Account > Connected accounts", async () => win.webContents.executeJavaScript(`Boolean(document.querySelector('[data-settings-nav-row="account"][aria-current="page"]') && document.querySelector('[data-settings-card="providers.list"], [data-provider-page="xai"]'))`), 5_000).catch(() => false);
   check("Open Settings > Account > Connected accounts opens the settings", settingsOpen);
   win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
   win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });

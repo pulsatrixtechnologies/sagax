@@ -1007,3 +1007,13 @@ describe("loop guard setting", () => {
     expect(loopGuardSettings(parseStoredConfig({ loopGuard: { enabled: false } }), {})).toEqual({ enabled: false, steerAt: 5, stopAt: 10 });
   });
 });
+
+it("does not count argument-free Run titles as repeated MCP permissions", () => {
+  const r = rig({ settings: { enabled: false } });
+  times(12, (index) => {
+    const title = "Run mcp_atlas.lookup-item";
+    r.ask("other", title);
+    r.play({ title, input: JSON.stringify({ item: index }) });
+  });
+  expect(r.notices()).toEqual([]);
+});

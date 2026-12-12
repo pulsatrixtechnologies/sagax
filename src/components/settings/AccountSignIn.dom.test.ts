@@ -81,6 +81,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   act(() => root.unmount());
   host.remove();
 });
@@ -133,7 +134,21 @@ describe("Claude outside the account rows", () => {
 });
 
 describe("a device code or a page outside the account rows", () => {
+  it("offers the validated device link on a remote client", async () => {
+    vi.stubGlobal("ogb", { remoteClient: { active: true } });
+    try {
+      fixture.answer = () => ({ auth: { phase: "waiting", flowId: "remote-demo", authorizationUrl: "https://auth.openai.com/codex/device", userCode: "WYPR-52634", expiresAt: later() } });
+      await render(createElement(DeviceSignIn, { instanceId: "codex" }));
+      await click(host.querySelector("[data-sign-in-start]"));
+      expect(host.querySelector("[data-copy-sign-in-link]")?.textContent).toContain("Copy link");
+      expect(host.querySelector("[data-sign-in-open]")).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("Codex: the code and OpenAI's page, in the shared flow", async () => {
+    vi.stubGlobal("ogb", { remoteClient: { active: false } });
     fixture.answer = (path) => path === "/api/instances/codex/auth/start"
       ? { auth: { phase: "waiting", flowId: "flow-3", authorizationUrl: "https://auth.openai.com/codex/device", userCode: "ABCD-12345", expiresAt: later() } }
       : undefined;
@@ -143,6 +158,7 @@ describe("a device code or a page outside the account rows", () => {
     const steps = host.querySelector<HTMLElement>("[data-sign-in-steps]")!;
     expect(steps.querySelector("[data-sign-in-code]")!.textContent).toContain("ABCD-12345");
     expect(steps.querySelector<HTMLAnchorElement>("[data-sign-in-open]")!.href).toBe("https://auth.openai.com/codex/device");
+    expect(steps.querySelector("[data-copy-sign-in-link]")).toBeNull();
     expect(steps.textContent).toContain("Enter this code on the sign-in page");
     expect(steps.textContent).not.toContain("codex login");
     expect(fixture.opened).toEqual([]);

@@ -9,7 +9,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { inboxKey, type InboxApproval } from "../../shared/approvals-inbox.ts";
+import { inboxKey, type InboxApproval, type InboxLostAccess } from "../../shared/approvals-inbox.ts";
+import { createLostEngineAccess, type LostEngineAccessBook } from "../engines/lost-engine-access.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { createApprovalsInboxRoutes, inboxSpecialCard, type ApprovalsInboxDeps } from "./approvals-inbox.ts";
@@ -39,6 +40,8 @@ let gate: PersonSignalGate;
 let settledOutside: string | null = null;
 /** #4438: each re-check, and whether the person opened the list */
 let rechecks: boolean[] = [];
+/** [D-20261211-016] the bots a refused engine access stopped */
+let lostBook: LostEngineAccessBook;
 /** #4438: the bot each re-check is scoped to (none: every bot) */
 let recheckBots: Array<string | undefined> = [];
 
@@ -55,6 +58,7 @@ beforeEach(async () => {
   recheckBots = [];
   gateNow = Date.UTC(2026, 10, 13, 3, 0);
   gate = new PersonSignalGate(() => ({ budget: 0, quiet: null, timeZone: "UTC" }), () => gateNow);
+  lostBook = createLostEngineAccess();
   settingsDir = mkdtempSync(join(tmpdir(), "today-settings-"));
   const deps: ApprovalsInboxDeps = {
     ignored: (viewer) => new PersonSettingsStore(settingsDir).get(viewer.principalId).ignoredApprovals ?? [],
@@ -63,6 +67,8 @@ beforeEach(async () => {
     readHeld: (_auth, viewer, upTo) => gate.clearHeldUpTo(viewer.principalId, upTo),
     settle: (_auth, _viewer, item, how) => { settledCalls.push({ messageId: item.messageId, how, ...(item.answer ? { answer: item.answer } : {}) }); return item.messageId !== "gone"; },
     viewer: () => (person ? { principalId: person } : null),
+    lostAccess: (_auth, viewer): InboxLostAccess[] => lostBook.listFor(viewer.principalId, () => true)
+      .map((row) => ({ botId: row.botId, botName: row.botId === "b2" ? "Scout" : "Nova", cause: row.cause, instanceId: row.engine, engine: "Engine A", at: row.at })),
     pending: () => pending,
     // the server's own cards read their facts again: one settled outside closes itself
     recheck: (_viewer, opened, botId) => { rechecks.push(opened); recheckBots.push(botId); if (settledOutside) pending = pending.filter((row) => row.requestId !== settledOutside); },
@@ -337,4 +343,34 @@ it("ignores an eligible team request for one person and restores it without sett
   expect((await get("/api/approvals?count=1")).body).toEqual({ count: 1 });
   expect((await get("/api/approvals?ignored=1")).body).toMatchObject({ pending, ignored: [] });
   expect(answered).toEqual([]);
+});
+
+// [D-20261211-016] a bot's refused engine access comes with the Inbox's own
+// reads (the count the bell polls, the list), for the person whose access it
+// is and for nobody else
+describe("a bot's lost engine access with the Inbox's reads (D-20261211-016)", () => {
+  const refused = (at: number) => ({ botId: "b2", cause: "plan_access" as const, engine: "engine-a", account: "acct", person: "pr_ada", at });
+  const notice = { botId: "b2", botName: "Scout", cause: "plan_access", instanceId: "engine-a", engine: "Engine A", at: 10 };
+
+  it("one refusal said three times is one notice, for the bot really stopped, with the count and with the list", async () => {
+    pending = [];
+    for (const at of [10, 20, 30]) lostBook.note(refused(at));
+    expect((await get("/api/approvals?count=1")).body).toEqual({ count: 0, lostAccess: [notice] });
+    expect((await get("/api/approvals")).body.lostAccess).toEqual([notice]);
+  });
+
+  it("another person never reads it", async () => {
+    lostBook.note(refused(10));
+    person = "pr_bob";
+    expect((await get("/api/approvals?count=1")).body).not.toHaveProperty("lostAccess");
+    expect((await get("/api/approvals")).body).not.toHaveProperty("lostAccess");
+    person = null;
+    expect((await get("/api/approvals?count=1")).status).toBe(403);
+  });
+
+  it("it leaves the reads when the access works again", async () => {
+    lostBook.note(refused(10));
+    lostBook.worksAgain("engine-a", "acct");
+    expect((await get("/api/approvals?count=1")).body).not.toHaveProperty("lostAccess");
+  });
 });

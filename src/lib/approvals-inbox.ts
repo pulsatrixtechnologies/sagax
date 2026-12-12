@@ -4,7 +4,7 @@
 // and the plain words a row reads as. Never an id on screen.
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { inboxKey, type InboxApproval, type InboxHeldSignal, type InboxPayload } from "../../shared/approvals-inbox";
+import { inboxKey, type InboxApproval, type InboxHeldSignal, type InboxLostAccess, type InboxPayload } from "../../shared/approvals-inbox";
 import type { PersonAttentionCard } from "../../shared/person-attention";
 import { approvalAction } from "@/lib/approval-describe";
 import { t } from "@/lib/i18n";
@@ -12,6 +12,7 @@ import { plainPreviewText } from "@/lib/plain-preview";
 import { questionCardTitle } from "@/lib/question-card-title";
 import { approvalChime } from "@/lib/notification-preferences";
 import { api, type Message } from "@/state/store";
+import { publishLostEngineAccess } from "./lost-engine-access";
 import { readableError } from "./plain-error";
 import { webAudioAllowed } from "./audio-gate";
 import { useOrgApprovalsVersion } from "./org-approvals";
@@ -140,8 +141,11 @@ export function useInboxCount(person: string | null | undefined, signal: number,
     const refresh = async () => {
       const requested = ++generation;
       try {
-        const next = await api<{ count: number }>("/api/approvals?count=1");
-        if (requested === generation) setSnapshot({ person, count: next.count ?? 0 });
+        const next = await api<{ count: number; lostAccess?: InboxLostAccess[] }>("/api/approvals?count=1");
+        if (requested !== generation) return;
+        setSnapshot({ person, count: next.count ?? 0 });
+        // [D-20261211-016] the bots a refused engine access stopped come with the count
+        publishLostEngineAccess(next.lostAccess);
       } catch { /* retry on the next refresh */ }
     };
     void refresh();
@@ -184,6 +188,7 @@ export function useInbox(history: boolean, signal: string, ignored = false): {
       const { history, ignored } = options.current;
       const next = await loadInbox(history, known.current === null, ignored);
       if (requested !== generation.current) return;
+      publishLostEngineAccess(next.lostAccess);
       const active = next.pending.map((entry) => entry.key);
       const keys = new Set([...active, ...(next.ignored ?? []).map((entry) => entry.key)]);
       const fresh = known.current ? active.filter((key) => !known.current!.has(key)) : [];

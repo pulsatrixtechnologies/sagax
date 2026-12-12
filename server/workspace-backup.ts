@@ -29,6 +29,7 @@ import {
 import { escapeAttribute, splitTranscriptAttachments } from "../src/lib/composer-attachments.ts";
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.ts";
 import { refuseCompressedArchive } from "./backup/workspace-backup-plain-tar.ts";
+import { rebaseRestoredPath } from "./workspace-backup-home.ts";
 import {
   CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, countRosterRecords, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, liveDataEnginePath,
   portableWorkspaceConfig, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
@@ -1333,15 +1334,8 @@ function rollback(dataDir: string, journal: RestoreJournal): void {
   }
 }
 
-function rebasePath(value: string, source: string, destination: string): string {
-  // Explicit old-root prefix, not a free-form text replacement. Normalize
-  // Windows separators without interpreting unrelated external paths.
-  const normalized = value.replaceAll("\\", "/");
-  const original = source.replaceAll("\\", "/").replace(/\/$/, "");
-  if (normalized !== original && !normalized.startsWith(`${original}/`)) return value;
-  const suffix = normalized.slice(original.length).replace(/^\//, "");
-  if (suffix && !validRelative(suffix)) return value;
-  return suffix ? join(destination, suffix) : destination;
+export function rebasePath(value: string, source: string, destination: string): string {
+  return rebaseRestoredPath(value, source, destination, validRelative);
 }
 const PATH_KEYS = new Set(["cwd", "pinnedCwd", "workspace", "configDir", "profileDirectory", "agentDir", "dataDir", "home", "cli", "path", "filePath", "localPath"]);
 function rebaseFields(value: unknown, source: string, destination: string): void {

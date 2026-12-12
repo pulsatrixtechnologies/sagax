@@ -126,7 +126,7 @@ export function ComposerMeterView({ context, compacting = false, usage, pill = t
   const contextAlone = usageShown ? undefined : ringContext;
   const shown = open === "context" ? (contextAlone ? "context" : null) : open === "usage" ? (usageShown ? "usage" : null) : null;
   const motion = useMenuMotion(shown === "context");
-  const contextAria = compacting ? t("composer.meter.compacting") : contextAlone ? t("composer.meter.contextAria", { percent: contextAlone.percent }) : "";
+  const contextAria = compacting ? t("contextWarning.compacting") : contextAlone ? t("composer.meter.contextAria", { percent: contextAlone.percent }) : "";
   const usageAria = usageShown ? t("usagePill.aria", { text: usagePillLabel(usageShown, Boolean(measured)) }) : "";
   const close = () => {
     if (detailRef.current?.contains(document.activeElement)) {
@@ -136,10 +136,8 @@ export function ComposerMeterView({ context, compacting = false, usage, pill = t
   };
   usePopoverDismiss(Boolean(shown), dismissRoot, close);
   useLayoutEffect(() => {
-    const panel = detailRef.current;
-    if (!shown || !panel) return;
-    const action = shown === "context" ? panel.querySelector<HTMLButtonElement>("button") : null;
-    (action && !action.disabled ? action : panel).focus({ preventScroll: true });
+    // A space typed after opening must not activate Compact now. Tab reaches it.
+    if (shown) detailRef.current?.focus({ preventScroll: true });
   }, [shown]);
   if (!usageShown && !contextAlone) return null;
   // the context's tokens in the detail while the person shows the context;

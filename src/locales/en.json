@@ -9651,7 +9651,6 @@
   "composer.plus.aria": "Composer actions",
   "composer.meter.aria": "Context and usage",
   "composer.meter.contextAria": "Context: {percent}% used",
-  "composer.meter.compacting": "Compacting",
   "composer.meter.remaining": "{percent}% used · {left} left",
   "composer.meter.automatic": "May compact automatically near the limit.",
   "composer.meter.summary": "Summarizes earlier messages to free up space. Your chat history stays intact.",

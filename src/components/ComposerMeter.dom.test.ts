@@ -510,17 +510,54 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     },
   );
 
-  it("context indicator uses the raw reading for space left, focuses Compact now and restores focus on Escape", async () => {
+  // Happy DOM dispatches key events without the browser's native button activation.
+  const pressKey = (key: string, repeat = false, type = "keydown") => {
+    const target = document.activeElement!;
+    const event = new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true });
+    act(() => {
+      if (!target.dispatchEvent(event) || !(target instanceof HTMLButtonElement)) return;
+      if ((key === "Enter" && type === "keydown") || (key === " " && type === "keyup")) target.click();
+    });
+  };
+
+  // #7467: focusing the action let the next space in a message request compaction.
+  it("opens on the panel, ignores typing after a pointer click and restores focus on Escape", async () => {
     const trigger = await showContext(71_400);
     await click(trigger);
     const panel = document.querySelector('[data-composer-meter-detail="context"]')!;
     expect(panel.textContent).toContain("71.4k / 256k");
-    expect(panel.textContent).toContain("28% used · 184.6k left");
-    expect(document.activeElement).toBe(panel.querySelector("button"));
+    // Keep the raw subtraction and round only for display, like the accounts panel.
+    expect(panel.textContent).toContain("28% used · 185k left");
+    for (const key of "ok go") {
+      pressKey(key);
+      pressKey(key, false, "keyup");
+    }
+    expect(fixture.api.mock.calls.some(([path]) => path === "/api/bots/scout/compact")).toBe(false);
+    expect(document.activeElement).toBe(panel);
     act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(document.activeElement).toBe(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(panel.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it.each(["Enter", " "])("opening with %j and repeating it never chooses Compact now", async (key) => {
+    const trigger = await showContext(71_400);
+    trigger.focus();
+    pressKey(key);
+    pressKey(key, true);
+    pressKey(key, false, "keyup");
+    const panel = document.querySelector('[data-composer-meter-detail="context"]')!;
+    expect(panel.getAttribute("role")).toBe("dialog");
+    expect(panel.getAttribute("aria-label")).toBe("Context: 28% used");
+    expect(document.activeElement).toBe(panel);
+    pressKey(key, true);
+    pressKey(key, false, "keyup");
+    const action = panel.querySelector("button")!;
+    action.focus();
+    pressKey(key, true);
+    expect(fixture.api.mock.calls.some(([path]) => path === "/api/bots/scout/compact")).toBe(false);
+    pressKey("Escape");
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("context indicator compacts once and reports the pending request", async () => {
@@ -530,7 +567,8 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     const request = Promise.withResolvers<unknown>();
     fixture.api.mockImplementationOnce(() => request.promise);
     await click(action);
-    expect(trigger.getAttribute("aria-label")).toBe("Compacting");
+    // The trigger and disabled action share the same pending label.
+    expect(trigger.getAttribute("aria-label")).toBe("Compacting…");
     expect(trigger.textContent).toBe("…");
     expect(action.disabled).toBe(true);
     await click(action);

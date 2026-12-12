@@ -106,6 +106,8 @@ function expectMode(mode: string, label: string) {
   expect(active?.getAttribute("title")).toBe(label);
   expect(active?.getAttribute("aria-pressed")).toBe("true");
   expect(active?.querySelector("svg")).toBeTruthy();
+  // Announce the change outside the buttons so the bar stays icon-only.
+  expect(host.querySelector('[data-page-surface] > [role="status"]')?.textContent).toBe(label);
   expect(status?.textContent).toBe("");
   const done = host.querySelector("[data-page-mode-done]");
   expect(done?.querySelector("svg")).toBeTruthy();
@@ -186,7 +188,7 @@ describe("one Options menu and Close", () => {
 });
 
 describe("every mode shows its name and how to leave", () => {
-  it("shows a pill and Done for each mode, and only one mode at a time", async () => {
+  it("shows a mode icon and Done for each mode, and only one mode at a time", async () => {
     const onClose = vi.fn();
     render({ onClose });
     await flush();

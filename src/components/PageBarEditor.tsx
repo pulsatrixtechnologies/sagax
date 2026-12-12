@@ -20,6 +20,7 @@ export function PageBarEditor({ items, layout, done }: {
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<string | null>(null);
+  const [targetRow, setTargetRow] = useState<string | null>(null);
   const rows = layout.order.filter((id) => items.some((item) => item.id === id));
   useLayoutEffect(() => { list.current?.querySelector("button")?.focus(); }, []);
 
@@ -41,15 +42,21 @@ export function PageBarEditor({ items, layout, done }: {
         const { Icon, label } = items.find((item) => item.id === id)!;
         const checked = layout.shown.includes(id);
         return (
-          <div key={id} data-page-row={id} className={cn(MENU_ROW, "cursor-grab", drag === id && "opacity-50")}
+          <label key={id} data-page-row={id} className={cn(MENU_ROW, "cursor-grab", drag === id && "opacity-50",
+            targetRow === id && "ring-1 ring-inset ring-accent")}
             draggable onDragStart={(event) => {
               setDrag(id);
               event.dataTransfer.setData("text/sagax-ui-item", `pageBar:${id}`);
               event.dataTransfer.effectAllowed = "move";
             }}
-            onDragOver={(event) => { if (drag && drag !== id) event.preventDefault(); }}
-            onDrop={(event) => { event.preventDefault(); if (drag) move(drag, index); setDrag(null); }}
-            onDragEnd={() => setDrag(null)}
+            onDragOver={(event) => {
+              if (!drag || drag === id) return;
+              event.preventDefault();
+              setTargetRow(id);
+            }}
+            onDragLeave={() => setTargetRow(null)}
+            onDrop={(event) => { event.preventDefault(); if (drag) move(drag, index); setDrag(null); setTargetRow(null); }}
+            onDragEnd={() => { setDrag(null); setTargetRow(null); }}
             onKeyDown={(event) => {
               if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
               event.stopPropagation();
@@ -63,7 +70,7 @@ export function PageBarEditor({ items, layout, done }: {
               aria-keyshortcuts="ArrowUp ArrowDown"
               aria-description={`↑ ${t("ui.customize.moveUp")}, ↓ ${t("ui.customize.moveDown")}`}
               onClick={() => save({ ...layout, shown: checked ? layout.shown.filter((key) => key !== id) : [...layout.shown, id] })} />
-          </div>
+          </label>
         );
       })}
       <MenuItem data-page-customize-done="" icon={<Check size={14} />} label={t("pages.mode.done")} onClick={done} />

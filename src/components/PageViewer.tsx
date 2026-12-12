@@ -28,7 +28,7 @@
 // frame, and its fields are plain text (parseAnnotationMessage). Nothing
 // reaches a bot until the person presses Send.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Download, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, RefreshCw, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
+import { Check, Download, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Pencil, Pin, PinOff, Play, RefreshCw, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { fadeOwnWindow } from "@/lib/morph-transition";
@@ -536,6 +536,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     // The embedded page masks the conversation's drag regions before
     // adding its own strip and control exclusions in DOM order.
     <div ref={rootRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
+      <span role="status" className="sr-only">{mode ? t(PAGE_MODE_LABEL[mode]) : ""}</span>
       <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel}
         closeAfterActions focusClose={focusClose}
         title={<PageTitlePill title={title} busy={busy} onRename={artifactPreview ? undefined : rename} />}
@@ -546,7 +547,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           )}
           {page && <PageOptions mode={mode} actions={[
             chat && (!chat.disabled || chat.open) && {
-              id: "chat-toggle", Icon: chat.open ? PanelLeftClose : MessageSquare, checked: chat.open,
+              id: "chat-toggle", Icon: chat.open ? PanelLeftClose : PanelLeftOpen, checked: chat.open,
               label: t(chat.open ? "pages.hideConversation" : "pages.showConversation"), run: () => chat.onToggle(),
             },
             !artifactPreview && { id: "comments", Icon: MessageSquare, label: commentsLabel, checked: panel === "comments", run: () => applyMode("comments") },
@@ -568,7 +569,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             proposed && { id: "decline", Icon: XCircle, label: t("pages.decline"), run: () => {
               void call<{ page: PublishedPageSummary }>("/decline", { method: "POST", body: JSON.stringify({ version: shown.n }) }).then((answer) => { if (answer) update(answer.page); });
             } },
-            follow && windowSelf && { id: "always-on-top", Icon: Pin, label: t("pages.alwaysOnTop"), checked: alwaysOnTop, run: toggleAlwaysOnTop },
+            follow && windowSelf && { id: "always-on-top", Icon: PanelsTopLeft, label: t("pages.alwaysOnTop"), checked: alwaysOnTop, run: toggleAlwaysOnTop },
             extraAction,
           ]}>
             {follow === true && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}

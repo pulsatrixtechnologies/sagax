@@ -1,10 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
-/** A menu pops in over `--animate-pop-in` (100ms, opacity and a tiny scale)
- * and out over `--animate-pop-out`, quicker still; it stays mounted that long. */
+/** A menu pops in over `--animate-pop-in` (`fast`, opacity and a tiny scale)
+ * and out over `--animate-pop-out` (`instant`); it stays mounted that long.
+ * Under reduced motion the same surface fades (`--transition-duration-fade`,
+ * `micro`) and stays mounted until that fade ends. */
 export const MENU_ENTER_MS = MOTION_MS.fast;
-export const MENU_EXIT_MS = 75;
+export const MENU_EXIT_MS = MOTION_MS.instant;
+/** How long a menu or hover card stays mounted once reduced motion replaces
+ * its motion with the short fade. A reveal passes 0 and leaves at once. */
+export const REDUCED_FADE_MS = MOTION_MS.micro;
 
 /** A revealed panel (useReveal) opens over `moderate` and folds away over `base`. */
 export const REVEAL_MOTION_MS = MOTION_MS.moderate;
@@ -28,8 +33,9 @@ export interface MenuMotion {
 }
 
 /** Keep a menu mounted through its exit pop (`exitMs`), so close is the open
- * motion played backwards, faster. */
-export function useMenuMotion(open: boolean, exitMs: number = MENU_EXIT_MS): MenuMotion {
+ * motion played backwards, faster. Under reduced motion it stays through
+ * `reducedExitMs` (the fade) unless the caller passes 0. */
+export function useMenuMotion(open: boolean, exitMs: number = MENU_EXIT_MS, reducedExitMs: number = REDUCED_FADE_MS): MenuMotion {
   // True from the menu's first open until its close has finished playing.
   const [mounted, setMounted] = useState(open);
 
@@ -39,13 +45,18 @@ export function useMenuMotion(open: boolean, exitMs: number = MENU_EXIT_MS): Men
       return;
     }
     if (!mounted) return;
-    if (reducedMotion()) {
+    // Chromium can deliver another key before it moves focus out of an
+    // inert subtree. Release it before paint, leaving restored focus alone.
+    const active = document.activeElement;
+    if (active?.closest('[inert][aria-hidden="true"]') && active instanceof HTMLElement) active.blur();
+    const wait = reducedMotion() ? reducedExitMs : exitMs;
+    if (wait <= 0) {
       setMounted(false);
       return;
     }
-    const timer = window.setTimeout(() => setMounted(false), exitMs);
+    const timer = window.setTimeout(() => setMounted(false), wait);
     return () => window.clearTimeout(timer);
-  }, [open, mounted, exitMs]);
+  }, [open, mounted, exitMs, reducedExitMs]);
 
   // Read `open` itself, not only the state that trails it, so the menu shows
   // on the render its trigger flips and goes inert on the render it closes.
@@ -89,9 +100,10 @@ export interface RevealMotion extends MenuMotion {
  * caller cross-fades the two bodies. `beforeReveal` runs once the new
  * content is laid out and before it is painted (a transcript scrolls to its
  * last line there). No height is animated from script and the content never
- * reflows. Under the reduced-motion rule the panel simply appears and goes. */
+ * reflows. Under the reduced-motion rule the panel simply appears and goes
+ * (its shell sets `transition: none`, so it does not wait on the fade). */
 export function useReveal(open: boolean, contentKey?: string | null, beforeReveal?: () => void): RevealMotion {
-  const motion = useMenuMotion(open, REVEAL_EXIT_MS);
+  const motion = useMenuMotion(open, REVEAL_EXIT_MS, 0);
   const was = useRef<{ open: boolean; key: string | null | undefined }>({ open: false, key: contentKey });
   const before = useRef(beforeReveal);
   before.current = beforeReveal;

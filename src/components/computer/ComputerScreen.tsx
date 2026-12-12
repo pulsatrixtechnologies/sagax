@@ -60,7 +60,7 @@ export function showsControlBar(state: ScreenState, controls: ScreenControls | u
 
 /** Classes of a control that shows only while the screen's controls are
  * revealed (data-controls="shown" on the screen). */
-export const REVEALED_CONTROL = "opacity-0 pointer-events-none transition-opacity duration-200 focus-visible:opacity-100 group-data-[controls=shown]/screen:pointer-events-auto group-data-[controls=shown]/screen:opacity-100";
+export const REVEALED_CONTROL = "opacity-0 pointer-events-none transition-opacity duration-ui focus-visible:opacity-100 group-data-[controls=shown]/screen:pointer-events-auto group-data-[controls=shown]/screen:opacity-100";
 
 function useControlsRevealed(): [boolean, HoverIntent | null] {
   const [revealed, setRevealed] = useState(false);
@@ -155,7 +155,7 @@ export function ComputerScreen({
 
   const bar = controls && showsControlBar(state, controls, actions, source) ? (
     <div role="group" aria-label={t("computerScreen.controls")} data-screen-controls={shown ? "shown" : "hidden"}
-      className={cn("flex items-center gap-1 rounded-full bg-black/60 p-1 shadow-sm transition-opacity duration-200",
+      className={cn("flex items-center gap-1 rounded-full bg-black/60 p-1 shadow-sm transition-opacity duration-ui",
         "absolute bottom-2 left-1/2 -translate-x-1/2",
         shown ? "opacity-100" : "pointer-events-none opacity-0")}>
       <ScreenButton icon={Play} label={state === "paused" ? t("computerScreen.resume") : t("computerScreen.play")}

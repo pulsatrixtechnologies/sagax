@@ -1,15 +1,12 @@
-/* Dev context pods. Local motion values until the shared motion tokens land
-   (feat/desktop-motion-120hz); same ease as the app's menus. */
+/* Dev context pods. The rail uses the shared duration and curve. */
 .dev-pods-rail {
-  --dev-pods-duration: 180ms;
-  --dev-pods-ease: cubic-bezier(0.22, 1, 0.36, 1);
   opacity: 0;
   transform: translateX(10px);
   visibility: hidden;
   transition:
-    opacity var(--dev-pods-duration) var(--dev-pods-ease),
-    transform var(--dev-pods-duration) var(--dev-pods-ease),
-    visibility 0s linear var(--dev-pods-duration);
+    opacity var(--transition-duration-ui) var(--ease-out-quint),
+    transform var(--transition-duration-ui) var(--ease-out-quint),
+    visibility 0s linear var(--transition-duration-ui);
 }
 
 .dev-pods-rail[data-open="true"] {
@@ -27,8 +24,8 @@
 
 .dev-pod-chevron {
   transition:
-    rotate var(--dev-pods-duration, 180ms) var(--dev-pods-ease, ease),
-    transform var(--dev-pods-duration, 180ms) var(--dev-pods-ease, ease);
+    rotate var(--transition-duration-ui) var(--ease-standard),
+    transform var(--transition-duration-ui) var(--ease-standard);
 }
 
 @media (prefers-reduced-motion: reduce) {

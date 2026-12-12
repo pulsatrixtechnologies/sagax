@@ -119,6 +119,7 @@ export const MessagesList = memo(function MessagesList({
   // Bot-to-bot lines become one chip per run first, so a tool fold never
   // swallows them. Person lines and replies to the person stay in the groups.
   // The locale refreshes the turn labels when the language changes.
+  const liveTurns = use(LiveTurnsContext);
   const items = useMemo(() => {
     // The turn labels are catalog strings: read the locale here so a
     // language change derives them again (the React Compiler keys this
@@ -243,7 +244,6 @@ export const MessagesList = memo(function MessagesList({
   const eagerFrom = eagerTailStart(items.map(transcriptRowKey), (typeof window === "undefined" ? 900 : window.innerHeight) * 1.5, TRANSCRIPT_ROW_ESTIMATE);
   const divider = useMemo(() => <NewMessagesDivider fading={unreadDividerFading} />, [unreadDividerFading]);
   const neighbours = useMemo(() => transcriptRowNeighbours(items, windowIds, showToolCalls, botId), [items, windowIds, showToolCalls, botId]);
-  const liveTurns = use(LiveTurnsContext);
   // "Cloud agents (N)" under the row that launched them (code/CloudAgentsCard.tsx).
   const cloudAgents = useThreadCloudAgents(botId, threadId);
   const cloudAnchors = useMemo(

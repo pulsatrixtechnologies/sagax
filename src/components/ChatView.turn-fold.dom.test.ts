@@ -160,6 +160,24 @@ describe("every text of a turn is its own bubble in the person's chat (#4437)", 
     expect(runs()[2]!.getAttribute("data-live")).toBe("true");
   });
 
+  // A turn stored without a turn id: its card runs on its own calls only.
+  it("keeps an earlier turn's unfinished call still when the next request starts, and runs this turn's call", () => {
+    fixture.showToolCalls = true;
+    const unfinished = (id: string, at: number): Message => ({ id, role: "bot", kind: "activity", at, tool: { name: "Read" } });
+    const task = bot.tasks![0]!;
+    const busy = { ...bot, busy: true, tasks: [{ ...task, busy: true, activity: "working" as const, turnStartedAt: 8_000 }] };
+    render({ ...busy, messages: [ask, unfinished("stale", 2_000), { ...ask, id: "next-ask", at: 8_000 }] });
+    expect(runs()).toHaveLength(1);
+    expect(runs()[0]!.hasAttribute("data-tool-card")).toBe(true);
+    expect(runs()[0]!.getAttribute("data-live")).toBeNull();
+    expect(runs()[0]!.querySelector('[role="timer"]')).toBeNull();
+
+    render({ ...busy, messages: [{ ...ask, at: 8_000 }, unfinished("now", 9_000)] });
+    expect(runs()).toHaveLength(1);
+    expect(runs()[0]!.getAttribute("data-live")).toBe("true");
+    expect(runs()[0]!.querySelector('[role="timer"]')).not.toBeNull();
+  });
+
   it("while the turn runs, a sentence it wrote is a bubble, never under Working; only the open stretch says Working", () => {
     fixture.showToolCalls = true;
     const task = bot.tasks![0]!;

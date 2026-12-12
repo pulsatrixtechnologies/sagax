@@ -1,6 +1,8 @@
 import { StepBoundary, stepFallbackText, stepIdOf } from "../MessageBoundary";
-import { memo, use, type ReactNode } from "react";
+import { memo, useContext, use, type ReactNode } from "react";
 import { ChatBusyContext } from "@/components/MessageActions";
+import { LiveToolsContext, LiveTurnsContext } from "@/hooks/use-live-tool-ids";
+import { foldsLiveTurn } from "@/lib/tool-liveness";
 import { openBot, openThread, type Action, type Bot, type ConfigStatus, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import { isPureLeakedSystemHarnessMessage } from "../../../shared/system-message-guard.ts";
@@ -680,22 +682,29 @@ function ChatActivityRun({ item, messages, place, focusedId, nameOf, liveRun, re
   place: EffectivePlace;
   focusedId?: string | null;
   nameOf: ReturnType<typeof botNames>;
-  /** the turn this row folds still runs, derived from the live turns (#4437) */
-  liveRun: boolean;
+  /** the turn this row folds still runs, derived from the live turns (#4437); a card inside a reply draws none of its own */
+  liveRun?: boolean;
   renderMessage?: (message: Message) => ReactNode;
   insideReply?: boolean;
 }) {
   const busy = use(ChatBusyContext);
-  // A legacy turn has no id to look up. Only its latest, unclosed card
-  // follows Busy, so an incomplete historical receipt never starts ticking.
-  const legacyLive = Boolean(item.toolCard && !insideReply && !item.closed && !messages[0]?.turnId && busy);
+  const liveTools = useContext(LiveToolsContext);
+  const liveTurns = useContext(LiveTurnsContext);
+  const liveRunNow = liveRun ?? (!item.closed && foldsLiveTurn(messages, liveTurns));
+  // A legacy turn has no id to look up: the shared live-tool rule
+  // (liveToolIds, read from the rows the running call already lights) says
+  // whether this card runs. A receipt an earlier turn left incomplete never
+  // starts ticking when the next request begins; a call the live turn holds
+  // still does.
+  const legacyLive = Boolean(item.toolCard && !insideReply && !item.closed && !messages[0]?.turnId && busy &&
+    liveTools.has(messages[0]!.id));
   const bubbleClass = useBotReplyBubbleClass();
   const widths = useChatBubbleWidthClasses();
   const run = (
     <ActivityRun
       messages={messages}
       elapsedMs={item.elapsedMs}
-      live={legacyLive || liveRun}
+      live={legacyLive || liveRunNow}
       toolCard={item.toolCard}
       focusedId={focusedId}
       nameOf={nameOf}

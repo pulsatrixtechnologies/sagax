@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { placeLabelKey, type Place } from "@/lib/place";
 import { useCopyFeedback } from "@/lib/copy-text";
-import { readStep, stepArgs, stepDuration, stepFailureText, stepJson, stepPhase, stepRecord, stepResult, stepToolName, type StepNameOf } from "@/lib/step-label";
+import { readStep, stepArgs, stepDuration, stepFailureText, stepJson, stepPhase, stepRecord, stepResult, stepShownValue, stepToolName, type StepNameOf } from "@/lib/step-label";
 import { parseArgs } from "@/lib/approval-describe";
 import { computerSelectTarget, toolExecutionTarget } from "../../shared/execution-target";
 import { PlaceIcon } from "./PlaceIcon";
@@ -204,7 +204,8 @@ export function ToolStepDetail({ tool, status, nameOf, place = null, live = fals
       )}
       {record && (
         <>
-          <ToolDetailBlock label={t("step.detail.arguments")} tool={record.tool} value={detailValue(record.input)} json={typeof record.input === "object"} placeholder={t("step.detail.noArguments")} />
+          {/* an id nobody can read shows as "…" (Words and language); Copy hands the stored arguments */}
+          <ToolDetailBlock label={t("step.detail.arguments")} tool={record.tool} value={detailValue(stepShownValue(record.input, nameOf))} copyValue={detailValue(record.input)} json={typeof record.input === "object"} placeholder={t("step.detail.noArguments")} />
           <ToolDetailBlock label={t(phase === "failed" ? "computerScreen.state.error" : "step.detail.result")} value={resultValue} json={phase !== "failed" && typeof record.output === "object"} placeholder={noResult} />
         </>
       )}

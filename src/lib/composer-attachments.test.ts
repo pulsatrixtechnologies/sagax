@@ -770,6 +770,31 @@ describe("private document intake", () => {
     expect(documentMime({ name: "archive.zip", type: "application/zip" })).toBeNull();
   });
 
+  it("accepts a draw.io diagram a browser types as nothing (#7158)", () => {
+    expect(documentMime({ name: "network-backups-2026-12-10.drawio", type: "" })).toBe("application/x-drawio");
+    expect(documentMime({ name: "NETWORK.DRAWIO", type: "application/octet-stream" })).toBe("application/x-drawio");
+  });
+
+  it("keeps a plain .xml unknown unless a browser declares a type for it (#7158)", () => {
+    // No stored name for it: "application/xml" is a claim a backup or a
+    // manifest makes too, so only a browser that declares that type sends one.
+    expect(documentMime({ name: "backup-config.xml", type: "" })).toBeNull();
+    expect(documentMime({ name: "manifest.xml", type: "" })).toBeNull();
+    expect(documentMime({ name: "backup-config.xml", type: "application/xml" })).toBeNull();
+  });
+
+  it("drops a .xml the composer cannot type instead of sending it untyped (#7158)", async () => {
+    // As before: an undeclared .xml reaches no upload (null), never a
+    // generic "application/xml" the server would then store.
+    const fetch = vi.spyOn(globalThis, "fetch");
+    try {
+      await expect(fileAttachmentFromFile(new File(["<backup/>"], "backup-config.xml", { type: "" }))).resolves.toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
   it("accepts plain-text config files the browser types as nothing (#5005)", () => {
     expect(documentMime({ name: "nginx.conf", type: "" })).toBe("text/x-conf");
     expect(documentMime({ name: "app.CFG", type: "application/octet-stream" })).toBe("text/x-cfg");

@@ -15,7 +15,7 @@ import { CheckCircle2, ChevronDown, ChevronRight, ChevronUp, FlaskConical, KeyRo
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import type { PluginItem, PluginStatus } from "@/lib/plugins-model";
+import type { PluginItem } from "@/lib/plugins-model";
 import { Switch } from "../SettingsPrimitives";
 import type { RowState } from "./StateIcon";
 import type { Crumb } from "../Breadcrumb";
@@ -25,18 +25,9 @@ import { CategoryChips, ConnectorRows, DetailHeader, DetailLabel, DetailsBlock, 
 import { APP_TILE_LARGE, ConnectedPill } from "./CatalogParts";
 import { ToolPermissions, type ToolSwitch } from "./ToolPermissions";
 import { PLUGINS } from "./plugins-style";
+import { toolLabel, type DetailTool } from "./detail-tool";
 
-export interface DetailTool {
-  name: string;
-  description?: string;
-  enabled: boolean;
-  /** a word under the name (Skill, MCP connector) */
-  detail?: string;
-  /** a row that opens its own page (what a marketplace plugin brought) */
-  onOpen?: () => void;
-  /** the state shown at the end of an opening row */
-  status?: PluginStatus;
-}
+export type { DetailTool } from "./detail-tool";
 
 export interface DetailAccount {
   id: string;
@@ -358,12 +349,6 @@ function CountTitle({ label, count }: { label: string; count: number }) {
   return <>{label}<span className="ml-2 tabular-nums text-ink-tertiary">{count}</span></>;
 }
 
-/** "bookstack_query" reads "Bookstack query", as Grok Bot shows a tool. The
- * real name stays on the row's tooltip. */
-export function toolLabel(name: string): string {
-  const words = name.replace(/[_\-.]+/g, " ").trim();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : name;
-}
 
 /** "+ Add another account" under the accounts. */
 export function AddAccountButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {

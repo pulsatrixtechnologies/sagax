@@ -319,6 +319,41 @@ describe("approvals that follow the other engines", () => {
   });
 });
 
+describe("a step refused beside the bot's reply (upstream #8465)", () => {
+  const REPLY = "Here is the summary.";
+  /** One turn: the first message carries the call (with the reply or not), its card is answered, the bot ends in words. */
+  async function turn(content: string | null, decide: { behavior: "allow" | "deny"; source?: "auto" }, tool = "audit_write") {
+    const f = await fixture((_body, response, round) => {
+      if (round === 1) sse(response, [chunk({ content, tool_calls: [toolCall(tool)] }, "tool_calls")]);
+      else answer(response, "The summary is above.");
+    });
+    await f.start();
+    const opened = await f.recorder.until((event) => event.type === "request.opened");
+    await f.instance.adapter.respondToRequest(f.threadId, opened.requestId!, decide);
+    return { completed: await f.completed() as any, effects: f.effects() };
+  }
+
+  it("says so on the turn's end when the person refuses it: nothing ran and the reply was already out", async () => {
+    const { completed, effects } = await turn(REPLY, { behavior: "deny" });
+    expect(completed).toMatchObject({ ok: false, stopReason: "tool_error", denials: ["audit_write"], refusedAfterReply: true });
+    expect(effects).toEqual([]);
+  });
+
+  it("says so when a rule refuses it", async () => {
+    expect((await turn(REPLY, { behavior: "deny", source: "auto" })).completed)
+      .toMatchObject({ ok: false, stopReason: "tool_error", refusedAfterReply: true });
+  });
+
+  it("does not say so with no reply beside the refused step, or when the step ran and broke", async () => {
+    const refusedOnly = (await turn(null, { behavior: "deny" })).completed;
+    expect(refusedOnly).toMatchObject({ ok: false, stopReason: "tool_error", denials: ["audit_write"] });
+    expect(refusedOnly.refusedAfterReply).toBeUndefined();
+    const broke = (await turn(REPLY, { behavior: "allow" }, "audit_fail")).completed;
+    expect(broke).toMatchObject({ ok: false, stopReason: "tool_error" });
+    expect(broke.refusedAfterReply).toBeUndefined();
+  });
+});
+
 describe("whose allow \"Always allow this session\" keeps", () => {
   it("keeps it for the bot it was given to on that server: not a roommate on the same thread, nor a changed server", async () => {
     const calls = [

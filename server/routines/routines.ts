@@ -57,7 +57,7 @@ import { ROUTINE_PROBLEM_STREAK_TOLD, routineProblemToldAt, routineReportsByStre
 import { problemReason } from "../org/org-problem-log.ts";
 import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared/routine-result.ts";
 import { stopCause } from "../drivers/engine-errors.ts";
-import { routineFailureText, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
+import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -380,6 +380,8 @@ interface RunTrouble {
   asks?: Map<string, string>;
   /** Actions whose approval nobody answered in time: they did not run. */
   unanswered?: string[];
+  /** Steps the gate refused beside the reply the bot had already written: they did not run, the reply stands. */
+  refused?: string[];
   /** #3009: tool steps that failed in the run, settled later or not. */
   failedSteps?: number;
   /** #3009: tool steps that failed after the bot's last words: those words
@@ -4140,7 +4142,11 @@ export class RoutineManager {
     } else if (event.type === "turn.completed") {
       if (event.cost != null) run.cost = (run.cost ?? 0) + event.cost;
       if (event.denials?.length) run.denials = [...new Set([...(run.denials ?? []), ...event.denials])];
-      if (!event.ok) {
+      // A reply written beside a step the gate refused (the person's no on a card, or a rule's) stands: nothing ran
+      // there, so the run completes with that step as its problem. Any other failed turn still fails the run.
+      const refused = !event.ok && event.stopReason === "tool_error" && event.refusedAfterReply === true && Boolean(run.output?.trim()) ? event.denials ?? [] : [];
+      if (refused.length) this.noteRefusedSteps(run.id, refused);
+      else if (!event.ok) {
         // A stop reason that is a driver's code (rpc_error, auth_required,
         // error, tool_error...) says nothing to the person: the engine's own
         // words from runtime.error (what refused and what to do) win over
@@ -4258,6 +4264,14 @@ export class RoutineManager {
     let trouble = this.runTrouble.get(runId);
     if (!trouble) this.runTrouble.set(runId, trouble = { tools: new Map(), unresolved: new Map() });
     return trouble;
+  }
+
+  /** The steps of a run's turn the gate refused beside its reply: told as the run's problem, each once, and never
+   * also as a step that failed. */
+  private noteRefusedSteps(runId: string, steps: readonly string[]): void {
+    const trouble = this.troubleOf(runId);
+    trouble.refused = [...new Set([...(trouble.refused ?? []), ...steps])];
+    for (const step of steps) trouble.unresolved.delete(troubleToolKey(step));
   }
 
   /** 2026-11-01 (owner report: "most routines make errors and end up showing
@@ -4616,6 +4630,7 @@ export class RoutineManager {
       const one = trouble.unanswered.length === 1;
       problems.push(`Nobody answered the ${one ? "approval" : "approvals"} for ${trouble.unanswered.map((action) => `“${action}”`).join(", ")} in time, so ${one ? "that step" : "those steps"} did not run`);
     }
+    if (trouble?.refused?.length) problems.push(routineRefusedStepsProblem(trouble.refused));
     if (trouble?.engine) problems.push(`The engine reported an error during the run: ${trouble.engine}`);
     // #3990: a run its bot ended with NOTHING_TO_REPORT said it is done,
     // with nothing for the person: its last words announce nothing undone

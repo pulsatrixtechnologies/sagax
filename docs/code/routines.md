@@ -362,6 +362,16 @@ connector sign-in to renew, the loop guard, failed steps with no final
 message, a teammate's failed work, an unanswered approval and an engine
 error.
 
+A chat-driver turn that stops on a failed tool call (`tool_error`) fails its
+run, with one exception: every failed call was refused by the turn's own
+gate (the person's no on a card, or a rule's) and the bot's reply was in the
+message that carried it. Nothing ran there and the reply was already out, so
+the driver marks the turn's end (`turn.completed.refusedAfterReply`,
+`server/drivers/refused-beside-reply.ts`) and the run completes with the
+refused step as its problem (`routineRefusedStepsProblem`). A step that
+broke, a card nobody answered, or a reply that only follows the refusal
+still fails the run (`server/routines/routine-refused-step.test.ts`).
+
 The chat (desktop `MessagesList`, a group's `Transcript`, receipts) leaves
 out the rows of runs stored before (`routineRunRowOutOfChat`); they stay in
 the routine's run log.

@@ -8,6 +8,7 @@ import { PageSurface } from "../PageViewer";
 import { PageOpenWindowItem } from "../PageOpenWindowItem";
 import { closePagePanel, renameOpenPage } from "@/lib/open-page";
 import { withPageContext } from "@/lib/composer-attachments";
+import { keepReadPlace } from "@/lib/kept-read-place";
 import type { PageContextRef } from "../../../shared/data-context";
 import { PAGE_CHAT_SURFACE_DEFAULT, type PageChatSurface } from "@/lib/page-chat-layout";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
@@ -23,7 +24,9 @@ import { NewConversationInstead } from "./NewConversationInstead";
  * page chip and the passage show in the chat at once (a busy bot queues it). */
 export function pageAskSend(botId: string, text: string, page: PageContextRef): Action {
   const dataContext = withPageContext(undefined, text, { ...page, botId }, { botId });
-  return { type: "send", botId, text, sendId: crypto.randomUUID(), ...(dataContext ? { dataContext } : {}) };
+  const sendId = crypto.randomUUID();
+  keepReadPlace(sendId);
+  return { type: "send", botId, text, sendId, ...(dataContext ? { dataContext } : {}) };
 }
 
 /** The in-place ask is offered only over this bot's own conversation, where

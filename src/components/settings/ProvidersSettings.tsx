@@ -36,7 +36,6 @@ import { PiServerForm } from "./PiModelServers";
 import { useProviderList, type ProviderList } from "./useProviderList";
 import { LineButton, ProviderLogo, XAI_PROVIDER_ID, groupName, lineAction, openProviderPage } from "./ProviderPage";
 import { firstStepRow, providerSummary, type ProviderSummary } from "./provider-summary";
-import { useAccountPlans } from "./useAccountPlans";
 import { providerCardTarget } from "@/lib/settings-sections";
 
 /** One row of the list (#4376, measured on the reference's row that opens a
@@ -266,8 +265,6 @@ const SERVICES_CARDS = new Set(["providers.services", "connections.image", "conn
 export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
   const { state, dispatch } = useStore();
   const list = useProviderList();
-  // #6870: the plan the accounts already report, said beside "Connected"
-  const plans = useAccountPlans();
   const [adding, setAdding] = useState(false);
   const editingKey = useOpenProviderKey();
   const rowRequest = useProviderRowRequest();
@@ -352,7 +349,7 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
                         const step = firstStepRow(group, (row) => lineAction(row, list));
                         return (
                           <ProviderListRow key={group.id} group={group} list={list} onOpen={() => open(group)}
-                            summary={providerSummary(group, xai && botsLink.view?.linked === true && botsLink.state === "connected", plans)}
+                            summary={providerSummary(group, xai && botsLink.view?.linked === true && botsLink.state === "connected")}
                             action={step ? <LineButton row={step} group={group} list={list} onOpen={(row) => open(group, row)} /> : undefined}
                             rowData={xai ? BOTS_LINK_ROW : undefined} />
                         );

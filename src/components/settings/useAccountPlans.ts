@@ -1,14 +1,52 @@
-// The account's current plan beside its connection (#6870): the plan the
-// person's own accounts already answer, read from the report the app already
-// reads elsewhere (GET /api/plan-usage, the one Settings > Usage, the sidebar
-// and the chat bar read, through usePlanRows): Claude answers its
-// subscription type, Codex its plan type, Grok its subscription tier. No new
-// network call: the same report answers this page once. A provider that
-// reports no plan keeps the plain connection words.
-import { useEffect, useState } from "react";
+// The account's plan beside its connection (#6870): the plan the person's
+// own accounts already answer, read from the report the app already reads
+// elsewhere (GET /api/plan-usage, the one Settings > Usage, the sidebar and
+// the chat bar read, through usePlanRows): Claude answers its subscription
+// type, Codex its plan type, Grok its subscription tier. The report is read
+// once for the whole app and shared: opening Providers again reuses what the
+// app already loaded, and the app's other readers (usePlanRows) refresh it
+// for everyone, so a plan change reaches this page without another read of
+// its own. A provider that reports no plan keeps the plain words.
+import { useEffect, useSyncExternalStore } from "react";
 
 import { api } from "@/state/store";
-import { accountLimitRows, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
+import { accountLimitRows, type PlanUsageReport } from "@/lib/plan-usage";
+
+/** The app's shared plan report (#6870), by module: one read no matter how
+ * many pages ask, reused by every later mount, refreshed by any reader that
+ * already reads it (usePlanRows' interval, a Usage page opening with a fresh
+ * read). */
+type ReportCache = { report: PlanUsageReport | null; pending: Promise<PlanUsageReport | null> | null; failed: boolean };
+let cache: ReportCache = { report: null, pending: null, failed: false };
+const watchers = new Set<() => void>();
+const notify = () => { for (const wake of watchers) wake(); };
+
+const load = (): Promise<PlanUsageReport | null> =>
+  cache.pending ?? (cache.pending = api<PlanUsageReport>("/api/plan-usage").then(
+    (report) => { cache = { report: report ?? null, pending: null, failed: false }; notify(); return report ?? null; },
+    (cause) => { cache = { ...cache, pending: null, failed: true }; notify(); throw cause; },
+  ));
+
+/** The report the app already loaded, or the one read now while nobody has
+ * answered yet. Pure reads (never a fetch of their own). */
+export function sharedPlanReport(): PlanUsageReport | null {
+  return cache.report;
+}
+
+/** Reads the shared report only when nothing has been read yet (or the
+ * read failed and no reader is on it); reuses the answer otherwise. */
+function useSharedPlanReport(): PlanUsageReport | null {
+  useSyncExternalStore(
+    (onChange) => { watchers.add(onChange); return () => { watchers.delete(onChange); }; },
+    () => cache.report,
+    () => cache.report,
+  );
+  useEffect(() => {
+    if (cache.report !== null || cache.failed) return;
+    void load().catch(() => { /* the plain words stay */ });
+  }, []);
+  return cache.report;
+}
 
 /** The plan each connected account reports, by engine instance (#6870):
  * every instance a plan row stands for, so an account folded on a shared
@@ -16,13 +54,7 @@ import { accountLimitRows, type PlanRow, type PlanUsageReport } from "@/lib/plan
  * report answers, and when it cannot be read (an older server, a failed
  * read): the connection words then stay as they are. */
 export function useAccountPlans(): Map<string, string> {
-  const [report, setReport] = useState<PlanUsageReport | null>(null);
-  useEffect(() => {
-    let live = true;
-    api<PlanUsageReport>("/api/plan-usage").then((next) => { if (live) setReport(next ?? null); }, () => { /* the plain words stay */ });
-    return () => { live = false; };
-  }, []);
-  return plansByInstance(report);
+  return plansByInstance(useSharedPlanReport());
 }
 
 /** Each signed-in account's plan as people already read it (Settings >
@@ -37,4 +69,8 @@ export function plansByInstance(report: PlanUsageReport | null): Map<string, str
   return plans;
 }
 
-export type { PlanRow };
+/** For tests: forget the shared report, so the next mount reads it again
+ * (the module outlives a test's unmount, as it outlives a page in the app). */
+export function forgetSharedPlanReport(): void {
+  cache = { report: null, pending: null, failed: false };
+}

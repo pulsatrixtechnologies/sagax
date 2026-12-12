@@ -52,11 +52,10 @@ export function modelsAndUses(rows: readonly ProviderRow[], where: "computer" | 
 /** What the list says of one provider (#4376): "Connected", "2 accounts
  * connected", "Connected · your bots there too", "Sign in to use it",
  * "6 models on this computer", "1 model on this computer · Images · Voice ·
- * Listening" (#5742); a state to fix in its own words. With `plans` (#6870):
- * the plan each connected account's answer carries, said beside the
- * connection ("Connected · Plus"); a provider that reports no plan keeps
- * today's words. */
-export function providerSummary(group: ProviderGroup, botsThere = false, plans: AccountPlans = new Map()): ProviderSummary {
+ * Listening" (#5742); a state to fix in its own words. (#6870: the plan each
+ * connected account's answer carries is said on the accounts' own lines,
+ * accountPlan; this one line keeps today's words either way.) */
+export function providerSummary(group: ProviderGroup, botsThere = false): ProviderSummary {
   if (group.kind === "computer") return { text: modelsAndUses(group.rows, "computer"), tone: "neutral" };
   if (group.state === "connected") {
     if (group.kind === "server") return { text: modelsAndUses(group.rows, "server"), tone: "neutral" };
@@ -67,11 +66,11 @@ export function providerSummary(group: ProviderGroup, botsThere = false, plans: 
     // row, in amber, never hidden behind "Connected" (#4376 review)
     const expired = expiredAccounts(group).length;
     if (expired) return { text: t(expired === 1 ? "providers.summary.reconnectOne" : "providers.summary.reconnectSome", { state, count: expired }), tone: "warning" };
-    // #6870: the plan the connected accounts report, once ("Connected · Plus").
-    // Two accounts on different plans say only the connection: their words
-    // belong to the accounts' lines on the provider's page.
-    const plan = onePlan(group, plans);
-    return { text: plan ? t("providers.summary.withPlan", { state, plan }) : state, tone: "neutral" };
+    // #6870 (#6870 review): the plan belongs to the account, not to the
+    // provider's one line. Two accounts on different plans would drop both
+    // from a group summary, so each account says its own plan on its own
+    // line (accountPlan); this line keeps today's words.
+    return { text: state, tone: "neutral" };
   }
   if (group.state === "reconnect") return { text: t("providers.summary.reconnect"), tone: "warning" };
   if (group.state === "keyMissing") return { text: t("providers.state.keyMissing"), tone: "warning" };
@@ -84,20 +83,17 @@ function expiredAccounts(group: ProviderGroup): ProviderRow[] {
   return group.rows.filter((row) => row.kind === "account" && row.state === "reconnect");
 }
 
-/** The plan to say beside a connected provider's connection (#6870): the one
- * its connected accounts all report, null when none does or two accounts
- * report different plans. The plan the provider's own answer carries; a
- * provider that reports none keeps today's words. */
-export function onePlan(group: ProviderGroup, plans: AccountPlans): string | null {
-  const said = new Set<string>();
-  for (const row of group.rows) {
-    if (row.kind !== "account" || row.state !== "connected") continue;
-    for (const instanceId of row.instanceIds) {
-      const plan = plans.get(instanceId);
-      if (plan) said.add(plan);
-    }
+/** The plan to say beside one connected account's connection (#6870, #6870
+ * review): the one its own instances report, null when it reports none. Two
+ * accounts on different plans each say theirs on their own line. Pure, so the
+ * provider page's words are tested without a server. */
+export function accountPlan(row: ProviderRow, plans: AccountPlans): string | null {
+  if (row.kind !== "account" || row.state !== "connected") return null;
+  for (const instanceId of row.instanceIds) {
+    const plan = plans.get(instanceId);
+    if (plan) return plan;
   }
-  return said.size === 1 ? [...said][0]! : null;
+  return null;
 }
 
 /** The actions a row of the list may carry: the first step of a provider

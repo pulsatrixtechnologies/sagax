@@ -38034,6 +38034,7 @@ const startTurnRunner = createStartTurn({
   latestCompaction,
   lightenColdPrompt,
   limitBackupRefusedInThread,
+  limitScopeFor,
   limitFailover,
   limitTakeovers,
   limitResumeText,

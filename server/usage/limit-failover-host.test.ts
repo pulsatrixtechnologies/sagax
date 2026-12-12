@@ -637,6 +637,28 @@ describe("a turn its engine's limit refused", () => {
     expect(moved.store.failover("bot", "thread")).toMatchObject({ payer: "ada" });
   });
 
+  // The organization pays, so the dispatch key stays the member while the
+  // clock is the shared one. Releasing the member id leaves the block and
+  // the message. Releasing the shared clock clears that block only.
+  it("releases a shared clock stored beside the member's dispatch key", async () => {
+    const shared = world({ allowed: ["claude"] });
+    shared.host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: A, payer: "ada", scope: "server", at: shared.clock.now,
+    });
+    shared.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: LIMIT });
+    await shared.host.idle();
+    const sharedReset = shared.clock.now + 2 * 3_600_000;
+    expect(shared.store.resumes()).toEqual([expect.objectContaining({ kind: "message", messageId: "m1", payer: "ada", scope: "server" })]);
+    expect(shared.store.blockedUntil("ada", "claude")).toBe(sharedReset);
+    shared.store.block("nimbus", "claude", sharedReset, false, "person:nimbus");
+    expect(shared.store.recoverHold("claude", sharedReset, "ada")).toBe(0);
+    expect(shared.store.blockedUntil("ada", "claude")).toBe(sharedReset);
+    expect(shared.store.recoverHold("claude", sharedReset, "server")).toBe(1);
+    expect(shared.store.blockedUntil("ada", "claude")).toBeNull();
+    expect(shared.store.blockedUntil("nimbus", "claude")).toBe(sharedReset);
+    expect(shared.store.takeDue().map((row) => row.kind === "message" ? row.messageId : row.routineId)).toEqual(["m1"]);
+  });
+
   it("with no engine left, says so and sends the message again on its own engine once the limit resets", async () => {
     const w = world({ allowed: ["claude"] });
     w.host.start();

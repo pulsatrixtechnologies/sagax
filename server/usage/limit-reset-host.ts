@@ -36,8 +36,9 @@ export function limitHoldRelease(deps: {
   report: (error: unknown) => void;
 }): (engine: string, heldUntil: number, scope?: string) => void {
   return (engine, heldUntil, scope) => {
-    // Match this payer's resumes and failovers first; the tick then takes
-    // only what that match made due.
+    // Match this clock's resumes and failovers first; the tick then takes
+    // only what that match made due. The argument is the clock (`server`, or
+    // the id after `person:`). Rows store that clock beside the dispatch key.
     const payer = scope === undefined ? undefined : scope.startsWith("person:") ? scope.slice("person:".length) : scope;
     const moved = payer === undefined ? deps.recoverHold(engine, heldUntil) : deps.recoverHold(engine, heldUntil, payer);
     if (moved > 0) void deps.tick().catch(deps.report);

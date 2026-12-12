@@ -295,7 +295,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       deps.refuseModel?.(dispatch.payer, dispatch.selection, resetsAt);
       return;
     }
-    store.block(dispatch.payer, dispatch.engine.instanceId, resetsAt, estimated);
+    store.block(dispatch.payer, dispatch.engine.instanceId, resetsAt, estimated, dispatch.scope);
   };
   /** When the limit a turn met resets: the engine's own time (its error, or
    * its words), else Sagax's estimate, marked as one, after which the engine
@@ -470,7 +470,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           // note, then rerun. Prefer backup over same-engine reconnect wait.
           const refused = deps.switchThread(dispatch.botId, threadId, backup);
           if (!refused) {
-            const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now(), payer: dispatch.payer });
+            const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now(), payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}) });
             deps.replaceFailure(threadId, turnId, switchedTo(backup, kept), dispatch.at);
             if (deps.rerunRoutine(run.routineId, run.id)) { toldCredit(backup); return; }
           } else {
@@ -489,7 +489,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       // Drop recoverRun's competing queued / reconnect wait so only this
       // scheduled resume restarts the routine.
       deps.clearRoutineRun?.(run.id);
-      store.schedule({ kind: "routine", routineId: run.routineId, engine: homeEngine.instanceId, at: homeReset + store.afterResetMs, payer: dispatch.payer });
+      store.schedule({ kind: "routine", routineId: run.routineId, engine: homeEngine.instanceId, at: homeReset + store.afterResetMs, payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}) });
       deps.replaceFailure(threadId, turnId, { kind: "waitingRoutine", ...waitFor }, dispatch.at);
       arm();
       return;
@@ -532,7 +532,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
             ...(dispatch.owner ? { owner: true as const } : {}),
           }, dispatch.at);
         } else {
-          const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now(), payer: dispatch.payer });
+          const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now(), payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}) });
           const line = switchedTo(backup, kept);
           fromName = line.from;
           deps.replaceFailure(threadId, turnId, { ...line, ...(dispatch.owner ? { owner: true as const } : {}) }, dispatch.at);
@@ -575,7 +575,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         : { kind: "waiting", ...waitFor };
       if (store.schedule({
         kind: "message", botId: dispatch.botId, threadId, messageId: own.messageId, engine: (standInFirst ? dispatch.engine : homeEngine).instanceId,
-        at: (standInFirst ? resetsAt : homeReset) + store.afterResetMs, payer: dispatch.payer, ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
+        at: (standInFirst ? resetsAt : homeReset) + store.afterResetMs, payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}), ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
         ...(dispatch.trigger !== undefined ? { trigger: dispatch.trigger } : {}),
       })) {
         deps.replaceFailure(threadId, turnId, { ...wait, ...(dispatch.owner ? { owner: true as const } : {}) }, dispatch.at);
@@ -599,7 +599,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     // Nothing can take over: the message goes again once the limit resets, once.
     if (!store.schedule({
       kind: "message", botId: dispatch.botId, threadId, messageId: own.messageId, engine: homeEngine.instanceId,
-      at: homeReset + store.afterResetMs, payer: dispatch.payer, ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
+      at: homeReset + store.afterResetMs, payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}), ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
       ...(dispatch.trigger !== undefined ? { trigger: dispatch.trigger } : {}),
     })) {
       // #3552: the reset already sent it again once and the limit refused it

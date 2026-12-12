@@ -109,6 +109,9 @@ export interface LimitDispatch {
   selection: ModelSelection;
   /** Whose limit it draws on (autoPayerKey: "server" when solo). */
   payer: string;
+  /** The limit clock this turn draws on (`server`, or `person:<id>`). A
+   * shared plan's clock is `server` even when `payer` is the member. */
+  scope?: string;
   /** A member spoke and the bot owner's plan pays (J4): the line says whose limit it is. */
   owner?: boolean;
   speaker?: unknown;
@@ -307,6 +310,8 @@ export interface LimitFailover {
   skippedModels?: string[];
   /** Whose limit moved the thread. A row saved before this was named is the server's. */
   payer?: string;
+  /** The clock that held it (`server`, or `person:<id>`), beside `payer`. */
+  scope?: string;
   at: number;
 }
 
@@ -336,11 +341,13 @@ export type LimitResume = (
   retry?: true;
   /** Whose limit it waits on. Absent on a row saved before this was named: the server's. */
   payer?: string;
+  /** The clock it waits on, beside `payer`. Absent on a row saved before this was named. */
+  scope?: string;
 };
 
 /** `estimated`: the engine named no reset, so `until` is Sagax's estimate
  * (a line never presents it as the engine's own time). */
-interface Block { key: string; until: number; estimated?: true }
+interface Block { key: string; until: number; estimated?: true; scope?: string }
 interface Fired { key: string; at: number }
 
 interface Saved {
@@ -417,11 +424,14 @@ export class LimitFailoverStore {
 
   /** This engine refuses this payer's turns until `until`. A later reset
    * wins. `estimated`: the engine named no reset and `until` is Sagax's. */
-  block(payer: string, instanceId: string, until: number, estimated = false): void {
+  block(payer: string, instanceId: string, until: number, estimated = false, scope?: string): void {
     const key = LimitFailoverStore.key(payer, instanceId);
     const earlier = this.state.blocks.find((row) => row.key === key);
     if (earlier && earlier.until >= until) return;
-    this.state.blocks = [...this.state.blocks.filter((row) => row.key !== key), { key, until, ...(estimated ? { estimated: true as const } : {}) }].slice(-MAX_ROWS);
+    const keptScope = scope ?? earlier?.scope;
+    this.state.blocks = [...this.state.blocks.filter((row) => row.key !== key), {
+      key, until, ...(estimated ? { estimated: true as const } : {}), ...(keptScope ? { scope: keptScope } : {}),
+    }].slice(-MAX_ROWS);
     this.save();
   }
 
@@ -502,13 +512,20 @@ export class LimitFailoverStore {
   recoverHold(instanceId: string, heldUntil: number, payer?: string): number {
     const now = this.deps.now();
     const wait = this.afterResetMs;
-    // No payer: every row, as before. A payer: only that payer's rows. A row
-    // saved before it named a payer belongs to the server's own account.
-    const samePayer = (rowPayer: string | undefined) =>
-      payer === undefined || rowPayer === payer || (rowPayer === undefined && payer === "server");
+    // No payer: every row, as before. A payer argument is the clock that
+    // ended (`server`, or the id after `person:`). A row that stored that
+    // clock beside its dispatch key matches the clock, so a shared plan
+    // still finds the member's row. A row saved before it named a clock
+    // matches its dispatch key, and one that named no payer is the server's.
+    const clockOf = (scope: string) => scope.startsWith("person:") ? scope.slice("person:".length) : scope;
+    const sameHold = (row: { payer?: string; scope?: string }) => {
+      if (payer === undefined) return true;
+      if (row.scope !== undefined) return clockOf(row.scope) === payer;
+      return row.payer === payer || (row.payer === undefined && payer === "server");
+    };
     let moved = 0;
     this.state.failovers = this.state.failovers.map((row) => {
-      if (!samePayer(row.payer) || row.from.instanceId !== instanceId || row.modelOnly || row.resetsAt <= now) return row;
+      if (!sameHold(row) || row.from.instanceId !== instanceId || row.modelOnly || row.resetsAt <= now) return row;
       if (Math.abs(row.resetsAt - heldUntil) > HOLD_MATCH_MS) return row;
       moved++;
       // A hold releases only once its reset AND the buffer have passed (see
@@ -516,21 +533,25 @@ export class LimitFailoverStore {
       return { ...row, resetsAt: now - wait };
     });
     this.state.resumes = this.state.resumes.map((resume) => {
-      if (!samePayer(resume.payer) || resume.engine !== instanceId || resume.at <= now) return resume;
+      if (!sameHold(resume) || resume.engine !== instanceId || resume.at <= now) return resume;
       if (Math.abs(resume.at - wait - heldUntil) > HOLD_MATCH_MS) return resume;
       moved++;
       return { ...resume, at: now };
     });
     // The block that named this reset would still send the next turn to the
-    // backup. Clear that payer's block only; another payer's block stays.
+    // backup. Clear the block on this engine whose clock matches. It stays
+    // keyed by the dispatch key, so a shared clock clears that member's
+    // block and another payer's block stays.
     let cleared = false;
     if (payer !== undefined) {
-      const key = LimitFailoverStore.key(payer, instanceId);
-      const block = this.state.blocks.find((row) => row.key === key);
-      if (block && Math.abs(block.until - heldUntil) <= HOLD_MATCH_MS) {
-        this.state.blocks = this.state.blocks.filter((row) => row.key !== key);
+      const kept = this.state.blocks.filter((row) => {
+        const [rowPayer, rowEngine] = row.key.split("\u0000");
+        if (rowEngine !== instanceId || !sameHold({ payer: rowPayer, scope: row.scope })) return true;
+        if (Math.abs(row.until - heldUntil) > HOLD_MATCH_MS) return true;
         cleared = true;
-      }
+        return false;
+      });
+      if (cleared) this.state.blocks = kept;
     }
     if (moved || cleared) this.save();
     return moved;

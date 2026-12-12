@@ -35,6 +35,7 @@ import { loadRoutineReadiness } from "./routine-readiness.ts";
 import { noteEngineRefusal, clearEngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineRequirements, RoutineReadinessAnswer, RoutineReadinessResult } from "../../shared/routine-readiness.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
+import { type RoutineTargetLookup, targetState, targetMissing, missingTargetMessage } from "./routine-target.ts";
 import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 export type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 import { randomUUID } from "node:crypto";
@@ -612,7 +613,7 @@ export function runTitleDate(at: number, language?: string): string {
   }
 }
 
-export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineStartHooks {
+export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineStartHooks, RoutineTargetLookup {
   /** #3990: this run's routine posts each completed result in the chat
    * (shared/routine-repeat.ts routinePostsEachResult, with the installation
    * default): its run is not told to say nothing. */
@@ -624,8 +625,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineS
   /** Keyed frames only: every payload on this bus is `{ kind, … }`, which
    * is what lets the server number and replay them. */
   emit?: (payload: Record<string, unknown>) => void;
-  botState: (botId: string) => "ready" | "busy" | "missing";
-  goalState?: (groupId: string, coordinatorBotId: string) => "ready" | "busy" | "missing";
   /** A task for one run (it may name who the run is for). `run.runAs`: the
    * person the run acts for, who owns its thread on an organization server
    * (server/threads/thread-privacy.ts); else the bot owner. */
@@ -2436,7 +2435,7 @@ export class RoutineManager {
     }
     const at = this.now();
     const clean = validInput(input, at);
-    if (this.targetState(clean) === "missing") throw new RoutineInputError(this.missingTargetMessage(clean.target));
+    if (targetMissing(this.options, clean)) throw new RoutineInputError(missingTargetMessage(clean.target));
     this.assertModel(clean);
     this.assertModel({ botId: clean.botId, model: clean.subagentModel });
     this.assertEffort(clean);
@@ -2534,7 +2533,7 @@ export class RoutineManager {
         : patch.prompt !== undefined && (patch.target ?? routine.target) === "bot" ? goalOfLines(patch.prompt, routine.goal)
           : routine.goal,
     }, now);
-    if (this.targetState(clean) === "missing") throw new RoutineInputError(this.missingTargetMessage(clean.target));
+    if (targetMissing(this.options, clean)) throw new RoutineInputError(missingTargetMessage(clean.target));
     // Checked when it is chosen or the bot changes; a kept model whose
     // engine moved on is ignored at run start instead (shared/routine-model.ts).
     if (clean.model !== routine.model || clean.botId !== routine.botId) this.assertModel(clean);
@@ -2904,7 +2903,7 @@ export class RoutineManager {
     this.assertWritable();
     const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
     if (existing) return existing;
-    if (this.options.botState(input.botId) === "missing") {
+    if (targetMissing(this.options, { target: "bot", botId: input.botId })) {
       throw Object.assign(new Error("The assigned MAUS no longer exists"), { status: 410 });
     }
     const owned = input.routineId ? this.routines.find((routine) => routine.id === input.routineId && routine.botId === input.botId) : undefined;
@@ -2972,7 +2971,7 @@ export class RoutineManager {
     runAs?: string;
   }): RoutineRun {
     this.assertWritable();
-    if (this.options.botState(input.botId) === "missing") {
+    if (targetMissing(this.options, { target: "bot", botId: input.botId })) {
       throw Object.assign(new Error("The assigned MAUS no longer exists"), { status: 410 });
     }
     const now = this.now();
@@ -3687,7 +3686,7 @@ export class RoutineManager {
             continue;
           }
         }
-        const state = ahead ? "busy" : this.targetState(run);
+        const state = ahead ? "busy" : targetState(this.options, run);
         if (state === "busy") {
           this.defer(run, now, ahead
             ? ahead.status === "running" ? "Waits for the previous run of this routine to finish"
@@ -3707,7 +3706,7 @@ export class RoutineManager {
           continue;
         }
         if (state === "missing") {
-          this.failRun(run, this.missingTargetMessage(run.target));
+          this.failRun(run, missingTargetMessage(run.target));
           continue;
         }
         // The pre-check runs before admission and before any task or turn.
@@ -5228,20 +5227,6 @@ export class RoutineManager {
       routine.enabled = false;
       routine.updatedAt = Math.max(now, routine.updatedAt + 1);
     }
-  }
-
-  private targetState(target: Pick<RoutineRun, "target" | "groupId" | "botId">): "ready" | "busy" | "missing" {
-    if (target.target === "room-goal") {
-      if (!target.groupId || !this.options.goalState) return "missing";
-      return this.options.goalState(target.groupId, target.botId);
-    }
-    return this.options.botState(target.botId);
-  }
-
-  private missingTargetMessage(target: RoutineTarget): string {
-    return target === "room-goal"
-      ? "The assigned room or coordinator no longer exists"
-      : "The assigned bot no longer exists";
   }
 
   /** The zone this routine's wall-clock rules are read in (timeZoneFor), or

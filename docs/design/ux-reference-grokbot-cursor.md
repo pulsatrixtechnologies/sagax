@@ -1308,8 +1308,10 @@ version affichée. Le titre se raccourcit pour laisser les commandes accessibles
 Design system s'ouvrent à droite de la page dans un seul panneau, sur le fond de la
 fenêtre avec le filet des panneaux de l'app, 380 px au plus (40 % de la fenêtre quand
 elle est étroite). En-tête de 48 : une tuile de 28 avec l'icône du mode, son nom (16,
-poids moyen), son compte en pastille, puis le bouton rond Fermer, qui dit quel panneau
-il ferme. Corps qui défile, 16 de marge, 16 entre deux groupes, 8 entre deux cartes.
+poids moyen) et son compte en pastille. Pas de second × (M-20261212-007) : Terminer,
+dans la barre de la page, et Échap quittent le mode, pour ne pas le confondre avec
+fermer la page. Le seul bouton Fermer ferme la page. Corps qui défile, 16 de marge,
+16 entre deux groupes, 8 entre deux cartes.
 Pied collé au bas pour les actions : une seule action principale, en pilule pleine.
 Le contenu se dessine en cartes de Réglages (même fond, même filet), jamais en bloc
 brut : un passage de la page est une citation avec le type d'élément en petite

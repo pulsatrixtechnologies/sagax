@@ -748,6 +748,14 @@ describe("ask_choice naming a record", () => {
   // what the server stored before cards drew records: every link reduced to its label
   const before = (given: Record<string, unknown>) => raised({ tool: ASK_CHOICE_TOOL, ...withoutRecordLinksIn(given) });
 
+  it("normalises an empty label to zero words at dispatch without dropping either neighbour", () => {
+    const given = { question: "See [](sagax://record/nimbus_desk/ticket/48151) now", options: ["Yes", "No"], wait: false };
+    const plain = { ...given, question: "See  now" };
+    expect(appToolArguments("ask_choice", given)).toEqual(plain);
+    expect(now(given)).toEqual(now(plain));
+    expect(now(given).recordTexts).toBeUndefined();
+  });
+
   it("stores every field byte for byte as before, its text key included, and the linked copy beside", () => {
     const card = now(call);
     const { recordTexts, ...fields } = card;

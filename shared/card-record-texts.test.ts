@@ -6,11 +6,11 @@
 // person's saved answers and raw addresses on surfaces that open no record.
 import { describe, expect, it } from "vitest";
 
-import { argumentKindTold, argumentRecordTexts, askChoiceArguments, cardRecordParts, cardRecordTexts, linkedCopyOf, literalRecordRefs, unbracketedRecords, validLinkedCopy } from "./card-record-texts.ts";
+import { argumentKindTold, argumentRecordTexts, askChoiceArguments, boundedRecordTexts, cardRecordParts, cardRecordTexts, linkedCopyOf, literalRecordRefs, unbracketedRecords, validLinkedCopy } from "./card-record-texts.ts";
 import { ASK_CHOICE_DETAIL_MAX, ASK_CHOICE_TOOL, askChoiceProseLinked, parseAskChoiceInput } from "./options-card.ts";
 import { linkSeenRecords, withoutRecordLinksIn } from "./record-cards.ts";
 import { appToolArguments, harnessToolArguments } from "./record-link-tools.ts";
-import { redactSecretsInText } from "./redact.ts";
+import { addHeldSecretScrubber, redactSecretsInText } from "./redact.ts";
 
 const LINK = "[#48151](sagax://record/nimbus_desk/ticket/48151)";
 const TICKET = { product: "nimbus_desk", kind: "ticket", id: "48151" };
@@ -81,6 +81,20 @@ describe("the copies a card keeps and draws", () => {
     expect(linkedCopyOf(redactSecretsInText(`Use ${key} on #48151`), [copy!])).toBe(copy);
   });
 
+  it("leaves identical words plain when two details point to different records, even across the copy limit", () => {
+    const first = "[Open details](sagax://record/nimbus_desk/ticket/48151)";
+    const second = first.replace("48151", "48152");
+    const sent = appToolArguments("ask_choice", { question: "Which?", options: ["A", "B"], details: [first, second] });
+    expect(sent.details).toEqual(["Open details", "Open details"]);
+    const copies = (sent as { recordTexts?: string[] }).recordTexts;
+    expect(copies).toEqual([first, second]);
+    for (const words of sent.details) expect(linkedCopyOf(words, copies)).toBe(words);
+    expect(linkedCopyOf("Open details", [second, first])).toBe("Open details");
+    expect(linkedCopyOf("Open details", [first, first])).toBe(first);
+    const rest = Array.from({ length: 63 }, (_, i) => i + LINK);
+    expect(boundedRecordTexts([first, ...rest, second])).toEqual(rest);
+  });
+
   it("draws a field from the copy of exactly its words; the brackets around a chip go", () => {
     expect(linkedCopyOf("Close #48151 now", [`Close ${LINK} now`])).toBe(`Close ${LINK} now`);
     expect(linkedCopyOf("[#48151] E-commerce", [`[${LINK}] E-commerce`])).toBe(`${LINK} E-commerce`);
@@ -140,7 +154,32 @@ describe("an approval's argument: a reference only when the tool and the field t
     expect(argumentRecordTexts(JSON.stringify({ ticket_id: "48151" }), link, "x")).toEqual(["[48151](sagax://record/nimbus_desk/ticket/48151)"]);
     expect(argumentRecordTexts({ resource: "service/tickets", id: 48151 }, link, "nimbus_desk_write")).toEqual(["[48151](sagax://record/nimbus_desk/ticket/48151)"]);
     expect(argumentRecordTexts({ id: 48151 }, link, "mcp__desk__update_ticket")).toEqual(["[48151](sagax://record/nimbus_desk/ticket/48151)"]);
-    expect(argumentRecordTexts({ ticketIds: [48151, 7] }, link, "x")).toEqual(["[48151](sagax://record/nimbus_desk/ticket/48151), 7"]);
+    // #7171: an unrecognised list item must never enter the stored copy.
+    expect(argumentRecordTexts({ ticketIds: [48151, 7] }, link, "x")).toEqual(["[48151](sagax://record/nimbus_desk/ticket/48151)"]);
+  });
+
+  it("keeps only recognised ids from arrays in provider and held requests, masking before storage", () => {
+    const input = { ticketIds: [48151, "x".repeat(13304), 7, false, 48151, LINK] };
+    for (const args of [input, JSON.stringify(input)]) {
+      const copies = argumentRecordTexts(args, link);
+      expect(copies).toEqual(["[48151](sagax://record/nimbus_desk/ticket/48151)"]);
+      expect(literalRecordRefs("48151, 7", copies)).toEqual([{ label: "48151", record: TICKET }]);
+    }
+    const remove = addHeldSecretScrubber((text) => text.replaceAll("48151", "***"));
+    try {
+      expect(argumentRecordTexts(input, link)).toBeUndefined();
+    } finally {
+      remove();
+    }
+  });
+
+  it("bounds valid approval copies after deduplication and rejects oversized resolver output", () => {
+    const ids = Array.from({ length: 70 }, (_, i) => 48151 + i);
+    const resolve = (id: string) => `[${id}](sagax://record/nimbus_desk/ticket/${id})`;
+    const copies = argumentRecordTexts({ ticketIds: [48151, ...ids] }, resolve);
+    expect(copies).toEqual(ids.slice(0, 64).map((id) => resolve(String(id))));
+    expect(copies?.every(validLinkedCopy)).toBe(true);
+    expect(argumentRecordTexts({ ticketId: 48151 }, () => resolve("48151").replace("](", "](" + " ".repeat(12000)))).toBeUndefined();
   });
 
   it("never guesses: another kind's field, a bare id with nothing telling its kind, an id inside words", () => {

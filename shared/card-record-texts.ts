@@ -19,7 +19,7 @@
 // argument's value, a raw payload) is its own words whole, character for
 // character; a record it names is offered as a chip beside those words
 // (`literalRecordRefs`), never in place of one of them.
-import { mentionsRecordScheme, parseRecordLink, recordKey, withoutRecordLinks, withoutRecordLinksIn, type RecordRef } from "./record-cards.ts";
+import { mentionsRecordScheme, parseRecordLink, recordKey, validRecordId, withoutRecordLinks, withoutRecordLinksIn, type RecordRef } from "./record-cards.ts";
 import { redactSecretsInText } from "./redact.ts";
 
 /** The most linked copies one card carries. */
@@ -81,6 +81,19 @@ export function validLinkedCopy(text: unknown): text is string {
   return !mentionsRecordScheme(rest);
 }
 
+/** Never let truncation make an ambiguous field look unique. A closing
+ * reason shares this same limit with the original fields. */
+export function boundedRecordTexts(entries: readonly string[]): string[] {
+  const unique = [...new Set(entries)];
+  if (unique.length <= CARD_RECORD_TEXTS_MAX) return unique;
+  const byWords = new Map<string, string | null>();
+  for (const entry of unique) {
+    const words = withoutRecordLinks(entry);
+    byWords.set(words, byWords.has(words) ? null : entry);
+  }
+  return [...byWords.values()].filter((entry): entry is string => entry !== null).slice(0, CARD_RECORD_TEXTS_MAX);
+}
+
 /** The linked copies a card keeps: valid ones whose plain words are one of
  * the card's fields (`fields`), each once, at most CARD_RECORD_TEXTS_MAX,
  * with a secret masked the way the store masks the field itself
@@ -92,14 +105,15 @@ export function cardRecordTexts(given: unknown, fields: readonly (string | undef
   const kept: string[] = [];
   const seen = new Set<string>();
   for (const entry of given) {
-    if (kept.length >= CARD_RECORD_TEXTS_MAX) break;
     if (!validLinkedCopy(entry) || seen.has(entry)) continue;
     const words = withoutRecordLinks(entry);
     if (words === entry || !plain.has(words)) continue;
     seen.add(entry);
-    kept.push(redactSecretsInText(entry));
+    const masked = redactSecretsInText(entry);
+    if (validLinkedCopy(masked)) kept.push(masked);
   }
-  return kept.length ? kept : undefined;
+  const copies = boundedRecordTexts(kept);
+  return copies.length ? copies : undefined;
 }
 
 /** `[[#1](sagax://record/...)]`, a reference the bot wrote between
@@ -118,11 +132,13 @@ export function unbracketedRecords(text: string): string {
  * the field itself otherwise. */
 export function linkedCopyOf(text: string, recordTexts: readonly string[] | undefined): string {
   if (!text || !recordTexts?.length) return text;
+  let match: string | undefined;
   for (const entry of recordTexts) {
     if (typeof entry !== "string" || !validLinkedCopy(entry) || withoutRecordLinks(entry) !== text) continue;
-    return unbracketedRecords(entry);
+    if (match && match !== entry) return text;
+    match = entry;
   }
-  return text;
+  return match ? unbracketedRecords(match) : text;
 }
 
 /** Whether `words` stand in `text` as whole words: never the inside of a
@@ -218,7 +234,7 @@ export function askChoiceArguments<T>(args: T): T {
   if (!copies.length && given === undefined && withoutRecordLinksIn(fields) === fields) return args;
   const plain = withoutRecordLinksIn(rest);
   const kept = [...(Array.isArray(given) ? given.filter(validLinkedCopy) : []), ...copies.filter(validLinkedCopy)];
-  const recordTexts = [...new Set(kept)].slice(0, CARD_RECORD_TEXTS_MAX);
+  const recordTexts = boundedRecordTexts(kept);
   return (recordTexts.length ? { ...plain, recordTexts } : plain) as T;
 }
 
@@ -234,7 +250,7 @@ export function askChoiceRecordsRecognised<T>(input: T, link: (text: string) => 
   const covered = new Set(given.map((entry) => withoutRecordLinks(entry)));
   const fresh = proseCopies(call, (text) => covered.has(text.trim()) ? text : link(text)).filter(validLinkedCopy);
   if (!fresh.length) return input;
-  return { ...call, recordTexts: [...new Set([...given, ...fresh])].slice(0, CARD_RECORD_TEXTS_MAX) } as T;
+  return { ...call, recordTexts: boundedRecordTexts([...given, ...fresh]) } as T;
 }
 
 // ── an approval's arguments ──────────────────────────────────────────────
@@ -279,7 +295,7 @@ export function argumentKindTold(tool: string | undefined, key: string, args: Re
  * results hold for exactly one kind, read by the turn's person), when the
  * tool and the field tell that same kind (argumentKindTold): the whole value
  * is the id, never a number inside other words. The values are the ones the
- * card lists (each top-level scalar, a list of scalars joined with ", "); a
+ * card lists (each top-level scalar, each id in a list separately); a
  * value the rule does not link, links to another id, or whose kind the tool
  * and field do not tell, has no copy. */
 export function argumentRecordTexts(input: unknown, link: (text: string) => string, tool?: string): string[] | undefined {
@@ -291,26 +307,22 @@ export function argumentRecordTexts(input: unknown, link: (text: string) => stri
   if (!fields) return undefined;
   const idCopy = (key: string, value: unknown): string | null => {
     const words = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : typeof value === "string" ? value : null;
-    if (!words || !ID_VALUE.test(words)) return null;
+    if (!words || !ID_VALUE.test(words) || !validRecordId(words.replace(/^#/, ""))) return null;
     let linked: string;
     try { linked = link(words); } catch { return null; }
+    if (!validLinkedCopy(linked) || redactSecretsInText(linked) !== linked) return null;
     const links = recordLinksOf(linked);
     const only = links.length === 1 ? links[0]! : null;
     if (!only?.record || only.whole !== linked || only.label !== words || only.record.id !== words.replace(/^#/, "")) return null;
     return argumentKindTold(tool, key, fields, only.record.kind) ? linked : null;
   };
-  const copies: string[] = [];
+  const copies = new Set<string>();
   for (const [key, value] of Object.entries(fields)) {
-    if (copies.length >= CARD_RECORD_TEXTS_MAX) break;
-    if (Array.isArray(value)) {
-      const scalar = (item: unknown) => typeof item === "string" || typeof item === "number" || typeof item === "boolean";
-      if (!value.length || !value.every(scalar)) continue;
-      const linked = value.map((item) => idCopy(key, item));
-      if (linked.some(Boolean)) copies.push(value.map((item, index) => linked[index] ?? String(item)).join(", "));
-      continue;
+    for (const item of Array.isArray(value) ? value : [value]) {
+      const linked = idCopy(key, item);
+      if (linked) copies.add(linked);
+      if (copies.size === CARD_RECORD_TEXTS_MAX) return [...copies];
     }
-    const linked = idCopy(key, value);
-    if (linked) copies.push(linked);
   }
-  return copies.length ? [...new Set(copies)] : undefined;
+  return copies.size ? [...copies] : undefined;
 }

@@ -317,6 +317,19 @@ describe("what an approval sends or runs is never hidden", () => {
 });
 
 describe("a card's linked copies (the card's fields stay plain words)", () => {
+  it("shows both identical details without offering the wrong ticket on either row", async () => {
+    const message = questionMessage([{
+      question: "Which ticket?", header: "Ticket",
+      options: ["First", "Second"].map((label) => ({ label, description: "Open details" })),
+    }], { recordTexts: ["48151", "48152"].map((id) => `[Open details](sagax://record/nimbus_desk/ticket/${id})`) });
+    await mount(createElement(QuestionCard, { threadId: "main", bot: { id: "orla", name: "Orla" }, message }));
+    const card = host.querySelector<HTMLElement>("[data-question-sheet]")!;
+    expect(card.textContent?.match(/Open details/g)).toHaveLength(2);
+    expect(chips(card)).toHaveLength(0);
+    expect(reads).toEqual([]);
+    expect(answers()).toEqual([]);
+  });
+
   it("draws the question, a detail, a fact and the title from their copies; a stale copy is never drawn", async () => {
     const message = {
       id: "m-c", role: "bot", kind: "options", at: 1, text: "",

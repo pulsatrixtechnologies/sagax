@@ -26,6 +26,8 @@ function harness(list: typeof products | null = products) {
   return { seen, links, reads };
 }
 
+// M-20261210-001: the relay now invites links on question cards too.
+// Keep the wording exact so the outbound restriction stays in the prompt.
 describe("records in a tool result", () => {
   it("gives the bot one line with the ready-made link, read with the person's own list", async () => {
     const h = harness();

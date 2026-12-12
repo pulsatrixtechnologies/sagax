@@ -35,6 +35,8 @@ describe("record link", () => {
   });
 });
 
+// M-20261210-001: the relay now invites links on question cards too.
+// Keep the wording exact so the outbound restriction stays in the prompt.
 describe("records metadata on a tool result", () => {
   const meta = (groups: unknown) => ({ content: [{ type: "text", text: "{}" }], _meta: { "pulsatrix/records": groups } });
 

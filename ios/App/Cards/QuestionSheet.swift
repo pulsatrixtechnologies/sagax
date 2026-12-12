@@ -179,12 +179,20 @@ struct QuestionSheetRow: View {
         // record and never picks the row. A row without a record is the same
         // Button as before.
         if RecordLinks.holdsLink(RecordLinks.linkedCopy(of: label, in: copies)) || RecordLinks.holdsLink(detail.map { RecordLinks.linkedCopy(of: $0, in: copies) }) {
-            words
+            let row = words
                 .onTapGesture { pick() }
-                // a hardware keyboard reaches it as it reaches a Button (iPad)
-                .keyboardPick { pick() }
                 .padding(.horizontal, -8)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
+            // Keep the availability check at the row root. Each modifier
+            // on the keyboard path has a single result on every supported OS.
+            if #available(iOS 17.0, *) {
+                row.focusable().onKeyPress(keys: [.return, .space], phases: .down) { _ in
+                    pick()
+                    return .handled
+                }
+            } else {
+                row
+            }
         } else {
             Button {
                 Haptics.selection()
@@ -419,21 +427,5 @@ struct QuestionSheetButtons: View {
         .buttonStyle(.plain)
         .opacity(live ? 1 : 0.35)
         .accessibilityIdentifier("form-action-\(position)")
-    }
-}
-
-private extension View {
-    /// A row that answers by its own tap (it names a record): Tab reaches it
-    /// and Return or Space picks it, as a Button's (iOS 17 and later).
-    @ViewBuilder
-    func keyboardPick(_ action: @escaping () -> Void) -> some View {
-        if #available(iOS 17.0, *) {
-            focusable().onKeyPress(keys: [.return, .space], phases: .down) { _ in
-                action()
-                return .handled
-            }
-        } else {
-            self
-        }
     }
 }

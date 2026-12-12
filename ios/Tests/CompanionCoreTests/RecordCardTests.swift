@@ -200,6 +200,16 @@ final class RecordCardTests: XCTestCase {
 
     // MARK: a card's linked copies (M-20261210-001)
 
+    func testAmbiguousCardWordsStayPlainRegardlessOfOrder() {
+        let first = "[Open details](sagax://record/nimbus_desk/ticket/48151)"
+        let second = "[Open details](sagax://record/nimbus_desk/ticket/48152)"
+        for copies in [[first, second], [second, first]] {
+            XCTAssertEqual(RecordLinks.linkedCopy(of: "Open details", in: copies), "Open details")
+        }
+        XCTAssertEqual(RecordLinks.linkedCopy(of: "Open details", in: [first, first]), first)
+        XCTAssertFalse(RecordLinks.validLinkedCopy(String(repeating: "😀", count: 6000) + first))
+    }
+
     func testAFieldIsDrawnFromTheLinkedCopyOfExactlyItsWords() {
         let link = "[#48151](sagax://record/nimbus_desk/ticket/48151)"
         let copies = ["The quote on \(link) is ready", "[\(link)] Printer on floor 2"]
@@ -246,7 +256,9 @@ final class RecordCardTests: XCTestCase {
         let button = try XCTUnwrap(sheet.range(of: "} else {\n            Button {", range: row.upperBound..<sheet.endIndex))
         let linked = String(sheet[row.upperBound..<button.lowerBound])
         XCTAssertTrue(linked.contains(".onTapGesture"), "a row that names a record answers by its own tap")
-        XCTAssertTrue(linked.contains(".keyboardPick"), "and a hardware keyboard still reaches it")
+        // #7171: check the keyboard behaviour directly now that the conditional modifier is gone.
+        XCTAssertTrue(linked.contains(".focusable().onKeyPress(keys: [.return, .space], phases: .down)"))
+        XCTAssertTrue(linked.contains("return .handled"))
         XCTAssertFalse(linked.contains("Button {"), "a row that names a record is not a Button around its words")
         XCTAssertTrue(sheet.contains("CardRecordText(text: label)"), "an option's label draws its record reference")
         // the fields that were plain text and may name a record

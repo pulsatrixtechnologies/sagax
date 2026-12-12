@@ -178,7 +178,7 @@ public enum RecordLinks {
     /// A linked copy a card may draw (shared `validLinkedCopy`): at least one
     /// record link, every one of them parsing, and no other record address.
     public static func validLinkedCopy(_ text: String) -> Bool {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= linkedCopyMax else { return false }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf16.count <= linkedCopyMax else { return false }
         let found = link.matches(in: text, options: [], range: NSRange(text.startIndex..., in: text))
         guard !found.isEmpty else { return false }
         var records = 0
@@ -196,7 +196,12 @@ public enum RecordLinks {
     /// the field itself. A copy that no longer matches is never drawn.
     public static func linkedCopy(of text: String, in copies: [String]?) -> String {
         guard !text.isEmpty, let copies, !copies.isEmpty else { return text }
+        var match: String?
         for entry in copies where validLinkedCopy(entry) && withoutLinks(entry) == text {
+            if let match, match != entry { return text }
+            match = entry
+        }
+        if let entry = match {
             return bracketed.stringByReplacingMatches(in: entry, options: [], range: NSRange(entry.startIndex..., in: entry), withTemplate: "$1")
         }
         return text

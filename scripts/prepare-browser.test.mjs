@@ -5,13 +5,37 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserBundlePaths, browserBundleSpec, CHROME_VERSION, SUPPORTED_BROWSER_TARGETS } from "../server/browser/browser-bundle-release.ts";
 import { resolveAgentBrowserReleaseAsset } from "../server/browser/browser-engine-release.ts";
-import { BROWSER_LICENSE_FILES, browserExtractionCommand, bundleInventory, parsePrepareBrowserArgs, releaseBytes, stageBrowserTarget, targetsForPreparation, verifyAssetBytes, verifyBrowserBundle, verifyBundleInventory } from "./prepare-browser.mjs";
+import { BROWSER_LICENSE_FILES, browserExtractionCommand, bundleInventory, extract, parsePrepareBrowserArgs, releaseBytes, stageBrowserTarget, targetsForPreparation, verifyAssetBytes, verifyBrowserBundle, verifyBundleInventory } from "./prepare-browser.mjs";
 
 const fixtures = [];
 function fixture() { const root = mkdtempSync(join(tmpdir(), "sagax-browser-prepare-test-")); fixtures.push(root); return root; }
 afterEach(() => { vi.unstubAllGlobals(); for (const root of fixtures.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe("pinned desktop browser preparation", () => {
+  it.each(["../other", "a/../other", "a\\other", "/root", "C:/other", "a\tb", ""])(
+    "stops before extraction when a later member is unsafe (%s)", (name) => {
+      const run = vi.fn(() => ({ status: 0, stdout: "chrome/file\n" + name + "\n" }));
+      expect(() => extract("a.zip", "out", { platform: "linux", run })).toThrow(/member/);
+      expect(run.mock.calls).toEqual([["unzip", ["-Z1", "a.zip"], expect.anything()]]);
+    },
+  );
+
+  it("stops on a failed listing even with partial output", () => {
+    const run = vi.fn(() => ({ status: 2, stdout: "chrome/file\n" }));
+    expect(() => extract("a.zip", "out", { run })).toThrow(/listing failed/);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["win32", "darwin"])("lists and extracts safe members with the same tool on %s", (platform) => {
+    const run = vi.fn(() => ({ status: 0, stdout: "chrome/\r\nchrome/file\r\n" }));
+    extract("a.zip", "out", { platform, run });
+    const { file, args } = browserExtractionCommand("a.zip", "out", { platform });
+    expect(run.mock.calls).toEqual([
+      [file, [platform === "win32" ? "-tf" : "-Z1", "a.zip"], expect.anything()],
+      [file, args, expect.anything()],
+    ]);
+  });
+
   it("pins the exact headless vendor archives for only shipped targets", () => {
     expect(CHROME_VERSION).toBe("154.0.8037.92");
     expect(SUPPORTED_BROWSER_TARGETS).toEqual(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win32-x64"]);

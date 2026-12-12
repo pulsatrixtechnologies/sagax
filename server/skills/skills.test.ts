@@ -245,6 +245,14 @@ describe("parseSkillMd", () => {
 });
 
 describe("scanSkillText", () => {
+  it("warns on wrapped base64 without treating prose after a digest as a continuation", () => {
+    const line = "QUJD".repeat(16);
+    for (const newline of ["\n", "\r\n"]) {
+      expect(scanSkillText([line, line, "QQ=="].join(newline)).join()).toContain("base64");
+      expect(scanSkillText([line, "Next step: review"].join(newline))).toEqual([]);
+    }
+  });
+
   it("flags the three audit-confirmed patterns and stays quiet on clean text", () => {
     expect(scanSkillText(SKILL("clean"))).toEqual([]);
     expect(scanSkillText(`run this: ${"QQ".repeat(70)}==`).join()).toContain("base64");

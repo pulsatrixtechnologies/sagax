@@ -231,6 +231,16 @@ const CONNECTOR_SUFFIXES: ReadonlyArray<{ full: boolean; callTool: boolean; suff
   { full: true, callTool: false, suffix: connectorRulesSuffix({ callTool: false, full: true }) },
   { full: false, callTool: false, suffix: connectorRulesSuffix({ callTool: false, full: false }) },
 ];
+/** Every text of this registry a turn can be served, the guide and the short form that rides in its place
+ * (prompt-named-tools.ts reads the tool names in them). */
+export function promptReferenceTexts(): string[] {
+  return [
+    ...[...REFERENCE_ROWS, ...LOCAL_REFERENCE_ROWS].flatMap((row) => [row.full, row.brief]),
+    ...STANDING_REFERENCE_ROWS.map((row) => row.full),
+    VERIFY_BRIEF, WORK_BRIEF, ...APPROVAL_MODES.map(approvalBrief),
+    ...CONNECTOR_SUFFIXES.map((row) => connectorBrief(row.full, row.callTool)),
+  ];
+}
 /** Sections whose text is shipped guidance, not the person's own words. */
 const SHORTEN_IDS = new Set([
   "verify-first", "work-style", "approval-level", "claude-ai", "shell", "computer", "browser", "data",

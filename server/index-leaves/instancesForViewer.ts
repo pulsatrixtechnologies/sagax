@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** instancesForViewer (#1388). Pure move from server/index.ts. */
+import { localServerAlias } from "../../shared/desktop-local-models.ts";
 import { isCompatServerId } from "../config.ts";
 import { withoutRefusedModels } from "../models/model-access-refusals.ts";
 import { filterPiCatalogByProviders } from "../drivers/pi-key-filter.ts";
@@ -19,7 +20,9 @@ export function visibleProviderInstances<T extends { instanceId: string }>(host:
     // #2054: a named OpenAI-compatible server owned by someone else stays out
     // of this viewer's picker (org-wide servers have no owner and stay).
     .filter((instance) => {
-      if (!compatViewer || !isCompatServerId(instance.instanceId)) return true;
+      if (!isCompatServerId(instance.instanceId)) return true;
+      if (localServerAlias(host.cfg?.instances?.[instance.instanceId]?.config)) return false;
+      if (!compatViewer) return true;
       return host.compatServerVisible(host.compatServerOwner(host.cfg.openaiCompatServers, instance.instanceId), compatViewer);
     })
     .map((instance) => {
@@ -46,7 +49,10 @@ async function instancesForViewer(person: string | null) {
   const described = host.viewerAccountModels ? await host.viewerAccountModels(person, await host.describeInstances(person)) : await host.describeInstances(person);
   const instances = visibleProviderInstances(host, person, withoutRefusedModels(described, (instanceId) => host.refusedModelsFor(person, instanceId)));
   // #2983: solo, pi lists the server's own model servers
-  if (host.IDENTITY.kind !== "perspicax") return host.overlayModelServers(instances, await host.piModelServersForViewer(null).catch(() => []));
+  if (host.IDENTITY.kind !== "perspicax") {
+    const served = host.overlayModelServers(instances, await host.piModelServersForViewer(null).catch(() => []));
+    return host.desktopLocalModels?.overlay(served, person) ?? served;
+  }
   // #2024: pi lists the viewer's Perspicax model servers with their thinking levels
   // #3085: pi offers only the providers the viewer's keys (or the
   // organization's, when org-key serves them) really pay for

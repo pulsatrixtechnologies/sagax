@@ -9,7 +9,7 @@
 //   through the desktop bridge (server/desktop/desktop-local-models.ts). The bridge
 //   carries /v1/models and /v1/chat/completions, and /v1/messages only to a
 //   loopback server the desktop probed as speaking the Anthropic protocol.
-import { isDesktopHostId } from "./desktop-local-models.ts";
+import { isDesktopHostId, isOwnHostId } from "./desktop-local-models.ts";
 import { LOCAL_HOSTS } from "./local-model-hosts.ts";
 
 export type LocalModelKind = "loopback" | "desktop";
@@ -72,7 +72,7 @@ export function isComputerRowId(id: string | null | undefined): boolean {
   const host = id.slice(0, sep);
   const model = id.slice(sep + 2);
   if (!COMPUTER_MODEL_ID.test(model)) return false;
-  return LOOPBACK_COMPUTER_HOSTS.has(host) || isDesktopHostId(host);
+  return LOOPBACK_COMPUTER_HOSTS.has(host) || isDesktopHostId(host) || isOwnHostId(host);
 }
 
 /** How long an answer about this person's local models stays fresh: a model

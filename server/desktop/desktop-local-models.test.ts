@@ -8,14 +8,17 @@ import { desktopModelApiKey, withDesktopModelPerson } from "./desktop-model-gran
 import { DESKTOP_MODEL_NO_ANTHROPIC, DESKTOP_MODEL_REFUSED, DESKTOP_MODEL_TIMED_OUT, DESKTOP_MODEL_TOO_LARGE, DESKTOP_MODEL_UNAVAILABLE, DESKTOP_MODEL_WRONG_ENGINE, DesktopLocalModels, injectHostId } from "./desktop-local-models.ts";
 import { SEED_ENDPOINTS } from "../../shared/desktop-local-models.ts";
 import { DesktopBridges, type DesktopBridgeOperation } from "./desktop-bridge.ts";
+import { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import {
   applyClaudeInject,
   applyOpenAIInject,
   clearDesktopInjectHosts,
+  clearOwnInjectHosts,
   decodeInjectId,
   encodeInjectId,
   localHost,
   mergeLocalInject,
+  ownInjectHostIds,
   setDesktopInjectModels,
   upsertDesktopInjectHost,
 } from "../drivers/local-inject.ts";
@@ -27,6 +30,7 @@ afterEach(() => {
   for (const service of services.splice(0)) service.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   clearDesktopInjectHosts();
+  clearOwnInjectHosts();
   setDesktopInjectModels(() => []);
 });
 
@@ -815,4 +819,182 @@ it("delivers a spoken answer's first audio before the linked desktop completes, 
     expect(Buffer.from((await body.read()).value!)).toEqual(last);
     expect((await body.read()).done).toBe(true);
   } finally { bridge.close(); await response.catch(() => {}); }
+});
+
+function modelsJson(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+describe("solo server local models", () => {
+  function solo(fetchImpl: typeof fetch, paired = false) {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-solo-models-"));
+    dirs.push(dir);
+    const keys = new LocalModelEndpointKeys(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) }));
+    const bridge = { connected: () => paired, current: () => paired ? { name: "Demo" } : null, request: async () => ({}) };
+    const service = new DesktopLocalModels(dir, bridge, () => "", () => [], () => 0, () => "en", { solo: true, keys, fetchImpl });
+    services.push(service);
+    return service;
+  }
+
+  it("probes an added port, stays connected, and registers a distinct own host", async () => {
+    const fetchImpl = (async (url: string) => {
+      if (String(url).endsWith("/messages")) return new Response("no", { status: 404 });
+      if (String(url).includes("127.0.0.1:9001")) return modelsJson({ data: [{ id: "demo-chat", name: "Demo chat", context_length: 8192 }] });
+      return new Response("down", { status: 500 });
+    }) as typeof fetch;
+    const service = solo(fetchImpl);
+    expect(service.read("ada").connected).toBe(true);
+    expect(service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }] }).ok).toBe(true);
+    const view = await service.prepare("ada");
+    expect(view.probes).toEqual([{ id: "desk9001", status: "answered" }]);
+    expect(view.published[0]?.models).toEqual(["demo-chat"]);
+    expect(view.connected).toBe(true);
+    const ids = ownInjectHostIds();
+    expect(ids).toHaveLength(1);
+    expect(ids[0]?.startsWith("own")).toBe(true);
+    expect(localHost(ids[0]!)?.baseUrl).toBe("http://127.0.0.1:9001/v1");
+    const catalog = await mergeLocalInject({ default: "keep", options: [] }, { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" }, fetchImpl);
+    expect(catalog.options.some((row) => row.id === `${ids[0]}::demo-chat` && row.local === true)).toBe(true);
+  });
+
+  it("reads a dead port as offline and still shows the card as connected", async () => {
+    const fetchImpl = (async () => { throw new Error("down"); }) as typeof fetch;
+    const service = solo(fetchImpl);
+    expect(service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }] }).ok).toBe(true);
+    const view = await service.prepare("ada");
+    expect(view.probes).toEqual([{ id: "desk9001", status: "offline" }]);
+    expect(view.published).toEqual([]);
+    expect(view.connected).toBe(true);
+  });
+
+  it("accepts an address on this network on a solo server and refuses it on an organization server", async () => {
+    const fetchImpl = (async () => new Response("down", { status: 500 })) as typeof fetch;
+    const service = solo(fetchImpl);
+    // A synthetic LAN name exercises the same split without publishing a private address.
+    const saved = service.update("ada", { endpoints: [{ id: "desk9001", label: "Lab", baseUrl: "http://demo.local:8081/v1" }] });
+    expect(saved.ok).toBe(true);
+    if (saved.ok) expect(saved.value.endpoints[0]?.baseUrl).toBe("http://demo.local:8081/v1");
+    for (const baseUrl of ["https://127.0.0.1:8081/v1", "http://127.0.0.1:8081/v1/extra", "http://exemple.com:8081/v1"]) {
+      expect(service.update("ada", { endpoints: [{ label: "no", baseUrl }] }).ok).toBe(false);
+    }
+    const { service: org } = await start();
+    expect(org.update("ada", { endpoints: [{ label: "Lab", baseUrl: "http://demo.local:8081/v1" }] }).ok).toBe(false);
+  });
+
+  it("keeps the key out of the settings read, then uses it after a 401", async () => {
+    const secret = "sk-solo-fixture-key";
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/messages")) return new Response("no", { status: 404 });
+      const auth = new Headers(init?.headers).get("authorization") ?? "";
+      if (!auth.includes(secret)) return new Response("unauthorized", { status: 401 });
+      return modelsJson({ data: [{ id: "demo-chat" }] });
+    }) as typeof fetch;
+    const service = solo(fetchImpl);
+    expect(service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }] }).ok).toBe(true);
+    const locked = await service.prepare("ada");
+    expect(locked.probes).toEqual([{ id: "desk9001", status: "needs_key" }]);
+    expect(locked.published).toEqual([]);
+    const saved = service.update("ada", { keys: { desk9001: secret } });
+    expect(saved.ok).toBe(true);
+    expect(JSON.stringify(saved)).not.toContain(secret);
+    if (saved.ok) expect(saved.value.keyed).toEqual(["desk9001"]);
+    const open = await service.prepare("ada");
+    expect(open.probes).toEqual([{ id: "desk9001", status: "answered" }]);
+    expect(open.published[0]?.models).toEqual(["demo-chat"]);
+    expect(JSON.stringify(open)).not.toContain(secret);
+  });
+
+  it("keeps an image model out of the chat list and announces it", async () => {
+    const fetchImpl = (async (url: string) => {
+      if (String(url).endsWith("/messages")) return new Response("no", { status: 404 });
+      return modelsJson({ data: [
+        { id: "demo-chat" },
+        { id: "demo-image", capabilities: ["images.generations"], ready: true },
+      ] });
+    }) as typeof fetch;
+    const service = solo(fetchImpl);
+    // An announcement now requires a listening transport, as on a paired desktop.
+    await service.listen();
+    expect(service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }] }).ok).toBe(true);
+    const view = await service.prepare("ada");
+    expect(view.published[0]?.models).toEqual(["demo-chat"]);
+    expect(view.published[0]?.models).not.toContain("demo-image");
+    expect(service.announced("ada")?.images).toContain("demo-image");
+  });
+
+  const endpoint = { id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" };
+
+  it("keeps paired rows and solo rows through a probe and a republication", async () => {
+    const service = solo(async () => modelsJson({ data: [{ id: "solo-chat" }] }), true);
+    await service.listen();
+    service.update("ada", { endpoints: [endpoint] });
+    const publish = () => service.publish("ada", { endpoints: [{ id: endpoint.id, label: "Demo", models: ["paired-chat"] }] });
+    expect(publish().ok).toBe(true);
+    await service.prepare("ada");
+    expect(service.modelsFor("ada").map((row) => row.model)).toEqual(["paired-chat"]);
+    expect(publish().ok).toBe(true);
+    expect(service.read("ada").published[0]?.models).toEqual(["solo-chat", "paired-chat"]);
+    expect(ownInjectHostIds()).toHaveLength(1);
+  });
+
+  it("serves only announced media through the solo transport with the endpoint credential", async () => {
+    const calls: string[] = [];
+    const service = solo(async (url, init) => {
+      if (String(url).endsWith("/images/generations")) {
+        calls.push(String(url));
+        if (new Headers(init?.headers).get("authorization") !== "Bearer fixture") return modelsJson({}, 401);
+        return modelsJson({ image: true });
+      }
+      return modelsJson({ data: [{ id: "demo-image", capabilities: ["images.generations"], ready: true }] });
+    });
+    await service.listen();
+    service.update("ada", { endpoints: [endpoint], keys: { desk9001: "fixture" } });
+    await service.prepare("ada");
+    const base = service.mediaEndpoints("ada")[0]!.baseUrl;
+    const run = (person: string, model: string) => fetch(base + "/images/generations", {
+      method: "POST", headers: { authorization: "Bearer " + grant(person) }, body: JSON.stringify({ model }),
+    });
+    expect((await run("other", "demo-image")).status).toBe(403);
+    expect((await run("ada", "unknown")).status).toBe(403);
+    expect(await (await run("ada", "demo-image")).json()).toEqual({ image: true });
+    expect(calls).toEqual([endpoint.baseUrl + "/images/generations"]);
+  });
+
+  it("rolls a move back on provider failure and transfers the credential on retry", async () => {
+    const service = solo(async (_url, init) => new Headers(init?.headers).get("authorization") === "Bearer fixture"
+      ? modelsJson({ data: [{ id: "demo-chat" }] }) : modelsJson({}, 401));
+    service.update("ada", { endpoints: [], expose: false });
+    const move = (persist: () => Promise<void>) => service.takeOver("ada", endpoint.baseUrl, endpoint.label, "fixture", persist);
+    await expect(move(async () => { throw new Error("write failed"); })).rejects.toThrow("write failed");
+    expect(service.read("ada")).toMatchObject({ endpoints: [], keyed: [], expose: false });
+    const view = await move(async () => {});
+    expect(view?.published[0]?.models).toEqual(["demo-chat"]);
+    expect(view?.keyed).toEqual([view?.endpoints[0]?.id]);
+    expect(JSON.stringify(view)).not.toContain("fixture");
+    service.update("ada", { endpoints: [{ ...view!.endpoints[0], baseUrl: "http://127.0.0.1:9002/v1" }] });
+    expect((await service.prepare("ada")).keyed).toEqual([]);
+  });
+
+  it("keeps the previous key and media catalog when takeover of an existing endpoint fails", async () => {
+    const service = solo(async (_url, init) => new Headers(init?.headers).get("authorization") === "Bearer prior"
+      ? modelsJson({ data: [{ id: "demo-speech", capabilities: ["audio.speech"] }] }) : modelsJson({}, 401));
+    await service.listen();
+    service.update("ada", { endpoints: [endpoint], keys: { desk9001: "prior" } });
+    await service.prepare("ada");
+    await expect(service.takeOver("ada", endpoint.baseUrl, "Demo", "replacement", async () => {
+      throw new Error("write failed");
+    })).rejects.toThrow("write failed");
+    expect(service.announced("ada")?.speech).toEqual(["demo-speech"]);
+    expect((await service.prepare("ada")).probes[0]?.status).toBe("answered");
+    expect(service.read("ada").endpoints).toEqual([endpoint]);
+  });
+
+  it("never replaces an unreadable sealed store when another endpoint changes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "demo-keys-"));
+    dirs.push(dir);
+    const open = (byte: number) => new LocalModelEndpointKeys(dir, () => ({ kind: "key", key: Buffer.alloc(32, byte) }));
+    open(1).apply("ada", [["desk9001", "fixture"]]);
+    expect(() => open(2).apply("ada", [["desk9002", "replacement"]])).toThrow();
+    expect(open(1).ids("ada")).toEqual(["desk9001"]);
+  });
 });

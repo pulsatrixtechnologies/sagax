@@ -1,6 +1,18 @@
 export const LOCAL_MODEL_CAPABILITIES: readonly string[];
 export const LOCAL_MODEL_JSON_BYTES: number;
 export const LOCAL_CHAT_JSON_BYTES: number;
+export const SEED_ENDPOINTS: readonly { id: string; label: string; baseUrl: string }[];
+export function probeLoopbackCatalog(
+  base: string,
+  fetchImpl?: typeof fetch,
+  apiKey?: string,
+  normalize?: (input: unknown) => string | null,
+): Promise<{
+  models: string[];
+  details: unknown;
+  anthropic: boolean;
+  status: "answered" | "empty" | "needs_key" | "offline";
+} | null>;
 interface LocalModelRequest { action?: string; http_method?: string; http_path?: string }
 export function isLocalModelChat(operation: LocalModelRequest): boolean;
 export function localModelJsonLimit(operation: LocalModelRequest): number;

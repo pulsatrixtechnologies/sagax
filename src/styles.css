@@ -3722,7 +3722,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   /* 268 ms to 298 ms across the six phases: soft, and never in lockstep. */
   animation-duration: calc(268ms + (var(--jiggle-phase) * 6ms));
   animation-delay: calc(var(--jiggle-phase) * -47ms);
-  animation-timing-function: var(--ease-standard);
+  animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
 [data-composer-customize="1"] .composer-movable:active,
@@ -5226,12 +5226,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 [data-owl-fx="live"] .owl-fx-pulse {
   animation-name: owl-fx-pulse;
-  animation-timing-function: var(--ease-standard);
+  animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
 [data-owl-fx="live"] .owl-fx-flame {
   animation-name: owl-fx-flame;
-  animation-timing-function: var(--ease-standard);
+  animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
   animation-direction: alternate;
 }
@@ -5247,12 +5247,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 [data-owl-fx="live"] .owl-fx-sweep {
   animation-name: owl-fx-sweep;
-  animation-timing-function: var(--ease-standard);
+  animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
 [data-owl-fx="live"] .owl-fx-twinkle {
   animation-name: owl-fx-twinkle;
-  animation-timing-function: var(--ease-standard);
+  animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
 [data-owl-fx="live"] .owl-fx-aura-lightning {
@@ -5292,7 +5292,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 [data-owl-fx="live"] .owl-fx-drift {
   animation-name: owl-fx-drift;
-  animation-timing-function: var(--ease-standard);
+  animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
   animation-direction: alternate;
 }

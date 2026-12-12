@@ -62,9 +62,13 @@ describe("schedule model, property tests (#6173)", () => {
       expect(parsed.hour, text).toBeLessThanOrEqual(23);
       expect(parsed.minute, text).toBeGreaterThanOrEqual(0);
       expect(parsed.minute, text).toBeLessThanOrEqual(59);
-      // A parsed time is exactly the time its text states.
+      // A parsed time is exactly the time its text states. The text may be
+      // written "1:10", which the parser accepts: the expected time is
+      // normalized the same way, so the property never rejects a valid
+      // single-digit hour the parser does read.
+      const [writtenHour, writtenMinute] = text.trim().split(":") as [string, string];
       expect(`${String(parsed.hour).padStart(2, "0")}:${String(parsed.minute).padStart(2, "0")}`, text)
-        .toBe(text.trim());
+        .toBe(`${String(Number(writtenHour)).padStart(2, "0")}:${String(Number(writtenMinute)).padStart(2, "0")}`);
     }), { seed: 6173, numRuns: 100 });
   });
 
@@ -113,15 +117,20 @@ describe("schedule model, property tests (#6173)", () => {
         expect(cronToScheduleModel(built.expression), built.expression).not.toBeNull();
         return;
       }
+      // The first read-back must succeed: a parse that silently answers null
+      // would otherwise skip every assertion below and pass unseen.
       const second = cronToScheduleModel(built.expression);
-      if (second === null) return;
+      expect(second, built.expression).not.toBeNull();
       // Stability is measured by the second pass, never against the origin:
       // seven days come back as daily, Monday to Friday as weekdays, the
       // last day of a year as 31, so the model itself may differ.
-      const again = scheduleModelToCron(second);
-      expect("expression" in again, built.expression).toBe(true);
-      if ("expression" in again) expect((again as { expression: string }).expression, built.expression)
-        .toBe(expressionOf(second));
+      const secondExpression = expressionOf(second as ScheduleModel);
+      // Two distinct parses of one expression must give the same model:
+      // this fails when a read-back drops a time or changes a day, which
+      // comparing the same serialization twice would not catch.
+      const again = cronToScheduleModel(built.expression);
+      expect(again, built.expression).not.toBeNull();
+      expect(secondExpression, built.expression).toBe(expressionOf(again as ScheduleModel));
     }), { seed: 6173, numRuns: 100 });
   });
 

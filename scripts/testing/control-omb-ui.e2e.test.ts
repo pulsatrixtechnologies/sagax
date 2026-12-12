@@ -419,17 +419,15 @@ describe("control-omb ui drives the real renderer", () => {
     const helloRows = transcript.match(/StaticText "hello"/g)!.length;
     // (a) the fake engine's reply text, as a transcript row
     expect(transcript).toContain(`StaticText "${REPLY}"`);
-    // (b) the scripted calls (Bash among them): each stretch of steps that
-    // worked folds into one "Worked" row, and the failed one stays where it
-    // happened, between the two stretches (#4462: only the work folds, one
-    // row per stretch; #3581: a failure is what the person needs to see),
-    // then "Used 3 tools"
-    const oneToolRow = 'button "Worked, 1 tool, press to see the detail"';
-    const failedRow = 'button "Could not run a command · Failed · Tool details"';
-    expect(transcript.split(oneToolRow).length - 1).toBe(2);
-    expect(transcript).toContain(failedRow);
-    expect(transcript.indexOf(oneToolRow)).toBeLessThan(transcript.indexOf(failedRow));
-    expect(transcript.lastIndexOf(oneToolRow)).toBeGreaterThan(transcript.indexOf(failedRow));
+    // #7331 shows each command in order inside one tool card. Check the
+    // card totals and each detail button, including the failure in the middle.
+    expect(transcript).toContain('button "3 tools used · 1 failed"');
+    const rows = [...transcript.matchAll(/button "([^"]+) · Tool details"/g)].map((match) => match[1]);
+    expect(rows).toEqual([
+      expect.stringMatching(/^Ran a command · .+ · Completed$/),
+      expect.stringMatching(/^Could not run a command · .+ · Failed$/),
+      expect.stringMatching(/^Ran a command · .+ · Completed$/),
+    ]);
     expect(transcript).toMatch(/button "Used 3 tools/);
     expect(tree).not.toContain("Not logged in");
     expect(tree).not.toContain("Execution timeline");

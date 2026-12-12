@@ -87,7 +87,7 @@ export function usePageBar(own: boolean, shown: boolean) {
     fade: true,
   };
   return {
-    header: cn("relative shrink-0 border-b border-hairline/40 bg-app [&>*]:transition-opacity [&>*]:duration-150 motion-reduce:[&>*]:transition-none", !shown && "[&>*]:opacity-0", inset),
+    header: cn("relative shrink-0 border-b border-hairline/40 bg-app [&>*]:transition-opacity [&>*]:duration-micro motion-reduce:[&>*]:transition-none", !shown && "[&>*]:opacity-0", inset),
     column: undefined,
     bodyStyle: undefined,
     fade: false,

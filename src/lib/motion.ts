@@ -5,20 +5,23 @@
  * `--ease-*`); src/lib/motion.test.ts keeps the two in step.
  */
 
-/** Durations in milliseconds. */
+/** Durations in milliseconds: one scale (D-20261207-071, M-20261210-020).
+ * Short `micro` (a hover, a press, a colour, a menu or popover arriving),
+ * medium `ui` (a modal, a panel, the sidebar, a tab, a record window, a toast
+ * leaving, a card landing in the conversation), long `enter` (a sheet, a
+ * page, a toast arriving).
+ * A way out is one step shorter than its way in; `instant` is the way out of
+ * a menu or popover. `fast`, `base`, `moderate` and `slow` are the older
+ * names of the same steps. */
 export const MOTION_MS = {
   instant: 50,
-  fast: 100,
-  base: 150,
-  moderate: 200,
-  slow: 300,
-  /* The finish pass (D-20261207-071): the three durations new code cites.
-     `micro` is a hover, a press, a colour; `ui` is a menu, a tab, a switch,
-     a window, a notice; `enter` is a row or a card arriving. The five above
-     stay while the pass runs, for the pieces that have not moved yet. */
   micro: 120,
   ui: 200,
   enter: 320,
+  fast: 120,
+  base: 120,
+  moderate: 200,
+  slow: 320,
 } as const;
 
 /** Named easings, as CSS timing functions. */

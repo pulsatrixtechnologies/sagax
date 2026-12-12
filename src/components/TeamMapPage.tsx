@@ -395,7 +395,7 @@ export function TeamMapPage() {
         {error || refreshError}
         <button aria-label={t("common.close")} className="rounded p-1 hover:bg-danger/10" onClick={() => { setError(null); setRefreshError(null); }}><X size={14} /></button>
       </div>}
-      <div className={profile ? "relative flex min-w-0 flex-col" : "relative flex min-h-0 flex-1"}>
+      <div data-team-map="" className={profile ? "relative flex min-w-0 flex-col" : "relative flex min-h-0 flex-1"}>
       <TeamMapOrgChart sections={sections} pairs={pairs} leadId={leadId} canManage={canEditTeams} onMove={requestMove}
         onComputer={(bot) => dispatch({ type: "toggleSettings", botId: bot.id, section: "access", open: true })}
         teamComputers={Object.fromEntries(hostAnswer.hosts.filter((host) => host.state === "enrolled" && host.section !== null).map((host) => [host.section!, { name: unattendedHostLabel(host), state: host.online ? t("myDevices.onlineNow") : undefined }]))}

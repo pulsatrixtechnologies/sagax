@@ -4141,6 +4141,107 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   animation-duration: var(--transition-duration-ui);
   animation-timing-function: var(--ease-out-quint);
 }
+/* A card grows into its window and shrinks back (D-20261210-041). The group
+   moves and resizes. The title and the image keep one picture, so they do
+   not cross-fade. The root fades on the same duration, or the rest of the
+   page would finish early. Names are per open item (view-transition-class). */
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-group(*),
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-old(root),
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-new(root) {
+  animation-duration: var(--transition-duration-enter);
+  animation-timing-function: var(--ease-emphasized);
+}
+html[data-morph="open"][data-morph-kind="record"]::view-transition-group(*),
+html[data-morph="open"][data-morph-kind="record"]::view-transition-old(root),
+html[data-morph="open"][data-morph-kind="record"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-ui);
+  animation-timing-function: var(--ease-emphasized);
+}
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-group(*),
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-old(root),
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-new(root) {
+  animation-duration: var(--transition-duration-ui);
+  animation-timing-function: var(--ease-exit);
+}
+html[data-morph="close"][data-morph-kind="record"]::view-transition-group(*),
+html[data-morph="close"][data-morph-kind="record"]::view-transition-old(root),
+html[data-morph="close"][data-morph-kind="record"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-micro);
+  animation-timing-function: var(--ease-exit);
+}
+/* The Team Map action popover repeats the same name as its bot card. */
+html[data-morph="open"][data-morph-kind="bot"] [data-team-map-popover] {
+  visibility: hidden;
+}
+/* Keep the bot card's secondary text from stretching into the profile. */
+html[data-morph="open"][data-morph-kind="bot"]::view-transition-old(.morph-surface) {
+  visibility: hidden;
+}
+html[data-morph="open"]::view-transition-image-pair(.morph-surface),
+html[data-morph="close"]::view-transition-image-pair(.morph-surface) {
+  overflow: clip;
+  border-radius: var(--radius-xl);
+}
+html[data-morph="open"]::view-transition-image-pair(.morph-image),
+html[data-morph="close"]::view-transition-image-pair(.morph-image) {
+  overflow: clip;
+  border-radius: var(--radius-xl);
+}
+html[data-morph="open"]::view-transition-old(root),
+html[data-morph="open"]::view-transition-new(root),
+html[data-morph="close"]::view-transition-old(root),
+html[data-morph="close"]::view-transition-new(root) {
+  overflow: clip;
+}
+html[data-morph="open"]::view-transition-old(.morph-title),
+html[data-morph="open"]::view-transition-new(.morph-title),
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="open"]::view-transition-new(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-title),
+html[data-morph="close"]::view-transition-new(.morph-title),
+html[data-morph="close"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-new(.morph-image) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="open"]::view-transition-new(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-new(.morph-image) {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+html[data-morph]::view-transition-old(.morph-title),
+html[data-morph]::view-transition-old(.morph-image) {
+  visibility: hidden;
+}
+html[data-morph]::view-transition-old(.morph-title):only-child,
+html[data-morph="close"]::view-transition-old(.morph-image):only-child {
+  visibility: visible;
+}
+/* A document can start with the same heading as its card. Move the
+   title into the toolbar before revealing it over the document. */
+html[data-morph="open"][data-morph-kind="page-card"]::view-transition-new(.morph-title) {
+  animation: morph-title-in var(--transition-duration-enter) linear both;
+}
+@keyframes morph-title-in {
+  0%, 17% { opacity: 0; }
+  32%, 100% { opacity: 1; }
+}
+/* The card behind the window gets its stationary title and image back
+   as the shared snapshots settle. */
+html[data-morph]::view-transition-old(.morph-resting) {
+  animation: none;
+  visibility: hidden;
+}
+html[data-morph]::view-transition-new(.morph-resting) {
+  animation-name: morph-resting-in;
+}
+@keyframes morph-resting-in {
+  0%, 85% { opacity: 0; }
+  100% { opacity: 1; }
+}
 /* Legacy background-position sheen (RoutineRunCard bar and similar). */
 @keyframes shimmer {
   from { background-position: 200% 50%; }

@@ -1,7 +1,8 @@
 // `codex exec --ignore-user-config` skips config.toml and every provider the person declared there: a background
 // call on one fails with "Model provider `x` not found" (codex-cli 0.167). Such a call carries the provider's own
-// table as `-c` overrides (upstream #4833). A bearer token, or a header in its own `http_headers` table, moves into
-// the child's environment instead of argv, where a process listing would show it.
+// table as `-c` overrides (upstream #4833). Security: a bearer token or a header, however its table is written (its
+// own table, a dotted key or an inline table), moves into the child's environment instead of argv, where a process
+// listing would show it; a header that cannot be read as a string is left out (upstream #8626).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -14,7 +15,7 @@ const BARE_KEY = /^[A-Za-z0-9_-]+$/;
 const KEY_PART = String.raw`(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*')`;
 const KEY_LINE = new RegExp(String.raw`^(${KEY_PART}(?:\s*\.\s*${KEY_PART})*)\s*=\s*(.*)$`);
 
-/** A key path below `model_providers.<id>` (empty for an inline table) and its TOML value as written. */
+/** A key path below `model_providers.<id>` and its TOML value as written, never an inline table. */
 interface Entry { path: string[]; raw: string }
 
 /** `-c` overrides that declare the provider `modelId` runs on, read from the person's Codex home, plus the
@@ -102,10 +103,52 @@ function providerTable(text: string, provider: string): Entry[] {
     const { raw, next } = scanValue(lines, index, match[2]!);
     index = next;
     const key = splitKey(match[1]!);
-    const path = table && key ? [...table, ...key] : [];
-    if (raw && path[0] === "model_providers" && path[1] === provider) entries.push({ path: path.slice(2), raw });
+    if (!raw || !table || !key) continue;
+    for (const leaf of leaves([...table, ...key], raw)) {
+      if (leaf.path[0] === "model_providers" && leaf.path[1] === provider) entries.push({ path: leaf.path.slice(2), raw: leaf.raw });
+    }
   }
   return entries;
+}
+
+/** One entry per key an inline table holds, nested ones included; none for an inline table that does not parse, so
+ * nothing it holds is copied as written. */
+function leaves(path: string[], raw: string): Entry[] {
+  if (!raw.startsWith("{")) return [{ path, raw }];
+  const items = raw.endsWith("}") ? splitInline(raw.slice(1, -1)) : null;
+  if (!items) return [];
+  const found: Entry[] = [];
+  for (const item of items) {
+    const match = KEY_LINE.exec(item);
+    const key = match ? splitKey(match[1]!) : null;
+    if (!match || !key) return [];
+    found.push(...leaves([...path, ...key], match[2]!.trim()));
+  }
+  return found;
+}
+
+/** The `key = value` items of an inline table's body, split at its own commas; null when a quote or bracket is open. */
+function splitInline(body: string): string[] | null {
+  const items: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let i = 0; i < body.length; i++) {
+    const char = body[i];
+    if (quote) {
+      if (char === "\\" && quote === '"') i++;
+      else if (char === quote) quote = "";
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === "[" || char === "{") depth++;
+    else if (char === "]" || char === "}") depth--;
+    else if (char === "," && depth === 0) {
+      items.push(body.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  if (quote || depth !== 0) return null;
+  items.push(body.slice(start).trim());
+  return items.filter(Boolean);
 }
 
 function stringValue(raw: string): string | null {
@@ -129,7 +172,7 @@ function overrides(env: Record<string, string | undefined>, provider: string, en
     if (!path.every((part) => BARE_KEY.test(part)) || path[0] === "experimental_bearer_token" || (bearer !== null && path[0] === "env_key")) continue;
     const value = path[0] === "http_headers" && path.length === 2 ? stringValue(raw) : null;
     if (value === null) {
-      set(path.join("."), raw);
+      if (path[0] !== "http_headers") set(path.join("."), raw);
       continue;
     }
     const name = variable(`HEADER_${++headers}`);

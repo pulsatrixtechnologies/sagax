@@ -190,11 +190,16 @@ const paddingTop = (element: Element) => {
   const clearance = /padding-top:\s*var\(--chat-top-fade-clearance, (\d+)px\)/.exec(element.getAttribute("style") ?? "");
   return Number(clearance?.[1] ?? 0);
 };
-const outOfFlow = (element: Element) => element.classList.contains("absolute") || element.classList.contains("fixed");
+// Tailwind positions sr-only absolutely. The mode announcement before the
+// header therefore takes no space in the column, even without a height class.
+const outOfFlow = (element: Element) =>
+  element.classList.contains("absolute") || element.classList.contains("fixed") || element.classList.contains("sr-only");
 function span(element: Element): Span {
   const parent = element.parentElement!;
   const box = parent === host ? { top: 0, bottom: Infinity } : span(parent);
   let top = box.top;
+  // sr-only also clips the entire box with inset(50%), leaving no hit area.
+  if (element.classList.contains("sr-only")) return { top, bottom: top };
   if (outOfFlow(element)) {
     expect(element.classList.contains("top-0"), `an absolute box the model does not place: ${element.outerHTML.slice(0, 80)}`).toBe(true);
   } else {

@@ -778,7 +778,7 @@ describe("One provider's page (#4329 B3)", () => {
     } finally { window.ogb = previous; }
   });
 
-  it("this computer's page holds its full models settings (from Settings > Bot > Bots' computer)", async () => {
+  it("this computer's page holds its full models settings (Settings > Account > Connected accounts > This computer)", async () => {
     fixture.local = { expose: true, share: false, connected: true, endpoints: [], published: [], probes: [] };
     await page("computer");
     const settings = host.querySelector<HTMLElement>('[data-provider-page="computer"] [data-settings-card="providers.localModels"]')!;

@@ -421,7 +421,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | The dictation's language (auto, the default: detected; or a language code such as fr, en) | The chat bar > the voice button's arrow | `sagax_settings` get, set `models.dictationLanguage` | simple |
 | Voice mode (voice, speed, language) | Settings > Bot > Voice > Voice mode | `sagax_settings` get, set `models.voiceMode` | simple |
 | Fish Audio model | Settings > Bot > Voice | `sagax_settings` get, set `models.fishModel` | simple; organisation : organisation |
-| Image generation | Settings > Account > Connected accounts > Other services | `sagax_settings` get, set `models.imageGen` | simple; organisation : organisation |
+| Image generation | Settings > Account > Other services | `sagax_settings` get, set `models.imageGen` | simple; organisation : organisation |
 | Decision model | Settings > Account > Advanced > Decision model | `sagax_settings` get, set `models.decider` | simple; organisation : organisation |
 | Live call settings | Settings > Bot > Live calls | `sagax_settings` get, set `models.liveCalls` | simple; organisation : organisation |
 | Engines and their accounts (read only: instanceId, name, driver, signedIn, account) | Settings > Account > Advanced > Engines | `sagax_settings` get, set `models.engines` | simple |
@@ -457,11 +457,11 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | What you have installed (skills, plugins, connectors) and which has an update; set {all: true} updates every one, {keys: [key, ...]} the ones listed | Capabilities > Installed > Update | `sagax_settings` get, set `capabilities.updates` | simple |
 | An item of your organization on or off for you ({id or key from capabilities.updates, enabled}); an imposed one stays on | Capabilities > Installed > Organization | `sagax_settings` get, set `capabilities.organization` | simple |
 | Disconnect GitHub (true) | Capabilities > Sources > GitHub | `sagax_settings` set `connections.githubDisconnect` | suppression + secret |
-| Your web search provider ({provider: brave/exa/parallel/firecrawl/searxng, baseUrl, key?}; null forgets it). get says whether a key is saved, never the key | Settings > Account > Connected accounts > Other services > Web search | `sagax_settings` get, set `connections.webSearch` | simple |
-| Your meme provider ({provider: tenor/giphy, key?}; null forgets it). get says whether a key is saved, never the key | Settings > Account > Connected accounts > Other services > Memes | `sagax_settings` get, set `connections.memes` | simple |
+| Your web search provider ({provider: brave/exa/parallel/firecrawl/searxng, baseUrl, key?}; null forgets it). get says whether a key is saved, never the key | Settings > Account > Other services > Web search | `sagax_settings` get, set `connections.webSearch` | simple |
+| Your meme provider ({provider: tenor/giphy, key?}; null forgets it). get says whether a key is saved, never the key | Settings > Account > Other services > Memes | `sagax_settings` get, set `connections.memes` | simple |
 | The person's webhooks (read only: names, bots, on or off; never a signing secret) | Routines > Webhooks | `sagax_settings` get, set `connections.webhooks` | simple |
 | Give a webhook a new signing secret (its id; the secret is never returned to the bot: the person sees it with Reveal) | Routines > Webhooks > webhook > Rotate | `sagax_settings` set `connections.webhookSecretRotate` | secret |
-| Test web search with the saved settings (value true) | Settings > Account > Connected accounts > Other services > Web search > Test | `sagax_settings` set `connections.webSearchTest` | simple |
+| Test web search with the saved settings (value true) | Settings > Account > Other services > Web search > Test | `sagax_settings` set `connections.webSearchTest` | simple |
 
 ### Coffre et clés
 

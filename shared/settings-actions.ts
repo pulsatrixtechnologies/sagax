@@ -938,7 +938,7 @@ config("server.roomTurnTimeout", "server", "rooms.turnTimeoutMinutes", "number",
 config("server.mcpCallTimeout", "server", "mcp.callTimeoutMinutes", "number", "MCP call time limit", "Settings > Organization");
 config("server.localVm", "computer", "localVm", "object", "Local VM ({mode, maxInstances, idleTimeoutMinutes})", "Settings > Bot > Advanced");
 config("models.fishModel", "models", "tts.fishModel", "string", "Fish Audio model", "Settings > Bot > Voice");
-config("models.imageGen", "models", "imageGen", "object", "Image generation", "Settings > Account > Connected accounts > Other services", secretWhenKeyed);
+config("models.imageGen", "models", "imageGen", "object", "Image generation", "Settings > Account > Other services", secretWhenKeyed);
 config("models.decider", "models", "decider", "object", "Decision model", "Settings > Account > Advanced > Decision model", secretWhenKeyed);
 add({
   key: "models.providerKey", family: "credentials", target: "none", value: "object", label: "A provider key ({<provider>: {key}}; get says which are saved, never a key)", where: "Settings > Account > Connected accounts",
@@ -1204,7 +1204,7 @@ add({
 add({
   key: "connections.webSearch", family: "connections", target: "none", value: "object",
   label: "Your web search provider ({provider: brave|exa|parallel|firecrawl|searxng, baseUrl, key?}; null forgets it). get says whether a key is saved, never the key",
-  where: "Settings > Account > Connected accounts > Other services > Web search",
+  where: "Settings > Account > Other services > Web search",
   read: () => ({ path: "/api/me/web-search" }),
   classes: (v) => v && typeof v === "object" && "key" in v ? ["secret"] : ["own"],
   write: (_ids, v) => {
@@ -1218,7 +1218,7 @@ add({
 add({
   key: "connections.memes", family: "connections", target: "none", value: "object",
   label: "Your meme provider ({provider: tenor|giphy, key?}; null forgets it). get says whether a key is saved, never the key",
-  where: "Settings > Account > Connected accounts > Other services > Memes",
+  where: "Settings > Account > Other services > Memes",
   read: () => ({ path: "/api/me/memes" }),
   classes: (v) => v && typeof v === "object" && "key" in v ? ["secret"] : ["own"],
   write: (_ids, v) => {
@@ -1430,7 +1430,7 @@ add({
   write: (_ids, v) => v === true ? { method: "POST", path: "/api/decider/test", body: {} } : "value is true.",
 });
 add({
-  key: "connections.webSearchTest", family: "connections", target: "none", value: "boolean", label: "Test web search with the saved settings (value true)", where: "Settings > Account > Connected accounts > Other services > Web search > Test",
+  key: "connections.webSearchTest", family: "connections", target: "none", value: "boolean", label: "Test web search with the saved settings (value true)", where: "Settings > Account > Other services > Web search > Test",
   write: (_ids, v) => v === true ? { method: "POST", path: "/api/me/web-search/test", body: {} } : "value is true.",
 });
 // account

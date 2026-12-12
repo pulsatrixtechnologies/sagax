@@ -1,4 +1,4 @@
-// Settings > Permissions > This computer > Your computer, on an organization server (0.5.6:
+// Settings > Permissions > This computer, on an organization server (0.5.6:
 // The reference design's Computer page). Each bot's Works on decides (Auto and
 // Cloud: the person's server environment; Local VM and This computer: their
 // own computer through this desktop app); here, rows of the "Your computer"

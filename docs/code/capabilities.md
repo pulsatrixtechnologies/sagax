@@ -707,7 +707,7 @@ Cerebras, MiniMax, the xAI API, pi, Cline, a custom ACP agent) searches with
 the person's own provider: Brave Search, Exa, Parallel, Firecrawl, or their
 SearXNG (base URL, optional key).
 
-- Settings > Account > Connected accounts > Other services > Web search (`WebSearchSettings`): provider,
+- Settings > Account > Other services > Web search (`WebSearchSettings`): provider,
   key, Verify. The person's own setting, no admin right, also on an
   organization server (`/api/me/web-search`, `server/routes/web-search.ts`).
 - The key is sealed with the vault key (AES-256-GCM, AAD `sagax web-search v1`,
@@ -1544,7 +1544,7 @@ search row that stays on top when the page scrolls (the search with its sort, Bo
 sections: Recommended for you, **This Mac** (`MacAppsInstalledSection variant="catalog"`), the engines'
 connectors, the console's, the categories, and "Add a custom connector". The featured banner is gone: its
 picks are Recommended's rows, its vendors the console's rows. The Mac chip shows This Mac alone with
-"Your other devices are in Settings › Permissions › Manage devices". "+ Add" lost "From the catalog" and "From a
+"Your other devices are in Settings › Permissions › Devices". "+ Add" lost "From the catalog" and "From a
 marketplace" (they led to the catalog itself); a server's form opens on the manage page.
 
 The **manage page** (tab `installed`): "‹ Connections", "Manage plugins and skills", "Connected only" (the

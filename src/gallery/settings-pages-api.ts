@@ -113,6 +113,9 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       { id: "sx-5f6a7b8c9d", name: "Demo backup", url: "http://localhost:4102/v1", configured: false, models: [], provider: "px-own-sx-5f6a7b8c9d" },
     ] } } : {}),
     ...(params.get("keyonly") ? { "/api/instances/meta/api-key": { configured: false } } : {}),
+    "/api/me/sessions": { current: "demo", sessions: [
+      { id: "demo", label: "Demo browser", scopes: ["client"], lastSeenAt: NOW, expiresAt: NOW + 30 * 86_400_000 },
+    ] },
     "/api/me/cloud-agent-providers": { providers: [] },
     // Providers > Advanced: the claude.ai connectors; Memes (Other services); the bots link (the xAI provider)
     "/api/me/harness-connectors": { manageUrl: "https://claude.ai/customize/connectors", canManage: true, enabled: true, claude: { available: true, connectors: [

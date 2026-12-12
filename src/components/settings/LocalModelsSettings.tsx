@@ -1,4 +1,4 @@
-// Settings > Bot > Bots' computer > Local models. Both switches start off. Only the
+// Settings > Account > Connected accounts > This computer. Both switches start off. Only the
 // signed-in person can change their own list. Other people never edit it.
 import { useEffect, useState, type ReactNode } from "react";
 import { Eye, EyeOff, Key, Server, Trash2 } from "lucide-react";

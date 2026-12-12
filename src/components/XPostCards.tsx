@@ -20,7 +20,6 @@ import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, typ
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { EASE, MOTION_MS } from "@/lib/motion";
 import { t, activeLocale } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { api } from "@/state/store";
@@ -435,7 +434,7 @@ const SWIPE_PX = 56;
 const DECK_PAD_X = 24;
 const DECK_PAD_Y = 46;
 /** How long the front card flies off before it goes to the back (ms). */
-const FLY_MS = MOTION_MS.ui;
+const FLY_MS = 200;
 
 /** Where the card at `depth` behind the front one sits, like photos in an iMessage stack: it is
  * turned a few degrees, alternately right and left, shifted a little, and slightly smaller, so its
@@ -556,7 +555,7 @@ export function XPostStack({ posts, accountPicture }: { posts: XPostView[]; acco
             const depth = (index - front + count) % count;
             const top = depth === 0;
             const style: CSSProperties = top && leaving
-              ? { transform: `translateX(-62%) rotate(${reduced ? 0 : -9}deg)`, opacity: 0.0, zIndex: 11, transition: `transform ${FLY_MS}ms ${EASE.exit}, opacity ${FLY_MS}ms ${EASE.exit}` }
+              ? { transform: `translateX(-62%) rotate(${reduced ? 0 : -9}deg)`, opacity: 0.0, zIndex: 11, transition: `transform ${FLY_MS}ms ease-in, opacity ${FLY_MS}ms ease-in` }
               : top && drag
                 ? { transform: `translateX(${drag}px) rotate(${reduced ? 0 : drag / 40}deg)`, zIndex: 11, transition: "none", userSelect: "none" }
                 : { ...xFanStyle(depth, reduced), ...(top ? {} : { top: DECK_PAD_Y, bottom: DECK_PAD_Y, left: DECK_PAD_X, right: DECK_PAD_X }) };

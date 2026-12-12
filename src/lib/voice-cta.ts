@@ -70,4 +70,4 @@ export const CTA_TONED = "bg-[var(--cta-fill)] text-white hover:bg-[var(--cta-ho
 /** The default CTA: the skin's ink, as the reference design's grey bots. */
 export const CTA_DEFAULT = "bg-ink text-app hover:brightness-110";
 /** The reference design's prompt circles: 28 px, round, glyph cross-fades. */
-export const CTA_CIRCLE = "relative flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-micro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+export const CTA_CIRCLE = "relative flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";

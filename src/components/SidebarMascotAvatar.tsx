@@ -55,13 +55,18 @@ export function SidebarMascotAvatar(props: BotAvatarProps & { botId: string; sea
 
   useEffect(() => {
     if (!alive) return;
+    // The box is measured while the pointer is in the sidebar (intensity > 0).
+    // The return to rest reuses that box: measuring again forced a layout on
+    // every frame of the return, including while the person typed.
+    let cached: DOMRect | null = null;
     return registerSidebarMascot({
       getBox: () => box.current?.getBoundingClientRect() ?? null,
       leanTarget: wrap.current,
       onRest: () => {},
-      // the loop's own read of the box this frame (M-20261210-020): reading it
-      // again here, after another face was written, lays the page out again
-      onGaze: (gaze, _intensity, rect) => {
+      onGaze: (gaze, intensity) => {
+        if (intensity > 0) cached = box.current?.getBoundingClientRect() ?? cached;
+        const rect = cached;
+        if (!rect) return;
         const reach = Math.max(rect.width * 3, 240);
         const cx = rect.left + rect.width / 2 + gaze.x * reach;
         const cy = rect.top + rect.height / 2 + gaze.y * reach;

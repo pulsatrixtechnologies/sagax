@@ -16,9 +16,8 @@ export type SidebarMascotDriver = {
   getBox: () => DOMRect | null;
   /** Pointer left the sidebar or reduced motion: rest. */
   onRest: () => void;
-  /** Smoothed gaze -1..1, hover intensity 0..1, and the avatar's box as this
-   * frame read it: a driver never reads it again between the loop's writes. */
-  onGaze: (gaze: { x: number; y: number }, intensity: number, box: DOMRect) => void;
+  /** Smoothed gaze -1..1 and hover intensity 0..1. */
+  onGaze: (gaze: { x: number; y: number }, intensity: number) => void;
   /** Optional wrapper to apply lean transform on. */
   leanTarget?: HTMLElement | null;
 };
@@ -50,25 +49,15 @@ function tick(now: number) {
   lastTs = now;
 
   const active = !reduced && pointerInside && pointer !== null;
-  // No box is read in the frame (M-20261210-020): the frame runs after the
-  // faces' own animation loops wrote their frame, so a read here forced the
-  // page's style and layout once more every frame. The boxes were read when
-  // the pointer moved or the sidebar scrolled, where the page is clean.
-  const { sidebar: sidebarRect, boxes } = measured() ?? measure();
 
   // the loop runs only while something moves: the pointer is in the sidebar,
   // or a gaze is still easing back to rest. Once every avatar rests it stops
   // (it used to run at display rate forever, rewriting every avatar's face).
+  // Easing back does not read layout: a box measurement here forced a layout
+  // on every frame of that return, including while the person was typing.
   let moving = false;
-  for (const entry of entries.values()) {
-    if (!active && entry.resting) continue;
-    const box = boxes.get(entry) ?? null;
-    if (!box) {
-      if (!entry.resting) entry.driver.onRest();
-      entry.resting = true;
-      continue;
-    }
-    if (!active || !pointer) {
+  if (!active || !pointer) {
+    for (const entry of entries.values()) {
       if (entry.resting) continue;
       entry.gaze = smoothGaze(entry.gaze, { x: 0, y: 0 }, dt, 10);
       if (Math.abs(entry.gaze.x) < 0.002 && Math.abs(entry.gaze.y) < 0.002) {
@@ -76,10 +65,25 @@ function tick(now: number) {
         entry.gaze = { x: 0, y: 0 };
         entry.resting = true;
       } else {
-        entry.driver.onGaze(entry.gaze, 0, box);
+        entry.driver.onGaze(entry.gaze, 0);
         moving = true;
       }
       if (entry.driver.leanTarget) entry.driver.leanTarget.style.transform = "";
+    }
+    if (!moving) {
+      lastTs = 0;
+      return;
+    }
+    schedule();
+    return;
+  }
+
+  const sidebarRect = sidebarEl.getBoundingClientRect();
+  for (const entry of entries.values()) {
+    const box = entry.driver.getBox();
+    if (!box) {
+      if (!entry.resting) entry.driver.onRest();
+      entry.resting = true;
       continue;
     }
 
@@ -89,7 +93,7 @@ function tick(now: number) {
     const intensity = overRow ? 1 : pointerInRect(pointer.x, pointer.y, sidebarRect, 0) ? 0.55 : 0;
     const before = entry.gaze;
     entry.gaze = smoothGaze(entry.gaze, norm, dt);
-    entry.driver.onGaze(entry.gaze, intensity, box);
+    entry.driver.onGaze(entry.gaze, intensity);
     // a still pointer: the loop sleeps once every gaze has reached it (a move wakes it)
     if (dt === 0 || Math.abs(entry.gaze.x - before.x) > 0.0005 || Math.abs(entry.gaze.y - before.y) > 0.0005) moving = true;
     const lean = entry.driver.leanTarget && intensity > 0 ? hoverLean(norm, intensity) : null;
@@ -105,26 +109,6 @@ function tick(now: number) {
   schedule();
 }
 
-/** The boxes of the sidebar and of every face, read outside the frame. */
-let boxCache: { sidebar: DOMRect; boxes: Map<Entry, DOMRect | null> } | null = null;
-
-function measure(): { sidebar: DOMRect; boxes: Map<Entry, DOMRect | null> } {
-  const boxes = new Map<Entry, DOMRect | null>();
-  for (const entry of entries.values()) boxes.set(entry, entry.driver.getBox());
-  boxCache = { sidebar: sidebarEl!.getBoundingClientRect(), boxes };
-  return boxCache;
-}
-
-function measured() {
-  if (!boxCache) return null;
-  for (const entry of entries.values()) if (!boxCache.boxes.has(entry)) return null;
-  return boxCache;
-}
-
-function forgetBoxes() {
-  boxCache = null;
-}
-
 function schedule() {
   if (raf || entries.size === 0) return;
   if (typeof requestAnimationFrame !== "function") return;
@@ -135,14 +119,12 @@ function onPointerMove(event: PointerEvent) {
   if (event.pointerType === "touch") return;
   if (!sidebarEl) return;
   pointer = { x: event.clientX, y: event.clientY };
-  pointerInside = pointerInRect(event.clientX, event.clientY, measure().sidebar, 4);
+  pointerInside = pointerInRect(event.clientX, event.clientY, sidebarEl.getBoundingClientRect(), 4);
   lastTs = 0;
   schedule();
 }
 
 function onScroll() {
-  // the faces moved under a still pointer
-  if (sidebarEl) measure();
   lastTs = 0;
   schedule();
 }
@@ -153,22 +135,15 @@ function onPointerLeave() {
 }
 
 let bound = false;
-// the rail and the full sidebar place the faces apart: a new size reads them again
-let resized: ResizeObserver | null = null;
 function ensureListeners() {
   if (bound || !sidebarEl) return;
   bound = true;
-  if (typeof ResizeObserver === "function") {
-    resized = new ResizeObserver(forgetBoxes);
-    resized.observe(sidebarEl);
-  }
   sidebarEl.addEventListener("pointermove", onPointerMove, { passive: true });
   sidebarEl.addEventListener("pointerleave", onPointerLeave);
   // a wheel scroll moves the avatars under a still pointer: wake the loop so the gazes follow
   sidebarEl.addEventListener("scroll", onScroll, { passive: true, capture: true });
   if (typeof window !== "undefined") {
     window.addEventListener("blur", onPointerLeave);
-    window.addEventListener("resize", forgetBoxes);
   }
 }
 
@@ -179,13 +154,9 @@ export function attachSidebarMascotRoot(el: HTMLElement | null) {
     sidebarEl.removeEventListener("pointerleave", onPointerLeave);
     sidebarEl.removeEventListener("scroll", onScroll, { capture: true });
     window.removeEventListener("blur", onPointerLeave);
-    window.removeEventListener("resize", forgetBoxes);
-    resized?.disconnect();
-    resized = null;
     bound = false;
   }
   sidebarEl = el;
-  boxCache = null;
   if (el) ensureListeners();
 }
 
@@ -195,7 +166,6 @@ export function registerSidebarMascot(driver: SidebarMascotDriver): () => void {
   schedule();
   return () => {
     entries.delete(id);
-    boxCache = null;
     driver.onRest();
     if (driver.leanTarget) driver.leanTarget.style.transform = "";
   };
@@ -208,7 +178,6 @@ export function resetSidebarMascotLoopForTests() {
   pointer = null;
   pointerInside = false;
   lastTs = 0;
-  boxCache = null;
 }
 
 export function setSidebarMascotReducedMotion(value: boolean) {

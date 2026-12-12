@@ -44,7 +44,7 @@ export function TurnRunLine({ run, visible }: { run: NonNullable<Message["turnRu
       aria-hidden={!shown}
       title={run.requested ? t("chat.turnRun.insteadWhy") : undefined}
       className={cn(
-        "mt-1 px-1 text-[11px] leading-4 text-ink-tertiary transition-opacity duration-ui",
+        "mt-1 px-1 text-[11px] leading-4 text-ink-tertiary transition-opacity duration-200",
         shown ? "visible opacity-100" : "invisible opacity-0 group-focus-within:visible group-focus-within:opacity-100",
       )}
     >

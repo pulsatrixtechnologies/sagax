@@ -3,6 +3,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { mentionRanges, type MentionPeer } from "@/lib/mentions";
 import { MentionText } from "./MentionText";
 
+/** The in-flow text that reserves the field's height. A trailing newline
+ * needs a mark after it or the last line collapses. An empty draft is one
+ * line, the same as the placeholder. */
+function sizerText(value: string): string {
+  if (!value) return "\u200b";
+  return value.endsWith("\n") ? `${value}\u200b` : value;
+}
+
 /** The previous field parked the caret one padding-bottom plus 1 px short of
  * the scroll maximum (the composer's hairline; a bare textarea keeps 2).
  * This field grows a frame later, so the browser first pins the caret to the
@@ -127,7 +135,7 @@ function watchMirrorWidth(
 
 /** A native textarea retains selection, undo, IME and accessibility. Its
  * aria-hidden mirror paints mentions without changing wrapping or caret offsets.
- * A hidden native textarea measures wraps outside the editable field. A plain key only
+ * Height comes from an in-flow sizer, not from the textarea. A plain key only
  * writes the text nodes on the next frame and does not render: a render, or a
  * write during text insertion, lays the window out before the key is finished.
  * The shape of the mirror (placeholder, plain text, mention chips) still renders. */
@@ -140,7 +148,7 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   everyone?: boolean;
 }) {
   const mirrorRef = useRef<HTMLDivElement>(null);
-  const sizerRef = useRef<HTMLTextAreaElement>(null);
+  const sizerRef = useRef<HTMLDivElement>(null);
   const external = String(valueProp ?? "");
   const latest = useRef(external);
   const peersRef = useRef(peers);
@@ -157,59 +165,6 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     latest.current = external;
     renderShape((n) => n + 1);
   }, [external, inputRef]);
-  const sync = useCallback(() => {
-    const input = inputRef.current;
-    const mirror = mirrorRef.current;
-    if (!input || !mirror) return;
-    mirror.scrollTop = input.scrollTop;
-    mirror.scrollLeft = input.scrollLeft;
-  }, [inputRef]);
-  const shown = latest.current;
-  const nativeSizing = globalThis.CSS?.supports("field-sizing", "content") ?? false;
-  const applyHeight = useCallback((height: number) => {
-    const input = inputRef.current;
-    if (!input) return;
-    const next = `${height}px`;
-    if (input.style.height !== next) input.style.height = next;
-  }, [inputRef]);
-  const measureFallback = useCallback(() => {
-    const input = inputRef.current;
-    const sizer = sizerRef.current;
-    if (!input || !sizer) return;
-    const max = parseFloat(getComputedStyle(input).maxHeight);
-    applyHeight(Number.isFinite(max) ? Math.min(sizer.scrollHeight, max) : sizer.scrollHeight);
-  }, [inputRef, applyHeight]);
-  useLayoutEffect(() => {
-    const sizer = sizerRef.current;
-    if (sizer && sizer.value !== shown) sizer.value = shown;
-    if (!nativeSizing) measureFallback();
-  }, [shown, nativeSizing, measureFallback]);
-  useLayoutEffect(() => {
-    const input = inputRef.current;
-    const mirror = mirrorRef.current;
-    const sizer = sizerRef.current;
-    if (!input || !mirror || !sizer || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      if (entries.some(({ target }) => target === input)) {
-        // The classic scrollbar is already included in the mirror padding.
-        sync();
-      }
-      const size = entries.find(({ target }) => target === sizer);
-      if (!size) return;
-      // The native probe is out of flow. Its height changes only on a real
-      // wrap, and the browser supplies it without a layout read on every key.
-      const height = size.borderBoxSize?.[0]?.blockSize;
-      if (nativeSizing && height !== undefined) applyHeight(height);
-      else measureFallback();
-    });
-    observer.observe(sizer, { box: "border-box" });
-    observer.observe(input);
-    if (!nativeSizing) document.fonts?.addEventListener("loadingdone", measureFallback);
-    return () => {
-      observer.disconnect();
-      if (!nativeSizing) document.fonts?.removeEventListener("loadingdone", measureFallback);
-    };
-  }, [inputRef, nativeSizing, applyHeight, measureFallback, sync]);
   useEffect(() => {
     const input = inputRef.current;
     const sizer = sizerRef.current;
@@ -229,11 +184,11 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
         frame = 0;
         const text = input.value;
         latest.current = text;
-        sizer.value = text;
-        if (!nativeSizing) measureFallback();
+        const sizerNode = sizer.firstChild;
         const mirrorNode = mirror.firstChild;
         const plain = mentionRanges(text, peersRef.current, everyoneRef.current).length === 0;
-        if (plain && mirrorNode?.nodeType === Node.TEXT_NODE) {
+        if (plain && sizerNode?.nodeType === Node.TEXT_NODE && mirrorNode?.nodeType === Node.TEXT_NODE) {
+          sizerNode.nodeValue = sizerText(text);
           mirrorNode.nodeValue = text || "\u200b";
           const placeholder = mirror.querySelector(".mention-editor-placeholder");
           if (placeholder instanceof HTMLElement) {
@@ -278,7 +233,15 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
       if (frame) cancelAnimationFrame(frame);
       if (follow) cancelAnimationFrame(follow);
     };
-  }, [inputRef, nativeSizing, measureFallback]);
+  }, [inputRef]);
+  const sync = useCallback(() => {
+    const input = inputRef.current;
+    const mirror = mirrorRef.current;
+    if (!input || !mirror) return;
+    mirror.scrollTop = input.scrollTop;
+    mirror.scrollLeft = input.scrollLeft;
+  }, [inputRef]);
+  const shown = latest.current;
   // A saved draft, or a shell render while text is already there, does not
   // go through the key path. Pad the mirror from the measured bar once then.
   // A short draft clears a gutter left by a longer one and does not read the box.
@@ -290,30 +253,16 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
   }, [shown, inputRef]);
   const plainShown = mentionRanges(shown, peers, everyone).length === 0;
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
-    {/* The input is deeper than the probe so its resize can be reported in
-        the same observer cycle after the probe sets its height. */}
-    <div className="relative">
-      <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
-        {/* Chrome will not ellipsize a textarea's own placeholder, so the
-            mirror paints it on one line while the field is empty. A plain draft
-            stays a text node, so a key can update it without rendering. */}
-        {plainShown ? (shown || "\u200b") : <MentionText text={shown} peers={peers} everyone={everyone} />}{"\n"}
-        {plainShown && props.placeholder
-          ? <span className="mention-editor-placeholder" style={shown ? { display: "none" } : undefined}>{props.placeholder}</span>
-          : null}
-      </div>
-      <textarea {...props} defaultValue={external} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />
+    <div ref={sizerRef} aria-hidden="true" className="mention-editor-sizer">{sizerText(shown)}</div>
+    <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
+      {/* Chrome will not ellipsize a textarea's own placeholder, so the
+          mirror paints it on one line while the field is empty. A plain draft
+          stays a text node, so a key can update it without rendering. */}
+      {plainShown ? (shown || "\u200b") : <MentionText text={shown} peers={peers} everyone={everyone} />}{"\n"}
+      {plainShown && props.placeholder
+        ? <span className="mention-editor-placeholder" style={shown ? { display: "none" } : undefined}>{props.placeholder}</span>
+        : null}
     </div>
-    <textarea
-      ref={sizerRef}
-      aria-hidden="true"
-      inert
-      readOnly
-      rows={1}
-      dir={props.dir}
-      wrap={props.wrap}
-      className={cn(props.className, "mention-editor-sizer")}
-      defaultValue={shown}
-    />
+    <textarea {...props} defaultValue={external} ref={inputRef} onScroll={(event) => { sync(); props.onScroll?.(event); }} />
   </div>;
 }

@@ -8,6 +8,8 @@
  * server/store.ts; the wire projection is typed so a new server field
  * fails compilation until it is either declared here or explicitly listed
  * as server-private. */
+import type { WireTurnTiming } from "./wire-turn-timing.ts";
+export type { WireTurnTiming } from "./wire-turn-timing.ts";
 import type { Surface } from "./surface.ts";
 import type { SignInRequestCardData } from "./sign-in-request.ts";
 export type { Surface } from "./surface.ts";
@@ -222,29 +224,6 @@ export interface CacheKeepWarmStatus {
   nextPingAt?: number;
   last?: { at: number; read: number; write: number; costUsd: number | null };
   stopped?: string;
-}
-
-/** The last turn of a conversation, in whole ms from the server's own marks
- * (server/turns/turn-trace.ts). Each field is there once its moment
- * happened. #4215: send to first word, where it went, and the total. */
-export interface WireTurnTiming {
-  /** Live startup milestones (epoch ms). Omitted once the engine is ready. */
-  wakeAt?: number;
-  toolsAt?: number;
-  launchingAt?: number;
-  /** the send arrived (or, when it did not wait for a warm-up, the person's
-   * message was stored) -> the turn was handed to the engine */
-  queueMs?: number;
-  /** handed to the engine -> the first answer text */
-  firstResponseMs?: number;
-  /** from the same start as queueMs -> the first answer text */
-  firstWordMs?: number;
-  /** handed to the engine -> the prompt reached it (an engine that says so) */
-  engineStartMs?: number;
-  /** whether that engine was already running (warm) or started (cold) */
-  engineStart?: "warm" | "cold";
-  /** from the same start as queueMs -> the turn ended */
-  totalMs?: number;
 }
 
 export interface WireTask {

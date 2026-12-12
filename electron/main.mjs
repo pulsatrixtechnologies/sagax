@@ -48,7 +48,7 @@ import { serverChildLaunch } from "./server-child-launch.mjs";
 import { serverChildEnvironment } from "./server-child-environment.mjs";
 import { buildBootErrorPage } from "./boot-error-page.mjs";
 import { adoptWhenReady } from "./server-child-adoption.mjs";
-import { listUserDataNames, stopServerChild, UTILITY_SERVER_STOP_TIMEOUT_MS } from "./utility-server-stop.mjs";
+import { listUserDataNames, stopUtilityServer as stopServerChild, UTILITY_SERVER_STOP_TIMEOUT_MS } from "./utility-server-stop.mjs";
 import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-link.mjs";
 import { createOrganizationEntry, ORGANIZATION_DEEP_LINK, isOrganizationDeepLink, takeOrganizationDeepLink, organizationRestartIntent, withOrganizationRestartIntent, withoutOrganizationRestartIntent } from "./organization-entry.mjs";
 import { chatLinkFrom, chatLinkFromCommandLine as chatLinkInArgv } from "./chat-link.mjs";
@@ -892,6 +892,10 @@ const machineWorker = createMachineWorker({
 const serverSupervisor = createServerSupervisor({
   restart: () => startServerOn(SERVER_PORT),
   stop: stopUtilityServer,
+  onPort(port) {
+    SERVER_PORT = port;
+    setLocalOrigin(rendererOrigin());
+  },
   onReady(proc) {
     serverProc = proc;
     serverReady = true;
@@ -1806,33 +1810,30 @@ function receivePhoneSecretSave(proc, rawMessage) {
   return true;
 }
 
-// The boot probe already gave up, and the child is still the one we forked:
-// poll once more and adopt it if it answers as ours (electron/server-child-
-// adoption.mjs; one decision for the boot, recovery and the environment
-// switch). giveUp only when this was a recovery hold (the supervisor is
-// waiting); a first boot that never became ready leaves the window's own
-// error page alone.
-function adoptKeptChild(proc, port, listening, onFailed) {
-  void adoptWhenReady({
+// The supervisor spends the pending claim before publishing the port.
+function adoptKeptChild(proc, port, listening) {
+  return adoptWhenReady({
     proc, port, listening,
     bootTimeoutMs: SERVER_LISTENING_GRACE_MS,
     listeningGraceMs: SERVER_LISTENING_GRACE_MS,
     capability: { token: desktopMutationToken, companionToken: companionMutationToken },
-    isCurrent: () => serverSupervisor.isCurrent(proc),
+    isCurrent: () => serverSupervisor.pendingChild() === proc,
     isShuttingDown: () => desktopShutdownStarted,
-    // The claim is spent here: only a child this start still owns adopts.
-    adopt: (adopted, adoptedPort) => {
-      SERVER_PORT = adoptedPort;
-      return serverSupervisor.ready(adopted);
-    },
-    log: (line) => slog(line),
+    adopt: serverSupervisor.adoptPending,
+    log: slog,
+  }).catch((error) => {
+    slog(`late server probe failed: ${error.message}`);
+    return "failed";
   }).then((outcome) => {
-    if (outcome === "failed") onFailed();
+    if (outcome === "failed" && serverSupervisor.pendingChild() === proc) serverSupervisor.giveUp();
+    return outcome;
   });
 }
 
 async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir())) {
   if (desktopShutdownStarted) return { proc: null, abort: true };
+  // Even a switch-claimed child still owns its port and data directory.
+  if (serverSupervisor.ownedChild()) return { proc: null, abort: true, pending: true };
   // A bootstrap beside index.js that turns on Node's compile cache for this
   // child, so a relaunch skips recompiling the server bundle.
   const { entry, compileCacheDir } = serverChildLaunch({
@@ -1918,15 +1919,6 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     resolveServerExit();
     slog(`exited code=${code}`);
   });
-  // A previous start's child that outlived its probe or its stop still holds
-  // the port: refuse to fork a sibling onto it (#6833). The pending child is
-  // never reaped here: whoever kept it owns it, and the fork above stays a
-  // child of this process like every other, so a quit stops it.
-  const pending = serverSupervisor.pendingChild();
-  if (pending && pending !== proc) {
-    slog(`child on port ${port} is still running; refusing to start a sibling server`);
-    return { proc: null, reason: "stuck-child", abort: true };
-  }
   serverSupervisor.watch(proc);
   // wait for the port to answer (fresh machine: first boot writes data dirs).
   // Identity check is by PID: a dev harness server has the same API shape,
@@ -1965,72 +1957,55 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   const identity = await authorizeDesktopServerBoot({
     proc, port, probe, identity: answered, log: (line) => slog(line),
     capability: { token: desktopMutationToken, companionToken: companionMutationToken },
-    isCurrent: () => serverSupervisor.isCurrent(proc),
+    isCurrent: () => serverSupervisor.isCurrent(proc) && !serverSupervisor.isClaimed(proc),
     shuttingDown: () => desktopShutdownStarted,
   });
+  if (serverSupervisor.isClaimed(proc)) return { proc: null, abort: true };
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };
   slog(bootFailureMessage(port, identity));
   // #6833: a child that is only slow stays the owned server. Stopping it, or
   // reporting recovery exhausted when the stop does not land, is the dialog
   // "The bot server stopped" while the process later answers. A paused
   // supervisor (an environment switch) still reaps the child it started.
-  if (keepSlowBootChild(identity, {
+  const keep = keepSlowBootChild(identity, {
     exited,
     current: serverSupervisor.isCurrent(proc),
     shuttingDown: desktopShutdownStarted,
     paused: serverSupervisor.isPaused(),
-  })) {
-    slog(`child on port ${port} is still starting; keeping it until it answers`);
-    // Tracked as pending before the adoption can report: no other caller
-    // reads this child as dead, and the next start does not fork a sibling
-    // onto the port it still holds (#6833).
-    serverSupervisor.holdPending(proc);
-    adoptKeptChild(proc, port, listening, () => serverSupervisor.giveUp());
-    return { proc: null, reason: identity.outcome, abort: true, pending: true };
+  });
+  // A never-ready child would process a queued graceful stop on startup.
+  if (!keep && (await stopUtilityServer(proc, { graceful: false }))) {
+    return { proc: null, reason: identity.outcome };
   }
-  // Never-ready: do not post a graceful stop. The child applies that message
-  // when it finishes loading, and shuts down a server that was only slow.
-  const stopped = await stopUtilityServer(proc, { graceful: false });
-  if (!stopped && serverSupervisor.isCurrent(proc) && !desktopShutdownStarted && !serverSupervisor.isPaused()) {
-    slog(`child on port ${port} did not exit after termination; waiting before giving up`);
-    serverSupervisor.holdPending(proc);
-    adoptKeptChild(proc, port, listening, () => serverSupervisor.giveUp());
-    return { proc: null, reason: "stuck-child", abort: true, pending: true };
+  const reason = keep ? identity.outcome : "stuck-child";
+  if (serverSupervisor.isPaused() || !serverSupervisor.holdPending(proc)) {
+    return { proc: null, reason, abort: true };
   }
-  if (!stopped) {
-    slog(`child on port ${port} did not exit after termination; refusing to start a sibling server`);
-    // The child outlived its termination: it holds the port. Track it so
-    // nothing forks a sibling onto that port and it cannot look dead (#6833).
-    serverSupervisor.holdPending(proc);
-  }
-  return { proc: null, reason: stopped ? identity.outcome : "stuck-child", abort: !stopped };
+  slog(`child on port ${port} is still running; waiting for its health answer`);
+  const adoption = adoptKeptChild(proc, port, listening);
+  return { proc: null, reason, abort: true, pending: true, adoption };
 }
 
 async function startServerPackaged() {
   startupPhase("starting the local server");
   const started = await startServerPackagedOnce();
+  if (started.pending) return started;
   startupPhase(started ? "local server ready" : "local server failed to start");
   return started;
 }
 
 async function startServerPackagedOnce() {
+  const lease = desktopDataDirLease;
   // two passes: a quit-and-reopen relaunch can race the dying instance's
   // server during teardown — one settle-and-retry covers it
   let everyPortForeignOwned = true;
   for (let attempt = 0; attempt < 2; attempt++) {
     let sawForeignOwner = false;
     for (const port of PACKAGED_SERVER_PORTS) {
-      if (desktopShutdownStarted) return false;
-      // A kept slow child (timed out, still loading) owns the app now:
-      // adoptWhenReady will make it the server or report it stopped once.
-      // The remaining ports of this schedule must not fork siblings onto
-      // the same machine while it runs (#6833).
-      if (serverSupervisor.pendingChild()) return false;
+      if (desktopShutdownStarted || serverSupervisor.isPaused() || lease !== desktopDataDirLease) return false;
       const started = await startServerOn(port);
-      if (started.proc) {
-        SERVER_PORT = port;
-        if (serverSupervisor.ready(started.proc)) return true;
-      }
+      if (started.proc && serverSupervisor.ready(started.proc, port)) return true;
+      if (started.pending) return started;
       if (started.abort) return false;
       // A child that exited or timed out is not evidence of a port conflict —
       // only "another process answered health checks" is.
@@ -3103,7 +3078,14 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
   // be un-paused by the first's finally mid-handoff.
   if (localSwitchInFlight) return { ok: false, error: "busy" };
   const previousDir = runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir());
-  let startedProc = null;
+  let targetStopTimedOut = false;
+  const stopChild = async () => {
+    const proc = serverSupervisor.ownedChild();
+    if (!proc) return;
+    if (!(await stopUtilityServer(proc, { graceful: proc === serverProc }))) {
+      throw new Error("the server child did not stop");
+    }
+  };
   let switchSucceeded = false;
   const failedSwitch = () => {
     // Orchestrator error strings are an open set ("locked", "unavailable",
@@ -3122,21 +3104,7 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
       targetId,
       port: SERVER_PORT,
       deps: {
-        stopChild: async () => {
-          // A child that will not die keeps writing to its folder after this
-          // process would hand that folder's lease away. Abort the switch
-          // with the lease still held — the same "stuck-child" refusal
-          // startServerOn applies to a sibling server. An absent or
-          // already-exited child is a successful stop.
-          // The supervisor's pending child, not a reference this switch took
-          // at ready(): a kept slow child is owned without being ready
-          // (#6833), and its start's own adoption claims it here.
-          const proc = serverSupervisor.pendingChild();
-          if (proc && !serverSupervisor.claimPending(proc)) return;
-          if (proc && !(await stopUtilityServer(proc))) throw new Error("the server child did not stop");
-          const ready = serverProc;
-          if (ready && !(await stopUtilityServer(ready))) throw new Error("the server child did not stop");
-        },
+        stopChild,
         releaseLease: async () => {
           desktopDataDirLease?.release();
           desktopDataDirLease = null;
@@ -3152,22 +3120,18 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
         // a proc only once that child is ready, so no second poll is needed.
         startChild: async (port) => {
           const started = await startServerOn(port, targetDir);
-          if (!started.proc) return null;
-          startedProc = started.proc;
-          serverSupervisor.ready(started.proc);
-          return started.proc;
+          targetStopTimedOut = started.reason === "stuck-child";
+          return started.proc && serverSupervisor.ready(started.proc) ? started.proc : null;
         },
-        probeReady: async () => "ready",
+        probeReady: async () => serverProc ? "ready" : "exited",
         rollback: async () => {
-          // Owns the restart on every failure path: kill a survived child,
-          // hand the lease back, bring the old environment up.
-          if (startedProc) {
-            // A kept slow child the target's start left behind: the switch
-            // owns it now (the start's adoption will not claim it), so it
-            // cannot keep writing to the target folder after the lease
-            // moves back (#6833).
-            serverSupervisor.forgetPending(startedProc);
-            await stopUtilityServer(startedProc);
+          // startServerOn can return null with a live target. Its exit,
+          // never a probe result, permits handing the target lease back.
+          const target = serverSupervisor.ownedChild();
+          if (target) {
+            serverSupervisor.claimForStop(target);
+            if (targetStopTimedOut) throw new Error("the target child is still stopping");
+            await stopChild();
           }
           try {
             desktopDataDirLease?.release();
@@ -3213,7 +3177,12 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
     // and could not take the previous folder's back). Take that lease back
     // when none is held, then fork once more on the previous folder (the
     // registry never moved off it). Never on success.
-    if (!switchSucceeded && (!serverProc || !serverSupervisor.isCurrent(serverProc))) {
+    const revive = async () => {
+      if (desktopShutdownStarted || serverSupervisor.ownedChild()) return;
+      if (desktopDataDirLease && runningDataDir && runningDataDir !== previousDir) {
+        desktopDataDirLease.release();
+        desktopDataDirLease = null;
+      }
       slog(`environment switch to ${targetDir} left no server child; restarting the active environment`);
       await reviveAfterFailedSwitch({
         previousDir,
@@ -3229,6 +3198,20 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
           return revived.proc;
         },
       });
+    };
+    if (!switchSucceeded) {
+      const owned = serverSupervisor.ownedChild();
+      if (!owned) await revive().catch((error) => slog(`switch revive failed: ${error.message}`));
+      else if ((runningDataDir && runningDataDir !== previousDir) || owned !== serverProc) {
+        // A stuck child can exit after stop timed out. Keep its lease until
+        // then, and let a newer switch take precedence over this rollback.
+        const lease = desktopDataDirLease;
+        void utilityServerExits.get(owned).then(async () => {
+          if (localSwitchInFlight || lease !== desktopDataDirLease) return;
+          localSwitchInFlight = true;
+          try { await revive(); } finally { localSwitchInFlight = false; }
+        }).catch((error) => slog(`deferred rollback failed: ${error.message}`));
+      }
     }
     // Held through the revive, so a second switch cannot start while the
     // previous folder is being taken back.
@@ -3277,8 +3260,8 @@ async function openPersonalInServerMode() {
   localServerStart ??= (async () => {
     slog("server mode: Personal opened, starting this computer's server");
     const started = await startServerPackaged();
-    if (started) setLocalOrigin(rendererOrigin());
-    return started;
+    if (started.pending) return (await started.adoption) === "adopted";
+    return started === true;
   })().finally(() => { localServerStart = null; });
   const started = await localServerStart;
   if (!pageContexts) return;
@@ -5990,7 +5973,8 @@ app.whenReady().then(async () => {
     slog("server mode: the local server is not started");
   } else if (app.isPackaged) {
     const booted = await startServerPackaged();
-    if (!booted && !desktopShutdownStarted && bootDataDir !== desktopDataDir()) {
+    const fallback = async () => {
+      if (desktopShutdownStarted || localSwitchInFlight || serverSupervisor.ownedChild()) return;
       // A named environment failed the whole port schedule: it may live on a
       // disk that went away mid-boot. Fall back to This computer once so the
       // app always comes up somewhere, and say what happened.
@@ -6003,9 +5987,7 @@ app.whenReady().then(async () => {
       }
       desktopDataDirLease = null;
       try {
-        desktopDataDirLease = acquireDataDirLease(desktopDataDir(), {
-          legacyDataDir: path.join(app.getPath("home"), ".opengrokbot"),
-        });
+        desktopDataDirLease = acquireDataDirLeaseFor(desktopDataDir());
         runningDataDir = desktopDataDir();
       } catch (error) {
         dialog.showErrorBox(
@@ -6016,17 +5998,29 @@ app.whenReady().then(async () => {
         return;
       }
       const retried = await startServerPackaged();
-      if (retried) {
+      if (retried === true || (retried.pending && (await retried.adoption) === "adopted")) {
         dialog.showErrorBox(
           "The environment was unhealthy",
           `Sagax could not start on ${bootDataDir} and came up on this computer's default data folder instead. Choose that environment again from the Server menu once it is available.`,
         );
-      } else {
+      } else if (retried === false && !desktopShutdownStarted) {
         dialog.showErrorBox(
           "Sagax could not start",
           `Sagax could not start on ${bootDataDir} or on this computer's default data folder. Check that both folders are readable, then start the app again.`,
         );
         app.quit();
+      }
+    };
+    if (bootDataDir !== desktopDataDir() && runningDataDir === bootDataDir) {
+      if (booted === false) await fallback();
+      else if (booted.pending) {
+        // Leave the window usable. A late adoption ends startup here. Only
+        // the original child's confirmed exit can trigger deferred fallback.
+        const lease = desktopDataDirLease;
+        const exited = utilityServerExits.get(serverSupervisor.ownedChild());
+        void Promise.all([booted.adoption, exited]).then(([outcome]) => {
+          if (outcome !== "adopted" && lease === desktopDataDirLease) return fallback();
+        }).catch((error) => slog(`boot fallback failed: ${error.message}`));
       }
     }
   }

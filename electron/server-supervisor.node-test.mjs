@@ -315,7 +315,10 @@ test("local switching in main rejects dev mode and overlaps, and adopts the roll
   const flagSet = body.indexOf("localSwitchInFlight = true;");
   const pause = body.indexOf("serverSupervisor.pause();");
   assert.ok(busyCheck < flagSet && flagSet < pause, "a rejected switch must not pause the supervisor");
-  const finallyBlock = body.slice(body.lastIndexOf("} finally {"));
+  // The delayed rollback now has its own nested finally. Inspect the
+  // outer switch cleanup so the same ordering assertions cover it.
+  const finallyBlock = body.slice(body.indexOf("} finally {"));
+  assert.ok(finallyBlock.includes("serverSupervisor.resume();"));
   // The flag stays set through the safety-net revive, so a second switch cannot race it for the previous folder's lease.
   assert.ok(finallyBlock.indexOf("serverSupervisor.resume();") < finallyBlock.indexOf("reviveAfterFailedSwitch("));
   assert.ok(finallyBlock.indexOf("reviveAfterFailedSwitch(") < finallyBlock.indexOf("localSwitchInFlight = false;"));
@@ -462,18 +465,16 @@ function switchFixture(t, { startResults = [], releaseLeaseThrows = false, stopU
     runningDataDir: null,
     serverProc: null,
     SERVER_PORT: 8799,
-    // pendingChild/claimPending/forgetPending: the real supervisor tracks a
-    // kept slow child here (electron/server-supervisor.mjs); this fixture
-    // starts with none, so all three behave as an empty pending list.
+    // #6833: switch code now consults ownership even before ready.
+    // These synchronous fixtures have no in-flight probe.
+    desktopShutdownStarted: false,
     serverSupervisor: {
       calls: [],
       pause() { this.calls.push("pause"); },
       resume() { this.calls.push("resume"); },
       ready(proc) { context.serverProc = proc; return true; },
       isCurrent: (proc) => proc !== null && proc === context.serverProc,
-      pendingChild: () => null,
-      claimPending: () => false,
-      forgetPending: () => {},
+      ownedChild: () => context.serverProc,
     },
     switchLocalEnvironment,
     reviveAfterFailedSwitch,
@@ -559,9 +560,10 @@ test("a timed-out boot keeps a living child instead of posting a shutdown it app
   const start = MAIN_SOURCE.indexOf("async function startServerOn(port,");
   const body = MAIN_SOURCE.slice(start, MAIN_SOURCE.indexOf("\nasync function startServerPackaged(", start));
   assert.match(body, /keepSlowBootChild\(/);
-  // The kept child is tracked as pending before anything can adopt it, and
-  // the adoption goes through the shared helper (electron/server-child-adoption.mjs).
-  assert.match(body, /serverSupervisor\.holdPending\(proc\);\n\s*adoptKeptChild\(proc, port, listening, \(\) => serverSupervisor\.giveUp\(\)\);/);
+  // #6833: registration now gates adoption, and startup also consumes
+  // its promise. Both the order and the recovery failure path must hold.
+  assert.match(body, /!serverSupervisor\.holdPending\(proc\)\) \{\s*return [^;]+;\s*\}[^]*const adoption = adoptKeptChild\(proc, port, listening\);/);
+  assert.match(MAIN_SOURCE, /outcome === "failed" && serverSupervisor\.pendingChild\(\) === proc\) serverSupervisor\.giveUp\(\);/);
   assert.match(body, /stopUtilityServer\(proc, \{ graceful: false \}\)/);
   assert.match(body, /pending: true/);
 });
@@ -573,4 +575,181 @@ test("boot reads the environment decision before the boot lease and never create
   assert.ok(decision > 0 && decision < lease, "the missing-dir decision must precede the boot lease");
   assert.match(boot, /activeId: LOCAL_ID/);
   assert.match(boot, /showErrorBox\(\s*"[^"]*missing[^"]*"/i);
+});
+
+// #6833: run the real boot and switch callers against one supervisor. Stub
+// the process boundary, probe times and leases so no desktop or disk is used.
+function desktopFixture(t) {
+  const { context: ctx, targetDir } = switchFixture(t);
+  const events = [];
+  const children = [];
+  const lease = (dir) => ({
+    release: () => events.push(["release", dir]),
+    utilityServerLeaseEnvironment: () => ({}),
+  });
+  const supervisor = createServerSupervisor({
+    onPort(port) { ctx.SERVER_PORT = port; },
+    onReady(proc) {
+      ctx.serverProc = proc;
+      events.push(["ready", proc.pid]);
+    },
+    onUnavailable() { ctx.serverProc = null; },
+    onExhausted() { events.push(["exhausted"]); },
+    stop: async () => true,
+    restart: () => assert.fail("unexpected recovery"),
+  });
+  Object.assign(ctx, {
+    serverSupervisor: supervisor, utilityServerExits: new WeakMap(),
+    desktopDataDir: () => "default", runningDataDir: "named", bootDataDir: "named",
+    desktopDataDirLease: lease("named"), acquireDataDirLeaseFor: lease,
+    LOCAL_ID: "local", PACKAGED_SERVER_PORTS: [8800, 8801],
+    SERVER_BOOT_TIMEOUT_MS: 1, SERVER_LISTENING_GRACE_MS: 1,
+    serverStartConflictOnly: false, localServerAnswering: null,
+    app: { isPackaged: true, getPath: () => "", getVersion: () => "", quit: () => events.push(["quit"]) },
+    process: {}, secureCredentials: {}, credentialStoreUnavailable: false,
+    desktopMutationToken: "", companionMutationToken: "", desktopLaunchId: "",
+    CREDENTIALS_FILE: "", listUserDataNames: () => [], lastCredentialReset: () => null,
+    startupPhase: () => {}, workspaceCredentialEnv: () => ({}), recoveryLanguage: () => "en",
+    serverChildLaunch: () => ({}), serverChildEnvironment: ({ dataDir }) => ({ dataDir }),
+    utilityProcess: { fork(_entry, _args, { env }) {
+      const proc = new EventEmitter();
+      children.push(proc);
+      proc.pid = children.length;
+      events.push(["fork", env.dataDir]);
+      return proc;
+    } },
+    localComputerGrant: { detach() {} }, trustedApprovalMode: { rejectProcess() {} },
+    managedDesktopRelay: { rejectProcess() {} },
+    listeningSignal: () => ({ heard: () => false }),
+    pollServerIdentity: async () => ({ outcome: "timeout" }),
+    authorizeDesktopServerBoot: async ({ identity }) => identity,
+    bootFailureMessage: () => "timeout",
+    keepSlowBootChild: ({ outcome }, { paused }) => outcome === "timeout" && !paused,
+    adoptWhenReady: async () => "failed",
+    stopUtilityServer: async (proc, { graceful }) => {
+      events.push(["stop", proc.pid, graceful]);
+      return false;
+    },
+    persistEnvironments: ({ activeId }) => events.push(["persist", activeId]),
+    dialog: { showErrorBox: (title) => events.push(["dialog", title]) },
+  });
+  const start = MAIN_SOURCE.indexOf("function adoptKeptChild(");
+  const boot = MAIN_SOURCE.indexOf("const booted = await startServerPackaged();");
+  const end = MAIN_SOURCE.indexOf("\n  }\n  if (desktopShutdownStarted)", boot);
+  assert.ok(start > 0 && boot > start && end > boot);
+  vm.runInContext(MAIN_SOURCE.slice(start, MAIN_SOURCE.indexOf("const buildErrorPage", start)) +
+    `\nasync function boot() { ${MAIN_SOURCE.slice(boot, end)} }`, ctx);
+  return { ctx, supervisor, children, events, targetDir };
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test("a named boot keeps its lease until exit and a pending fallback never quits (#6833)", async (t) => {
+  const { ctx, children, events } = desktopFixture(t);
+  await ctx.boot();
+  await flush();
+  assert.deepEqual(events, [["fork", "named"]]);
+  children[0].emit("exit", 1);
+  await flush();
+  assert.deepEqual(events, [["fork", "named"], ["persist", "local"], ["release", "named"], ["fork", "default"]]);
+});
+
+test("a late answer adopts once and publishes only the accepted port (#6833)", async (t) => {
+  const { ctx, events } = desktopFixture(t);
+  ctx.adoptWhenReady = async ({ proc, port, adopt }) => {
+    assert.equal(adopt(proc, port), true);
+    assert.equal(adopt(proc, port + 1), false);
+    return "adopted";
+  };
+  await ctx.boot();
+  assert.equal(ctx.SERVER_PORT, 8800);
+  assert.deepEqual(events, [["fork", "named"], ["ready", 1]]);
+});
+
+test("a switch owns even a probing child and blocks a sibling before fork (#6833)", async (t) => {
+  const { ctx, children, supervisor, targetDir, events } = desktopFixture(t);
+  let answer;
+  ctx.pollServerIdentity = () => new Promise((resolve) => { answer = resolve; });
+  const start = ctx.startServerOn(8800);
+  assert.equal(supervisor.ownedChild(), children[0]);
+  assert.equal((await ctx.startServerOn(8801)).abort, true);
+  assert.equal((await ctx.switchLocalEnvironmentTo(targetDir, "l1")).ok, false);
+  answer({ outcome: "ready" });
+  const result = await start;
+  assert.equal(result.proc, null);
+  assert.equal(supervisor.ready(children[0]), false);
+  assert.equal(children.length, 1);
+  assert.deepEqual(events, [["fork", "named"], ["stop", 1, false], ["dialog", "Could not switch environments"]]);
+});
+
+test("a switch excludes late adoption during stop and after a failed stop (#6833)", async (t) => {
+  const { ctx, supervisor, targetDir, events } = desktopFixture(t);
+  let late;
+  ctx.adoptWhenReady = async ({ proc, port, adopt }) => {
+    late = () => adopt(proc, port);
+    return "superseded";
+  };
+  await ctx.boot();
+  let duringStop;
+  ctx.stopUtilityServer = async (proc, { graceful }) => {
+    duringStop = [supervisor.isPaused(), graceful, late(), supervisor.ready(proc)];
+    return false;
+  };
+  await ctx.switchLocalEnvironmentTo(targetDir, "l1");
+  assert.deepEqual(duringStop, [true, false, false, false]);
+  assert.equal(late(), false);
+  assert.equal(ctx.SERVER_PORT, 8799);
+  assert.deepEqual(events, [["fork", "named"], ["dialog", "Could not switch environments"]]);
+});
+
+test("rollback holds a stuck target lease until actual exit, then restores the old folder (#6833)", async (t) => {
+  const { ctx, children, supervisor, targetDir, events } = desktopFixture(t);
+  assert.equal((await ctx.switchLocalEnvironmentTo(targetDir, "l1")).ok, false);
+  assert.equal(supervisor.ownedChild(), children[0]);
+  assert.equal(ctx.runningDataDir, targetDir);
+  assert.deepEqual(events.filter(([name]) => name === "stop"), [["stop", 1, false]]);
+  assert.deepEqual(events.filter(([name]) => name === "release"), [["release", "named"]]);
+  assert.equal(children.length, 1);
+  ctx.pollServerIdentity = async () => ({ outcome: "ready" });
+  children[0].emit("exit", 1);
+  await flush();
+  assert.deepEqual(events.slice(-3), [["release", targetDir], ["fork", "named"], ["ready", 2]]);
+});
+
+test("a failed registry write cannot release a ready target whose stop timed out (#6833)", async (t) => {
+  const { ctx, targetDir, children, events } = desktopFixture(t);
+  ctx.pollServerIdentity = async () => ({ outcome: "ready" });
+  ctx.persistEnvironments = () => { throw new Error("write failed"); };
+  assert.equal((await ctx.switchLocalEnvironmentTo(targetDir, "l1")).ok, false);
+  assert.deepEqual(events.slice(0, 4), [["release", "named"], ["fork", targetDir], ["ready", 1], ["stop", 1, true]]);
+  assert.equal(ctx.runningDataDir, targetDir);
+  assert.equal(children.length, 1);
+  children[0].emit("exit", 0);
+  await flush();
+  assert.deepEqual(events.slice(-3), [["release", targetDir], ["fork", "named"], ["ready", 2]]);
+});
+
+test("shutdown keeps ownership and does not queue a graceful stop on a probing child (#6833)", async (t) => {
+  let stop;
+  const f = fixture(t, { stop: async (proc, options) => { stop = [proc, options]; return false; } });
+  const child = f.spawn();
+  assert.equal(await f.supervisor.shutdown(), false);
+  assert.deepEqual(stop, [child, { graceful: false }]);
+  assert.equal(f.supervisor.ownedChild(), child);
+  child.emit("exit");
+  assert.equal(f.supervisor.ownedChild(), null);
+});
+
+test("a stale recovery result after a switch cannot spend the next retry (#6833)", async (t) => {
+  let finish;
+  const f = fixture(t, { restart: () => new Promise((resolve) => { finish = resolve; }) });
+  const first = f.spawn();
+  f.supervisor.ready(first);
+  first.emit("exit");
+  await f.tick(10);
+  f.supervisor.pause();
+  f.supervisor.resume();
+  finish({ abort: true });
+  await f.tick(1000);
+  assert.deepEqual(f.events.map(([event]) => event), ["ready", "unavailable"]);
 });

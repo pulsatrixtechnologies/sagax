@@ -5,6 +5,7 @@ export function createServerSupervisor({
   restart,
   stop,
   onReady,
+  onPort = () => {},
   onUnavailable,
   onExhausted,
   log = () => {},
@@ -23,44 +24,45 @@ export function createServerSupervisor({
   // Recovery must not report the server stopped, and must not fork a sibling,
   // until that child answers or the caller gives up.
   let unreaped = false;
-  // Every child a start left behind that nobody reaped: a timed-out or stuck
-  // boot, or the target child of a failed environment switch (#6833). No
-  // caller may read the child as dead while one of these still lives, and a
-  // new start must not fork a sibling onto a port one of them holds. Each
-  // pending child carries the live claim token that ready() spends and that
-  // its exit handler replaces with the string "dead".
-  const pendingClaims = new Map();
-  const claimToken = {};
+  // Ownership lasts from watch to exit, even after a switch claims the
+  // child. A claim revokes adoption rights only, never ownership.
+  let pending = false;
+  let claimed = false;
+  let generation = 0;
+  const isCurrent = (proc) => !stopped && current !== null && current === proc;
+  const pendingChild = () => pending ? current : null;
 
-  const isCurrent = (proc) => !stopped && current === proc;
-
-  // A live child no start adopted yet. The switch's stopChild reads this, not
-  // its own reference to a ready child: a child can be owned without being
-  // ready (#6833).
-  function pendingChild() {
-    for (const [proc, claimed] of pendingClaims) if (claimed === claimToken && isCurrent(proc)) return proc;
-    return null;
-  }
-
-  // Claim a pending child for this start (it becomes the start's child):
-  // the claim is spent. A claim that is not the live token (the exit handler
-  // already replaced it with "dead") reports false, so a late adoption of a
-  // dead child never succeeds.
-  function takePending(proc) {
-    if (pendingClaims.get(proc) !== claimToken) return false;
-    pendingClaims.delete(proc);
+  function holdPending(proc) {
+    if (!isCurrent(proc) || claimed || pending || readySince !== null) return false;
+    pending = true;
     return true;
   }
 
-  function ready(proc) {
+  function claimForStop(proc) {
     if (!isCurrent(proc)) return false;
-    takePending(proc);
-    // A late adopt of the child startup already accepted must not run the
-    // desktop's ready work a second time (identity, machine worker, reloads).
+    pending = false;
+    claimed = true;
+    unreaped = false;
+    return true;
+  }
+
+  function claimPending(proc) {
+    return pending && claimForStop(proc);
+  }
+
+  function ready(proc, port) {
+    if (!isCurrent(proc) || claimed || (pending && paused)) return false;
     if (readySince !== null) return true;
+    pending = false;
+    unreaped = false;
     readySince = now();
+    if (port !== undefined) onPort(port);
     onReady(proc);
     return true;
+  }
+
+  function adoptPending(proc, port) {
+    return pending && ready(proc, port);
   }
 
   function holdUnreaped() {
@@ -89,6 +91,7 @@ export function createServerSupervisor({
     timer = setTimeout(async () => {
       timer = null;
       if (paused) return;
+      const startedIn = generation;
       let result;
       try {
         result = await restart();
@@ -98,7 +101,7 @@ export function createServerSupervisor({
         // a sibling. The caller must reap failed probes before returning.
         result = { abort: current !== null };
       }
-      if (stopped || paused) return;
+      if (stopped || paused || startedIn !== generation) return;
       if (result?.proc && ready(result.proc)) return;
       // Adopted while this restart was still returning: the child is the server.
       if (readySince !== null) return;
@@ -124,17 +127,15 @@ export function createServerSupervisor({
     proc.once("exit", () => {
       // Late exits from a failed boot must not clear a replacement's state.
       if (current !== proc) return;
-      const wasReady = readySince !== null;
+      const wasReady = readySince !== null && !claimed;
       const wasHeld = unreaped;
       if (wasReady && now() - readySince >= stableUptimeMs) attempts = 0;
       current = null;
       readySince = null;
       unreaped = false;
-      // The pending child is gone: its claim is "dead", so a late adoption
-      // of it cannot claim, and a live sibling of a still-pending child
-      // stays out of the map.
-      if (pendingClaims.get(proc) === claimToken) pendingClaims.set(proc, "dead");
-      onUnavailable();
+      pending = false;
+      claimed = false;
+      if (!stopped) onUnavailable();
       // A child we were still waiting on is an outage too: keep spending the
       // budget. A child that never reached ready and was never held is the
       // initial boot's own failure, and that path must not also schedule.
@@ -148,6 +149,9 @@ export function createServerSupervisor({
   function pause() {
     if (stopped) return;
     paused = true;
+    generation++;
+    // An in-flight probe predating the switch must not adopt on resume.
+    if (current && readySince === null) claimForStop(current);
     clearTimeout(timer);
     timer = null;
   }
@@ -156,41 +160,24 @@ export function createServerSupervisor({
     paused = false;
   }
 
-  // The caller (an environment switch) took this pending child over: it will
-  // reap it or adopt it, and the supervisor stops tracking it as pending.
-  function claimPending(proc) {
-    return takePending(proc);
-  }
-
-  // A child a start left behind that nobody reaped: a timed-out or stuck boot,
-  // or a failed switch's target child (#6833). Registering it before the next
-  // start lets that start's watch() take its place and refuse to fork a
-  // sibling onto the port the pending child still holds.
-  function holdPending(proc) {
-    if (stopped || pendingClaims.has(proc)) return false;
-    pendingClaims.set(proc, claimToken);
-    return true;
-  }
-
-  // A pending child the caller is done with (its start failed and its own
-  // code reaped it): drop the claim so no later start trips over it.
-  function forgetPending(proc) {
-    pendingClaims.delete(proc);
-  }
-
   function shutdown() {
     if (shutdownPromise) return shutdownPromise;
     stopped = true;
     clearTimeout(timer);
     timer = null;
     const proc = current;
-    current = null;
+    const graceful = readySince !== null;
+    pending = false;
     readySince = null;
     unreaped = false;
     onUnavailable();
-    shutdownPromise = Promise.resolve(stop(proc));
+    shutdownPromise = Promise.resolve(stop(proc, { graceful }));
     return shutdownPromise;
   }
 
-  return { watch, ready, isCurrent, isPaused: () => paused, pause, resume, shutdown, giveUp, pendingChild, claimPending, holdPending, forgetPending };
+  return {
+    watch, ready, isCurrent, isPaused: () => paused, ownedChild: () => current,
+    pause, resume, shutdown, giveUp, pendingChild, claimPending, holdPending, adoptPending, claimForStop,
+    isClaimed: (proc) => isCurrent(proc) && claimed,
+  };
 }

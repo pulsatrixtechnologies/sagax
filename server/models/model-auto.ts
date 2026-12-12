@@ -169,6 +169,8 @@ export interface AutoEngine {
    * (a personal grok.com account, or a team one). */
   account?: "second";
   accountKind?: "personal" | "team";
+  /** The engine takes pictures in a message (its adapter's `images`). */
+  images?: boolean;
 }
 
 export interface AutoChainEntry {
@@ -215,6 +217,9 @@ export interface AutoRequest {
   /** M-20261125-074: the owner's own modes (shared/mode-models.ts); absent
    * or empty: each mode runs what it resolves by itself. */
   modeModels?: ModeModels;
+  /** The bot's photo model (WireBot.imageModelSelection), for a turn whose
+   * message carries pictures. Absent: the bot has none, or the turn has no picture. */
+  photos?: { instanceId: string; model: string };
 }
 
 /** #4329 lot 5: the "Runs with" choices Auto follows, in the resolver's
@@ -668,6 +673,43 @@ export function pickFast(request: AutoRequest, role: AutoPick["role"], tier: Tie
   };
 }
 
+/** The bot's photo model for a turn whose message carries pictures (upstream
+ * #8668, #8669): the model its owner chose by hand, so a row the catalogue
+ * never ranks counts too (a model of the person's computer, D-20261119-027).
+ * Null when the bot has none, when it is the model the turn already runs
+ * on, or when it cannot run now (its engine is not usable for this turn, no
+ * longer lists the model, takes no pictures, or a refusal took it out): the
+ * turn then runs as if none was set, and the choice is kept. A refusal goes
+ * back to the conversation's own model. */
+export function pickPhotoModel(request: AutoRequest, role: AutoPick["role"]): AutoPick | null {
+  const wanted = request.photos;
+  if (!wanted) return null;
+  const { base } = request;
+  if (base.auto !== true && wanted.instanceId === base.instanceId && wanted.model === base.model) return null;
+  const engine = request.engines.find((candidate) => candidate.instanceId === wanted.instanceId);
+  if (!engine || engine.images !== true) return null;
+  const row = engine.models.options.find((option) => option.id === wanted.model) ?? engine.unranked?.find((option) => option.id === wanted.model);
+  if (!row) return null;
+  if ((request.skip ?? []).some((entry) => entry.instanceId === wanted.instanceId && entry.model === wanted.model)) return null;
+  const own = request.engines.find((candidate) => candidate.instanceId === base.instanceId);
+  const first: AutoChainEntry = { instanceId: engine.instanceId, model: row.id };
+  const back: AutoChainEntry[] = base.auto === true
+    ? pickTier(request, "vision", role, "vision").chain
+    : own ? [{ instanceId: base.instanceId, model: base.model }] : [];
+  return {
+    role,
+    selection: selectionOn(engine, row.id, base),
+    engineLabel: engine.displayName,
+    modelLabel: row.label || row.id,
+    tier: "vision",
+    taskClass: "vision",
+    reason: "photos",
+    ...(engine.via ? { via: engine.via } : {}),
+    ...(engine.instanceId !== base.instanceId ? { fromEngineLabel: own?.displayName ?? base.instanceId } : {}),
+    chain: [first, ...back.filter((entry) => !(entry.instanceId === first.instanceId && entry.model === first.model))].slice(0, MAX_CHAIN),
+  };
+}
+
 /** #2106: Auto Edit preference nudges the tier (Cost → fast, Intelligence → top). */
 function tierForOptimize(tier: Tier, selection: ModelSelection): Tier {
   const optimize = autoOptimizeOf(selection.autoOptimize);
@@ -836,6 +878,10 @@ export const CLASS_LABEL: Readonly<Record<TaskClass, string>> = {
  * builds its own from the same fields in the person's language). */
 export function explainPick(pick: AutoPick): string {
   const payer = PAYER_PHRASE[pick.via ?? "server"];
+  // the bot's own photo model: the owner's choice, whatever the turn is
+  if (pick.reason === "photos") {
+    return `Photos: ${pick.modelLabel} on ${pick.engineLabel} reads this message's photos; ${pick.fromEngineLabel ?? "the bot's own model"} keeps writing the rest.`;
+  }
   if (pick.role === "worker") {
     const cls = pick.taskClass ? CLASS_LABEL[pick.taskClass] : "general";
     return `Auto: worker ${pick.engineLabel} · ${pick.modelLabel} (${cls}), the ${pick.tier} tier ${payer}${pick.reason === "tier-fallback" ? ", no closer tier was available" : ""}.`;

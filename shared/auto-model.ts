@@ -24,8 +24,9 @@ export type AutoTier = "top" | "coding" | "fast" | "long" | "vision";
 /** strongest-own: the tier's model on the bot's own engine.
  * strongest-other: the bot's own engine is not usable for this turn; the
  * next engine in the order. tier-fallback: no engine had the tier; a
- * nearby one stood in. base: nothing matched; the bot's own model. */
-export type AutoReason = "strongest-own" | "strongest-other" | "tier-fallback" | "base" | "fast" | "mode";
+ * nearby one stood in. base: nothing matched; the bot's own model.
+ * photos: the model the bot's owner chose to read pictures (upstream #8669). */
+export type AutoReason = "strongest-own" | "strongest-other" | "tier-fallback" | "base" | "fast" | "mode" | "photos";
 
 /** How the payer pays on the picked engine (server AccessVia). */
 export type AutoPayerVia = "subscription" | "owner-key" | "speaker-key" | "server" | "org-key" | "org-account";

@@ -473,7 +473,19 @@ export function createPrepareAdmitStartTurn(
         tool: { name: `notice: ${explainPick(state.autoTurn.pick)}`, ok: true }
       });
     }
-  } else autoTurnsByThread.delete(state.threadId);
+  } else {
+    autoTurnsByThread.delete(state.threadId);
+    // Upstream #8669: the photo model answered instead of the model the chip
+    // names, so the turn says it in one line (a card's continuation said it).
+    if (state.photoPick && !state.warmOnly && !state.opts?.cardContinuation && !state.opts?.computerSelectionContinuation) {
+      store.appendMessage(state.threadId, {
+        role: "bot",
+        kind: "activity",
+        autoModel: autoModelRecord(state.photoPick, Date.now()),
+        tool: { name: `notice: ${explainPick(state.photoPick)}`, ok: true }
+      });
+    }
+  }
   return claim(state);
   };
 }

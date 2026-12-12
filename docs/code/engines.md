@@ -853,6 +853,58 @@ question, ..."); the chip and the picker's Auto row say it on the first turn
 `server/models/model-auto.test.ts` ("the person's own turn runs on the tier its
 words ask for").
 
+## A bot's photo model (upstream #8668, #8669, #8671; D-20261212-017)
+
+A bot's owner may choose the model that reads the photos a message carries
+(`WireBot.imageModelSelection`, an engine and a model; absent: the bot's own
+model). The turn that answers such a message runs on it, and only that turn:
+the conversation keeps the model its owner picked, and every message with no
+picture runs as before.
+
+Where it is set: Bot > Model, the "Photo model" row under the bot's model
+(`PhotoModelRow` in `src/components/bot-settings/ModelSection.tsx`). It is the
+bot's own model menu in its pick-only form (`ModelPicker` `choose`), over the
+engines that announce pictures (`capabilities.images`), a model of the
+person's computer included; its first row puts the bot's own model back. A
+chosen model no engine offers now stays named and says the bot's own model
+reads meanwhile. `sagax_settings` writes it as `bot.photoModel`. PATCH
+`/api/bots/:id` `imageModelSelection` goes through the same check as the
+bot's model (`checkedModelSelection`, then `checkedPhotoModel` in
+`server/bots/photo-model.ts`): an engine this server does not have or one
+that takes no pictures is refused, null clears it, and the model the bot
+already writes with keeps none. A member sets it on their own bot with no
+permission key (`MEMBER_BOT_FIELDS`). An engine that is retired or an account
+that leaves clears it (`server/store.ts`), and a bot package does not carry it.
+
+How a turn takes it (`pickPhotoModel`, `server/models/model-auto.ts`): the
+pictures counted are those of the message the turn answers
+(`extractTurnImages`; a card's continuation answers the person's last
+message, a warm-up and a compaction answer none). On Auto and under Fast,
+Expert or Heavy the photo model is the turn's pick before the mode or the
+words decide (`autoPickForTurn`'s `photos`), with Auto's own vision chain
+behind it. On a model the owner picked it is a detour of that turn
+(`autoPickForTurn.photoDetour`, `state.photoPick`, the same
+`LimitDispatch.detour` as a wake's fast model): a usage limit that refuses it
+is the photo model's own, never the conversation's. The
+engines it may land on are those Auto may move a turn to (`autoEnginesFor`):
+the organization's and the person's rules, the approval level and the
+workspace the other engine must keep, never an engine at its limit. A row the
+catalogue never ranks counts, since the owner picked it by hand
+(D-20261119-027). While the photo model cannot run, the turn runs as if none
+was set and the choice is kept. Each turn it takes says so in one line
+(`explainPick`, reason `photos`; in the person's language through
+`photoModelLine`). Left out of upstream's change: a conversation's own model
+does not win over the bot's photo model (a bot is one conversation here), and
+a room member's turn does not read it yet. A model server's row does not say
+whether that model reads images, so the menu is filtered by engine. Tests:
+`server/models/model-auto.photos.test.ts`,
+`server/index-leaves/autoPickForTurn.photos.test.ts`,
+`server/turns/start-turn-prepare-validate.photos.test.ts`,
+`server/bots/photo-model.test.ts`,
+`src/components/bot-settings/ModelSection.photos.dom.test.ts`,
+`src/lib/auto-model.photos.test.ts`. Gallery:
+`src/gallery/bot-photo-model.html` (`scripts/capture/bot-photo-model.mjs`).
+
 ## Run a part on another engine: run_with_engine (2026-10-28)
 
 A bot may run one part of its work on another engine or model and get the

@@ -35,8 +35,15 @@ export function autoWorkerLine(record: AutoModelRecord): string {
   return t("model.auto.worker", { engine: record.engineLabel, model: record.modelLabel, class: autoTaskClassLabel(record.taskClass) });
 }
 
+/** "Photos: Acme Vision on This computer reads this message's photos; Nimbus keeps writing the rest." */
+export function photoModelLine(record: AutoModelRecord): string {
+  const params = { model: record.modelLabel, engine: record.engineLabel, from: record.fromEngineLabel ?? "" };
+  return record.fromEngineLabel ? t("botModel.photos.line", params) : t("botModel.photos.lineOwn", params);
+}
+
 /** The one sentence saying why Auto picked this model. */
 export function autoReasonSentence(record: AutoModelRecord): string {
+  if (record.reason === "photos") return photoModelLine(record);
   if (record.role === "worker") return autoWorkerLine(record);
   const params = { model: record.modelLabel, engine: record.engineLabel, payer: payerPhrase(record.via), from: record.fromEngineLabel ?? "" };
   if (record.reason === "mode" && record.mode) return t("model.mode.why", { mode: modeName(record.mode), model: record.modelLabel, engine: record.engineLabel });

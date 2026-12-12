@@ -99,6 +99,7 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
       models: { default: instance.models.default, options },
       ...(unranked.length ? { unranked } : {}),
       ...(instance.adapter.capabilities.effortLevels ? { effortLevels: instance.adapter.capabilities.effortLevels } : {}),
+      ...(instance.adapter.capabilities.images === true ? { images: true } : {}),
       via
     });
   }

@@ -131,6 +131,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   soulDrift: { drop: "recomputed from SOUL.md" },
   instructionsLead: { drop: "recomputed from SOUL.md" },
   modelSelection: "settings",
+  imageModelSelection: { drop: "a choice among this server's engines; set again after an import" },
   fallback: "settings",
   cacheKeepWarm: "settings",
   maxConcurrentThreads: "settings",

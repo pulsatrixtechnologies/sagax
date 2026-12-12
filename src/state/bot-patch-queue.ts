@@ -62,6 +62,8 @@ type BotPatchBody = {
   mcpServers: string[] | null;
   mcpAccounts: Record<string, string> | null;
   modelSelection: ModelSelection;
+  /** Upstream #8668: the model that reads a message's pictures, or null for the bot's own. */
+  imageModelSelection: { instanceId: string; model: string } | null;
   /** #4329 lot 6: what runs the bot ("Runs with"), a driver kind; the
    * server moves the bot's model to that engine. */
   harness: string;

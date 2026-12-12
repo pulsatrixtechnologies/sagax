@@ -558,7 +558,7 @@ export interface Bot {
   /** The selected thread's turn-start anchor (epoch ms) while busy, else null;
    * fed to the Thinking timer so elapsed time survives thread switches. */
   turnStartedAt?: number | null;
-  modelSelection: ModelSelection;
+  modelSelection: ModelSelection; /** Photos (upstream #8668): the model that reads a message's pictures; null while a clear is on its way. */ imageModelSelection?: { instanceId: string; model: string } | null;
   /** Driver kind this bot runs with. Absent: no choice of its own. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts);

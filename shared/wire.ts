@@ -551,7 +551,7 @@ export interface WireBot {
   unread: boolean;
   /** The bot's model: every thread without a model of its own runs on it
    * and moves with it. Navigating tasks never changes this value. */
-  modelSelection: ModelSelection;
+  modelSelection: ModelSelection; /** Photos (upstream #8668): a message that carries pictures runs on this model. Absent: the bot's own. */ imageModelSelection?: Pick<ModelSelection, "instanceId" | "model">;
   /** Driver kind this bot runs with. Absent: the person's default. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts),

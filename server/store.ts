@@ -3438,6 +3438,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
         if (needsAsk(bot)) { Object.assign(patch, structuredClone(askNow)); botAsk = true; }
         patch.modelSelection = structuredClone(replacement);
       }
+      if (bot.imageModelSelection && retired(bot.imageModelSelection)) patch.imageModelSelection = undefined;
       if (bot.fallback?.some(retired)) {
         const kept = bot.fallback.filter(candidate => !retired(candidate));
         patch.fallback = kept.length ? kept : undefined;
@@ -3532,6 +3533,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
         }
         patch.modelSelection = structuredClone(move.to);
       }
+      if (bot.imageModelSelection && on(bot.imageModelSelection)) patch.imageModelSelection = undefined;
       if (move && move.fallback !== undefined) patch.fallback = move.fallback.length ? structuredClone(move.fallback) : undefined;
       else if (bot.fallback?.some(on)) {
         const kept = bot.fallback.filter((candidate) => !on(candidate));

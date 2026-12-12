@@ -1,7 +1,7 @@
 // @ts-nocheck
 /** autoPickForTurn (#1388). Pure move from server/index.ts. */
 import { modeEnginesNow } from "./modeEnginesNow.ts";
-import { pickOrchestrationModel, pickWorkerModel } from "../models/model-auto.ts";
+import { pickOrchestrationModel, pickPhotoModel, pickWorkerModel } from "../models/model-auto.ts";
 import { heavyWorthy, modesAtLimit, pickModeModel, resolveModes } from "../models/model-mode.ts";
 import { isForcedModelMode, type ModeResolution, type ModelMode } from "../../shared/model-mode.ts";
 import { effortAcceptedByEngine } from "../../shared/ultracode-effort.ts";
@@ -24,6 +24,8 @@ function autoPickForTurn(input: {
   withModes?: boolean;
   /** A continuation of a live call: the pick the call holds, not the thread's last. */
   held?: AutoModelRecord;
+  /** How many pictures the message this turn answers carries (upstream #8669). */
+  photos?: number;
 }): { pick: AutoPick; payer: string; modes?: Record<ModelMode, ModeResolution> } | null {
   const host = getHost();
   const { attachmentsInText } = host;
@@ -84,7 +86,14 @@ function autoPickForTurn(input: {
       };
     }
   }
-  if (input.role === "worker" || (input.role === "continue" && input.fallback === "worker")) {
+  const worker = input.role === "worker" || (input.role === "continue" && input.fallback === "worker");
+  // Upstream #8669: a message that carries pictures runs on the bot's photo
+  // model, the owner's own choice: before a mode, Heavy or the words decide.
+  if (input.photos && bot.imageModelSelection) {
+    const photo = pickPhotoModel({ ...request, photos: bot.imageModelSelection }, worker ? "worker" : "orchestration");
+    if (photo) return { payer, pick: photo };
+  }
+  if (worker) {
     const role = [bot.title, bot.soul?.slice(0, 2_000)].filter(Boolean).join("\n");
     const parsed = attachmentsInText(input.text);
     const attachments = parsed.attachments.map((item) => {
@@ -117,5 +126,22 @@ function autoPickForTurn(input: {
   return { payer, pick: held(onAccount(pickOrchestrationModel(request, quick))), ...modes };
 
 }
+/** A bot on a model its owner picked (no Auto): the photo model for a turn
+ * whose message carries pictures, as a detour of that turn only (the
+ * conversation keeps its model, like a wake's fast model, voicePickForTurn).
+ * The same engines Auto may move a turn to: the organization's and the
+ * person's rules, the approval level and the workspace the other engine
+ * must keep, and never an engine at its usage limit. Null: the turn runs on
+ * the bot's model. Kept on this leaf so the turn reads one host entry. */
+autoPickForTurn.photoDetour = function photoDetour(bot: BotRecord, base: ModelSelection, speaker: TurnSpeaker, guestConfined: boolean): AutoPick | null {
+  const host = getHost();
+  if (!bot.imageModelSelection || base.auto === true) return null;
+  const payer = host.autoPayerKey(bot, speaker);
+  const offered = host.autoEnginesFor({ ...bot, modelSelection: base }, speaker, guestConfined);
+  const limited = host.limitFailover.autoExcluded(payer, offered, "quick");
+  const engines = offered.filter((engine) => !limited.has(engine.instanceId));
+  if (!engines.length) return null;
+  return pickPhotoModel({ base, engines, catalog: host.autoCatalogLookup, skip: host.autoRefusalsFor(payer), photos: bot.imageModelSelection }, "orchestration");
+};
   return autoPickForTurn;
 }

@@ -93,6 +93,10 @@ export type TurnState = {
   /** Sagax runs this turn on a quick model of its own pick (a call's or a wake's, #1694), not on the
    * conversation's: a limit that refuses it is that model's (limit failover's LimitDispatch.detour). */
   fastDetour: boolean;
+  /** How many pictures the message this turn answers carries, when the bot has a photo model (upstream #8669). */
+  turnPhotos: number;
+  /** The bot's photo model took this turn of a bot on a model its owner picked (an AutoPick, reason "photos"). */
+  photoPick: any;
 
   activeMessages: any;
   liveBot: any;
@@ -273,6 +277,8 @@ export function createTurnState(init: {
     heavyTracker: undefined,
     limitTakeover: undefined,
     fastDetour: false,
+    turnPhotos: 0,
+    photoPick: null,
 
     activeMessages: undefined,
     liveBot: undefined,

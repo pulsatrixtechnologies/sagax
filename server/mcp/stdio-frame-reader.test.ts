@@ -142,6 +142,46 @@ describe("createStdioFrameReader", () => {
     expect(frames).toEqual(['{"id":1}']);
   });
 
+  it("counts the cap on raw wire bytes, not decoded characters", () => {
+    // A frame of four 2-byte characters (12 bytes of text) is past a cap of
+    // 10 on the wire and short as characters: the cap must count bytes. It
+    // is fed in small chunks, so the cap must run on the unfinished frame
+    // too, before any "\n" arrives.
+    const frames: string[] = [];
+    let tooBig = 0;
+    const reader = createStdioFrameReader({
+      onFrame: (frame) => { frames.push(frame); },
+      onClose: () => undefined,
+      maxFrameBytes: 10,
+      onFrameTooLarge: () => { tooBig += 1; },
+    });
+    reader.write('{"t":"éé');
+    expect(tooBig).toBe(0);
+    reader.write('é"}\n');
+    expect(tooBig).toBe(1);
+    expect(frames).toEqual([]);
+  });
+
+  it("halts on a multi byte character cut across the cap boundary", () => {
+    // The cap counts bytes, so a character whose bytes straddle the cap is
+    // refused on the chunk that completes it, never delivered half-decoded.
+    const frames: string[] = [];
+    let tooBig = 0;
+    const reader = createStdioFrameReader({
+      onFrame: (frame) => { frames.push(frame); },
+      onClose: () => undefined,
+      maxFrameBytes: 9,
+      onFrameTooLarge: () => { tooBig += 1; },
+    });
+    // '{"t":"é"}\n' is 10 bytes: 9 of them end inside the 2-byte character.
+    const bytes = Buffer.from('{"t":"é"}\n', "utf8");
+    reader.write(bytes.subarray(0, 9));
+    expect(tooBig).toBe(0);
+    reader.write(bytes.subarray(9));
+    expect(tooBig).toBe(1);
+    expect(frames).toEqual([]);
+  });
+
   it("reports a throwing handler through onError even at the very end", () => {
     const errors: string[] = [];
     const reader = createStdioFrameReader({

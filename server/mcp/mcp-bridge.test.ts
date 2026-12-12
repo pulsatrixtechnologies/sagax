@@ -8,7 +8,6 @@ import { CONTROL_REFUSAL_PLAIN, CONTROL_UNCONFIRMED, CONTROL_WAITED, type Contro
 import {
   createGateInterceptor,
   createInactivityWatchdog,
-  createLineSplitter,
   createMcpBridgeInterceptor,
   runLivenessProbe,
 } from "./mcp-bridge.ts";
@@ -137,28 +136,12 @@ describe("runLivenessProbe", () => {
   });
 });
 
-describe("createLineSplitter", () => {
-  it("reassembles lines across arbitrary chunk boundaries", () => {
-    const lines: string[] = [];
-    const splitter = createLineSplitter((line) => lines.push(line));
-    splitter.push('{"a"');
-    splitter.push(':1}\n{"b":2}\n{"c"');
-    expect(lines).toEqual(['{"a":1}', '{"b":2}']);
-    splitter.flush();
-    expect(lines).toEqual(['{"a":1}', '{"b":2}', '{"c"']);
-  });
-
-  it("does not corrupt a UTF-8 character split between buffers", () => {
-    const lines: string[] = [];
-    const splitter = createLineSplitter((line) => lines.push(line));
-    const bytes = Buffer.from('{"text":"mouse 🐭"}\n');
-    const splitAt = bytes.indexOf(Buffer.from("🐭")) + 2;
-    splitter.push(bytes.subarray(0, splitAt));
-    splitter.push(bytes.subarray(splitAt));
-    splitter.flush();
-    expect(lines).toEqual(['{"text":"mouse 🐭"}']);
-  });
-});
+// #6093: the bridge's own createLineSplitter is gone; both of its streams
+// now run through the shared frame reader. These two properties (reassembling
+// lines across chunk boundaries, and a UTF-8 character split between buffers)
+// moved with it: stdio-frame-reader.test.ts covers them for the reader, and
+// the bridge's wireChildOutput blank-line forwarding is covered end to end in
+// stdio-frame-wiring.test.ts.
 
 describe("createGateInterceptor", () => {
   const frame = (method: string, id?: number) => JSON.stringify({ jsonrpc: "2.0", id, method, params: {} });

@@ -26,12 +26,12 @@
 //      VPS dropping mid-turn leaves the exec silently wedged until the OS
 //      gives up — the harness sees a hung tool call, not an error.
 import { spawn } from "node:child_process";
-import { StringDecoder } from "node:string_decoder";
 
 import { CONTROL_ACT_WITHIN_MS, CONTROL_UNCONFIRMED, CONTROL_WAITED, controlRefusal, createControlClient, type ControlState } from "../control-client.ts";
 import { augmentedPath, resolveCliSpawn } from "../env-path.ts";
 import { createToolListNormalizer } from "./mcp-tool-schema.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { attachStdioFrameReader, createStdioFrameReader } from "./stdio-frame-reader.ts";
 import { toolSchemaProfileFromEnv } from "../tool-schema-profile.ts";
 
 // 45s of TOTAL silence before the bridge even probes. An MCP session is
@@ -167,33 +167,6 @@ export function stoppedAnswer(frame: { id?: unknown; method?: unknown }, text: s
   return JSON.stringify(frame.method === "tools/call"
     ? { jsonrpc: "2.0", id: frame.id, result: { content: [{ type: "text", text }], isError: true } }
     : { jsonrpc: "2.0", id: frame.id, error: { code: -32000, message: text } });
-}
-
-/** Collect a byte stream into complete newline-terminated lines. MCP's
- * stdio transport is one JSON-RPC frame per line, so line boundaries are
- * the only safe place to inspect — or inject — anything. */
-export function createLineSplitter(onLine: (line: string) => void): {
-  push: (chunk: Buffer | string) => void;
-  flush: () => void;
-} {
-  let pending = "";
-  const decoder = new StringDecoder("utf8");
-  return {
-    push(chunk) {
-      pending += typeof chunk === "string" ? chunk : decoder.write(chunk);
-      let newline: number;
-      while ((newline = pending.indexOf("\n")) !== -1) {
-        const line = pending.slice(0, newline);
-        pending = pending.slice(newline + 1);
-        onLine(line);
-      }
-    },
-    flush() {
-      pending += decoder.end();
-      if (pending) onLine(pending);
-      pending = "";
-    },
-  };
 }
 
 /** The gate itself, factored free of process wiring so a test can drive it
@@ -407,38 +380,59 @@ export function runMcpBridge(options: BridgeOptions): void {
   });
   const toolLists = createToolListNormalizer(toolSchemaProfileFromEnv(), (line) => process.stderr.write(`${options.label}: ${line}\n`));
   let pendingInput = Promise.resolve();
-  const inbound = createLineSplitter((line) => {
+  const inbound = attachStdioFrameReader(process.stdin, (line) => {
     toolLists.observeRequest(line);
     const completion = intercept(line);
     if (completion) pendingInput = completion;
-  });
-
-  const onStdin = (chunk: Buffer) => inbound.push(chunk);
-  process.stdin.on("data", onStdin);
-  process.stdin.on("end", () => {
-    inbound.flush();
+  }, () => {
     // A final tools/call can still be awaiting the control endpoint. Do not
     // close the far end before the serialized gate has forwarded it.
     void Promise.all([pendingInput, sending]).finally(() => child.stdin.end()).catch(reportBackgroundError);
   });
 
   // Injected responses and refusals must never land inside one of the
-  // child's half-written frames, so the child's stdout is re-emitted at
-  // line granularity as well.
+  // child's half-written frames, so the child's stdout is re-emitted through
+  // the shared reader (#6093), which keeps a frame or a multi byte character
+  // cut across chunks whole. The reader skips blank lines, so blank lines of
+  // their own are passed through untouched first: the far end may be waiting
+  // for one to finish a write of its own.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
   const wireChildOutput = (proc: typeof child, take: (line: string) => boolean) => {
-    const outbound = createLineSplitter((line) => {
-      if (take(line)) return;
-      if (respawn) noteResponse(line);
-      process.stdout.write(rewrite(toolLists.rewriteResponse(line)) + "\n");
+    const outbound = createStdioFrameReader({
+      onFrame: (line) => {
+        if (take(line)) return;
+        if (respawn) noteResponse(line);
+        process.stdout.write(rewrite(toolLists.rewriteResponse(line)) + "\n");
+      },
+      onClose: () => undefined,
     });
-    proc.stdout.on("data", (chunk) => outbound.push(chunk));
-    proc.stdout.on("end", () => outbound.flush());
+    proc.stdout.on("data", (chunk: Buffer | string) => {
+      const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+      let at = 0;
+      let from = 0;
+      for (;;) {
+        const newline = text.indexOf("\n", at);
+        if (newline === -1) break;
+        const raw = text.slice(from, newline);
+        at = newline + 1;
+        if (raw === "" || raw === "\r") {
+          // A blank line ends here; everything before it goes to the reader
+          // (its own bytes, kept whole), the blank line is written as it came.
+          process.stdout.write(text.slice(from, at));
+        } else {
+          outbound.write(text.slice(from, at));
+        }
+        from = at;
+      }
+      // No line end in what is left: the reader keeps it for the next chunk.
+      outbound.write(text.slice(from));
+    });
+    proc.stdout.on("end", () => outbound.end());
   };
   wireChildOutput(child, () => false);
 
   const detach = () => {
-    process.stdin.off("data", onStdin);
+    inbound.close();
     process.stdin.pause();
   };
 

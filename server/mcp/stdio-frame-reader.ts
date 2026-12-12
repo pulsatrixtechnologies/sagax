@@ -43,6 +43,10 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
   const decoder = new TextDecoder("utf8");
   let pending = "";
   let closed = false;
+  // The cap runs on raw wire bytes, never on decoded text: a multi byte
+  // character counts as its bytes, and an unfinished frame counts while it
+  // grows, before any "\n" arrives.
+  let held = 0;
 
   const deliver = (frame: string) => {
     if (frame.trim() === "") return;
@@ -67,16 +71,18 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
     for (;;) {
       const newline = pending.indexOf("\n", at);
       if (newline === -1) break;
-      const frame = pending.slice(at, newline);
-      if (tooLarge(frame)) { halt(); return; }
+      const line = pending.slice(at, newline);
+      if (tooLarge(line)) { halt(); return; }
       at = newline + 1;
-      deliver(frame.endsWith("\r") ? frame.slice(0, -1) : frame);
+      deliver(line.endsWith("\r") ? line.slice(0, -1) : line);
     }
     pending = pending.slice(at);
-    if (!flush && tooLarge(pending)) { halt(); return; }
+    held = Buffer.byteLength(pending);
+    if (!flush && options.maxFrameBytes !== undefined && held > options.maxFrameBytes) { halt(); return; }
     if (flush && pending !== "") {
       const frame = pending;
       pending = "";
+      held = 0;
       if (tooLarge(frame)) { halt(); return; }
       deliver(frame.endsWith("\r") ? frame.slice(0, -1) : frame);
     }

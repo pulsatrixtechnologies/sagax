@@ -17,6 +17,7 @@ import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { chatTurnCore, fittedToWindow, fixedPartBytes, narrowCompactForWindow, rememberTightChatWindow, RequestTooLargeError, sizeChange, smallerResend, tightChatWindow } from "./chat-size-limit.ts";
+import { createReplyRoom, CUT_OFF_NOTE, serverOutOfRoom } from "./chat-reply-room.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/provider-reply-cut.ts";
 import { classifyContinuable, writeTurnHandoff } from "../turns/turn-continuation.ts";
@@ -381,7 +382,9 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   let failure: string | undefined;
   let toolFailed = false;
   let toolStopped = false;
-  let correctiveRounds = 0;
+  let correctiveRounds = 0, cutOffs = 0;
+  // Upstream #8434: the room a local model's prompt leaves for its reply in the window its server announces.
+  const room = options.localModel ? createReplyRoom(() => chatWindow(options, turn, model), request) : undefined;
   const denials: string[] = [];
   const seenCalls = new Set<string>();
   let nudged = false;
@@ -427,8 +430,11 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       native("out", options.nativeLog.outgoing(turn, messages, model, tools.definitions));
       let attempt = 0;
       let resized = false;
-      let completion: Completion;
+      let completion: Completion, cutOff = false, busyRetries = 0;
       for (;;) {
+        // A prompt that fits the window can still leave the reply no room: earlier tool output is shortened first.
+        const trimmed = resized ? null : room?.fit(messages, tools.definitions);
+        if (trimmed) native("out", { trimmed: "reply_room", tokensBefore: trimmed.before, tokensAfter: trimmed.after });
         let streamed = false;
         let answerStreamed = false;
         let firstDeltaTraced = false;
@@ -467,6 +473,8 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             if (shown) delta(shown, streamKind);
           }, tools.definitions, undefined, undefined, apiKey, turn.effort, turn.threadId);
           // A reply cut off at the token limit may be a call cut short; running half of one is worse than saying so.
+          cutOff = Boolean(room && tools.definitions.length && completion.finishReason === "length");
+          if (cutOff && holdback) completion = { ...completion, text: holdback.said() };
           const written = holdback && !completion.toolCalls.length && completion.finishReason !== "length" ? textToolCalls(completion.text, tools.definitions) : null;
           unreadable = written?.kind === "unreadable" && !askedAgain;
           if (written?.kind === "calls") {
@@ -475,7 +483,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           } else if (unreadable) {
             completion = { ...completion, text: written!.text };
             native("in", { recovered: "unreadable_tool_call" });
-          } else {
+          } else if (!cutOff) {
             const rest = holdback?.rest();
             if (rest) delta(rest, "assistant_text");
           }
@@ -506,6 +514,16 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             messages.splice(0, messages.length, ...resend.messages);
             resized = true;
             emit({ ...base(turn.threadId, turnId), type: "turn.retrying", attempt: 1, delayMs: 0, reason: "request_too_large" });
+            continue;
+          }
+          // A local server whose shared cache filled ran nothing of this
+          // reply: only this model call goes again after a backoff, so no
+          // finished tool runs twice. Never once answer text streamed.
+          if (room && serverOutOfRoom(error) && !answerStreamed && !abort.signal.aborted && busyRetries < RETRY_MAX_ATTEMPTS - 1 && room.fitsWindow(messages, tools.definitions)) {
+            const delayMs = computeBackoff(busyRetries++);
+            emit({ ...base(turn.threadId, turnId), type: "turn.retrying", attempt: busyRetries, delayMs, reason: "overloaded" });
+            await interruptibleDelay(delayMs * (options.retryScale ?? 1), abort.signal).promise;
+            abort.signal.throwIfAborted();
             continue;
           }
           // A refused tool call ran nothing, so the same request goes
@@ -595,15 +613,27 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
         if (typeof completion.usage.cachedInput === "number") cachedInput = (cachedInput ?? 0) + completion.usage.cachedInput;
         if (typeof completion.usage.costUsd === "number") costUsd = (costUsd ?? 0) + completion.usage.costUsd;
         hasUsage = true;
+        room?.measured(messages, tools.definitions, completion.usage.input);
         emit({
           ...base(turn.threadId, turnId), type: "thread.token-usage.updated",
           input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}),
         });
       }
       // Reasoning on a tool-call round belongs to the protocol, not a final reply.
-      const reply = completion.text.trim() ? completion.text : completion.toolCalls.length || unreadable ? "" : completion.reasoning;
+      const reply = completion.text.trim() ? completion.text : completion.toolCalls.length || unreadable || cutOff ? "" : completion.reasoning;
       if (reply.trim()) emit({ ...base(turn.threadId, turnId), type: "item.completed", itemType: "assistant_text", text: safeText(reply) });
       abort.signal.throwIfAborted();
+      // The window cut the reply off (a call or an answer): the prompt is shortened and the model asked to write in
+      // smaller parts, once per step. A second cut in a row ends the turn on the cut line, the steps before it kept.
+      if (cutOff && room) {
+        if (cutOffs++) throw new ChatProtocolError(providerReplyCutMessage("length"));
+        if (completion.text.trim()) messages.push({ role: "assistant", content: completion.text });
+        const shrunk = room.afterCutOff(messages, tools.definitions);
+        native("in", { cutOff: "length", ...(shrunk ? { tokensBefore: shrunk.before, tokensAfter: shrunk.after } : {}) });
+        messages.push({ role: "user", content: CUT_OFF_NOTE });
+        emit({ ...base(turn.threadId, turnId), type: "turn.retrying", attempt: 1, delayMs: 0, reason: "context_full" });
+        continue;
+      }
       if (unreadable) {
         askedAgain = true;
         messages.push({ role: "assistant", content: completion.text }, { role: "user", content: UNREADABLE_CALL });
@@ -666,6 +696,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       // The whole batch is refused before any of it runs.
       if (seenCalls.size > MAX_TURN_TOOL_CALLS) throw new ChatProtocolError(stoppedAfter(`${MAX_TURN_TOOL_CALLS} tool calls`));
       messages.push({ ...assistantReply(completion, completion.text || null), tool_calls: completion.toolCalls });
+      cutOffs = 0;
       // A failure stays pending only until the bot runs tools again: one that went on to use more tools has read the error
       // and reacted (a wrong guess, a bad query, then the right call), so its turn is not failed for it, on any model. The
       // failed step still shows as failed; a failure in the last calls before the answer, or a person's no, still ends it.

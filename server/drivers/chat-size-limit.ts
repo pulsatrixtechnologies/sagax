@@ -72,12 +72,14 @@ function shortenedToolOutput(message: OpenAIChatMessage): OpenAIChatMessage {
 }
 
 /** Aims at half of `refusedBytes`, or at `targetBytes` for the whole request; null when nothing but the system prompt
- * and `request` could shrink. */
+ * and `request` could shrink. `newestLast` (upstream #8434) shortens the newest round's tool output, which the model has
+ * not read yet, only once nothing else is left. */
 export function smallerResend(
   messages: readonly OpenAIChatMessage[],
   request: OpenAIChatMessage,
   refusedBytes: number,
   targetBytes = Math.floor(refusedBytes / 2),
+  { newestLast = false }: { newestLast?: boolean } = {},
 ): { messages: OpenAIChatMessage[]; before: RequestSize; after: RequestSize } | null {
   const requestAt = messages.indexOf(request);
   if (requestAt < 0) throw new Error("the turn's request is not among the messages to resend");
@@ -94,11 +96,15 @@ export function smallerResend(
     out[index] = next;
   };
   const shrinkable = messages.flatMap((message, index) => index === requestAt || message.role === "system" ? [] : [index]);
+  const latestCalls = messages.findLastIndex((message) => message.role === "assistant" && Boolean(message.tool_calls?.length));
+  const longOutputs = shrinkable.filter((index) => index > requestAt && messages[index]!.role === "tool" && sizes[index]! > LONG_TOOL_OUTPUT_BYTES);
+  const unread = newestLast ? longOutputs.filter((index) => index > latestCalls) : [];
+  const shorten = (index: number) => () => replace(index, shortenedToolOutput(out[index]!));
   const steps = [
     ...shrinkable.filter((index) => imagesIn(messages[index]!)).map((index) => () => replace(index, withoutImages(out[index]!))),
-    ...shrinkable.filter((index) => index > requestAt && messages[index]!.role === "tool" && sizes[index]! > LONG_TOOL_OUTPUT_BYTES)
-      .map((index) => () => replace(index, shortenedToolOutput(out[index]!))),
+    ...longOutputs.filter((index) => !unread.includes(index)).map(shorten),
     ...shrinkable.filter((index) => index < requestAt).map((index) => () => replace(index, null)),
+    ...unread.map(shorten),
   ];
   let taken = 0;
   for (; taken < steps.length && total > target; taken++) steps[taken]!();

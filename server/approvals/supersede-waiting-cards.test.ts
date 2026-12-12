@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "../store.ts";
 import { waitingCardOpen } from "./waiting-card-skip.ts";
 import {
+  recordKeysOf,
   supersedeOlderWaiting,
   supersedeRaisedWaiting,
   type SupersedeHost,
@@ -9,7 +10,7 @@ import {
 import { SUPERSEDED_QUESTION_EN, SUPERSEDED_QUESTION_FR, supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { liveDecisionRefusal } from "../../shared/live-approval.ts";
 import { waitingItemsFrom } from "../../shared/waiting-items.ts";
-import { recordMarkdown } from "../../shared/record-cards.ts";
+import { recordKey, recordMarkdown } from "../../shared/record-cards.ts";
 import type { AskFact } from "../../shared/ask-question.ts";
 
 const BLOCK = { product: "tickets", kind: "time_block", id: "tb-1" };
@@ -129,9 +130,52 @@ function todayCount(rows: Array<{ threadId: string; message: Message }>): number
 }
 
 describe("supersede waiting cards (M-20261210-023)", () => {
+  const ticket = { label: "Ticket", value: "42", record: { product: "tickets", kind: "ticket", id: "42" } };
+  const common = { routineId: "time-entry", facts: [ticket] };
+
+  it.each([
+    ["different actions", "block-a", "block-b", "Enter time?", "Enter time?", "run-b"],
+    ["different questions", undefined, undefined, "Enter 09:00?", "Enter 11:00?", "run-b"],
+    ["two asks in one run", "ticket", "ticket", "Enter 09:00?", "Enter 11:00?", "run-a"],
+    ["one unkeyed ask", "block-a", undefined, "Enter time?", "Enter time?", "run-b"],
+  ] as const)("keeps %s on one ticket", (_, firstKey, secondKey, firstText, secondText, threadId) => {
+    const first = row({ ...common, id: "a", at: 1, askKey: firstKey, question: firstText });
+    const second = row({ ...common, id: "b", at: 2, askKey: secondKey, question: secondText, threadId });
+    expect(sweep([first, second], second).closedRequestIds).toEqual([]);
+    expect(openRows([first, second])).toHaveLength(2);
+  });
+
+  it("keeps distinct records within a run even when their labels and keys coincide", () => {
+    const first = row({ ...common, id: "a", at: 1, askKey: "time" });
+    const other = { ...ticket, record: { ...ticket.record, id: "43" } };
+    const second = row({ ...common, id: "b", at: 2, askKey: "time", facts: [other] });
+    expect(sweep([first, second], second).closedRequestIds).toEqual([]);
+  });
+
+  it("keeps two room audiences separate even with a common routine and owner", () => {
+    const first = row({ ...common, id: "a", at: 1, threadId: "room-1" });
+    const second = row({ ...common, id: "b", at: 2, threadId: "room-2" });
+    expect(sweep([first, second], second, { roomOf: () => ({ dm: false }) }).closedRequestIds).toEqual([]);
+  });
+
+  it("keeps a permission separate from a question with identical wording", () => {
+    const first = row({ ...common, id: "a", at: 1, requestType: "permission" });
+    const second = row({ ...common, id: "b", at: 2, threadId: "run-b" });
+    expect(sweep([first, second], second).closedRequestIds).toEqual([]);
+  });
+
+  it.each([true, false])("keeps room-wide and private cards separate (private first %s)", (privateFirst) => {
+    const askTo = { id: "person-1", name: "Ada" };
+    const first = row({ ...common, id: "a", at: 1, ...(privateFirst ? { askTo } : {}) });
+    const second = row({ ...common, id: "b", at: 2, ...(privateFirst ? {} : { askTo }) });
+    expect(sweep([first, second], second, { roomOf: () => ({ dm: false }) }).closedRequestIds).toEqual([]);
+    expect(openRows([first, second])).toHaveLength(2);
+  });
+
   it("two runs of the same routine about the same time block leave one waiting card", () => {
-    const first = row({ id: "q1", at: 1, threadId: "run-1", routineId: "time-entry", facts: [fact("tb-1")], question: "Enter the 09:00 block?" });
-    const second = row({ id: "q2", at: 2, threadId: "run-2", routineId: "time-entry", facts: [fact("tb-1")], question: "The 09:00 block is still missing. How should I enter it?" });
+    // The wording changes, so the action key establishes that this is the same ask.
+    const first = row({ id: "q1", at: 1, threadId: "run-1", routineId: "time-entry", askKey: "enter-tb-1", facts: [fact("tb-1")], question: "Enter the 09:00 block?" });
+    const second = row({ id: "q2", at: 2, threadId: "run-2", routineId: "time-entry", askKey: "enter-tb-1", facts: [fact("tb-1")], question: "The 09:00 block is still missing. How should I enter it?" });
     const rows = [first, second];
     const result = sweep(rows, second);
     expect(result.closedRequestIds).toEqual(["q1"]);
@@ -165,9 +209,12 @@ describe("supersede waiting cards (M-20261210-023)", () => {
   });
 
   it("treats a record link and a fact for the same block as one subject", () => {
+    // The wording changes, so the action key establishes that this is the same ask.
     const link = recordMarkdown("09:00", BLOCK);
-    const first = row({ id: "q1", at: 1, threadId: "run-1", routineId: "time-entry", question: `Enter ${link}?`, recordText: `Enter ${link}?` });
-    const second = row({ id: "q2", at: 2, threadId: "run-2", routineId: "time-entry", facts: [fact("tb-1")], question: "Still missing." });
+    const first = row({ id: "q1", at: 1, threadId: "run-1", routineId: "time-entry", askKey: "enter-tb-1", question: `Enter ${link}?`, recordText: `Enter ${link}?` });
+    const second = row({ id: "q2", at: 2, threadId: "run-2", routineId: "time-entry", askKey: "enter-tb-1", facts: [fact("tb-1")], question: "Still missing." });
+    expect(recordKeysOf(first.message)).toEqual([recordKey(BLOCK)]);
+    expect(recordKeysOf(second.message)).toEqual([recordKey(BLOCK)]);
     const rows = [first, second];
     sweep(rows, second);
     expect(waitingCardOpen(first.message.card)).toBe(false);
@@ -231,8 +278,9 @@ describe("supersede waiting cards (M-20261210-023)", () => {
   });
 
   it("still rings when the same block is asked in different words", () => {
-    const first = row({ id: "q1", at: 1, threadId: "run-1", routineId: "time-entry", facts: [fact("tb-1")], question: "Enter the 09:00 block?" });
-    const second = row({ id: "q2", at: 2, threadId: "run-2", routineId: "time-entry", facts: [fact("tb-1")], question: "The block is still empty." });
+    // The wording changes, so the action key establishes that this is the same ask.
+    const first = row({ id: "q1", at: 1, threadId: "run-1", routineId: "time-entry", askKey: "enter-tb-1", facts: [fact("tb-1")], question: "Enter the 09:00 block?" });
+    const second = row({ id: "q2", at: 2, threadId: "run-2", routineId: "time-entry", askKey: "enter-tb-1", facts: [fact("tb-1")], question: "The block is still empty." });
     expect(sweep([first, second], second).quiet).toBe(false);
     expect(waitingCardOpen(first.message.card)).toBe(false);
     expect(waitingCardOpen(second.message.card)).toBe(true);
@@ -270,8 +318,9 @@ describe("supersede waiting cards (M-20261210-023)", () => {
   });
 
   it("closes an approval card about the same record", () => {
-    const older = row({ id: "a1", at: 1, threadId: "run-1", routineId: "time-entry", requestType: "permission", facts: [fact("tb-1")], question: "Allow the time entry?" });
-    const newer = row({ id: "a2", at: 2, threadId: "run-2", routineId: "time-entry", requestType: "permission", facts: [fact("tb-1")], question: "Allow the time entry again?" });
+    // The wording changes, so the action key establishes that this is the same ask.
+    const older = row({ id: "a1", at: 1, threadId: "run-1", routineId: "time-entry", askKey: "enter-tb-1", requestType: "permission", facts: [fact("tb-1")], question: "Allow the time entry?" });
+    const newer = row({ id: "a2", at: 2, threadId: "run-2", routineId: "time-entry", askKey: "enter-tb-1", requestType: "permission", facts: [fact("tb-1")], question: "Allow the time entry again?" });
     const rows = [older, newer];
     sweep(rows, newer);
     expect(older.message.card?.expired).toBe(true);
@@ -391,9 +440,12 @@ describe("supersede waiting cards (M-20261210-023)", () => {
   });
 
   it("reads the record link a question text carries (a card's text never holds one)", () => {
+    // The wording changes, so the action key establishes that this is the same ask.
     const link = recordMarkdown("09:00", BLOCK);
-    const first = row({ id: "q1", at: 1, threadId: "run-1", routineId: "time-entry", question: `Enter ${link}?` });
-    const second = row({ id: "q2", at: 2, threadId: "run-2", routineId: "time-entry", facts: [fact("tb-1")], question: "Still missing." });
+    const first = row({ id: "q1", at: 1, threadId: "run-1", routineId: "time-entry", askKey: "enter-tb-1", question: `Enter ${link}?` });
+    const second = row({ id: "q2", at: 2, threadId: "run-2", routineId: "time-entry", askKey: "enter-tb-1", facts: [fact("tb-1")], question: "Still missing." });
+    expect(recordKeysOf(first.message)).toEqual([recordKey(BLOCK)]);
+    expect(recordKeysOf(second.message)).toEqual([recordKey(BLOCK)]);
     const rows = [first, second];
     sweep(rows, second);
     expect(waitingCardOpen(first.message.card)).toBe(false);

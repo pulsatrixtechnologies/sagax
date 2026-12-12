@@ -50,8 +50,6 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     if (source) {
       return handleThreadRespond(deps, { ...ctx, path: `/api/threads/${source.threadId}/respond`, readBody: async () => ({ ...body, requestId: source.requestId }) });
     }
-    const replacedBot = supersededAnswerRefusal(store.messagesFor(bot.threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
-    if (replacedBot) return json(res, 409, { error: replacedBot });
     // #2618, #3299: the /feedback cards (Send / Cancel) are answered by its own flow
     const feedbackDone = feedbackAnswer(deps, ctx, bot.threadId, body);
     if (feedbackDone) return feedbackDone;
@@ -79,6 +77,8 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     if (ownerRefusal) return json(res, 403, { error: ownerRefusal });
     const refusal = cardAnswerRefusal(auth, bot.threadId, String(body.requestId), behavior);
     if (refusal) return json(res, 403, { error: refusal });
+    const replacedBot = supersededAnswerRefusal(store.messagesFor(bot.threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
+    if (replacedBot) return json(res, 409, { error: replacedBot });
     if (body.rememberCommand === true) {
       const refusal = commandRememberRefusal(auth, bot.threadId, String(body.requestId), behavior);
       if (refusal) return json(res, 403, { error: refusal });
@@ -219,8 +219,6 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     if (source) {
       return handleThreadRespond(deps, { ...ctx, path: `/api/threads/${source.threadId}/respond`, readBody: async () => ({ ...body, requestId: source.requestId }) });
     }
-    const replacedThread = supersededAnswerRefusal(store.messagesFor(threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
-    if (replacedThread) return json(res, 409, { error: replacedThread });
     // #2618, #3299: the /feedback cards (Send / Cancel) are answered by its own flow
     const feedbackDone = feedbackAnswer(deps, ctx, threadId, body);
     if (feedbackDone) return feedbackDone;
@@ -249,6 +247,8 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     if (ownerRefusal) return json(res, 403, { error: ownerRefusal });
     const refusal = cardAnswerRefusal(auth, threadId, requestId, behavior);
     if (refusal) return json(res, 403, { error: refusal });
+    const replacedThread = supersededAnswerRefusal(store.messagesFor(threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
+    if (replacedThread) return json(res, 409, { error: replacedThread });
     if (body.rememberCommand === true) {
       const refusal = commandRememberRefusal(auth, threadId, requestId, behavior);
       if (refusal) return json(res, 403, { error: refusal });

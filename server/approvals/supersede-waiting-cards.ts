@@ -7,11 +7,8 @@
 //
 // Same subject (M-20261210-023): the same routine, or the same conversation
 // when the card is not from a routine, AND the same subject key.
-// The subject key is the record or records the card names (a fact's record,
-// or a record link in the card text, recordText or question: a ticket, a
-// time block, a schedule entry). When the card names none, it is the card's
-// own idempotency key (askKey). When it has none, it is the normalised
-// question text.
+// An explicit askKey identifies the action. Without one, match the
+// records and the normalized question together, never a ticket alone.
 //
 // A card addressed to one person of a room (#4219 askTo) belongs to that
 // person alone: another person's card about the same record never closes
@@ -31,10 +28,13 @@ export interface SubjectCard {
   threadId: string;
   routineId?: string;
   askKey?: string;
+  requestType?: Card["requestType"];
+  action?: string;
   question: string;
   recordKeys: readonly string[];
   /** The person a room card is addressed to (askTo.id), when it is one. */
   addresseeId?: string;
+  roomId?: string;
 }
 
 export interface SupersedeResult {
@@ -42,7 +42,7 @@ export interface SupersedeResult {
   /** The new card repeats a question just closed: do not ring again. */
   quiet: boolean;
   /** A card was closed: the notification of its conversation is stale and
-   * its replacement shows over it (notify: false, one ask at a time). */
+   * the new request needs its own actionable notice. */
   replaced: boolean;
 }
 
@@ -117,22 +117,26 @@ export function recordKeysOf(message: Message): string[] {
   return [...keys].sort();
 }
 
-/** The subject key. Records win over the card key, which wins over the text. */
-export function subjectKeyOf(card: Pick<SubjectCard, "recordKeys" | "askKey" | "question">): string {
-  if (card.recordKeys.length) return `records\n${card.recordKeys.join("\n")}`;
+/** Generated text keys are not independent action identifiers (#4233). */
+export function subjectKeyOf(card: Pick<SubjectCard, "recordKeys" | "askKey" | "question" | "requestType" | "action">): string {
+  const text = askTextKey(card.question);
   const key = card.askKey?.trim();
-  if (key) return `key\n${key}`;
-  return `text\n${askTextKey(card.question)}`;
+  const identity = key && key !== text ? ["key", key] : ["text", card.recordKeys, text, card.action];
+  return JSON.stringify([card.requestType, ...identity]);
 }
 
 /** Same person, same bot, same routine (or the same conversation), same subject key. */
 export function sameWaitingSubject(a: SubjectCard, b: SubjectCard): boolean {
   if (!a.botId || !b.botId || a.botId !== b.botId) return false;
   if (!a.personId || !b.personId || a.personId !== b.personId) return false;
-  // An addressed room card is its addressee's alone: a card addressed to
-  // another person never closes it, and it never closes theirs (#4219).
-  for (const [self, other] of [[a, b], [b, a]] as const) {
-    if (self.addresseeId && other.addresseeId && self.addresseeId !== other.addresseeId) return false;
+  // A room-wide ask and a private ask can have the same approval owner.
+  if (a.roomId !== b.roomId || a.addresseeId !== b.addresseeId) return false;
+  if (!a.askKey && !a.question.trim()) return false;
+  if (!b.askKey && !b.question.trim()) return false;
+  // A run may ask for two separate actions under the same item key.
+  if (a.threadId === b.threadId) {
+    if (a.action !== b.action || askTextKey(a.question) !== askTextKey(b.question)) return false;
+    if (a.recordKeys.length !== b.recordKeys.length || a.recordKeys.some((key, i) => key !== b.recordKeys[i])) return false;
   }
   if (a.routineId || b.routineId) {
     if (!a.routineId || a.routineId !== b.routineId) return false;
@@ -140,27 +144,24 @@ export function sameWaitingSubject(a: SubjectCard, b: SubjectCard): boolean {
   return subjectKeyOf(a) === subjectKeyOf(b);
 }
 
-/** The person an addressed room card is for, or "" when it addresses no
- * one (a room's card reaches all its people, roomAskAudience). */
-function addresseeOf(threadId: string, card: Card | undefined, deps: SupersedeDeps): string {
-  const addressed = typeof card?.askTo?.id === "string" ? card.askTo.id.trim() : "";
-  if (!addressed) return "";
-  return isRoom(deps.roomOf?.(threadId)) ? addressed : "";
-}
-
 function described(threadId: string, message: Message, deps: SupersedeDeps): SubjectCard {
   const card = message.card;
   const learned = card?.answerLearning?.routineId;
   const routineId = deps.routineOf(threadId, message) || (typeof learned === "string" && learned ? learned : undefined);
   const askKey = typeof card?.askKey === "string" ? card.askKey.trim() : "";
-  const addresseeId = addresseeOf(threadId, card, deps);
+  const room = isRoom(deps.roomOf?.(threadId));
+  const addresseeId = room && typeof card?.askTo?.id === "string" ? card.askTo.id.trim() : "";
   return {
     botId: deps.botOf(threadId, message),
     personId: deps.personOf(threadId, message),
     threadId,
     ...(routineId ? { routineId } : {}),
     ...(askKey ? { askKey } : {}),
+    ...(room ? { roomId: threadId } : {}),
     ...(addresseeId ? { addresseeId } : {}),
+    requestType: card?.requestType,
+    // Identical prompts can offer different choices or approve different calls.
+    action: JSON.stringify([card?.mcpTool ?? card?.tool, card?.toolInput, card?.options, card?.facts?.map(fact => fact.value)]),
     question: questionTextOf(card),
     recordKeys: recordKeysOf(message),
   };
@@ -176,16 +177,14 @@ export function supersedeOlderWaiting(deps: SupersedeDeps): SupersedeResult {
   const raised = deps.raised;
   if (!raised.botId || !raised.personId) return { closedRequestIds: [], quiet: false, replaced: false };
   const stored = deps.rows.find((row) => row.threadId === raised.threadId && row.message.id === raised.messageId);
-  const fromStored = stored ? described(stored.threadId, stored.message, deps) : undefined;
+  if (!stored || !waitingCardOpen(stored.message.card)) return { closedRequestIds: [], quiet: false, replaced: false };
+  const fromStored = described(stored.threadId, stored.message, deps);
   const raisedDesc: SubjectCard = {
+    ...fromStored,
     botId: raised.botId,
     personId: raised.personId,
-    threadId: raised.threadId,
-    ...(raised.routineId ? { routineId: raised.routineId } : fromStored?.routineId ? { routineId: fromStored.routineId } : {}),
-    ...(fromStored?.askKey ? { askKey: fromStored.askKey } : {}),
-    ...(fromStored?.addresseeId ? { addresseeId: fromStored.addresseeId } : {}),
-    question: fromStored?.question || raised.question,
-    recordKeys: fromStored?.recordKeys ?? recordKeysIn(raised.question),
+    routineId: raised.routineId || fromStored.routineId,
+    question: fromStored.question || raised.question,
   };
   const matches = deps.rows.filter((row) => waitingCardOpen(row.message.card) && sameWaitingSubject(raisedDesc, described(row.threadId, row.message, deps)));
   let keeper = { threadId: raised.threadId, messageId: raised.messageId, at: raised.at };
@@ -201,11 +200,11 @@ export function supersedeOlderWaiting(deps: SupersedeDeps): SupersedeResult {
     if (row.threadId === keeper.threadId && row.message.id === keeper.messageId) continue;
     const card = row.message.card;
     if (!card?.requestId || card.answered) continue;
-    if (askTextKey(questionTextOf(card)) === keeperText) quiet = true;
     try {
       deps.patch(row.threadId, row.message.id, closedAskCard(card, note));
-      deps.forget?.(row.threadId, card.requestId);
       closedRequestIds.push(card.requestId);
+      if (askTextKey(questionTextOf(card)) === keeperText) quiet = true;
+      deps.forget?.(row.threadId, card.requestId);
     } catch {
       // one card that cannot close never blocks the new one
     }

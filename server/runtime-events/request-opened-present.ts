@@ -302,13 +302,8 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
         }
       });
       if (event.requestId) host.askMessageByRequest.set(`${event.threadId}:${event.requestId}`, message.id);
-      // M-20261210-023: a newer card closes older ones still waiting on the
-      // same subject. When a card was closed, the conversation's notification
-      // is stale: the replacement shows over it in place (notify: false),
-      // never beside a banner that withdrew ("One notification per ask,
-      // updated and withdrawn in place, its buttons always there",
-      // AGENTS.md 2026-10-29).
-      let staleNotification = false;
+      // A repeat still needs a banner targeting its new request.
+      let silentRepeat = false;
       try {
         if (asker && message?.card?.requestId && !message.card.answered && !message.card.expired) {
           const personId = host.cardAnswererId?.(asker, event.threadId, message.card);
@@ -324,7 +319,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
             question: typeof event.summary === "string" ? event.summary : "",
             locale: host.languageOfPerson?.(typeof personId === "string" ? personId : undefined),
           });
-          staleNotification = superseded.replaced;
+          silentRepeat = superseded.quiet;
         }
       } catch { /* one raise that cannot close never blocks the new one */ }
       // 2026-10-19: a card in a bot-to-bot conversation refreshes the bot's
@@ -436,11 +431,9 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
               },
             );
             // #4238: a card raised quiet shows and waits without ringing.
-            // M-20261210-023: a card just closed makes the stale banner
-            // silent and replaced, never left alone for an ask no longer shown.
             const delivered = note && roomAudience ? { ...note, audience: roomAudience } : note;
             if (event.quietAsk !== true) {
-              host.notify(staleNotification && delivered ? { ...delivered, notify: false } : delivered);
+              host.notify(silentRepeat && delivered ? { ...delivered, silent: true } : delivered);
             }
           };
           const clearReviewing = () => {

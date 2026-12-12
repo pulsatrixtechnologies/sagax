@@ -42,8 +42,6 @@ export function directRoutesFromEnv(env: NodeJS.ProcessEnv): DirectRoutes {
   });
 }
 
-export const anyDirectRoute = (routes = current): boolean => routes.wifi || routes.tailscale;
-
 const bare = (address: string): string => (address.startsWith("::ffff:") ? address.slice(7) : address).replace(/%.*$/, "").toLowerCase();
 
 const TAILSCALE_V6 = /^fd7a:115c:a1e0:/i;

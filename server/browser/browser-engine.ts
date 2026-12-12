@@ -934,15 +934,6 @@ export function describeBrowserEngine(status: BrowserEngineStatus): string {
     : `browser engine: unavailable (${status.reason})`;
 }
 
-// Kept for callers that want a file check without a full status.
-export function agentBrowserBinaryExists(dataDir = DATA_DIR): boolean {
-  try {
-    return statSync(pinnedBinaryPath(dataDir)).isFile();
-  } catch {
-    return false;
-  }
-}
-
 /** What a bot is told about its browser. The tool names are agent-browser's
  * core set; refs come from `agent_browser_snapshot`. */
 export const BUILT_IN_BROWSER_SYSTEM_PROMPT =

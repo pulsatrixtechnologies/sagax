@@ -25,7 +25,6 @@ import {
   anyRouteOn,
   companionRoutesEnv,
   defaultCompanionSettings,
-  directRoutesOn,
   hasTailnetAddress,
   loadCompanionSettings,
   readPairedDevices,
@@ -132,11 +131,6 @@ export function companionEnabledAtRest() {
 
 export function companionKeepAwakeAtRest() {
   return companionSettings().keepAwake;
-}
-
-/** The direct ways in the person left on, for anything that decides without a sidecar. */
-export function companionDirectRoutesAtRest() {
-  return directRoutesOn(companionSettings());
 }
 
 /** Remember the toggle's position, over the settings as they now read (a legacy file is

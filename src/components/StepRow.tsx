@@ -87,7 +87,7 @@ export function StepRow({
           aria-hidden="true"
           data-quiet={quietChevron && !open ? "true" : undefined}
           className={cn(
-            "shrink-0 text-ink-tertiary transition-[transform,opacity] duration-150",
+            "shrink-0 text-ink-tertiary transition-[transform,opacity] duration-micro",
             open && "rotate-180",
             quietChevron && !open && "opacity-0 group-hover/step:opacity-70 group-focus-visible/step:opacity-70 touch:opacity-70",
           )}

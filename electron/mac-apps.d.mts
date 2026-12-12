@@ -83,7 +83,6 @@ export const MAC_APP_UPDATE_DESKTOP: string;
 export function macAppToolsFor(reported: readonly string[] | null | undefined): Array<Pick<MacAppTool, "name" | "app" | "description" | "inputSchema">>;
 export function macAppLegacyCall(name: string, args: unknown): boolean;
 export function calendarRef(id: string): { uid: string; occurrence?: string };
-export function calendarOccurrenceId(uid: string, start: string | Date): string;
 export function occurrences(rule: string, start: Date | string, from: Date | string, to: Date | string, max: number, excluded?: Array<Date | string>): Date[] | null;
 export const MAC_APP_SCRIPTS: Record<string, string>;
 export const MAC_APP_BUDGET_MS: number;

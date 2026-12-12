@@ -1,4 +1,5 @@
 import { ANSWER_KINDS, CHOICE_KINDS, FORM_MAX_OPTIONS, FORM_MAX_QUESTIONS, MAX_DESCRIPTION, MAX_ACTION_LABEL, MAX_ACTIONS, MAX_ITEMS, MAX_QUESTION_TEXT, parseAskFacts, type AnswerKind, type AskFact, type AskQuestion, type AskQuestionOption } from "./ask-question.ts";
+import { askChoiceArguments, askChoiceRecordsRecognised } from "./card-record-texts.ts";
 import { cardRefusalText, cardRuleBreak } from "./card-rules.ts";
 import { CHOICE_LABEL_MAX, choiceQuestionMismatch } from "./notification-context.ts";
 
@@ -342,6 +343,18 @@ export function askChoiceRefusal(input: unknown): string | null {
     ? cardRuleBreak({ context: value.subtitle, questions: value.questions })
     : cardRuleBreak({ questions: [{ question: value.subtitle, options: value.options.map((label) => ({ label })) }] });
   return broken ? cardRefusalText(broken, "ask_choice") : null;
+}
+
+/** M-20261210-001: an ask_choice call as the card route raises it: every
+ * field plain words, exactly as before cards drew records (a record link the
+ * bot wrote moves to the linked copy beside its field, whatever way the call
+ * came), and the records its prose names in plain words recognised by the
+ * conversation's own rule (`link`, server/perspicax/record-links.ts
+ * finishReply), the way a reply's are (shared/card-record-texts.ts). Any
+ * other card tool is returned as it came. */
+export function askChoiceProseLinked<T>(input: T, link: (text: string) => string): T {
+  if (!record(input) || input.tool !== ASK_CHOICE_TOOL) return input;
+  return askChoiceRecordsRecognised(askChoiceArguments(input), link);
 }
 
 /** #4438: a server card's choice done at once says what happened in one

@@ -217,7 +217,8 @@ struct AttentionItemsView: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .top, spacing: 8) {
-                    MarkdownText(source: item.text, inert: true)
+                    // M-20261210-001: a record chip in the item opens its sheet (it went to the system before)
+                    CardMarkdown(source: item.text, inert: true)
                         .foregroundStyle(BubbleColor.theirsText)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)

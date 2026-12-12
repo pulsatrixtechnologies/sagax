@@ -38,6 +38,8 @@ import {
 import type { AskFact, AskQuestion, AskQuestionOption } from "../../shared/ask-question.ts";
 import type { Message } from "../store.ts";
 import { askTextKey, closedAskCard, pendingKeyedCard, replacedAskCard } from "./ask-choice-keys.ts";
+import { cardProseFields, withReasonCopy } from "./ask-choice-record-texts.ts";
+import { cardRecordTexts } from "../../shared/card-record-texts.ts";
 import { isCodeChangeWidget } from "../../shared/widget-code-change.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import { isWritingWidget } from "../../shared/writing-phases.ts";
@@ -376,10 +378,14 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
   if ("retire" in parsed) {
     const found = findKeyed(parsed.retire.key);
     if (!found) return { ok: true, messageId: "", retired: 0 };
-    closeCard(found.threadId, found.message, parsed.retire.reason);
+    closeCard(found.threadId, withReasonCopy(args, found, input.recordTexts, parsed.retire.reason), parsed.retire.reason);
     return { ok: true, messageId: "", retired: 1 };
   }
   const value = parsed.value;
+  // M-20261210-001: the card's fields are the plain words; the linked copy
+  // of its prose rides beside them (shared/card-record-texts.ts)
+  const recordTexts = cardRecordTexts(input.recordTexts, cardProseFields(value));
+  const linkedCopies = recordTexts ? { recordTexts } : {};
   // #4238: in a teammate's exchange every card is the person's item: keyed
   // (the same item later replaces it), a decision, holding nothing
   const peer = args.peerOutcome;
@@ -435,7 +441,7 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
   // #4233: an unkeyed card a repeating routine's run raises holding nothing
   // is keyed by its text, so the next run's same ask replaces it in place
   const askKey = value.key ?? (!holds && args.repeatingRun && !inRoom ? askTextKey(value.subtitle) : undefined);
-  const keyed = { ...(askKey ? { askKey } : {}), ...(holds ? {} : { noHold: true as const }), ...(askTo ? { askTo } : {}), ...(value.facts ? { facts: value.facts } : {}) };
+  const keyed = { ...(askKey ? { askKey } : {}), ...(holds ? {} : { noHold: true as const }), ...(askTo ? { askTo } : {}), ...(value.facts ? { facts: value.facts } : {}), ...linkedCopies };
   // #4250 (S7): the person's usual answer first, and "Always do this for
   // this routine" after three identical answers
   const { standing, ...learned } = askKey && !inRoom && !form && args.answerLearning ? learnCard(args.answerLearning, askKey, value) : {};
@@ -457,8 +463,8 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
   if (askKey && (!from.from || roomAsk)) {
     const found = findKeyed(askKey);
     if (found) {
-      const { answerLearning: _before, ...replaced } = replacedAskCard(found.message.card!, { question: value.subtitle, options: value.options, noHold: !holds, ...(questionOptions ? { questionOptions } : {}), ...(form ? { questions: form } : {}), ...(askTo ? { askTo } : {}), ...(value.facts ? { facts: value.facts } : {}) });
-      const card = { ...replaced, ...learned };
+      const { answerLearning: _before, recordTexts: _stale, ...replaced } = replacedAskCard(found.message.card!, { question: value.subtitle, options: value.options, noHold: !holds, ...(questionOptions ? { questionOptions } : {}), ...(form ? { questions: form } : {}), ...(askTo ? { askTo } : {}), ...(value.facts ? { facts: value.facts } : {}) });
+      const card = { ...replaced, ...learned, ...linkedCopies };
       const patched = args.store.patchMessage(found.threadId, found.message.id, { card });
       if (patched) {
         args.authored?.(patched.id);
@@ -487,7 +493,7 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
   if (standing) {
     const settled = args.store.appendMessage(args.threadId, {
       // full-access: ask-choice
-      role: "bot", kind: "options", card: { ...shownCard, ...learned, requestType: "question", answered: "answer", answeredText: standing.answer, autoApplied: true, standingAnswer: { routineId: learned.answerLearning!.routineId } },
+      role: "bot", kind: "options", card: { ...shownCard, ...learned, ...linkedCopies, requestType: "question", answered: "answer", answeredText: standing.answer, autoApplied: true, standingAnswer: { routineId: learned.answerLearning!.routineId } },
       ...from,
     });
     args.authored?.(settled.id);
@@ -499,7 +505,7 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
     // untyped card read as the first-run quiz and hid once answered)
     const settled = args.store.appendMessage(args.threadId, {
       // full-access: ask-choice
-      role: "bot", kind: "options", card: { ...shownCard, requestType: "question", answered: "answer", answeredText: answered.choice, autoApplied: true },
+      role: "bot", kind: "options", card: { ...shownCard, ...linkedCopies, requestType: "question", answered: "answer", answeredText: answered.choice, autoApplied: true },
       ...from,
     });
     args.authored?.(settled.id);
@@ -517,7 +523,7 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
     // Never a passive card here: nobody would see it, and the bot would say it showed one.
     if (!raised) return { ok: false, status: 409, error: QUESTION_NOT_RAISED };
     // #4205: the card carries its key and whether it holds the run
-    if (keyed.askKey || keyed.noHold || keyed.askTo || keyed.facts) {
+    if (keyed.askKey || keyed.noHold || keyed.askTo || keyed.facts || keyed.recordTexts) {
       const row = args.store.messagesFor(args.threadId).find((message) => message.id === raised.messageId);
       if (row?.card) args.store.patchMessage(args.threadId, row.id, { card: { ...row.card, ...keyed, ...learned } });
       if (keyed.askKey) args.askKeys?.remember(keyed.askKey, args.threadId, raised.messageId);

@@ -71,7 +71,12 @@ struct CardView: View {
         card.isPending || OptionCardRules.waitsForPick(card)
     }
 
+    // M-20261210-001: the card's words drawn with the linked copies it carries (CardRecordText.swift)
     var body: some View {
+        cardBody.cardRecordTexts(message.card)
+    }
+
+    @ViewBuilder private var cardBody: some View {
         if settledPermission {
             EmptyView()
         } else if toolAsk, let card = message.card, !hidden {

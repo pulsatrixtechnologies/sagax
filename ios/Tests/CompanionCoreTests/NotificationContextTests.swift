@@ -133,5 +133,12 @@ final class NotificationContextTests: XCTestCase {
         XCTAssertEqual(ChatUpdate.answerLines(card: card), "• Locale: la copie du Mac, plus récente\n• Serveur")
         let permission = OptionCard(title: "Run shell?", subtitle: "echo", options: ["Allow", "Deny"], requestId: "p", tool: "shell")
         XCTAssertEqual(ChatUpdate.answerLines(card: permission), "")
+        // M-20261210-001: an answer or its detail that names a record reads as its label, never its address
+        let linked = try JSONDecoder().decode(OptionCard.self, from: Data("""
+        {"title":"Which one?","subtitle":"","options":["Send it on [#48151](sagax://record/nimbus_desk/ticket/48151)","Wait"],"requestId":"q2",
+         "questionRequest":{"version":1,"questions":[{"question":"Which one?","options":[
+           {"label":"Send it on [#48151](sagax://record/nimbus_desk/ticket/48151)","description":"Attached to [#48151](sagax://record/nimbus_desk/ticket/48151)"},{"label":"Wait"}]}]}}
+        """.utf8))
+        XCTAssertEqual(ChatUpdate.answerLines(card: linked), "• Send it on #48151: Attached to #48151\n• Wait")
     }
 }

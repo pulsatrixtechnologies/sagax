@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ASK_CHOICE_TOOL } from "../../shared/options-card.ts";
+import { ASK_CHOICE_TOOL, askChoiceProseLinked } from "../../shared/options-card.ts";
+import { appToolArguments } from "../../shared/record-link-tools.ts";
 import { RoutineManager } from "../routines/routines.ts";
 import type { Message } from "../store.ts";
 import { AskKeyIndex } from "../widgets/ask-choice-keys.ts";
@@ -478,6 +479,26 @@ describe("the card: usual answer first, the offer, never an automatic answer", (
     const billed = w.of("run-1").find((row) => row.id === bill.messageId)!.card!;
     expect(billed.answered).toBeUndefined();
     expect(billed.autoApplied).toBeUndefined();
+  });
+
+  // M-20261210-001, the review of #7171: a question naming its record with
+  // a link kept the address in its words, so "ticket 1013" and "ticket 1014"
+  // were two questions and a choice saved before never matched again.
+  it("a question that links its record is the same question as the one written plain: \"always\" still answers it", () => {
+    const ledger = ledgerOn(tempDir());
+    rememberAlwaysChoice(ledger, SCOPE, { kind: "ticket", question: "Fermer le billet 1013 ?", options: ["Oui", "Non"], answer: "Oui" });
+    const w = world(ledger);
+    // the bot's call as the dispatcher and the card route hand it on
+    const linked = (call: Record<string, unknown>) => askChoiceProseLinked({ tool: ASK_CHOICE_TOOL, ...appToolArguments("ask_choice", call) }, (text) => text);
+    const close = w.ask(linked({ key: "ticket-1014", question: "Fermer le billet [1014](sagax://record/nimbus_desk/ticket/1014) ?", options: ["Oui", "Non"], wait: false })) as { messageId: string; answered?: { choice: string; standing?: true } };
+    expect(close.answered).toMatchObject({ choice: "Oui", standing: true });
+    const card = w.of("run-1").find((row) => row.id === close.messageId)!.card!;
+    expect(card.subtitle).toBe("Fermer le billet 1014 ?");
+    expect(card.recordTexts).toEqual(["Fermer le billet [1014](sagax://record/nimbus_desk/ticket/1014) ?"]);
+    // and the other way: a choice saved on a linked question answers the plain one
+    expect(questionShape(card.subtitle)).toBe(questionShape("Fermer le billet 1015 ?"));
+    const plain = w.ask({ key: "ticket-1015", question: "Fermer le billet 1015 ?", options: ["Oui", "Non"], wait: false }) as { answered?: { choice: string } };
+    expect(plain.answered).toMatchObject({ choice: "Oui" });
   });
 
   it("an answered keyed card leaves the index for the learning to read it", () => {

@@ -10,7 +10,8 @@ struct WatchQuestionChoices: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(questions.enumerated()), id: \.offset) { index, question in
-                Text(question.question).font(.headline)
+                // M-20261210-001: the watch opens no record: a record link reads as its label
+                Text(RecordLinks.withoutLinks(question.question)).font(.headline)
                 ForEach(Array(question.options.enumerated()), id: \.offset) { position, option in
                     let key = question.key(option)
                     Button {
@@ -29,8 +30,9 @@ struct WatchQuestionChoices: View {
                             Text(drafts[index]?.picked.contains(key) == true ? "✓" : "\(position + 1)")
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             VStack(alignment: .leading) {
-                                Text(option.label)
-                                if let detail = option.detail, !detail.isEmpty { Text(detail).font(.caption2).foregroundStyle(.secondary) }
+                                // M-20261210-001: the watch opens no record: a record link reads as its label
+                                Text(RecordLinks.withoutLinks(option.label))
+                                if let detail = option.detail, !detail.isEmpty { Text(RecordLinks.withoutLinks(detail)).font(.caption2).foregroundStyle(.secondary) }
                             }
                         }
                     }.disabled(option.disabled == true)

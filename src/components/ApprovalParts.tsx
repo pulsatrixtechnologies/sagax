@@ -7,6 +7,7 @@ import { Check, ChevronDown, Copy, Eye, PencilLine, Play, ShieldCheck, Trash2 } 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { RISK_LABEL, type ApprovalRisk } from "@/lib/approval-describe";
+import { CardRecordRefs, CardRecordText } from "./CardRecordText";
 
 // #3414: the read or write mark is a quiet word with its icon, in the
 // risk's ink, never a filled pill (the reference: color only for a real state)
@@ -61,12 +62,13 @@ export function ApprovalHeading({
         {icon ?? <ShieldCheck size={15} />}
       </span>
       <div className="min-w-0 flex-1">
-        <span dir="auto" className="block break-words text-[14px] font-semibold leading-5 text-ink" data-approval-title="">{title}</span>
+        <span dir="auto" className="block break-words text-[14px] font-semibold leading-5 text-ink" data-approval-title="">{typeof title === "string" ? <CardRecordText text={title} /> : title}</span>
         {(risk || line) && (
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-ink-secondary" data-approval-summary="">
             {risk && <RiskChip risk={risk} />}
             {risk && line && <span aria-hidden="true">·</span>}
-            {line && <span className="min-w-0">{line}</span>}
+            {/* M-20261210-001: the line may quote what runs: its words whole, a record beside them */}
+            {line && <span className="min-w-0">{line}<CardRecordRefs text={line} /></span>}
           </div>
         )}
         {context}

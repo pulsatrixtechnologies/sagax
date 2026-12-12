@@ -58,7 +58,7 @@ struct AskFactsTableView: View {
             .buttonStyle(.plain)
             .fixedSize(horizontal: false, vertical: true)
         } else {
-            Text(fact.value)
+            CardRecordText(text: fact.value)
                 .font(colors.font(13))
                 .foregroundStyle(colors.ink)
                 .fixedSize(horizontal: false, vertical: true)

@@ -16,6 +16,18 @@ import { cardRefusalTurns } from "../approvals/card-refusal-turns.ts";
 import { formatQuestionAnswers, parseAskFacts, type AskQuestion } from "../../shared/ask-question.ts";
 import { questionNotificationWords } from "./question-notification-words.ts";
 import { supersedeRaisedWaiting } from "../approvals/supersede-waiting-cards.ts";
+import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
+
+/** M-20261210-001: the linked copy of an approval's arguments that are the
+ * id of a record the turn's person read in this conversation, by the
+ * conversation's own rule (host.recordLinksInReply, the one a reply runs),
+ * when the tool and the field tell that kind: drawn beside the literal
+ * argument, never in place of it. */
+function approvalRecordTexts(event: any, host: any, bot: any): { recordTexts?: string[] } {
+  if (!event.input || typeof host.recordLinksInReply !== "function") return {};
+  const recordTexts = argumentRecordTexts(event.input, (text) => host.recordLinksInReply(text, event.threadId, bot), typeof event.tool === "string" ? event.tool : undefined);
+  return recordTexts ? { recordTexts } : {};
+}
 
 /** #4219: the card fields an ask_choice event carries (never more). */
 function askCardFields(card: any): Record<string, unknown> {
@@ -237,6 +249,8 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           ...(!permission && event.harnessAsk && event.askCard ? askCardFields(event.askCard) : {}),
           tool: permission ? event.tool : undefined,
           toolInput: permission ? event.input : undefined,
+          // M-20261210-001: an argument that is the id of a record the turn's person read here
+          ...(permission ? approvalRecordTexts(event, host, asker ?? bot) : {}),
           // 2026-10-27: the product the server declared for this tool, so
           // the card names it (shared/approval-describe.ts productFor)
           ...(permission && declaredProduct ? { toolHints: declaredProduct } : {}),

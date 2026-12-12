@@ -1,5 +1,5 @@
 // The editor of a custom colour, duo-tone or mood (M-20261119-073), opened
-// from the custom swatch that ends each row of Settings > General > Appearance
+// from the custom swatch that ends each row of Settings > Appearance
 // (SkinPicker.tsx). Colour: one colour; Duo-tone: two colours and the
 // gradient's angle; Mood: its ground and two accents. Each colour is the
 // shared colour picker (ColourPicker.tsx). Every change is worn at once

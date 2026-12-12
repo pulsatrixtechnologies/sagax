@@ -281,7 +281,7 @@ permission `settings:change`, member scope `own-setup`, deferred on Claude):
   `/api/me/preferences` (organization server) or `/api/me/appearance` (a
   personal computer's look; `SettingRead.preference`, `decodePreference`);
   `computer.botWorkplace` reads `{place, network, networkDevice?}`. Engines:
-  `models.engines` and `models.engine` read Settings > Account > Advanced,
+  `models.engines` and `models.engine` read Settings > Models,
   `models.claudeAccount` / `models.chatgptAccount` add an account,
   `models.engine` / `engineSignOut` / `engineRemove` / `engineInstall` /
   `engineRefresh` / `claudeUpdate` change one, `models.myEngines` and
@@ -293,7 +293,7 @@ permission `settings:change`, member scope `own-setup`, deferred on Claude):
   Lot 2: every preference has a get (a device-only one answers a note, never
   a refusal); a read the screen makes with POST is `SettingRead.method`
   (the vault listing, names and sites only); `models.providerKey` writes each
-  key where Settings > Account > Connected accounts does (ElevenLabs and Fish Audio under
+  key where Settings > Models > Keys does (ElevenLabs and Fish Audio under
   `tts`, image keys under `imageGen`) and reads only which are saved; new
   keys for the person's computers, Mac models, voice keys, custom voice
   server, tests, profile, learned facts, usage meter, spend limit, tool
@@ -469,7 +469,7 @@ the guided first run (#1035). Desktop `src/components/bot-wizard/`, iOS
   else the Primary Bot, else another bot; with none, choosing Guided creates
   the Bot designer (`createDesignerBot`, POST /api/bots with member fields
   only), which leads. With no engine ready, the guided card says so and opens
-  Settings > Account > Advanced. The wizard's bot starts with no MCP server when the
+  Settings > Engines. The wizard's bot starts with no MCP server when the
   person may set the field.
 - Identity (v2): the avatar beside the name, the role as one menu, the
   description with one short help. Rules (v2): one row per suggestion with
@@ -807,7 +807,7 @@ Bot (rules in `server/bots/bot-creation.ts`). Keep:
 Port of upstream, without its optional Cursor sign-in (a third-party
 account token Sagax does not keep). New bot / first run (`AgentImport.tsx`) and
 the export of a bot shared on x.ai dropped on Bot templates > Import
-(`TemplateTools` readFile). Settings > General > Backups and storage no longer holds a Grok Bot row
+(`TemplateTools` readFile). Settings > Backups no longer holds a Grok Bot row
 (2026-11-06). `src/components/GrokImportBox.tsx` reads an
 `https://x.ai/bot/<id>` link or a marketplace page through
 `POST /api/team-library/grok` (`server/routes/team-library-grok.ts`, client
@@ -928,7 +928,7 @@ then `apply`). Apply writes only the ids the person checked. A replace is
 not written unless that line was checked. Lines left unchecked, and
 preferences that were not in the paste, stay. This is not the agent import.
 Not an admin route: another bot, or a bot that is not their primary, is 404
-`not_primary`. The Settings > General > Backups and storage card was removed (2026-11-06); the
+`not_primary`. The Settings > Backups card was removed (2026-11-06); the
 API stays. Covered by `shared/preference-import.test.ts`.
 
 ## Bot task list

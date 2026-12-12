@@ -169,7 +169,7 @@ describe("meeting notetaker speech to text (#5416)", () => {
     });
     const out = await resolveMeetingTranscriber(d, { speaker, target });
     expect(out).toEqual({
-      error: "Meeting notes need speech to text: add an OpenAI key in Settings > Account > Connected accounts.",
+      error: "Meeting notes need speech to text: add an OpenAI key in Settings > Providers.",
     });
   });
 
@@ -181,7 +181,7 @@ describe("meeting notetaker speech to text (#5416)", () => {
     });
     const out = await resolveMeetingTranscriber(d, { speaker, target });
     expect(out).toEqual({
-      error: "Meeting notes need speech to text: add an xAI key in Settings > Account > Connected accounts.",
+      error: "Meeting notes need speech to text: add an xAI key in Settings > Providers.",
     });
   });
 
@@ -193,7 +193,7 @@ describe("meeting notetaker speech to text (#5416)", () => {
     });
     const out = await resolveMeetingTranscriber(d, { speaker, target });
     expect(out).toEqual({
-      error: "Meeting notes need speech to text: add an xAI or OpenAI key in Settings > Account > Connected accounts.",
+      error: "Meeting notes need speech to text: add an xAI or OpenAI key in Settings > Providers.",
     });
   });
 

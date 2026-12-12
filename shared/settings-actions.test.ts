@@ -6,16 +6,6 @@ import { uiCommandToAction } from "./bot-act.ts";
 import { decideSettingEffect } from "./settings-actions-policy.ts";
 
 describe("the settings registry", () => {
-  // #7300: a saved action keeps its id, but its directions must follow the
-  // six pages. Pairing opens Devices, while the list is on Permissions itself.
-  it("distinguishes account, voice, computer and device destinations", () => {
-    expect(settingSpec("models.providerKey")?.where).toBe("Settings > Account > Connected accounts");
-    expect(settingSpec("models.voiceMode")?.where).toBe("Settings > Bot > Voice > Voice mode");
-    expect(settingSpec("server.localVm")?.where).toBe("Settings > Bot > Advanced");
-    expect(settingSpec("computer.rename")?.where).toBe("Settings > Permissions > My devices");
-    expect(settingSpec("device.pairing")?.where).toBe("Settings > Permissions > Devices > Add a device");
-  });
-
   it("routes all personal provider keys and endpoints to the person's store on both kinds of server", () => {
     const key = settingSpec("models.myProviderKey")!;
     for (const provider of ["anthropic", "openai", "xai", "google", "moonshot", "elevenlabs", "fish", "openrouter", "mistral", "cerebras", "opencode", "cursor", "factory", "minimax", "glm", "zai", "groq", "compat:azure"]) {

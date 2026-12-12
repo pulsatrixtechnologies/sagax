@@ -16,7 +16,7 @@ why there is no entry.
 
 All three entries are `access: "custom"`: each CLI keeps its own sign-in and its
 own model list, so no Sagax provider key pays for a turn. Each is a provider of
-its own in Settings → Account → Connected accounts, under *Sign in with your account*: Mistral Vibe
+its own in Settings → Providers, under *Sign in with your account*: Mistral Vibe
 is not folded into the Mistral provider, so Mistral stays under *Paste a key*
 and a person who only has a Mistral API key reaches its key field in one step,
 as before. None of the three is
@@ -108,7 +108,7 @@ preinstalled, or needing no install.
 `node --experimental-strip-types scripts/verify/dev/verify-engines-ui.ts` boots
 its own port (never 5173) with synthetic engine statuses and no real account. The
 before and after captures ride the PR body on the media branch, per
-[`docs/pr-assets.md`](../pr-assets.md): Settings → Account → Connected accounts → *Add a provider*
+[`docs/pr-assets.md`](../pr-assets.md): Settings → Providers → *Add a provider*
 offers **Command Code**, **Kiro** and **Mistral Vibe** under *Sign in with your
 account* after this change and did not before; **Mistral** stays under *Paste a
 key*, its key field one step away. Kiro and Command Code, with no logo here,

@@ -1705,7 +1705,7 @@
   "botPanel.access.scopeReadHint": "Лише пошук, отримання і список.",
   "botPanel.access.scopeWrite": "Читання і запис",
   "botPanel.access.scopeWriteHint": "Дозволи інструментів і межі надсилання все одно діють.",
-  "botPanel.browserSwitchedOff": "Вбудований браузер вимкнено в меню Налаштування → Bot → Advanced",
+  "botPanel.browserSwitchedOff": "Вбудований браузер вимкнено в Налаштуваннях, Комп'ютери",
   "botPanel.loading": "Завантаження…",
   "botPanel.overview.refresh": "Не вдалося оновити. Показано останній завантажений огляд.",
   "botPanel.overview.does": "Робить",

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Settings > Account > Advanced > Bot models (#1675, redesigned #2050): the real page
+// Settings > Models > Bot models (#1675, redesigned #2050): the real page
 // with synthetic bots: the Bot / Model · effort / Backup table, "All bots",
 // the "Set model for n bots" button opening the two-pane selector, the
 // Defaults card (editable solo, read-only with no Perspicax link in an
@@ -202,7 +202,7 @@ describe("BotModelsSettings page", () => {
     expect(container.querySelector("[data-bot-models-select]")).toBeNull();
     expect(container.querySelector('[data-bot-models-row="bot-scout"]')?.getAttribute("data-bot-models-section-of")).toBe("Clients");
     expect(container.querySelector('[data-bot-models-row="bot-lab"]')?.getAttribute("data-bot-models-section-of")).toBe("unassigned");
-    // Defaults for new bots left the page for Settings > General > Advanced.
+    // Defaults for new bots left the page for Settings > Developer.
     expect(container.querySelector("[data-defaults-stub]")).toBeNull();
     expect(container.textContent).toContain("Bot models");
     // One Model · effort cell per row (chip, or the read-only label when
@@ -292,7 +292,7 @@ describe("BotModelsSettings page", () => {
     act(() => root.render(createElement(BotModelsSettings)));
     await flush();
     expect(container.querySelector("[data-defaults-stub]"), "no editable defaults form").toBeNull();
-    // the defaults row lives on Settings > Account > Advanced (#4457), not on this page
+    // the defaults row lives on Settings > Providers > Models (#4457), not on this page
     expect(container.querySelector('[data-settings-row="models.newBotDefaults"]')).toBeNull();
     expect(container.querySelector('[data-settings-group="bot-models-defaults"]')).toBeNull();
     // the table itself stays the person's: rows and Edit several are there

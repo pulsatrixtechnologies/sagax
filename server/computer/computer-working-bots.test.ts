@@ -6,7 +6,7 @@ function source(holders: WorkingBotHold[], names: Record<string, string | null>)
   return { holders: () => holders, botName: (id) => (id in names ? names[id] : null) };
 }
 
-describe("working bots on the computer (Settings > Bot > Bots' computer)", () => {
+describe("working bots on the computer (Settings > Computer)", () => {
   it("is empty when nothing holds the computer", () => {
     expect(workingBots(source([], {}))).toEqual([]);
   });

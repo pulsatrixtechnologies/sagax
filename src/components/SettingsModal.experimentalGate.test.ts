@@ -1,4 +1,4 @@
-// Settings > General > Advanced > Experimental is gated on server.experimental (2026-10-22, the owner):
+// Settings > Developer > Experimental is gated on server.experimental (2026-10-22, the owner):
 // an organization member who lacks the right never sees the section; one an
 // admin gave it (or server.settings, which implies it) does. The switches
 // write features only; the deeper browser-profile controls stay with a
@@ -70,7 +70,7 @@ const render = async () => {
   return renderToStaticMarkup(createElement(SettingsModal));
 };
 
-describe("Settings > General > Advanced > Experimental gated on server.experimental", () => {
+describe("Settings > Developer > Experimental gated on server.experimental", () => {
   it("hides the section from a member who lacks the right", async () => {
     fixture.viewer = { role: "member", operator: false, permissions: [] };
     const html = await render();

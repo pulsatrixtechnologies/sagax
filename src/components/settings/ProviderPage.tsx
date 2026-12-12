@@ -15,7 +15,7 @@
 // - Models: the context size its models run at by default when they offer
 //   more than one (#4417, src/components/ContextSize.tsx), then the
 //   provider's models unfolding in place, one switch each, the same
-//   switches as Settings > Account > Advanced > Active models;
+//   switches as Settings > Models > Active models;
 // - Advanced, folded each time the page opens: who pays, the tool by its
 //   name with its version, location and updates, a server's address, the
 //   model list problem, the identifier.
@@ -410,7 +410,7 @@ function ProviderContextSizeRow({ group }: { group: ProviderGroup }) {
 /** The provider's models on its own page (#4376: never sent to another
  * page): the count line unfolds in place into one switch per model, a
  * search when the list is long; the same provider, rows and switches as
- * Settings > Account > Advanced > Active models (ModelSwitchesSettings.tsx). */
+ * Settings > Models > Active models (ModelSwitchesSettings.tsx). */
 function ModelsSection({ group }: { group: ProviderGroup }) {
   const instances = useOfferedInstances("settings");
   const { switches, toggle, busy, error, mayEdit, place } = useModelSwitches();
@@ -894,7 +894,7 @@ function ServerSection({ group, list }: { group: ProviderGroup; list: ProviderLi
   );
 }
 
-/** This computer's page: its models settings (Settings > Account > Connected accounts > This computer). */
+/** This computer's page: its models settings (from Settings > Computer). */
 function ComputerPage({ group }: { group: ProviderGroup }) {
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-2" data-provider-page={group.id}>

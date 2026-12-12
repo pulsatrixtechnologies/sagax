@@ -14,7 +14,7 @@
  * &follow=1 (a thread: the "Use <bot>'s model" row leads the list Custom opens)
  * &hold=<kind> (the hand-picked model's account is held, M-20261207-077) &local=1 (the hand-picked
  * model is a computer's, listed under that held account, M-20261210-005) &typed=<text> (a draft in the field)
- * &settings=modes (Settings > Account > Advanced > Modes alone; &set=1 with choices made)
+ * &settings=modes (Settings > Models > Modes alone; &set=1 with choices made)
  * (the capture hovers a row with a real pointer, as a person would) */
 import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -120,7 +120,7 @@ const meterRow: PlanRow = {
   message: null, fiveHour: meterWindow(31, 2.5), weekly: meterWindow(89, 52), extra: [], models: [],
 };
 
-/** Settings > Account > Advanced > Modes, alone (?settings=modes). */
+/** Settings > Providers > Models > Modes, alone (?settings=modes). */
 function ModesGallery() {
   const [value, setValue] = useState<ModeModels>(params.get("set") === "1"
     ? { fast: { instanceId: "grok", model: "grok-4-fast", effort: "low" }, heavy: [{ instanceId: "claude-team", model: "claude-opus-5-5" }, { instanceId: "grok", model: "grok-4.7" }] }

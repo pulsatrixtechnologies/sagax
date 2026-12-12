@@ -65,7 +65,7 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
   }
   // M-20261211-008: when the sender is a bot of the same person, that card
   // already reached them: no second card (one shown before only is tracked).
-  const once = posted.length > 0 && Boolean(parent && host.sameBotOwner?.(bot.id, parent.botId));
+  const once = posted.length > 0 && Boolean(parent && host.sameBotOwner(bot.id, parent.botId));
   postTo(parent, once);
   // The requester's conversation is a bot-to-bot one: the person reads the
   // conversation the work started in.

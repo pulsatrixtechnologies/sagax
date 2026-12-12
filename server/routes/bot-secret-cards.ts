@@ -13,7 +13,7 @@ import { VAULT_LOGIN_TARGET } from "../../shared/credential-vault.ts";
 import { SECRET_VALUE_MAX_BYTES } from "../secret-vault.ts";
 import { isCustomSecret } from "../host/custom-secrets.ts";
 import { PRODUCT_KEY_VALUE_MAX_BYTES } from "../../shared/person-products.ts";
-import type { RequestAuth } from "../auth/request-auth.ts";
+import { sessionPrincipal, type RequestAuth } from "../auth/request-auth.ts";
 
 const phoneSecretEnvelopeSchema = z.object({
   version: z.literal(PHONE_SECRET_PROTOCOL_VERSION),
@@ -157,7 +157,8 @@ export function createBotSecretCardRoutes(deps: BotSecretCardRouteDeps): RouteHa
       const body = await readBody(req);
       const threadId = String(body.threadId ?? "");
       const message = secretMessage(m[1], threadId, m[2]);
-      if (!message?.secret || (deps.mayAnswer && !deps.mayAnswer(auth, m[1], threadId))) {
+      const recipient = message?.secret?.product?.for?.trim().toLowerCase();
+      if (!message?.secret || (recipient && sessionPrincipal(auth) !== recipient) || (deps.mayAnswer && !deps.mayAnswer(auth, m[1], threadId))) {
         json(res, 404, NO_CARD);
         return;
       }

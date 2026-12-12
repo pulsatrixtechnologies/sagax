@@ -254,15 +254,39 @@ describe("codexBackgroundProviderArgs", () => {
     expect(argsFor('[model_providers.mygw]\nbase_url = "https://gw.example/v1"\nhttp_headers = { "X-Team" = "invented-team" }\n').config).toBeNull();
   });
 
-  it("leaves those keys out, in argv as in a file, for a provider that signs in with the person's Codex account", () => {
-    // that sign-in is read from the person's own Codex home, which a home made for the call does not have
+  it("keeps the endpoint, the query and a dotted header when the provider also signs in with the person's Codex account", () => {
+    // The sign-in is read from the person's own Codex home, which a home made for the call does not have.
+    // Leaving the signed address, the query and a dotted header out of both argv and that config dropped the
+    // gateway: the call could not route. They travel in the call's own config, and the sign-in flag stays set.
     const { args, overrides, config } = argsFor([
       "[model_providers.mygw]", 'base_url = "https://gw.example/v1?sig=invented-address-key"', "requires_openai_auth = true",
       'query_params = { api_key = "invented-query-key" }',
+      "[model_providers.mygw.http_headers]", '"X.Team" = "invented-dotted-header"',
     ].join("\n"));
-    expect(config).toBeNull();
-    expect(overrides).toEqual(["model_providers.mygw.requires_openai_auth=true"]);
+    expect(args).toEqual([]);
+    expect(overrides).toEqual([]);
+    expect(config).toBe([
+      'model_providers.mygw.base_url = "https://gw.example/v1?sig=invented-address-key"',
+      "model_providers.mygw.requires_openai_auth = true",
+      'model_providers.mygw.query_params.api_key = "invented-query-key"',
+      'model_providers.mygw.http_headers."X.Team" = "invented-dotted-header"',
+      "",
+    ].join("\n"));
     expect(args.join(" ")).not.toContain("invented");
+  });
+
+  // \U0000006d is the letter m. Reading the string as JSON fails on the eight-digit escape, so the address was
+  // copied into argv with its query still visible. An address that cannot be decoded stays in the call's own config.
+  it("decodes a TOML eight-digit unicode escape in an address, and keeps an undecodable address out of argv", () => {
+    const escaped = argsFor('[model_providers.mygw]\nbase_url = "https://exa\\U0000006dple.test/v1?sig=invented-query-marker"\nwire_api = "responses"\n');
+    expect(escaped.args).toEqual([]);
+    expect(escaped.args.join(" ")).not.toContain("invented-query-marker");
+    expect(escaped.config).toBe('model_providers.mygw.base_url = "https://exa\\U0000006dple.test/v1?sig=invented-query-marker"\nmodel_providers.mygw.wire_api = "responses"\n');
+
+    const broken = argsFor('[model_providers.mygw]\nbase_url = "https://gw.example/v1?sig=invented-broken\\U12zz"\nname = "GW"\n');
+    expect(broken.args.join(" ")).not.toContain("invented-broken");
+    expect(broken.config).toContain('base_url = "https://gw.example/v1?sig=invented-broken\\U12zz"');
+    expect(broken.config).toContain('name = "GW"');
   });
 
   it("adds nothing for OpenAI, Codex's own providers or a provider config.toml does not declare", () => {
@@ -450,6 +474,41 @@ describe("Codex generateMemoryText (fake CLI)", () => {
     expect(call!.argv.join(" ")).not.toMatch(/invented|X\.Team|http_headers/);
     expect(JSON.stringify(call!.env)).not.toContain("invented");
     expect(existsSync(call!.env.CODEX_HOME!)).toBe(false);
+  }, 30_000);
+
+  it("runs a signed gateway with the endpoint, the query and a dotted header in the call's own config, and the person's sign-in beside it", async () => {
+    const own = join(scratch, ".codex");
+    writeFileSync(join(own, "auth.json"), JSON.stringify({ tokens: { access_token: "invented-signin" } }));
+    writeFileSync(join(own, "config.toml"), [
+      'cli_auth_credentials_store = "keyring"',
+      "[model_providers.mygw]",
+      'base_url = "https://gw.example/v1?sig=invented-address-key"',
+      "requires_openai_auth = true",
+      'query_params = { api_key = "invented-query-key" }',
+      "[model_providers.mygw.http_headers]",
+      '"X.Team" = "invented-dotted-header"',
+    ].join("\n"));
+    let seen: { config: string; auth: string } | undefined;
+    const spawn: typeof spawnCli = (cli, argv, options) => {
+      const made = String(options.env?.CODEX_HOME);
+      seen = { config: readFileSync(join(made, "config.toml"), "utf8"), auth: readFileSync(join(made, "auth.json"), "utf8") };
+      return spawnCli(cli, argv, options);
+    };
+    const env = { ...process.env, CODEX_HOME: own, FAKE_CODEX_TEXT_LOG: log, FAKE_CODEX_TEXT_REPLY: "through the gateway" };
+    await expect(runCodexOneShot({
+      spawn, kill: killCliTree, cli: FAKE_CLI, env, prompt: "hello", model: "glm-5", modelProvider: "mygw",
+      providerArgs: codexBackgroundProviderArgs(env, "mygw::glm-5"), providerConfig: codexBackgroundProviderConfig(env, "mygw::glm-5"),
+    })).resolves.toBe("through the gateway");
+    expect(seen?.config).toContain('cli_auth_credentials_store = "keyring"');
+    expect(seen?.config).toContain('base_url = "https://gw.example/v1?sig=invented-address-key"');
+    expect(seen?.config).toContain("requires_openai_auth = true");
+    expect(seen?.config).toContain('query_params.api_key = "invented-query-key"');
+    expect(seen?.config).toContain('http_headers."X.Team" = "invented-dotted-header"');
+    expect(seen?.auth).toContain("invented-signin");
+    const [call] = calls();
+    expect(call!.argv.join(" ")).not.toMatch(/invented/);
+    expect(JSON.stringify(call!.env)).not.toContain("invented");
+    expect(existsSync(join(own, "auth.json"))).toBe(true);
   }, 30_000);
 
   it("runs once more on the bot's own model when OpenAI blocks this region, then goes straight there", async () => {

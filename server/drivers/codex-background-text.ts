@@ -23,7 +23,7 @@
 // It fails closed: an item that is not the model's own text or reasoning (a
 // command, a file change, an MCP or web call) ends the call before its
 // result is read.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -31,6 +31,7 @@ import type { ModelCatalog, TextGenerationOptions, TextGenerationUsage } from ".
 import type { killCliTree, spawnCli } from "../procs.ts";
 import { codexConfigProviderArgs, codexConfigProviderFile } from "./codex-config-provider.ts";
 import { decodeCodexSelection, OFFICIAL_CODEX_PROVIDER } from "./codex-catalog.ts";
+import { codexHome } from "./codex-identity.ts";
 import { codexToolSurfaceArgs } from "./codex-tool-surface.ts";
 import { codexLocalProviderArgs } from "./local-inject.ts";
 
@@ -197,7 +198,18 @@ export async function runCodexOneShot(input: CodexOneShotInput): Promise<string>
   // mkdtemp makes the folder for this user alone; the file is theirs alone too
   const home = input.providerConfig ? mkdtempSync(join(tmpdir(), "omb-codex-background-home-")) : null;
   try {
-    if (home) writeFileSync(join(home, "config.toml"), input.providerConfig!, { mode: 0o600 });
+    if (home) {
+      writeFileSync(join(home, "config.toml"), input.providerConfig!, { mode: 0o600 });
+      // A provider that signs in with the person's Codex account still reads that sign-in. The link is the file,
+      // not a copy of its contents; removing this home removes the link only.
+      if (input.providerConfig!.includes("requires_openai_auth = true")) {
+        const from = codexHome(input.env);
+        const auth = from ? join(from, "auth.json") : "";
+        if (auth && existsSync(auth)) {
+          try { symlinkSync(auth, join(home, "auth.json")); } catch { /* the config still names the sign-in */ }
+        }
+      }
+    }
     const env = home ? { ...input.env, CODEX_HOME: home } : input.env;
     return await new Promise<string>((resolve, reject) => {
       const argv = codexBackgroundArgs({ model: input.model, modelProvider: input.modelProvider, providerArgs: input.providerArgs, cwd, ownConfig: home !== null });

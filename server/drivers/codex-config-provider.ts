@@ -1,11 +1,11 @@
 // `codex exec --ignore-user-config` skips config.toml and every provider the person declared there: a background
 // call on one fails with "Model provider `x` not found" (codex-cli 0.167). Such a call carries the provider's own
-// table as `-c` overrides (upstream #4833). Security: a bearer token or a header, however its table is written (its
-// own table, a dotted key or an inline table), moves into the child's environment instead of argv, where a process
-// listing would show it; a header that cannot be read as a string is left out. What neither argv nor the environment
-// can carry (a query parameter, an address with a query or a sign-in in it, a header whose quoted name holds a dot)
-// goes with the whole table in a config.toml of the call's own (codexConfigProviderFile): Codex has no environment
-// form for those.
+// table as `-c` overrides. Security: a bearer token or a header, however its table is written (its own table, a
+// dotted key or an inline table), moves into the child's environment instead of argv, where a process listing would
+// show it; a header that cannot be read as a string is left out. What neither argv nor the environment can carry
+// (a query parameter, an address with a query or a sign-in in it, a header whose quoted name holds a dot) goes with
+// the whole table in a config.toml of the call's own (codexConfigProviderFile): Codex has no environment form for
+// those. An address that cannot be decoded is one of those: it is never copied into argv as written.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -30,16 +30,19 @@ export function codexConfigProviderArgs(env: Record<string, string | undefined>,
 }
 
 /** The config.toml of a Codex home made for one call: the provider's table as the person wrote it, when it holds what
- * neither argv nor the environment can carry. Null otherwise, and for a provider that signs in with the person's
- * Codex account: that sign-in lives in their own Codex home, so the call stays there and leaves those keys out. */
+ * neither argv nor the environment can carry. Null otherwise. A provider that also signs in with the person's Codex
+ * account keeps that flag in the file, plus the credentials store when it is not the default file store, so the call
+ * can still use the sign-in that lives in their own Codex home. */
 export function codexConfigProviderFile(env: Record<string, string | undefined>, modelId: string | null | undefined): string | null {
   const found = declared(env, modelId);
   if (!found || !ownFile(found.entries)) return null;
-  return found.entries.filter((entry) => !unreadableHeader(entry))
+  const signsIn = found.entries.some(({ path, raw }) => path.join(".") === "requires_openai_auth" && raw === "true");
+  const preface = signsIn && found.signIn ? `cli_auth_credentials_store = "${found.signIn}"\n` : "";
+  return preface + found.entries.filter((entry) => !unreadableHeader(entry))
     .map(({ path, raw }) => `${["model_providers", found.provider, ...path].map((part) => BARE_KEY.test(part) ? part : JSON.stringify(part)).join(".")} = ${raw}\n`).join("");
 }
 
-function declared(env: Record<string, string | undefined>, modelId: string | null | undefined): { provider: string; entries: Entry[] } | null {
+function declared(env: Record<string, string | undefined>, modelId: string | null | undefined): { provider: string; entries: Entry[]; signIn: string | null } | null {
   const provider = decodeCodexSelection(modelId).modelProvider;
   const home = codexHome(env);
   if (!provider || BUILT_IN.has(provider) || !BARE_KEY.test(provider) || !home) return null;
@@ -55,9 +58,20 @@ function declared(env: Record<string, string | undefined>, modelId: string | nul
       continue;
     }
     const entries = providerTable(text, provider);
-    if (entries.length) return { provider, entries };
+    if (entries.length) return { provider, entries, signIn: signInFor(home, file, text) };
   }
   return null;
+}
+
+/** `keyring` or `ephemeral` when the person's config says so. The file store is Codex's default, so it is not repeated. */
+function signInStore(text: string): string | null {
+  return /^cli_auth_credentials_store\s*=\s*"(keyring|ephemeral)"\s*(?:#.*)?$/m.exec(text)?.[1] ?? null;
+}
+
+function signInFor(home: string, file: string, text: string): string | null {
+  const own = signInStore(text);
+  if (own || file === "config.toml") return own;
+  try { return signInStore(readFileSync(join(home, "config.toml"), "utf8")); } catch { return null; }
 }
 
 /** An entry a `-c` override must not or cannot carry: its value may hold a key Codex reads from no environment variable
@@ -65,8 +79,10 @@ function declared(env: Record<string, string | undefined>, modelId: string | nul
  * header name with a dot in it), which neither an override's dotted path nor `env_http_headers` can spell. */
 function fileOnly({ path, raw }: Entry): boolean {
   if (path[0] === "query_params" || !path.every((part) => BARE_KEY.test(part))) return true;
-  const address = path.join(".") === "base_url" ? stringValue(raw) : null;
-  if (address === null) return false;
+  if (path.join(".") !== "base_url") return false;
+  const address = stringValue(raw);
+  // A quoted address that cannot be decoded still may hide a query. It stays in the call's own file, never in argv.
+  if (address === null) return raw.startsWith('"') || raw.startsWith("'");
   const url = URL.canParse(address) ? new URL(address) : null;
   return url ? Boolean(url.search || url.username || url.password) : /[?@]/.test(address);
 }
@@ -74,8 +90,7 @@ function fileOnly({ path, raw }: Entry): boolean {
 const unreadableHeader = ({ path, raw }: Entry) => path[0] === "http_headers" && (path.length !== 2 || stringValue(raw) === null);
 
 function ownFile(entries: Entry[]): boolean {
-  return entries.some((entry) => fileOnly(entry) && !unreadableHeader(entry)) &&
-    !entries.some(({ path, raw }) => path.join(".") === "requires_openai_auth" && raw === "true");
+  return entries.some((entry) => fileOnly(entry) && !unreadableHeader(entry));
 }
 
 function splitKey(text: string): string[] | null {
@@ -86,8 +101,12 @@ function splitKey(text: string): string[] | null {
     const match = part.exec(text);
     if (!match) return null;
     let name = match[1] ?? match[3] ?? "";
-    // a basic string's escapes are read (JSON's are TOML's), so the name is the one Codex reads
-    try { if (match[2] !== undefined) name = String(JSON.parse(`"${match[2]}"`)); } catch { return null; }
+    // a basic string's escapes are the ones TOML reads, including an eight-digit unicode escape
+    if (match[2] !== undefined) {
+      const decoded = decodeTomlBasic(match[2]);
+      if (decoded === null) return null;
+      name = decoded;
+    }
     parts.push(name);
     index = part.lastIndex;
     if (!match[4]) break;
@@ -193,12 +212,31 @@ function splitInline(body: string): string[] | null {
 
 function stringValue(raw: string): string | null {
   if (raw.startsWith("'")) return raw.length >= 2 && raw.endsWith("'") ? raw.slice(1, -1) : null;
-  try {
-    const value: unknown = JSON.parse(raw);
-    return typeof value === "string" ? value : null;
-  } catch {
-    return null;
+  if (!raw.startsWith('"') || raw.length < 2 || !raw.endsWith('"')) return null;
+  return decodeTomlBasic(raw.slice(1, -1));
+}
+
+/** The body of a TOML basic string. Null when an escape is not one TOML allows, so the caller keeps the raw text private. */
+function decodeTomlBasic(body: string): string | null {
+  const simple = new Map<string, string>([["b", "\b"], ["t", "\t"], ["n", "\n"], ["f", "\f"], ["r", "\r"], ['"', '"'], ["\\", "\\"]]);
+  let out = "";
+  for (let i = 0; i < body.length; i++) {
+    const char = body[i]!;
+    if (char !== "\\") { out += char; continue; }
+    const esc = body[++i];
+    if (esc === undefined) return null;
+    const known = simple.get(esc);
+    if (known !== undefined) { out += known; continue; }
+    const width = esc === "u" ? 4 : esc === "U" ? 8 : 0;
+    if (!width) return null;
+    const digits = body.slice(i + 1, i + 1 + width);
+    if (digits.length !== width || !/^[0-9A-Fa-f]+$/.test(digits)) return null;
+    const code = Number.parseInt(digits, 16);
+    if (code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) return null;
+    out += String.fromCodePoint(code);
+    i += width;
   }
+  return out;
 }
 
 function overrides(env: Record<string, string | undefined>, provider: string, entries: Entry[]): string[] {

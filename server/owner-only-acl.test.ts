@@ -217,6 +217,48 @@ describe("ensureOwnerOnlyDataDir: a data folder at start", () => {
     expect(later).toEqual([]);
   });
 
+  // #7195: ENOBUFS+SIGTERM and SIGTERM-only must stop the start, not continue.
+  // Only ETIMEDOUT (execFileSync timeout) continues in the background.
+  it("stops the start on ENOBUFS with SIGTERM and on SIGTERM with no code (#7195)", () => {
+    const enobufsSigterm = () => Object.assign(new Error("ENOBUFS"), { code: "ENOBUFS", signal: "SIGTERM" });
+    const sigtermNoCode = () => Object.assign(new Error("SIGTERM"), { signal: "SIGTERM" });
+
+    for (const [label, makeError] of [["ENOBUFS+SIGTERM", enobufsSigterm], ["SIGTERM no code", sigtermNoCode]] as const) {
+      const later: string[][][] = [];
+      setOwnerOnlyAclTestHooks({
+        platform: "win32",
+        runner: (args) => {
+          if (reads(args)) return INHERITED;
+          throw makeError();
+        },
+        background: (calls) => { later.push(calls); },
+      });
+      expect(() => ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`), label).toThrow();
+      expect(later, label).toEqual([]);
+    }
+  });
+
+  // #7195: a Windows that names one group in another language (e.g. English
+  // SYSTEM but Spanish Administrators) must still read only the folder.
+  // The fix requires both English names before calling aclOutputIsOwnerOnly.
+  it("only reads a folder whose English names are mixed with another language (#7195)", () => {
+    // A Windows in Spanish names Administrators "Administradores" but keeps
+    // "NT AUTHORITY\SYSTEM" in English. Before the fix, englishNames matched
+    // on the single English name, aclOutputIsOwnerOnly then failed (no
+    // "builtin\administrators"), and the folder was walked every start.
+    const LOCKED_ES = [
+      `C:\\sagax-data DESKTOP\\${me}:(OI)(CI)(F)`,
+      String.raw`              NT AUTHORITY\SYSTEM:(OI)(CI)(F)`,
+      String.raw`              BUILTIN\Administradores:(OI)(CI)(F)`,
+      "1 archivos procesados correctamente; 0 fallidos",
+    ].join("\n");
+    const calls: string[][] = [];
+    setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => { calls.push(args); return LOCKED_ES; } });
+    ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`);
+    // one read, no grant: the shape check passes and the folder is not walked
+    expect(calls).toEqual([[String.raw`C:\sagax-data`]]);
+  });
+
   it.runIf(process.platform === "win32")("on Windows: locks a new folder once, then only reads it", () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-acl-start-"));
     dirs.push(dir);

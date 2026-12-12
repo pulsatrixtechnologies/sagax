@@ -136,14 +136,21 @@ function dataDirAlreadyLocked(output: string): boolean {
   const names = output.toLowerCase();
   const escaped = owner.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (!owner || !new RegExp(`(?:^|[\\s\\\\])${escaped}:\\(`, "m").test(names)) return false;
-  const englishNames = /nt authority\\system|builtin\\administrators/.test(names);
-  return englishNames ? aclOutputIsOwnerOnly(output) : true;
+  // Both English names must be present before running the full English check;
+  // a Windows that names one group in another language falls through to the
+  // shape-only path rather than failing aclOutputIsOwnerOnly.
+  const hasSystemEn = /nt authority\\system/.test(names);
+  const hasAdminsEn = /builtin\\administrators/.test(names);
+  return (hasSystemEn && hasAdminsEn) ? aclOutputIsOwnerOnly(output) : true;
 }
 
-/** The call was stopped at its time limit (execFileSync's `timeout`). */
+/** The call was stopped at its time limit (execFileSync's `timeout`).
+ * Only ETIMEDOUT (or killed with SIGTERM) counts; a SIGTERM with no code
+ * comes from outside and is not the time limit. execFileSync never sets
+ * `killed`; a custom runner that does is still handled correctly. */
 function stoppedAtTimeLimit(error: unknown): boolean {
   const failure = error as { code?: unknown; signal?: unknown; killed?: unknown } | null;
-  return failure?.code === "ETIMEDOUT" || failure?.killed === true || failure?.signal === "SIGTERM";
+  return failure?.code === "ETIMEDOUT" || (failure?.killed === true && failure?.signal === "SIGTERM");
 }
 
 /**

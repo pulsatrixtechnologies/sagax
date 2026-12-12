@@ -4,7 +4,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import type { CommandAllowRule, CommandAllowlistResponse } from "../../shared/command-allowlist";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
 import { humanPath } from "@/lib/short-path";
@@ -21,7 +22,8 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose, pres
   /** panel = pushed page in the bot panel; detail = DetailPanel from the composer. */
   presentation?: "panel" | "detail";
 }) {
-  const { state, dispatch } = useStore();
+  const instances = useStoreSelector((current) => current.instances);
+  const dispatch = useStoreDispatch();
   const [data, setData] = useState<CommandAllowlistResponse | null>(null);
   const [command, setCommand] = useState("");
   const [cwd, setCwd] = useState("");
@@ -36,7 +38,7 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose, pres
   const exactId = useId();
   const basePath = `/api/bots/${encodeURIComponent(botId)}/command-allowlist`;
   const query = threadId ? `?threadId=${encodeURIComponent(threadId)}` : "";
-  const providerName = (id: string) => engineLabel(state.instances.find((instance) => instance.instanceId === id)?.displayName, id);
+  const providerName = (id: string) => engineLabel(instances.find((instance) => instance.instanceId === id)?.displayName, id);
   const closePanel = () => {
     dispatch({ type: "toggleSettings", open: false });
     dispatch({ type: "toggleComputer", open: false });

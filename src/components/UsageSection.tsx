@@ -1,6 +1,7 @@
 // Settings > Usage serves only the signed-in person.
 import { useEffect, useState } from "react";
-import { api, ApiError, useStore } from "@/state/store";
+import { api, ApiError } from "@/state/store";
+import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { t, activeLocale } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { canViewUsage } from "@/lib/viewer";
@@ -146,7 +147,8 @@ function engineDisplayName(instances: ReadonlyArray<{ instanceId: string; driver
 
 /** Every member sees this page (2026-10-15): it shows their own usage only. */
 export function UsageSection() {
-  const { state, dispatch } = useStore();
+  const state = useStoreSelector((current) => ({ config: current.config, instances: current.instances }), shallowEqual);
+  const dispatch = useStoreDispatch();
   const org = usePerspicaxOrg();
   const [reload, setReload] = useState(0);
   const [usage, setUsage] = useState<PersonalUsage | null>(null);

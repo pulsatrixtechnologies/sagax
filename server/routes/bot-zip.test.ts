@@ -4,7 +4,7 @@
 // right is refused, and a staged file is the uploader's alone.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -18,8 +18,11 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import { createBotZipRoutes, type BotZipAuditRow, type BotZipRouteDeps } from "./bot-zip.ts";
 import { XaiMarketplaceError } from "../plugins/xai-marketplace.ts";
 import type { XaiMarketplaceBot } from "../../shared/xai-marketplace.ts";
+import { ownsThread } from "../threads/thread-privacy.ts";
+import { ZipReader } from "../zip.ts";
 import { dispatchRoutes } from "./table.ts";
 
+const owner_ = "pr_00000000-0000-4000-8000-0000000000aa";
 const servers: Server[] = [];
 const dirs: string[] = [];
 beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
@@ -42,7 +45,7 @@ async function boot(extra: Partial<BotZipRouteDeps> = {}) {
     engineUsable: () => true, defaultSelection: () => ({ instanceId: "fixture", model: "m" }), sectionExists: () => false,
   };
   const audit: BotZipAuditRow[] = [];
-  const owner = "pr_00000000-0000-4000-8000-0000000000aa";
+  const owner = owner_;
   const bot = store.createBot({ name: "Atlas", soul: "Be brief.", ownerUserId: owner }, { seedMessages: false });
   store.patchBot(bot.id, { computer: "local", browser: true, cwd: tmpdir() });
   const staging = mkdtempSync(join(tmpdir(), "sagax-zip-stage-"));
@@ -50,6 +53,8 @@ async function boot(extra: Partial<BotZipRouteDeps> = {}) {
   const routes = [createBotZipRoutes({
     host, stagingDir: staging,
     mayExport: (auth, botId) => auth.kind === "session" && store.bot(botId)?.ownerUserId === auth.session.principalId,
+    // the private threads rule: a thread is its own person's, the bot owner's when it records none
+    reads: (auth, botId) => (threadId) => auth.kind === "session" && ownsThread(auth.session.principalId ?? "", store.taskByThread(botId, threadId), store.bot(botId)?.ownerUserId ?? ""),
     importer: (auth) => auth.kind !== "session" ? null : {
       principalId: auth.session.principalId!, key: auth.session.principalId!,
       canCreate: auth.session.principalId !== "pr_readonly", asMember: auth.session.principalId !== owner,
@@ -110,6 +115,32 @@ describe("bot zip routes", () => {
     // used once
     const again = await fetch(`${base}/api/bots/import/${staged.id}`, { method: "POST", headers: { "x-person": member, "content-type": "application/json" }, body: "{}" });
     expect(again.status).toBe(404);
+  });
+
+  it("an export holds only the conversations of the person who asks (D-20261210-004)", async () => {
+    const member = "pr_00000000-0000-4000-8000-0000000000bb";
+    // the member holds the manage level: they may export the owner's bot
+    const { store, bot, owner, base } = await boot({ mayExport: (auth) => auth.kind === "session" && [owner_, member].includes(auth.session.principalId ?? "") });
+    store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Count the lighthouse lamps", at: 100 });
+    const theirs = store.createTask(bot.id, "Harbor survey", false, undefined, undefined, undefined, member)!.threadId;
+    store.appendMessage(theirs, { role: "user", kind: "text", text: "The harbor survey is due on the ninth", at: 200 });
+    const zipOf = async (who: string) => {
+      const download = await fetch(`${base}/api/bots/${bot.id}/export.zip?conversations=1`, { headers: { "x-person": who } });
+      expect(download.status).toBe(200);
+      const dir = mkdtempSync(join(tmpdir(), "sagax-zip-own-"));
+      dirs.push(dir);
+      writeFileSync(join(dir, "bot.zip"), Buffer.from(await download.arrayBuffer()));
+      const reader = ZipReader.open(join(dir, "bot.zip"), { maxEntries: 10_000, maxTotalBytes: 64 * 1024 ** 2, maxEntryBytes: 64 * 1024 ** 2 });
+      return [...reader.entries.keys()].map((name) => `${name}\n${reader.read(name).toString("latin1")}`).join("\n");
+    };
+    const owners = await zipOf(owner);
+    expect(owners).toContain(`conversations/threads/${bot.threadId}.json`);
+    expect(owners).toContain("Count the lighthouse lamps");
+    for (const word of [theirs, "Harbor survey", "harbor survey is due"]) expect(owners, word).not.toContain(word);
+    const members = await zipOf(member);
+    expect(members).toContain(`conversations/threads/${theirs}.json`);
+    expect(members).toContain("The harbor survey is due on the ninth");
+    for (const word of [bot.threadId, "lighthouse lamps"]) expect(members, word).not.toContain(word);
   });
 
   it("refuses a person who cannot create bots, and a file that is not a bot", async () => {

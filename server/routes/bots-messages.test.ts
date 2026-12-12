@@ -14,6 +14,7 @@ import { PASS, type RouteContext } from "./table.ts";
 import type { Message } from "../store.ts";
 import { postDocumentForm } from "../widgets/document-form.ts";
 import { postComparison, settleColumn } from "../widgets/comparison.ts";
+import { comparisonLabels } from "../../shared/widget-comparison.ts";
 import { widgetActions } from "../../shared/widget.ts";
 
 type Sent = { status: number; body: unknown };
@@ -427,9 +428,12 @@ describe("createBotsMessagesRoutes", () => {
 
     it("never reads a thread that is not this bot's: the answer stays the column's share", async () => {
       const { deps, rows, press } = compareDeps("t-foreign");
+      const reads = vi.spyOn(deps.store, "messagesFor");
       const result = await call(deps, { body: press });
       expect(result.sent?.status).toBe(200);
-      expect(rows.get("t1")![0]!.text).toBe(cut);
+      expect(reads.mock.calls.map(([threadId]) => threadId)).not.toContain("t-foreign");
+      // Keep the card's shortened note so the next turn knows the answer is incomplete (#7213).
+      expect(rows.get("t1")![0]!.text).toBe(`${cut}\n\n${comparisonLabels(false).shortened}`);
     });
   });
 });

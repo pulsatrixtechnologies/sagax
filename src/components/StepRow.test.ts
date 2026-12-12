@@ -233,6 +233,27 @@ describe("latest-turn tool cards", () => {
     }
   });
 
+  // AGENTS.md, Words and language: an id nobody can read is never on screen;
+  // it stays in a Copy action.
+  it("shows an unreadable id as an ellipsis in Arguments and copies the stored value", async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    try {
+      const id = "5752d21c-e77c-4a83-84f0-66048216a5df";
+      const input = { bot: id, nested: { ids: [id] }, note: "kept" };
+      const node = mount(createElement(ToolActivity, { tool: { name: "Read", ok: true, input: JSON.stringify(input), output: "done" }, cardAt: 1_000 }));
+      click(node.querySelector("button"));
+      const shown = node.querySelector('[role="group"][aria-label="Arguments"] pre')!.textContent!;
+      expect(shown).not.toContain(id);
+      expect(shown).toContain('"bot": "…"');
+      expect(shown).toContain("kept");
+      click(node.querySelector('button[aria-label="Copy · Arguments"]'));
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify(input, null, 2)));
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("folds a completed group and reopens each repeated call without merging", () => {
     const messages = [step("one", "Read", 1_000), step("two", "Read", 2_000)];
     const node = mount(createElement(ActivityRun, {

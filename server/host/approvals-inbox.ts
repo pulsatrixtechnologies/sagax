@@ -7,7 +7,7 @@ import type { RouteHandler } from "../routes/table.ts";
 import type { Store } from "../store.ts";
 import type { OpenCardsRecheck, WaitingKeyedCard } from "../widgets/open-cards-recheck.ts";
 
-interface InboxHostDeps extends Pick<ApprovalsInboxDeps, "viewer" | "pending" | "history" | "journal" | "testRule" | "scopes" | "answer" | "settle"> {
+interface InboxHostDeps extends Pick<ApprovalsInboxDeps, "viewer" | "pending" | "history" | "journal" | "testRule" | "scopes" | "answer" | "settle" | "lostAccess"> {
   dataDir: string;
   store: Pick<Store, "bot" | "isConfidentialThread">;
   shared(): boolean;
@@ -30,6 +30,7 @@ export function createInboxRoute(deps: InboxHostDeps): RouteHandler {
     scopes: deps.scopes,
     answer: deps.answer,
     settle: deps.settle,
+    lostAccess: deps.lostAccess,
     // #4438: only an opened view rechecks its person's stale bot cards.
     recheck: (viewer, opened, botId) => {
       deps.recheckRoutineCards();

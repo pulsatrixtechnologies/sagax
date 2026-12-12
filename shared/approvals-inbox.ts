@@ -113,6 +113,22 @@ export interface InboxPayload {
    * quiet" whether or not a brief exists, then clears it
    * (POST /api/approvals/held/read). */
   held?: InboxHeldSignal[];
+  /** [D-20261211-016] The viewer's bots whose engine access is refused, each
+   * said once as a notice of the Inbox (also sent with `?count=1`). */
+  lostAccess?: InboxLostAccess[];
+}
+
+/** [D-20261211-016] One bot of the viewer stopped by a refused engine access
+ * (server/engines/lost-engine-access.ts): which bot, which engine, and which
+ * access, as the engine layer classified it. Never an id on screen. */
+export interface InboxLostAccess {
+  botId: string;
+  botName: string;
+  cause: "signed_out" | "plan_access" | "key_refused";
+  instanceId: string;
+  /** The engine's name as this person reads it. */
+  engine: string;
+  at: number;
 }
 
 /** #4233: one held signal on Today: its words and its conversation, with

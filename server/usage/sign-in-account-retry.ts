@@ -29,11 +29,12 @@ export function personalProviderAccounts(candidates: LimitCandidate[], from: Lim
   });
 }
 
-function prepareReconnect(deps: LimitFailoverHostDeps, threadId: string, turnId: string | undefined, since: number) {
+function prepareReconnect(deps: LimitFailoverHostDeps, threadId: string, turnId: string | undefined, since: number, onReconnect?: () => void) {
   const line: LimitFailoverLine = { kind: "exhausted", tried: [], cause: "signed_out" };
   const notify = deps.prepareReconnectNotice?.(threadId, line);
   return () => {
     deps.replaceFailure(threadId, turnId, line, since);
+    onReconnect?.();
     notify?.();
   };
 }
@@ -43,10 +44,10 @@ export function createAccountRetries(deps: LimitFailoverHostDeps, settled: (botI
   const retries = new Map<string, () => boolean>();
   return {
     pending: (threadId: string) => retries.get(threadId)?.() === true,
-    start(threadId: string, turnId: string | undefined, dispatch: LimitDispatch) {
+    start(threadId: string, turnId: string | undefined, dispatch: LimitDispatch, onReconnect?: () => void) {
       const request = deps.request(threadId);
       if (request?.stopped || (request?.turnId && turnId && request.turnId !== turnId)) return;
-      const reconnect = prepareReconnect(deps, threadId, turnId, dispatch.at);
+      const reconnect = prepareReconnect(deps, threadId, turnId, dispatch.at, onReconnect);
       // The automatic failover switch cuts every move, including this silent
       // one to another account of the same person (D-20261206-037). Off: the
       // single reconnect line, and the turn stays. On: the silent move stays.
@@ -94,13 +95,13 @@ export function createAccountRetries(deps: LimitFailoverHostDeps, settled: (botI
  * runtime error wrote no row for it (it holds the engine), so the one line
  * still says it: nothing is held, since no resend can be sent as its person. */
 export function reportUndispatchedRefusal(deps: LimitFailoverHostDeps, resetOf: ResetOf, threadId: string, turnId: string | undefined, cause: string | undefined, stopReason: string | null | undefined,
-  error: Refusal | undefined, engine: string | undefined, routine: boolean): boolean {
+  error: Refusal | undefined, engine: string | undefined, routine: boolean, onReconnect?: () => void): boolean {
   if (!engine) return false;
   const credits = creditRefusal(error?.message, stopReason, error) || creditRefusal(cause, stopReason, error);
   const verdict = classifyRoutineFailure(cause ?? error?.message ?? "", { stopReason });
   if (verdict.kind === "owner" && verdict.cause === "signed_out") {
     if (routine) return false;
-    prepareReconnect(deps, threadId, turnId, deps.now())();
+    prepareReconnect(deps, threadId, turnId, deps.now(), onReconnect)();
     return true;
   }
   const kind: LimitKind | null = credits ? "quota" : limitKindOf(cause ?? error?.message, stopReason);

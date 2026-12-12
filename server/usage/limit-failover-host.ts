@@ -181,8 +181,7 @@ export interface LimitFailoverHost {
    * person never picked that engine. Null when the thread is not on a
    * backup. */
   backupRefused(botId: string, threadId: string, speaker?: unknown): { from: string; to: string } | null;
-  /** A failed turn. True when its failure is a usage limit this module
-   * takes over (no incident: the turn continues, or waits for the reset). */
+  /** True when handled here. A sign-in retry calls onReconnect only if no account takes over. */
   turnFailed(input: {
     threadId: string; turnId?: string; cause: string | undefined; stopReason?: string | null;
     /** The routine run this failure just failed (RoutineManager.handleRuntimeEvent), if any. */
@@ -190,6 +189,7 @@ export interface LimitFailoverHost {
     /** #3530: the engine the turn ran on, as the runtime said it: names the
      * line of a refused turn Sagax never saw dispatched. */
     engine?: string;
+    onReconnect?: () => void;
   }): boolean;
   /** A routine run's, webhook run's or proactive wake's failed turn, read at
    * once (RoutineManager's usageLimit, before the run fails): null when it is
@@ -1030,17 +1030,17 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       }
     },
 
-    turnFailed({ threadId, turnId, cause, stopReason, routineRun, engine }) {
+    turnFailed({ threadId, turnId, cause, stopReason, routineRun, engine, onReconnect }) {
       const dispatch = dispatches.get(threadId);
       const error = errors.get(threadId);
       dispatches.delete(threadId);
       errors.delete(threadId);
       try {
-        if (!dispatch) return runLimitSettled.delete(threadId) ? false : reportUndispatchedRefusal(deps, resetOf, threadId, turnId, cause, stopReason, error, engine, Boolean(routineRun)); // routineLimit's run says it already
+        if (!dispatch) return runLimitSettled.delete(threadId) ? false : reportUndispatchedRefusal(deps, resetOf, threadId, turnId, cause, stopReason, error, engine, Boolean(routineRun), onReconnect); // routineLimit's run says it already
         if (staysOnComputerModel(dispatch.selection)) return false; // no account behind it: nothing held, retried or moved [M-20261210-005]
         const message = cause ?? error?.message;
         if (!routineRun && shouldRetrySignInAccount(dispatch, message, stopReason, error)) {
-          retryAccounts.start(threadId, turnId, dispatch);
+          retryAccounts.start(threadId, turnId, dispatch, onReconnect);
           return true;
         }
         if (dispatch.accountRetry) return false;

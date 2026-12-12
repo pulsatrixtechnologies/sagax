@@ -176,7 +176,11 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 if (params.get("notices") === "1") {
   const sample: InboxNotice[] = [];
   const close = (id: string) => () => { sample.splice(sample.findIndex((notice) => notice.id === id), 1); publishInboxNotices([...sample]); };
+  // [D-20261211-016] a bot stopped by a refused engine access, said once with the button that fixes it
+  const lostWords = { bot: "Scout", engine: FR ? "Moteur exemple" : "Sample engine" };
   sample.push(
+    { id: "lost-access", family: "fix", title: t("inbox.lostAccess.title", lostWords), body: t("inbox.lostAccess.planAccess"), action: { label: t("access.chooseModel"), run: () => {} }, dismiss: close("lost-access") },
+    { id: "lost-sign-in", family: "fix", title: t("inbox.lostAccess.title", { ...lostWords, bot: "Nova" }), body: t("inbox.lostAccess.signedOut"), action: { label: t("engineConnect.reconnect", { name: lostWords.engine }), run: () => {} }, dismiss: close("lost-sign-in") },
     { id: "routines", family: "fix", title: t("myProfile.routines.failed", { count: 2 }), action: { label: t("routines.logs"), run: () => {} }, dismiss: close("routines") },
     { id: "account", family: "wait", title: FR ? "Compte exemple" : "Sample account", body: t("providers.summary.reconnect"), action: { label: t("providers.do.signInAgain"), run: () => {} }, dismiss: close("account") },
     { id: "limit", family: "fix", title: limitLine({ engine: "claude", name: "Claude", driver: "claude", window: "weekly", usedPercent: 100, resetsAt: NOW + 5 * 60 * MIN, blocked: true }), action: { label: t("settings.section.usage"), run: () => {} }, dismiss: close("limit") },

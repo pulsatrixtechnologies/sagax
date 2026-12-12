@@ -1,6 +1,7 @@
 import { Loader2, Pause, Play, Square, Volume2 } from "lucide-react";
 import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
+import { useVoiceModeStatus } from "@/lib/voice-mode/api";
 import { speaker } from "@/lib/tts";
 import { READ_ALOUD_SPEEDS, type ReadAloudPlayback } from "@/lib/tts/read-aloud-playback";
 import type { ReadPosition } from "@/lib/tts/read-aloud-timing";
@@ -24,15 +25,13 @@ export type SpeakProps = {
 };
 
 /** The button and both message menus start or control the same reader. */
-export function useSpeakAction({ text, botId, messageId, voiceId, tts, localVoice }: SpeakProps) {
+export function useSpeakAction({ text, botId, messageId, voiceId, localVoice }: SpeakProps) {
   const speech = useSpeech();
-  const configured = localVoice || Boolean(tts?.configured);
-  const ready = localVoice || (configured && Boolean(voiceId || tts?.voice));
+  const status = useVoiceModeStatus(localVoice ? "" : botId ?? "");
   const mine = speech.messageId === messageId && speech.status !== "idle";
   const reader = mine ? speech.reader : undefined;
-  const label = !configured
-    ? t((tts?.provider ?? "elevenlabs") === "elevenlabs" ? "chat.speak.needsKey" : "chat.speak.needsSetup")
-    : !ready ? t("chat.speak.needsVoice") : t(mine ? "chat.speak.stop" : "chat.speak.read");
+  const ready = mine || localVoice || status?.readAloud === true;
+  const label = t(mine ? "chat.speak.stop" : ready ? "chat.speak.read" : "chat.speak.needsSetup");
 
   const start = (from?: ReadPosition) => {
     if (ready) void speaker.speak(text, { botId, messageId, voiceId, readAloud: from ?? true });

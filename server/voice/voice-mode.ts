@@ -104,7 +104,7 @@ import type { ProviderKeyResult } from "../perspicax/perspicax-link.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { Audio, Voice } from "../tts/elevenlabs.ts";
-import { bindReadAloud, sendSpeechClip } from "./read-aloud-route.ts";
+import { bindReadAloud, readAloudCandidates, sendSpeechClip } from "./read-aloud-route.ts";
 
 const ROUTE = /^\/api\/bots\/([\w-]+)\/voice\/(status|voices|prepare|speak|transcribe|stream|listen|speech|call|realtime)$/;
 type Action = "status" | "voices" | "prepare" | "speak" | "transcribe" | "stream" | "listen" | "speech" | "call" | "realtime";
@@ -1144,8 +1144,11 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const { resolved, byProvider } = routes;
   let { ttsKeys, sttKeys } = routes;
   const voiceFor = (provider: VoiceProviderId): string | undefined => choice.voices[provider as VoiceTtsProvider];
+  const readAloud = (body as Record<string, unknown> | null)?.readAloud === true;
+  const reading = () => readAloudCandidates(who, ttsKeys).filter((candidate) => adapterOf(candidate)?.synthesize);
+  if (readAloud) ttsKeys = reading();
   const refusedCause = refusedCauseOf(resolved, ttsKeys, sttKeys);
-  const voiceExtra = resolved.ok ? undefined : { error: resolved.error, ...(resolved.confirm ? { confirm: resolved.confirm } : {}) };
+  const voiceExtra = resolved.ok || readAloud ? undefined : { error: resolved.error, ...(resolved.confirm ? { confirm: resolved.confirm } : {}) };
   if (action === "status") {
     const org = deps.organization ? { organization: true } : {};
     const realtime = Boolean(deps.realtime && byProvider.get("xai")?.length && !speaker.disabled);
@@ -1175,6 +1178,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     if (tts.length || stt.length || status.available) {
       status.providers = { tts, stt, ...(Object.keys(labels).length ? { labels } : {}) };
     }
+    if (reading().length) status.readAloud = true;
     // a turn sent before the person stopped is taken here (voice-call-duplex.ts): the page only sends one then
     if (voiceFullDuplexEnabled()) status.duplex = true;
     return json(res, 200, status);
@@ -1198,8 +1202,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     else sttKeys = sttKeys.filter((candidate) => candidateProvider(candidate) === picked);
   }
   const keys = roleOf === "stt" ? sttKeys : ttsKeys;
-  const readAloud = (body as Record<string, unknown> | null)?.readAloud === true;
-  if (legacy && action === "prepare") {
+  if (action === "prepare" && (legacy || keys.length)) {
     return json(res, 200, { ready: keys.length > 0 && !speaker.disabled, utterances: deps.utterances(String((body as Record<string, unknown>).text ?? "")), ...(readAloud ? { readAloud } : {}) });
   }
   /** a provider error without any of this person's keys */
@@ -1230,7 +1233,7 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     return withConfirm(providerFailureBody(message, { key: voiceKeyRef(keys[0]!) }, catalogVoiceSentence(message, words)));
   };
   const withConfirm = <T extends { out_of_credits?: true; tried?: VoiceKeyRefusal[] }>(body: T): T & { confirm?: NonNullable<Extract<VoiceKeys, { ok: true }>["confirm"]> } => (
-    (body.out_of_credits || body.tried?.some((entry) => entry.failure === "quota")) && resolved.ok && resolved.confirm ? { ...body, confirm: resolved.confirm } : body
+    (body.out_of_credits || body.tried?.some((entry) => entry.failure === "quota")) && !readAloud && resolved.ok && resolved.confirm ? { ...body, confirm: resolved.confirm } : body
   );
   const tryKeys = async <T,>(what: string, list: VoiceKeyCandidate[], attempt: (candidate: VoiceKeyCandidate) => Promise<T>) => {
     const out = await withVoiceKeys<T>(who, list, refusals as VoiceKeyRefusals, attempt, { log: deps.log ?? console.warn, what, scrub: scrubAll });
@@ -1243,10 +1246,6 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     ...(skipped.length ? { "x-voice-key-skipped": skipped.map((entry) => `${voiceKeyHeader(entry)}:${entry.failure}`).join(",") } : {}),
   });
 
-  if (action === "prepare") {
-    const text = String((body as Record<string, unknown>).text ?? "");
-    return json(res, 200, { ready: true, utterances: deps.utterances(text), ...(readAloud ? { readAloud } : {}) });
-  }
   if (limited(who)) return json(res, 429, { error: "Too many voice requests. Wait a moment." });
   try {
     if (roleOf === "tts") ttsKeys = withinVoiceBudget(deps, ttsKeys);

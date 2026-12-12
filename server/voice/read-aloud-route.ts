@@ -11,14 +11,21 @@ function bindingFor(who: string, botId: string, candidate: VoiceKeyCandidate, vo
     .digest("base64url");
 }
 
-/** Keep every clip on the original voice credential. A removed credential
- * or an organization API key can't cause a switch to a different payer. */
+/** Only a personal sign-in can pay for reading a reply. Solo accounts
+ * have no principal id. Device speech runs in the client. */
+export function readAloudCandidates(who: string, candidates: VoiceKeyCandidate[]) {
+  return candidates.filter(({ source, via, payerPrincipalId }) =>
+    source === "grok-account" && via === "speaker-key" && (payerPrincipalId ?? "operator") === who);
+}
+
+/** A later clip must match the original account, bot and voice. */
 export function bindReadAloud(who: string, botId: string, candidates: VoiceKeyCandidate[], refusals: VoiceKeyRefusals, binding: unknown, voiceFor: (provider: ReturnType<typeof candidateProvider>) => string | undefined) {
   const identify = (entry: VoiceKeyCandidate) => bindingFor(who, botId, entry, voiceFor(candidateProvider(entry)));
-  const candidate = typeof binding === "string"
-    ? candidates.find((entry) => identify(entry) === binding)
-    : refusals.order(who, candidates)[0]?.candidate;
-  if (!candidate || candidate.source === "org-key") return undefined;
+  const eligible = readAloudCandidates(who, candidates);
+  const candidate = binding !== undefined
+    ? eligible.find((entry) => identify(entry) === binding)
+    : refusals.order(who, eligible)[0]?.candidate;
+  if (!candidate) return undefined;
   return { candidate, binding: identify(candidate) };
 }
 

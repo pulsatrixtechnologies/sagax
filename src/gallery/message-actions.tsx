@@ -27,14 +27,17 @@ const question = french ? "Résume-moi la réparation de l’imprimante." : "Can
 const lines = french
   ? ["Le billet pour l’imprimante est réglé.", "Nimbus a réinstallé le pilote sur les trois postes et lancé une page de test.", "Ada ferme le billet demain matin si tout fonctionne."]
   : ["The printer ticket is resolved.", "Nimbus reinstalled the driver on all three computers and printed a test page.", "Ada will close the ticket tomorrow if everything works."];
-const speech: SpeakProps = { messageId: "gallery-reply", text: lines.join(" "), tts: { configured: true, ready: true, provider: "elevenlabs", voice: "nimbus" }, localVoice: false };
+const speech: SpeakProps = { botId: "bot-nova", messageId: "gallery-reply", text: lines.join(" "), tts: { configured: true, ready: true, provider: "elevenlabs", voice: "nimbus" }, localVoice: false };
 if (readAloud) installSpeechFixture();
 
 function installSpeechFixture() {
   const fetchPage = window.fetch.bind(window);
   window.fetch = (input, init) => {
-    if (input === "/api/tts/prepare") return Promise.resolve(Response.json({ ready: true, readAloud: true, utterances: lines }));
-    if (input === "/api/tts/speak") {
+    if (String(input).startsWith("/api/bots/bot-nova/voice/status?")) {
+      return Promise.resolve(Response.json({ provider: "xai", available: true, readAloud: true }));
+    }
+    if (input === "/api/bots/bot-nova/voice/prepare") return Promise.resolve(Response.json({ ready: true, readAloud: true, utterances: lines }));
+    if (input === "/api/bots/bot-nova/voice/speak") {
       const rate = 8000;
       const { text } = JSON.parse(String(init?.body)) as { text: string };
       const audio = pcmWav(new Int16Array(Math.round(text.length * rate / 9)), rate);
@@ -57,6 +60,7 @@ function Row({ user }: { user: boolean }) {
   // The read-aloud scene's menu drives the same reader as its speaker button.
   const answerMenu = useOneToOneAnswerMenu(readable ? {
     text,
+    botId: speech.botId,
     messageId: speech.messageId,
     tts: speech.tts,
     localVoice: speech.localVoice,

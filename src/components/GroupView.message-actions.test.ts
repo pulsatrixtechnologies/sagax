@@ -89,7 +89,8 @@ describe("room message actions", () => {
     const items = [...document.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
     expect(items.map((item) => item.textContent)).toEqual(expect.arrayContaining(["Read this aloud", "Show raw markdown", "Pin message", "Reply", "Copy", "Copy request ID"]));
     const speak = items.find((item) => item.textContent === "Read this aloud");
-    expect(speak?.title).toBe("Add an ElevenLabs key in an agent profile to read messages aloud");
+    // An API key cannot enable reply speech, so the menu must not suggest adding one.
+    expect(speak?.title).toBe("Set up a voice provider in this agent's profile to read messages aloud");
     expect(speak?.disabled).toBe(true);
   });
 

@@ -599,9 +599,16 @@ describe("voice mode routes", () => {
   });
 
   it("keeps read-aloud clips on the bot's voice and original payer when that account fails", async () => {
-    const { call, xai, usage } = harness({ ownKeys: { "sub-ada": OWN_KEY } });
+    // A personal API key must never stand in for a sign-in, even after a refusal.
+    const account = "personal-sign-in-fixture";
+    const { call, xai, usage } = harness({
+      grokAccount: async () => account, personalKey: () => MINE_KEY, orgAccount: async () => "org-sign-in-fixture",
+      credentialPolicy: () => ({ aspect: "voice", personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: false }),
+    });
     const path = "/api/bots/b-quasar/voice/speak";
     const body = { text: "Bonjour", voice: "ara", readAloud: true };
+    expect((await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" })).body.readAloud).toBe(true);
+    expect((await call({ method: "POST", path: "/api/bots/b-quasar/voice/prepare", body })).body.ready).toBe(true);
     const first = await call({ method: "POST", path, body });
     expect(first.status).toBe(200);
     expect(first.headers?.["x-read-aloud-binding"]).toEqual(expect.any(String));
@@ -609,16 +616,70 @@ describe("voice mode routes", () => {
     xai.synthesize.mockRejectedValueOnce(new Error("This account is out of credits."));
     const failed = await call({ method: "POST", path, body: { ...body, readAloudBinding: first.headers?.["x-read-aloud-binding"] } });
     expect(failed.status).toBe(502);
-    expect(xai.synthesize.mock.calls.map(([, voice, key]) => [voice, key])).toEqual([["ara", OWN_KEY], ["ara", OWN_KEY]]);
+    expect(xai.synthesize.mock.calls.map(([, voice, key]) => [voice, key])).toEqual([["ara", account], ["ara", account]]);
+    expect(failed.body.confirm).toBeUndefined();
     expect(usage).toEqual([expect.objectContaining({ payerPrincipalId: "p-ada" })]);
   });
 
-  it("refuses read aloud before synthesis if the organization API key is the only account", async () => {
-    const { call, xai, usage } = harness();
-    const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Bonjour", readAloud: true } });
-    expect(out.status).toBe(403);
+  // The same rule covers every non-personal source, including both prepare routes.
+  it.each<[string, Options]>([
+    ["organization key", {}],
+    ["organization sign-in", { serverKey: () => undefined, orgAccount: async () => "org-sign-in-fixture" }],
+    ["voice key", { serverKey: () => undefined, personalKey: () => MINE_KEY }],
+    ["Perspicax key", { serverKey: () => undefined, ownKeys: { "sub-ada": OWN_KEY } }],
+    ["server key", { organization: false }],
+  ])("never prepares or bills read aloud on a lone %s", async (_, options) => {
+    const { call, xai, usage } = harness(options);
+    const body = { text: "Bonjour", readAloud: true };
+    const base = "/api/bots/b-quasar/voice";
+    const status = await call({ method: "GET", path: base + "/status" });
+    expect(status.body.available).toBe(true);
+    expect(status.body.readAloud).toBeFalsy();
+    expect((await call({ method: "POST", path: base + "/prepare", body })).status).toBe(403);
+    expect((await call({ method: "POST", path: "/api/tts/prepare", body })).body.ready).toBe(false);
+    for (const path of [base + "/speak", "/api/tts/speak"]) {
+      expect((await call({ method: "POST", path, body })).status).toBe(403);
+    }
     expect(xai.synthesize).not.toHaveBeenCalled();
     expect(usage).toEqual([]);
+  });
+
+  it("allows a solo sign-in without a principal but stops when it is removed", async () => {
+    let account: string | undefined = "solo-sign-in";
+    const solo = { organization: false, people: { "p-ada": { principalId: "" } }, grokAccount: async () => account };
+    const body = { text: "Hello", readAloud: true };
+    const path = "/api/tts/speak";
+    const { call, xai, usage } = harness(solo);
+    const first = await call({ method: "POST", path, body });
+    expect(first.status).toBe(200);
+    expect(xai.synthesize.mock.calls[0]?.[2]).toBe(account);
+    account = undefined;
+    expect((await call({ method: "GET", path: "/api/voice/status" })).body.readAloud).toBeFalsy();
+    expect((await call({ method: "POST", path: "/api/tts/prepare", body })).body.ready).toBe(false);
+    expect((await call({ method: "POST", path, body: { ...body, readAloudBinding: first.headers?.["x-read-aloud-binding"] } })).status).toBe(403);
+    expect(xai.synthesize).toHaveBeenCalledTimes(1);
+    expect(usage).toHaveLength(1);
+  });
+
+  it("skips a preferred API provider and refuses to rebind after a sign-in changes", async () => {
+    let account = "original-sign-in";
+    const synthesize = vi.fn(async () => ({ bytes: new Uint8Array([7]), mime: "audio/mpeg" }));
+    const { call, xai, usage } = harness({
+      grokAccount: async () => account, fish: { synthesize },
+      providerKeys: (provider) => provider === "fish" ? [{ key: OWN_KEY, via: "speaker-key", source: "voice-key", last4: null }] : [],
+    });
+    const path = "/api/tts/speak";
+    const body = { text: "Hello", tts: "fish", readAloud: true };
+    const first = await call({ method: "POST", path, body });
+    expect(first.status).toBe(200);
+    expect(xai.synthesize.mock.calls[0]?.[2]).toBe(account);
+    account = "replacement-sign-in";
+    for (const readAloudBinding of [first.headers?.["x-read-aloud-binding"], null]) {
+      expect((await call({ method: "POST", path, body: { ...body, readAloudBinding } })).status).toBe(403);
+    }
+    expect(synthesize).not.toHaveBeenCalled();
+    expect(xai.synthesize).toHaveBeenCalledTimes(1);
+    expect(usage).toHaveLength(1);
   });
 
   it("reads a French time and price on the stream, and speaks a note verbatim", async () => {

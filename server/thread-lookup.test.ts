@@ -21,3 +21,13 @@ it("looks up all tasks for capacity with linear work and follows edits", () => {
   tasks.pop();
   expect(store.taskByThread(bot.id, "0")).toBeUndefined();
 });
+
+it("resolves every secondary thread without rescanning all bots' tasks", () => {
+  const { store, bot, reads } = fixture();
+  store.bots.unshift({ ...bot, id: "ivy", tasks: [{ ...bot.tasks![0]!, threadId: "other" }] });
+  for (const task of bot.tasks!) expect(store.botByThread(task.threadId)).toBe(bot);
+  expect(reads()).toBeLessThan(bot.tasks!.length * 6);
+  expect(store.botByThread("main")).toBe(store.bots[0]);
+  bot.tasks = [];
+  expect(store.botByThread("5")).toBeNull();
+});

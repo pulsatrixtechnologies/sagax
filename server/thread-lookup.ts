@@ -26,3 +26,30 @@ export function firstTaskIn<T extends Thread>(owners: readonly { tasks?: T[] }[]
   }
   return undefined;
 }
+
+type Owner = Thread & { tasks?: readonly Thread[] };
+type Hit = { owner: Owner; at: number };
+const ownerIndexes = new WeakMap<readonly Owner[], { length: number; hits: Map<string, Hit> }>();
+
+function owns(owner: Owner, id: string) {
+  return owner.threadId === id || taskIn(owner.tasks, id) !== undefined;
+}
+
+// Keep the first match in store order, including a selected conversation
+// that predates task lists. Never retain a miss across a create or restore.
+export function ownerOf<T extends Owner>(owners: readonly T[], id: string): T | undefined {
+  let index = ownerIndexes.get(owners);
+  if (!index || index.length !== owners.length) {
+    index = { length: owners.length, hits: new Map() };
+    ownerIndexes.set(owners, index);
+  }
+  const hit = index.hits.get(id);
+  if (hit && owners[hit.at] === hit.owner && owns(hit.owner, id)) return owners[hit.at];
+  index.hits.delete(id);
+  const at = owners.findIndex(owner => owns(owner, id));
+  if (at < 0) return undefined;
+  const owner = owners[at]!;
+  if (index.hits.size >= 50_000) index.hits.clear();
+  index.hits.set(id, { owner, at });
+  return owner;
+}

@@ -2,7 +2,7 @@
 // thread→instance binding and per-instance resume cursors — upstream's
 // ProviderSessionDirectory, recipe step 6: persist the binding from day
 // one). messages-<threadId>.json holds the folded transcript.
-import { taskIn, firstTaskIn } from "./thread-lookup.ts";
+import { taskIn, firstTaskIn, ownerOf } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -1862,9 +1862,7 @@ export class Store {
   }
 
   groupByThread(threadId: string): GroupRecord | undefined {
-    return this.groups.find(
-      (group) => group.threadId === threadId || group.tasks?.some((task) => task.threadId === threadId),
-    );
+    return ownerOf(this.groups, threadId);
   }
 
   createGroup(
@@ -2540,7 +2538,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   }
 
   botByThread(threadId: string) {
-    return this.bots.find((b) => b.threadId === threadId || b.tasks?.some((t) => t.threadId === threadId)) ?? null;
+    return ownerOf(this.bots, threadId) ?? null;
   }
 
   /** A confidential thread (server/threads/confidential-threads.ts): a bot thread

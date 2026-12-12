@@ -109,12 +109,11 @@ describe("saveBotAttachment", () => {
     expect(saved.bytes).toBe(Buffer.byteLength(diagram));
     // The stored bytes pass the magic-byte check an upload goes through.
     expect(assertContentMatches("application/x-drawio", Buffer.from(diagram), "enforce")).toBe("text");
-    // A .drawio under another extension keeps the old hand-rename workaround
-    // working, and plain XML joins it as a download (#7158).
+    // Only the diagrams the issue asked for: a plain .xml is as unknown to
+    // attach_file as before (#7158).
     writeFileSync(join(WORK, "backup-config.xml"), "<backup-config><target>/srv</target></backup-config>\n");
-    await expect(saveBotAttachment({ path: "backup-config.xml", roots: [WORK] })).resolves.toMatchObject({
-      attachment: { kind: "file", mime: "application/xml" },
-    });
+    await expect(saveBotAttachment({ path: "backup-config.xml", roots: [WORK] })).rejects.toMatchObject({ status: 415 });
+    await expect(saveBotAttachment({ path: "backup-config.xml", roots: [WORK] })).rejects.toThrow(/backup-config\.xml is not a supported attachment type\./);
     writeFileSync(join(WORK, "layout.drawio.svg"), "<svg xmlns='http://www.w3.org/2000/svg'></svg>");
     await expect(saveBotAttachment({ path: "layout.drawio.svg", roots: [WORK] })).rejects.toMatchObject({ status: 415 });
   });

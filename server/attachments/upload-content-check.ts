@@ -94,9 +94,9 @@ const ALLOWED: Readonly<Record<string, readonly SniffedKind[]>> = {
   "text/x-powershell": ["text", "shebang"], "text/x-powershell-module": ["text", "shebang"], "text/x-powershell-data": ["text", "shebang"],
   "text/x-bat": ["text", "shebang"], "text/x-cmd": ["text", "shebang"], "text/x-shellscript": ["text", "shebang"],
   "text/x-python": ["text", "shebang"], "text/x-vbs": ["text", "shebang"], "text/x-reg": ["text", "shebang"], "text/x-kix": ["text", "shebang"],
-  // A draw.io diagram and plain XML are text: both are zipped, and a compressed
-  // .drawio is still the inert download it claims to be (zip bytes are allowed).
-  "application/x-drawio": ["text", "zip"], "application/xml": ["text", "zip"],
+  // A draw.io diagram is text; a compressed one is still the inert download
+  // it claims to be (zip bytes are allowed).
+  "application/x-drawio": ["text", "zip"],
   "application/json": ["text"],
   "audio/ogg": ["ogg"], "audio/opus": ["ogg"], "audio/flac": ["flac"], "audio/x-flac": ["flac"],
   "audio/wav": ["wav"], "audio/x-wav": ["wav"], "audio/wave": ["wav"],

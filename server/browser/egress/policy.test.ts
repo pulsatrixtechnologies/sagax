@@ -128,6 +128,18 @@ describe("what each host lets a bot's browser reach", () => {
     }
   });
 
+  it("keeps our own ports shut inside an allow entry that covers a private range, and opens the rest of it", async () => {
+    // A container's host gateway: this machine under an address none of its own interfaces holds.
+    const entry = { allowed: () => true, localNetwork: false };
+    expect(await decide("server", "172.18.0.1:8799", ["172.18.0.1"], entry)).toBe("omb");
+    expect(await decide("server", "gateway.internal:8799", ["93.184.215.14", "172.18.0.1"], entry)).toBe("omb");
+    expect(await decide("server", "172.18.0.1:5432", ["172.18.0.1"], entry)).toBeNull();
+    // Without an entry the range stays what it was: the local network, refused as such.
+    expect(await decide("server", "172.18.0.1:8799", ["172.18.0.1"])).toBe("local-network");
+    // The desktop's local network switch is the person's own and is unchanged.
+    expect(await decide("desktop", "nas.local:8799", ["192.168.1.20"])).toBeNull();
+  });
+
   it("refuses when any address a name resolves to is refused", async () => {
     expect(await decide("cloud", "mixed.example:443", ["93.184.215.14", "10.0.0.1"])).toBe("local-network");
   });

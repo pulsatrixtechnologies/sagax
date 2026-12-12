@@ -245,7 +245,9 @@ Each entry is an address or CIDR range with an optional `:port` (IPv6 in
 brackets for a port: `[fd12::1]:443`). `localhost` resolves to both loopback
 addresses, so `127.0.0.1:9000` also allows `[::1]:9000` and the other way
 round, on that port only. Sagax's own ports, metadata and
-link-local addresses stay closed whatever it lists; the desktop app ignores
+link-local addresses stay closed whatever it lists: a range that covers a
+private address of this machine (a container's host gateway) opens every
+port there except Sagax's own. The desktop app ignores
 it. Every refused connection shows up in the bot's next browser result:
 `The page tried to reach "127.0.0.1:8799" (blocked: Sagax's own service)`.
 

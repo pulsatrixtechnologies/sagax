@@ -213,8 +213,13 @@ export async function refusalFor(
     if (kind === "public") continue;
     if (kind === "metadata" || kind === "link-local" || kind === "reserved") return kind;
     if (kind === "private") {
-      const open = rules.host === "desktop" ? rules.localNetwork : rules.host === "server" && rules.allowed(address, port);
-      if (open) continue;
+      if (rules.host === "desktop" && rules.localNetwork) continue;
+      if (rules.host === "server" && rules.allowed(address, port)) {
+        // An allow entry opens a private range, never our own ports inside it: this machine can answer under an address
+        // none of its interfaces holds (a container's host gateway), and the entry must not be a wider door than loopback.
+        if (rules.ownPort(port)) return "omb";
+        continue;
+      }
       return "local-network";
     }
     if (rules.ownPort(port)) return "omb";

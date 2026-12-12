@@ -6,7 +6,6 @@ import {
   filterInbox,
   inboxAge,
   inboxAgeTone,
-  inboxHash,
   inboxKey,
   inboxRisky,
   isInboxHash,
@@ -60,13 +59,11 @@ describe("filters", () => {
 });
 
 describe("the address", () => {
-  it("keeps the filters, and nothing for the defaults", () => {
-    expect(inboxHash(DEFAULT_INBOX_FILTERS)).toBe("#approvals");
+  it("reads the filters, and the defaults from the plain address", () => {
+    expect(parseInboxHash("#approvals")).toEqual(DEFAULT_INBOX_FILTERS);
     const filters = { ...DEFAULT_INBOX_FILTERS, scope: "org" as const, bot: "bot-1", kind: "question" as const, risky: true };
-    const hash = inboxHash(filters);
-    expect(hash).toBe("#approvals?scope=org&bot=bot-1&kind=question&risky=1");
-    expect(parseInboxHash(hash)).toEqual(filters);
-    expect(parseInboxHash(inboxHash({ ...DEFAULT_INBOX_FILTERS, tab: "history", q: "rm -rf" }))).toMatchObject({ tab: "history", q: "rm -rf" });
+    expect(parseInboxHash("#approvals?scope=org&bot=bot-1&kind=question&risky=1")).toEqual(filters);
+    expect(parseInboxHash("#approvals?tab=history&q=rm+-rf")).toMatchObject({ tab: "history", q: "rm -rf" });
   });
 
   it("falls back to defaults on anything unknown", () => {

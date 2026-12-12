@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { legacyWaitStillHeld } from "./legacy-wait.ts";
+import { legacyWaitStillHeld, pendingSignInWait } from "./legacy-wait.ts";
 
 describe("legacy wait after a thread settles (#5011)", () => {
   it("does not keep the bot waiting once the work thread has closed", () => {
@@ -15,4 +15,12 @@ describe("legacy wait after a thread settles (#5011)", () => {
       { threadId: "work", activity: "idle" },
     ], "work")).toBe(true);
   });
+});
+
+it("preserves only the active sign-in wait across card cleanup", () => {
+  const request = { role: "user", requestPending: true, requestSignInFailure: "Reconnect" };
+  expect(pendingSignInWait([request, { role: "bot" }])).toBe(true);
+  expect(pendingSignInWait([{ ...request, requestCancelled: true }])).toBe(false);
+  expect(pendingSignInWait([{ ...request, requestSignInFailure: undefined }])).toBe(false);
+  expect(pendingSignInWait([request, { role: "user" }])).toBe(false);
 });

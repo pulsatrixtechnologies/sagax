@@ -1,5 +1,5 @@
 import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
-import { citationReplyAction } from "@/lib/citation-reply";
+import { sendCitationReply } from "@/lib/citation-reply";
 import { useState, type RefObject, type MutableRefObject } from "react";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
 import { Square } from "lucide-react";
@@ -275,7 +275,7 @@ export function GroupRoomTranscriptPane({
       <CitationSelectionToolbar
         key={`${group.id}:${group.threadId}`}
         viewportRef={scrollRef}
-        onReply={(citation) => dispatch(citationReplyAction(citation, "group", group.id, group.threadId))}
+        onReply={(citation) => sendCitationReply(dispatch, citation, "group", group.id, group.threadId)}
         onAdd={(citation) => appendDraftAttachments(`group:${group.id}:${group.threadId}`, [citation])}
       />
       </div>

@@ -100,9 +100,18 @@ function expectMode(mode: string, label: string) {
   const status = host.querySelector("[data-page-mode]");
   expect(status?.getAttribute("data-page-mode")).toBe(mode);
   expect(host.querySelectorAll("[data-page-mode]")).toHaveLength(1);
-  expect(host.querySelector("[data-page-mode-name]")?.textContent).toBe(label);
+  // M-20261212-003 replaces both text pills with named icon buttons.
+  const active = host.querySelector("button[data-page-mode-name]");
+  expect(active?.getAttribute("aria-label")).toBe(label);
+  expect(active?.getAttribute("title")).toBe(label);
+  expect(active?.getAttribute("aria-pressed")).toBe("true");
+  expect(active?.querySelector("svg")).toBeTruthy();
+  // Announce the change outside the buttons so the bar stays icon-only.
+  expect(host.querySelector('[data-page-surface] > [role="status"]')?.textContent).toBe(label);
+  expect(status?.textContent).toBe("");
   const done = host.querySelector("[data-page-mode-done]");
-  expect(done?.textContent).toBe(t("pages.mode.done"));
+  expect(done?.querySelector("svg")).toBeTruthy();
+  expect(done?.getAttribute("title")).toBe(t("pages.mode.done"));
   expect(done?.getAttribute("aria-label")).toBe(t("pages.mode.leave", { name: label }));
 }
 
@@ -114,7 +123,7 @@ describe("one Options menu and Close", () => {
     expect([...host.querySelectorAll("[data-page-header] button")]).toEqual([host.querySelector("button[data-page-title]"), options(), host.querySelector("[data-page-close]")]);
     expect(options().getAttribute("aria-label")).toBe(t("pages.actions"));
     const menu = openMenu();
-    const actions = ["chat-toggle", "comments", "pin-bar", "fullscreen", "versions", "annotate", "present", "edit", "design-system", "share", "download-item", "decline"];
+    const actions = ["chat-toggle", "comments", "pin-bar", "fullscreen", "versions", "annotate", "present", "edit", "design-system", "share", "download-item", "decline", "customize"];
     expect(menu.querySelectorAll("button")).toHaveLength(actions.length);
     for (const action of actions) {
       const row = menu.querySelector<HTMLButtonElement>(`[data-page-${action}]`)!;
@@ -179,7 +188,7 @@ describe("one Options menu and Close", () => {
 });
 
 describe("every mode shows its name and how to leave", () => {
-  it("shows a pill and Done for each mode, and only one mode at a time", async () => {
+  it("shows a mode icon and Done for each mode, and only one mode at a time", async () => {
     const onClose = vi.fn();
     render({ onClose });
     await flush();

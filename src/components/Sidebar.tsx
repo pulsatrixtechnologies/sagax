@@ -2494,7 +2494,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
 
       <SidebarUnreadPillAbove density={density} count={unread.moreUnread.above} onJump={() => unread.jumpToUnread("above")} />
       {/* Bot list. GET /api/org 404 keeps this roster. */}
-      <div ref={listFade.ref} onScroll={() => { listFade.onScroll(); unread.measureUnread(); }} style={listFade.style} className={cn("flex-1 overflow-y-auto overflow-x-hidden pb-6 pt-1", density === "icons" ? "px-2" : "pl-3 pr-[13px]")}
+      <div ref={listFade.ref} onScroll={() => { listFade.onScroll(); unread.measureUnread(); }} style={listFade.style} className={cn("overscroll-y-none flex-1 overflow-y-auto overflow-x-hidden pb-6 pt-1", density === "icons" ? "px-2" : "pl-3 pr-[13px]")}
         data-virtual-root=""
         data-sidebar-rail={density === "icons" ? "" : undefined}
         onKeyDown={density === "icons" ? moveRailFocus : undefined}

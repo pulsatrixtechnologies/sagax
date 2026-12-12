@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { saveDraftsForReload } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 
 // Deliberately not React.lazy + Suspense. lazy() suspends on every first
@@ -12,8 +13,24 @@ import { t } from "@/lib/i18n";
 // whose server was updated since it loaded) usually stays failed for the
 // life of the page: Chromium, and so Electron, keeps the failed import in
 // its module map and rejects every later import() of it without asking the
-// network again. So a failure is logged, and a screen opened after one says
-// it could not load and offers a reload instead of silently showing nothing.
+// network again. Only a mounted screen should reload, never a speculative
+// prefetch. Without a durable retry marker the fallback avoids a reload loop.
+const retryKey = "sagax.screenReloadAt";
+
+function recoverScreen(error: unknown) {
+  if (!(error instanceof Error) ||
+    !/failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|unable to preload CSS/i.test(error.message)) return;
+  try {
+    const now = Date.now();
+    const previous = Number(sessionStorage.getItem(retryKey));
+    if (previous > 0 && now >= previous && now - previous < 60_000) return;
+    if (!saveDraftsForReload()) return;
+    sessionStorage.setItem(retryKey, String(now));
+    if (sessionStorage.getItem(retryKey) === String(now)) window.location.reload();
+  } catch {
+    // Storage or navigation denied. The existing reload button stays usable.
+  }
+}
 
 export type LazyScreen<P> = ((props: P) => ReactNode) & {
   preload: () => Promise<ComponentType<P>>;
@@ -48,7 +65,11 @@ export function lazyScreen<Props>(
       // be loaded, say so and leave the rest of the app alone.
       void preload().then(
         (component) => { if (live) setLoaded(() => component); },
-        () => { if (live) setFailed(true); },
+        (error: unknown) => {
+          if (!live) return;
+          setFailed(true);
+          recoverScreen(error);
+        },
       );
       return () => {
         live = false;
@@ -61,8 +82,7 @@ export function lazyScreen<Props>(
 }
 
 /** Stands in for a screen whose chunk could not be loaded. Only a fresh page
- * load recovers, and that is the person's click: composer drafts are kept in
- * storage, but nothing reloads on its own. Portaled, because these screens
+ * load recovers. Keep the manual action after a failed retry. These screens
  * mount in flex rows, inside dialogs and in the main pane. */
 function ScreenUnavailable() {
   return createPortal(

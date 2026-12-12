@@ -5,7 +5,7 @@ import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { PageBotStatus, pageBotStatusLine } from "../PageComposerParts";
 import { PageSurface } from "../PageViewer";
-import { PageOpenWindowItem } from "../PageOpenWindowItem";
+import { pageOpenWindowAction } from "../PageOpenWindowItem";
 import { closePagePanel, renameOpenPage } from "@/lib/open-page";
 import { withPageContext } from "@/lib/composer-attachments";
 import type { PageContextRef } from "../../../shared/data-context";
@@ -158,7 +158,7 @@ export function ChatViewPagePanel({
         onChange={(next) => renameOpenPage(next.id, next.title)}
         className="h-full min-h-0 [container-type:size]"
         scrollEndInset={waitingOverlay.height}
-        moreItems={(close) => <PageOpenWindowItem page={openPage} close={close} />}
+        extraAction={pageOpenWindowAction(openPage)}
         // The optional side transcript (the reference's canvas chat pane) is
         // the conversation toggle in Options; the page still covers the chat
         // by default, and on a narrow host it can only cover it, so the

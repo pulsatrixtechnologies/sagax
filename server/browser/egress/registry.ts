@@ -145,6 +145,7 @@ export class BrowserEgress {
       botPort: (port) => (accept ? setup.ownership.botOwned(port, accept) : setup.ownership.botOwned(port)),
       localNetwork: config?.localNetwork !== false,
       allowed: allowList(setup.host === "server" ? config?.allow : undefined),
+      named: allowList(setup.host === "server" ? config?.allow : undefined, { named: true }),
     };
   }
 

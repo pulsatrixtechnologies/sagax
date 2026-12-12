@@ -38,6 +38,7 @@ import { installAntigravityRuntime, resolveAntigravityRuntime } from "./antigrav
 import * as antigravityTemp from "./antigravity-temp.ts";
 import { VERIFICATION_TEMP_KEY, antigravityTempDir, sweepAntigravityTemp } from "./antigravity-temp.ts";
 import {
+  ANTIGRAVITY_WAIT_NOTE,
   AntigravityDriver,
   STATIC_ANTIGRAVITY_MODELS,
   antigravityPermissionMode,
@@ -822,6 +823,7 @@ describe("Antigravity driver over shared ACP", () => {
         FAKE_ACP_MODELS: "gemini-3.8-flash-high,gemini-3.8-flash-low",
         FAKE_ACP_MODES: "default,yolo,auto_edit",
         FAKE_ACP_DUMP: dump,
+        FAKE_ACP_DUMP_PROMPT: "1",
         // Inherited temp folders: replaced on Windows, passed through elsewhere.
         TEMP: fake.directory,
         TMP: fake.directory,
@@ -860,6 +862,10 @@ describe("Antigravity driver over shared ACP", () => {
     ]);
     const mcp = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8"));
     expect(mcp).toEqual([{ name: "docs", command: "docs-mcp", args: ["serve"], env: [{ name: "TOKEN", value: "scoped" }] }]);
+    // Every prompt ends on the note that keeps Antigravity from holding the turn open to wait.
+    const prompt = JSON.parse(readFileSync(`${dump}.prompt.json`, "utf8")) as Array<{ type: string; text: string }>;
+    expect(prompt.at(-1)).toEqual({ type: "text", text: ANTIGRAVITY_WAIT_NOTE });
+    expect(prompt[0]!.text).not.toContain(ANTIGRAVITY_WAIT_NOTE);
     // The Windows runtime unpacks into an app-owned folder. Checked
     // on every OS, so the macOS and Linux runs prove the dump carries TEMP.
     const expectedTemp = process.platform === "win32" ? antigravityTempDir(DATA_DIR, instanceId) : fake.directory;
@@ -996,7 +1002,7 @@ describe("Antigravity driver over shared ACP", () => {
   // the permission mode has to come from each turn: a resumed session must
   // never run under a looser mode an earlier turn left on it. The fake
   // records the mode each prompt actually ran under.
-  it("runs each turn of a pooled, resumed session under that turn's own permission mode", async () => {
+  it.each([true, false])("preserves turn permissions and replaces the process only on MCP rotation (%s)", async (rotate) => {
     ensureDirs();
     const fake = fakeRuntime();
     const dump = join(fake.directory, "dump.json");
@@ -1035,19 +1041,18 @@ describe("Antigravity driver over shared ACP", () => {
         approvalMode,
         model: "gemini-3.8-flash-high",
         cwd: fake.directory,
-        // The harness mints fresh MCP credentials every turn, so each later
-        // turn resumes the recorded session on the pooled process.
+        // Stable registrations exercise pooled mode changes. Rotation requires a fresh process.
         ...(index ? { resumeCursor: "fake-acp-session" } : {}),
-        integrations: { agents: { command: "agents-mcp", args: [], env: { TOKEN: `turn-${index}` } } },
+        integrations: { agents: { command: "agents-mcp", args: [], env: { TOKEN: rotate ? `batch-${index}` : "steady" } } },
       });
       expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+      // The dump belongs to this process only. Every replacement resumes the original session.
+      const calls = JSON.parse(readFileSync(rpcDump, "utf8")) as string[];
+      expect(calls.filter((method) => method === "session/resume")).toHaveLength(rotate && index ? 1 : 0);
       expect(promptModes()).toHaveLength(index + 1);
       expect([approvalMode, promptModes().at(-1)]).toEqual([approvalMode, native]);
     }
-    // one process throughout, each later turn resumed on it
-    expect(Number(readFileSync(launches, "utf8"))).toBe(1);
-    expect((JSON.parse(readFileSync(rpcDump, "utf8")) as string[]).filter((method) => method === "session/resume"))
-      .toHaveLength(sequence.length - 1);
+    expect(Number(readFileSync(launches, "utf8"))).toBe(rotate ? sequence.length : 1);
   });
 
   it.each(["empty", "error"] as const)(

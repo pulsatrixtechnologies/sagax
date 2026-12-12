@@ -142,7 +142,6 @@ describe("an app opened as a page has a bot chat's fades (M-20261207-049)", () =
   it("in a window of its own the bar stays a row above the app, with its hairline and no fade (M-20261207-027)", async () => {
     window.artifactWindowSelf = {
       fitContent: async () => null,
-      onPointer: () => () => {},
       isAlwaysOnTop: async () => false,
       setAlwaysOnTop: async () => true,
     } as unknown as NonNullable<typeof window.artifactWindowSelf>;

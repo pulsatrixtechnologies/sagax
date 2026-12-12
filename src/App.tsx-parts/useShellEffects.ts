@@ -4,7 +4,8 @@ import { openNotificationTarget, type AppSettingsSection } from "@/state/store";
 import { shallowEqual, useStoreSelector } from "@/state/store-selector";
 import { useOrgMemoryAuto } from "@/lib/org-memory";
 import { reportAchievement } from "@/lib/achievements";
-import { normalizeInboxDeepLink } from "@/lib/inbox-deep-link";
+import { normalizeInboxDeepLink, parseInboxViewParam } from "@/lib/inbox-deep-link";
+import { openInboxTray } from "@/lib/inbox-tray";
 import { openThreadVisible, pageOpenThreadTarget, type OpenThreadTarget } from "@/lib/open-thread-hash";
 import { clearLeftViewHash, watchViewHash } from "@/lib/view-hash";
 import { requestAbout } from "@/lib/about-ui";
@@ -77,17 +78,17 @@ export function useShellEffects(shell: ShellNavigation) {
     openThreadTarget.current = null;
     openNotificationTarget(dispatch, target, getState(), showThreads);
   }, [linkedThreadVisible, getState, showThreads, dispatch]);
-  // `#approvals` (its filters stay in the address) and `#code` (or
-  // `#code/<run>`, which then leaves the address) open their screen, at load
-  // and when the hash changes in an open tab. `#profile…` too (#6129).
+  // `#code` (or `#code/<run>`, which then leaves the address) opens its
+  // screen, at load and when the hash changes in an open tab. `#profile…` too
+  // (#6129). `#approvals…` and `#inbox` open the Inbox tray at the bell
+  // [D-20261212-052].
   useEffect(() => watchViewHash(dispatch), [dispatch]);
-  // leaving Approvals or Code drops its address, so the same link opens it
-  // again; only on leaving, so a link read at load keeps its filters
+  // leaving Code drops its address, so the same link opens it again
   const viewHashFrom = useRef(state.activeView);
   useEffect(() => {
     const from = viewHashFrom.current;
     viewHashFrom.current = state.activeView;
-    if (from !== state.activeView && (from === "approvals" || from === "code")) clearLeftViewHash(state.activeView);
+    if (from !== state.activeView && from === "code") clearLeftViewHash(state.activeView);
   }, [state.activeView]);
   // Back from a sign-in a Settings page asked for (Settings > Security: the
   // first key needs a fresh one): that page opens again.
@@ -110,10 +111,12 @@ export function useShellEffects(shell: ShellNavigation) {
     dispatch(phonePairingSettingsAction());
   }, [dispatch]);
   // `?view=inbox` and the legacy `?view=todo` / `#todo` alias pin the inbox
-  // panel when it is shown in the sidebar.
+  // panel when it is shown in the sidebar, and open the Inbox tray at the
+  // bell [D-20261212-052] (the `#inbox` hash opens it through watchViewHash).
   useEffect(() => {
     if (!normalizeInboxDeepLink(window.location)) return;
     saveSidebarAttentionPinned(true);
+    if (parseInboxViewParam(window.location.search)) openInboxTray();
   }, []);
   useExternalChatLinks(getState(), dispatch);
   // Settings > Memory sets itself up and syncs on an organization server

@@ -10,6 +10,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/local-model-failure-words.ts";
 import { IMAGE_OMITTED, fixedPartPastFold, forgetTightChatWindow, narrowCompactForWindow, refusesRequestSize, rememberTightChatWindow, smallerResend, tightChatWindow, TOOL_OUTPUT_SHORTENED } from "./chat-size-limit.ts";
+import { replyRoom } from "./chat-reply-room.ts";
 import type { OpenAIChatMessage } from "./openai-chat.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
@@ -441,14 +442,32 @@ process.stdin.on("data", (chunk) => {
     forgetTightChatWindow("window-pins");
   });
 
-  it.each([[4, 1_000], [10, 3_300]])("sends a request that fits the announced window whole (%i messages of %i bytes)", async (count, bytes) => {
+  // Changed for D-20261212-016: a local model's window keeps room for the reply (replyRoom: 2,500 of
+  // these 10,000 tokens), so the largest request that goes whole is one under the window minus that room, no longer
+  // one under the window. The second case was 10 messages of 3,300 bytes, past 80% of the window: it is the next test
+  // now, trimmed before it leaves. What this test guards is unchanged: a request with room left is never cut.
+  it.each([[4, 1_000], [10, 1_500]])("sends a request that fits the announced window whole (%i messages of %i bytes)", async (count, bytes) => {
     const f = await provider(pastWindow, { row: { max_model_len: windowTokens } });
     const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(count, bytes) });
     expect(done).toMatchObject({ ok: true });
     expect(f.requests).toHaveLength(1);
     expect(f.requests[0]!.messages).toHaveLength(count + 2);
     expect(f.requests[0]!.bytes).toBeLessThanOrEqual(windowTokens * 4);
-    if (count === 10) expect(f.requests[0]!.bytes).toBeGreaterThan(windowTokens * 4 * 0.8);
+  });
+
+  // The first send stops at the budget (7,500 of these 10,000), not at 70% of it. Aiming there left six messages
+  // from these ten 3,300-character entries before any refusal. Whole messages still round, so the kept count is a bound.
+  it("trims a request that fits the announced window but leaves the reply less than its room", async () => {
+    const f = await provider(pastWindow, { row: { max_model_len: windowTokens } });
+    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(10, 3_300) });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(1);
+    expect(f.requests[0]!.messages.length).toBeGreaterThan(6);
+    expect(f.requests[0]!.messages.length).toBeLessThan(12);
+    expect(f.requests[0]!.messages[1]).toMatchObject({ role: "assistant", content: expect.stringContaining("omitted to fit the provider's size limit") });
+    expect(f.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", content: [{ type: "text" }, { type: "image_url" }] });
+    expect(f.requests[0]!.bytes).toBeLessThanOrEqual((windowTokens - replyRoom(windowTokens)) * 4);
+    expect(f.retries()).toEqual([]);
   });
 
   it("fails with one plain message when the smaller resend is still too large", async () => {

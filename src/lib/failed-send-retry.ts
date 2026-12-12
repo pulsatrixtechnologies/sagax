@@ -36,7 +36,10 @@ export function composerImageTargetsSupport(
     const own = instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
     if (own) return Boolean(own.capabilities?.images);
     if (candidate.publicProfile) return group?.memberImageSupport?.[candidate.id] === true;
-    return false;
+    // upstream #8829: an engine list that was not read (empty) is unknown,
+    // not a no. The picture goes up and the server decides, unless the room
+    // already said this member's engine opens none.
+    return instances.length === 0 && group?.memberImageSupport?.[candidate.id] !== false;
   };
   // A direct chat whose own engine takes no pictures can still attach one
   // when the bot's photo model is available and can read it. A room does not.

@@ -4,6 +4,7 @@ import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "luci
 
 import { CUSTOM_SECRET_TARGET, PRODUCT_KEY_TARGET, credentialConfigPatch, credentialResumeOutcome, desktopCredentialSlot, isCredentialTargetId, type CredentialTargetId } from "../../shared/credential-request";
 import { VAULT_LOGIN_TARGET } from "../../shared/credential-vault";
+import { safeHttpUrl } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { api, useStore, type ConfigStatus, type Message } from "@/state/store";
 import { ASK_FIELD, ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
@@ -39,6 +40,7 @@ function ApiKeyRequestCard({
   const { dispatch } = useStore();
   const secret = message.secret!;
   const custom = secret.target === CUSTOM_SECRET_TARGET;
+  const helpUrl = safeHttpUrl(secret.helpUrl);
   const target = secret.target as CredentialTargetId;
   // A page reached through a desktop paired to another computer: a key that computer keeps in its own encrypted store can
   // only be typed there. A custom secret the server keeps is typed here like on any page.
@@ -242,9 +244,9 @@ function ApiKeyRequestCard({
                 ? "Stored securely by Sagax and never added to chat."
                 : secret.delivery === "file" ? t("secretCard.file") : t("secretCard.ref")}
             </span>
-            {secret.helpUrl ? (
+            {helpUrl ? (
               <a
-                href={secret.helpUrl}
+                href={helpUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-accent-text hover:underline"

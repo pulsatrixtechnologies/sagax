@@ -3,7 +3,7 @@
 // POSIX: callers pass mode 0o600 / 0o700 to writeFileAtomic and mkdirSync; the
 // mode bits are the protection.
 // Windows: Node reports 0o666 for every writable file and chmod only toggles
-// read-only, so this module sets an ACL (icacls) that leaves the owner,
+// read-only, so this module sets an ACL that leaves the owner,
 // SYSTEM and Administrators, with inheritance from the parent turned off.
 import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, statSync } from "node:fs";
@@ -34,45 +34,46 @@ export type IcaclsRunner = (args: string[]) => string;
  * an owner-only ACL. System32 is always where Windows keeps it. Built with
  * backslashes so a Mac unit test of the Windows path stays exact. */
 export function icaclsExecutable(env: NodeJS.ProcessEnv = process.env): string {
+  return windowsSystemDirectory(env) + "\\icacls.exe";
+}
+
+function windowsSystemDirectory(env: NodeJS.ProcessEnv = process.env): string {
   const root = (env.SystemRoot || env.SYSTEMROOT || env.windir || env.WINDIR || "C:\\Windows").replace(/[/\\]+$/, "");
-  return `${root}\\System32\\icacls.exe`;
+  return `${root}\\System32`;
 }
 
 function defaultIcaclsRunner(args: string[]): string {
   return execFileSync(icaclsExecutable(), args, { encoding: "utf8", windowsHide: true, timeout: 15_000 });
 }
 
-/** Runs the given icacls calls one after the other, off the start path, with
- * no time limit. Nothing waits for it and its failure stops nothing: the
- * next start reads the folder and applies the policy again if it is missing. */
-export type IcaclsBackgroundRunner = (calls: string[][]) => void;
+type AsyncIcaclsRunner = (args: string[], done: (error: Error | null) => void) => void;
+const defaultAsyncIcacls: AsyncIcaclsRunner = (args, done) => {
+  execFile(icaclsExecutable(), args, { windowsHide: true }, done).unref();
+};
 
-function defaultBackgroundRunner(calls: string[][]): void {
-  const [first, ...rest] = calls;
-  if (!first) return;
-  const child = execFile(icaclsExecutable(), first, { windowsHide: true }, (error) => {
-    if (!error) defaultBackgroundRunner(rest);
-  });
-  child.unref();
-}
-
+let runAsyncIcacls = defaultAsyncIcacls;
 let runIcacls: IcaclsRunner = defaultIcaclsRunner;
-let runIcaclsInBackground: IcaclsBackgroundRunner = defaultBackgroundRunner;
 let platformForTests: NodeJS.Platform | null = null;
 
-/** Tests only: replace the icacls runner and/or pretend the host is Windows. */
+/** Tests only: replace Windows runners and/or pretend the host is Windows. */
 export function setOwnerOnlyAclTestHooks(hooks: {
+  asyncIcacls?: AsyncIcaclsRunner | null;
   runner?: IcaclsRunner | null;
-  background?: IcaclsBackgroundRunner | null;
+  directory?: DirectoryRunner | null;
+  background?: BackgroundRunner | null;
   platform?: NodeJS.Platform | null;
 } | null): void {
   if (!hooks) {
+    runAsyncIcacls = defaultAsyncIcacls;
     runIcacls = defaultIcaclsRunner;
-    runIcaclsInBackground = defaultBackgroundRunner;
+    runDirectory = readOrRepair;
+    runInBackground = retryRepair;
     platformForTests = null;
     return;
   }
-  if (hooks.background !== undefined) runIcaclsInBackground = hooks.background ?? defaultBackgroundRunner;
+  if (hooks.asyncIcacls !== undefined) runAsyncIcacls = hooks.asyncIcacls ?? defaultAsyncIcacls;
+  if (hooks.directory !== undefined) runDirectory = hooks.directory ?? readOrRepair;
+  if (hooks.background !== undefined) runInBackground = hooks.background ?? retryRepair;
   if (hooks.runner !== undefined) {
     runIcacls = hooks.runner ?? defaultIcaclsRunner;
   }
@@ -116,61 +117,130 @@ export function ensureOwnerOnlyAcl(path: string, options: { directory?: boolean 
   for (const call of ownerOnlyCalls(path, Boolean(options.directory))) runIcacls(call);
 }
 
-/** The flag groups of each entry icacls prints (`name:(OI)(CI)(F)`). The
- * flags are the same in every Windows language; the names are not
- * (`AUTORITE NT\Système`, `BUILTIN\Administrateurs`). A drive letter
- * (`C:\`) is followed by a backslash, never a flag, so it is not counted. */
-function aclEntryFlags(output: string): string[] {
-  return [...output.matchAll(/:((?:\([A-Z,]+\))+)/g)].map((hit) => hit[1]!);
+// icacls display names depend on the locale and can lose characters on the
+// console code page. Read raw ACEs by SID, including types GetAccessRules
+// could omit. Pass the path as data, never as PowerShell source.
+const READ_DIRECTORY = `
+$acl = [IO.Directory]::GetAccessControl($path, 'Access')
+$raw = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
+$owner.Value
+$acl.AreAccessRulesProtected
+foreach ($ace in $raw.DiscretionaryAcl) {
+  '{0}:{1}:{2}:{3}' -f $ace.SecurityIdentifier.Value, $ace.AceType, [int]$ace.AceFlags, $ace.AccessMask
+}
+`;
+
+// /grant:r only replaces grants for the named accounts. Removing inheritance
+// afterwards would leave other explicit grants intact. Build a clean DACL
+// before touching the folder, so even a failed grant leaves old access intact.
+const REPLACE_DIRECTORY = `
+$next = [Security.AccessControl.DirectorySecurity]::new()
+$system = [Security.Principal.SecurityIdentifier]::new('${SYSTEM_SID.slice(1)}')
+$admins = [Security.Principal.SecurityIdentifier]::new('${ADMINISTRATORS_SID.slice(1)}')
+foreach ($sid in @($owner, $system, $admins)) {
+  $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')
+  $next.AddAccessRule($rule)
+}
+$next.SetAccessRuleProtection($true, $false)
+[IO.Directory]::SetAccessControl($path, $next)
+`;
+
+function directoryCommand(path: string, repair: boolean) {
+  const script = `
+$ErrorActionPreference = 'Stop'
+$path = $env:SAGAX_ACL_PATH
+$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
+${repair ? REPLACE_DIRECTORY : ""}
+${READ_DIRECTORY}`;
+  return {
+    file: windowsSystemDirectory() + "\\WindowsPowerShell\\v1.0\\powershell.exe",
+    args: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+    options: { windowsHide: true, encoding: "utf8" as const, env: { SystemRoot: process.env.SystemRoot, SAGAX_ACL_PATH: path } },
+  };
 }
 
-/** The folder carries the data-folder policy as its own entries: three
- * entries, none inherited from the parent (`(I)`), each full control for
- * the folder and what it holds, one of them the owner's account. With the
- * English names the full check (aclOutputIsOwnerOnly) must also pass; in
- * another language the names cannot be read, so the shape decides. */
+export type DirectoryCommand = ReturnType<typeof directoryCommand>;
+type DirectoryRunner = (command: DirectoryCommand) => string;
+type BackgroundRunner = (command: DirectoryCommand, done: (error: Error | null, output: string) => void) => void;
+
+const readOrRepair: DirectoryRunner = ({ file, args, options }) =>
+  execFileSync(file, args, { ...options, timeout: 15_000 });
+const retryRepair: BackgroundRunner = ({ file, args, options }, done) => {
+  execFile(file, args, options, done).unref();
+};
+
+let runDirectory = readOrRepair;
+let runInBackground = retryRepair;
+
 function dataDirAlreadyLocked(output: string): boolean {
-  const flags = aclEntryFlags(output);
-  if (flags.length !== 3 || flags.some((entry) => entry !== "(OI)(CI)(F)")) return false;
-  const owner = userInfo().username.trim().toLowerCase();
-  const names = output.toLowerCase();
-  const escaped = owner.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (!owner || !new RegExp(`(?:^|[\\s\\\\])${escaped}:\\(`, "m").test(names)) return false;
-  const englishNames = /nt authority\\system|builtin\\administrators/.test(names);
-  return englishNames ? aclOutputIsOwnerOnly(output) : true;
+  const [owner, protectedAcl, ...entries] = output.trim().split(/\r?\n/);
+  if (!owner || !/^S-1-\d+(?:-\d+)+$/.test(owner) || protectedAcl !== "True") return false;
+  // A service running as SYSTEM needs only one SYSTEM entry.
+  const expected = new Set([owner, ...REQUIRED_SID_MARKERS.map((sid) => sid.slice(1))]);
+  if (entries.length !== expected.size) return false;
+  for (const sid of expected) {
+    // AceFlags 3 = ObjectInherit | ContainerInherit, FullControl = 0x1f01ff.
+    // Exact flags exclude inherited, inherit-only and non-propagating grants.
+    if (!entries.includes(`${sid}:AccessAllowed:3:2032127`)) return false;
+  }
+  return true;
 }
 
-/** The call was stopped at its time limit (execFileSync's `timeout`). */
-function stoppedAtTimeLimit(error: unknown): boolean {
+function timedOut(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === "ETIMEDOUT";
+}
+
+const BACKGROUND_NOTICE = "[owner-only-acl] setting the data folder's permissions took too long: it continues in the background";
+const BACKGROUND_FAILURE = "[owner-only-acl] background data folder ACL repair failed";
+
+function retryIcacls([first, ...rest]: string[][]): void {
+  if (!first) return;
+  runAsyncIcacls(first, (error) => {
+    if (error) console.error(BACKGROUND_FAILURE);
+    else retryIcacls(rest);
+  });
+}
+
+// Managed machines can deny PowerShell or its .NET calls. Keep the original
+// grant-first policy there. icacls cannot attest to the exact set of SIDs.
+function fallbackToIcacls(path: string, error: unknown): void {
+  // A terminated or overflowing process is still a hard failure (#7195).
   const failure = error as { code?: unknown; signal?: unknown; killed?: unknown } | null;
-  return failure?.code === "ETIMEDOUT" || failure?.killed === true || failure?.signal === "SIGTERM";
-}
-
-/**
- * A data folder at start (Windows). Granting with (OI)(CI), and turning
- * inheritance off, make Windows rewrite the permissions of everything under
- * the folder: on a large data folder that takes longer than a call is given,
- * the call was stopped, and the server died at every start.
- *
- * So a folder that already carries the policy as its own entries
- * (dataDirAlreadyLocked) is read and left alone: no write, nothing walked.
- * Otherwise the policy is applied as before; when a call is stopped at its time limit the start goes on and the same two calls
- * run to their end in the background. Any other failure (access denied)
- * still stops the start, as before.
- */
-export function ensureOwnerOnlyDataDir(path: string): void {
-  if (!onWindows()) return;
-  let current: string | undefined;
-  try { current = runIcacls([path]); } catch { current = undefined; }
-  if (current !== undefined && dataDirAlreadyLocked(current)) return;
+  if (failure?.signal || failure?.killed || failure?.code === "ENOBUFS") throw error;
+  console.error("[owner-only-acl] PowerShell ACL check unavailable. Falling back to icacls grants then inheritance removal. Extra explicit grants may remain.");
   const calls = ownerOnlyCalls(path, true);
   try {
     for (const call of calls) runIcacls(call);
-  } catch (error) {
-    if (!stoppedAtTimeLimit(error)) throw error;
-    console.error("[owner-only-acl] setting the data folder's permissions took too long: it continues in the background");
-    runIcaclsInBackground(calls);
+  } catch (cause) {
+    if (!timedOut(cause)) throw cause;
+    console.error(BACKGROUND_NOTICE);
+    retryIcacls(calls);
   }
+}
+
+export function ensureOwnerOnlyDataDir(path: string): void {
+  if (!onWindows()) return;
+  try {
+    if (dataDirAlreadyLocked(runDirectory(directoryCommand(path, false)))) return;
+  } catch (error) {
+    // execFileSync reports both ETIMEDOUT and SIGTERM at the time limit.
+    if (!timedOut(error)) return fallbackToIcacls(path, error);
+    console.error("[owner-only-acl] PowerShell ACL read timed out. Applying and verifying the data folder permissions.");
+  }
+  const repair = directoryCommand(path, true);
+  let output: string;
+  try {
+    output = runDirectory(repair);
+  } catch (error) {
+    if (!timedOut(error)) return fallbackToIcacls(path, error);
+    console.error(BACKGROUND_NOTICE);
+    runInBackground(repair, (failure, result) => {
+      if (failure || !dataDirAlreadyLocked(result)) console.error(BACKGROUND_FAILURE);
+    });
+    return;
+  }
+  // A completed check that found unsafe access must never select the fallback.
+  if (!dataDirAlreadyLocked(output)) throw new Error("Windows data folder ACL verification failed");
 }
 
 /** True when icacls output describes an owner-only ACL (#5258). */

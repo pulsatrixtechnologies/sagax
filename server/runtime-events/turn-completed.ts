@@ -340,7 +340,9 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // group turns run on the room's thread — the speaking bot's task
       // tally is not the right home for a shared room's spend, so only
       // 1:1 task turns are tallied for now.
-      settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause, signInHandled });
+      const reconnecting = !event.ok && !stopped && !onComputer && (signInHeld || signedOut || signInHandled);
+      settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
+        reconnecting, signInHandled: signInHandled || signInHeld });
       if (speaker) {
         host.releaseTurnResources(host.turnResourceOwners.get(event.threadId));
         host.groupSpeakers.delete(event.threadId);
@@ -388,6 +390,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     // read now, settleTrackedRequest forgets the request below.
     const personTurn = !internal && !routineRun && !host.routines?.runForThread(event.threadId) &&
       host.directRequestOwners.get(event.threadId)?.origin?.kind === "user";
+    const waitingForSignIn = personTurn && turn.reconnecting;
     // #3719: the person wrote this request's line here, so its end answers them
     // (the only "done" that may interrupt: server/notify.ts notificationInterrupts)
     const answersPersonLine = personTurn && host.directRequestOwners.get(event.threadId)?.personLine === true;
@@ -415,14 +418,15 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       if (resumeQueued) host.drainQueuedSends();
       host.scheduleVoiceCallWatchdog(bot.id, event.threadId);
       host.scheduleSoloGoalRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
-      if (!turn.signInHandled) {
+      if (!turn.signInHandled && !waitingForSignIn) {
         host.scheduleFinishUntilRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
         host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn });
       }
-      if (host.store.taskByThread(bot.id, event.threadId)?.activity !== "dead") {
-        const question = event.ok && !stopped && host.openQuestionCard(event.threadId);
-        host.store.setTaskActivity(bot.id, event.threadId, question ? "waiting-on-you" : resourceOwner?.computerParkedOn !== undefined ? "parked.computer" : "idle",
-          question ? { settledQuestion: true } : undefined);
+      if (waitingForSignIn || host.store.taskByThread(bot.id, event.threadId)?.activity !== "dead") {
+        const waiting = (waitingForSignIn && resourceOwner?.computerParkedOn === undefined) ||
+          (event.ok && !stopped && host.openQuestionCard(event.threadId));
+        host.store.setTaskActivity(bot.id, event.threadId, waiting ? "waiting-on-you" : resourceOwner?.computerParkedOn !== undefined ? "parked.computer" : "idle",
+          waiting ? { settledQuestion: true } : undefined);
       }
       host.directTurnBots.delete(event.threadId);
       if (host.continueComputerSelection(event.threadId, generation, event.ok)) return;
@@ -496,7 +500,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
           : host.turnTriggers.get(event.threadId) ?? { kind: "owner" }
     });
     noteLearnedTurn(host, event, { botId: bot.id, instanceId: selection.instanceId, model: selection.model }, tokens, stopped, turn.failureCause);
-    const digestSettled = completedTurnId && !turn.signInHandled ? host.scheduleTurnDigest({
+    const digestSettled = completedTurnId && !turn.signInHandled && !waitingForSignIn ? host.scheduleTurnDigest({
         botId: bot.id,
         botName: bot.name,
         threadId: event.threadId,
@@ -592,7 +596,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     // A report with items for the person rang "needs you" from its card
     // (syncRoutineRunToSource): one piece of news, one push.
     // #3479: the same problem as the previous run was said by its first run.
-    if (!turn.signInHandled && (!routineRun || routineRunRingsDone(routineRun, host)) && !internal && !incidentsCopied && !host.computerSelectionTurns.get(event.threadId)?.selected) {
+    if (!turn.signInHandled && !waitingForSignIn && (!routineRun || routineRunRingsDone(routineRun, host)) && !internal && !incidentsCopied && !host.computerSelectionTurns.get(event.threadId)?.selected) {
       // the frame carries the bot's avatar so every desktop client can
       // show the notification under that bot's own face
       const completionDetail = routineRun

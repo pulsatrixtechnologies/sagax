@@ -27,7 +27,7 @@ require("./artifact-window-preload.cjs");
 test("artifact window preload exposes always-on-top, fit-to-content, the app window and the drawn record for a record, and OS fullscreen", async () => {
   assert.deepEqual([...exposed.keys()].sort(), ["artifactWindowSelf", "ogb"]);
   const self = exposed.get("artifactWindowSelf");
-  assert.deepEqual(Object.keys(self).sort(), ["fitContent", "isAlwaysOnTop", "onPointer", "ready", "setAlwaysOnTop", "showMain"]);
+  assert.deepEqual(Object.keys(self).sort(), ["fitContent", "isAlwaysOnTop", "ready", "setAlwaysOnTop", "showMain"]);
   assert.equal(await self.isAlwaysOnTop(), true);
   assert.equal(await self.setAlwaysOnTop(true), true);
   assert.equal(await self.fitContent({ width: 640, height: 360 }), true);
@@ -103,7 +103,7 @@ test("a page window gets the platform and its own caption controls; other window
   for (const handler of listeners.get("window:maximized-changed") ?? []) handler({}, false);
   assert.deepEqual(seen, [true]);
   // the rest of the surface is the same as any artifact window's
-  assert.deepEqual(Object.keys(exposed.get("artifactWindowSelf")).sort(), ["fitContent", "isAlwaysOnTop", "onPointer", "ready", "setAlwaysOnTop", "showMain"]);
+  assert.deepEqual(Object.keys(exposed.get("artifactWindowSelf")).sort(), ["fitContent", "isAlwaysOnTop", "ready", "setAlwaysOnTop", "showMain"]);
   assert.deepEqual(Object.keys(ogb.windowFullscreen).sort(), ["onChanged", "set", "state"]);
 });
 

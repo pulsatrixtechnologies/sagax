@@ -197,8 +197,8 @@ type QuestionCardProps = {
   /** who is asking, for the "Name has a question" line; id saves a page-target default */
   bot?: Pick<Bot, "name"> & { id?: string };
   message: Message;
-  /** told once the answer was sent (the Approvals screen shows what follows) */
-  onAnswered?: () => void;
+  /** told once the answer was sent, with its words (the Inbox tray shows what follows) */
+  onAnswered?: (answer: string) => void;
   /** the answer did not reach the bot: undo what onAnswered showed */
   onAnswerFailed?: () => void;
   /** drawn inside the pinned card over the composer (#3214): no frame of its own */
@@ -444,7 +444,7 @@ function QuestionBody({
     const requestId = card.requestId;
     dispatch({ type: "cardSettled", threadId, requestId, patch: { answered: "answer", answeredText: answer } });
     returnFocus();
-    onAnswered?.();
+    onAnswered?.(answer);
     const rememberId = rememberTarget && card.pageTargetChoice ? answer : "";
     const respond = () => dispatch({
       type: "decideRequest",

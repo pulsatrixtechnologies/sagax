@@ -10,6 +10,7 @@ import { botBubbleVars } from "@/lib/bubble-colors";
 import { mascotRowAnimated } from "@/lib/mascot-animate";
 import { peerLine } from "@/lib/peer-message";
 import { showWorkingDots } from "@/lib/turn-tail";
+import { useAwaitingTurn } from "@/hooks/use-awaiting-turn";
 import { lastNonReceipt } from "@/lib/receipts";
 import { liveActivityPhrases } from "@/lib/live-activity";
 import { useOnCall } from "@/lib/call";
@@ -95,11 +96,12 @@ export function useChatViewPresence({
   const interim = Boolean(lastMessage?.role === "bot" && lastMessage.kind === "text" && !lastMessage.turnTerminal &&
     lastMessage.turnId && liveTurns.has(lastMessage.turnId));
   const activity = liveActivityPhrases(lastMessage);
-  const waiting = Boolean(
-    bot.busy &&
-      bot.activity !== "waiting-on-you" &&
-      (interim || showWorkingDots(bot.busy, lastMessage)),
-  );
+  // The line shows from the send, not from the frame that says the bot is busy: the bubble and the line are drawn
+  // together, so the bubble is not pushed up a moment later (hooks/use-awaiting-turn).
+  const awaiting = useAwaitingTurn(bot.threadId, lastMessage, Boolean(bot.busy));
+  const waiting = bot.busy
+    ? bot.activity !== "waiting-on-you" && (interim || showWorkingDots(bot.busy, lastMessage))
+    : awaiting;
   const wasWaiting = useRef(false);
   // the reply was drawn as it was written (LiveReply): it settles in place
   // On a call the words are spoken, not typed out (same as iOS ChatLiveTail).

@@ -1788,3 +1788,36 @@ opt-out `{"off": [botId]}` or `{"bots": "none"}` in
 `DATA_DIR/grok-approval-gate.json`). Every call that reaches Sagax goes
 through the same `request.opened` path (owner setup #820, member rules
 #776-#812, safety review, security keys), whatever the engine.
+
+## A local model's window keeps room for its reply (D-20261212-016)
+
+A model served on this machine or network (`localModel`) announces its window
+(#6574). Before each request of a turn, `server/drivers/chat-reply-room.ts`
+estimates the prompt (the server's own `prompt_tokens` for the turn's previous
+request plus the new messages, figures counted at a token per digit) and, when
+it leaves the reply less than its room (the larger of 8k tokens and 15% of the
+window, at most a quarter of it and 32k), cuts it with `smallerResend`'s steps:
+tool output the model already read, then earlier history, and the newest
+round's output last. A reply the window cut off (`finish_reason: "length"`, a
+call or an answer) runs nothing: the prompt is shortened, the model is asked to
+write in smaller parts, once per step, and a second cut in a row ends the turn
+on the cut line of `shared/provider-reply-cut.ts`. A server that cancels a
+reply because its shared cache filled is asked again after a backoff, and no
+finished tool runs twice. The request never goes to another provider, and
+requests to one server are not queued one at a time here: a busy server says
+so itself (#5933) and serves interactive work first (#5928). Tests:
+`openai-chat-reply-room.test.ts`, `chat-size-limit.test.ts`.
+
+## Antigravity does not hold a turn open to wait (D-20261212-016)
+
+Antigravity keeps its turn open while a timer or a background command of its
+own still runs, and the turn then ends at the silence guard. Every Antigravity
+prompt ends with `ANTIGRAVITY_WAIT_NOTE` (`AcpSupport.promptNote`, a last text
+block of `session/prompt`): no timer or sleep inside the turn, stop background
+commands before replying, book the follow-up (wait_until, check_back, a
+routine) and end the turn. Its open connection is not always a model request
+(`quietConnection: "unknown"`), so the quiet notice and the stuck message say a
+connection is open (model, timer or background command) instead of naming the
+model; every other ACP engine keeps its words. The note lowers the risk; it
+cannot make the engine end its turn. Tests: `quiet-status.test.ts`,
+`antigravity.test.ts`.

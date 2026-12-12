@@ -92,7 +92,9 @@ describe("lazyScreen", () => {
 
   // What Chromium does: the first import() fails, and every later one rejects
   // straight away from the module map without fetching again.
+  // The manual fallback is still required once the automatic retry was used.
   it("a chunk that keeps failing shows a reload notice for that screen only, and logs it", async () => {
+    sessionStorage.setItem("sagax.screenReloadAt", String(Date.now()));
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
     const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
@@ -111,6 +113,7 @@ describe("lazyScreen", () => {
     expect(reload).not.toHaveBeenCalled();
     notice!.querySelector("button")!.click();
     expect(reload).toHaveBeenCalledTimes(1);
+    sessionStorage.removeItem("sagax.screenReloadAt");
   });
 
   it("logs a failed prefetch rather than dropping it silently", async () => {
@@ -260,7 +263,7 @@ describe("launch bundle", () => {
       "RemoteAgentSettingsPanel", "remote-desktop-panel", "RoutineCalendarPage",
       "RoutinesPage", "SettingsModal", "TeamMapPage", "TriggersPanel", "WorkspaceBackupSettings",
       "achievements/AchievementsScreen", "bot-catalog/BotCatalogModal", "code/CodePage", "code/RunView", "code/DiffView",
-      "approvals/ApprovalsPage", "approvals/ApprovalDetail", "approvals/ApprovalsHistory",
+      "approvals/InboxTray", "approvals/InboxTrayCard", "approvals/InboxTrayWaiting", "approvals/ApprovalsHistory",
       "settings/AppearanceSettings", "settings/CredentialsSettings", "settings/ProvidersSettings",
       "EnginesSettings",
     ].map((name) => `components/${name}.tsx`);

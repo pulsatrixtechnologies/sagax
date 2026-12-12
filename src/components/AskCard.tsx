@@ -6,6 +6,7 @@
 // for things that are already done.
 import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { floatingAnswerSurfaceOpen } from "@/lib/composer-focus";
 import { Check, X } from "lucide-react";
 
 export function AskCard({
@@ -190,6 +191,8 @@ export const ASK_FIELD =
  * the conversation continues. */
 export function returnFocusToComposer(): void {
   if (typeof requestAnimationFrame !== "function") return;
+  // answered in the Inbox tray: the keyboard stays there, for the next request
+  if (floatingAnswerSurfaceOpen()) return;
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea')?.focus());
 }
 

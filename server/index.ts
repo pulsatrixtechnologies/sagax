@@ -47,13 +47,15 @@ import "./safety/network-guard.ts";
 import { serverLog } from "./process/server-log-capture.ts";
 import { startEventLoopLagMonitor } from "./process/event-loop-lag.ts";
 import { settledChipLabel } from "./waits/waiting-chip.ts";
-import { legacyWaitStillHeld } from "./waits/legacy-wait.ts";
+import { legacyWaitStillHeld, pendingSignInWait } from "./waits/legacy-wait.ts";
 import { groupOwnerId, ownsGroup, unlistedOwnRooms, type GroupActor } from "./groups/group-ownership.ts";
 import { groupLeftFrameAllowed } from "./groups/group-leave.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
+import { closeReportedWork } from "./host/close-reported-work.ts";
+import { endComputerWait } from "./host/computer-park.ts";
 import { ToolGrantStore } from "./tools/tool-grants.ts";
 import { foreignToolSpelling, sagaxInternalSelfAnswers, sagaxInternalTool } from "./sagax-internal-tools.ts";
 import { createAgentCardGuard } from "./tools/agent-tool-card-guard.ts";
@@ -533,7 +535,7 @@ import {
 } from "./contracts.ts";
 import { USAGE_LIMIT } from "./drivers/retry.ts";
 import { recoveryCapabilityError } from "./automatic-recovery.ts";
-import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
+import { createCacheKeepWarm, createKeepWarmTurns, keepWarmBusy, type KeepWarmStatus } from "./cache-keepwarm.ts";
 import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
@@ -897,7 +899,7 @@ import { installLibrarySkill, installLibrarySkills, removeLibrarySkillFrom, repl
 import { InstallationPlugins } from "./plugins/installation-plugins.ts";
 import { PersonalSkills, createPersonalSkillRoutes, libraryInputFromFetched } from "./skills/personal-skills.ts";
 import { createSkillShareRoutes } from "./routes/skill-share.ts";
-import { runSkillsLibraryBootSweep } from "./skills/skills-library-migration.ts";
+import { runSkillsLibraryBootSweep, startSkillsLibraryMigration } from "./skills/skills-library-migration.ts";
 import { installedPlaybookInstructions } from "./installed-playbooks.ts";
 import { createLibraryPackageExport,
   createTeamPackageExport,
@@ -6750,8 +6752,7 @@ bindLeafHost({
   get limitFailover() { return limitFailover; },
   get emptyResponseRetry() { return emptyResponseRetry; },
   get resendUserMessage() { return resendUserMessage; },
-  get keepWarmTargets() { return keepWarmTargets; },
-  get keepWarmContext() { return keepWarmContext; },
+  get keepWarmTurns() { return keepWarmTurns; },
   get cacheKeepWarm() { return cacheKeepWarm; },
   get limitPlanDriver() { return limitPlanDriver; },
   get LIMIT_DRIVER() { return LIMIT_DRIVER; },
@@ -12743,8 +12744,7 @@ const installationCapabilityStore = new InstallationCapabilityStore(DATA_DIR, va
 migrateCapabilitiesConfigStores();
 // Skills library boot sweep (features.skillsLibrary): migrate the per-bot
 // copies that predate the library into it and apply assignments, once per
-// installation. Flag-off boots never enter this block, keeping per-bot
-// behavior byte-identical.
+// installation. Restore archived originals on a flag-off boot or a live switch.
 // It runs after the capabilities migration: since lot 5 the library index
 // lives in the sealed installation store, reachable only through the bridge
 // that migration sets. Swept before it, a moved copy got its entry in the
@@ -12756,26 +12756,7 @@ migrateCapabilitiesConfigStores();
 // sealed installation store, which a restore keeps in place. While that
 // store cannot be read (vault not ready), the sweep waits for a later boot
 // and the per-bot copies stay readable where they are.
-const SKILLS_LIBRARY_BOT_SWEEP = "skills-library-bot-sweep";
-if (skillsLibraryEnabled(cfg) && installationCapabilityBridge()) {
-  try {
-    if (!installationCapabilityStore.hasMigrated(SKILLS_LIBRARY_BOT_SWEEP)) {
-      const sweep = runSkillsLibraryBootSweep({
-        bots: store.bots,
-        patch: (botId, assignedSkills) => {
-          store.patchBot(botId, { assignedSkills });
-        }
-      });
-      const applied = sweep.outcomes.filter((outcome) => outcome.outcome !== "skipped").length;
-      if (sweep.outcomes.length) {
-        console.log(`[skills-library] boot sweep: ${applied} skill(s) migrated or deduplicated, ${sweep.outcomes.length - applied} skipped`);
-      }
-      installationCapabilityStore.markMigrated(SKILLS_LIBRARY_BOT_SWEEP);
-    }
-  } catch (error) {
-    console.error(`[skills-library] boot sweep failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+startSkillsLibraryMigration(cfg, store, installationCapabilityStore);
 // The installation's one marketplace list (server/plugins/plugin-marketplaces.ts):
 // Capabilities installs a plugin from it for everyone (MCP servers and
 // skills) or for one bot (the whole plugin, server/bots/bot-plugins.ts). Added
@@ -14300,7 +14281,7 @@ const coordinator: Coordinator = createCoordinator({
       // non-terminal. Node changes are that release signal.
       if (directThreadIds.size > 0) drainQueuedSends();
     },
-    report: (child, parent) => {
+    report: closeReportedWork(store, threadId => coordinator.activeDirect(threadId), (child, parent) => {
       peerReviews.delete(child.id);
       // A one-way send's result, failure and questions stay in its own thread,
       // but a request for the sender goes back to it. A failure says so there.
@@ -14323,12 +14304,10 @@ const coordinator: Coordinator = createCoordinator({
         return;
       }
       // A root a restart ended has no requester to tell but the person: its
-      // own conversation says why it stopped. One the person stopped
-      // themselves (Stop cancels every park, decision 4) needs no line:
-      // they pressed it, and the transcript already shows the stop.
+      // conversation says why, unless the person stopped it themselves.
       if (!parent) {
         coordinationAccountRetries.delete(child.id);
-        parkedSeats.delete(child.id);
+        endComputerWait(store, parkedSeats, child);
         const followupEnded = followupEndedRoots.has(child.id);
         const followupLine = followupEndedRoots.get(child.id);
         followupEndedRoots.delete(child.id);
@@ -14440,19 +14419,8 @@ const coordinator: Coordinator = createCoordinator({
         const source = store.bot(parent.botId);
         if (source) markTaskContextExternallyUpdated(source, parent.threadId, markUnread);
       }
-      // A direct work thread closes once its hand-off is answered, whatever
-      // the answer (unified chat, 2026-11-05): the outcome, a failure
-      // included, is on the card in the conversation that asked, which still
-      // opens the thread. Never deleted, reopened if addressed, archived once
-      // idle (background-sweep.ts). A thread whose next request is already
-      // waiting there stays open.
-      const childTask = store.taskByThread(child.botId, child.threadId);
-      if (!child.groupId && !childTask?.closedBy && !coordinator.activeDirect(child.threadId)
-        && childTask?.openedBy?.kind === "work" && childTask.openedBy.botId === parent.botId) {
-        store.setTaskClosedBy(child.botId, child.threadId,
-          { botId: parent.botId, name: store.bot(parent.botId)?.name ?? childTask.openedBy.name, at: Date.now() });
-      }
-    },
+      return true;
+    }),
     // coordinate_bots relay: the teammate's reply IS the answer, so it goes
     // to the person as it is instead of a resume turn that would only say
     // it again (perf parity round 5: one model generation off the path).
@@ -16681,8 +16649,6 @@ const emptyResponseRetry = createEmptyResponseRetry();
 // MIT, Karan Bansal): an idle Claude thread with a big context gets one
 // forked, tool-less cache read per idle stretch while its window is open,
 // instead of a full re-write on the next message. Off unless switched on.
-const keepWarmTargets = new Map<string, KeepWarmTarget>();
-const keepWarmContext = new Map<string, number>();
 /** The bot a thread's turn runs for: its own 1:1 thread, or a room's speaker. */
 function keepWarmBotFor(threadId: string): BotRecord | null {
   return store.botByThread(threadId) ?? (groupSpeakers.get(threadId) ? store.bot(groupSpeakers.get(threadId)!.botId) : null);
@@ -16711,7 +16677,7 @@ const cacheKeepWarm = createCacheKeepWarm({
     if (registry.lastSnapshot(instanceId)?.billing !== "subscription") return "keep-warm runs only on a Claude subscription sign-in";
     return null;
   },
-  busy: ({ threadId, botId }) => threadBusy(botId, threadId) || botHasActiveTurn(botId) || Boolean(store.groupByThread(threadId)?.busyBotId),
+  busy: (target) => keepWarmBusy(target, { thread: threadBusy, room: (threadId) => Boolean(store.groupByThread(threadId)?.busyBotId) }),
   overBudget: () => spendState(cfg, DATA_DIR)?.exceeded === true,
   ping: async ({ threadId, instanceId }, signal) => {
     const warm = registry.get(instanceId)?.adapter.cacheKeepWarm;
@@ -16743,6 +16709,11 @@ const cacheKeepWarm = createCacheKeepWarm({
   }
 });
 cacheKeepWarmStatus = (threadId) => cacheKeepWarm.status(threadId);
+const keepWarmTurns = createKeepWarmTurns({
+  keepWarm: cacheKeepWarm,
+  botFor: keepWarmBotFor,
+  automated: (threadId) => Boolean(directRequestOwners.get(threadId)?.automation) || activeRoutineRunForThread(threadId) !== null,
+});
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   try { agentSpans.onEvent(event); } catch (error) { reportBackgroundError(error); }
@@ -16759,20 +16730,11 @@ bus.subscribe((event: RuntimeEvent) => {
       const instanceId = event.providerInstanceId ?? dispatch?.engine.instanceId;
       if (dispatch && instanceId) accountMeter.noteHeader(dispatch.payer, instanceId, event.info);
     } else if (event.type === "thread.token-usage.updated") {
-      if (event.contextTokens !== undefined) keepWarmContext.set(event.threadId, event.contextTokens);
+      if (event.contextTokens !== undefined) keepWarmTurns.contextMeasured(event.threadId, event.contextTokens);
     } else if (event.type === "turn.started") {
-      keepWarmContext.delete(event.threadId);
-      const bot = keepWarmBotFor(event.threadId);
-      if (bot && event.providerInstanceId) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId });
-      cacheKeepWarm.noteTurnStarted(event.threadId);
+      keepWarmTurns.turnStarted(event.threadId, event.providerInstanceId);
     } else if (event.type === "turn.completed") {
-      const target = keepWarmTargets.get(event.threadId);
-      const contextTokens = keepWarmContext.get(event.threadId);
-      keepWarmTargets.delete(event.threadId);
-      keepWarmContext.delete(event.threadId);
-      // A routine run's thread is one-off: nobody comes back to it warm.
-      if (!target || routines?.runForThread(event.threadId)) return;
-      cacheKeepWarm.noteTurnCompleted(target, { ok: event.ok, stopReason: event.stopReason, contextTokens });
+      keepWarmTurns.turnCompleted(event.threadId, { ok: event.ok, stopReason: event.stopReason });
     }
   } catch (error) {
     console.warn(`cache keep-warm: ${(error as Error).message}`);
@@ -17678,7 +17640,7 @@ function pendingExpireDaysForThread(threadId: string): number {
  * not only when the engine's request.resolved happens to say so (a safety
  * hold, a bot's ask, the console never did). Still running: working. */
 function settleWaitingActivity(threadId: string): void {
-  if (openPersonCard(threadId)) return;
+  if (openPersonCard(threadId) || pendingSignInWait(store.activePath(threadId))) return;
   const next = runningTurnEngines.has(threadId) ? "working" : "idle";
   const bot = store.botByThread(threadId);
   if (bot && store.taskByThread(bot.id, threadId)?.activity === "waiting-on-you") store.setTaskActivity(bot.id, threadId, next);

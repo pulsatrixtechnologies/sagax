@@ -8,6 +8,7 @@ import {
   CACHE_TTL_MS,
   COLD_PAUSE_MS,
   createCacheKeepWarm,
+  keepWarmBusy,
   MIN_CONTEXT_TOKENS,
   PING_AFTER_MS,
   pingWasWarm,
@@ -230,6 +231,29 @@ describe("cache keep-warm", () => {
     expect(h.pings).toHaveLength(2);
   });
 
+  it("ends a live window quietly: its timer, a ping in flight and the held session all go", async () => {
+    const h = harness();
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(PING_AFTER_MS);
+    expect(h.keepWarm.status("t1")).toHaveProperty("last");
+    h.keepWarm.cancelThread("t1");
+    expect(h.keepWarm.status("t1")).toBeUndefined();
+    expect(h.liveTimers()).toBe(0);
+    expect(h.holds.at(-1)).toBeNull();
+    h.state.manual = true;
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    expect(h.keepWarm.status("t1")).not.toHaveProperty("last");
+    await h.advance(PING_AFTER_MS);
+    h.keepWarm.cancelThread("t1");
+    expect(h.aborted()).toBe(true);
+    await h.settle(WARM);
+    await h.advance(3 * 60 * MIN);
+    expect(h.keepWarm.status("t1")).toBeUndefined();
+    expect(h.pings).toHaveLength(2);
+    expect(h.booked).toHaveLength(2);
+    expect(h.holds.at(-1)).toBeNull();
+  });
+
   it("asks a busy bot again a minute later while the cache is still warm, then gives up", async () => {
     const h = harness();
     h.state.busy = true;
@@ -327,6 +351,32 @@ describe("cache keep-warm", () => {
     h.keepWarm.noteTurnCompleted({ ...T, instanceId: "claude-two" }, BIG);
     expect(h.keepWarm.status("t1")?.last).toBeUndefined();
     h.keepWarm.dispose();
+  });
+});
+
+describe("keep-warm busy scope", () => {
+  // The bot's turn runs in t1; g1 is a room with a speaker at work.
+  const busy = {
+    thread: (botId: string, threadId: string) => botId === "b1" && threadId === "t1",
+    room: (threadId: string) => threadId === "g1",
+  };
+
+  it("waits for the thread's own turn and for its room's turn", () => {
+    expect(keepWarmBusy(T, busy)).toBe(true);
+    expect(keepWarmBusy({ ...T, threadId: "g1" }, busy)).toBe(true);
+    expect(keepWarmBusy({ ...T, botId: "b2" }, busy)).toBe(false);
+  });
+
+  it("does not wait for a turn in another thread of the same bot", () => {
+    expect(keepWarmBusy({ ...T, threadId: "t2" }, busy)).toBe(false);
+  });
+
+  it("pings a thread whose bot works in another thread, instead of retrying until the window ends", async () => {
+    const h = harness({ busy: (target) => keepWarmBusy(target, busy) });
+    h.keepWarm.noteTurnCompleted({ ...T, threadId: "t2" }, BIG);
+    await h.advance(PING_AFTER_MS);
+    expect(h.pings).toHaveLength(1);
+    expect(h.keepWarm.status("t2")).toMatchObject({ state: "warm", last: { read: 154_000 } });
   });
 });
 

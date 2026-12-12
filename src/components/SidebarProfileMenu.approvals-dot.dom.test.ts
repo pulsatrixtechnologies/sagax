@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The approvals dot on the sidebar avatar opens the Approvals screen: a
+// The approvals dot on the sidebar avatar opens the Inbox tray [D-20261212-052]: a
 // button of its own beside the account button (never inside it), shown
 // while a request awaits the person, in the wide row and in the
 // foot's pill and rail avatar. Opening it never opens the account menu.
@@ -7,6 +7,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAchievementsForTests } from "@/lib/achievements";
+import { closeInboxTray, inboxTrayOpen, openInboxTray } from "@/lib/inbox-tray";
 import { setOrgApprovalsCount } from "@/lib/org-approvals";
 import type { AppState } from "@/state/store";
 
@@ -60,7 +61,11 @@ const dot = () => container.querySelector<HTMLButtonElement>("[data-avatar-appro
 // is on by default). That button has no aria-haspopup. The closed menu,
 // on the wide row and the rail, still does.
 const accountButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Sample Person"]')!;
-const opensApprovals = () => fixture.dispatch.mock.calls.filter(([action]) => action.type === "showApprovals").length;
+// each open of the Inbox tray takes the next number
+const trayNumber = () => { openInboxTray(); const now = inboxTrayOpen()!.nonce; closeInboxTray(); return now; };
+let trayBefore = 0;
+beforeEach(() => { trayBefore = trayNumber(); });
+const opensApprovals = () => (inboxTrayOpen() ? inboxTrayOpen()!.nonce - trayBefore : 0);
 
 describe("the avatar's approvals dot", () => {
   it("uses the server count, even when the store still has waiting conversations", async () => {

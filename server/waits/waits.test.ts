@@ -189,7 +189,8 @@ describe("WaitManager", () => {
     const storedAtFollowUp: number[] = [];
     h.followUp.mockImplementation(() => { storedAtFollowUp.push(JSON.parse(readFileSync(h.file, "utf8")).waits.length); });
     const reloaded = h.reload(); h.postOk = true; await reloaded.tick();
-    expect(storedAtFollowUp).toEqual([0]);
+    // A refused enqueue needs the fired wait on disk until the queue accepts it.
+    expect(storedAtFollowUp).toEqual([1]);
     expect(h.post).toHaveBeenCalledTimes(2);
     expect(h.posts).toHaveLength(1);
     expect(h.followUp).toHaveBeenCalledTimes(1);
@@ -600,4 +601,64 @@ describe("WaitManager", () => {
     h.manager.stop();
     error.mockRestore();
   });
+});
+
+it("retries a refused follow-up across restart without another probe, line or card", async () => {
+  const h = harness();
+  await h.create({ kind: "file_exists", path: "/report" }, { followUp: "Read it." });
+  h.followUp.mockImplementationOnce(() => { throw new Error("paused"); });
+  h.stamp = { size: 1, mtimeMs: 1 };
+  h.advance(5_000);
+  await h.manager.tick();
+  const calls = h.stampCalls;
+  h.stamp = null;
+  h.reload();
+  expect(h.manager.all()).toHaveLength(1);
+  expect(h.settleCard).not.toHaveBeenCalled();
+  expect(h.manager.nextWakeAt()).not.toBeNull();
+  await h.manager.tick();
+  expect(h.followUp).toHaveBeenCalledTimes(1);
+  h.advance(60_000);
+  await h.manager.tick();
+  await h.reload().tick();
+  expect(h.followUp).toHaveBeenCalledTimes(2);
+  expect(h.stampCalls).toBe(calls);
+  expect(h.post).toHaveBeenCalledTimes(1);
+  expect(h.showCard).toHaveBeenCalledTimes(1);
+  expect(h.settleCard).toHaveBeenCalledTimes(1);
+  expect(h.manager.all()).toEqual([]);
+});
+
+it.each(["throw", "missing"])("leaves no invisible wait when the card fails (%s)", async (failure) => {
+  const h = harness();
+  h.showCard.mockImplementation(() => {
+    if (failure === "throw") throw new Error("append failed");
+    return undefined;
+  });
+  await expect(h.create({ kind: "file_exists", path: "/report" }, { followUp: "Read it." }))
+    .rejects.toThrow(failure === "throw" ? "append failed" : "card");
+  expect(h.manager.all()).toEqual([]);
+  expect(h.reload().all()).toEqual([]);
+});
+
+it("preserves the card error and ignores an unfinished registration when cleanup cannot save", async () => {
+  const h = harness();
+  h.showCard.mockImplementation(() => {
+    vi.spyOn(h.manager as unknown as { save(): void }, "save").mockImplementationOnce(() => { throw new Error("disk full"); });
+    throw new Error("append failed");
+  });
+  await expect(h.create({ kind: "file_exists", path: "/report" }, { followUp: "Read it." })).rejects.toThrow("append failed");
+  expect(h.manager.all()).toEqual([]);
+  expect(h.reload().all()).toEqual([]);
+});
+
+it("recovers a written card after a failed id save without posting another", async () => {
+  const h = harness({ findCard: () => "card-1" });
+  h.showCard.mockImplementationOnce(() => {
+    vi.spyOn(h.manager as unknown as { save(): void }, "save").mockImplementationOnce(() => { throw new Error("disk full"); });
+    return "card-1";
+  });
+  await h.create({ kind: "file_exists", path: "/report" }, { followUp: "Read it." });
+  expect(h.reload().all()).toMatchObject([{ cardMessageId: "card-1" }]);
+  expect(h.showCard).toHaveBeenCalledTimes(1);
 });

@@ -52,7 +52,7 @@ try {
   for (const { id, label } of skins) {
     for (const lang of ["fr", "en"]) {
       await page.goto(`${base}?${new URLSearchParams({ skin: id, lang })}`, { waitUntil: "load" });
-      await page.waitForSelector("h1");
+      await page.waitForSelector("[data-inbox-tray]");
       await page.waitForSelector("text=/Factures|Pixel/");
       await page.waitForTimeout(300);
       await page.screenshot({ path: join(outDir, `today-box-${label}-${lang}.png`) });

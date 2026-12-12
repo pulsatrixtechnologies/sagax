@@ -244,8 +244,14 @@ A server opens more with `config.json`:
 Each entry is an address or CIDR range with an optional `:port` (IPv6 in
 brackets for a port: `[fd12::1]:443`). `localhost` resolves to both loopback
 addresses, so `127.0.0.1:9000` also allows `[::1]:9000` and the other way
-round, on that port only. Sagax's own ports, metadata and
-link-local addresses stay closed whatever it lists; the desktop app ignores
+round, on that port only. Metadata and link-local addresses stay closed
+whatever it lists, and so do Sagax's own ports on loopback and on this
+machine's addresses. A range without a port (`192.168.1.0/24`) opens every
+port of the private addresses it covers except the numbers Sagax's own
+listeners use, because this machine can answer under an address it does not
+hold (a container's host gateway). A service on another machine that uses one
+of those numbers opens when the entry names that machine (`10.0.0.5`) or that
+port (`10.0.0.0/24:8080`). The desktop app ignores
 it. Every refused connection shows up in the bot's next browser result:
 `The page tried to reach "127.0.0.1:8799" (blocked: Sagax's own service)`.
 

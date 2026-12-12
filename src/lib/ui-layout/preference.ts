@@ -3,6 +3,7 @@
 // read; mirrors them on every save so Appearance rows and old readers keep working.
 import { useSyncExternalStore } from "react";
 
+import { mergeUiLayout } from "../../../shared/ui-layout";
 import { fillMissingAtDefault } from "./ordered-of";
 import { defaultZoneOrder } from "./registry";
 import type { UiLayoutV1, UsagePlacement, ZoneId, ZoneLayout } from "./types";
@@ -133,7 +134,7 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
     const usagePlacement = isUsagePlacement(record.usagePlacement)
       ? record.usagePlacement
       : (fallback.usagePlacement ?? "inBar");
-    return { order, hidden, left, usagePlacement };
+    return { ...record, order, hidden, left, usagePlacement };
   }
   if (order.length === 0 && hidden.length === 0) {
     order = [...fallback.order];
@@ -145,7 +146,7 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
     hidden,
     fallback.order,
   );
-  return { order, hidden };
+  return { ...raw, order, hidden };
 }
 
 /** Parse stored JSON. Missing or broken values become the default. */
@@ -160,11 +161,20 @@ export function parseUiLayout(raw: string | null | undefined): UiLayoutV1 {
       return fallback;
     }
     const zonesRaw = record.zones as Record<string, unknown>;
-    const zones = {} as UiLayoutV1["zones"];
+    const zones = { ...zonesRaw } as UiLayoutV1["zones"];
     for (const zoneId of ZONE_IDS) {
       zones[zoneId] = normalizeZone(zoneId, zonesRaw[zoneId], fallback.zones[zoneId]);
     }
-    return { version: 1, zones };
+    const layout = { ...parsed, version: 1 as const, zones } as UiLayoutV1;
+    const bar = layout.pageBar;
+    if (typeof bar?.person === "string") {
+      const order = normalizeStringList(bar.order);
+      const shown = normalizeStringList(bar.shown).filter((id) => order.includes(id));
+      layout.pageBar = { ...bar, order, shown };
+    } else if (bar !== null) {
+      delete layout.pageBar;
+    }
+    return layout;
   } catch {
     return fallback;
   }
@@ -296,9 +306,10 @@ export function getUiLayout(): UiLayoutV1 {
 }
 
 export function setUiLayout(next: UiLayoutV1): void {
-  const normalized = parseUiLayout(serializeUiLayout(next));
+  // A draft may predate a field added by another window or device.
+  const normalized = parseUiLayout(mergeUiLayout(JSON.stringify(read()), JSON.stringify(next)));
   session = normalized;
-  const raw = serializeUiLayout(normalized);
+  const raw = JSON.stringify(normalized);
   try {
     const local = storage();
     local?.setItem(UI_LAYOUT_KEY, raw);
@@ -312,8 +323,17 @@ export function setUiLayout(next: UiLayoutV1): void {
   emit();
 }
 
+/** Reset the fields this client owns. A missing bar on the wire means
+ * "unchanged" to clients that also accept writes from older phones. */
+export function resetLayoutDraft(layout: UiLayoutV1): UiLayoutV1 {
+  const defaults = defaultUiLayout();
+  const zones = { ...layout.zones };
+  for (const id of ZONE_IDS) zones[id] = { ...zones[id], ...defaults.zones[id] };
+  return { ...layout, zones, pageBar: null };
+}
+
 export function resetUiLayoutToDefaults(): UiLayoutV1 {
-  const next = defaultUiLayout();
+  const next = resetLayoutDraft(getUiLayout());
   setUiLayout(next);
   return next;
 }

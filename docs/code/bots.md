@@ -329,7 +329,7 @@ quote must be in the person's own message.
 
 - `sagax_approvals` (agents catalog, `server/drivers/agents-approvals-tools.ts`,
   every owned bot, not in `CHIEF_ONLY_TOOL_NAMES`; route `/api/internal/approvals`,
-  `server/approvals/primary-approvals.ts`): `list` (the person's Approvals screen,
+  `server/approvals/primary-approvals.ts`): `list` (the person's Inbox,
   `inboxPending`, kept by `primaryAnswerable`; a short handle `c` + 7 hex,
   never an id), `answer` (allow, always_allow, always_allow_this, deny,
   always_deny, answer for a question), `cancel` (the card's turn).

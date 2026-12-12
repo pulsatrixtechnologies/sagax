@@ -40,6 +40,25 @@ const planSchema = z.object({
   ])).min(1).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`),
 }).strict();
 
+/** The keys the object at `path` takes. Undefined below the levels a call spells out. */
+function takenKeys(path: readonly PropertyKey[]): string | undefined {
+  const last = path.at(-1);
+  if (last === "fields") return Object.keys(fieldsSchema.shape).join(", ");
+  if (last === "modelSelection") return "instanceId, model, effort, variant, auto";
+  if (path.length === 2 && path[0] === "operations") return "action, key (create) or botId (update), fields";
+  return path.length ? undefined : Object.keys(planSchema.shape).join(", ");
+}
+
+/** The first problem, with where it is. A wrong or missing value also names what that object takes. */
+function planProblem(error: z.ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return "Invalid team setup";
+  const where = issue.path.length ? `${issue.path.map(String).join(".")}: ` : "";
+  const keys = issue.code === "unrecognized_keys" ? takenKeys(issue.path)
+    : issue.code === "invalid_union" || issue.code === "invalid_type" ? takenKeys(issue.path) ?? takenKeys(issue.path.slice(0, -1)) : undefined;
+  return `${where}${issue.message}${keys ? `. It takes ${keys}.` : ""}`;
+}
+
 /** A plan a bot that is not a Primary Bot may ask for: one new bot in its own
  * team, and nothing else. */
 function creatorPlan(bot: BotRecord, request: Pick<TeamSetupRequest, "operations" | "newTeams" | "deletion" | "suggestion" | "pluginImport">): boolean {
@@ -327,7 +346,7 @@ export class TeamSetupRequestService {
 
   private prepare(args: SetupArgs) {
     const parsed = planSchema.safeParse(args.plan);
-    if (!parsed.success) throw new TeamSetupError(parsed.error.issues[0]?.message ?? "Invalid team setup");
+    if (!parsed.success) throw new TeamSetupError(planProblem(parsed.error));
     const chief = this.requester(args.botId, "any");
     const combined = new Map<string, typeof parsed.data.operations[number]>();
     for (const operation of parsed.data.operations) {

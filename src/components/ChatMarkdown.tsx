@@ -941,7 +941,7 @@ export function Callout({ kind, title, dir, children }: { kind: CalloutKind; tit
         <Icon size={14} aria-hidden="true" className="shrink-0" />
         <span>{title || t(style.label)}</span>
       </div>
-      <div className="text-ink [&>*+*]:mt-2">{children}</div>
+      <div className="text-ink [&>:where(:not(:first-child))]:mt-2">{children}</div>
     </div>
   );
 }
@@ -1404,7 +1404,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   const wideTable = /(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)/.test(source);
   return (
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
-    <div className="chat-md min-w-0 [&>*+*]:mt-2">
+    <div className="chat-md min-w-0 [&>:where(:not(:first-child))]:mt-2">
       <Markdown
         remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations,
           // A plain path is a file link only on a surface that can open it: the

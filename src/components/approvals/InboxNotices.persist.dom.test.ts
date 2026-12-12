@@ -22,11 +22,13 @@ vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => {}, requestUpdat
 vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => {} }));
 
 import { useInboxNotices, useSidebarNotices } from "@/lib/inbox-notices";
-import { InboxNoticesGroup, InboxNoticesSource } from "./InboxNotices";
+import { InboxNoticesSource } from "./InboxNotices";
+// [D-20261212-052] the Inbox tray draws a notice as a row; open, it carries its words, its action and its close
+import { InboxNoticeItem } from "./InboxTrayRows";
 
 // The same closed memory, read wherever the notice is drawn. A failed update
 // is a sidebar card (D-20261210-037); this still closes that occurrence.
-const Inbox = () => createElement(InboxNoticesGroup, { notices: [...useInboxNotices(), ...useSidebarNotices()] });
+const Inbox = () => createElement("div", null, [...useInboxNotices(), ...useSidebarNotices()].map((notice) => createElement(InboxNoticeItem, { key: notice.id, notice, open: true, onOpen: () => {} })));
 
 const engine = (expired: boolean) => ({ instanceId: "e1", displayName: "Acct", myTurns: expired ? "expired" : "ok" });
 const runs = (...ids: string[]) => ids.map((id) => ({ id }));

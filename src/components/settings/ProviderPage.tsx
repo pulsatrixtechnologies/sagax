@@ -62,7 +62,8 @@ import { BotsLinkAdvanced, BotsLinkSection, botsLinkOnPage, useBotsLink } from "
 import { ProviderModels, activeModelProviders, useModelSwitches } from "./ModelSwitchesSettings";
 import { RunsWith, runsWithShown, useProviderRunsWith } from "../RunsWith";
 import { ContextSize, contextSizeShown, useProviderContextSizes } from "../ContextSize";
-import { accountAddress, accountName, accountRows, modelsAndUses, usesWords } from "./provider-summary";
+import { accountAddress, accountName, accountPlan, accountRows, modelsAndUses, usesWords } from "./provider-summary";
+import { useAccountPlans } from "./useAccountPlans";
 import { AccountSwitchRows } from "./AccountSwitchRows";
 import { AccountSignIn, SignInState, SignInSteps, signInWay, useAccountSignIn } from "./AccountSignIn";
 import {
@@ -598,6 +599,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const name = row.slot ? t("engineConnect.account.second") : accountName(row, group, list.instances, index, total);
   const address = row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
   const state = row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
+  const plan = accountPlan(row, useAccountPlans());
   const tone = row.state === "connected" ? "success" : row.state === "reconnect" ? "warning" : "neutral";
   const action = lineAction(row, list);
   const way = signInWay(instance, mine, row.slot);
@@ -680,6 +682,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
           <span className="block text-[12px] leading-4 text-ink-secondary [overflow-wrap:anywhere]" data-provider-account-line={row.id}>
             {address && <><span data-provider-account-address="">{address}</span> · </>}
             <StatusText tone={tone}>{state}</StatusText>
+            {plan && <> · {plan}</>}
           </span>
         </span>
         {flow.running

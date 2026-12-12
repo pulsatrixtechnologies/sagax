@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -840,6 +841,58 @@ describe.each<Provider>(["openai-compat", "grok", "minimax"])("%s structured too
 });
 
 describe("structured tool execution boundaries", () => {
+  // upstream #8906: a service that checks the reasoning it gave refuses the
+  // next round when the fragments it streamed come back as separate blocks.
+  it.each([
+    {
+      name: "summary fragments followed by an opaque block at the same index",
+      deltas: [
+        { type: "reasoning.summary", format: "fixture-format-a", index: 0, summary: "Read " },
+        { type: "reasoning.summary", format: "fixture-format-a", index: 0, summary: "the note." },
+        { type: "reasoning.encrypted", format: "fixture-format-a", index: 0, id: "trace", data: "synthetic-opaque-data" },
+      ],
+      expected: [
+        { type: "reasoning.summary", format: "fixture-format-a", index: 0, summary: "Read the note." },
+        { type: "reasoning.encrypted", format: "fixture-format-a", index: 0, id: "trace", data: "synthetic-opaque-data" },
+      ],
+    },
+    {
+      name: "two signed text blocks, the second signed by a late fragment",
+      deltas: [
+        { type: "reasoning.text", format: "fixture-format-b", index: 0, text: "", signature: "synthetic-signature-0" },
+        { type: "reasoning.text", format: "fixture-format-b", index: 1, text: "Check " },
+        { type: "reasoning.text", format: "fixture-format-b", index: 1, text: "the note." },
+        { type: "reasoning.text", format: "fixture-format-b", index: 1, signature: "synthetic-signature-1" },
+      ],
+      expected: [
+        { type: "reasoning.text", format: "fixture-format-b", index: 0, text: "", signature: "synthetic-signature-0" },
+        { type: "reasoning.text", format: "fixture-format-b", index: 1, text: "Check the note.", signature: "synthetic-signature-1" },
+      ],
+    },
+  ])("sends $name back whole to a service that checks them", async ({ deltas, expected }) => {
+    const f = await fixture((request, response, round) => {
+      if (round === 1) {
+        return sse(response, [
+          ...deltas.map((detail) => chunk({ reasoning_details: [detail] })),
+          chunk({ content: null, tool_calls: [toolCall()] }, "tool_calls"),
+        ]);
+      }
+      const details = request.messages.find((message) => message.role === "assistant")?.reasoning_details;
+      if (!isDeepStrictEqual(details, expected)) {
+        response.writeHead(400, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: { message: "The reasoning blocks do not match the previous answer." } }));
+        return;
+      }
+      answer(response);
+    });
+    await f.start();
+    await f.decide();
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(2);
+    expect(f.requests[1].messages.find((message) => message.role === "assistant")?.reasoning_details).toEqual(expected);
+    expect(f.effects()).toEqual([{ name: "receipt", value: "done" }]);
+  });
+
   it.each(["JSON", "SSE"] as const)("preserves opaque reasoning details and their original order through %s tool continuation", async (format) => {
     const details = [
       { type: "reasoning.text", id: "trace-text", format: "fixture-format", index: 2, text: "Opaque reasoning text", signature: "synthetic-text-signature" },

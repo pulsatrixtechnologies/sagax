@@ -252,3 +252,19 @@ describe("a routine run's question card reaches its person", () => {
     }
   });
 });
+
+it.each(["gate", "choice"])("keeps the other request waiting after resolving %s", async (first) => {
+  const h = harness();
+  const { threadId } = await startedRun(h);
+  const send = (rest: Record<string, unknown>) => h.event(threadId!, rest);
+  send({ type: "request.opened", requestType: "permission", requestId: "gate", summary: "Publish draft" });
+  const since = h.manager.listRuns()[0]!.waitingSince;
+  send({ type: "request.opened", requestType: "question", requestId: "choice", summary: "Which color?" });
+  send({ type: "request.resolved", requestId: first });
+  send({ type: "request.resolved", requestId: first });
+  expect(h.manager.listRuns()[0]).toMatchObject({
+    status: "waiting", waitingSince: since, attention: expect.stringContaining(first === "gate" ? "Which color?" : "Publish draft"),
+  });
+  send({ type: "request.resolved", requestId: first === "gate" ? "choice" : "gate" });
+  expect(h.manager.listRuns()[0]!.status).toBe("running");
+});

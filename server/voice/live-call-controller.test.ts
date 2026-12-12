@@ -765,6 +765,42 @@ describe("LiveCallController relay", () => {
     });
   });
 
+  it("speaks the bot's summary once after a teammate returns without a new prompt", async () => {
+    const t = await live();
+    t.message({ id: "arrival", kind: "activity", roomRequest: { id: "review", phase: "result" } });
+    t.message({ id: "job", role: "user", text: "Refresh" });
+    t.patch({ id: "other", requestMessageId: "job", text: "Scheduled report", turnTerminal: true });
+    const summary = { id: "summary", text: "The proof is ready.", turnTerminal: true };
+    t.patch(summary);
+    t.patch(summary);
+    t.patch({ ...summary, id: "unrelated" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary")).toEqual([expect.objectContaining({ content: summary.text })]);
+  });
+
+  it("recognizes a returned result by the original spoken request after its first answer", async () => {
+    const t = await live();
+    t.settings.readTypedReplies = false;
+    hear(t, "Check the drawing", 100);
+    await delegate(t, "drawing", 300);
+    t.patch({ id: "ack", requestMessageId: "m1", text: "Checking.", turnTerminal: true });
+    t.message({ id: "arrival", kind: "activity", roomRequest: { id: "review", phase: "result" } });
+    t.patch({ id: "result", requestMessageId: "m1", text: "Approved.", turnTerminal: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary").map(row => row.content)).toEqual(["Checking.", "Approved."]);
+  });
+
+  it("keeps the return of a muted typed exchange silent", async () => {
+    const t = await live();
+    t.settings.readTypedReplies = false;
+    t.message({ id: "note", role: "user", text: "Ask for a proof", sendId: "draft" });
+    t.patch({ id: "ack", requestMessageId: "note", text: "Checking", turnTerminal: true });
+    t.message({ id: "arrival", kind: "activity", roomRequest: { id: "review", phase: "result" } });
+    t.patch({ id: "summary", requestMessageId: "note", text: "Ready", turnTerminal: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary")).toEqual([]);
+  });
+
   // A typed message goes to the bot, not to the voice. Mirroring it into the
   // voice when it is typed made GPT-Live answer it at once, and then again
   // when the bot's answer was relayed: the person heard two answers.

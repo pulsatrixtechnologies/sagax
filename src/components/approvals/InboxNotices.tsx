@@ -8,11 +8,12 @@
 // upgrading, the server unavailable, and Perspicax unreachable
 // [D-20261210-038].
 // One source (InboxNoticesSource, mounted once in the shell) computes them and
-// publishes them (src/lib/inbox-notices.ts); the Inbox's Waiting tab lists its
-// own, the sidebar stack draws the others. The requests waiting on the person
+// publishes them (src/lib/inbox-notices.ts); the Inbox tray's Waiting tab lists
+// its own as rows of its stack (InboxTrayRows.tsx, D-20261212-052), the sidebar
+// stack draws the others. The requests waiting on the person
 // are the Inbox's own list: no notice repeats them.
 import { useContext, useEffect, useState } from "react";
-import { CircleAlert, KeyRound, Lightbulb, Sparkles, X } from "lucide-react";
+import { CircleAlert, KeyRound, Lightbulb, Sparkles } from "lucide-react";
 import { useConnectionNotice } from "@/lib/connection-notice";
 import { limitLine, useEngineLimits } from "@/lib/limit-resets";
 import { dismissLimitNotice, dismissNotice, forgetNotice, limitNoticeDismissed, noticeDismissed } from "@/lib/limit-notice-dismissals";
@@ -25,7 +26,6 @@ import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
 import { retryLiveEventsNow } from "@/lib/live-events";
 import { hostedMember } from "@/lib/onboarding";
 import { isRoutineProblemRun } from "@/lib/routines";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { canOpenPersonalHere, connectionNoticeText, openPersonal } from "../ConnectionNotice";
@@ -38,14 +38,6 @@ export const NOTICE_ICON = { wait: KeyRound, fix: CircleAlert, new: Sparkles, ti
 export const NOTICE_LABEL = {
   wait: "sidebar.notices.wait", fix: "sidebar.notices.fix",
   new: "sidebar.notices.new", tip: "sidebar.notices.tip",
-} as const;
-
-/** The family's tile, from the skin's own tones. */
-const TILE = {
-  wait: "bg-warning/20 text-warning",
-  fix: "bg-danger/15 text-danger",
-  new: "bg-control text-ink-secondary",
-  tip: "bg-control text-ink-secondary",
 } as const;
 
 /** [D-20261211-016] A bot stopped by a refused engine access: which access
@@ -105,7 +97,7 @@ function useNoticeSource(): InboxNotice[] {
     if (noticeDismissed(id)) continue;
     const providers = () => dispatch({ type: "toggleAppSettings", open: true, section: "providers" });
     notices.push({ id, family: "fix", title: t("inbox.lostAccess.title", { bot: lost.botName || t("access.thisBot"), engine: lost.engine }),
-      body: t(LOST_ACCESS_CAUSE[lost.cause]),
+      body: t(LOST_ACCESS_CAUSE[lost.cause]), ...(lost.botId ? { botId: lost.botId } : {}),
       action: lost.cause === "plan_access" ? { label: t("access.chooseModel"), run: () => openModelWindow(lost.botId) }
         : lost.cause === "key_refused" ? { label: t("settings.group.connectedAccounts"), run: providers }
           : { label: t("engineConnect.reconnect", { name: lost.engine }), run: providers },
@@ -165,43 +157,4 @@ export function InboxNoticesSource() {
   useEffect(() => { publishInboxNotices(notices); });
   useEffect(() => () => publishInboxNotices([]), []);
   return null;
-}
-
-/** The Inbox's notice items, above the requests: a row each, like the
- * requests' rows (its family's tile where a request has its bot), its own
- * action, and a close that remembers as the notice always did. */
-export function InboxNoticesGroup({ notices }: { notices: readonly InboxNotice[] }) {
-  if (notices.length === 0) return null;
-  const label = t("settings.section.notifications");
-  return (
-    <section data-inbox-notices="" aria-label={label} className="border-t border-hairline/40 px-6 py-2.5 max-sm:px-4">
-      <div className="flex items-center gap-2">
-        <h2 className="text-[13px] font-semibold text-ink">{label}</h2>
-        <span className="rounded-full bg-control px-1.5 py-px text-[11px] font-medium tabular-nums text-ink-secondary">{notices.length}</span>
-      </div>
-      <ul className="mt-1.5 max-h-[34vh] overflow-y-auto">
-        {notices.map((notice) => {
-          const Icon = NOTICE_ICON[notice.family];
-          return (
-            <li key={notice.id} data-inbox-notice={notice.family} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
-              <span aria-hidden="true" className={cn("flex size-[30px] shrink-0 items-center justify-center rounded-full", TILE[notice.family])}>
-                <Icon size={15} strokeWidth={2} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-[11.5px] text-ink-tertiary">{t(NOTICE_LABEL[notice.family])}</div>
-                <div data-inbox-notice-title="" className="text-[13.5px] leading-5 text-ink">{notice.title}</div>
-                {notice.body && <div className="text-[12px]/4 text-ink-secondary">{notice.body}</div>}
-              </div>
-              {notice.action && (
-                <button type="button" data-inbox-notice-action="" className="ui-button shrink-0" onClick={notice.action.run}>{notice.action.label}</button>
-              )}
-              <button type="button" data-inbox-notice-close="" className="ui-icon-button shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" aria-label={t("connectionNotice.dismiss")} title={t("connectionNotice.dismiss")} onClick={notice.dismiss}>
-                <X size={14} aria-hidden="true" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
 }

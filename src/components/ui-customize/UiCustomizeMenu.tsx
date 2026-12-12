@@ -11,7 +11,7 @@
 // replaces Copy or Paste. And a row with its own menu keeps it alone: the two
 // never show at once.
 import { createPortal } from "react-dom";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -265,9 +265,8 @@ export function useCustomizeMenu(
   const labelId = useId();
   // Same placement as every other context menu: stay in the window, flip up
   // near the bottom (D-20261127-005).
-  // Refit when an asynchronous action list grows or switches to an input.
-  const placement = useMemo(() => menu && { ...menu }, [menu, actions]);
-  useMenuInWindow(menuRef, placement);
+  // The hook measures after every render, including when page actions load.
+  useMenuInWindow(menuRef, menu);
 
   useLayoutEffect(() => {
     if (menu && opener) focusFirstMenuItem(menuRef.current);

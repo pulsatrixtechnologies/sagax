@@ -13,6 +13,7 @@
 //   reaches OpenAI (off);
 //   no speech and no work for idleMinutes → hang up.
 // Nothing said on the call is logged; the summary line has counters only.
+import { LiveCallRequests } from "./live-call-requests.ts";
 import { randomUUID } from "node:crypto";
 import { spokenConsent } from "../../shared/call-consent.ts";
 import {
@@ -186,11 +187,7 @@ interface Call {
   parallelRequests: Map<string, string>;
   /** typed user messages on the thread (id → text), until their answer arrives */
   typedTexts: Map<string, string>;
-  /** Lines a drain delivered together, as one turn answering the last of
-   * them: each drained line → its batch. `drainBatch` is the batch still
-   * being appended (drained lines arrive back to back). */
-  batches: Map<string, string[]>;
-  drainBatch: string[] | null;
+  requests: LiveCallRequests;
   spokenAnswers: Set<string>;
   pendingEnd: LiveEndReason | null;
   timers: Set<Timer>;
@@ -343,8 +340,7 @@ export class LiveCallController {
       queuedIds: new Set(),
       parallelRequests: new Map(),
       typedTexts: new Map(),
-      batches: new Map(),
-      drainBatch: null,
+      requests: new LiveCallRequests(),
       spokenAnswers: new Set(),
       pendingEnd: null,
       timers: new Set(),
@@ -621,10 +617,11 @@ export class LiveCallController {
       } else if (result.kind === "parallel") {
         call.parallelRequests.set(result.messageId, result.title);
         if (result.waiting) this.append(call, "commentary", LIVE_COPY.parallelWaiting(result.title), id);
-      } else if (result.kind === "steered") {
+      } else {
+        call.requests.remember(result.messageId, "call");
         call.pendingCall.add(result.messageId);
-        call.claimNextTerminal = true;
-      } else call.pendingCall.add(result.messageId);
+        if (result.kind === "steered") call.claimNextTerminal = true;
+      }
     } catch (error) {
       if (error instanceof LiveCallSignedOutError) {
         this.endSignedOut(call, id);
@@ -723,7 +720,7 @@ export class LiveCallController {
   private onMessage(call: Call, type: "message" | "message.patch", message: Message): void {
     if (call.state.status === "ended") return;
     this.touch(call);
-    if (type === "message") this.trackDrain(call, message);
+    const typed = type === "message" && call.requests.observe(message, call.personKey);
     if (message.role === "user") {
       if (type !== "message" || message.kind !== "text") return;
       if (message.via === "call" && message.parallelTask?.role === "request") {
@@ -732,7 +729,7 @@ export class LiveCallController {
       } else if (message.via === "call") {
         if (message.queueId) call.queuedIds.delete(message.queueId);
         call.pendingCall.add(message.id);
-      } else if (this.typedByCaller(call, message)) {
+      } else if (typed) {
         // Only the bot answers a typed message. Telling the voice now made it
         // answer too, and then again when the bot's answer was relayed.
         call.typedTexts.set(message.id, message.text ?? "");
@@ -785,34 +782,10 @@ export class LiveCallController {
     for (const chunk of chunks) this.append(call, "commentary", chunk, null);
   }
 
-  /** A line the caller typed in a client (every client sends a sendId with
-   * what is typed), as the same person. Not a peer bot's line (coordinate_bots,
-   * start_thread: the answer goes back to that bot), not a line a
-   * routine, a webhook or the local API added (no sendId, or via "api"), not
-   * a line a worker relayed for someone else (the Slack relay, any guarded
-   * send: relayed), and not another member's line in a shared workspace. */
-  private typedByCaller(call: Call, message: Message): boolean {
-    if (message.peerAsk || message.aside || message.relayed || message.via === "api" || !message.sendId) return false;
-    return message.sender?.id === call.personKey;
-  }
-
-  /** Keep the lines one drain delivered together: they arrive back to back,
-   * and any other message closes the batch. */
-  private trackDrain(call: Call, message: Message): void {
-    if (message.role !== "user" || message.kind !== "text" || !message.queueId) {
-      call.drainBatch = null;
-      return;
-    }
-    call.drainBatch ??= [];
-    call.drainBatch.push(message.id);
-    call.batches.set(message.id, call.drainBatch);
-    if (call.batches.size > 200) call.batches.delete(call.batches.keys().next().value!);
-  }
-
   private onAnswer(call: Call, message: Message): void {
     const request = message.requestMessageId;
     // A drained turn answers every line of its batch, not only the last one.
-    const batch = request === undefined ? [] : call.batches.get(request) ?? [request];
+    const batch = request === undefined ? [] : call.requests.batches.get(request) ?? [request];
     // A batch that holds a spoken line is the call's: answered aloud, even
     // when a typed line came last.
     const forCall = batch.some((id) => call.pendingCall.has(id)) || call.claimNextTerminal || (request === undefined && call.pendingCall.size > 0);
@@ -821,11 +794,12 @@ export class LiveCallController {
       for (const id of batch) {
         call.pendingCall.delete(id);
         call.typedTexts.delete(id);
-        call.batches.delete(id);
+        call.requests.batches.delete(id);
       }
     };
-    if (!forCall && typed === undefined) return;
-    if (!forCall && !this.deps.settings().readTypedReplies) {
+    const readTyped = this.deps.settings().readTypedReplies;
+    if (!forCall && typed === undefined && !call.requests.takeUpdate(message, readTyped)) return;
+    if (!forCall && typed !== undefined && !readTyped) {
       // Off means nothing about a typed exchange reaches OpenAI, not even as context.
       settle();
       call.spokenAnswers.add(message.id);

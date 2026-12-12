@@ -204,21 +204,8 @@ export function searchInboxHistory(rows: readonly InboxHistoryEntry[], q: string
 
 const SCOPES: readonly InboxScopeFilter[] = ["all", "mine", "org", "team", "ignored"];
 
-/** The filters, as the part of the address after `#approvals`. Defaults are
- * left out, so the plain screen is just `#approvals`. */
-export function inboxHash(filters: InboxFilters): string {
-  const params = new URLSearchParams();
-  if (filters.tab !== "pending") params.set("tab", filters.tab);
-  if (filters.scope !== "all") params.set("scope", filters.scope);
-  if (filters.bot) params.set("bot", filters.bot);
-  if (filters.kind) params.set("kind", filters.kind);
-  if (filters.risky) params.set("risky", "1");
-  if (filters.tab !== "pending" && filters.q.trim()) params.set("q", filters.q.trim().slice(0, 200));
-  const query = params.toString();
-  return query ? `#approvals?${query}` : "#approvals";
-}
-
-/** Whether an address opens the Approvals screen. */
+/** Whether an address opens the Inbox (its tray at the bell): `#approvals`,
+ * then `?tab=…&scope=…&bot=…&kind=…&risky=1&q=…`, defaults left out. */
 export function isInboxHash(hash: string): boolean {
   return /^#approvals(?:\?|$)/.test(hash);
 }

@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { parseComputerHelp, transitionComputerControlLease } from "@/lib/computer-control";
 import {
   initialLocalVmWorkspaceSlots,
+  localVmViewerPath,
   nativeViewOverlayIntersects,
   readyLocalVmViewerUrl,
   reconcileLocalVmWorkspaceSlots,
@@ -243,7 +244,8 @@ interface LocalVmPaneProps {
   onOpenComputer(botId: string): void;
 }
 
-function LocalVmPane({
+/** Exported for its test. */
+export function LocalVmPane({
   index,
   bot,
   bots,
@@ -320,7 +322,8 @@ function LocalVmPane({
         return;
       }
       try {
-        const raw = await api(`/api/bots/${botId}/local-computer`, {
+        // The person picked this screen: the one read that asks for its address (routine reads come without it).
+        const raw = await api(localVmViewerPath(botId), {
           signal: controller.signal,
         });
         if (!alive) return;

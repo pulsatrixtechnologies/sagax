@@ -1,5 +1,5 @@
 import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
-import { citationReplyAction } from "@/lib/citation-reply";
+import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
 import { TurnPresence } from "../TurnPresence";
@@ -353,7 +353,8 @@ export function ChatViewShell(m: Record<string, any>) {
             since={busySince}
             answering={popping !== null}
             // D-20261204-015: the conversation's Stop, where the bar is
-            onStop={canWrite === false ? undefined : stopTurn}
+            // no turn to stop yet while the line only waits for the send's turn to start
+            onStop={canWrite === false || !bot.busy ? undefined : stopTurn}
           />
         </div>
       </div>
@@ -380,7 +381,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <CitationSelectionToolbar
         key={`${bot.id}:${bot.threadId}`}
         viewportRef={scrollRef}
-        onReply={(citation) => dispatch(citationReplyAction(citation, "bot", bot.id, bot.threadId))}
+        onReply={(citation) => sendCitationReply(dispatch, citation, "bot", bot.id, bot.threadId)}
         onAdd={(citation) => appendDraftAttachments(`bot:${bot.id}:${bot.threadId}`, [citation])}
       />
       )}

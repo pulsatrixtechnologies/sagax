@@ -659,10 +659,10 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   // Remote viewer config and its WebSocket upgrade hand out a desktop's VNC
   // password and control. Native owners open the direct viewer instead.
   if (path.startsWith("/api/desktop-viewer/")) return true;
-  // A loopback GET of the Local VM status includes viewer_url, and that URL
-  // carries the VNC password. 127.0.0.1 is shared by every process on the
-  // machine, so this read needs the desktop owner header. The list and
-  // screenshot routes are not this path.
+  // A loopback GET of the Local VM status answers with viewer_url when the
+  // open is asked for (?viewer=open), and that URL carries the VNC password.
+  // 127.0.0.1 is shared by every process on the machine, so this read needs
+  // the desktop owner header. The list and screenshot routes are not this path.
   if (upper === "GET" && /^\/api\/(?:bots\/[\w-]+\/)?local-computer$/.test(path)) return true;
   // Hand out a stored webhook secret or address (port of upstream 14265e33c).
   // Sagax reveal is POST today; the GET address form stays gated if added.

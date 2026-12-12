@@ -13,6 +13,7 @@ import type { RemoteMcpSpec } from "../contracts.ts";
 import { guardedFetch } from "../public-fetch.ts";
 import { parseRetryAfter } from "../usage/rate-limit-retry.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { readHttpErrorDetail } from "./remote-error-detail.ts";
 
 export type McpHttpFailure = "network" | "status" | "protocol";
 
@@ -23,14 +24,17 @@ export class McpHttpError extends Error {
   readonly wwwAuthenticate: string | undefined;
   /** A 429 or 503's Retry-After, in milliseconds. */
   readonly retryAfterMs: number | undefined;
+  /** What the server said in the JSON body of a refused request, as sent: hide what is configured before showing it. */
+  readonly responseDetail: string | undefined;
 
-  constructor(kind: McpHttpFailure, message: string, status?: number, wwwAuthenticate?: string, retryAfterMs?: number) {
+  constructor(kind: McpHttpFailure, message: string, status?: number, wwwAuthenticate?: string, retryAfterMs?: number, responseDetail?: string) {
     super(message);
     this.name = "McpHttpError";
     this.kind = kind;
     this.status = status;
     this.wwwAuthenticate = wwwAuthenticate;
     this.retryAfterMs = retryAfterMs;
+    this.responseDetail = responseDetail;
   }
 }
 
@@ -56,7 +60,7 @@ export class McpRpcError extends McpHttpError {
  * ~51 KB, so a 1 MB cap refused it outright. Still bounded: a server that
  * keeps talking cannot fill memory. */
 export const MAX_REMOTE_MCP_BYTES = 32 * 1024 * 1024;
-const PROTOCOL_VERSION = "2025-06-18";
+const PROTOCOL_VERSION = "2025-11-25";
 
 /** How long a URL server may take to initialize and list its tools, over
  * the internet: the Test button's budget, and a searched server's at a bot's
@@ -222,6 +226,13 @@ function drain(response: Response): void {
   void response.body?.cancel().catch(reportBackgroundError);
 }
 
+/** The failure for a request the server refused: its status, its sign-in challenge, how long it asks to wait, and what
+ * it said in a JSON body. */
+async function refused(response: Response, signal: AbortSignal): Promise<McpHttpError> {
+  const detail = await readHttpErrorDetail(response, signal);
+  return new McpHttpError("status", `HTTP ${response.status}`, response.status, response.headers.get("www-authenticate") ?? undefined, parseRetryAfter(response.headers.get("retry-after")), detail);
+}
+
 export class RemoteMcpClient {
   private readonly target: RemoteMcpSpec;
   private readonly fetchImpl: typeof fetch;
@@ -270,7 +281,8 @@ export class RemoteMcpClient {
       clientInfo: { name: clientName, version: "1" },
     }, signal);
     const generation = this.sseGeneration;
-    if (isRecord(result) && typeof result.protocolVersion === "string") this.protocolVersion = result.protocolVersion;
+    // Only a revision shaped like one goes on later requests: the answer is the server's text, and it becomes a header.
+    if (isRecord(result) && typeof result.protocolVersion === "string" && /^\d{4}-\d{2}-\d{2}$/.test(result.protocolVersion)) this.protocolVersion = result.protocolVersion;
     await this.notify("notifications/initialized", undefined, signal);
     if (this.target.type === "sse") {
       if (!this.sseEndpoint || generation !== this.sseGeneration) throw new McpHttpError("network", "event stream ended during initialize");
@@ -347,10 +359,7 @@ export class RemoteMcpClient {
       if (signal.aborted) throw error;
       throw new McpHttpError("network", "request failed");
     }
-    if (!response.ok) {
-      drain(response);
-      throw new McpHttpError("status", `HTTP ${response.status}`, response.status, response.headers.get("www-authenticate") ?? undefined, parseRetryAfter(response.headers.get("retry-after")));
-    }
+    if (!response.ok) throw await refused(response, signal);
     const session = response.headers.get("mcp-session-id");
     if (session) this.sessionId = session;
     return response;
@@ -423,10 +432,7 @@ export class RemoteMcpClient {
       // until close(), because later requests are answered on it
       Promise.resolve().then(() => this.fetchImpl(this.target.url, { method: "GET", headers, signal: connection.signal }))
         .then(async (response) => {
-          if (!response.ok) {
-            drain(response);
-            throw new McpHttpError("status", `HTTP ${response.status}`, response.status, response.headers.get("www-authenticate") ?? undefined, parseRetryAfter(response.headers.get("retry-after")));
-          }
+          if (!response.ok) throw await refused(response, connection.signal);
           await readSse(response, connection.signal, (event) => {
             if (event.event === "endpoint") {
               if (!settled) {

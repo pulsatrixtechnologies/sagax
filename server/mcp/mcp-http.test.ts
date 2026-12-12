@@ -127,6 +127,67 @@ describe("a server's JSON-RPC error", () => {
   });
 });
 
+describe("what a refused HTTP request says", () => {
+  const refusedWith = (body: string | ReadableStream<Uint8Array>, headers: Record<string, string>, type: "http" | "sse" = "http") =>
+    new RemoteMcpClient({ type, url: "https://fixture.example/mcp", headers: {} }, { fetch: async () => new Response(body, { status: 400, headers }) })
+      .request(type === "sse" ? "initialize" : "tools/list", {}, AbortSignal.timeout(5_000)).catch((error: unknown) => error);
+
+  it("keeps a JSON-RPC error's words and the revisions the server says it supports", async () => {
+    const failure = await refusedWith(JSON.stringify({
+      jsonrpc: "2.0", id: 2, error: { code: -32022, message: "Unsupported protocol version", data: { supported: ["2025-11-25", "2026-07-28"] } },
+    }), { "content-type": "application/json; charset=utf-8" });
+    expect(failure).toBeInstanceOf(McpHttpError);
+    expect(failure).toMatchObject({ kind: "status", status: 400, responseDetail: "Unsupported protocol version (supported: 2025-11-25, 2026-07-28)" });
+  });
+
+  it("keeps a problem document's description when a legacy event stream is refused", async () => {
+    const failure = await refusedWith(JSON.stringify({ error: "invalid_request", error_description: "Session expired" }), { "content-type": "application/problem+json" }, "sse");
+    expect(failure).toMatchObject({ kind: "status", status: 400, responseDetail: "Session expired" });
+  });
+
+  it("keeps the words as sent, so what is configured can be hidden before they are tidied", async () => {
+    const full = `${"prefix ".repeat(48)}plum\n  two  spaces`;
+    expect(await refusedWith(JSON.stringify({ message: full }), { "content-type": "application/json" })).toMatchObject({ status: 400, responseDetail: full });
+  });
+
+  it("reads nothing from a body that is not JSON, is too big, or does not arrive", async () => {
+    const html = await refusedWith("<html>Bad Request</html>", { "content-type": "text/html" });
+    expect(html).toMatchObject({ kind: "status", status: 400, responseDetail: undefined });
+    const big = await refusedWith(JSON.stringify({ message: "x".repeat(6_000) }), { "content-type": "application/json" });
+    expect(big).toMatchObject({ kind: "status", status: 400, responseDetail: undefined });
+    const stalled = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new TextEncoder().encode("{\"message\":\"partial")); } });
+    const started = Date.now();
+    const late = await refusedWith(stalled, { "content-type": "application/json", "www-authenticate": "Bearer realm=\"mcp\"" });
+    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(late).toMatchObject({ kind: "status", status: 400, wwwAuthenticate: "Bearer realm=\"mcp\"", responseDetail: undefined });
+  });
+});
+
+describe("the protocol revision", () => {
+  it("offers 2025-11-25, and puts the revision the server answered on later requests", async () => {
+    fake = await startFakeHttpMcp({ tools: [{ name: "still_available" }] });
+    client = new RemoteMcpClient({ type: "http", url: fake.url, headers: {} });
+    await client.initialize("fixture", AbortSignal.timeout(5_000));
+    await client.request("tools/list", {}, AbortSignal.timeout(5_000));
+    expect(fake.initializes).toEqual([{ protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fixture", version: "1" } }]);
+    expect(fake.seenHeaders.at(-1)?.["mcp-protocol-version"]).toBe("2025-06-18");
+  });
+
+  it("never puts on the wire an answered revision that is not a date", async () => {
+    const seen: Array<string | null> = [];
+    client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, { fetch: async (_url, init) => {
+      const frame = JSON.parse(String(init?.body)) as { id?: number; method: string };
+      seen.push(new Headers(init?.headers).get("mcp-protocol-version"));
+      const result = frame.method === "initialize" ? { protocolVersion: "next\u00e9", capabilities: {}, serverInfo: { name: "lab", version: "1" } } : { tools: [] };
+      return frame.id === undefined ? new Response(null, { status: 202 })
+        : new Response(JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }), { headers: { "content-type": "application/json" } });
+    } });
+    await client.initialize("fixture", AbortSignal.timeout(5_000));
+    await expect(client.request("tools/list", {}, AbortSignal.timeout(5_000))).resolves.toEqual({ tools: [] });
+    expect(seen).toEqual([null, null, null]);
+  });
+});
+
 describe("a legacy SSE session", () => {
   it("keeps its stream after the opening request's signal ends", async () => {
     fake = await startFakeHttpMcp({ transport: "sse" });

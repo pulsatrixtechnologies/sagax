@@ -301,6 +301,17 @@ describe("room incident isolation (D-20261212-007)", () => {
     expect(problems).toMatchObject([{ roomAudience: ["pr_beck"] }]);
   });
 
+  it("distinguishes known private threads from missing rooms in the console", () => {
+    const w = room([]);
+    Object.assign(w.host.store, {
+      groupByThread: (id: string) => id === "dm" ? { dm: true } : undefined,
+      botByThread: (id: string) => id === "private" ? w.shared : null,
+    });
+    expect(roomReadable(w.host, "deleted", "pr_ada")).toBe(false);
+    expect(roomReadable(w.host, "private", "pr_ada")).toBe("private");
+    expect(roomReadable(w.host, "dm", "pr_ada")).toBe("private");
+  });
+
   it("console visibility follows current room access", () => {
     const readers = ["pr_beck"];
     const w = room(readers);

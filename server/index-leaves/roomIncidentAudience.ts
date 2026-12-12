@@ -1,10 +1,13 @@
+import { isRoom } from "../rooms/room-ask-cards.ts";
 import type { GroupRecord } from "../store.ts";
 import type { Coordinator } from "../runtime/coordinator-types.ts";
 import type { Host } from "./reportIncident.ts";
 
-export function roomReadable(host: Host, threadId: string, person: string): boolean {
+export function roomReadable(host: Host, threadId: string, person: string): boolean | "private" {
   const group = host.store.groupByThread(threadId);
-  return !!group && host.groupVisible(group, person);
+  if (group) return isRoom(group) ? host.groupVisible(group, person) : "private";
+  // A deleted room also has no group. Only a known bot thread is private.
+  return host.store.botByThread(threadId) ? "private" : false;
 }
 
 // A known recipient losing access never widens the audience (D-20261212-007).

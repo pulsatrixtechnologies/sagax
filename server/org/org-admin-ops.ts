@@ -64,7 +64,7 @@ export interface OpsDeps {
   test(kind: TestKind, id: string, principalId: string | null): Promise<TestResult | null>;
   logs(input: { level: LogLevel | null; limit: number; before: number | null }): { lines: LogLine[]; next: number | null };
   problems(from: number): ProblemRow[];
-  roomReadable?(threadId: string, person: string): boolean;
+  roomReadable?(threadId: string, person: string): boolean | "private";
   /** The ids of the bots a person owns: under the `own-bot` grant, the log
    * lines and incidents of those bots only. Absent: nothing is answered
    * under the grant. */
@@ -218,10 +218,13 @@ function settingsChanges(body: Record<string, unknown>): SettingsChanges | strin
  * (written before 2026-12-10) is left out for a member. An administrator
  * reads every private row. Room reports keep their own audience even for admins. */
 function readsIncident(row: ProblemRow, mine: ReadonlySet<string> | null, viewerId: string, deps: OpsDeps): boolean {
-  if (row.roomAudience) {
-    return !!row.threadId && row.roomAudience.includes(viewerId.trim().toLowerCase())
-      && deps.roomReadable?.(row.threadId, viewerId) === true;
+  if (!row.threadId) return false;
+  const access = deps.roomReadable?.(row.threadId, viewerId);
+  if (row.roomAudience !== undefined) {
+    return access === true && Array.isArray(row.roomAudience) && row.roomAudience.includes(viewerId.trim().toLowerCase());
   }
+  // Before audience recording, the stored person could be the bot owner outside the room.
+  if (access !== "private") return access === true;
   if (!mine) return true;
   return !!row.botId && mine.has(row.botId) && typeof row.personPrincipalId === "string" && row.personPrincipalId.trim().toLowerCase() === viewerId.trim().toLowerCase();
 }

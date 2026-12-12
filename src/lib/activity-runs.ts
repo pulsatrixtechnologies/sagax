@@ -34,7 +34,7 @@ export type ActivityTranscriptItem =
    * bot worked, when it is known; `closed`: the bot wrote after it, so this
    * stretch is over even while its turn still runs. `askedBy`: step id to
    * the person who asked, so the label sits on that step's row. */
-  | { kind: "run"; id: string; messages: Message[]; elapsedMs?: number; closed?: true; toolCard?: true; askedBy?: Readonly<Record<string, string>> };
+  | { kind: "run"; id: string; messages: Message[]; elapsedMs?: number; closed?: true; toolCard?: true; cardStartedAt?: number; askedBy?: Readonly<Record<string, string>> };
 
 export type TranscriptItem = ActivityTranscriptItem;
 
@@ -262,7 +262,7 @@ export function recentToolSteps(messages: readonly Message[], liveTurns: Readonl
 /** One stretch of a turn's work behind one row, and how long it took.
  * `closed`: the bot wrote a text of the same turn after it, so the
  * stretch is over even while the turn still runs. */
-type TurnFold = { elapsedMs: number; messages: Message[]; closed: boolean };
+type TurnFold = { startedAt: number; elapsedMs: number; messages: Message[]; closed: boolean };
 
 /** A person's chat draws every text the bot writes during a turn as its own
  * bubble, in order, from the moment it is written and after the turn ends
@@ -291,7 +291,7 @@ function chatTurnFolds(messages: Message[], toolCard: (message: Message) => bool
       ? (lastText.get(first.turnId) ?? -1) > lastIndex
       : next?.role === "bot" && next.kind === "text";
     const endedAt = next !== undefined && next.turnId === first.turnId ? next.at : last.at + (last.tool?.durationMs ?? 0);
-    byAnchorId.set(first.id, { elapsedMs: Math.max(0, endedAt - startedAt), messages: stretch, closed });
+    byAnchorId.set(first.id, { startedAt, elapsedMs: Math.max(0, endedAt - startedAt), messages: stretch, closed });
     for (const message of stretch) hiddenIds.add(message.id);
     stretch = [];
   };
@@ -485,7 +485,7 @@ function group(messages: Message[], foldTurns: boolean, toolCard: (message: Mess
     if (fold) {
       flush();
       const record = askedByRecord(fold.messages, asked);
-      items.push({ kind: "run", id: `run:${fold.messages[0]!.id}`, messages: fold.messages, elapsedMs: fold.elapsedMs, ...(fold.closed ? { closed: true } : {}), ...(toolCard(message) ? { toolCard: true } : {}), ...(record ? { askedBy: record } : {}) });
+      items.push({ kind: "run", id: `run:${fold.messages[0]!.id}`, messages: fold.messages, elapsedMs: fold.elapsedMs, ...(fold.closed ? { closed: true } : {}), ...(toolCard(message) ? { toolCard: true, cardStartedAt: fold.startedAt } : {}), ...(record ? { askedBy: record } : {}) });
       continue;
     }
     if (folds.hiddenIds.has(message.id)) continue;

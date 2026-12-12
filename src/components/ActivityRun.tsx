@@ -28,6 +28,7 @@ import { StepRow } from "./StepRow";
 export function ActivityRun({
   messages,
   elapsedMs,
+  cardStartedAt,
   focusedId,
   nameOf,
   renderStep,
@@ -38,6 +39,7 @@ export function ActivityRun({
   messages: Message[];
   /** how long the bot worked, when known */
   elapsedMs?: number;
+  cardStartedAt?: number;
   /** a search hit: the group, and the merged row holding it, open */
   focusedId?: string | null;
   nameOf?: StepNameOf;
@@ -49,7 +51,7 @@ export function ActivityRun({
   live?: boolean;
   toolCard?: boolean;
 }) {
-  if (toolCard) return <ToolCallGroup messages={messages} focusedId={focusedId} renderStep={renderStep} live={live} />;
+  if (toolCard) return <ToolCallGroup messages={messages} elapsedMs={elapsedMs} startedAt={cardStartedAt} focusedId={focusedId} renderStep={renderStep} live={live} />;
   const summary = summarizeSteps(messages);
   const words = stepGroupWords(summary, elapsedMs, live);
   const narrated = messages.some((message) => message.kind !== "activity");
@@ -110,7 +112,24 @@ export function ActivityRun({
   );
 }
 
-function ToolCallGroup({ messages, focusedId, renderStep, live }: {
+// The transcript includes time between notes. Without those boundaries (for
+// example in the gallery), measure the span, counting overlapping calls once.
+function cardElapsed(messages: Message[], elapsedMs?: number, startedAt?: number, now?: number) {
+  const start = startedAt ?? messages.reduce((first, step) => Math.min(first, step.at), Infinity);
+  let end = now;
+  for (const step of messages) {
+    const duration = step.tool?.durationMs;
+    if (duration !== undefined && Number.isFinite(duration) && duration >= 0) {
+      end = Math.max(end ?? start, step.at + duration);
+    }
+  }
+  if (end === undefined) return elapsedMs;
+  return Math.max(0, elapsedMs ?? 0, end - start);
+}
+
+function ToolCallGroup({ messages, elapsedMs, startedAt, focusedId, renderStep, live }: {
+  elapsedMs?: number;
+  startedAt?: number;
   messages: Message[];
   focusedId?: string | null;
   renderStep: (message: Message) => ReactNode;
@@ -122,13 +141,9 @@ function ToolCallGroup({ messages, focusedId, renderStep, live }: {
     (liveTools.has(message.id) || (live && message.turnId === undefined));
   const running = messages.some(isRunning);
   const working = live || running;
-  const now = useToolClock(running);
+  const now = useToolClock(working);
   const settled = messages.filter((message) => message.tool?.ok !== undefined).length;
-  const hasTime = running || messages.some((message) => message.tool?.durationMs !== undefined);
-  const total = messages.reduce((ms, message) => {
-    if (isRunning(message)) return ms + Math.max(0, now - message.at);
-    return ms + (message.tool?.durationMs ?? 0);
-  }, 0);
+  const elapsed = cardElapsed(messages, elapsedMs, startedAt, working ? now : undefined);
   const label = working
     ? t("chat.activity.working")
     : t(tools === 1 ? "step.turn.used.one" : "step.turn.used.many", { count: tools });
@@ -143,7 +158,7 @@ function ToolCallGroup({ messages, focusedId, renderStep, live }: {
         label={label}
         ariaLabel={summary ? `${label} · ${summary}` : label}
         target={summary || undefined}
-        duration={hasTime ? toolClockDuration(total) : undefined}
+        duration={toolClockDuration(elapsed)}
         icon={working ? <ToolStateIcon phase="running" /> : <Wrench size={15} aria-hidden="true" className="text-ink-tertiary" />}
         phase={working ? "running" : "done"}
         autoOpen={working || settled !== tools || failed > 0}

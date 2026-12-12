@@ -46,23 +46,32 @@ function defaultIcaclsRunner(args: string[]): string {
   return execFileSync(icaclsExecutable(), args, { encoding: "utf8", windowsHide: true, timeout: 15_000 });
 }
 
+type AsyncIcaclsRunner = (args: string[], done: (error: Error | null) => void) => void;
+const defaultAsyncIcacls: AsyncIcaclsRunner = (args, done) => {
+  execFile(icaclsExecutable(), args, { windowsHide: true }, done).unref();
+};
+
+let runAsyncIcacls = defaultAsyncIcacls;
 let runIcacls: IcaclsRunner = defaultIcaclsRunner;
 let platformForTests: NodeJS.Platform | null = null;
 
 /** Tests only: replace Windows runners and/or pretend the host is Windows. */
 export function setOwnerOnlyAclTestHooks(hooks: {
+  asyncIcacls?: AsyncIcaclsRunner | null;
   runner?: IcaclsRunner | null;
   directory?: DirectoryRunner | null;
   background?: BackgroundRunner | null;
   platform?: NodeJS.Platform | null;
 } | null): void {
   if (!hooks) {
+    runAsyncIcacls = defaultAsyncIcacls;
     runIcacls = defaultIcaclsRunner;
     runDirectory = readOrRepair;
     runInBackground = retryRepair;
     platformForTests = null;
     return;
   }
+  if (hooks.asyncIcacls !== undefined) runAsyncIcacls = hooks.asyncIcacls ?? defaultAsyncIcacls;
   if (hooks.directory !== undefined) runDirectory = hooks.directory ?? readOrRepair;
   if (hooks.background !== undefined) runInBackground = hooks.background ?? retryRepair;
   if (hooks.runner !== undefined) {
@@ -177,34 +186,61 @@ function dataDirAlreadyLocked(output: string): boolean {
   return true;
 }
 
-function verifyRepair(output: string): void {
-  if (!dataDirAlreadyLocked(output)) throw new Error("Windows data folder ACL verification failed");
+function timedOut(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === "ETIMEDOUT";
 }
 
-/** Only a timed-out write may finish off the startup path. The retry builds
- * the same complete replacement and reads it back without a time limit. */
+const BACKGROUND_NOTICE = "[owner-only-acl] setting the data folder's permissions took too long: it continues in the background";
+const BACKGROUND_FAILURE = "[owner-only-acl] background data folder ACL repair failed";
+
+function retryIcacls([first, ...rest]: string[][]): void {
+  if (!first) return;
+  runAsyncIcacls(first, (error) => {
+    if (error) console.error(BACKGROUND_FAILURE);
+    else retryIcacls(rest);
+  });
+}
+
+// Managed machines can deny PowerShell or its .NET calls. Keep the original
+// grant-first policy there. icacls cannot attest to the exact set of SIDs.
+function fallbackToIcacls(path: string, error: unknown): void {
+  // A terminated or overflowing process is still a hard failure (#7195).
+  const failure = error as { code?: unknown; signal?: unknown; killed?: unknown } | null;
+  if (failure?.signal || failure?.killed || failure?.code === "ENOBUFS") throw error;
+  console.error("[owner-only-acl] PowerShell ACL check unavailable. Falling back to icacls grants then inheritance removal. Extra explicit grants may remain.");
+  const calls = ownerOnlyCalls(path, true);
+  try {
+    for (const call of calls) runIcacls(call);
+  } catch (cause) {
+    if (!timedOut(cause)) throw cause;
+    console.error(BACKGROUND_NOTICE);
+    retryIcacls(calls);
+  }
+}
+
 export function ensureOwnerOnlyDataDir(path: string): void {
   if (!onWindows()) return;
   try {
     if (dataDirAlreadyLocked(runDirectory(directoryCommand(path, false)))) return;
   } catch (error) {
-    // A failed ACL lookup still warrants repair. A killed or overflowing
-    // reader is a command failure, just like a killed writer (#7195).
-    const failure = error as { code?: unknown; signal?: unknown; killed?: unknown } | null;
-    if (failure?.signal || failure?.killed || failure?.code === "ENOBUFS") throw error;
+    // execFileSync reports both ETIMEDOUT and SIGTERM at the time limit.
+    if (!timedOut(error)) return fallbackToIcacls(path, error);
+    console.error("[owner-only-acl] PowerShell ACL read timed out. Applying and verifying the data folder permissions.");
   }
   const repair = directoryCommand(path, true);
+  let output: string;
   try {
-    verifyRepair(runDirectory(repair));
+    output = runDirectory(repair);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException | null)?.code !== "ETIMEDOUT") throw error;
-    console.error("[owner-only-acl] setting the data folder's permissions took too long: it continues in the background");
-    runInBackground(repair, (failure, output) => {
-      if (failure || !dataDirAlreadyLocked(output)) {
-        console.error("[owner-only-acl] background data folder ACL repair failed");
-      }
+    if (!timedOut(error)) return fallbackToIcacls(path, error);
+    console.error(BACKGROUND_NOTICE);
+    runInBackground(repair, (failure, result) => {
+      if (failure || !dataDirAlreadyLocked(result)) console.error(BACKGROUND_FAILURE);
     });
+    return;
   }
+  // A completed check that found unsafe access must never select the fallback.
+  if (!dataDirAlreadyLocked(output)) throw new Error("Windows data folder ACL verification failed");
 }
 
 /** True when icacls output describes an owner-only ACL (#5258). */

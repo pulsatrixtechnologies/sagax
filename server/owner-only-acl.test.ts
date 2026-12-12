@@ -136,7 +136,8 @@ describe("ensureOwnerOnlyDataDir: a data folder at start", () => {
   const publicAcl = listing(owner, system, everyone);
   const script = (command: Command) => command.args.at(-1)!;
   const writes = (command: Command) => script(command).includes("::SetAccessControl(");
-  const timeout = () => Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
+  // A real execFileSync timeout includes SIGTERM. A signal alone is a different failure.
+  const timeout = () => Object.assign(new Error("timeout"), { code: "ETIMEDOUT", signal: "SIGTERM" });
 
   function record(current: string | Error, after: string | Error = locked) {
     const calls: Command[] = [];
@@ -217,7 +218,8 @@ describe("ensureOwnerOnlyDataDir: a data folder at start", () => {
     ["inherit only", locked.replace(":3:", ":11:")],
     ["deny", locked.replace("AccessAllowed", "AccessDenied")],
     ["missing full control", locked.replace("2032127", "1179785")],
-    ["unreadable", new Error("cannot read")],
+    // A slow read still attempts verified repair. Command errors use icacls below.
+    ["slow read", timeout()],
   ] as const)("repairs %s with all grants prepared before inheritance removal", (_, current) => {
     const calls = record(current);
     ensureOwnerOnlyDataDir(dir);
@@ -259,8 +261,72 @@ describe("ensureOwnerOnlyDataDir: a data folder at start", () => {
     }
   });
 
+  // Policy denial can occur at launch or inside .NET. EACCES must now try
+  // the original grant-first policy before startup can fail (#7424).
+  it.each([{ code: "EACCES" }, { code: "ENOENT" }, { status: 1 }, {}])(
+    "falls back to icacls for a PowerShell command error %j", (failure) => {
+      const error = Object.assign(new Error("cannot read"), failure);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        for (const readFailed of [true, false]) {
+          const calls = record(readFailed ? error : inherited, error);
+          const runner = vi.fn((_args: string[]) => "");
+          setOwnerOnlyAclTestHooks({ runner });
+          ensureOwnerOnlyDataDir(dir);
+          expect(calls.map(writes)).toEqual(readFailed ? [false] : [false, true]);
+          expect(runner.mock.calls.map(([args]) => args)).toEqual([
+            [dir, "/grant:r", expect.stringMatching(/:\(OI\)\(CI\)F$/), `*${system}:(OI)(CI)F`, `*${admins}:(OI)(CI)F`],
+            [dir, "/inheritance:r"],
+          ]);
+          expect(logged).toHaveBeenCalledWith(expect.stringContaining("Falling back to icacls"));
+          logged.mockClear();
+        }
+      } finally {
+        logged.mockRestore();
+      }
+    },
+  );
+
+  it.each([1, 2])("replays both icacls calls in order after call %i times out", (step) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const grantFails of [false, true]) {
+        record(new Error("PowerShell unavailable"));
+        const sync: string[][] = [];
+        const later: string[][] = [];
+        setOwnerOnlyAclTestHooks({
+          runner: (args) => {
+            if (sync.push(args) === step) throw timeout();
+            return "";
+          },
+          asyncIcacls: (args, done) => {
+            later.push(args);
+            done(grantFails ? new Error("grant failed") : null);
+          },
+        });
+        ensureOwnerOnlyDataDir(dir);
+        expect(later).toEqual(grantFails ? [sync[0]] : [sync[0], [dir, "/inheritance:r"]]);
+        if (grantFails) expect(logged).toHaveBeenLastCalledWith(expect.stringContaining("repair failed"));
+      }
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it.each([{ code: "EACCES" }, { code: "ENOBUFS", signal: "SIGTERM" }, { signal: "SIGTERM" }, { killed: true }])(
+    "stops on icacls grant failure %j without dropping inheritance", (failure) => {
+      record(new Error("PowerShell unavailable"));
+      const error = Object.assign(new Error("icacls failed"), failure);
+      const runner = vi.fn(() => { throw error; });
+      const asyncIcacls = vi.fn();
+      setOwnerOnlyAclTestHooks({ runner, asyncIcacls });
+      expect(() => ensureOwnerOnlyDataDir(dir)).toThrow(error);
+      expect(runner).toHaveBeenCalledTimes(1);
+      expect(asyncIcacls).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
-    { code: "EACCES" },
     { code: "ENOBUFS", signal: "SIGTERM" },
     { signal: "SIGTERM" },
     { killed: true },
@@ -272,11 +338,10 @@ describe("ensureOwnerOnlyDataDir: a data folder at start", () => {
     setOwnerOnlyAclTestHooks({ background });
     expect(() => ensureOwnerOnlyDataDir(dir)).toThrow(error);
     expect(calls.map(writes)).toEqual([false, true]);
-    if (!("code" in failure) || failure.code !== "EACCES") {
-      const reads = record(error);
-      expect(() => ensureOwnerOnlyDataDir(dir)).toThrow(error);
-      expect(reads.map(writes)).toEqual([false]);
-    }
+    // Policy denial is covered separately. Every remaining interruption is fatal on read too.
+    const reads = record(error);
+    expect(() => ensureOwnerOnlyDataDir(dir)).toThrow(error);
+    expect(reads.map(writes)).toEqual([false]);
     expect(background).not.toHaveBeenCalled();
   });
 

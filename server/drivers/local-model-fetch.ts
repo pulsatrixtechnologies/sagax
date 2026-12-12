@@ -15,10 +15,8 @@ export async function fetchLocalModel(
   }
   if (!isIP(host)) {
     const addresses = host === "localhost" ? [{ address: "127.0.0.1" }] : await resolve(host);
-    if (!addresses.length || addresses.some(({ address }) => !isIP(address) || !hostOnThisNetwork(address))) {
-      throw new Error("Invalid local model destination");
-    }
-    const address = addresses[0]!.address;
+    const address = addresses.find(({ address }) => isIP(address) && hostOnThisNetwork(address))?.address;
+    if (!address) throw new Error("Invalid local model destination");
     url.hostname = isIP(address) === 6 ? `[${address}]` : address;
     if (url.hostname.replace(/^\[|\]$/g, "") !== address) throw new Error("Invalid local model address");
   }

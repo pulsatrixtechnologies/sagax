@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Bot, ConfigStatus, InstanceInfo } from "@/state/store";
+import { withCatalogPictures } from "../../../shared/picture-read";
 import { setLocale } from "@/lib/i18n";
 import type { ModelChoose } from "../ModelPicker";
 
@@ -105,6 +106,22 @@ describe("Bot > Model > Photo model", () => {
     expect(menu.model!(vision)).toBe(true);
     expect(menu.model!(text)).toBe(false);
     expect(fixture.instances.filter((instance) => menu.engine!(instance)).map((instance) => instance.instanceId)).toEqual(["computer"]);
+  });
+
+  it("leaves out a silent row the catalogue says cannot read pictures, beside a text-only main engine", async () => {
+    const [writer, lens] = withCatalogPictures([
+      engine("writer", "Nimbus", [["nimbus-large", "Nimbus Large"]], false),
+      engine("lens", "Lens", [["lens-eye", "Lens Eye"], ["lens-open", "Lens Open"]], true),
+    ], (_driver, id) => (id === "lens-eye" ? { vision: false } : undefined));
+    fixture.instances = [writer!, lens!];
+    await render(bot());
+    const menu = choose();
+    const eye = lens!.models.options.find((option) => option.id === "lens-eye")!;
+    const open = lens!.models.options.find((option) => option.id === "lens-open")!;
+    expect(eye.images).toBe(false);
+    expect(menu.model!(eye)).toBe(false);
+    expect(menu.model!(open)).toBe(true);
+    expect(fixture.instances.filter((instance) => menu.engine!(instance)).map((instance) => instance.instanceId)).toEqual(["lens"]);
   });
 
   it("saves the picked model on the bot, and null when the first row puts the bot's own model back", async () => {

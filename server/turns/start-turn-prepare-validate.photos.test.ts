@@ -1,4 +1,4 @@
-// Upstream #8669: a bot on a model its owner picked runs the turn of a
+// A bot on a model its owner picked runs the turn of a
 // message that carries pictures on its photo model, and only that turn.
 import { expect, it } from "vitest";
 import { createPrepareValidateStartTurn } from "./start-turn-prepare-validate.ts";
@@ -7,7 +7,7 @@ import type { StartTurnHost } from "./start-turn-types.ts";
 
 const PICTURE = '<attached-image path="/data/attachments/one.png" name="one.png" />';
 
-function world(last = "") {
+function world(last = "", extra: Record<string, unknown> = {}) {
   const own = { instanceId: "writer", model: "nimbus-large" };
   const photo = { instanceId: "computer", model: "acme-vision" };
   const instances = [own, photo].map(({ instanceId, model }) => ({ instanceId, driverKind: "codex", models: { options: [{ id: model }] } }));
@@ -34,6 +34,7 @@ function world(last = "") {
     extractTurnImages: (text: string) => { asked.push(text); return { text, images: text.includes("<attached-image") ? [{ path: "/data/attachments/one.png" }] : [] }; },
     // never an Auto turn here; the detour is the photo model whenever it can run
     autoPickForTurn: Object.assign(() => null, { photoDetour: () => ({ selection: photo, reason: "photos" }) }),
+    ...extra,
   };
   const host = new Proxy(values, { get: (target, key: string) => key in target ? target[key] : () => undefined }) as unknown as StartTurnHost;
   const validate = createPrepareValidateStartTurn(host, async (state) => ({ kind: "return", value: { on: state.instance.instanceId, model: state.model ?? state.bot.modelSelection.model, detour: state.fastDetour } }));
@@ -56,6 +57,16 @@ it("leaves a message with no picture on the bot's own model", async () => {
 it("keeps a card's continuation on the model that answers the person's last message", async () => {
   expect(await world(`Read it ${PICTURE}`).run("continue", { cardContinuation: true })).toMatchObject({ value: { on: "computer" } });
   expect(await world("No picture").run("continue", { cardContinuation: true })).toMatchObject({ value: { on: "writer" } });
+});
+
+it("keeps a call on the fast model the call picked, even when the message carries a picture", async () => {
+  const call = { instanceId: "writer", model: "nimbus-fast" };
+  const spoken = world("", { voicePickForTurn: () => ({ selection: call }) });
+  expect(await spoken.run(`${PICTURE}`, { callBrainFallback: true })).toMatchObject({ value: { on: "writer", model: "nimbus-fast", detour: true } });
+  expect(spoken.bot.modelSelection).toEqual({ instanceId: "writer", model: "nimbus-large" });
+  const warm = world("", { voicePickForTurn: () => ({ selection: call }) });
+  expect(await warm.run(PICTURE, { warmOnly: true, voiceCall: { id: "call" } })).toMatchObject({ value: { on: "writer", model: "nimbus-fast" } });
+  expect(warm.asked).toEqual([]);
 });
 
 it("reads no picture for a compaction, and never moves a turn an account retry placed", async () => {

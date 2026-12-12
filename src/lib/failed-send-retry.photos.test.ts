@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Bot, Group, InstanceInfo } from "@/state/store";
 import { currentTaskBot } from "@/state/store/model";
+import { withCatalogPictures } from "../../shared/picture-read";
 import { setLocale } from "@/lib/i18n";
 import type { FailedComposerSend } from "./drafts";
 import { buildFailedSendRetry, composerImageTargetsSupport } from "./failed-send-retry";
@@ -92,6 +93,40 @@ describe("direct chat counts an eligible photo model", () => {
     });
     expect(action).toBeNull();
     expect(showRefusal).toHaveBeenCalled();
+  });
+
+  it("refuses a pasted photo, and the retry, when the catalogue says that silent row cannot read pictures", () => {
+    // Text-only main engine, photo row with no pictures flag, catalogue vision false.
+    // The turn would drop that pick, so the composer must not send it.
+    const shown = withCatalogPictures([textOnly, lens()], (_driver, id) => (id === "lens-eye" ? { vision: false } : undefined));
+    expect(shown[1]?.models.options[0]?.images).toBe(false);
+    expect(support(shown).botSupportsImages(bot())).toBe(false);
+    expect(support(shown).imageTargetsSupport(photoText, "chat")).toBe(false);
+    const showRefusal = vi.fn();
+    const action = buildFailedSendRetry({ type: "send", botId: "bot-1" }, "draft-1", failed, {
+      imageTargetsSupport: support(shown).imageTargetsSupport,
+      streamDown: () => false,
+      isCurrentPerson: () => true,
+      showRefusal,
+      onDeferred: () => {},
+    });
+    expect(action).toBeNull();
+    expect(showRefusal).toHaveBeenCalled();
+  });
+
+  it("retries on the photo model when the catalogue does not call that silent row blind", () => {
+    const shown = withCatalogPictures([textOnly, lens()], () => undefined);
+    expect(shown[1]?.models.options[0]?.images).toBeUndefined();
+    const showRefusal = vi.fn();
+    const action = buildFailedSendRetry({ type: "send", botId: "bot-1" }, "draft-1", failed, {
+      imageTargetsSupport: support(shown).imageTargetsSupport,
+      streamDown: () => false,
+      isCurrentPerson: () => true,
+      showRefusal,
+      onDeferred: () => {},
+    });
+    expect(action?.type).toBe("send");
+    expect(showRefusal).not.toHaveBeenCalled();
   });
 
   it("does not count the photo model for a room", () => {

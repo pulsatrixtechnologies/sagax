@@ -223,9 +223,9 @@ export function createPrepareValidateStartTurn(
   // The stored bot and thread keep Auto and their base model.
   state.autoTurn = null;
   state.autoContinuing = false;
-  // Upstream #8669: the pictures of the message this turn answers decide
-  // whether the bot's photo model runs it. A card's continuation answers the
-  // person's last message still; a warm-up or a compaction answers none.
+  // The pictures of the message this turn answers decide whether the bot's
+  // photo model runs it. A card's continuation answers the person's last
+  // message still; a warm-up or a compaction answers none.
   state.turnPhotos = 0;
   if (state.bot.imageModelSelection && !state.opts?.warmOnly && !state.opts?.compactOnly) {
     const continues = Boolean(state.opts?.cardContinuation || state.opts?.computerSelectionContinuation);
@@ -234,7 +234,16 @@ export function createPrepareValidateStartTurn(
   }
   /** The thread's own selection (Auto and its base) before the pick replaced it. */
   state.autoBaseSelection = state.bot.modelSelection;
-  if (state.bot.modelSelection.auto === true) {
+  // #6841: after resolving the payer and viewer overrides, use the same
+  // fast picker as a wake. A refused pick must not displace a retry.
+  // Warm the same tier so the first line can use the process without
+  // waiting for a model change. Composer warms keep their normal pick.
+  const callPick = (state.opts?.callBrainFallback || (state.opts?.warmOnly && state.opts.voiceCall)) && !state.opts.accountRetry && !state.opts.autoSkip?.length
+    ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId))
+    : null;
+  if (callPick) {
+    state.bot = { ...state.bot, modelSelection: callPick.selection };
+  } else if (state.bot.modelSelection.auto === true) {
     const autoPeerAsk = state.opts?.peerAsk ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.peerAsk);
     const autoSpeaker = resolveTurnSpeaker({
       speaker: state.opts?.speaker,
@@ -302,12 +311,12 @@ export function createPrepareValidateStartTurn(
   }
   // Sagax runs this turn on a fast model of its own pick, not on the
   // conversation's: a limit that refuses it is that model's (limit failover).
-  // Upstream #8669, a bot on a model its owner picked: a message that carries
-  // pictures runs on the bot's photo model, for this turn only; the
-  // conversation keeps its model, which takes over when a limit refuses the
-  // photo model (the same detour as a wake's fast model).
+  // A bot on a model its owner picked: a message that carries pictures runs
+  // on the bot's photo model, for this turn only; the conversation keeps its
+  // model, which takes over when a limit refuses the photo model (the same
+  // detour as a wake's fast model). A call's fast pick is left as it is.
   state.photoPick = null;
-  if (!state.autoTurn && !wakePick && state.turnPhotos > 0 && !state.limitTakeover && !state.opts?.accountRetry && !state.opts?.peerLimitBackup) {
+  if (!callPick && !state.autoTurn && !wakePick && state.turnPhotos > 0 && !state.limitTakeover && !state.opts?.accountRetry && !state.opts?.peerLimitBackup) {
     state.photoPick = autoPickForTurn.photoDetour?.(state.bot, state.autoBaseSelection, resolveTurnSpeaker({
       speaker: state.opts?.speaker,
       sender: state.opts?.sender ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.sender),
@@ -317,7 +326,7 @@ export function createPrepareValidateStartTurn(
     }), cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId)) ?? null;
     if (state.photoPick) state.bot = { ...state.bot, modelSelection: state.photoPick.selection };
   }
-  state.fastDetour = Boolean(wakePick || state.photoPick);
+  state.fastDetour = Boolean(callPick || wakePick || state.photoPick);
   // Routines and legacy peer delivery already have their own completion
   // owners. Only ordinary chats opt into this scheduler; its child turns
   // carry an exact node id rather than inheriting a routine's lifetime.

@@ -186,7 +186,7 @@ describe("steer-queue module", () => {
     expect(String(run.mock.calls[0][2]).startsWith("first")).toBe(true);
   });
 
-  // Upstream #8031: the place of a send queued ahead of the line was kept
+  // The place of a send queued ahead of the line was kept
   // in memory only. A restart read the rows back in the order they were
   // written, so the send meant to go first went last.
   it("keeps a front-queued send first after a restart", () => {

@@ -1,11 +1,19 @@
 // @ts-nocheck
 /** instancesForViewer (#1388). Pure move from server/index.ts. */
 import { localServerAlias } from "../../shared/desktop-local-models.ts";
+import { withCatalogPictures } from "../../shared/picture-read.ts";
 import { isCompatServerId } from "../config.ts";
 import { withoutRefusedModels } from "../models/model-access-refusals.ts";
 import { filterPiCatalogByProviders } from "../drivers/pi-key-filter.ts";
 import { personSignInState } from "../routes/me-engines.ts";
 export type Host = Record<string, any>;
+
+/** The list the menu and the composer read carries the catalogue's picture
+ * answer, the same one the turn uses when it accepts a photo model. */
+function shareCatalogPictures(host: Host, instances: any[]) {
+  if (typeof host.autoCatalogLookup !== "function") return instances;
+  return withCatalogPictures(instances, (driverKind: string, modelId: string) => host.autoCatalogLookup(driverKind, modelId));
+}
 
 /** The same personal accounts and named servers are visible to the picker
  * and to the media adapters, including legacy servers with a saved owner. */
@@ -51,7 +59,7 @@ async function instancesForViewer(person: string | null) {
   // #2983: solo, pi lists the server's own model servers
   if (host.IDENTITY.kind !== "perspicax") {
     const served = host.overlayModelServers(instances, await host.piModelServersForViewer(null).catch(() => []));
-    return host.desktopLocalModels?.overlay(served, person) ?? served;
+    return shareCatalogPictures(host, host.desktopLocalModels?.overlay(served, person) ?? served);
   }
   // #2024: pi lists the viewer's Perspicax model servers with their thinking levels
   // #3085: pi offers only the providers the viewer's keys (or the
@@ -66,13 +74,13 @@ async function instancesForViewer(person: string | null) {
   // verdict, the one GET /api/me/engines words, so Providers and the model
   // menu never disagree (a manager reads `authenticated`; a member's copy drops it)
   const entries = person && host.myEngineAccess ? host.registry.entries() : [];
-  return host.desktopLocalModels.overlay(served, person).map((instance) => {
+  return shareCatalogPictures(host, host.desktopLocalModels.overlay(served, person).map((instance) => {
     const own = host.accountNames?.get(person, instance.instanceId);
     const entry = entries.find((candidate) => candidate.instanceId === instance.instanceId);
     const authenticated = entry ? personSignInState(host.myEngineAccess(person, entry)) : undefined;
     const named = own ? { ...instance, displayName: own } : instance;
     return authenticated === undefined ? named : { ...named, snapshot: { ...named.snapshot, authenticated } };
-  });
+  }));
 
 }
   return instancesForViewer;

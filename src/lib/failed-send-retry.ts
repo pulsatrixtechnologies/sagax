@@ -1,3 +1,4 @@
+import { modelReadsPictures } from "../../shared/picture-read";
 import { ApiError, type Action, type AppState, type Bot, type Group } from "@/state/store/model";
 import { forgetAttachmentUploads } from "./attachment-uploads";
 import { isNetworkOffline, requeueFailedComposerSend, sendFailedUnanswered, takeFailedComposerSendForRetry, type FailedComposerSend } from "./drafts";
@@ -45,7 +46,7 @@ export function composerImageTargetsSupport(
     const engine = instances.find((instance) => instance.instanceId === photo.instanceId);
     if (!engine || engine.capabilities?.images !== true || engine.snapshot.state !== "available") return false;
     const option = engine.models.options.find((row) => row.id === photo.model);
-    return option !== undefined && option.images !== false;
+    return modelReadsPictures(option);
   };
   const imageTargetsSupport = (message: string, mode: SendMode) => {
     if (!group) return botSupportsImages(bot) || photoChoiceReads(bot);

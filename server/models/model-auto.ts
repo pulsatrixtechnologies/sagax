@@ -9,6 +9,7 @@
 // facts are passed in as data. Nothing here reads the registry, the network
 // or the clock, so the same inputs always give the same pick.
 import type { ModeModels } from "../../shared/mode-models.ts";
+import { modelReadsPictures } from "../../shared/picture-read.ts";
 import type { EffortLevel, ModelSelection } from "../../shared/wire.ts";
 import type { AccountPick } from "../../shared/account-switch.ts";
 import { effortAcceptedByEngine } from "../../shared/ultracode-effort.ts";
@@ -690,10 +691,10 @@ export function pickPhotoModel(request: AutoRequest, role: AutoPick["role"]): Au
   const engine = request.engines.find((candidate) => candidate.instanceId === wanted.instanceId);
   if (!engine || engine.images !== true) return null;
   const row = engine.models.options.find((option) => option.id === wanted.model) ?? engine.unranked?.find((option) => option.id === wanted.model);
-  if (!row || row.images === false) return null;
-  // A catalogue row known not to take pictures is not a photo model. An
-  // announced pictures flag wins, and a row the server did not classify stays.
-  if (row.images !== true && request.catalog(engine.driverKind, row.id)?.vision === false) return null;
+  // The same answer the menu and the composer read (shared/picture-read.ts):
+  // an announced flag wins, and a silent row the catalogue says cannot read
+  // pictures is not a photo model.
+  if (!row || !modelReadsPictures(row, request.catalog(engine.driverKind, row.id))) return null;
   if ((request.skip ?? []).some((entry) => entry.instanceId === wanted.instanceId && entry.model === wanted.model)) return null;
   const own = request.engines.find((candidate) => candidate.instanceId === base.instanceId);
   const first: AutoChainEntry = { instanceId: engine.instanceId, model: row.id };

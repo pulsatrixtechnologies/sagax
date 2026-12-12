@@ -1,6 +1,7 @@
 // A photo menu can refuse a model. The bot's own menu, which passes no
 // refusal, still lists that model.
 import { describe, expect, it } from "vitest";
+import { modelReadsPictures, withCatalogPictures } from "../../../shared/picture-read";
 import { buildModelPickerSections, type ModelPickerSectionsInput } from "./buildSections";
 import type { InstanceInfo } from "@/state/store";
 
@@ -54,9 +55,18 @@ const modelIds = (sections: ReturnType<typeof buildModelPickerSections>["menuSec
 
 describe("a menu that refuses a model", () => {
   it("omits a model known not to read pictures and keeps one the server did not classify", () => {
-    const ids = modelIds(buildModelPickerSections(input((option) => option.images !== false)).menuSections);
+    const ids = modelIds(buildModelPickerSections(input(modelReadsPictures)).menuSections);
     expect(ids).toContain("acme-vision");
     expect(ids).toContain("acme-quiet");
+    expect(ids).not.toContain("acme-text");
+  });
+
+  it("omits a silent row once the catalogue has marked it as not reading pictures", () => {
+    const [marked] = withCatalogPictures([computer], (_driver, id) => (id === "acme-quiet" ? { vision: false } : undefined));
+    const sections = buildModelPickerSections({ ...input(modelReadsPictures), instances: [marked!], selectable: [marked!] }).menuSections;
+    const ids = modelIds(sections);
+    expect(ids).toContain("acme-vision");
+    expect(ids).not.toContain("acme-quiet");
     expect(ids).not.toContain("acme-text");
   });
 

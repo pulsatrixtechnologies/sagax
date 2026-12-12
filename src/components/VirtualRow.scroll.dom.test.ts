@@ -1,10 +1,6 @@
 // @vitest-environment happy-dom
-// #7337: the left bar goes back to the top every time a bot is picked. A row
-// the scroller holds (its content away, its place kept by the height it was
-// drawn at) that the person picks is drawn at once: its box changes in the
-// commit that picks it, the browser reads that as a row above the reader
-// moving, and lifts the list to its top. A row that goes from held to drawn
-// keeps the box it held until the frame after that commit.
+// #7337: the old assertions accepted an immediate loss of the held height.
+// Check the selection commit separately from the frame that restores natural sizing.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,6 +39,7 @@ let host: HTMLDivElement;
 let observers: Watcher[] = [];
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
   observers = [];
   const made = class implements Watcher {
     callback: IntersectionObserverCallback;
@@ -62,22 +59,24 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.resetModules();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 /** The list as the sidebar draws it: every row virtualized, the picked one eager. */
-async function renderList(picked: string) {
+async function renderList(picked: string, initiallyShown = true) {
   const { VirtualRow } = await import("./VirtualRow");
-  act(() => root.render(createElement("div", { "data-virtual-root": "" }, ids.map((id) => createElement(
+  act(() => root.render(createElement("div", { "data-virtual-root": "", style: { height: 64, overflowY: "auto" } }, ids.map((id) => createElement(
     VirtualRow,
     {
       key: id,
       rowKey: `bot:comfortable:${id}`,
       estimate: ROW_HEIGHT,
-      initiallyShown: false,
+      initiallyShown,
       eager: picked === id,
       heldAttributes: { "data-sidebar-bot-row": id },
-      children: createElement("button", { type: "button" }, id),
+      children: createElement("button", { type: "button", "aria-pressed": picked === id }, id),
     },
   )))));
   return [...host.querySelectorAll<HTMLElement>("[data-virtual-row]")];
@@ -105,41 +104,58 @@ function report(...reports: Report[]): void {
 }
 
 describe("a row that is drawn keeps the box it held (#7337)", () => {
-  it("picking a held row draws it at the height it held, not at the estimate", async () => {
-    // The person's list: every row virtualized, one of them drawn.
-    let rows = await renderList("orion");
+  it("keeps an unmeasured placeholder at its estimate until the next frame", async () => {
+    const rows = await renderList("orion", false);
     expect(rows.map(drawn)).toEqual(["held", "held", "live", "held"]);
     expect(rows.map(heldHeight)).toEqual(["44px", "44px", null, "44px"]);
-
-    // The scroller says where the rows are and how tall each one is: the first
-    // is on screen, the second is 96px tall (a row drawn taller than the
-    // estimate) and off it.
-    report({ onScreen: [true, true, true, true], heights: [44, 96, 44, 44] });
-    report({ onScreen: [true, false, false, false], heights: [44, 96, 44, 44] });
-    rows = await renderList("orion");
-    expect(rows.map(drawn)).toEqual(["live", "held", "live", "held"]);
-    expect(rows.map(heldHeight)).toEqual([null, "96px", null, "44px"]);
-
-    // The person picks the second row, the one the list holds at 96px. The
-    // commit that picks it draws it at the height it held, so its box does not
-    // change and the rows above the reader stay where they are: the list keeps
-    // its place.
-    rows = await renderList("nimbus");
-    expect(rows.map(drawn)).toEqual(["live", "live", "live", "held"]);
-    expect(rows.map(heldHeight)).toEqual([null, null, null, "44px"]);
+    await renderList("nimbus", false);
+    expect(rows.map(drawn)).toEqual(["held", "live", "live", "held"]);
+    expect(rows.map(heldHeight)).toEqual(["44px", "44px", null, "44px"]);
+    act(() => vi.advanceTimersToNextFrame());
+    expect(rows.map(heldHeight)).toEqual(["44px", null, null, "44px"]);
   });
 
-  it("a row the list holds keeps its box, and a drawn row never takes one", async () => {
-    // Every row on screen: every row is drawn and holds no box.
-    let rows = await renderList("ada");
-    report({ onScreen: [true, true, true, true], heights: [44, 44, 44, 44] });
+  it("picking a held row draws it at the height it held, not at the estimate", async () => {
+    const rows = await renderList("orion");
+    const list = host.querySelector<HTMLElement>("[data-virtual-root]")!;
+    list.scrollTop = 110;
+    const checkSelection = () => {
+      expect(list.scrollTop).toBe(110);
+      expect(list.querySelector('[aria-pressed="true"]')?.textContent).toBe("nimbus");
+    };
+
+    // Reuse the same mounted row. A mount-only flag misses both transitions,
+    // and reusing the first measurement would miss the change to 72px.
+    for (const height of [96, 72]) {
+      await renderList("orion");
+      report({ onScreen: [false, false, true, true], heights: [44, height, 44, 44] });
+      expect(rows.map(drawn)).toEqual(["held", "held", "live", "live"]);
+      expect(rows.map(heldHeight)).toEqual(["44px", `${height}px`, null, null]);
+
+      await renderList("nimbus");
+      checkSelection();
+      expect(rows.map(drawn)).toEqual(["held", "live", "live", "live"]);
+      expect(rows.map(heldHeight)).toEqual(["44px", `${height}px`, null, null]);
+      act(() => vi.advanceTimersToNextFrame());
+      checkSelection();
+      expect(rows.map(heldHeight)).toEqual(["44px", null, null, null]);
+    }
+  });
+
+  it("keeps the box on observer promotion and cancels release if dropped again", async () => {
+    const rows = await renderList("ada");
     expect(rows.map(drawn)).toEqual(["live", "live", "live", "live"]);
     expect(rows.map(heldHeight)).toEqual([null, null, null, null]);
+    const away = { onScreen: [true, false, false, false], heights: [44, 44, 44, 44] };
+    report(away);
+    expect(rows.map(drawn)).toEqual(["live", "held", "held", "held"]);
+    expect(rows.map(heldHeight)).toEqual([null, "44px", "44px", "44px"]);
 
-    // The list scrolls on: every row past the scroller drops its content and
-    // keeps the height it was drawn at, so the list keeps its length.
-    report({ onScreen: [true, false, false, false], heights: [44, 44, 44, 44] });
-    rows = await renderList("ada");
+    report({ ...away, onScreen: [true, true, false, false] });
+    expect(rows.map(drawn)).toEqual(["live", "live", "held", "held"]);
+    expect(rows.map(heldHeight)).toEqual([null, "44px", "44px", "44px"]);
+    report(away);
+    act(() => vi.advanceTimersToNextFrame());
     expect(rows.map(drawn)).toEqual(["live", "held", "held", "held"]);
     expect(rows.map(heldHeight)).toEqual([null, "44px", "44px", "44px"]);
   });

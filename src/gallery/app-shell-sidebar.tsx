@@ -259,7 +259,8 @@ const team: Bot[] = [
 const withThreads = (entry: Bot): Bot => ({
   ...entry,
   tasks: [
-    { threadId: `t-${entry.id}`, title: "General", createdAt: at, updatedAt: at + 60_000 },
+    // Keep the original thread, including its unread flag in the Done scene.
+    ...(entry.tasks ?? []),
     ...Array.from({ length: 5 }, (_, index) => ({
       threadId: `t-${entry.id}-${index + 1}`,
       title: `Ticket queue ${index + 1}`,

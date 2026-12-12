@@ -6,7 +6,7 @@ exposes to a bot or an AI client. The machine-readable form is the registry in
 `server/mcp/mcp-permissions.ts`; `server/mcp/mcp-permissions.test.ts` fails when a
 catalog tool has no permission.
 
-Totals: capabilities 193, covered 193, gaps 0.
+Totals: capabilities 197, covered 197, gaps 0.
 
 Sources read: the agents tool catalog, the internal routes it calls
 (`/api/internal/*`), the member API (`docs/org-member-api.md`), and the
@@ -182,6 +182,10 @@ Reading the table:
 | claims:renew | sagax | `claim_renew` | `claims:renew` | covered |
 | claims:release | sagax | `claim_release` | `claims:release` | covered |
 | claims:list | sagax | `claim_list` | `claims:list` | covered |
+| bridge:list | sagax | `bridge_list_leases` | `bridge:list` | covered |
+| bridge:claim | sagax | `bridge_claim` | `bridge:claim` | covered |
+| bridge:release | sagax | `bridge_release` | `bridge:release` | covered |
+| bridge:send | sagax | `grok_send` | `bridge:send` | covered |
 | memory:search | perspicax | `memory_search` (v2 `memory_find`) | `memory:search` | covered |
 | memory:recall | perspicax | `memory_recall` | `memory:recall` | covered |
 | memory:write | perspicax | `memory_write` (v2 `memory_save`) | `memory:write` | covered |

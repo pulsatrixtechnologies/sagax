@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadLocale, setLocale } from "@/lib/i18n";
 import { applySkin, readSkin } from "@/lib/skins";
 import { setColorUserBubbles } from "@/lib/user-bubble-preference";
+import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { StepBoundary } from "./MessageBoundary";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { createStoreSource, StoreSourceContext } from "@/state/store-selector";
@@ -74,6 +75,7 @@ const render = (shown: Bot) => flushSync(() => root.render(createElement(ChatVie
 const runs = () => host.querySelectorAll('[data-testid="activity-run"]');
 
 beforeEach(() => {
+  followUpSuggestions.set("on");
   fixture.dispatch.mockClear();
   fixture.showToolCalls = false;
   fixture.engines = null;
@@ -147,6 +149,42 @@ describe("every text of a turn is its own bubble in the person's chat (#4437)", 
     expect(runs()[0]!.getAttribute("data-live")).toBeNull();
     expect(runs()[1]!.querySelector("[data-step-label]")?.textContent).toBe("Working");
     expect(runs()[1]!.getAttribute("data-live")).toBe("true");
+  });
+});
+
+describe("follow-up choices beneath a finished reply", () => {
+  const early = { ...note("first", 2_000, "First update"), followUpSuggestions: ["Earlier choice"] };
+  const answer = {
+    ...note("last", 3_000, "The ticket is open."), turnTerminal: true, turnSucceeded: true,
+    followUpSuggestions: ["Log the time", "Close the ticket", "Draft a note"],
+  };
+  const thread = [ask, early, answer];
+  const chips = () => host.querySelectorAll<HTMLButtonElement>(".follow-up-choice");
+
+  it("uses only the newest completed reply and fills the composer without sending", () => {
+    render({ ...bot, messages: thread });
+    expect([...chips()].map((chip) => chip.textContent)).toEqual(answer.followUpSuggestions);
+    expect(chips()[0]!.closest("[data-mid]")?.getAttribute("data-mid")).toBe(answer.id);
+    const input = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    fixture.dispatch.mockClear();
+    chips()[0]!.click();
+    expect(input.value).toBe("Log the time");
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(input.value.length);
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+    render({ ...bot, messages: [...thread, { ...ask, id: "next", at: 4_000 }] });
+    expect(chips()).toHaveLength(0);
+  });
+
+  it("hides choices while working, with the preference off, and after an answer without choices", () => {
+    // ChatView takes a selected topic's live state from its task record.
+    render({ ...bot, messages: thread, tasks: [{ ...bot.tasks![0]!, busy: true, activity: "working" }] });
+    expect(chips()).toHaveLength(0);
+    render({ ...bot, messages: [...thread, { ...answer, id: "plain", followUpSuggestions: undefined }] });
+    expect(chips()).toHaveLength(0);
+    followUpSuggestions.set("off");
+    render({ ...bot, messages: thread });
+    expect(chips()).toHaveLength(0);
   });
 });
 

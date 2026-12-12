@@ -7,6 +7,7 @@ import { chiefOfStaffSystemPrompt } from "../chief-of-staff.ts";
 import { localVmMode, builtInBrowserEnabled, skillAuthoringEnabled } from "../config.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { localModelPrompt, parseLocalPromptMode, usesCompactPrompt } from "../context/compact-prompt.ts";
+import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { finishUntilPrompt } from "../finish-until.ts";
 import { reachablePeers, peerRosterSystemPrompt } from "../peers/peer-roster.ts";
 import { sectionContextSystemPrompt } from "../rooms/section-context.ts";
@@ -91,6 +92,7 @@ function previewSystemPrompt(bot: BotRecord, principal?: string) {
     { id: "routine", label: "Routines", text: agentsMounted ? ROUTINE_PROMPT : "" },
     { id: "profile", label: "Profile changes", text: agentsMounted ? host.botProfilePrompt(bot) : "" },
     { id: "rich-output", label: "Rich output", text: richOutputPrompt(bot.emailDrafts !== false) },
+    followUpPromptPart(host.followUpPreference?.enabled(principal) === true),
     { id: "section-context", label: "Section context", text: (() => { const team = host.teamStorageForBot(bot); return sectionContextSystemPrompt(team.key, team.label); })() },
     { id: "team-memory", label: "Team memory", text: host.teamMemoryPromptFor(bot) + (agentsMounted ? host.teamMemoryToolPrompt() : "") },
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),

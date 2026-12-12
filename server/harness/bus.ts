@@ -136,7 +136,8 @@ export class EventBus {
   /** Coalesce consecutive drops, but put their marker in the ordinary FIFO. */
   private readonly queuedLogWarnings = new Map<string, RuntimeEvent>();
 
-  constructor(appendLog: EventLogAppend = defaultAppend) {
+  constructor(appendLog: EventLogAppend = defaultAppend, followUps?: (threadId: string) => boolean) {
+    this.specialTokens = new SpecialTokenFilter(followUps);
     this.appendLog = appendLog;
   }
 
@@ -223,7 +224,7 @@ export class EventBus {
   }
 
   /** Control tokens a model wrote as text never reach a listener. */
-  private specialTokens = new SpecialTokenFilter();
+  private readonly specialTokens: SpecialTokenFilter;
 
   publish(event: RuntimeEvent) {
     for (const clean of this.specialTokens.filter(event)) this.publishClean(clean);

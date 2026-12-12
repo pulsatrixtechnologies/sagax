@@ -1,3 +1,4 @@
+import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
 // Settings > Appearance, laid out as the reference design's settings pages (0.5.6):
 // grey headings outside the cards, compact rows (label at the left, control
@@ -754,6 +755,7 @@ export function AppearanceSettings() {
   const botThreads = useSidebarBotThreads();
   const workThreads = usePersonWorkThreads();
   const streamReplies = useStreamReplies();
+  const followUps = followUpSuggestions.use() === "on";
   const replyBubbles = botReplyBubbles.use() === "on";
   const bubbleAccent = botBubbleAccent.use() === "1";
   return (
@@ -773,6 +775,7 @@ export function AppearanceSettings() {
         <UsagePillRows />
         <MessageBarLayoutFold />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
+        <SwitchLine label={t("settings.followUpSuggestions.title")} checked={followUps} onChange={(on) => followUpSuggestions.set(on ? "on" : "off")} rowId="followUpSuggestions" />
         <SwitchLine label={t("settings.botBubbleAccent.title")} checked={bubbleAccent} onChange={(on) => botBubbleAccent.set(on ? "1" : "0")} rowId="botBubbleAccent" />
         <ThreadsViewRow />
         <FreshTopicRow />

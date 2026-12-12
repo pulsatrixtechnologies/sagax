@@ -713,6 +713,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     const dataContext = press ? undefined : ownPageContext(parseDataContext(body.dataContext), bot.id, auth, threadId);
     // the coding view is on for the device that sent this (server/dev-pods-prompt.ts)
     devPodsThreads.note(threadId, parseDevPods(body.devPods));
+    if (!guarded && !pressed) deps.followUpPreference?.note(speakerFor(auth), body.followUpSuggestions);
     // Single stream (server/streams/single-stream.ts): a client showing one
     // continuous conversation (threads off) marks this thread a stream
     // segment; a client showing threads clears the mark. A client that says

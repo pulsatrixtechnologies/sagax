@@ -132,6 +132,12 @@ export class ChatSpecialTokenStream {
       return this.release(text.slice(0, stop).replace(TRAILING, "").trimEnd());
     }
     const cut = Math.min(heldTail(text), stopPrefix(text, this.stops));
+    // A separate indentation delta can mark the next line as literal code.
+    // Keep it with the first word, even when a partial token follows it.
+    if (!this.started && cut && !text.slice(0, cut).trim()) {
+      this.held = text;
+      return "";
+    }
     this.held = text.slice(cut);
     return this.release(text.slice(0, cut));
   }

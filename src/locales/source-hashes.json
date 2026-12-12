@@ -20930,7 +20930,8 @@
       "voiceTrait.openai.cinder": "b045188875989bf3effc54ca032ec4b3e9fceb394ca616b4e6ea8e6657173d83",
       "voiceTrait.openai.beacon": "fa1506ea9fbed068ba8deaeb225a6a4cb9110a0207542ea5af752ae0aafdce2d",
       "voiceTrait.openai.bossa": "50492cefa32ee15e2f4e9f9dc68a498897643a3e847e94494ead33a16bf7fcc1",
-      "voiceTrait.openai.tempo": "0ce45ccb1b8c407272e1a493da012fd72f9f23044a3c29a9391e1564482b4967"
+      "voiceTrait.openai.tempo": "0ce45ccb1b8c407272e1a493da012fd72f9f23044a3c29a9391e1564482b4967",
+      "settings.followUpSuggestions.title": "4e59cb8c96bdadadbcb4666fe716422ba90d56ae87c2b196b76e204bb3e4ddb5"
     },
     "hi": {
       "achievements.toast.group.kicker": "e99295f0d4a3e3805ac2e29fcebfa49f145f5c9a04a8e2d60f24e48150216dd9",

@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_LIMITS, DATA_TOOL_NAMES, type DataColumn } from "../../shared/data-surface.ts";
 import { FakeDataDatabase } from "../testing/fake-data-database.ts";
@@ -356,6 +356,24 @@ describe("data_load", () => {
     const after = database.calls.filter((call) => call.method === "run").map((call) => call.sql!);
     expect(after.map((sql) => sql.split(" ")[0])).toEqual(["ATTACH", "CREATE", "DETACH"]);
     expect(after[1]).toMatch(/^CREATE OR REPLACE TABLE "n" AS SELECT \* FROM "omb_src_\w+"\."public"\."nope"$/);
+  });
+
+  it("gives two database loads that start in the same millisecond different attach names", async () => {
+    const { ctx, database } = context();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_735_000_000_000);
+    try {
+      await loadData(ctx, { source: "postgres://ada:secret@db/shop", sheet: "public.orders" });
+      await loadData(ctx, { source: "mysql://ada:secret@db/shop", sheet: "public.people" });
+    } finally {
+      clock.mockRestore();
+    }
+    const aliases = database.calls
+      .filter((call) => call.method === "run" && call.sql?.startsWith("ATTACH "))
+      .map((call) => /AS "([^"]+)"/.exec(call.sql ?? "")?.[1]);
+    expect(aliases).toHaveLength(2);
+    expect(aliases[0]).toMatch(/^omb_src_[0-9a-z]+$/);
+    expect(aliases[1]).toMatch(/^omb_src_[0-9a-z]+$/);
+    expect(aliases[0]).not.toBe(aliases[1]);
   });
 });
 

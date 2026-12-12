@@ -121,6 +121,8 @@ export interface Notification {
    * and unread as usual, but no native notification shows on any desktop,
    * no push reaches a phone or a watch. Absent or true: it notifies. */
   notify?: boolean;
+  /** Deliver the actionable replacement without repeating the sound. */
+  silent?: boolean;
   /** #2695: "fyi" when the bot marked it FYI (set_reply_notify fyi): no
    * notification anywhere now (notify is false too), and its words wait for
    * the person's next brief.

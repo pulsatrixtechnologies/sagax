@@ -690,7 +690,7 @@ function Head({ card, label, kindName, product, onClose, onBack, pinned, trail, 
           <ArrowLeft size={roomy ? 16 : 14} aria-hidden="true" className="rtl:-scale-x-100" />
         </button>
       )}
-      <RecordProductMark product={card ? { name: card.product.name, iconUrl: product?.iconUrl } : product} iconUrl={card?.product.icon?.url} className={roomy ? MARK_ROOMY : MARK} />
+      <RecordProductMark product={card ? { name: card.product.name, iconUrl: product?.iconUrl } : product} iconUrl={card?.product.icon?.url} className={roomy ? MARK_ROOMY : MARK} data-morph-image="" />
       <span className={cn("min-w-0 shrink-0", roomy ? DIALOG.subtitle : "text-[12px] leading-5 text-popover-ink-secondary")}>{kind}</span>
       {!hidden && <span dir="ltr" className={cn(shortLabel ? "min-w-24 flex-1 truncate" : roomy ? "shrink-0 tabular-nums" : "shrink-0 font-mono", roomy ? "[unicode-bidi:isolate] text-[13px] leading-[18px]" : "text-[13px] leading-5 [unicode-bidi:isolate]")} title={shown}>{shown}</span>}
       <span className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-1", roomy && "gap-1.5")}>

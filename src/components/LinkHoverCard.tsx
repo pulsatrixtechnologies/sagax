@@ -19,7 +19,7 @@ import { ArrowUpRight, Check, CircleDot, Copy, GitCommitHorizontal, GitBranch, G
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { useMenuMotion } from "@/components/MenuMotion";
+import { reducedMotion, useMenuMotion } from "@/components/MenuMotion";
 import { githubRefLabel, type GithubRef, type GithubRefKind } from "@/lib/github-refs";
 import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "@/lib/long-press";
 
@@ -283,9 +283,14 @@ type HoverCardOffset = { dx: number; dy: number };
 function usePinnedHoverCardFocus(pinned: boolean, cardRef: RefObject<HTMLDivElement | null>) {
   // pinning moves focus into the card's first action; a card still loading
   // has none yet, so focus waits for it to arrive (and falls back to the
-  // card's first control only if nothing took focus within four seconds)
+  // card's first control only if nothing took focus within four seconds).
+  // Under reduced motion the window appears without any motion and its frame
+  // is already placed: once the click's own focus has landed (the next frame)
+  // the focus goes into the card's first action, and a card still loading
+  // takes its focus the moment its action is drawn (#7434).
   useEffect(() => {
     if (!pinned) return;
+    const reduced = reducedMotion();
     let observer: MutationObserver | undefined;
     let giveUp: ReturnType<typeof setTimeout> | undefined;
     const focusFirst = () => {
@@ -298,10 +303,18 @@ function usePinnedHoverCardFocus(pinned: boolean, cardRef: RefObject<HTMLDivElem
       if (!box || focusFirst()) return;
       observer = new MutationObserver(() => { if (focusFirst()) { observer?.disconnect(); if (giveUp) clearTimeout(giveUp); } });
       observer.observe(box, { childList: true, subtree: true });
-      giveUp = setTimeout(() => {
-        observer?.disconnect();
-        if (!box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-      }, 4_000);
+      // Under reduced motion the window is already drawn: its first action
+      // takes the focus once the click's own focus has landed, and a card
+      // that loads still takes its focus when its action arrives (#7434).
+      // The first frame finds the chip still focused: try the next one.
+      if (reduced) giveUp = setTimeout(() => {
+        const take = (attempts: number) => {
+          if (box.contains(document.activeElement) || attempts === 0) return;
+          (box.querySelector<HTMLElement>("[data-hover-card-first]") ?? box.querySelector<HTMLElement>(FOCUSABLE))?.focus({ preventScroll: true });
+          requestAnimationFrame(() => take(attempts - 1));
+        };
+        take(3);
+      }, 0);
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -311,7 +324,7 @@ function usePinnedHoverCardFocus(pinned: boolean, cardRef: RefObject<HTMLDivElem
   }, [pinned, cardRef]);
 }
 
-function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource }: {
+function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, cardRef, lock }: {
   open: boolean;
   pinned: boolean;
   requestClose: () => void;
@@ -319,7 +332,6 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
   anchorRef: RefObject<HTMLElement | null>;
   cardRef: RefObject<HTMLDivElement | null>;
   lock: RefObject<HoverCardOffset | null>;
-  pinSource: RefObject<DOMRect | null>;
 }) {
   useLayoutEffect(() => {
     if (!open) return;
@@ -354,16 +366,6 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
       box.style.visibility = "visible";
     };
     update();
-    const frame = pinned ? cardRef.current?.querySelector<HTMLElement>("[data-record-window]") : null;
-    const source = pinSource.current;
-    if (frame && source && frame.offsetWidth && frame.offsetHeight) {
-      const host = cardRef.current!;
-      frame.style.setProperty("--pin-x", `${source.left - host.offsetLeft - frame.offsetLeft}px`);
-      frame.style.setProperty("--pin-y", `${source.top - host.offsetTop - frame.offsetTop}px`);
-      frame.style.setProperty("--pin-scale-x", String(source.width / frame.offsetWidth));
-      frame.style.setProperty("--pin-scale-y", String(source.height / frame.offsetHeight));
-      frame.dataset.pinOrigin = "";
-    }
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (anchorRef.current?.contains(target) || cardRef.current?.contains(target)) return;
@@ -391,7 +393,7 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
       window.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [open, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource]);
+  }, [open, pinned, requestClose, place, anchorRef, cardRef, lock]);
 }
 
 type CloseGuard = (close: (taken?: boolean) => void) => void;
@@ -561,7 +563,6 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   // flips off before the exit plays, and the exit would otherwise fall back
   // to the hover card's 50 ms.
   const wasPinned = useRef(false);
-  const pinSource = useRef<DOMRect | null>(null);
   // where the card sits against its anchor once the person navigates inside it:
   // kept until it closes, so a card that changes height never flips or jumps
   const lock = useRef<HoverCardOffset | null>(null);
@@ -593,11 +594,6 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
    * leaves this one unseen until that close really runs, and this pin never happened at all
    * when the answer is to keep the other card, so the question is never covered. */
   const takePin = () => {
-    if (motion && modeNow.current !== "pinned") {
-      const preview = modeNow.current === "hover" ? cardRef.current?.querySelector("[data-record-card-body]") : null;
-      const source = preview ?? anchorRef.current;
-      pinSource.current = source?.getBoundingClientRect() ?? null;
-    }
     const other = pinnedHolder;
     if (!other || other === handOff) {
       morphRecordSwitch(morphId, modeNow.current, "pinned", anchorRef.current, () => cardRef.current, () => setMode("pinned"));
@@ -662,7 +658,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   });
 
   usePinnedHoverCardFocus(pinned && !inert, cardRef);
-  useHoverCardPlacement({ open: open && !inert, pinned, requestClose, place, anchorRef, cardRef, lock, pinSource });
+  useHoverCardPlacement({ open: open && !inert, pinned, requestClose, place, anchorRef, cardRef, lock });
 
   // Escape anywhere closes a pinnable card and keeps it closed while the
   // pointer still rests on the anchor

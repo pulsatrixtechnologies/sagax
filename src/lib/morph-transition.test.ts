@@ -519,6 +519,32 @@ describe("morph transition", () => {
     expect(morph.recordParts(asEl(portal))).toEqual(parts(frame, title));
   });
 
+  it("tags the product's mark through its data-morph-image, not any image or svg", () => {
+    // #7434: the mark element is replaced when the icon arrives while the
+    // transition runs, and Chromium ends the transition early when its
+    // snapshot node leaves the DOM. Only the marked mark is tagged, so the
+    // grow runs its whole duration whatever the icon does.
+    const chip = element("chip");
+    const mark = nest(chip, tag(element("mark"), "data-morph-image"));
+    const chipTitle = nest(chip, tag(element("chip-title"), "data-morph-title"));
+    const chipParts = morph.recordParts(asEl(chip));
+    expect(chipParts.surface).toBe(asEl(chip));
+    expect(chipParts.image).toBe(asEl(mark));
+    expect(chipParts.title).toBe(asEl(chipTitle));
+
+    // A mark the card does not mark (any head image or svg): nothing is tagged.
+    const body = nest(element("card"), tag(element("body"), "data-record-card-body"));
+    const head = nest(body, tag(element("head"), "data-record-head"));
+    const cardTitle = nest(body, tag(element("card-title"), "data-morph-title"));
+    const plainMark = element("plain-mark");
+    plainMark.dataset.tag = "img";
+    nest(head, plainMark);
+    expect(morph.recordParts(asEl(body))).toEqual(parts(body, cardTitle, null));
+    const marked = tag(element("marked-mark"), "data-morph-image");
+    nest(head, marked);
+    expect(morph.recordParts(asEl(body))).toEqual(parts(body, cardTitle, marked));
+  });
+
   it("marks a record morph so the shared window timing applies", () => {
     install();
     const source = element("source");

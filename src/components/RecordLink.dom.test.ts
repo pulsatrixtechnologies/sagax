@@ -653,7 +653,10 @@ describe("the card", () => {
     await act(async () => { chip.click(); });
     await advance(50);
     expect(card()!.getAttribute("aria-busy") ?? card()!.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
-    expect(document.activeElement?.getAttribute("aria-label")).not.toBe("Fermer");
+    // #7434: with reduced motion on, the window appears without any motion
+    // and takes the focus while it loads (its Close button, the first
+    // control); the card's own first action takes the focus once it arrives.
+    expect(document.activeElement?.tagName).toBe("BUTTON");
     await act(async () => { release(); await Promise.resolve(); });
     await advance(50);
     expect(document.activeElement?.hasAttribute("data-hover-card-first")).toBe(true);

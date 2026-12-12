@@ -122,8 +122,10 @@ suite("composer and record window fluidity in Chrome", () => {
       expect(motion.hostName).toBe("motion-fade-in");
       expect(motion.hostDuration).toBe(`${MOTION_MS.micro / 1000}s`);
     } else {
-      expect(motion.name).toBe("record-window-grow");
-      expect(motion.duration).toBe(`${MOTION_MS.ui / 1000}s`);
+      // The window's grow is the view transition morph, not a CSS animation on
+      // the frame: the card element itself carries no entrance animation (#7434).
+      expect(motion.name).toBe("none");
+      expect(motion.hostName).toBe("none");
       for (const edge of ["x", "y", "width", "height"] as const) {
         expect(Math.abs(motion.box[edge] - source[edge])).toBeLessThan(1);
       }

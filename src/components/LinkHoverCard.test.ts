@@ -303,16 +303,20 @@ describe("record morph hover", () => {
     delete document.documentElement.dataset.reducedMotion;
   });
 
-  function preview(label: string, morphId: string, restored?: { openPinned: boolean; onClosed: () => void }) {
+  function preview(label: string, morphId: string, options?: { openPinned?: boolean; onClosed?: () => void; body?: boolean }) {
+    const { openPinned, onClosed, body } = options ?? {};
     return createElement(HoverCard, {
       morphId,
-      ...restored,
+      ...(openPinned !== undefined ? { openPinned } : {}),
+      ...(onClosed ? { onClosed } : {}),
       kind: "record-preview",
       pinnable: true,
       motion: true,
       trigger: "hover",
       label,
-      card: () => createElement("p", null, label),
+      // #7434: with `body`, the card carries a record body, the element the
+      // shared exit and the morph mark inert.
+      card: () => body ? createElement("div", { "data-record-card-body": "" }, createElement("p", null, label)) : createElement("p", null, label),
       children: (anchor) => createElement("button", { ...anchor, type: "button" }, label),
     });
   }
@@ -379,13 +383,22 @@ describe("record morph hover", () => {
 
   it("leaves one interactive dialog through a reduced-motion handoff", async () => {
     // The old pin stays painted through the fade. It is inert before the next pin is interactive.
-    act(() => root.render(createElement("div", null, preview("First", "record:desk:ticket:1"), preview("Second", "record:desk:ticket:2"))));
+    // #7434: the cards carry a record body, so the shared exit marks the
+    // component's own element inert (the morph's fallback used to mark the
+    // portal root instead, which this assertion never saw).
+    act(() => root.render(createElement("div", null,
+      preview("First", "record:desk:ticket:1", { body: true }),
+      preview("Second", "record:desk:ticket:2", { body: true }))));
     const [first, second] = [...host.querySelectorAll("button")];
     act(() => { first!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
     act(() => { second!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
     const dialogs = [...document.querySelectorAll<HTMLElement>("[role=dialog]")];
-    const interactive = dialogs.filter((node) => !node.inert && !node.hasAttribute("inert"));
     expect(dialogs.length).toBeGreaterThan(0);
+    const inert = dialogs.filter((node) => node.inert || node.hasAttribute("inert"));
+    const interactive = dialogs.filter((node) => !node.inert && !node.hasAttribute("inert"));
+    // The old pin is the one left inert, and it is the card element itself.
+    expect(inert).toHaveLength(1);
+    expect(inert[0]!.querySelector("[data-record-card-body]")).not.toBeNull();
     expect(interactive).toHaveLength(1);
   });
 });

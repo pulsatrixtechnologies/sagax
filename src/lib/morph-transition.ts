@@ -470,10 +470,12 @@ export function recordParts(root: HTMLElement | null): MorphParts {
   const surface = root?.querySelector<HTMLElement>("[data-record-card-body]") ?? root;
   if (!surface) return empty();
   const title = surface.querySelector<HTMLElement>("[data-record-title]") ?? surface.querySelector<HTMLElement>("[data-morph-title]");
-  const head = surface.querySelector<HTMLElement>("[data-record-head]");
-  const image = head
-    ? head.querySelector<HTMLElement>("img, svg")
-    : surface.querySelector<HTMLElement>("[data-morph-image], img, svg");
+  // The product's mark is its head's image. Tagged through `data-morph-image`
+  // on the mark itself: the mark element is replaced when the icon arrives
+  // (RecordCard.tsx Head), and a transition whose snapshot node leaves the
+  // DOM ends early (Chromium, #7434).
+  const image = surface.querySelector<HTMLElement>("[data-record-head] [data-morph-image]")
+    ?? surface.querySelector<HTMLElement>("[data-morph-image]");
   return dedupe(surface, title, image);
 }
 

@@ -272,7 +272,7 @@ export class VideoGenerations {
             break;
           }
           job.status = "pending"; this.persist(job);
-          await delay(this.deps.pollMs ?? 5_000, undefined, { signal, ref: false });
+          await delay(result.retryAfterMs ?? this.deps.pollMs ?? 5_000, undefined, { signal, ref: false });
         }
         signal.throwIfAborted();
         if (!this.deps.valid(job.scope)) throw new VideoJobError("This conversation or its person is no longer available.", 404);

@@ -113,7 +113,7 @@ function Detail() {
               initialOpen="usage"
               now={NOW}
               shape={parseUsagePillShape(params.get("shape"))}
-              context={{ percent: 42, detail: t("chat.usage.contextOfWindow", { tokens: "84k", percent: "42", window: "200k" }) }}
+              context={{ percent: 42, tokens: 84_000, window: 200_000, detail: t("chat.usage.contextOfWindow", { tokens: "84k", percent: "42", window: "200k" }) }}
               usage={{ accounts, favorite: { id: "bots", onToggle: () => undefined } }}
               contextActions={<button type="button" className={MENU_ROW}>{t("contextWarning.compactNow")}</button>}
               usageActions={() => (

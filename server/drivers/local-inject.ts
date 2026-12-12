@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { discoverModelCatalog, sharedModelPort, textCatalogOwner } from "../../electron/local-models.mjs";
+import { localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { fetchLocalModel } from "./local-model-fetch.ts";
 import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
@@ -108,7 +109,7 @@ export function isDesktopInjectModel(id: string | null | undefined): boolean {
   return isDesktopHostId(id.slice(0, sep)) && MODEL_ID.test(id.slice(sep + INJECT_SEP.length));
 }
 
-export interface InjectedModel {
+export interface InjectedModel extends ModelEffortFacts {
   id: string;
   host: string;
   model: string;
@@ -324,8 +325,8 @@ function readUnslothKey(env: Record<string, string | undefined>): string | null 
 
 /** `name` and `context_length` a server adds to its /v1/models rows
  * (OpenRouter-style catalogs), keyed by model id. */
-export function modelFactsFromPayload(payload: unknown): Map<string, { name?: string; contextWindow?: number }> {
-  const out = new Map<string, { name?: string; contextWindow?: number }>();
+export function modelFactsFromPayload(payload: unknown): Map<string, ModelEffortFacts & { name?: string; contextWindow?: number }> {
+  const out = new Map<string, ModelEffortFacts & { name?: string; contextWindow?: number }>();
   const records = payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)
     ? (payload as { data: unknown[] }).data
     : Array.isArray(payload) ? payload : [];
@@ -337,7 +338,7 @@ export function modelFactsFromPayload(payload: unknown): Map<string, { name?: st
     const name = typeof row.name === "string" ? row.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
     const raw = row.context_length ?? row.top_provider?.context_length;
     const contextWindow = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 && raw <= 100_000_000 ? raw : undefined;
-    out.set(row.id, { ...(name && name !== row.id ? { name } : {}), ...(contextWindow ? { contextWindow } : {}) });
+    out.set(row.id, { ...localModelEffort(record), ...(name && name !== row.id ? { name } : {}), ...(contextWindow ? { contextWindow } : {}) });
   }
   return out;
 }
@@ -511,6 +512,8 @@ export async function probeLocalInjects(
     for (const model of ids) {
       const contextWindow = windows.get(model) ?? facts.get(model)?.contextWindow;
       found.push({
+        effortLevels: facts.get(model)?.effortLevels,
+        defaultEffort: facts.get(model)?.defaultEffort,
         id: encodeInjectId(host.id, model),
         host: host.id,
         model,
@@ -543,8 +546,13 @@ export async function mergeLocalInject(
     .map((option) => ({ ...option }));
   const seen = new Set(options.map((option) => option.id));
   for (const extra of extras) {
+    const effort = {
+      ...(extra.effortLevels ? { effortLevels: [...extra.effortLevels] } : {}),
+      ...(extra.defaultEffort ? { defaultEffort: extra.defaultEffort } : {}),
+    };
     const existing = options.find((option) => option.id === extra.id);
     if (existing) {
+      Object.assign(existing, effort);
       existing.local = true;
       if (extra.anthropic) existing.anthropic = true;
       if (extra.loaded) existing.loaded = true;
@@ -553,6 +561,7 @@ export async function mergeLocalInject(
     }
     seen.add(extra.id);
     options.push({
+      ...effort,
       id: extra.id,
       label: extra.label,
       custom: true,

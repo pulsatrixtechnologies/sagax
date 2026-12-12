@@ -1312,3 +1312,13 @@ it("does not leak a saved discovery key through a second status probe", async ()
   });
   expect(calls).toEqual([null, null]);
 });
+
+it("keeps the local model's levels separate from a neighbour's manual Effort", async () => {
+  const base = SEED_ENDPOINTS[0]!.baseUrl;
+  const catalog = await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async url =>
+    Response.json({ data: String(url) === base + "/models" ? [
+      { id: "luma", reasoning: { efforts: ["high", "low"], default: "high" } }, { id: "nova" },
+    ] : [] }));
+  expect(catalog.options[0]).toMatchObject({ effortLevels: ["low", "high"], defaultEffort: "high" });
+  expect(catalog.options[1]?.effortLevels).toBeUndefined();
+});

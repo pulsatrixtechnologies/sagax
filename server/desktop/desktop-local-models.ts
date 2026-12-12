@@ -578,8 +578,8 @@ export class DesktopLocalModels {
         const chat = chatModels(endpoint);
         const labels = localModelLabels(chat.map((model) => ({ id: model, ...(endpoint.details?.[model]?.name ? { name: endpoint.details[model]!.name } : {}) })));
         for (const model of chat) {
-          const contextWindow = endpoint.details?.[model]?.contextWindow;
-          mine.push({ id: encodeInjectId(hostId, model), host: hostId, model, label: labels.get(model) ?? model, serverLabel: endpoint.label || computer, ...(sharedBy ? { sharedBy } : {}), ...(endpoint.anthropic ? { anthropic: true } : {}), ...(contextWindow ? { contextWindow } : {}) });
+          const { contextWindow, effortLevels, defaultEffort } = endpoint.details?.[model] ?? {};
+          mine.push({ ...(effortLevels ? { effortLevels } : {}), ...(defaultEffort ? { defaultEffort } : {}), id: encodeInjectId(hostId, model), host: hostId, model, label: labels.get(model) ?? model, serverLabel: endpoint.label || computer, ...(sharedBy ? { sharedBy } : {}), ...(endpoint.anthropic ? { anthropic: true } : {}), ...(contextWindow ? { contextWindow } : {}) });
         }
       }
       out.push(...withServerHints(mine));

@@ -1,3 +1,4 @@
+import { localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { announcedModels, chatCapable, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 
 const MODEL_ID = /^[\w][\w./:+-]*$/;
@@ -8,7 +9,7 @@ export interface PublishedEndpoint {
   /** The desktop's probe saw /v1/messages answer on this server (Claude Code can run it). */
   anthropic?: boolean;
   /** Display name and context window per model id, when the server reports them. */
-  details?: Record<string, { name?: string; contextWindow?: number; capabilities?: string[]; ready?: boolean }>;
+  details?: Record<string, ModelEffortFacts & { name?: string; contextWindow?: number; capabilities?: string[]; ready?: boolean }>;
 }
 
 export function parseDetails(value: unknown, models: readonly string[]): PublishedEndpoint["details"] | null {
@@ -18,7 +19,8 @@ export function parseDetails(value: unknown, models: readonly string[]): Publish
   for (const item of value) {
     if (!item || typeof item !== "object" || Array.isArray(item)) return null;
     const row = item as Record<string, unknown>;
-    if (Object.keys(row).some((name) => name !== "id" && name !== "name" && name !== "contextLength" && name !== "capabilities" && name !== "ready")) return null;
+    if (Object.keys(row).some((name) => name !== "id" && name !== "name" && name !== "contextLength" && name !== "capabilities" && name !== "ready"
+      && name !== "thinking_levels" && name !== "default_thinking_level" && name !== "reasoning")) return null;
     if (typeof row.id !== "string" || !models.includes(row.id)) continue;
     const name = cleanLabel(row.name, "");
     const raw = row.contextLength;
@@ -27,6 +29,7 @@ export function parseDetails(value: unknown, models: readonly string[]): Publish
       ? [...new Set(row.capabilities.filter((item): item is string => typeof item === "string" && item.length <= 40))].slice(0, 8)
       : [];
     out[row.id] = {
+      ...localModelEffort(row),
       ...(name && name !== row.id ? { name } : {}),
       ...(contextWindow ? { contextWindow } : {}),
       ...(capabilities.length ? { capabilities } : {}),

@@ -849,3 +849,10 @@ test("a local model server lists only the text models of the announcing owner", 
     { id: "broken", owned_by: "luma", capabilities: "text" },
   ] }), ["embed-story"]);
 });
+
+test("the desktop carries only the announced thinking levels and default for each model", () => {
+  assert.deepEqual(modelDetailsFromPayload({ data: [
+    { id: "luma", reasoning: { efforts: ["low", "high"], default: "high", note: "private" } },
+    { id: "plain" },
+  ] }), [{ id: "luma", thinking_levels: ["low", "high"], default_thinking_level: "high" }, { id: "plain" }]);
+});

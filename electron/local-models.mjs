@@ -156,7 +156,15 @@ export function modelDetailsFromPayload(payload) {
       : Array.isArray(record.capabilities)
       ? [...new Set(record.capabilities.filter((item) => typeof item === "string" && LOCAL_MODEL_CAPABILITIES.includes(item)))].slice(0, 8)
       : [];
+    // Send only level names and the default, never the raw server record.
+    const choices = record.reasoning?.efforts ?? record.thinking_levels ?? record.thinkingLevels;
+    const preferred = record.reasoning?.default ?? record.default_thinking_level ?? record.defaultThinkingLevel;
+    const levels = Array.isArray(choices) ? choices.filter(value => typeof value === "string") : [];
     details.push({
+      ...(record.reasoning === false ? { reasoning: false } : levels.length ? {
+        thinking_levels: levels,
+        ...(typeof preferred === "string" ? { default_thinking_level: preferred } : {}),
+      } : {}),
       id,
       ...(name && name !== id ? { name } : {}),
       ...(contextLength ? { contextLength } : {}),

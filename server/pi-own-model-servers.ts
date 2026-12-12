@@ -14,11 +14,13 @@ import { dirname, join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
 import { resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
 import { chatCapable, LOCAL_MODELS_REFRESH_FRESH_MS, localModelLabels, localModelModalities } from "../shared/local-model-engines.ts";
+import { parseModelEffortFacts, type ModelEffortFacts } from "../shared/model-capabilities.ts";
 import { modelFactsFromPayload } from "./drivers/local-inject.ts";
 import { discoverModelCatalog, sharedModelPort } from "../electron/local-models.mjs";
 import { onThisNetwork } from "./drivers/openai-compat.ts";
 import {
   MODEL_SERVER_DEFAULT_MAX_TOKENS,
+  piEffortSettings,
   modelServerProvider,
   type ModelServer,
 } from "./drivers/pi-model-servers.ts";
@@ -32,7 +34,7 @@ export const MAX_OWN_SERVERS = 16;
 const MAX_MODELS = 256;
 const PROBE_TIMEOUT_MS = 8000;
 
-export interface OwnModel {
+export interface OwnModel extends ModelEffortFacts {
   id: string;
   /** What the server reported, when it did (vLLM max_model_len, LM Studio, oMLX). */
   contextWindow?: number;
@@ -111,7 +113,8 @@ function parseModels(raw: unknown): OwnModel[] {
     seen.add(id);
     const contextWindow = positiveInt(entry.contextWindow);
     const name = storedName(entry.name);
-    out.push({ id, ...(name ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(input ? { input } : {}) });
+    const effort = parseModelEffortFacts(entry.effortLevels, entry.defaultEffort);
+    out.push({ id, ...effort, ...(name ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(input ? { input } : {}) });
     if (out.length >= MAX_MODELS) break;
   }
   return out;
@@ -250,7 +253,8 @@ export function ownModelServers(servers: readonly OwnModelServer[]): ModelServer
         label: labels.get(model.id) ?? model.id,
         ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
         maxTokens: MODEL_SERVER_DEFAULT_MAX_TOKENS,
-        reasoning: true,
+        reasoning: model.effortLevels?.length !== 0,
+        ...piEffortSettings(model),
         input: model.input ?? (["text"] as const),
       })),
     };
@@ -317,10 +321,9 @@ export async function probeModelServer(url: string, key: string | undefined, fet
     if (media && !media.chat) return null;
     const contextWindow = facts.get(entry.id)?.contextWindow
       ?? positiveInt(entry.max_model_len) ?? positiveInt(entry.context_window) ?? positiveInt(entry.max_context_length);
-    const name = facts.get(entry.id)?.name;
     return {
+      ...facts.get(entry.id),
       id: entry.id,
-      ...(name ? { name } : {}),
       ...(contextWindow ? { contextWindow } : {}),
       ...(media?.images ? { input: ["text", "image"] } : {}),
     };

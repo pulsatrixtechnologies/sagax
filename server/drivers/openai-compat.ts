@@ -20,7 +20,7 @@ import {
 } from "../../shared/azure-openai.ts";
 import { atWorkspaceServer, stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
 import { announcedModels, chatCapable, LOCAL_MODEL_STREAMS, localModelStreams, type AnnouncedModels, type LocalModelStream } from "../../shared/local-model-engines.ts";
-import { announcedModelEffortFacts, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
+import { announcedModelEffortFacts, localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { NATIVE_EFFORT_LEVELS } from "../../shared/ultracode-effort.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -416,7 +416,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           if (!id || seen.has(id)) continue;
           seen.add(id);
           const published = publishedContextWindow(row);
-          const efforts = readsAnnouncedEfforts ? announcedModelEffortFacts(row) : {};
+          const efforts = readsAnnouncedEfforts ? (localNetwork ? localModelEffort(row) : announcedModelEffortFacts(row)) : {};
           if (efforts.effortLevels?.length) announcedEfforts.set(id, { ...efforts, effortLevels: efforts.effortLevels });
           options.push(withEffort({
             id,

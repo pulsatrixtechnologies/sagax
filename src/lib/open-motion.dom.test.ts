@@ -101,9 +101,8 @@ describe("the opening's stylesheet (#6319)", () => {
     // a light overshoot past its place, then settled
     expect(motion).toMatch(/68% \{ transform: translateX\(-4px\); \}/);
     // the spring's curve drives each leg from the element's animation
-    // on the scale (M-20261210-020): the sheet and the page on `enter`, the fade on `micro`
-    expect(motion).toContain("animation: open-motion-sheet var(--transition-duration-enter) var(--ease-spring-out) both, card-fade-in var(--transition-duration-micro)");
-    expect(motion).toContain("animation: pop-in var(--transition-duration-enter)");
+    expect(motion).toContain("animation: open-motion-sheet 340ms var(--ease-spring-out) both, card-fade-in 140ms");
+    expect(motion).toContain("animation: pop-in 320ms");
     // the shared keyframes, not a copy of them
     expect(css).toMatch(/@keyframes pop-in \{\s*from \{ transform: scale\(0\.98\); opacity: 0; \}/);
     expect(css).toMatch(/@keyframes card-fade-in \{\s*from \{ opacity: 0; \}/);
@@ -130,10 +129,10 @@ describe("the opening's stylesheet (#6319)", () => {
     for (const rule of allowed.match(/^\s+:root[^{]*\{/gm) ?? []) expect(rule).toContain(':root:not([data-reduced-motion="true"])');
   });
 
-  it("is in place by about 350ms: the last rise starts at 150ms and lasts `ui` (200ms)", () => {
-    expect(motion).toContain("animation: rise var(--transition-duration-ui)");
+  it("is in place by about 350ms: the last rise starts at 150ms and lasts 200ms", () => {
+    expect(motion).toContain("animation: rise 200ms");
     expect(motion).toContain("calc(30ms + 20ms * min(var(--open-motion-at) + var(--open-motion-i), 6))");
-    expect(motion).toMatch(/open-motion-sheet var\(--transition-duration-enter\)/);
+    expect(motion).toMatch(/open-motion-sheet 340ms/);
   });
 
   it("both surfaces share it: the panel and the page use the one hook", () => {

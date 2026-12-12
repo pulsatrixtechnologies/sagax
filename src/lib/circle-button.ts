@@ -42,7 +42,7 @@ export const SIDEBAR_CIRCLE_BUTTON =
 // with no disc, no ring and no fill. Search and the sidebar toggle leave the
 // rail at this width; New and Connect apps keep this bare hit target.
 export const SIDEBAR_RAIL_BARE_BUTTON =
-  "flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-ink-secondary outline-none transition-colors duration-micro ease-out-quint hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-accent/60";
+  "flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-ink-secondary outline-none transition-colors duration-[120ms] ease-out hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-accent/60";
 
 // The small round Stop beside a working line: a parallel task's row, and the
 // activity line above the chat bar (D-20261204-015). A 20px disc, its 9px

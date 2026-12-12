@@ -39,7 +39,7 @@ import { PageFrame, PageFrameSwap } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
 import { PAGE_ROUND_BUTTON as ROUND, PageHeader } from "./PageHeader";
 import { ChatBottomEdge } from "./ChatHeaderBar";
-import { useHoverChrome, usePageBar } from "./artifacts/PageWindowChrome";
+import { usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
 import { pagePlace, rememberPagePlace } from "@/lib/open-page";
 import { acceptPageOpen } from "@/lib/sandboxed-open";
@@ -194,7 +194,7 @@ export function PageTitlePill({ title, busy, onRename }: { title: string; busy?:
   );
 }
 
-/** The last refresh, left of the hover header: relative, exact in the tooltip. */
+/** The last refresh, in Options: relative, exact in the tooltip. */
 function PageRefreshed({ at }: { at: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -204,7 +204,7 @@ function PageRefreshed({ at }: { at: number }) {
   const exact = new Date(at).toLocaleString();
   return (
     <span data-page-refreshed title={t("pages.lastRefreshAt", { at: exact })}
-      className="window-no-drag pointer-events-auto hidden min-w-0 shrink-0 truncate rounded-full border border-hairline/50 bg-raised px-3 py-2 text-[12px] text-ink-secondary shadow-sm @min-[48rem]/pagehead:block">
+      className="block px-2 pt-1 text-[11.5px] leading-4 text-ink-tertiary">
       {t("pages.lastRefresh", { when: relativeTime(at, now) })}
     </span>
   );
@@ -237,8 +237,8 @@ export interface PageSurfaceProps {
    * own page over their conversation with its bot. Absent elsewhere (a
    * window of its own, a reading link). */
   ask?: PageAsk;
-  /** A window of its own, with no conversation beside it: its bar shows when
-   * the page last changed. "quiet": no last-refresh line in the bar (an app
+  /** A window of its own, with no conversation beside it: Options shows when
+   * the page last changed. "quiet": no last-refresh caption (an app
    * open from My apps keeps the conversation's bar, D-20261207-005). Every
    * open page follows its new versions and data (usePageLiveUpdates). */
   follow?: boolean | "quiet";
@@ -410,12 +410,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   }, [pageId, version, reloads, artifactPreview]);
 
   const annotating = panel === "annotate";
-  // Hidden only in the desktop window (it has no native title bar there); in a
-  // browser tab the browser's own chrome stays and so does the header.
-  const hideChrome = follow && Boolean(windowSelf);
-  const chrome = useHoverChrome(hideChrome, sharing || panel !== null, windowSelf?.onPointer);
+  const ownWindow = follow && Boolean(windowSelf);
   // in its own window the bar is a row above the app, never over it (M-20261207-027)
-  const bar = usePageBar(hideChrome, chrome.shown);
+  const bar = usePageBar(ownWindow);
   const innerFrame = useCallback(() => {
     // the page's own frame, inside this viewer's wrapper, and nothing else
     try {
@@ -538,10 +535,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   return (
     // The embedded page masks the conversation's drag regions before
     // adding its own strip and control exclusions in DOM order.
-    <div ref={rootRef} data-page-surface={pageId} data-page-chrome={hideChrome ? (chrome.shown ? "shown" : "hidden") : undefined} {...chrome.rootProps} className={cn(!hideChrome && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
-      <PageHeader className={bar.header} fade={bar.fade} onClose={hideChrome ? undefined : onClose} closeLabel={closeLabel}
+    <div ref={rootRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
+      <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel}
         closeAfterActions focusClose={focusClose}
-        leading={follow === true && refreshedAt !== null ? <PageRefreshed at={refreshedAt} /> : undefined}
         title={<PageTitlePill title={title} busy={busy} onRename={artifactPreview ? undefined : rename} />}
         actions={<>
           {mode && (
@@ -590,6 +586,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
                     />
                   )}
                   {moreItems?.(close)}
+                  {follow === true && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}
                 </>
               )}
             </PopoverMenu>
@@ -604,7 +601,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           reserve space with padding. Reset the inherited no-drag here so
           this later box leaves the strip intact. The detached body starts
           below the bar and excludes the app from the window's drag regions. */}
-      <div data-page-body className={cn("flex min-h-0 flex-1", hideChrome ? "window-no-drag" : "[-webkit-app-region:initial]")} style={bar.bodyStyle}>
+      <div data-page-body className={cn("flex min-h-0 flex-1", ownWindow ? "window-no-drag" : "[-webkit-app-region:initial]")} style={bar.bodyStyle}>
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", bar.column)}>
           {(annotating || error || capsShown) && !gone && !(failed && !src) && (
             <div>

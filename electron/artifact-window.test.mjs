@@ -24,7 +24,6 @@ import {
   MAX_REMEMBERED_PLACES,
   PAGE_WINDOW_ARG,
   pageWindowChromeOptions,
-  watchWindowPointer,
   parseArtifactWindowPlaces,
   resolveArtifactWindowBounds,
   sanitizeArtifactWindowRequest,
@@ -117,6 +116,7 @@ function setup({ displays = [PRIMARY, SECOND], store = memoryStore(), trusted = 
   const fake = fakeElectron();
   const onChange = vi.fn();
   const screen = {
+    getCursorScreenPoint: vi.fn(() => ({ x: 10, y: 10 })),
     getPrimaryDisplay: () => displays[0],
     getAllDisplays: () => displays,
     getDisplayMatching: (bounds) => {
@@ -142,7 +142,7 @@ function setup({ displays = [PRIMARY, SECOND], store = memoryStore(), trusted = 
   });
   const event = { sender: fake.main.webContents, senderFrame: { url: `${ORIGIN}/` } };
   const open = (request) => fake.handlers.get("artifact-window:open")(event, { botId: "bot-a", title: "Live table", ...request });
-  return { fake, controller, open, onChange, store, event };
+  return { fake, controller, open, onChange, store, event, screen };
 }
 
 describe("artifact window requests", () => {
@@ -284,20 +284,16 @@ describe("artifact windows", () => {
     expect(artifact.webContents.sent).toEqual([]);
   });
 
-  it("tells the page when the cursor enters or leaves its window (#2336)", () => {
-    const sent = [];
-    const win = { isDestroyed: () => false, getBounds: () => ({ x: 100, y: 100, width: 400, height: 300 }), webContents: { send: (...args) => sent.push(args) } };
-    let cursor = { x: 10, y: 10 };
-    const watch = watchWindowPointer(win, { getCursorScreenPoint: () => cursor }, 60_000);
-    watch.tick();
-    cursor = { x: 200, y: 200 };
-    watch.tick();
-    watch.tick();
-    cursor = { x: 500, y: 200 };
-    watch.tick();
-    watch.stop();
-    expect(sent).toEqual([["artifact-window:pointer", false], ["artifact-window:pointer", true], ["artifact-window:pointer", false]]);
-    expect(watchWindowPointer(win, {})).toBeNull();
+  it("no longer polls the cursor for hover (#2336) with permanent controls (M-20261212-002)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { open, screen } = setup();
+      expect(await open({ artifactId: "page:pageAAAA1111" })).toBe("created");
+      vi.advanceTimersByTime(1000);
+      expect(screen.getCursorScreenPoint).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("remembers always-on-top and puts it back the next time (#2046)", async () => {

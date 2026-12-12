@@ -40,7 +40,7 @@ import { isTemporaryBrowserSession, isTemporaryBrowserSessionId } from "../brows
 import { conversationSendReceipts, forgetConversationSendReceipts } from "../commands.ts";
 import { DATA_DIR } from "../config.ts";
 import * as mdb from "../messages/message-db.ts";
-import type { GroupRecord } from "../store.ts";
+import type { WireGroup } from "../../shared/wire.ts";
 import { normalizeGroupDefaultResponder } from "../rooms/group-default-responder.ts";
 import { forgetBotMemoryJournal, journalFile, JOURNAL_DIR } from "../memory/memory-journal.ts";
 import { idPathInside, isCanonicalStoreId, isOneSegment, storeIdKey, UnsafeIdPathError } from "../store-id.ts";
@@ -113,7 +113,7 @@ async function eraseMessageRanges(threadIds: readonly string[], deleteRecords: (
   if (batch.length) deleteRecords(canErase ? batch.filter(canErase) : batch);
 }
 
-export function removeBotFromRooms(
+export function removeBotFromRooms<GroupRecord extends Pick<WireGroup, "dm" | "memberIds" | "busyBotId" | "turnStartedAt" | "defaultResponder">>(
   groups: readonly GroupRecord[],
   id: string,
 ): GroupRecord[] {

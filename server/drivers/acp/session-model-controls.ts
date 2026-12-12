@@ -9,6 +9,18 @@ export interface AcpModelSelection {
   allowLegacy?: boolean;
 }
 
+/** The model a session confirms before a prompt goes out. A driver that sets
+ * its own model (no selection) may only have ACP's legacy models state to
+ * confirm against: the model its session/set_model was acknowledged with,
+ * even when the CLI lists no models (upstream #8630). */
+export function confirmedSessionModel(state: any, selection: AcpModelSelection | undefined): string | null {
+  const configId = selection?.configId ?? "model";
+  const option = (Array.isArray(state?.configOptions) ? state.configOptions : []).find((entry: any) => entry?.id === configId);
+  if (typeof option?.currentValue === "string") return option.currentValue;
+  const legacy = selection ? undefined : state?.models?.currentModelId;
+  return typeof legacy === "string" && legacy ? legacy : null;
+}
+
 interface ModelControlsInput {
   selection?: AcpModelSelection;
   variants: boolean;

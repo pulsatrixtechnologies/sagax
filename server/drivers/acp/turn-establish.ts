@@ -284,7 +284,9 @@ try {
     ctx.approvalUnconfirmed = approvalUnconfirmed;
     const configured = await support.configureSession({
       request: async (method, params, timeoutMs) => {
-        const result = await request(method, params, timeoutMs ?? SESSION_CONFIG_TIMEOUT);
+        // upstream #8630: the answer to a config option carries the session's new options, what the prompt is checked against.
+        const result = await request(method, params, timeoutMs ?? SESSION_CONFIG_TIMEOUT,
+          support.modelVariants && method === "session/set_config_option" ? receiveModelVariants : undefined);
         if (method === "session/set_model" && params && typeof params === "object" &&
             "modelId" in params && typeof params.modelId === "string") {
           session.sessionConfigResult = {

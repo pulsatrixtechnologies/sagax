@@ -250,8 +250,15 @@
    ellipsize a textarea's own placeholder), and the native one keeps to one
    line, unseen, so the field stays one line tall. Typed text wraps as before.
    The hint is drawn in the message bar's placeholder ink (#4152), so
-   "Message Name · Role" reads in the reference's quaternary text. */
+   "Message Name · Role" reads in the reference's quaternary text.
+   The mirror keeps the draft's own text node and line break ahead of the
+   hint, so a key can write that node without a render. In flow, the hint
+   started under that line: one line too low, cut by the field's edge. It is
+   laid over the mirror's box with the mirror's padding, on the first line. */
 .mention-editor-placeholder {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
   display: block;
   overflow: hidden;
   white-space: nowrap;

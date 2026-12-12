@@ -1,7 +1,9 @@
 // The one side panel of an open page's modes (M-20261212-003): comments,
 // annotations, versions, the editor and the design systems all open in this
-// shell, so they share a header (the mode's icon, its name, its close), one
+// shell, so they share a header (the mode's icon, its name, its count), one
 // width, one padding rhythm, a scrolling body and a foot for the actions.
+// The panel has no close of its own (M-20261212-007): the page's bar ends the
+// mode through its Done, Escape and the ways that already exist.
 //
 // - Where: beside the page, in the page's own row (PageViewer.tsx). No scrim,
 //   no focus trap: the page stays usable.
@@ -12,11 +14,10 @@
 //   accessibility tree and no longer `data-page-side`, so no key, click or
 //   focus reaches it (MenuMotion.tsx).
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { X, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { MOTION_MS } from "@/lib/motion";
 import type { MenuMotion } from "../MenuMotion";
 import { SkeletonRows } from "../Skeleton";
@@ -50,11 +51,10 @@ export interface PanelShell {
   /** The mode's name, as the page's bar says it. */
   name: string;
   motion: Pick<MenuMotion, "closing" | "exitProps">;
-  onClose(): void;
   className?: string;
 }
 
-export function PageModePanel({ panel, name, icon: Icon, count, motion, onClose, footer, className, children }: PanelShell & {
+export function PageModePanel({ panel, name, icon: Icon, count, motion, footer, className, children }: PanelShell & {
   panel: PagePanel;
   icon: LucideIcon;
   /** How many items the mode holds (comments, notes, versions). */
@@ -77,19 +77,17 @@ export function PageModePanel({ panel, name, icon: Icon, count, motion, onClose,
     if (active && active !== document.body && !root.contains(active)) return;
     root.closest("[data-page-surface]")?.querySelector<HTMLElement>("[data-page-more]")?.focus({ preventScroll: true });
   }, [closing]);
-  const close = t("pages.panel.close", { name });
   return (
     <aside ref={rootRef} role="region" aria-label={name} tabIndex={-1}
       {...(closing ? { "data-page-side-leaving": panel } : { "data-page-side": panel })} {...motion.exitProps}
       className={cn("flex w-[min(380px,40vw)] shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-app text-[13px] leading-[18px] text-ink",
         closing ? "animate-panel-out pointer-events-none" : "animate-panel-in", className)}>
+      {/* No close here (M-20261212-007): the page's bar ends the mode with
+          its Done, Escape and the ways that already exist. */}
       <header data-page-side-header className="flex h-12 shrink-0 items-center gap-2.5 pl-4 pr-3">
         <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-hover text-ink-secondary"><Icon size={15} strokeWidth={1.75} /></span>
         <h2 data-page-side-name className="min-w-0 truncate text-[16px] font-medium leading-[22px] text-ink">{name}</h2>
         {count !== undefined && count > 0 && <span data-page-side-count className="ui-chip shrink-0 bg-hover tabular-nums text-ink-secondary">{count}</span>}
-        <button type="button" data-page-side-close aria-label={close} title={close} onClick={onClose} className={cn(CIRCLE_CLOSE_BUTTON, "ml-auto")}>
-          <X {...CIRCLE_ICON} aria-hidden="true" />
-        </button>
       </header>
       <div data-page-side-body className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-4 pb-4 pt-2">{children}</div>
       {footer && <footer data-page-side-footer className="flex shrink-0 flex-col gap-2.5 border-t border-hairline/40 px-4 py-3">{footer}</footer>}

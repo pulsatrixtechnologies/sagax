@@ -12110,7 +12110,6 @@
   "pages.readers.pending": "Waiting for your approval ({count})",
   "pages.readers.approved": "Shown under the app ({count})",
   "pages.readers.approve": "Approve this comment",
-  "pages.panel.close": "Close {name}",
   "pages.panel.loading": "Loading…",
   "pages.panel.retry": "Try again",
   "pages.comments.loadFailed": "Your comments could not be loaded.",

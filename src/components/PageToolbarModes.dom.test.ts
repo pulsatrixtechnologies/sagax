@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // An open page: one Options menu, and every mode shows how to
-// leave it (D-20261210-029).
+// leave it (D-20261210-029). The mode's side panel has no close of its own
+// (M-20261212-007): Done in the bar and Escape end the mode.
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -217,6 +218,25 @@ describe("every mode shows its name and how to leave", () => {
     await choose("[data-page-fullscreen]");
     expectMode("fullscreen", t("pages.fullscreen"));
     expect(host.querySelector("[data-page-side]")).toBeNull();
+  });
+
+  // M-20261212-007: two X one under the other read as two ways to close. The
+  // page's bar ends the mode (Done, Escape); the panel's header keeps only
+  // the mode's icon, its name and its count.
+  it("holds no close of its own where the bar has Done; Escape still leaves the mode and the focus goes back to Options", async () => {
+    render();
+    await flush();
+    await choose("[data-page-comments]");
+    expectMode("comments", t("pages.comments.title"));
+    expect(host.querySelector("[data-page-mode-done]")).not.toBeNull();
+    const panel = host.querySelector<HTMLElement>("[data-page-side]")!;
+    expect(panel.querySelector("[data-page-side-close]")).toBeNull();
+    expect(panel.querySelector("[data-page-side-header] button")).toBeNull();
+    expect(document.activeElement).toBe(panel);
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(host.querySelector("[data-page-side]")).toBeNull();
+    expect(host.querySelector("[data-page-mode-done]")).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector("[data-page-more]"));
   });
 
   it("Escape leaves a mode field first, then Done and Escape leave the mode", async () => {

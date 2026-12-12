@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // The side panels of an open page's modes (M-20261212-003): one shell, and
 // what a person relies on in each mode. The header says the mode's name and
-// holds its close, an empty mode says so, a read that failed says so and can
-// be tried again, and every action is a control the keyboard reaches.
+// holds no close of its own (M-20261212-007: the page's bar ends the mode),
+// an empty mode says so, a read that failed says so and can be tried again,
+// and every action is a control the keyboard reaches.
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -51,13 +52,11 @@ const page = {
 
 let root: Root | null = null;
 let host: HTMLElement;
-const onClose = vi.fn();
 const call = vi.fn(async () => ({ ok: true, page, version: 4, comment: { id: "c9", at: 1, text: "Kept" } }));
-const shell = (name: string, closing = false): PanelShell => ({ name, onClose, motion: { closing, exitProps: closing ? { inert: true, "aria-hidden": true } : {} } });
+const shell = (name: string, closing = false): PanelShell => ({ name, motion: { closing, exitProps: closing ? { inert: true, "aria-hidden": true } : {} } });
 
 beforeEach(() => {
   calls.length = 0;
-  onClose.mockClear();
   call.mockClear();
   fail = () => false;
   hold = null;
@@ -85,15 +84,14 @@ const side = () => host.querySelector<HTMLElement>("[data-page-side]")!;
 const named = (label: string) => [...side().querySelectorAll<HTMLElement>("button, textarea, [role=switch]")].find((item) => (item.getAttribute("aria-label") ?? item.textContent) === label);
 const click = (item: Element | null | undefined) => act(() => (item as HTMLElement).click());
 
-/** The header a person relies on: the mode's name, and a close that says which panel it closes. */
+/** The header a person relies on: the mode's name, and no close of its own
+ * (M-20261212-007: the page's bar ends the mode with Done and Escape). */
 function expectHeader(name: string) {
   expect(side().getAttribute("role")).toBe("region");
   expect(side().getAttribute("aria-label")).toBe(name);
   expect(side().querySelector("[data-page-side-name]")?.textContent).toBe(name);
-  const close = side().querySelector<HTMLButtonElement>("[data-page-side-close]")!;
-  expect(close.getAttribute("aria-label")).toBe(t("pages.panel.close", { name }));
-  click(close);
-  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(side().querySelector("[data-page-side-close]")).toBeNull();
+  expect(side().querySelector("[data-page-side-header] button")).toBeNull();
 }
 
 /** Every action of the panel is a real control, in the tab order. */
@@ -110,7 +108,7 @@ function expectKeyboardReach(atLeast: number) {
 }
 
 describe("the one shell of a page's mode panels", () => {
-  it("names the mode, holds its close, its body and its foot, and takes the focus when it opens", async () => {
+  it("names the mode, holds its body and its foot, and takes the focus when it opens", async () => {
     await render(createElement(PageModePanel, { ...shell("Comments"), panel: "comments", icon: MessageSquare, count: 3, footer: createElement("button", { type: "button" }, "Add"), children: createElement("p", null, "Body") }));
     expect(document.activeElement).toBe(side());
     expect(side().querySelector("[data-page-side-count]")?.textContent).toBe("3");
@@ -121,9 +119,11 @@ describe("the one shell of a page's mode panels", () => {
   });
 
   it("a panel that leaves is only a picture: inert, hidden, no longer the page's side, and the focus goes back to Options", async () => {
-    await render(createElement(PageModePanel, { ...shell("Comments"), panel: "comments", icon: MessageSquare, children: null }));
-    side().querySelector<HTMLButtonElement>("[data-page-side-close]")!.focus();
-    await render(createElement(PageModePanel, { ...shell("Comments", true), panel: "comments", icon: MessageSquare, children: null }));
+    // the panel has no close of its own (M-20261212-007); the person's focus
+    // is on one of its controls when the mode ends
+    await render(createElement(PageModePanel, { ...shell("Comments"), panel: "comments", icon: MessageSquare, footer: createElement("button", { type: "button" }, "Add"), children: null }));
+    side().querySelector<HTMLButtonElement>("[data-page-side-footer] button")!.focus();
+    await render(createElement(PageModePanel, { ...shell("Comments", true), panel: "comments", icon: MessageSquare, footer: createElement("button", { type: "button" }, "Add"), children: null }));
     expect(host.querySelector("[data-page-side]")).toBeNull();
     const leaving = host.querySelector<HTMLElement>("[data-page-side-leaving]")!;
     expect(leaving.getAttribute("data-page-side-leaving")).toBe("comments");
@@ -136,7 +136,7 @@ describe("the one shell of a page's mode panels", () => {
 
   it("stays mounted for its way out, then is gone; another mode takes its place at once", async () => {
     vi.useFakeTimers();
-    const props = { page, pageId: page.id, title: page.title, version: 2, shown: page.versions[1], busy: false, call: call as never, annotations: [], setAnnotations: () => {}, sent: false, onSendNotes: () => {}, onPage: () => {}, onPick: () => {}, onSaved: () => {}, onClose };
+    const props = { page, pageId: page.id, title: page.title, version: 2, shown: page.versions[1], busy: false, call: call as never, annotations: [], setAnnotations: () => {}, sent: false, onSendNotes: () => {}, onPage: () => {}, onPick: () => {}, onSaved: () => {} };
     await render(createElement(PageModeSide, { ...props, panel: "versions" }));
     expect(side().getAttribute("data-page-side")).toBe("versions");
     await render(createElement(PageModeSide, { ...props, panel: "annotate" }));
@@ -160,7 +160,7 @@ describe("Comments", () => {
     expect(field.getAttribute("aria-label")).toBe(t("pages.comments.add"));
     expect(side().querySelector<HTMLButtonElement>("[data-page-comment-add]")!.disabled).toBe(true);
     expect(side().querySelector("[role=switch]")?.closest("label")?.textContent).toContain(t("pages.readers.title"));
-    expectKeyboardReach(4);
+    expectKeyboardReach(3);
     expectHeader(t("pages.comments.title"));
   });
 
@@ -239,7 +239,7 @@ describe("Annotate", () => {
     expect(side().querySelector("[data-page-annotation-message]")?.textContent).toBe("About the page");
     click(side().querySelector("[data-page-annotation-send]"));
     expect(onSend).toHaveBeenCalledTimes(1);
-    expectKeyboardReach(5);
+    expectKeyboardReach(4);
   });
 });
 
@@ -255,7 +255,7 @@ describe("Versions", () => {
     expect(rows[1].textContent).toContain(t("pages.status.published"));
     click(rows[2]);
     expect(onPick).toHaveBeenCalledWith(1);
-    expectKeyboardReach(4);
+    expectKeyboardReach(3);
     expectHeader(t("pages.mode.versions"));
   });
 });
@@ -274,7 +274,7 @@ describe("Edit", () => {
     await flush();
     expect(call).toHaveBeenCalledWith("/versions", expect.objectContaining({ method: "POST" }));
     expect(foot.querySelector("[data-page-editor-saved]")?.getAttribute("role")).toBe("status");
-    expectKeyboardReach(5);
+    expectKeyboardReach(4);
     expectHeader(t("pages.edit"));
   });
 
@@ -309,7 +309,7 @@ describe("Design system", () => {
     click(rows[1]);
     await flush();
     expect(call).toHaveBeenCalledWith("/versions", expect.objectContaining({ body: expect.stringContaining('"designSystem":"nimbus"') }));
-    expectKeyboardReach(4);
+    expectKeyboardReach(3);
     expectHeader(t("pages.designSystem"));
   });
 

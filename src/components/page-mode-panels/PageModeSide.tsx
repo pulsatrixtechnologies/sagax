@@ -17,7 +17,7 @@ import { PAGE_PANEL_EXIT_MS, PageModePanel, PanelLoading, type PanelShell } from
 import { PageVersionsPanel } from "./PageVersionsPanel";
 import type { Annotation, PageCall } from "./page-mode-data";
 
-export function PageModeSide({ panel, page, pageId, title, version, shown, busy, call, annotations, setAnnotations, sent, onSendNotes, onPage, onPick, onSaved, onClose, className }: {
+export function PageModeSide({ panel, page, pageId, title, version, shown, busy, call, annotations, setAnnotations, sent, onSendNotes, onPage, onPick, onSaved, className }: {
   /** The panel of the mode that is on, or none. */
   panel: PagePanel | null;
   page: PublishedPageSummary | null;
@@ -36,7 +36,6 @@ export function PageModeSide({ panel, page, pageId, title, version, shown, busy,
   onPage(page: PublishedPageSummary): void;
   onPick(version: number): void;
   onSaved(page: PublishedPageSummary, version: number): void;
-  onClose(): void;
   className?: string;
 }) {
   const open = page !== null && panel !== null;
@@ -45,7 +44,7 @@ export function PageModeSide({ panel, page, pageId, title, version, shown, busy,
   if (panel) last.current = panel;
   const which = panel ?? last.current;
   if (!motion.shown || !page || !which) return null;
-  const shell: PanelShell = { name: t(PAGE_MODE_LABEL[which]), motion, onClose, className };
+  const shell: PanelShell = { name: t(PAGE_MODE_LABEL[which]), motion, className };
   if (which === "comments") {
     return <PageCommentsPanel shell={shell} pageId={pageId} version={version} count={page.comments ?? 0} call={call} onCount={(count) => onPage({ ...page, comments: count })} />;
   }

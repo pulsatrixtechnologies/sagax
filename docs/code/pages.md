@@ -638,8 +638,10 @@ The reference design parity, chat rows 31 to 34. Covered by
   ChatView is untouched (the card renders the dialog itself).
 - Mode panels (`src/components/page-mode-panels/`): Comments, Annotate,
   Versions, Edit and Design system open beside the page in one shell
-  (`PageModePanel.tsx`): a header with the mode's icon, its name, its count
-  and a round close, a scrolling body, a foot for the actions, one width.
+  (`PageModePanel.tsx`): a header with the mode's icon, its name and its
+  count, a scrolling body, a foot for the actions, one width. The panel has
+  no close of its own (M-20261212-007): the page's bar ends the mode with its
+  Done, Escape and the ways that already exist.
   `PageModeSide.tsx` is where `PageSurface` mounts it; a change of mode swaps
   the content in place. The shell takes the focus when it opens and gives it
   back to Options when it leaves. A leaving panel stays mounted for

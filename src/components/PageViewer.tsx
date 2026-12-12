@@ -618,8 +618,10 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               composer, the fade rises above the bottom edge. */}
           {bar.fade ? <ChatBottomEdge className="z-[3]">{footer}</ChatBottomEdge> : footer}
         </div>
+        {/* The panel has no close of its own (M-20261212-007): Done in the
+            bar, Escape and the ways that exist end the mode. */}
         <PageModeSide panel={panel} page={page} pageId={pageId} title={title} version={version} shown={shown} busy={busy} call={call} className={bar.column}
-          annotations={annotations} setAnnotations={setAnnotations} sent={sent} onClose={leaveMode} onPage={update}
+          annotations={annotations} setAnnotations={setAnnotations} sent={sent} onPage={update}
           onSendNotes={(text) => { if (page) dispatch({ type: "send", botId: page.botId, threadId: page.threadId, text }); setSent(true); setAnnotations([]); }}
           onPick={(n) => { setVersion(n); setAnnotations([]); }}
           onSaved={(next, n) => { update(next); setVersion(n); setReloads((count) => count + 1); }} />

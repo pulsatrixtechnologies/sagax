@@ -52,8 +52,10 @@ function reshapeRecord(dataDir, overrides) {
   return record;
 }
 
-test.afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+// Node runs afterEach before the test's own after hooks. Windows cannot
+// remove a lock or database until those hooks have stopped its holder.
+test.after(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
 test("an Electron parent delegates one child claim without releasing its own lease", async () => {
@@ -788,6 +790,14 @@ test("a live server in a sibling container sharing the volume is refused at once
   assert.equal(dataDirLeaseIsActive(dataDir), true);
 
   await killHard(holder.child);
+  // Without a shared boot ID the other host cannot be identified as local,
+  // even after the lock clears. Windows must preserve that lease.
+  if (record.boot === null) {
+    assert.equal(dataDirLeaseIsActive(dataDir), true);
+    assert.throws(() => acquireDataDirLease(dataDir), /already owned by a process on another machine/i);
+    assert.deepEqual(JSON.parse(readFileSync(path.join(dataDir, LEASE_NAME), "utf8")), record);
+    return;
+  }
   assert.equal(dataDirLeaseIsActive(dataDir), false);
   const lease = acquireDataDirLease(dataDir);
   assert.equal(lease.release(), true);

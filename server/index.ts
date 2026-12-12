@@ -2999,6 +2999,7 @@ bindLeafHost({
   get actorEmail() { return actorEmail; },
   get channelActorId() { return channelActorId; },
   get creatingBotOwnerId() { return creatingBotOwnerId; },
+  get sameBotOwner() { return sameBotOwner; },
   get effectiveBotOwner() { return effectiveBotOwner; },
   get updateOwnBots() { return updateOwnBots; },
   // read by the MCP listing, which may run before the update service exists

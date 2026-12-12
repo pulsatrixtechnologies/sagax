@@ -234,6 +234,15 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("claims:renew", "claim", "claim_renew"),
   p("claims:release", "claim", "claim_release"),
   p("claims:list", "read", "claim_list"),
+  // #6152: the catalog offers these when the speaker has a live link.
+  // The internal route answers only the turn's person. Listing changes
+  // nothing (read, same as claim_list). Taking or returning a lease is a
+  // claim. Sending reaches only that person's own link and is not a GO,
+  // so it is their own work.
+  p("bridge:list", "read", "bridge_list_leases"),
+  p("bridge:claim", "claim", "bridge_claim"),
+  p("bridge:release", "claim", "bridge_release"),
+  p("bridge:send", "own", "grok_send"),
   // Perspicax memory tools, as 1.8.28 serves them (connector mcp/memory_tools.rs).
   // The aliases are the memory v2 names of the draft behind a switch (#326).
   p("memory:search", "read", "memory_search", "perspicax", ["memory_find"]),

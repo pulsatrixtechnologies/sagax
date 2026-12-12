@@ -250,6 +250,32 @@ export interface SseHeartbeatStream {
 
 const SSE_HEARTBEAT_FRAME = `: keepalive\n\ndata: ${JSON.stringify({ kind: "ping" })}\n\n`;
 
+const heartbeats = new Map<number, { timer: ReturnType<typeof setInterval>; ticks: Set<() => void> }>();
+
+export function subscribeHeartbeat(everyMs: number, tick: () => void): () => void {
+  let group = heartbeats.get(everyMs);
+  if (!group) {
+    const ticks = new Set<() => void>();
+    const timer = setInterval(() => {
+      // A callback can register a replacement stream. It starts next tick.
+      const current = [...ticks];
+      for (const beat of current) {
+        if (!ticks.has(beat)) continue;
+        try { beat(); } catch { /* One broken stream must not interrupt the others. */ }
+      }
+    }, everyMs);
+    timer.unref?.();
+    group = { timer, ticks };
+    heartbeats.set(everyMs, group);
+  }
+  group.ticks.add(tick);
+  return () => {
+    if (!group.ticks.delete(tick) || group.ticks.size) return;
+    clearInterval(group.timer);
+    heartbeats.delete(everyMs);
+  };
+}
+
 /** Heartbeat `res` every `everyMs` while `live()` holds; `onBeat` runs after
  * each frame written. The returned close stops the heartbeat and runs
  * `onClose` once, before the response ends; it also runs by itself when the
@@ -267,7 +293,7 @@ export function openSseHeartbeat(
   const close = () => {
     if (!open) return;
     open = false;
-    clearInterval(timer);
+    unsubscribe();
     options.onClose();
     if (!res.writableEnded && !res.destroyed) {
       try {
@@ -277,7 +303,7 @@ export function openSseHeartbeat(
       }
     }
   };
-  const timer = setInterval(() => {
+  const unsubscribe = subscribeHeartbeat(options.everyMs, () => {
     if (res.writableEnded || res.destroyed || !options.live()) return close();
     try {
       res.write(SSE_HEARTBEAT_FRAME);
@@ -285,8 +311,7 @@ export function openSseHeartbeat(
     } catch {
       close();
     }
-  }, options.everyMs);
-  timer.unref?.();
+  });
   res.on("error", close);
   return close;
 }

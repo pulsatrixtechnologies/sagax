@@ -151,6 +151,13 @@ export function dispatchTasksEffects(action: Action, env: DispatchEnv): void {
                 if (action.type === "switchTask") rawDispatch({ type: "switchTaskFailed", botId: action.botId, threadId: action.threadId });
                 return;
               }
+              // The sidebar already knows the waiting card. Only fetch beyond
+              // the usual page if the response actually missed it.
+              if (action.type === "switchTask" && action.cardId && !action.whole && r.bot.hasMore &&
+                  !r.bot.messages?.some(message => message.id === action.cardId) && env.shared.selectionRevision === selectedAtStart) {
+                dispatch({ ...action, whole: true });
+                return;
+              }
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && env.shared.selectionRevision !== selectedAtStart) return;
               if (Array.isArray(r.bot.messages)) threadPages.set(r.bot.threadId, { messages: r.bot.messages, hasMore: r.bot.hasMore, activeLeafId: r.bot.activeLeafId, at: Date.now() });

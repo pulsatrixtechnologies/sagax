@@ -161,3 +161,20 @@ describe("durable video lifecycle", () => {
     expect(erased.manager.list(scope).jobs).toEqual([]);
   });
 });
+
+it("waits for the requested polling delay without submitting the clip again", async () => {
+  const times: number[] = [];
+  const provider = {
+    submit: vi.fn(async () => "mist"),
+    poll: vi.fn(async () => {
+      times.push(performance.now());
+      return times.length === 1 ? { status: "pending" as const, retryAfterMs: 90 }
+        : { status: "done" as const, video: { url: "https://media.example.test/mist.mp4" } };
+    }),
+  };
+  const { manager } = setup({ provider });
+  const result = await manager.generate(scope, input, "mist");
+  await waitStatus(manager, result.job_id, "completed");
+  expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(85);
+  expect(provider.submit).toHaveBeenCalledOnce();
+});

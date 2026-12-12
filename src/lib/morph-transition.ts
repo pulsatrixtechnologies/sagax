@@ -472,7 +472,7 @@ export function recordParts(root: HTMLElement | null): MorphParts {
   const title = surface.querySelector<HTMLElement>("[data-record-title]") ?? surface.querySelector<HTMLElement>("[data-morph-title]");
   const head = surface.querySelector<HTMLElement>("[data-record-head]");
   const image = head
-    ? head.querySelector<HTMLElement>("img, svg")
+    ? head.querySelector<HTMLElement>("[data-morph-image]")
     : surface.querySelector<HTMLElement>("[data-morph-image], img, svg");
   return dedupe(surface, title, image);
 }

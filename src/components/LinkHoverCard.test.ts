@@ -312,7 +312,7 @@ describe("record morph hover", () => {
       motion: true,
       trigger: "hover",
       label,
-      card: () => createElement("p", null, label),
+      card: () => createElement("p", { "data-record-card-body": "" }, label),
       children: (anchor) => createElement("button", { ...anchor, type: "button" }, label),
     });
   }
@@ -385,7 +385,9 @@ describe("record morph hover", () => {
     act(() => { second!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
     const dialogs = [...document.querySelectorAll<HTMLElement>("[role=dialog]")];
     const interactive = dialogs.filter((node) => !node.inert && !node.hasAttribute("inert"));
-    expect(dialogs.length).toBeGreaterThan(0);
+    const previous = dialogs.find((dialog) => dialog.textContent === "First");
+    expect(previous?.hasAttribute("inert")).toBe(true);
+    expect(interactive[0]?.textContent).toBe("Second");
     expect(interactive).toHaveLength(1);
   });
 });

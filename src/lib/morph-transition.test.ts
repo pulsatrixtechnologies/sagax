@@ -516,7 +516,11 @@ describe("morph transition", () => {
     const portal = element("portal");
     const frame = nest(portal, tag(element("frame"), "data-record-card-body"));
     const title = nest(frame, tag(element("title"), "data-record-title"));
-    expect(morph.recordParts(asEl(portal))).toEqual(parts(frame, title));
+    const head = nest(frame, tag(element("head"), "data-record-head"));
+    const back = nest(head, element("back"));
+    back.dataset.tag = "svg";
+    const mark = nest(head, tag(element("mark"), "data-morph-image"));
+    expect(morph.recordParts(asEl(portal))).toEqual(parts(frame, title, mark));
   });
 
   it("marks a record morph so the shared window timing applies", () => {

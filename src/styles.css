@@ -3967,19 +3967,6 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 .hover-card-warm { animation: hover-card-fade var(--transition-duration-instant) var(--ease-out-quint) both; }
 .hover-card-out { animation: hover-card-fade-out var(--transition-duration-instant) var(--ease-exit) forwards; pointer-events: none; }
 .hover-card-in[data-pinned] { animation: none; }
-@keyframes record-window-grow {
-  from {
-    transform: translate(var(--pin-x), var(--pin-y)) scale(var(--pin-scale-x), var(--pin-scale-y));
-    opacity: 0;
-  }
-  to { transform: none; opacity: 1; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduced-motion="true"]) .hover-card-in[data-pinned] [data-record-window][data-pin-origin] {
-    transform-origin: top left;
-    animation: record-window-grow var(--transition-duration-ui) var(--ease-emphasized) backwards;
-  }
-}
 .hover-card-out[data-pinned] { animation-duration: var(--transition-duration-micro); }
 /* Reduced motion (the system setting or the in-app switch, M-20261210-020):
    nothing moves, and a surface that used to move in or out fades instead,

@@ -38,6 +38,7 @@ import { installAntigravityRuntime, resolveAntigravityRuntime } from "./antigrav
 import * as antigravityTemp from "./antigravity-temp.ts";
 import { VERIFICATION_TEMP_KEY, antigravityTempDir, sweepAntigravityTemp } from "./antigravity-temp.ts";
 import {
+  ANTIGRAVITY_WAIT_NOTE,
   AntigravityDriver,
   STATIC_ANTIGRAVITY_MODELS,
   antigravityPermissionMode,
@@ -822,6 +823,7 @@ describe("Antigravity driver over shared ACP", () => {
         FAKE_ACP_MODELS: "gemini-3.8-flash-high,gemini-3.8-flash-low",
         FAKE_ACP_MODES: "default,yolo,auto_edit",
         FAKE_ACP_DUMP: dump,
+        FAKE_ACP_DUMP_PROMPT: "1",
         // Inherited temp folders: replaced on Windows, passed through elsewhere.
         TEMP: fake.directory,
         TMP: fake.directory,
@@ -860,6 +862,10 @@ describe("Antigravity driver over shared ACP", () => {
     ]);
     const mcp = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8"));
     expect(mcp).toEqual([{ name: "docs", command: "docs-mcp", args: ["serve"], env: [{ name: "TOKEN", value: "scoped" }] }]);
+    // Upstream #8463: every prompt ends on the note that keeps Antigravity from holding the turn open to wait.
+    const prompt = JSON.parse(readFileSync(`${dump}.prompt.json`, "utf8")) as Array<{ type: string; text: string }>;
+    expect(prompt.at(-1)).toEqual({ type: "text", text: ANTIGRAVITY_WAIT_NOTE });
+    expect(prompt[0]!.text).not.toContain(ANTIGRAVITY_WAIT_NOTE);
     // The Windows runtime unpacks into an app-owned folder. Checked
     // on every OS, so the macOS and Linux runs prove the dump carries TEMP.
     const expectedTemp = process.platform === "win32" ? antigravityTempDir(DATA_DIR, instanceId) : fake.directory;

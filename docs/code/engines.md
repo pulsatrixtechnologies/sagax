@@ -1730,3 +1730,17 @@ finished tool runs twice. The request never goes to another provider, and
 requests to one server are not queued one at a time here: a busy server says
 so itself (#5933) and serves interactive work first (#5928). Tests:
 `openai-chat-reply-room.test.ts`, `chat-size-limit.test.ts`.
+
+## Antigravity does not hold a turn open to wait (D-20261212-016)
+
+Antigravity keeps its turn open while a timer or a background command of its
+own still runs, and the turn then ends at the silence guard. Every Antigravity
+prompt ends with `ANTIGRAVITY_WAIT_NOTE` (`AcpSupport.promptNote`, a last text
+block of `session/prompt`): no timer or sleep inside the turn, stop background
+commands before replying, book the follow-up (wait_until, check_back, a
+routine) and end the turn. Its open connection is not always a model request
+(`quietConnection: "unknown"`), so the quiet notice and the stuck message say a
+connection is open (model, timer or background command) instead of naming the
+model; every other ACP engine keeps its words. The note lowers the risk; it
+cannot make the engine end its turn. Tests: `quiet-status.test.ts`,
+`antigravity.test.ts`.

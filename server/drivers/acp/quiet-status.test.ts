@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../../testing/cleanup.ts";
 import {
-  classifyQuiet, DEFAULT_LIMIT_QUIET_MS, describeQuiet, LogTail, parseQwenLogLine, quietKey,
+  classifyQuiet, DEFAULT_LIMIT_QUIET_MS, describeQuiet, lastSeenPhrase, LogTail, parseQwenLogLine, quietKey,
   sampleProcessTree, treePids, usageLimitWait,
 } from "./quiet-status.ts";
 import { qwenDebugLogPath } from "./qwen.ts";
@@ -80,6 +80,20 @@ describe("describeQuiet", () => {
       expect(text).toMatch(/still working|request is still open/);
     }
     expect(quietKey({ kind: "waiting-model", nearFullContext: true })).toBe(quietKey({ kind: "waiting-model", nearFullContext: false }));
+  });
+
+  // Upstream #8463: Antigravity keeps a connection open while a timer or a background command of its own still runs.
+  it("does not name the model when an open connection may be the agent's own timer", () => {
+    const open = { kind: "waiting-model", nearFullContext: false } as const;
+    expect(describeQuiet("Antigravity", open, 60_000, 900_000, "unknown"))
+      .toBe("Antigravity has sent nothing for 60 s but still has a connection open: it may be waiting on its model, a timer or a background command; with no tool or question active, the turn may stop after 15 min of silence.");
+    expect(describeQuiet("Antigravity", open, 60_000, 0, "unknown"))
+      .toBe("Antigravity has sent nothing for 60 s but still has a connection open: it may be waiting on its model, a timer or a background command.");
+    expect(lastSeenPhrase(open, "unknown")).toBe("a connection open, maybe its model, a timer or a background command");
+    // Every other engine keeps its words.
+    expect(describeQuiet("Qwen", open, 60_000, 900_000)).toContain("is waiting on its model");
+    expect(lastSeenPhrase(open)).toBe("waiting on its model with a request open");
+    expect(lastSeenPhrase({ kind: "busy" }, "unknown")).toBe("busy on this computer");
   });
 
   it("says it in plain words", () => {

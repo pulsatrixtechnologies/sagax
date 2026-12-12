@@ -12,7 +12,7 @@ import { type ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawnChild } from "../process/spawn-helper.ts";
 import { REMOTE_MCP_STARTUP_MS } from "./mcp-http.ts";
 import { attachStdioFrameReader, type AttachedStdioFrames } from "./stdio-frame-reader.ts";
-import { withoutSignIns } from "../drivers/pi-mcp-extension.ts";
+import { withoutSignIns } from "../drivers/pi-sign-in-env.ts";
 
 const MCP_STARTUP_TIMEOUT_MS = 8_000;
 export const MCP_TOOL_TIMEOUT_MS = 10 * 60_000;

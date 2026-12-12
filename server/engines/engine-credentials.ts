@@ -100,7 +100,7 @@ import type { ModelProvider, ProviderKeyResult } from "../perspicax/perspicax-li
 import type { TurnPayerMode } from "../../shared/turn-payer.ts";
 import { DRIVER_KEY_PROVIDERS } from "../../shared/harness-matrix.ts";
 import { grantOfTurn, orgBotAccountAccess, orgBotAccountStep, type OrgBotAccountsOfBot } from "../org/org-bot-accounts.ts";
-import { engineFolderOf } from "./engine-folder-access.ts";
+import { engineFolderOf } from "./engine-folder.ts";
 import { ENGINE_VENDOR_ALIAS } from "../../shared/model-provider.ts";
 import {
   formOfAccessVia,

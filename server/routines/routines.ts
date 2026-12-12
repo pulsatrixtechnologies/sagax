@@ -35,7 +35,7 @@ import { loadRoutineReadiness } from "./routine-readiness.ts";
 import { noteEngineRefusal, clearEngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineRequirements, RoutineReadinessAnswer, RoutineReadinessResult } from "../../shared/routine-readiness.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
-import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
+import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 export type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 import { randomUUID } from "node:crypto";
 import { readableRoutineProblems } from "../../shared/routine-problems.ts";
@@ -82,6 +82,8 @@ import { loadRoutineModel, parseRoutineModel } from "../../shared/routine-model.
 import { loadRoutineActAs, parseRoutineActAs } from "../../shared/routine-act-as.ts";
 import { canonicalJson } from "../../shared/canonical-json.ts";
 import { createRunGate } from "./routine-run-gate.ts";
+import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
+export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
 import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
@@ -456,13 +458,6 @@ export interface RoutineRunStanding {
   reason?: string;
 }
 
-/** The previous report handed to the next run of a continuity routine. */
-export interface RoutineContinuityCarry {
-  finishedAt: number;
-  output: string;
-  truncated: boolean;
-}
-
 export interface RoutineRequestReceipt {
   requestId: string;
   messageId: string;
@@ -617,7 +612,7 @@ export function runTitleDate(at: number, language?: string): string {
   }
 }
 
-export interface RoutineManagerOptions extends RoutineRunInterruptions {
+export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineStartHooks {
   /** #3990: this run's routine posts each completed result in the chat
    * (shared/routine-repeat.ts routinePostsEachResult, with the installation
    * default): its run is not told to say nothing. */
@@ -676,26 +671,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
   frozenResultsThread?: (botId: string, threadId: string) => boolean;
   /** Compensate an uncommitted allocation, only while still empty. */
   discardResultsThread?: (botId: string, threadId: string) => void;
-  startTurn: (
-    botId: string,
-    threadId: string,
-    prompt: string,
-    runOn: RoutineRunOn,
-    triggerSource: RoutineRunTrigger,
-    onDispatchError: (message: string) => void,
-    /** Slice 6: the run being dispatched (its runAs snapshot). */
-    run?: RoutineRun,
-  ) => Promise<void>;
-  startGoal?: (
-    groupId: string,
-    threadId: string,
-    prompt: string,
-    coordinatorBotId: string,
-    runId: string,
-    onDispatchError: (message: string) => void,
-    /** Slice 6: the run being dispatched (its runAs snapshot). */
-    run?: RoutineRun,
-  ) => Promise<void>;
   /** Projects every durable transition into the source conversation. */
   onRunChanged?: (run: RoutineRun) => void;
   onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;
@@ -789,14 +764,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
   onSuspended?: (routine: Routine, run: RoutineRun | null, reason: RoutineSuspendReason) => void;
   /** Slice 6: raised when a suspension is cleared. */
   onResumed?: (routine: Routine) => void;
-  /** 2026-10-11: asked right before a run's turn starts (organization mode):
-   * similar work the organization memory knows of, and the note the bot
-   * reads with the run's prompt. Fails open: a throw, a null or a slow
-   * answer (ROUTINE_MEMORY_HINT_MAX_MS) starts the run as if not asked. */
-  /** Account selected for refusal memory, resolved with the same worker pick as dispatch. */
-  engineForRun?: (run: RoutineRun) => { engine: string; account?: string } | undefined;
-  /** Apply pre-flight failover before capturing the account that will actually run. */
-  prepareTurn?: (run: RoutineRun) => Promise<void>;
   /** 2026-11-04: why a routine model cannot be saved for this bot (not
    * offered by its engine, turned off), or null. Absent: any id that reads. */
   checkModel?: (botId: string, model: string) => string | null;
@@ -816,7 +783,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
   evaluateCode?: (routine: Routine, precheck: RoutineCodePrecheck, run: RoutineRun) => Promise<RoutinePrecheckVerdict>;
   /** A routine with a watch was deleted: its kept state goes too. */
   forgetWatch?: (routineId: string) => void;
-  memoryHint?: (run: RoutineRun, prompt: string) => Promise<{ hint: RoutineMemoryHint; note: string } | null>;
   /** #4250 (S7): the person's last answers to this routine's keyed cards,
    * by card kind, as the run's prompt section
    * (server/proactive/answer-learning.ts answerLearningNote). */
@@ -908,16 +874,6 @@ const ROUTINE_DEFINITION_FIELDS = [
 
 /** A run still in flight: auto-delete waits until none of these remain. */
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running", "waiting"]);
-/** 2026-11-08 (QA 0.8.66 F4): a person asked for this run (Run now, a
- * request from their conversation), so the duplicate detector of the
- * organization memory, which only guards automatic runs, is not asked.
- * #2939: only startedBy says so. A rerun the host starts on its own (usage
- * limit failover, resume after the limit resets) goes through runNow too,
- * so it is "manual" without anyone behind it, and still asks memory. */
-export function routineRunStartedByPerson(run: Pick<RoutineRun, "startedBy">): boolean {
-  return run.startedBy === "person";
-}
-
 /** #2939: the host's rerun of a run (usage limit failover, resume after the
  * reset) is still the person's when they started that run, so it never asks
  * the duplicate detector about the very run that hit the limit. */
@@ -1149,10 +1105,6 @@ function cloneSchedule(schedule: RoutineSchedule): RoutineSchedule {
   return { type: "daily", time: schedule.time, weekdays: [...schedule.weekdays], ...storedTiming(schedule) };
 }
 
-function cloneAttachments(attachments: readonly RoutineContextAttachment[] | undefined): RoutineContextAttachment[] {
-  return attachments?.map((attachment) => ({ ...attachment })) ?? [];
-}
-
 function loadTarget(value: unknown): RoutineTarget {
   return value === "room-goal" ? "room-goal" : "bot";
 }
@@ -1188,26 +1140,6 @@ function cloneRoutine(routine: Routine): Routine {
     ...(routine.awaySkips ? { awaySkips: { ...routine.awaySkips } } : {}),
     ...(routine.precheck ? { precheck: { ...routine.precheck } } : {}),
     ...(routine.autoPaused ? { autoPaused: { ...routine.autoPaused } } : {}),
-  };
-}
-
-export function cloneRun(run: RoutineRun): RoutineRun {
-  return {
-    ...run,
-    ...(run.readiness ? { readiness: structuredClone(run.readiness) } : {}),
-    ...(run.requires ? { requires: structuredClone(run.requires) } : {}),
-    attachments: cloneAttachments(run.attachments),
-    denials: run.denials ? [...run.denials] : undefined,
-    ...(run.roomCards ? { roomCards: run.roomCards.map((card) => ({ ...card })) } : {}),
-    ...(run.memoryHint ? { memoryHint: structuredClone(run.memoryHint) } : {}),
-    ...(run.proactive ? {
-      proactive: {
-        ...run.proactive,
-        sources: [...run.proactive.sources],
-        ...(run.proactive.dryRuns ? { dryRuns: run.proactive.dryRuns.map((entry) => ({ ...entry })) } : {}),
-        ...(run.proactive.watches ? { watches: run.proactive.watches.map((entry) => ({ ...entry })) } : {}),
-      },
-    } : {}),
   };
 }
 

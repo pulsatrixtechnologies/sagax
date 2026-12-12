@@ -1,5 +1,5 @@
 import { isRoutineProblemRun, routineRunTime } from "../../shared/routines.ts";
-import type { RoutineRun } from "./routines.ts";
+import type { RoutineRun } from "./routine-run-types.ts";
 
 /** However old they are, each automation keeps at least this many of its newest runs in the app's window. */
 export const NEWEST_RUNS_PER_AUTOMATION = 5;

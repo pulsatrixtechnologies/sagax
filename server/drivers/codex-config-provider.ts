@@ -2,7 +2,9 @@
 // call on one fails with "Model provider `x` not found" (codex-cli 0.167). Such a call carries the provider's own
 // table as `-c` overrides (upstream #4833). Security: a bearer token or a header, however its table is written (its
 // own table, a dotted key or an inline table), moves into the child's environment instead of argv, where a process
-// listing would show it; a header that cannot be read as a string is left out (upstream #8626).
+// listing would show it; a header that cannot be read as a string is left out (upstream #8626). What neither argv nor
+// the environment can carry (a query parameter, an address with a query or a sign-in in it) goes with the whole table
+// in a config.toml of the call's own (codexConfigProviderFile): Codex has no environment form for those.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -19,11 +21,27 @@ const KEY_LINE = new RegExp(String.raw`^(${KEY_PART}(?:\s*\.\s*${KEY_PART})*)\s*
 interface Entry { path: string[]; raw: string }
 
 /** `-c` overrides that declare the provider `modelId` runs on, read from the person's Codex home, plus the
- * environment variables holding whatever must not travel in argv. */
+ * environment variables holding whatever must not travel in argv. None when its table goes in a file of the call's
+ * own (codexConfigProviderFile). */
 export function codexConfigProviderArgs(env: Record<string, string | undefined>, modelId: string | null | undefined): string[] {
+  const found = declared(env, modelId);
+  return found && !ownFile(found.entries) ? overrides(env, found.provider, found.entries) : [];
+}
+
+/** The config.toml of a Codex home made for one call: the provider's table as the person wrote it, when it holds what
+ * neither argv nor the environment can carry. Null otherwise, and for a provider that signs in with the person's
+ * Codex account: that sign-in lives in their own Codex home, so the call stays there and leaves those keys out. */
+export function codexConfigProviderFile(env: Record<string, string | undefined>, modelId: string | null | undefined): string | null {
+  const found = declared(env, modelId);
+  if (!found || !ownFile(found.entries)) return null;
+  return found.entries.filter((entry) => !unreadableHeader(entry))
+    .map(({ path, raw }) => `${["model_providers", found.provider, ...path].map((part) => BARE_KEY.test(part) ? part : JSON.stringify(part)).join(".")} = ${raw}\n`).join("");
+}
+
+function declared(env: Record<string, string | undefined>, modelId: string | null | undefined): { provider: string; entries: Entry[] } | null {
   const provider = decodeCodexSelection(modelId).modelProvider;
   const home = codexHome(env);
-  if (!provider || BUILT_IN.has(provider) || !BARE_KEY.test(provider) || !home) return [];
+  if (!provider || BUILT_IN.has(provider) || !BARE_KEY.test(provider) || !home) return null;
   let profiles: string[] = [];
   try {
     profiles = readdirSync(home).filter((file) => file.endsWith(".config.toml")).sort();
@@ -36,9 +54,26 @@ export function codexConfigProviderArgs(env: Record<string, string | undefined>,
       continue;
     }
     const entries = providerTable(text, provider);
-    if (entries.length) return overrides(env, provider, entries);
+    if (entries.length) return { provider, entries };
   }
-  return [];
+  return null;
+}
+
+/** An entry a `-c` override must not carry: its value may hold a key Codex reads from no environment variable (a query
+ * parameter, an address with a query or a sign-in in it). */
+function fileOnly({ path, raw }: Entry): boolean {
+  if (path[0] === "query_params") return true;
+  const address = path.join(".") === "base_url" ? stringValue(raw) : null;
+  if (address === null) return false;
+  const url = URL.canParse(address) ? new URL(address) : null;
+  return url ? Boolean(url.search || url.username || url.password) : /[?@]/.test(address);
+}
+
+const unreadableHeader = ({ path, raw }: Entry) => path[0] === "http_headers" && (path.length !== 2 || stringValue(raw) === null);
+
+function ownFile(entries: Entry[]): boolean {
+  return entries.some((entry) => fileOnly(entry) && !unreadableHeader(entry)) &&
+    !entries.some(({ path, raw }) => path.join(".") === "requires_openai_auth" && raw === "true");
 }
 
 function splitKey(text: string): string[] | null {
@@ -48,7 +83,10 @@ function splitKey(text: string): string[] | null {
     part.lastIndex = index;
     const match = part.exec(text);
     if (!match) return null;
-    parts.push(match[1] ?? match[2] ?? match[3] ?? "");
+    let name = match[1] ?? match[3] ?? "";
+    // a basic string's escapes are read (JSON's are TOML's), so the name is the one Codex reads
+    try { if (match[2] !== undefined) name = String(JSON.parse(`"${match[2]}"`)); } catch { return null; }
+    parts.push(name);
     index = part.lastIndex;
     if (!match[4]) break;
   }
@@ -169,7 +207,7 @@ function overrides(env: Record<string, string | undefined>, provider: string, en
   const bearer = token ? stringValue(token.raw) : null;
   let headers = 0;
   for (const { path, raw } of entries) {
-    if (!path.every((part) => BARE_KEY.test(part)) || path[0] === "experimental_bearer_token" || (bearer !== null && path[0] === "env_key")) continue;
+    if (!path.every((part) => BARE_KEY.test(part)) || fileOnly({ path, raw }) || path[0] === "experimental_bearer_token" || (bearer !== null && path[0] === "env_key")) continue;
     const value = path[0] === "http_headers" && path.length === 2 ? stringValue(raw) : null;
     if (value === null) {
       if (path[0] !== "http_headers") set(path.join("."), raw);

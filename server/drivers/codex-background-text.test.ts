@@ -2,7 +2,7 @@
 // tools, no session, no MCP and an empty folder, on the account's cheapest
 // listed model. Driven against the fake CLI's exec mode
 // (server/testing/fake-codex-app-server.ts, FAKE_CODEX_TEXT_*).
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,7 @@ import {
   codexBackgroundArgs,
   codexBackgroundModel,
   codexBackgroundProviderArgs,
+  codexBackgroundProviderConfig,
   codexBackgroundRoute,
   runCodexBackgroundRoute,
   runCodexOneShot,
@@ -120,7 +121,7 @@ describe("codexBackgroundProviderArgs", () => {
     writeFileSync(join(home, file), toml);
     const env: Record<string, string | undefined> = { CODEX_HOME: home };
     const args = codexBackgroundProviderArgs(env, model);
-    return { env, args, overrides: args.filter((_, index) => args[index - 1] === "-c") };
+    return { env, args, overrides: args.filter((_, index) => args[index - 1] === "-c"), config: codexBackgroundProviderConfig(env, model) };
   };
 
   it("carries the person's config.toml provider, its token and headers in the environment only", () => {
@@ -128,7 +129,9 @@ describe("codexBackgroundProviderArgs", () => {
       'model = "glm-5"', 'model_provider = "mygw"', "",
       "[model_providers.other]", 'base_url = "https://other.example/v1"', "",
       "[model_providers.mygw]", 'name = "My gateway" # mine', 'base_url = "https://gw.example/v1"', 'wire_api = "responses"',
-      'experimental_bearer_token = "sk-gateway-secret"', "request_max_retries = 2", "query_params = [", '  "a",', '  "b",', "]", "",
+      // The list on several lines sat under query_params: that key now travels in a file of the call's own (the
+      // test after the inline ones), so the same list sits under another key and still checks the joined lines.
+      'experimental_bearer_token = "sk-gateway-secret"', "request_max_retries = 2", "tags = [", '  "a",', '  "b",', "]", "",
       "[model_providers.mygw.http_headers]", '"X-Team" = "team-secret"', "",
       "[mcp_servers.mine]", 'command = "mine-mcp"',
     ].join("\n"));
@@ -137,7 +140,7 @@ describe("codexBackgroundProviderArgs", () => {
       'model_providers.mygw.base_url="https://gw.example/v1"',
       'model_providers.mygw.wire_api="responses"',
       "model_providers.mygw.request_max_retries=2",
-      'model_providers.mygw.query_params=[ "a", "b", ]',
+      'model_providers.mygw.tags=[ "a", "b", ]',
       'model_providers.mygw.env_http_headers.X-Team="SAGAX_CODEX_MYGW_HEADER_1"',
       'model_providers.mygw.env_key="SAGAX_CODEX_MYGW_TOKEN"',
     ]);
@@ -190,6 +193,50 @@ describe("codexBackgroundProviderArgs", () => {
     expect(table.overrides).toEqual(['model_providers.mygw.base_url="https://gw.example/v1"']);
     const broken = argsFor('[model_providers]\nmygw = { base_url = "https://gw.example/v1", experimental_bearer_token "sk-broken-secret" }\n');
     expect(broken.args.join(" ")).not.toContain("sk-broken-secret");
+  });
+
+  // Codex reads a query parameter and an address from its config only, never from a variable: the table goes in a
+  // config.toml of the call's own, and nothing of it in argv or the environment.
+  it("keeps a key written in a query parameter or in the address out of argv: the table goes in a config of the call's own", () => {
+    const query = argsFor([
+      "[model_providers.mygw]", 'name = "My gateway"', 'base_url = "https://gw.example/v1"', 'experimental_bearer_token = "sk-gateway-invented"',
+      'query_params = { api-version = "2026-01-01", api_key = "invented-query-key" }', "",
+      "[model_providers.mygw.http_headers]", '"X-Team" = "invented-team"', 'Odd = ["invented-odd"]', "",
+      "[model_providers.other]", 'query_params = { api_key = "invented-other-key" }',
+    ].join("\n"));
+    expect(query.args).toEqual([]);
+    expect(query.env).toEqual({ CODEX_HOME: home });
+    expect(query.config).toBe([
+      'model_providers.mygw.name = "My gateway"',
+      'model_providers.mygw.base_url = "https://gw.example/v1"',
+      'model_providers.mygw.experimental_bearer_token = "sk-gateway-invented"',
+      'model_providers.mygw.query_params.api-version = "2026-01-01"',
+      'model_providers.mygw.query_params.api_key = "invented-query-key"',
+      'model_providers.mygw.http_headers.X-Team = "invented-team"', "",
+    ].join("\n"));
+
+    for (const address of ["https://gw.example/v1?sig=invented-address-key", "https://team:invented-password@gw.example/v1"]) {
+      const carried = argsFor(`[model_providers.mygw]\nbase_url = "${address}"\nwire_api = "responses"\n`);
+      expect(carried.args, address).toEqual([]);
+      expect(carried.config, address).toBe(`model_providers.mygw.base_url = "${address}"\nmodel_providers.mygw.wire_api = "responses"\n`);
+    }
+    const dotted = argsFor('model_providers.mygw.base_url = "https://gw.example/v1"\nmodel_providers.mygw.query_params.key = "invented-dotted-key"\n');
+    expect(dotted.args).toEqual([]);
+    expect(dotted.config).toContain('model_providers.mygw.query_params.key = "invented-dotted-key"');
+
+    // an address and a table with nothing of the kind stay as overrides, as before
+    expect(argsFor('[model_providers.mygw]\nbase_url = "https://gw.example/v1"\n').config).toBeNull();
+  });
+
+  it("leaves those keys out, in argv as in a file, for a provider that signs in with the person's Codex account", () => {
+    // that sign-in is read from the person's own Codex home, which a home made for the call does not have
+    const { args, overrides, config } = argsFor([
+      "[model_providers.mygw]", 'base_url = "https://gw.example/v1?sig=invented-address-key"', "requires_openai_auth = true",
+      'query_params = { api_key = "invented-query-key" }',
+    ].join("\n"));
+    expect(config).toBeNull();
+    expect(overrides).toEqual(["model_providers.mygw.requires_openai_auth=true"]);
+    expect(args.join(" ")).not.toContain("invented");
   });
 
   it("adds nothing for OpenAI, Codex's own providers or a provider config.toml does not declare", () => {
@@ -320,6 +367,44 @@ describe("Codex generateMemoryText (fake CLI)", () => {
     expect(call!.argv).toContain('model_providers.mygw.base_url="http://127.0.0.1:9/v1"');
     expect(call!.argv.join(" ")).not.toContain("gpt-6-luna");
   });
+
+  it("runs a gateway whose key is a query parameter on a Codex home made for the call, with that table alone and nothing of it in argv", async () => {
+    const own = join(scratch, ".codex");
+    writeFileSync(join(own, "config.toml"), [
+      'notify = ["say", "done"]', "[mcp_servers.mine]", 'command = "mine-mcp"',
+      "[model_providers.mygw]", 'name = "My gateway"', 'base_url = "http://127.0.0.1:9/v1"', 'query_params = { api_key = "invented-query-key" }',
+    ].join("\n"));
+    const codex = await create({ FAKE_CODEX_LUNA: "1", FAKE_CODEX_TEXT_REPLY: "on the gateway" });
+    await expect(codex.generateMemoryText!("hello", { model: "mygw::glm-5" })).resolves.toBe("on the gateway");
+    const [call] = calls();
+    expect(call).toBeDefined();
+    expect(call!.argv.join(" ")).not.toMatch(/invented|query_params|model_providers/);
+    expect(call!.argv).toContain('model_provider="mygw"');
+    // Codex reads the home made for the call, which holds no MCP server, notify program or profile of the person's
+    expect(call!.argv).not.toContain("--ignore-user-config");
+    expect(call!.env.CODEX_HOME).not.toBe(own);
+    expect(basename(call!.env.CODEX_HOME!)).toMatch(/^omb-codex-background-home-/);
+    expect(JSON.stringify(call!.env)).not.toContain("invented");
+    expect(existsSync(call!.env.CODEX_HOME!)).toBe(false);
+
+    // what Codex finds there while it runs: the provider's table, readable by this user alone
+    let seen: { config: string; mode: number; files: number } | undefined;
+    const spawn: typeof spawnCli = (cli, argv, options) => {
+      const made = String(options.env?.CODEX_HOME);
+      seen = { config: readFileSync(join(made, "config.toml"), "utf8"), mode: statSync(join(made, "config.toml")).mode & 0o777, files: readdirSync(made).length };
+      return spawnCli(cli, argv, options);
+    };
+    const env = { ...process.env, CODEX_HOME: own, FAKE_CODEX_TEXT_LOG: log };
+    const config = codexBackgroundProviderConfig(env, "mygw::glm-5")!;
+    await runCodexOneShot({ spawn, kill: killCliTree, cli: FAKE_CLI, env, prompt: "hello", model: "glm-5", modelProvider: "mygw", providerArgs: [], providerConfig: config });
+    expect(seen?.config).toBe([
+      'model_providers.mygw.name = "My gateway"', 'model_providers.mygw.base_url = "http://127.0.0.1:9/v1"',
+      'model_providers.mygw.query_params.api_key = "invented-query-key"', "",
+    ].join("\n"));
+    expect(seen?.files).toBe(1);
+    if (process.platform !== "win32") expect(seen?.mode).toBe(0o600);
+    expect(env.CODEX_HOME).toBe(own);
+  }, 30_000);
 
   it("runs once more on the bot's own model when OpenAI blocks this region, then goes straight there", async () => {
     const codex = await create({ FAKE_CODEX_LUNA: "1", FAKE_CODEX_TEXT_BLOCK: "gpt-6-luna", FAKE_CODEX_TEXT_REPLY: "on its own model" });

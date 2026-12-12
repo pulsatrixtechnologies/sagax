@@ -678,6 +678,13 @@ describe("Antigravity OAuth validation", () => {
     expect(authorizationUrlFromLine("")).toBeNull();
   });
 
+  it("accepts a pasted code paired with the active sign-in state", () => {
+    const flow = { redirectUri, state };
+    expect(validateAntigravityCallbackUrl(flow, `mint/leaf+seed ${state}`).searchParams.get("code")).toBe("mint/leaf+seed");
+    expect(() => validateAntigravityCallbackUrl(flow, "mint/leaf+seed other")).toThrow();
+    expect(() => validateAntigravityCallbackUrl(flow, "mint/leaf+seed")).toThrow();
+  });
+
   it("ties a pasted remote callback to the active state and loopback port", () => {
     expect(validateAntigravityCallbackUrl(
       { redirectUri, state },

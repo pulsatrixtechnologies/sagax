@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** respondToCard (#1388). Pure move from server/index.ts. */
+import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { resolvePeerComms } from "../peers/peer-approval.ts";
 export type Host = Record<string, any>;
 
@@ -12,6 +13,8 @@ async function respondToCard(input: {   auth: RequestAuth;   threadId: string;  
   if (source === false) return { ok: false, status: 409, error: "This approval is no longer available in this conversation." };
   const threadId = source ? source.threadId : input.threadId;
   const requestId = source ? source.requestId : input.requestId;
+  const replaced = supersededAnswerRefusal(host.store.messagesFor(threadId).find((candidate) => candidate.card?.requestId === requestId)?.card);
+  if (replaced) return { ok: false, status: 409, error: replaced };
   // A call outlives the request that started it: the session must still be valid.
   if (auth.kind === "session" && !host.sessions.isLive(auth.session.id)) {
     return { ok: false, status: 401, error: "The session that started this call has ended." };

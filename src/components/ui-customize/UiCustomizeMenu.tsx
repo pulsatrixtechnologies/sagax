@@ -11,13 +11,14 @@
 // replaces Copy or Paste. And a row with its own menu keeps it alone: the two
 // never show at once.
 import { createPortal } from "react-dom";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "@/lib/long-press";
 import { ZONE_IDS, type ZoneId } from "@/lib/ui-layout/types";
-import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, useMenuInWindow } from "../menu-look";
+import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuDivider, useMenuInWindow } from "../menu-look";
 import { useUiCustomize, type UiSelection } from "./UiCustomizeMode";
 
 /** A touch device that fires its own contextmenu right after a long press is
@@ -84,19 +85,12 @@ function mayOpenMenu(event: PointerEvent): boolean {
 }
 
 export function UiCustomizeContextMenu() {
-  const ui = useUiCustomize();
   const [menu, setMenu] = useState<{ left: number; top: number; target: UiSelection } | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
   // Until when the mouse events a browser makes up once a finger lifts
   // (mousedown, mouseup, click) belong to the long press that opened this
   // menu: they neither close it nor press what lies under it, as the link
   // card's long press does (../LinkHoverCard).
   const liftUntil = useRef(0);
-  const labelId = useId();
-  // Same placement as every other context menu: stay in the window, flip up
-  // near the bottom (D-20261127-005).
-  useMenuInWindow(menuRef, menu);
-
   useEffect(() => {
     if (typeof document === "undefined") return;
     let timer = 0;
@@ -250,19 +244,49 @@ export function UiCustomizeContextMenu() {
     };
   }, []);
 
+  return useCustomizeMenu(menu, () => setMenu(null), { liftUntil });
+}
+
+/** A zone can supply its own actions above the same Customize command. */
+export function useCustomizeMenu(
+  menu: { left: number; top: number; target: UiSelection } | null,
+  dismiss: () => void,
+  { liftUntil, actions, label, opener }: {
+    liftUntil?: RefObject<number>;
+    actions?: ReactNode;
+    label?: string;
+    opener?: HTMLElement;
+  },
+) {
+  const ui = useUiCustomize();
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const closeMenu = useRef(dismiss);
+  closeMenu.current = dismiss;
+  const labelId = useId();
+  // Same placement as every other context menu: stay in the window, flip up
+  // near the bottom (D-20261127-005).
+  // Refit when an asynchronous action list grows or switches to an input.
+  const placement = useMemo(() => menu && { ...menu }, [menu, actions]);
+  useMenuInWindow(menuRef, placement);
+
+  useLayoutEffect(() => {
+    if (menu && opener) focusFirstMenuItem(menuRef.current);
+  }, [menu, opener]);
+
   useEffect(() => {
     if (!menu) return;
     const close = (event: MouseEvent) => {
       // The finger that opened it lifting is not a press elsewhere.
-      if (Date.now() <= liftUntil.current) return;
+      if (Date.now() <= (liftUntil?.current ?? 0)) return;
       if (menuRef.current?.contains(event.target as Node)) return;
-      setMenu(null);
+      closeMenu.current();
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
-      setMenu(null);
+      opener?.focus();
+      closeMenu.current();
     };
     window.addEventListener("mousedown", close, true);
     window.addEventListener("keydown", onKey, true);
@@ -270,7 +294,7 @@ export function UiCustomizeContextMenu() {
       window.removeEventListener("mousedown", close, true);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [menu]);
+  }, [menu, opener, liftUntil]);
 
   if (!menu) return null;
   if (typeof document === "undefined" || !document.body) return null;
@@ -278,14 +302,23 @@ export function UiCustomizeContextMenu() {
     <div
       ref={menuRef}
       role="menu"
+      onKeyDown={actions ? (event) => {
+        if (event.target instanceof HTMLInputElement) return;
+        if (moveMenuFocus(event.currentTarget, event.key, document.activeElement)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      } : undefined}
       id={labelId}
-      aria-label={t("ui.customize.menu.aria")}
+      aria-label={label ?? t("ui.customize.menu.aria")}
       data-ui-customize-menu=""
       data-ui-customize-menu-zone={menu.target.zoneId}
       data-ui-customize-menu-id={menu.target.id ?? undefined}
       style={{ left: menu.left, top: menu.top }}
       className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50")}
     >
+      {actions}
+      {actions && <MenuDivider />}
       <button
         type="button"
         role="menuitem"
@@ -293,7 +326,7 @@ export function UiCustomizeContextMenu() {
         data-ui-customize-menu-action=""
         onClick={() => {
           const target = menu.target;
-          setMenu(null);
+          closeMenu.current();
           // Already in the mode: the person's draft stays, the highlight moves.
           if (ui.active) ui.select(target);
           else ui.begin(target);

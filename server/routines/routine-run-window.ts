@@ -50,3 +50,21 @@ export function newestPerRoutine(runs: readonly RoutineRun[], count: number): Ro
     return own < count;
   });
 }
+
+/** What a save keeps of the run list, in place. Active receipts own cancellation, timeout, and provider-event
+ * routing; evicting one would strand live work. So `max` is a soft history cap: only the oldest settled receipts
+ * go, and an unusually large active queue may exceed it until work settles. `dropped` hears each run that left,
+ * with the index it left from. */
+export function trimSettledRuns(runs: RoutineRun[], max: number, dropped: (run: RoutineRun, index: number) => void): void {
+  let excess = runs.length - max;
+  for (let index = 0; index < runs.length && excess > 0;) {
+    const run = runs[index]!;
+    if (ACTIVE.has(run.status)) {
+      index += 1;
+      continue;
+    }
+    runs.splice(index, 1);
+    dropped(run, index);
+    excess -= 1;
+  }
+}

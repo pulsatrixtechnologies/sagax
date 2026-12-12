@@ -166,8 +166,8 @@ export function writeFileAtomicIfChanged(path: string, data: string, options: At
 const owners = new Map<string, OwnedFile>();
 
 /** Bookkeeping writes of one file start at most this often: the changes made
- * meanwhile ride on the next write. */
-const DEFERRED_GAP_MS = 1_000;
+ * meanwhile ride on the next write. Exported for the tests that wait one gap out. */
+export const DEFERRED_GAP_MS = 1_000;
 
 /** A file only this process writes while it runs: a save whose text equals the last one written (or read at load) is
  * skipped without reading the disk back.

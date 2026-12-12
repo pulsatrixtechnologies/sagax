@@ -49,6 +49,7 @@ import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAu
 import { DATA_DIR } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
+import { trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { flowRunBlockedReason, routineProblemStreakNote, routineReportOutcome, routineRepeatingRule } from "./routine-report.ts";
@@ -3281,6 +3282,8 @@ export class RoutineManager {
     this.timer = null;
     if (this.dueWake) clearTimeout(this.dueWake);
     this.dueWake = null;
+    // A clean stop keeps the steps still waiting for their write (#6069). A crash does not.
+    this.disk.flushSync();
   }
 
   /** The 10 s tick alone starts a run up to 10 s after it is due (5 s on
@@ -4093,6 +4096,7 @@ export class RoutineManager {
   handleRuntimeEvent(event: RuntimeEvent): RoutineRun | null {
     const run = this.runs.find((r) => r.threadId === event.threadId && ["running", "waiting"].includes(r.status));
     if (!run) return null;
+    const wasRunning = run.status === "running";
     this.lastRunEvent.set(run.id, this.now());
     // A room goal contains several provider turns. Its orchestrator owns the
     // terminal decision and reports it through finishGoalRun; one member's
@@ -4240,7 +4244,10 @@ export class RoutineManager {
     } else {
       return null;
     }
-    this.saveLater();
+    // A step of a run that was working and still is rides the file's bookkeeping write, at most one per gap (#6069). Any change of
+    // status, a wait that ends included (an answered card starts a turn with no request.resolved), is on disk before this returns.
+    if (wasRunning && run.status === "running") this.saveProgress();
+    else this.saveLater();
     this.emitRun(run);
     if (event.type === "turn.completed") queueMicrotask(() => this.tickInBackground());
     return cloneRun(run);
@@ -6011,30 +6018,25 @@ export class RoutineManager {
 
   /** Lands at the end of the running save batch (server/save-batch.ts); what a caller rolls back on failure uses save. */
   private saveLater() { saveSoon(this, () => this.save()); }
+
+  /** The steps of a run that is still working ride the file's bookkeeping write (OwnedFile.writeSoon): at most one
+   * per gap, off the event loop. A save() meanwhile holds them, and the waiting write then finds nothing to do. */
+  private saveProgress() { if (!this.unreadable) this.disk.writeSoon(() => this.fileText()); }
+
   private save() {
     // The file on disk failed to load, so it may still hold routines this
     // process cannot see. Management writes refuse above; background saves
     // (ticks, run events) skip here rather than replacing it with nothing.
     if (this.unreadable) return;
-    // Active receipts own cancellation, timeout, and provider-event routing;
-    // evicting one would strand live work. Treat MAX_RUNS as a soft history
-    // cap and reclaim only the oldest terminal receipts. An unusually large
-    // active queue may exceed it until work settles.
+    mkdirSync(dirname(this.file), { recursive: true });
+    this.disk.write(this.fileText());
+  }
+
+  private fileText(): string {
     // A settled run not loaded yet (#3563) is trimmed or written back as stored.
     const runs = this.runList;
-    let excess = runs.length - MAX_RUNS;
-    for (let index = 0; index < runs.length && excess > 0;) {
-      if (["queued", "running", "waiting"].includes(runs[index]!.status)) {
-        index += 1;
-        continue;
-      }
-      const [trimmed] = runs.splice(index, 1);
-      this.storedRuns.delete(trimmed!);
-      if (index < this.storedCursor) this.storedCursor -= 1;
-      excess -= 1;
-    }
-    mkdirSync(dirname(this.file), { recursive: true });
-    this.disk.write(JSON.stringify({
+    trimSettledRuns(runs, MAX_RUNS, (trimmed, index) => { this.storedRuns.delete(trimmed); if (index < this.storedCursor) this.storedCursor -= 1; });
+    return JSON.stringify({
       version: 1,
       ...(this.frozenPending ? {} : { frozenResultsCleared: true }),
       ...(this.postResultsPending ? {} : { postResultsMigrated: true }),
@@ -6049,6 +6051,6 @@ export class RoutineManager {
       ...this.legacyToldFields(),
       ...(this.folderOrder.size ? { folders: Object.fromEntries(this.folderOrder) } : {}),
       ...(this.outcomesByBot.size ? { outcomes: Object.fromEntries(this.outcomesByBot) } : {}),
-    } satisfies RoutineFile));
+    } satisfies RoutineFile);
   }
 }

@@ -57,15 +57,13 @@ async function fixture(env: Record<string, string> = {}) {
 
 const said = (turn: number, text: string) => ({ text, sendId: `send-fast-00000${turn}`, voiceCall: { callId: CALL_ID, utteranceId: `utt-fast-00${turn}` } });
 
-it("warms and answers both call turns on the fast tier and keeps the spoken lines in the thread", async () => {
+it("uses the conversation model for every call turn and keeps the spoken lines in the thread", async () => {
   const t = await fixture();
   try {
     await t.send({ text: "The blue lantern was repaired yesterday." });
     await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(1);
     const written = t.launched().at(-1)!;
-    const model = (await t.replies())[0].turnRun.model;
-    const fast = /^claude-haiku-/;
-    expect(model).not.toMatch(fast);
+    const model = t.arg(written.argv, "--model");
     // nobody chose an effort for this bot: the written turn names none
     expect(t.arg(written.argv, "--effort")).toBeUndefined();
     await t.call("start");
@@ -73,10 +71,7 @@ it("warms and answers both call turns on the fast tier and keeps the spoken line
       await t.send(said(turn, `question ${turn}`));
       await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(1 + turn);
       const launch = t.launched().at(-1)!;
-      // #6841: set_model can change a live process after launch. Check
-      // the warm process and the model recorded on each answer separately.
-      expect((await t.replies())[turn].turnRun.model).toMatch(fast);
-      expect(t.arg(launch.argv, "--model")).toMatch(fast);
+      expect(t.arg(launch.argv, "--model")).toBe(model);
       // and its call turns reason at low (docs/voice-mode-xai.md, "Latency")
       expect(t.arg(launch.argv, "--effort")).toBe("low");
       expect(t.prompts().at(-1)).toContain(`question ${turn}`);
@@ -84,7 +79,6 @@ it("warms and answers both call turns on the fast tier and keeps the spoken line
     await t.call("end");
     await t.send({ text: "in writing now" });
     await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(4);
-    expect((await t.replies())[3].turnRun.model).toBe(model);
     const users = (await t.messages()).filter((m) => m.role === "user");
     expect(users.map((m) => m.text)).toEqual([
       "The blue lantern was repaired yesterday.", "question 1", "question 2", "in writing now",
@@ -99,12 +93,7 @@ it("a barge-in cuts the answer being written, and lines said meanwhile become on
   try {
     await t.call("start");
     await t.send(said(1, "[gate:first] tell me a long story"));
-    // #6841: busy precedes session init, especially during set_model.
-    // Cutting then makes the next prompt replay the story. Interrupt the
-    // actual commentary while the story's final answer is still gated.
-    await expect.poll(async () => (await t.messages()).some((m) =>
-      m.role === "bot" && m.kind === "text" && !m.turnTerminal && String(m.text).includes("hello from fake claude")
-    ), { timeout: 15_000 }).toBe(true);
+    await expect.poll(t.busy, { timeout: 15_000 }).toBe(true);
     // barge-in: the page stops the turn its words cut, then sends them
     await t.api("POST", `/api/bots/${t.bot.id}/interrupt`, { threadId: t.thread, expectedUtteranceId: "utt-fast-001" });
     await t.send({ ...said(2, "stop, what time is it"), voiceCall: { ...said(2, "").voiceCall, interrupted: true } });
@@ -171,17 +160,14 @@ it("a barge-in cuts the answer being written, and lines said meanwhile become on
 
 it("hands a heavy request to a parallel task on the bot's main model, with the conversation, and its result comes back", async () => {
   const t = await fixture({
-    FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "start_thread", when: "take care of the export", arguments: { title: "Refactor the export", message: "Refactor the CSV export and fix its failing tests", report_back: true } }]),
+    FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "start_thread", when: "refactor", arguments: { title: "Refactor the export", message: "Refactor the CSV export and fix its failing tests", report_back: true } }]),
   });
   try {
     await t.send({ text: "[old-1] the CSV export lives in the billing module" });
     await expect.poll(async () => (await t.replies()).length, { timeout: 15_000 }).toBe(1);
     const mainModel = t.arg(t.launched().at(-1)!.argv, "--model");
     await t.call("start");
-    // #6841 routes explicit code requests before the model can call
-    // start_thread. Use a conversational request to exercise that tool
-    // and keep verifying its expanded brief and returned result.
-    await t.send(said(1, "please take care of the export"));
+    await t.send(said(1, "please refactor the CSV export"));
     // the call turn opened a parallel task of this conversation
     await expect.poll(async () => (await t.messages()).some((m) => m.parallelTask?.role === "card"), { timeout: 20_000 }).toBe(true);
     const card = (await t.messages()).find((m) => m.parallelTask?.role === "card");

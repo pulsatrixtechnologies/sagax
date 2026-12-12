@@ -12,3 +12,7 @@ export const COMPACT_BUBBLE =
 /** Rounded square, icon only — working folder, model. */
 export const COMPACT_SQUARE =
   "@max-4xl/chathead:size-[30px] @max-4xl/chathead:justify-center @max-4xl/chathead:gap-0 @max-4xl/chathead:rounded-md @max-4xl/chathead:p-0";
+
+/** Model and context controls in the composer. */
+export const COMPOSER_CHIP =
+  "flex max-w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-50";

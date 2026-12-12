@@ -196,7 +196,7 @@ export async function runCodexOneShot(input: CodexOneShotInput): Promise<string>
   if (signal?.aborted) throw new Error("Codex background call aborted");
   const cwd = mkdtempSync(join(tmpdir(), "omb-codex-background-"));
   // mkdtemp makes the folder for this user alone; the file is theirs alone too
-  const home = input.providerConfig ? mkdtempSync(join(tmpdir(), "omb-codex-background-home-")) : null;
+  const home = input.providerConfig ? mkdtempSync(join(tmpdir(), "codex-background-home-")) : null;
   try {
     if (home) {
       writeFileSync(join(home, "config.toml"), input.providerConfig!, { mode: 0o600 });

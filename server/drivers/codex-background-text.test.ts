@@ -433,7 +433,8 @@ describe("Codex generateMemoryText (fake CLI)", () => {
     // Codex reads the home made for the call, which holds no MCP server, notify program or profile of the person's
     expect(call!.argv).not.toContain("--ignore-user-config");
     expect(call!.env.CODEX_HOME).not.toBe(own);
-    expect(basename(call!.env.CODEX_HOME!)).toMatch(/^omb-codex-background-home-/);
+    // The call's own temporary home no longer starts with another project's short name.
+    expect(basename(call!.env.CODEX_HOME!)).toMatch(/^codex-background-home-/);
     expect(JSON.stringify(call!.env)).not.toContain("invented");
     expect(existsSync(call!.env.CODEX_HOME!)).toBe(false);
 

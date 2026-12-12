@@ -61,7 +61,7 @@ import type { PlaceRow } from "./place-view.ts";
 import type { ModelRequestCardData } from "./model-request.ts";
 import type { RuleRequestCardData } from "./rule-request.ts";
 import type { SkillRequestCardData } from "./skill-request.ts";
-import type { QuestionRequestCardData } from "./ask-question.ts";
+import type { CardRecordTextsField, QuestionRequestCardData } from "./ask-question.ts";
 import type { RoutineRunCardData } from "./routine-run.ts";
 import type { WidgetPayload } from "./widget.ts";
 import type { AppPayload } from "./app.ts";
@@ -1427,7 +1427,7 @@ export function nextOpenThread<T extends OpenThreadCandidate>(tasks: readonly T[
   return [listed, open, own].map((candidates) => orderedThreadList(candidates)[0]).find((task) => task !== undefined);
 }
 
-export interface OptionCardData extends WaitCardField {
+export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** Server-linked view of a teammate's card in the human initiating chat.
    * Answers resolve to this original message before any permission checks. */
   approvalOrigin?: { threadId: string; messageId: string; requestId: string; allowKey?: string;

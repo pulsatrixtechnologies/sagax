@@ -33,7 +33,7 @@ import {
   type AskQuestion,
 } from "../../shared/ask-question";
 import { otherChoiceIndex } from "../../shared/other-choice";
-import { ASK_SMALL_PILL, returnFocusToComposer } from "./AskCard";
+import { ASK_SMALL_PILL, keyFromElsewhere, returnFocusToComposer } from "./AskCard";
 import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown } from "./CardMarkdown";
 import { ExpandableText } from "./ExpandableText";
@@ -328,7 +328,7 @@ function FormWizard({
       return rows.length ? <>{rows.map((row) => followUp(row, stepRows))}</> : null;
     };
     return (
-      <SheetChoices
+      <SheetChoices draftId={draftId}
         choices={choices}
         picked={draft.other ? [...draft.picked, OTHER_ROW] : draft.picked}
         multi={question.kind === "multi"}
@@ -369,7 +369,7 @@ function FormWizard({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.nativeEvent.isComposing) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.nativeEvent.isComposing || keyFromElsewhere(event)) return;
     const target = event.target as HTMLElement;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -583,7 +583,7 @@ export function QuestionForm({
         {contextLine && <ExpandableText text={contextLine} markdown draftId={draftId} className="-mt-1 mb-2.5 text-[13px] leading-snug text-ink-secondary" />}
         {checklist ? (
           <div data-form-list="" className="max-h-[360px] overflow-y-auto">
-            <SheetChoices
+            <SheetChoices draftId={draftId}
               choices={questions[0]!.options}
               picked={picksInAnswer(byQuestion[questions[0]!.question] === NOTHING_PICKED ? "" : byQuestion[questions[0]!.question] ?? "", questions[0]!.options.map(optionKey)).picked}
               multi settled quietPicked ariaLabel={questions[0]!.question} onPick={() => {}}
@@ -632,7 +632,7 @@ export function QuestionForm({
         <AskFactsTable facts={facts} className="-mt-1" />
         {contextLine && <div data-form-context=""><ExpandableText text={contextLine} markdown draftId={draftId} className="-mt-1 mb-2.5 text-[13px] leading-snug text-ink-secondary" /></div>}
         <div data-form-list="" className="max-h-[360px] overflow-y-auto">
-          <SheetChoices
+          <SheetChoices draftId={draftId}
             choices={only.options}
             picked={picked}
             multi

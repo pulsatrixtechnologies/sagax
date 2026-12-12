@@ -37,6 +37,7 @@ import { setQuestionOtherTaker } from "@/lib/question-other-take";
 import { TechnicalDetails } from "./ApprovalParts";
 import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
+import { CardRecordWords } from "./CardRecordText";
 import { ExpandableText } from "./ExpandableText";
 import { QuestionForm } from "./QuestionForm";
 import {
@@ -208,7 +209,7 @@ type QuestionCardProps = {
 
 // A new request on the same message starts with fresh drafts and focus ownership.
 export function QuestionCard(props: QuestionCardProps) {
-  return <QuestionBody key={JSON.stringify([props.threadId, props.message.card?.requestId])} {...props} />;
+  return <CardRecordWords copies={props.message.card?.recordTexts}><QuestionBody key={JSON.stringify([props.threadId, props.message.card?.requestId])} {...props} /></CardRecordWords>;
 }
 
 function QuestionBody({
@@ -568,11 +569,11 @@ function QuestionBody({
 
       {forOther ? (
         <>
-          <SheetChoices choices={current.options} picked={[]} multi={multi} settled ariaLabel={current.question} onPick={() => {}} />
+          <SheetChoices draftId={draftId} choices={current.options} picked={[]} multi={multi} settled ariaLabel={current.question} onPick={() => {}} />
           <div className="mt-2 px-1 text-[12.5px] leading-snug text-ink-secondary" data-ask-waiting-on="">{t("question.waitingOn", { name: askTo!.name })}</div>
         </>
       ) : (
-        <SheetChoices choices={choices} picked={picked} multi={multi} ariaLabel={current.question} onPick={choose} />
+        <SheetChoices draftId={draftId} choices={choices} picked={picked} multi={multi} ariaLabel={current.question} onPick={choose} />
       )}
 
       {card.pageTargetChoice && !settled && (
@@ -646,7 +647,7 @@ function SettledQuestion({ questions, answer, closed, closedNote, answeredBy, an
       {parts.map(({ question, picked, rest }, index) => (
         <div key={`${index}-${question.question}`} className={cn(index > 0 && "mt-3")}>
           {!firstIsTitle && <ExpandableText text={question.question} markdown draftId={draftId} className="mb-1.5 text-[13.5px] font-medium leading-relaxed text-ink" />}
-          <SheetChoices choices={question.options} picked={picked} multi={Boolean(question.multiSelect)} settled ariaLabel={question.question} onPick={() => {}} />
+          <SheetChoices draftId={draftId} choices={question.options} picked={picked} multi={Boolean(question.multiSelect)} settled ariaLabel={question.question} onPick={() => {}} />
           {rest && <SheetNote>{rest}</SheetNote>}
         </div>
       ))}

@@ -173,6 +173,13 @@ public struct OptionCard: Codable, Hashable, Sendable {
     public var title: String
     public var subtitle: String
     public var options: [String]
+    /// M-20261210-001: the linked copy of some of the card's words (its
+    /// question, title, a detail, a fact's value, its closing reason, an
+    /// approval's argument), each with its record links. The card's own
+    /// fields stay plain words; a view draws a field from the copy whose
+    /// plain words are exactly that field (`RecordLinks.linkedCopy`). Nil on
+    /// older servers and on a card that names no record.
+    public var recordTexts: [String]? = nil
     /// 2026-10-30: a proactive proposal (`ProactiveProposalRules`): answered
     /// on its own route, never as a typed message. Nil on every other card.
     public var proactiveProposal: ProactiveProposalRef? = nil

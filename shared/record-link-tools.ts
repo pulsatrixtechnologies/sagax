@@ -12,6 +12,8 @@
 // OpenAPI operation, a CLI tool this file does not know) is stripped: a
 // forgotten messaging tool must not carry the address out.
 import { isOutboundTool } from "./outbound.ts";
+import { askChoiceArguments } from "./card-record-texts.ts";
+import { withoutRecordLinksIn } from "./record-cards.ts";
 
 /** The app's tools whose words go to someone or something else: another
  * bot, a room, an agent, a person, an engine or a vendor, a published page,
@@ -106,6 +108,24 @@ export function appToolWordsLeave(name: string, args?: unknown): boolean {
   if (WORDS_KEEP_TOOLS.has(name)) return false;
   if (name === "call_connector") return connectorToolWordsLeave(record(args)?.arguments);
   return true;
+}
+
+/** One call of the app's own tools as it goes on: its record addresses gone
+ * when its words leave the app. An ask_choice card (M-20261210-001) is drawn
+ * in the app, where a record link is the record's chip: its fields go on as
+ * plain words, as before, and the linked copy of its prose rides beside them
+ * (shared/card-record-texts.ts askChoiceArguments). The agents dispatcher and
+ * the Claude CLI permission proxy both hand their call here. */
+export function appToolArguments<T>(name: string, args: T): T {
+  if (!appToolWordsLeave(name, args)) return args;
+  return name === "ask_choice" ? askChoiceArguments(args) : withoutRecordLinksIn(args);
+}
+
+/** The arguments of a tool the Claude CLI runs, as they go on. */
+export function harnessToolArguments<T>(tool: string, input: T): T {
+  const app = /^mcp__agents__(.+)$/i.exec(tool)?.[1];
+  if (app) return appToolArguments(app, input);
+  return harnessToolWordsLeave(tool, input) ? withoutRecordLinksIn(input) : input;
 }
 
 /** Whether one call of a connector's tool (mounted in the harness, or run

@@ -66,7 +66,7 @@ struct ApprovalDock: View {
                         .frame(height: 20)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(heading(pending))
+                        CardRecordText(text: heading(pending))
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.attentionText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -160,6 +160,8 @@ struct ApprovalDock: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("approval-dock")
+            // M-20261210-001: the card's linked copies (CardRecordText.swift)
+            .cardRecordTexts(pending.card)
             .sheet(item: $detail) { pending in
                 ApprovalDetailSheet(chat: chat, pending: pending)
             }
@@ -175,10 +177,12 @@ struct ApprovalDock: View {
                 PhoneRiskMark(risk: risk)
                 Text(verbatim: "·").foregroundStyle(Theme.attentionSecondary).accessibilityHidden(true)
             }
+            // M-20261210-001: the line may quote what runs: its words whole, a record beside them
             Text(verbatim: Self.plainLine(card, risk: risk))
                 .foregroundStyle(Theme.attentionSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            CardRecordRefs(text: Self.plainLine(card, risk: risk))
         }
         .font(.system(size: 13))
         .accessibilityElement(children: .combine)
@@ -196,19 +200,24 @@ struct ApprovalDock: View {
     }
 
     private func detailBlock(_ text: String) -> some View {
-        ScrollView(.vertical) {
-            Text(text)
-                .font(Theme.mono(12))
-                .foregroundStyle(Theme.attentionText)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("approval-dock-detail")
+        VStack(alignment: .leading, spacing: 6) {
+            ScrollView(.vertical) {
+                // M-20261210-001: what is decided is shown whole, character for character
+                Text(text)
+                    .font(Theme.mono(12))
+                    .foregroundStyle(Theme.attentionText)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("approval-dock-detail")
+            }
+            .frame(maxHeight: 120)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            // the records it names, beside it
+            CardRecordRefs(text: text)
         }
-        .frame(maxHeight: 120)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func fullRequestButton(_ pending: PendingApproval) -> some View {
@@ -302,6 +311,8 @@ struct ApprovalDock: View {
                     // under it (PendingApproval.tsx, 2026-10-20)
                     DesktopApprovalFold(text: Self.desktopDetail(card), card: card, theme: theme)
                         .id(pending.requestId)
+                    // M-20261210-001: what runs is shown whole; a record it names is a chip beside it
+                    CardRecordRefs(text: Self.desktopDetail(card)).padding(.top, 6)
                 }
                 if ApprovalHeldNote.shows(card) {
                     ApprovalHeldLine(card: card, ink: ApprovalInk.of(theme, accent: theme.accent))
@@ -378,6 +389,7 @@ struct ApprovalDock: View {
         .padding(.bottom, 2)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("approval-dock")
+        .cardRecordTexts(card)
     }
 
     /// The dock's block: a proposal's text, the exact command, or the

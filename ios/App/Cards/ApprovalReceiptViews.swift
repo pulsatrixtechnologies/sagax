@@ -518,6 +518,8 @@ struct PhoneApprovalFold: View {
             .accessibilityLabel(Text("Approval details to review"))
             .accessibilityValue(text.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
             .accessibilityIdentifier("approval-dock-fold")
+            // M-20261210-001: what runs is shown whole; a record it names is a chip under it
+            CardRecordRefs(text: text)
             if open {
                 if let text {
                     ScrollView(.vertical) {

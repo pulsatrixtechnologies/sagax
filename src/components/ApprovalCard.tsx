@@ -22,6 +22,7 @@ import { cronLocale, niceDate, niceTime, scheduleLabel } from "@/lib/schedule-la
 import { cronIsDescribed, cronScheduleLabel } from "../../shared/cron-label";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
+import { CardRecordRefs, CardRecordText } from "./CardRecordText";
 import { InlineApproval } from "./InlineApproval";
 import { approvalProposalTitle, toolApprovalView, toolLabel } from "./approval-card-display";
 import { pendingApprovals } from "./pending-approvals";
@@ -439,7 +440,8 @@ export function ApprovalCard({
               <span>{card.answeredBy?.via === "auto-review" ? t("customRules.notice.modelApproved") : pill?.label}</span>
               {byVoice}
             </div>
-            {view.summary && <div>{view.summary}</div>}
+            {/* M-20261210-001: a settled line may quote what ran: its words whole, a record beside them */}
+            {view.summary && <div>{view.summary}<CardRecordRefs text={view.summary} copies={card.recordTexts} /></div>}
             {card.alwaysAllowed && <AllowRuleInset rule={card.alwaysAllowed} />}
             {card.ruleSaved && <OwnerRuleInset rule={card.ruleSaved} />}
             {card.customRule && <CustomRuleNoticeLine notice={card.customRule} />}
@@ -470,8 +472,9 @@ export function ApprovalCard({
       >
         {() => (
           <div className="flex flex-col gap-1 text-[12.5px] text-ink-secondary">
-            <div className="text-ink">{view.title}</div>
-            {view.summary && <div>{view.summary}</div>}
+            <div className="text-ink"><CardRecordText text={view.title} /></div>
+            {/* M-20261210-001: a settled line may quote what ran: its words whole, a record beside them */}
+            {view.summary && <div>{view.summary}<CardRecordRefs text={view.summary} copies={card.recordTexts} /></div>}
             {view.plain && (
               <pre tabIndex={0} aria-label={t("approval.aria.details")} className="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-inset px-3 py-2 font-mono text-[12.5px] leading-relaxed text-ink">
                 {view.plain}

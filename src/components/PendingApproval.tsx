@@ -38,6 +38,7 @@ import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
 import { parseRecipientEntry } from "../../shared/allowed-recipients";
 import { readableError } from "@/lib/plain-error";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, CardCloseButton } from "./AskCard";
+import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
 import type { Pending } from "./pending-approvals";
 
 export { pendingApprovals, type Pending } from "./pending-approvals";
@@ -266,6 +267,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
   return (
+    <CardRecordWords copies={card?.recordTexts}>
     <div
       role="region"
       aria-label={
@@ -283,7 +285,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     >
       {identity && <div className="mb-1 break-words ps-[23px] text-[12px] text-ink-secondary">{identity}</div>}
       <ApprovalHeading
-        title={<span aria-live="polite">{title}</span>}
+        title={<span aria-live="polite"><CardRecordText text={title} /></span>}
         summary={view?.summary}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
@@ -293,6 +295,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             {commandLine && (
               <code className={cn("min-w-0 font-mono text-[12px] text-ink-secondary", inline ? "whitespace-pre-wrap break-all" : "truncate")} title={commandLine} data-approval-command="">{inline ? commandLine : commandLine.replace(/\s+/g, " ")}</code>
             )}
+            {/* M-20261210-001: what runs is shown whole; a record it names is a chip beside it */}
+            {commandLine && <CardRecordRefs text={commandLine} className="flex flex-wrap items-center gap-1" />}
             {whoLine && (
               <span className="flex min-w-0 items-center gap-1.5" data-approval-asked-by={askedByLine ? pending.threadId : undefined} data-approval-asker={askerLine ? "" : undefined}>
                 <BotIcon size={12} aria-hidden="true" className="shrink-0" />
@@ -389,6 +393,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       )}
       {card?.customRule && <CustomRuleNoticeLine notice={card.customRule} botId={bot?.id} />}
     </div>
+    </CardRecordWords>
   );
 });
 

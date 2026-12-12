@@ -4,7 +4,7 @@
 // none ships unclassified; at run time an unlisted tool is stripped.
 import { describe, expect, it } from "vitest";
 
-import { WORDS_KEEP_TOOLS, WORDS_LEAVE_TOOLS, appToolWordsLeave, fileContentArguments, harnessToolWordsLeave } from "../../shared/record-link-tools.ts";
+import { WORDS_KEEP_TOOLS, WORDS_LEAVE_TOOLS, appToolArguments, appToolWordsLeave, fileContentArguments, harnessToolArguments, harnessToolWordsLeave } from "../../shared/record-link-tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 
 const ON = {
@@ -77,5 +77,60 @@ describe("record links: every catalog tool is classified", () => {
     expect(harnessToolWordsLeave("mcp__agents__skill_manage", {})).toBe(false);
     expect(harnessToolWordsLeave("mcp__computer__computer_write", { path: "/a", content: "x" })).toBe(false);
     expect(harnessToolWordsLeave("mcp__perspicax_quasar__nimbus_desk_write", {})).toBe(true);
+  });
+
+  // M-20261210-001: an ask_choice card is drawn in the app, where a record
+  // link is the record's chip. Its prose used to lose every link at the
+  // dispatcher, so a card could only name a record in plain words. The
+  // review of #7171 (the PR's first form kept the links IN the fields): a
+  // linked question broke the person's saved answers and text keys, and the
+  // watch, the Updates row and the API read raw addresses. The fields now
+  // stay the plain words they were before; the linked copy rides beside.
+  describe("a card's own words (ask_choice)", () => {
+    const link = "[#48151](sagax://record/nimbus_desk/ticket/48151)";
+    const call = {
+      question: `The quote on ${link} is ready. Which one goes out?`, title: `Quote for ${link}`, key: `quote-${link}`, to: `Ada ${link}`,
+      options: [`Send it on ${link}`, "Wait"], details: [`Attached to ${link}`, "Nothing is sent"],
+      facts: [{ label: `Ticket ${link}`, value: `${link} Printer on floor 2` }],
+      questions: [{ question: `Close ${link}?`, header: `H ${link}`, options: [`Yes ${link}`], details: [`Closes ${link}`], when: { question: `Close ${link}?`, option: `Yes ${link}` } }],
+      items: [{ label: `Item ${link}`, detail: `About ${link}` }], actions: [`Do ${link}`], reason: `Settled on ${link}`,
+    };
+
+    it("hands on the plain words, and the linked copy of the card's prose beside them", () => {
+      const sent = appToolArguments("ask_choice", call) as typeof call & { recordTexts?: string[] };
+      const { recordTexts, ...fields } = sent;
+      // every field: the label alone, as before cards drew records
+      expect(JSON.stringify(fields)).not.toContain("sagax://");
+      expect(sent.question).toBe("The quote on #48151 is ready. Which one goes out?");
+      expect(sent.options).toEqual(["Send it on #48151", "Wait"]);
+      expect(sent.title).toBe("Quote for #48151");
+      expect(sent.facts[0]).toEqual({ label: "Ticket #48151", value: "#48151 Printer on floor 2" });
+      expect(sent.reason).toBe("Settled on #48151");
+      expect(sent.key).toBe("quote-#48151");
+      expect(sent.actions).toEqual(["Do #48151"]);
+      // the prose keeps its links in the copy; an answer, a label, the key never
+      expect(recordTexts).toContain(call.question);
+      expect(recordTexts).toContain(call.questions[0]!.question);
+      expect(recordTexts).toContain(call.items[0]!.detail);
+      expect(recordTexts!.join(" ")).not.toContain("Send it on [");
+      expect(recordTexts!.join(" ")).not.toContain("quote-[");
+      // the call it was given is never edited in place
+      expect(call.options[0]).toContain("sagax://record/");
+    });
+
+    it("reads the same rule through the Claude CLI's agents bridge", () => {
+      expect(harnessToolArguments("mcp__agents__ask_choice", call)).toEqual(appToolArguments("ask_choice", call));
+      expect((harnessToolArguments("mcp__agents__ask_choice", call) as typeof call).question).not.toContain("sagax://record/");
+    });
+
+    it("still strips every other tool whose words leave, and keeps the others whole", () => {
+      for (const name of ["send_to_bot", "message_user", "post_to_room", "a_tool_added_tomorrow"]) {
+        expect(JSON.stringify(appToolArguments(name, call)), name).not.toContain("sagax://");
+        expect(JSON.stringify(harnessToolArguments(`mcp__agents__${name}`, call)), name).not.toContain("sagax://");
+      }
+      expect(JSON.stringify(harnessToolArguments("mcp__mail__send", call))).not.toContain("sagax://");
+      expect(appToolArguments("save_artifact", call)).toBe(call);
+      expect(harnessToolArguments("Write", call)).toBe(call);
+    });
   });
 });

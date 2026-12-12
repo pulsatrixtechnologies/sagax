@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { botIsPrivate, personaSharingSummary } from "./bot-sharing";
+import { accessModeOf, botIsPrivate, personaSharingSummary, sharePillKind } from "./bot-sharing";
 import { setLocale } from "./i18n";
 
 describe("botIsPrivate", () => {
@@ -15,6 +15,22 @@ describe("botIsPrivate", () => {
     expect(botIsPrivate({ visibility: "everyone" })).toBe(false);
     expect(botIsPrivate({ visibility: "admins" })).toBe(false);
     expect(botIsPrivate({ visibility: { people: ["u1"] } })).toBe(false);
+  });
+});
+
+describe("sharePillKind", () => {
+  it("is private when visibility is absent, even if that field was not sent", () => {
+    expect(sharePillKind({})).toBe("private");
+    expect(accessModeOf({})).toBe("onlyYou");
+    expect(sharePillKind({ grants: [], directGrants: [] })).toBe("private");
+  });
+
+  it("is shared for grants or a people list, and organization only for everyone or admins", () => {
+    expect(sharePillKind({ grants: [{ principalId: "u1" } as never] })).toBe("shared");
+    expect(accessModeOf({ directGrants: [{ principalId: "u1" } as never] })).toBe("people");
+    expect(sharePillKind({ visibility: { people: ["u1"] } })).toBe("shared");
+    expect(sharePillKind({ visibility: "everyone" })).toBe("organization");
+    expect(sharePillKind({ visibility: "admins", grants: [{ principalId: "u1" } as never] })).toBe("organization");
   });
 });
 

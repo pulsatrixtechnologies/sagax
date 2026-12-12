@@ -244,7 +244,7 @@ export function EnginesBeat({
                       <StatusPill ready={false} />
                       <ChevronDown
                         size={14}
-                        className={cn("shrink-0 text-ink-secondary transition-transform duration-ui", expanded === instance.instanceId && "rotate-180")}
+                        className={cn("shrink-0 text-ink-secondary transition-transform duration-200", expanded === instance.instanceId && "rotate-180")}
                       />
                     </button>
                   )}

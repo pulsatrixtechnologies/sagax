@@ -12,7 +12,7 @@
  *         a device, remote access), the row Settings > Computer keeps instead of
  *         the list, and the page's other states: the "Pairing code" way to add
  *         a device, Simple mode, a browser on a solo server, the desktop app
- *         on an organization server, a failed switch, and the sidebar button.
+ *         on an organization server and a failed switch.
  *
  * Usage: node scripts/capture/devices-page.mjs [--stage before|after]
  *                                                   [--out DIR] [--port N]
@@ -58,7 +58,6 @@ const SHOTS = {
         click: '[data-settings-row="remoteAccess"] [role="switch"]',
         ready: '[data-devices-page] [role="alert"]',
       }],
-      ['[data-gallery-sample="sidebar"]', "devices-sidebar", { ready: '[data-phone-status="connected"]' }],
     ],
   },
 }[stage];

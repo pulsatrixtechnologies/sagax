@@ -7,6 +7,7 @@ import {
   isPersistentQuestionCard,
 } from "../../shared/ask-question.ts";
 import { closeDeclinedQuestion, isQuestionDecline } from "../approvals/question-decline.ts";
+import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { resolvePeerComms } from "../peers/peer-approval.ts";
 import { personKey } from "../request-speaker.ts";
 import { resolveAndSendTerminal } from "../terminal/terminal-requests.ts";
@@ -76,6 +77,8 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     if (ownerRefusal) return json(res, 403, { error: ownerRefusal });
     const refusal = cardAnswerRefusal(auth, bot.threadId, String(body.requestId), behavior);
     if (refusal) return json(res, 403, { error: refusal });
+    const replacedBot = supersededAnswerRefusal(store.messagesFor(bot.threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
+    if (replacedBot) return json(res, 409, { error: replacedBot });
     if (body.rememberCommand === true) {
       const refusal = commandRememberRefusal(auth, bot.threadId, String(body.requestId), behavior);
       if (refusal) return json(res, 403, { error: refusal });
@@ -244,6 +247,8 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     if (ownerRefusal) return json(res, 403, { error: ownerRefusal });
     const refusal = cardAnswerRefusal(auth, threadId, requestId, behavior);
     if (refusal) return json(res, 403, { error: refusal });
+    const replacedThread = supersededAnswerRefusal(store.messagesFor(threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
+    if (replacedThread) return json(res, 409, { error: replacedThread });
     if (body.rememberCommand === true) {
       const refusal = commandRememberRefusal(auth, threadId, requestId, behavior);
       if (refusal) return json(res, 403, { error: refusal });

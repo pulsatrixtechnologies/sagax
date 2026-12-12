@@ -2,7 +2,9 @@
 //
 //   GET    /api/bots/:id/export.zip?conversations=1&sharing=1
 //          The whole bot, streamed. The owner, a person who manages the bot
-//          or an organization admin. Audited bot.export.
+//          or an organization admin. Of its conversations, only those the
+//          person who asks may read: their own (D-20261210-004,
+//          server/bots/bot-zip-reader.ts). Audited bot.export.
 //   POST   /api/bots/import/upload        body: the file (zip or an older package)
 //          { id, preview }: staged for 30 minutes, for this person only.
 //   POST   /api/bots/import/:id/preview   { name? }   { preview }
@@ -37,6 +39,7 @@ import {
   writeBotZip,
   type BotZipHost,
 } from "../bots/bot-zip.ts";
+import type { ThreadReads } from "../bots/bot-zip-reader.ts";
 import { GROK_EXPORT_PROMPT, GrokImportError, grokExportToPackage, parseGrokExport } from "../../shared/grok-import.ts";
 import { xaiMarketplaceToPackage, type XaiMarketplaceBot } from "../../shared/xai-marketplace.ts";
 import { XaiMarketplaceError } from "../plugins/xai-marketplace.ts";
@@ -66,6 +69,9 @@ export interface BotZipRouteDeps {
   host: BotZipHost;
   stagingDir: string;
   mayExport(auth: RequestAuth, botId: string): boolean;
+  /** Whether the person who asks may read a thread of this bot: the verdict
+   * of the transcript routes, which decides the conversations their export holds. */
+  reads(auth: RequestAuth, botId: string): ThreadReads;
   importer(auth: RequestAuth): BotZipImporter | null;
   audit(auth: RequestAuth, row: BotZipAuditRow): void;
   /** After an import: tell the clients about the new bot. */
@@ -126,7 +132,7 @@ export function createBotZipRoutes(deps: BotZipRouteDeps): RouteHandler {
       const options: BotZipExportOptions = { conversations: flag(url.searchParams.get("conversations")), sharing: flag(url.searchParams.get("sharing")) };
       let plan;
       try {
-        plan = planBotZip(deps.host, bot.id, options);
+        plan = planBotZip(deps.host, bot.id, options, deps.reads(auth, bot.id));
         if (plan.bytes > BOT_ZIP_MAX_BYTES) throw new BotZipError("This bot is larger than 512 MB. Export it without conversations, or remove large files from its folder.", "too_large", 413);
       } catch (error) {
         return fail(error, json, res);

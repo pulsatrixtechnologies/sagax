@@ -149,9 +149,19 @@ peer threads reached the whole organization. Keep these rules, covered by
   room's thread only). A direct thread, another room and a bot that is not
   a member stay refused, and `list_room_targets` lists a destination only
   when `roomHandoffProblem` admits it.
-- A failure report goes to a Primary Bot of the failing bot's own owner
-  (`chiefForBot` with `primaryBotSameOwner`), never the first Primary Bot
-  of the organization.
+- A failure report goes to a Primary Bot of the person whose conversation
+  the run failed in, never the first Primary Bot of the organization: the
+  failing bot's owner for their own thread or a room (`chiefForBot` with
+  `primaryBotSameOwner`), and for a thread of a person the bot is shared
+  with, that person's own Primary Bot (`chiefForPerson`), else the incident
+  notification to them. The bot's owner hears nothing of another person's
+  conversation (D-20261210-003; `server/index-leaves/reportIncident.ts`,
+  tests `reportIncident.test.ts` and `server/peers/incidents-shared-bot.e2e.test.ts`).
+  That Primary Bot's `retry_thread` on a bot of another person is still
+  refused by the person rule (`canAccessBot`), so its report, read through
+  that same rule, asks for no retry: it tells the person that the run failed
+  in their conversation with the bot and that they can ask again there
+  (D-20261210-012). Where the rule accepts the retry, the report is unchanged.
 - `orgPeerInScope` refuses an empty owner, but index.ts never passes one:
   `effectiveBotOwner` gives a bot with no recorded owner to the local
   operator, so such a bot is in the operator's scope, not shut out.

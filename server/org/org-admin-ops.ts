@@ -210,6 +210,16 @@ function settingsChanges(body: Record<string, unknown>): SettingsChanges | strin
   return out;
 }
 
+/** Under the own-bot grant a member reads the incidents of their own bots,
+ * and of those only the rows of their own conversations: a run that failed in
+ * the conversation of a person a bot is shared with is that person's, its
+ * title and thread id with it (D-20261210-003). A row that records no person
+ * (written before 2026-12-10) is left out for a member. An administrator
+ * reads every row. */
+function memberReadsIncident(row: ProblemRow, mine: ReadonlySet<string>, viewerId: string): boolean {
+  return !!row.botId && mine.has(row.botId) && typeof row.personPrincipalId === "string" && row.personPrincipalId.trim().toLowerCase() === viewerId.trim().toLowerCase();
+}
+
 export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
   const approvals = () => deps.orgApprovals ?? registeredCustomRuleStore();
   return [
@@ -395,7 +405,7 @@ export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
         const kind = enumParam(ctx.url.searchParams, "kind", INCIDENT_KINDS as readonly ProblemKind[]);
         if (isAnswer(kind)) return kind;
         const rows = deps.problems(ctx.now() - 90 * 24 * 60 * 60_000)
-          .filter((row) => (INCIDENT_KINDS as readonly string[]).includes(row.kind) && (!kind || row.kind === kind) && (!mine || (!!row.botId && mine.has(row.botId))))
+          .filter((row) => (INCIDENT_KINDS as readonly string[]).includes(row.kind) && (!kind || row.kind === kind) && (!mine || memberReadsIncident(row, mine, ctx.viewer.principalId)))
           .filter((row) => !page.q || [row.botName, row.title, row.detail].some((text) => text?.toLocaleLowerCase().includes(page.q)))
           .map((row) => ({
             id: row.id, at: row.at, kind: row.kind, bot: { id: row.botId, name: row.botName }, threadId: row.threadId, title: row.title,

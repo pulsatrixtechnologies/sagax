@@ -15,6 +15,7 @@ import { useStoreSelector } from "@/state/store-selector";
 import { api } from "@/state/store";
 import type { LocaleKey } from "@/locales";
 import type { AchievementSnapshot } from "../../../../shared/achievements";
+import { RollingNumber } from "@/components/RollingNumber";
 import { cn } from "@/lib/cn";
 import { usageLocale } from "@/lib/usage-personal";
 import { SEGMENTS, segment } from "../../bot-settings/BotAnalyticsSection";
@@ -56,7 +57,7 @@ function Tile({ icon, value, label, testId }: { icon: React.ReactNode; value: st
   return (
     <div data-my-analytics-tile={testId} className={cn("flex min-w-0 flex-col gap-1 px-4 py-3", PROFILE_CARD_BOX)}>
       <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-ink/[0.06] text-ink-secondary [&>svg]:size-4">{icon}</span>
-      <span className="tabular-nums text-[22px] font-semibold leading-7 text-ink">{value}</span>
+      <span className="tabular-nums text-[22px] font-semibold leading-7 text-ink"><RollingNumber value={value} /></span>
       <span className="text-[13px] leading-[18px] text-ink-secondary">{label}</span>
     </div>
   );

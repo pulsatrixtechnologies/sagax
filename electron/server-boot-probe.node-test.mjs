@@ -10,6 +10,7 @@ import {
   authorizeDesktopServerBoot,
   bootFailureMessage,
   confirmDesktopAuthorization,
+  keepSlowBootChild,
   listeningSignal,
   pollServerIdentity,
   syncDesktopMutationToken,
@@ -245,6 +246,23 @@ test("a child that exits, or cannot receive its credential, fails closed", async
     assert.equal(child.listenerCount("exit"), 0);
   }
   assert.match(bootFailureMessage(8799, { outcome: "owner-auth-unavailable" }), /could not confirm desktop authorization/);
+});
+
+test("only a timed-out boot that still owns its child is kept (#6833)", () => {
+  const alive = { exited: false, current: true, shuttingDown: false, paused: false };
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, alive), true);
+  assert.equal(keepSlowBootChild({ outcome: "timeout", waitedMs: 60_000 }, alive), true);
+  // A child that already exited, a switch that paused recovery, or a quit in
+  // progress must still be reaped. So must every failure that is not "still starting".
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, { ...alive, exited: true }), false);
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, { ...alive, current: false }), false);
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, { ...alive, shuttingDown: true }), false);
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, { ...alive, paused: true }), false);
+  for (const outcome of ["exited", "foreign-owner", "owner-auth-unavailable", "ready"]) {
+    assert.equal(keepSlowBootChild({ outcome }, alive), false, outcome);
+  }
+  assert.equal(keepSlowBootChild(undefined, alive), false);
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }), false);
 });
 
 const OUR_BODY = () => ({ app: "openmausbot", pid: 4242, static: true });

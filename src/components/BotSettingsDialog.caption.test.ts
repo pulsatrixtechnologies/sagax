@@ -60,7 +60,8 @@ describe("bot panel header and tabs", () => {
     const close = classOf(/<button[^>]*aria-label="Close"[^>]*class="([^"]*)"|<button[^>]*class="([^"]*)"[^>]*aria-label="Close"/);
     expect(close).toBe(CIRCLE_BUTTON);
     expect(html).toContain('data-bot-panel-gear=""');
-    expect(html).toContain('data-bot-profile-share=""');
+    // D-20261206-088: the chat header pill replaces this panel's round Share button.
+    expect(html).not.toContain('data-bot-profile-share=""');
     // the bot's menu opens on a right click on the mascot or the name
     expect(html).not.toContain("data-bot-actions-button");
     // Export and Inspector moved into the menu; no pencil on the mascot

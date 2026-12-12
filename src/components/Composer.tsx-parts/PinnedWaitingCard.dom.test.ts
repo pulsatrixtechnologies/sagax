@@ -551,49 +551,51 @@ describe("the pinned card draws the server's items (#3543)", () => {
   });
 });
 
-// #4468: an answer of their own on the pinned card sends from its field:
-// Enter and the arrow, with no tab switch, for one question and for a set.
+// #4468: an answer of their own on the pinned card. D-20261206-088: Something
+// else focuses the composer instead of opening a field on the card.
 describe("the pinned card sends an answer of their own (#4468)", () => {
-  const typeIn = async (value: string) => {
-    const field = host.querySelector<HTMLTextAreaElement>("[data-pinned-body=question] textarea")!;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-      setter.call(field, value);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    return field;
-  };
-  const other = () => [...host.querySelectorAll<HTMLButtonElement>("[data-pinned-body=question] [data-ask-choice]")].find((row) => row.textContent?.trim().endsWith("Other"))!;
+  const other = () => [...host.querySelectorAll<HTMLButtonElement>("[data-pinned-body=question] [data-ask-choice]")].find((row) => row.textContent?.trim().endsWith("Something else"))!;
   const decided = () => dispatched.filter((action) => (action as { type?: string }).type === "decideRequest") as Array<{ message: string }>;
 
-  it("one question: Other, type, Enter sends", async () => {
+  // D-20261206-088: Something else focuses the composer. The card field is gone.
+  it("one question: Something else focuses the composer and opens no field", async () => {
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-tour", "composer");
+    const composer = document.createElement("textarea");
+    wrap.append(composer);
+    document.body.append(wrap);
     await render([], [ask("q1", 1, "Which plan?", ["Free", "Pro"])]);
     await act(async () => { other().click(); });
-    const field = await typeIn("Enterprise");
-    await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
-    expect(decided()).toHaveLength(1);
-    expect(decided()[0]!.message).toContain("Enterprise");
+    expect(host.querySelector("[data-pinned-body=question] textarea")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+    expect(decided()).toHaveLength(0);
+    wrap.remove();
   });
 
-  it("a set: the arrow is live on the first question's own answer and moves on; the last answer sends", async () => {
+  it("a set: the composer answer moves on, and the last answer sends", async () => {
+    // #7297: the send belongs to a real composer in the card's pane.
+    const { takeQuestionOtherText } = await import("@/lib/question-other-take");
+    const wrap = document.createElement("div");
+    wrap.dataset.tour = "composer";
+    const input = document.createElement("textarea");
+    wrap.append(input);
+    document.body.append(wrap);
     const questions = [
       { question: "Which plan?", header: "Plan", options: [{ label: "Free" }, { label: "Pro" }] },
       { question: "Which region?", header: "Region", options: [{ label: "East" }, { label: "West" }] },
     ];
     await render([], [ask("q2", 1, "Which plan?", [], { questionRequest: { version: 1, questions } })]);
     await act(async () => { other().click(); });
-    const field = await typeIn("Enterprise");
-    const arrow = field.parentElement!.querySelector<HTMLButtonElement>("button")!;
-    expect(arrow.disabled).toBe(false);
-    await act(async () => { arrow.click(); });
+    expect(host.querySelector("[data-pinned-body=question] textarea")).toBeNull();
+    await act(async () => { expect(takeQuestionOtherText(input, "main", undefined, "Enterprise")).toBe(true); });
     expect(decided()).toHaveLength(0);
     expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Region");
     await act(async () => { other().click(); });
-    const second = await typeIn("North");
-    await act(async () => { second.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+    await act(async () => { expect(takeQuestionOtherText(input, "main", undefined, "North")).toBe(true); });
     expect(decided()).toHaveLength(1);
     expect(decided()[0]!.message).toContain("Enterprise");
     expect(decided()[0]!.message).toContain("North");
+    wrap.remove();
   });
 });
 

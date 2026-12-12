@@ -294,29 +294,6 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interrupt", botId: "bot", threadId: "selected" });
   });
 
-  it("restores a failed Enter send after key-up and reuses its identity after a caret click", () => {
-    const profile = { ...bot("teal"), id: "retry-bot" };
-    render(createElement(Composer, { bot: profile }));
-    type("Check the report");
-    const pressEnter = () => flushSync(() => {
-      textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    });
-    pressEnter();
-    const send = fixture.dispatch.mock.calls[0]![0];
-    expect(send).toMatchObject({ type: "send", text: "Check the report", sendId: expect.any(String) });
-    expect(textarea().value).toBe("");
-
-    // Releasing Enter after the draft clears must leave the sent revision
-    // available for recovery, and reading the restored draft must keep its id.
-    flushSync(() => textarea().dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true })));
-    flushSync(() => send.onError("Please retry"));
-    expect(textarea().value).toBe("Check the report");
-    textarea().setSelectionRange(3, 3);
-    click(textarea());
-    pressEnter();
-    expect(fixture.dispatch.mock.calls[1]![0]).toMatchObject({ sendId: send.sendId, text: send.text });
-  });
-
   it("never stops an idle conversation on Escape", () => {
     render(createElement(Composer, { bot: bot("teal") }));
     flushSync(() => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));

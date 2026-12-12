@@ -6,16 +6,17 @@
 // Sharing section (useBotSharing + useGrantEditor, GET/PUT/DELETE
 // /api/bots/:id/grants); the server decides who may change what.
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { Check, ChevronRight, Link2, Loader2, Share2, UserPlus, Users } from "lucide-react";
+import { Building2, Check, Link2, Loader2, Lock, Share2, UserPlus, Users, X } from "lucide-react";
 
 import { AnchoredPopover } from "../AnchoredPopover";
 import { PILL, PillSelect, PLAIN_FIELD } from "../SettingsPrimitives";
 import { grantEditable, levelLabel, useGrantEditor } from "../bot-settings/GrantEditor";
+import { visibilityFromForm } from "../bot-settings/VisibilitySection";
 import { useBotSharing } from "../bot-settings/SharingSection";
-import { VisibilitySection } from "../bot-settings/VisibilitySection";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
-import { useStore, type Bot } from "@/state/store";
+import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
 import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { copyText } from "@/lib/copy-text";
@@ -24,7 +25,13 @@ import { initialsOf } from "@/lib/page-share-plan";
 import { personLabel } from "@/lib/human-label";
 import { personAvatarSrc } from "@/lib/profile-management";
 import { permissionMissingText } from "@/lib/permissions";
+import { readableError } from "@/lib/plain-error";
 import { usePerspicaxOrg, type GrantLevel, type OrgDirectoryPerson } from "@/lib/perspicax-org";
+import { accessModeOf, sharePillKind, type AccessMode } from "@/lib/bot-sharing";
+import { markShareTeamIntroSeen, shareTeamIntroSeen } from "@/lib/share-team-intro";
+import { canEditBotField } from "@/lib/bot-capabilities";
+import { viewerOwnsBot } from "@/lib/primary-bot";
+import { viewerActorId } from "@/lib/viewer";
 
 type Containing = { contains(target: unknown): boolean };
 
@@ -35,6 +42,41 @@ const COPIED_MS = 1500;
 const REMOVE = "remove";
 
 const ROW = "flex min-h-[48px] min-w-0 items-center gap-3 py-1.5";
+
+/** The chat header's pill: raised ground, the circle hairline, the UI motion. */
+const SHARE_PILL = "inline-flex h-9 items-center gap-1.5 rounded-full bg-raised py-0 pl-3 pr-3.5 text-[14px] leading-5 text-ink shadow-[inset_0_0_0_1px_var(--circle-ring)] transition-colors duration-[var(--transition-duration-ui)] ease-[var(--ease-out-quint)] hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 motion-reduce:transition-none";
+
+const ACCESS_LABEL: Record<AccessMode, LocaleKey> = {
+  onlyYou: "botProfile.share.access.onlyYou",
+  people: "botProfile.share.access.people",
+  everyone: "botProfile.share.access.everyone",
+  admins: "botProfile.share.access.admins",
+};
+
+const ACCESS_DETAIL: Record<AccessMode, LocaleKey> = {
+  onlyYou: "botProfile.share.access.onlyYouDetail",
+  people: "botProfile.share.access.peopleDetail",
+  everyone: "botProfile.share.access.everyoneDetail",
+  admins: "botProfile.share.access.adminsDetail",
+};
+
+const ACCESS_ICON = { onlyYou: Lock, people: Users, everyone: Building2, admins: Building2 } as const;
+
+/** The stored list as text (one address per line), however the wire wrote
+ * it: { people } today, older copies of a bot may differ. */
+function storedAddresses(visibility: Bot["visibility"]): string {
+  const list: unknown[] = visibility && typeof visibility === "object" && Array.isArray((visibility as { people?: unknown[] }).people)
+    ? (visibility as { people: unknown[] }).people
+    : [];
+  return list.filter((entry): entry is string => typeof entry === "string").join("\n");
+}
+
+/** "Only you" is the private state. It is not a value the server stores, so
+ * it stays selectable only while the bot is still private. */
+function accessChoices(current: AccessMode): AccessMode[] {
+  const all: AccessMode[] = ["onlyYou", "people", "everyone", "admins"];
+  return current === "onlyYou" ? all : all.filter((mode) => mode !== "onlyYou");
+}
 
 /** The pill's wrapper, the popover, and any list a select inside the popover
  * opened (portalled to <body>, named by its trigger's aria-controls) all
@@ -80,19 +122,9 @@ function teamDetail(count: number): string {
   return `${t("botSettings.sharing.teams")} · ${t("botSettings.sharing.teamMembers", { count })}`;
 }
 
-/** The organization row's word, only when the access really is
- * organization-wide (visibility "everyone" or "admins"): a grant to a
- * person or a team never shows the organization as having access. */
-function organizationAccess(bot: Pick<Bot, "visibility">): string | null {
-  const visibility = bot.visibility;
-  if (visibility === "everyone") return t("botSettings.visibility.everyone");
-  if (visibility === "admins") return t("botSettings.visibility.admins");
-  return null;
-}
-
 function Row({ avatar, title, detail, children, ...data }: {
   avatar: ReactNode;
-  title: string;
+  title: ReactNode;
   detail?: string;
   children?: ReactNode;
   [marker: `data-${string}`]: string | boolean | undefined;
@@ -109,7 +141,149 @@ function Row({ avatar, title, detail, children, ...data }: {
   );
 }
 
-function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, titleId }: ReturnType<typeof useBotSharing> & { bot: Bot; titleId: string }) {
+function ShareTitle({ bot, titleId }: { bot: Bot; titleId: string }) {
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
+  const copy = () => {
+    void copyText(botRefUrl(bot.id)).then((result) => {
+      if (result !== "copied") return;
+      setCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
+    });
+  };
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <h2 id={titleId} className="min-w-0 flex-1 truncate text-[15px] font-medium leading-5 text-ink">{t("botProfile.share.title")}</h2>
+      <button type="button" onClick={copy} data-bot-share-copy className={cn(PILL, "shrink-0 gap-1.5")}>
+        {copied ? <Check size={14} aria-hidden="true" className="text-success" /> : <Link2 size={14} aria-hidden="true" />}
+        {copied ? t("botProfile.share.copied") : t("botProfile.share.copyLink")}
+      </button>
+    </div>
+  );
+}
+
+/** Once per person, and only while an organization is connected. */
+function TeamIntro({ viewerName, botName, onClose }: { viewerName: string; botName: string; onClose: () => void }) {
+  return (
+    <div data-bot-share-intro="" className="relative flex flex-col gap-2 rounded-2xl bg-raised p-3 pe-10">
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t("common.close")}
+        data-bot-share-intro-close=""
+        className="absolute end-2 top-2 flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-raised-hover motion-reduce:transition-none"
+      >
+        <X size={14} aria-hidden="true" />
+      </button>
+      <div className="flex items-center gap-1.5">
+        <Avatar name={viewerName} />
+        <Avatar name={botName} />
+      </div>
+      <div className="text-[14px] font-medium leading-5 text-ink">{t("botProfile.share.introTitle")}</div>
+      <p className="text-[13px] leading-[18px] text-ink-secondary">{t("botProfile.share.introBody")}</p>
+    </div>
+  );
+}
+
+/** Who has access, on one row. Everyone and admins save at once. A people
+ * list is saved only when it names someone: an empty list would become
+ * admins on the server. "Only you" is not sent. */
+function AccessModeRow({ bot, editable, search }: {
+  bot: Bot;
+  editable: boolean;
+  search?: RefObject<HTMLInputElement | null>;
+}) {
+  const mode = accessModeOf(bot);
+  const storedPeople = storedAddresses(bot.visibility);
+  const [editing, setEditing] = useState(false);
+  const [people, setPeople] = useState(storedPeople);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setPeople(storedPeople);
+    setEditing(false);
+    setError(null);
+  }, [bot.id, mode, storedPeople]);
+  const Icon = ACCESS_ICON[mode];
+  // Grants add access. Narrowing an organization audience requires a
+  // visibility list, even when the directory is available.
+  const showPeople = editable && (editing || (mode === "people" && (!search || !!storedPeople)));
+  const save = async (next: Exclude<AccessMode, "onlyYou">) => {
+    const value = visibilityFromForm(next, people);
+    if (!value.ok) {
+      setError(t("botSettings.visibility.needPeople"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify({ visibility: value.visibility }) });
+      setEditing(false);
+    } catch (cause) {
+      setError(readableError(cause));
+      setPeople(storedPeople);
+      setEditing(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const choose = (next: AccessMode) => {
+    setError(null);
+    setEditing(false);
+    if (next === "people") {
+      if (!bot.visibility && search?.current) search.current.focus();
+      else setEditing(true);
+    } else if (next !== "onlyYou" && next !== mode) void save(next);
+  };
+  return (
+    <li className={ROW} data-bot-share-access-mode={mode}>
+      <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-control text-ink-secondary">
+        <Icon size={14} />
+      </span>
+      <div className="min-w-0 flex-1">
+        {editable ? (
+          <PillSelect<AccessMode>
+            value={mode}
+            disabled={busy}
+            ariaLabel={t("botProfile.share.whoHasAccess")}
+            onChange={choose}
+            leading={<Icon size={14} aria-hidden="true" />}
+            options={accessChoices(mode).map((option) => ({
+              value: option,
+              label: t(ACCESS_LABEL[option]),
+              hint: t(ACCESS_DETAIL[option]),
+            }))}
+          />
+        ) : (
+          <div className="truncate text-[14px] leading-5 text-ink">{t(ACCESS_LABEL[mode])}</div>
+        )}
+        <div className="truncate text-[12px] leading-4 text-ink-secondary">{t(ACCESS_DETAIL[mode])}</div>
+        {showPeople && (
+          <>
+            <textarea
+              value={people}
+              disabled={busy}
+              onChange={(event) => { setPeople(event.target.value); setError(null); }}
+              rows={3}
+              placeholder={t("botSettings.visibility.peoplePlaceholder")}
+              aria-label={t("botSettings.visibility.peopleLabel")}
+              data-bot-share-people=""
+              className={cn(PLAIN_FIELD, "mt-2")}
+            />
+            <button type="button" className={PILL} disabled={busy || people === storedPeople} onClick={() => void save("people")}>
+              {t("botSettings.visibility.save")}
+            </button>
+          </>
+        )}
+        {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      </div>
+    </li>
+  );
+}
+
+function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, titleId, visibility }: ReturnType<typeof useBotSharing> & { bot: Bot; titleId: string; visibility: boolean }) {
   const { state } = useStore();
   const org = usePerspicaxOrg();
   const { grants, administer: rights, levels, query, setQuery, busy, error, candidates, canAdd, put, remove } = useGrantEditor({
@@ -120,10 +294,8 @@ function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, title
     directory,
   });
   const [picked, setPicked] = useState<Record<string, GrantLevel>>({});
-  const [copied, setCopied] = useState(false);
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [introGone, setIntroGone] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
   useEffect(() => { searchRef.current?.focus(); }, []);
 
   const people = useMemo(() => new Map((directory?.people ?? []).map((person) => [person.principalId.toLowerCase(), person])), [directory]);
@@ -135,19 +307,11 @@ function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, title
   const ownerName = owner?.name || (isOwner || !ownerId ? personLabel(viewer?.name, profile?.name) : personLabel(undefined, ownerId));
   const ownerDetail = owner ? personDetail(owner) : isOwner || !ownerId ? (viewer?.email || profile?.email || "") : "";
   const ownerAvatar = personAvatarSrc(owner?.avatarUrl) ?? (isOwner || !ownerId ? personAvatarSrc(profile?.avatarUrl) : undefined);
-  const orgName = org?.org.name || t("botProfile.share.organization");
-  const orgAccess = organizationAccess(bot);
   const shown = grants.filter((grant) => grant.target.toLowerCase() !== `user:${ownerId ?? ""}`);
   const searchable = Boolean(rights) && canAdd && !(directory !== null && directory.people.length === 0 && !(directory.teams ?? []).length);
-
-  const copy = () => {
-    void copyText(botRefUrl(bot.id)).then((result) => {
-      if (result !== "copied") return;
-      setCopied(true);
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-      copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
-    });
-  };
+  const orgConnected = org !== null;
+  const showSearch = orgConnected && searchable;
+  const showIntro = orgConnected && !introGone && !shareTeamIntroSeen();
 
   const detailOf = (target: string, kind: "user" | "team"): string => {
     const id = target.slice(target.indexOf(":") + 1);
@@ -160,15 +324,16 @@ function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, title
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <h2 id={titleId} className="min-w-0 flex-1 truncate text-[15px] font-medium leading-5 text-ink">{t("botProfile.share.title")}</h2>
-        <button type="button" onClick={copy} data-bot-share-copy className={cn(PILL, "shrink-0 gap-1.5")}>
-          {copied ? <Check size={14} aria-hidden="true" className="text-success" /> : <Link2 size={14} aria-hidden="true" />}
-          {copied ? t("botProfile.share.copied") : t("botProfile.share.copyLink")}
-        </button>
-      </div>
+      <ShareTitle bot={bot} titleId={titleId} />
+      {showIntro && (
+        <TeamIntro
+          viewerName={ownerName}
+          botName={bot.name}
+          onClose={() => { markShareTeamIntroSeen(); setIntroGone(true); }}
+        />
+      )}
 
-      {searchable ? (
+      {showSearch ? (
         <div className="flex flex-col gap-1">
           <input
             ref={searchRef}
@@ -225,30 +390,21 @@ function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, title
             </ul>
           )}
         </div>
-      ) : (
+      ) : orgConnected ? (
         <p className="px-1 text-[12px] leading-4 text-ink-secondary" data-bot-share-status>
           {t(!rights ? "botSettings.sharing.ownerOnly" : !canAdd ? "botSettings.sharing.noAnchor" : "botSettings.sharing.noDirectory")}
         </p>
-      )}
+      ) : null}
 
       <div className="flex flex-col gap-1">
         <div className="px-1 text-[13px] font-normal leading-[18px] text-ink-secondary">{t("botProfile.share.whoHasAccess")}</div>
         <ul className="flex flex-col" aria-label={t("botProfile.share.whoHasAccess")} data-bot-share-access>
-          {orgAccess !== null && (
-            <Row
-              data-bot-share-org
-              avatar={<span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-control text-[12px] text-ink-secondary">{initialsOf(orgName)}</span>}
-              title={orgName}
-            >
-              <span className="text-[13px] text-ink-secondary">{orgAccess}</span>
-              <ChevronRight size={14} aria-hidden="true" className="text-ink-tertiary" />
-            </Row>
-          )}
+          <AccessModeRow bot={{ ...bot, grants }} editable={visibility} {...(showSearch ? { search: searchRef } : {})} />
           <Row
             {...(ownerId ? { "data-grant": `user:${ownerId}` } : {})}
             data-bot-share-owner
             avatar={<Avatar name={ownerName} url={ownerAvatar} />}
-            title={ownerName}
+            title={isOwner ? <>{ownerName} <span className="text-ink-secondary">{t("botProfile.share.you")}</span></> : ownerName}
             {...(ownerDetail ? { detail: ownerDetail } : {})}
           >
             <span className="px-2.5 text-[13px] text-ink-secondary">{t("botProfile.share.owner")}</span>
@@ -293,29 +449,45 @@ function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, title
   );
 }
 
-/** Loads the directory and the grants only while the popover is open. */
-function SharePopoverBody({ bot, titleId, grants, visibility }: { bot: Bot; titleId: string; grants: boolean; visibility: boolean }) {
+/** No organization directory: the title, Copy link, and the access row.
+ * The people field stays hidden. */
+function VisibilityOnly({ bot, titleId, editable }: { bot: Bot; titleId: string; editable: boolean }) {
   return (
-    <div className="flex flex-col gap-4">
-      {grants ? <GrantsPanel bot={bot} titleId={titleId} /> : <h2 id={titleId} className="text-[15px] font-medium leading-5 text-ink">{t("botSettings.visibility.title")}</h2>}
-      {/* Who can see it (everyone, admins or listed people), moved here from the Shared with row (owner 2026-11-19) */}
-      {visibility && <div data-bot-share-visibility=""><VisibilitySection bot={bot} /></div>}
+    <div className="flex flex-col gap-3">
+      <ShareTitle bot={bot} titleId={titleId} />
+      <div className="flex flex-col gap-1">
+        <div className="px-1 text-[13px] font-normal leading-[18px] text-ink-secondary">{t("botProfile.share.whoHasAccess")}</div>
+        <ul className="flex flex-col" aria-label={t("botProfile.share.whoHasAccess")} data-bot-share-access>
+          <AccessModeRow bot={bot} editable={editable} />
+        </ul>
+      </div>
     </div>
   );
 }
 
-function GrantsPanel({ bot, titleId }: { bot: Bot; titleId: string }) {
-  const sharing = useBotSharing(bot);
-  // Rebuilt once the directory answers, so the rows carry its labels.
-  return <SharePanel key={`${bot.id}:${sharing.directory ? "directory" : "loading"}`} {...sharing} bot={bot} titleId={titleId} />;
+/** Loads the directory and the grants only while the popover is open. */
+function SharePopoverBody({ bot, titleId, grants, visibility }: { bot: Bot; titleId: string; grants: boolean; visibility: boolean }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {grants ? <GrantsPanel bot={bot} titleId={titleId} visibility={visibility} /> : <VisibilityOnly bot={bot} titleId={titleId} editable={visibility} />}
+    </div>
+  );
 }
 
-export function ShareBotButton({ bot, open, onOpenChange, style, className, grants = true, visibility = false }: {
+function GrantsPanel({ bot, titleId, visibility }: { bot: Bot; titleId: string; visibility: boolean }) {
+  const sharing = useBotSharing(bot);
+  // Rebuilt once the directory answers, so the rows carry its labels.
+  return <SharePanel key={`${bot.id}:${sharing.directory ? "directory" : "loading"}`} {...sharing} bot={bot} titleId={titleId} visibility={visibility} />;
+}
+
+export function ShareBotButton({ bot, open, onOpenChange, style, className, grants = true, visibility = false, variant = "icon" }: {
   bot: Bot;
-  /** The people and groups (an organization server); false where only Who can see it is offered. */
+  /** The people and groups (an organization server); false where only the access row is offered. */
   grants?: boolean;
-  /** Who can see it, under the people (this viewer may set it). */
+  /** This viewer may set who can see the bot. */
   visibility?: boolean;
+  /** Round icon on the profile. Pill in the chat header, right of the bot pill. */
+  variant?: "icon" | "pill";
   open: boolean;
   onOpenChange: (open: boolean) => void;
   style?: CSSProperties;
@@ -327,6 +499,9 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
   const titleId = useId();
   const dismissRoot = useShareDismissRoot(anchorRef, popoverRef);
   usePopoverDismiss(open, dismissRoot, () => onOpenChange(false));
+  const kind = sharePillKind(bot);
+  const pillLabel = t(kind === "organization" ? "chat.header.organization" : kind === "shared" ? "chat.header.shared" : "chat.header.private");
+  const PillIcon = ACCESS_ICON[kind === "organization" ? "everyone" : kind === "shared" ? "people" : "onlyYou"];
 
   return (
     <>
@@ -337,14 +512,25 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         onClick={() => onOpenChange(!open)}
-        data-bot-profile-share=""
-        aria-label={t("botProfile.share")}
-        title={t("botProfile.share")}
         style={style}
-        className={cn(CIRCLE_CLOSE_BUTTON, className)}
+        {...(variant === "pill"
+          ? {
+              "data-chat-share-pill": "",
+              "data-share-pill": kind,
+              "aria-label": t("chat.header.sharePill", { state: pillLabel }),
+              title: pillLabel,
+              className: cn(SHARE_PILL, open && "bg-raised-hover", className),
+            }
+          : {
+              "data-bot-profile-share": "",
+              "aria-label": t("botProfile.share"),
+              title: t("botProfile.share"),
+              className: cn(CIRCLE_CLOSE_BUTTON, className),
+            })}
       >
-        {/* the round icon button of the X beside it (JC 2026-11-19): the share icon the sidebar's bot menu uses */}
-        <Share2 {...CIRCLE_ICON} aria-hidden="true" />
+        {variant === "pill"
+          ? <><PillIcon size={14} aria-hidden="true" />{pillLabel}</>
+          : <Share2 {...CIRCLE_ICON} aria-hidden="true" />}
       </button>
       {open && (
         <AnchoredPopover
@@ -362,5 +548,22 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
         </AnchoredPopover>
       )}
     </>
+  );
+}
+
+/** The chat header's share pill. Same window as the profile's round button. */
+export function ChatSharePill({ bot, config }: { bot: Bot; config: ConfigStatus | null | undefined }) {
+  const [open, setOpen] = useState(false);
+  const viewerId = viewerActorId(config);
+  if (!(canEditBotField(config, bot, "visibility") || viewerOwnsBot(bot, viewerId))) return null;
+  return (
+    <ShareBotButton
+      bot={bot}
+      variant="pill"
+      open={open}
+      onOpenChange={setOpen}
+      grants={Boolean(config?.viewer?.role)}
+      visibility={canEditBotField(config, bot, "visibility")}
+    />
   );
 }

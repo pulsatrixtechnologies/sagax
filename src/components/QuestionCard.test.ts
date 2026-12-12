@@ -101,8 +101,9 @@ describe("QuestionCard", () => {
     expect(markup).toContain("Model");
     expect(markup).toContain("Style");
     expect(markup).toContain("0 of 2 answered");
-    // free text sits behind the "Other" row, so the card reads like the owner's capture
-    expect(markup).toContain(">Other<");
+    // D-20261206-088: the free-text row is "Something else", grey, last letter.
+    expect(markup).toContain(">Something else<");
+    expect(markup).toContain("text-ink/45");
   });
 
   it("offers no free text on an options-only question", () => {
@@ -110,6 +111,8 @@ describe("QuestionCard", () => {
       questionRequest: { version: 1, questions: [{ question: "Which article?", custom: false, options: [{ label: "Machines of Loving Grace" }, { label: "Reasoning models" }] }] },
     }));
     expect(markup).toContain("Machines of Loving Grace");
+    // #7297: guard against an extra row under the new label as well.
+    expect(markup).not.toContain(">Something else<");
     expect(markup).not.toContain(">Other<");
   });
 
@@ -118,6 +121,8 @@ describe("QuestionCard", () => {
       questionRequest: { version: 1, questions: [{ question: "Quel fuseau horaire?", options: [{ label: "America/Toronto" }, { label: "America/Montreal" }, { label: "Autre fuseau", description: "Je préciserai un autre fuseau" }] }] },
     }));
     expect(markup).toContain("Autre fuseau");
+    // #7297: guard against an extra row under the new label as well.
+    expect(markup).not.toContain(">Something else<");
     expect(markup).not.toContain(">Other<");
     expect(markup.match(/aria-keyshortcuts="[A-Z]"/g)).toHaveLength(3);
   });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type Set
 import { track } from "@/lib/analytics";
 import { currentOpenPage } from "@/lib/open-page";
 import { takePageCiteDraft } from "@/lib/page-cite-draft";
+import { takeQuestionOtherText } from "@/lib/question-other-take";
 import { type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { consumeRetroCommand, retroSignal } from "@/lib/retro98";
@@ -285,6 +286,12 @@ export function useComposerSend({
     // "Stopped" line (shared/stop-intent.ts), the same for every client.
     if (busy && group && attachments.length === 0 && isStopIntent(text)) {
       interruptTurn();
+      setText("");
+      refocusInput();
+      return;
+    }
+    // Explicit card drafts take precedence over the generic pinned answer.
+    if (attachments.length === 0 && takeQuestionOtherText(inputRef.current, threadId, pinned.current, text)) {
       setText("");
       refocusInput();
       return;

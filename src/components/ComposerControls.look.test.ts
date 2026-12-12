@@ -21,9 +21,7 @@ describe("the message bar's look (#4152)", () => {
     // span MentionTextarea draws is the one a person sees
     const mirror = readFileSync(new URL("./MentionTextarea.tsx", import.meta.url), "utf8");
     expect(mirror).toMatch(/className="mention-editor-placeholder"/);
-    // The editable field is nested below the sizing probe so both resizes
-    // can be delivered in a single observer cycle.
-    expect(rule(/\.mention-editor textarea:placeholder-shown::placeholder/)).toMatch(/color:\s*transparent/);
+    expect(rule(/\.mention-editor > textarea:placeholder-shown::placeholder/)).toMatch(/color:\s*transparent/);
     const hint = rule(/\n\.mention-editor-placeholder/);
     expect(hint).toMatch(/color:\s*var\(--composer-placeholder\)/);
     expect(hint).toMatch(/white-space:\s*nowrap/);

@@ -157,9 +157,9 @@ const RUN_NAME_ROOM_ACTIONS = "max-w-[calc(100cqw-12rem)]";
  * that word as well (17rem). */
 const RUN_NAME_ROOM_WORD = "@min-[30rem]/run-line:max-w-[calc(100cqw-17rem)]";
 /** The chip that opens something: the reference's hover fill, 120ms. */
-const RUN_CHIP_INTERACTIVE = "cursor-pointer transition-colors duration-micro hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+const RUN_CHIP_INTERACTIVE = "cursor-pointer transition-colors duration-[120ms] hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
 /** Stop and Resume on the line: the same chip, without a glyph of its own. */
-const RUN_CHIP_ACTION = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-1.5 text-ink-tertiary transition-colors duration-micro hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+const RUN_CHIP_ACTION = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-1.5 text-ink-tertiary transition-colors duration-[120ms] hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
 /** The dot between the line's parts: always the same node, empty and
  * hidden when the part after it has nothing to say. */
 function Separator({ shown }: { shown: boolean }) {

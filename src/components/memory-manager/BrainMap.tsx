@@ -536,7 +536,7 @@ export function BrainMap({
         data-testid={testId ? `${testId}-canvas` : undefined}
       />
       {hovered ? (
-        <div ref={card} className="pointer-events-none absolute left-0 top-0 w-[280px] max-w-[calc(100%-16px)] rounded-xl border border-hairline/60 bg-panel px-3 py-2.5 opacity-0 shadow-md transition-opacity duration-micro" aria-hidden data-testid={testId ? `${testId}-card` : undefined}>
+        <div ref={card} className="pointer-events-none absolute left-0 top-0 w-[280px] max-w-[calc(100%-16px)] rounded-xl border border-hairline/60 bg-panel px-3 py-2.5 opacity-0 shadow-md transition-opacity duration-100" aria-hidden data-testid={testId ? `${testId}-card` : undefined}>
           {renderCard(hovered)}
         </div>
       ) : null}

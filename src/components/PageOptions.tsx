@@ -46,7 +46,7 @@ export function PageOptions({ actions, mode, children }: {
   const byId = new Map(available.map((item) => [item.id, item]));
   const current = saved?.person === person ? saved : undefined;
   const order = [...new Set([...(current?.order ?? []), ...byId.keys()])];
-  const layout = { person, order, shown: current?.shown ?? [] };
+  const layout = { ...current, person, order, shown: current?.shown ?? [] };
   const active = mode === "design" ? "design-system" : mode;
   const shortcuts = order.filter((id) => id !== active && layout.shown.includes(id) && byId.has(id));
   return (

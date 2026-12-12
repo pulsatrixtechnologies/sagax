@@ -10,7 +10,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { cleanUserPreferences, isUserPreferenceKey, type UserPreferences } from "../../shared/user-preferences.ts";
+import { mergeUiLayout, UI_LAYOUT_KEY } from "../../shared/ui-layout.ts";
+import { MAX_PREFERENCE_VALUE, cleanUserPreferences, isUserPreferenceKey, type UserPreferences } from "../../shared/user-preferences.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 // The one-time move to Advanced (src/lib/interface-mode.ts, 2026-10-16).
@@ -108,6 +109,13 @@ export function createUserPreferenceStore(dataDir: string, now: () => number = D
     requirePerson(principalId);
     const all = load();
     if (!all[principalId] && Object.keys(all).length >= MAX_PEOPLE) throw Object.assign(new Error("too many people"), { status: 507 });
+    const previous = all[principalId]?.preferences[UI_LAYOUT_KEY];
+    const layout = preferences[UI_LAYOUT_KEY];
+    if (layout !== undefined && layout !== previous) {
+      const merged = mergeUiLayout(previous, layout, principalId);
+      if (merged.length > MAX_PREFERENCE_VALUE) throw Object.assign(new Error("layout too large"), { status: 413 });
+      preferences[UI_LAYOUT_KEY] = merged;
+    }
     // The marker is never dropped: a client that does not know it (a PUT of
     // the whole record, a remove) cannot make the move run again.
     const marker = all[principalId]?.preferences[MIGRATION_KEY];

@@ -6,16 +6,11 @@ import type { UiLayoutV1, UsagePlacement, ZoneId, ZoneLayout } from "./types";
 import { COMPOSER_BAR_COMPONENT_IDS, ZONE_IDS } from "./types";
 
 function cloneZone(zone: ZoneLayout): ZoneLayout {
-  return {
-    order: [...zone.order],
-    hidden: [...zone.hidden],
-    ...(zone.left !== undefined ? { left: zone.left } : {}),
-    ...(zone.usagePlacement !== undefined ? { usagePlacement: zone.usagePlacement } : {}),
-  };
+  return { ...zone, order: [...zone.order], hidden: [...zone.hidden] };
 }
 
 export function cloneLayout(layout: UiLayoutV1): UiLayoutV1 {
-  const zones = {} as UiLayoutV1["zones"];
+  const zones = { ...layout.zones };
   for (const zoneId of ZONE_IDS) zones[zoneId] = cloneZone(layout.zones[zoneId]);
   return { ...layout, zones };
 }

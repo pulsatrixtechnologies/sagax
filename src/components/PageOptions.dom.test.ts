@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { MessageSquare, History, Pin } from "lucide-react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resetUiLayoutStoreForTests } from "@/lib/ui-layout/preference";
-import { applyPreferences, readPreferences } from "@/lib/user-preferences-sync";
+import { applyBotPreference, applyPreferences, readPreferences } from "@/lib/user-preferences-sync";
 import { PageOptions } from "./PageOptions";
 import { PageHeader } from "./PageHeader";
 
@@ -77,6 +77,16 @@ function customize() {
   expect(document.activeElement).toBe(button("[data-page-customize]"));
   click("[data-page-more]");
 }
+
+it("keeps the same viewer's shortcuts after a bot edits only a phone-sized layout", () => {
+  render();
+  customize();
+  act(() => applyBotPreference("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones: { composerBar: { hidden: ["usage"] } } })));
+  expect(shortcuts()).toEqual(["versions", "comments"]);
+  person = "pr_bea";
+  render();
+  expect(shortcuts()).toEqual([]);
+});
 
 it("starts with Options and Close, restores the person's ordered choices and excludes a different viewer", () => {
   render();

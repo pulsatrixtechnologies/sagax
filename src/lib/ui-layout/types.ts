@@ -1,7 +1,7 @@
 // Whole-app UI customize layout (D-20261127-004, M-20261127-056, #5443).
 // A component moves and hides inside its zone only; never changes zone.
 
-export const UI_LAYOUT_KEY = "sagax.uiLayout.v1";
+export { UI_LAYOUT_KEY } from "../../../shared/ui-layout";
 
 export const ZONE_IDS = [
   "composerBar",
@@ -106,7 +106,7 @@ export type UiLayoutV1 = {
   version: 1;
   zones: Record<ZoneId, ZoneLayout>;
   /** Keep disabled actions in place while the person edits the page bar. */
-  pageBar?: { person: string; order: string[]; shown: string[] };
+  pageBar?: { person: string; order: string[]; shown: string[] } | null;
 };
 
 export type ComponentSpec = {

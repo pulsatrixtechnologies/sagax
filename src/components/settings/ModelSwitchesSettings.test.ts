@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { InstanceInfo } from "@/state/store";
-import { activeModelProviders, onCount, switchableModels, toggledList } from "./ModelSwitchesSettings";
+import { activeModelProviders, onCount, providerSummaryChoice, summaryRowsOf, summaryToggle, switchableModels, toggledList } from "./ModelSwitchesSettings";
 
 type Row = { id: string; label?: string; local?: boolean; custom?: boolean; server?: string };
 const instance = (instanceId: string, driverKind: string, displayName: string, rows: Row[], extra: Partial<InstanceInfo> = {}): InstanceInfo => ({
@@ -65,6 +65,23 @@ describe("Settings > Models > Active models", () => {
     ], "solo");
     expect(groups.map((group) => group.label)).toEqual(["OpenAI"]);
     expect(groups[0]!.models[0]!.keys).toEqual(["codex/gpt-6"]);
+  });
+
+  it("puts local models first on the one list and refuses a choice off that list or a second list", () => {
+    const rows = summaryRowsOf([
+      { instanceId: "cloud", models: { options: [{ id: "demo-chat", label: "Demo chat" }, { id: "demo-brief", label: "Demo brief" }] } },
+      { instanceId: "desk", models: { options: [{ id: "nimbus-local", label: "Nimbus", local: true }] } },
+    ]);
+    expect(rows.map((row) => row.model)).toEqual(["nimbus-local", "demo-chat", "demo-brief"]);
+    expect(rows.every((row) => row.list === "providers")).toBe(true);
+    const chosen = providerSummaryChoice(rows, { instanceId: "desk", model: "nimbus-local" });
+    expect(chosen.refused).toBeNull();
+    expect(chosen.choice).toEqual({ instanceId: "desk", model: "nimbus-local" });
+    expect(providerSummaryChoice(rows, { instanceId: "cloud", model: "not-on-the-list" })).toMatchObject({ choice: null, refused: "off-list" });
+    const second = rows.map((row) => ({ ...row, list: "modes" }));
+    expect(providerSummaryChoice(second, { instanceId: "desk", model: "nimbus-local" })).toMatchObject({ choice: null, refused: "second-picker" });
+    expect(summaryToggle({ instanceId: "desk", model: "nimbus-local" }, { instanceId: "desk", model: "nimbus-local" })).toBeNull();
+    expect(summaryToggle(null, { instanceId: "desk", model: "nimbus-local" })).toEqual({ instanceId: "desk", model: "nimbus-local" });
   });
 
   it("switches every key of a model at once", () => {

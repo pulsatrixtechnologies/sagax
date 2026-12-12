@@ -23,13 +23,43 @@ import { useOfferedInstances } from "@/lib/offered-instances";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { canEditConfig } from "@/lib/viewer";
 import type { HarnessPlace } from "../../../shared/harness-matrix";
-import { providerOfInstance } from "../../../shared/model-provider";
+import { isComputerModel, providerOfInstance } from "../../../shared/model-provider";
 import { modelKeys, modelOffer, modelOfferAcross, switchedModelKeys, type ModelSwitches } from "../../../shared/offered-models";
+import { cleanSummaryModel, providerSummaryChoice, summaryChoiceOnList, type SummaryListRow, type SummaryModel } from "../../../shared/summary-choice";
 import { providerCatalog, type CatalogEngine, type CatalogProviderKind } from "../../../shared/provider-catalog";
 import { engineReady } from "../EngineLibrary";
 import { ShowMoreFold } from "../ShowMoreFold";
 import { InstanceProviderMark } from "../ProviderIcons";
 import { FIELD, FoldRow, HelpTip, SettingsGroup, SettingsIconTile, Switch } from "../SettingsPrimitives";
+
+export interface SummaryRow extends SummaryListRow {
+  label: string;
+}
+
+/** Every model on the one provider list. Local models lead. */
+export function summaryRowsOf(instances: readonly { instanceId: string; models?: { options?: ReadonlyArray<{ id: string; label?: string; local?: boolean }> } }[]): SummaryRow[] {
+  const rows: SummaryRow[] = [];
+  for (const instance of instances) {
+    for (const option of instance.models?.options ?? []) {
+      rows.push({
+        instanceId: instance.instanceId,
+        model: option.id,
+        label: option.label || option.id,
+        local: isComputerModel(option),
+        list: "providers",
+      });
+    }
+  }
+  return providerSummaryChoice(rows, null).rows;
+}
+
+/** Pressing the chosen model again clears it. */
+export function summaryToggle(current: SummaryModel | null, next: SummaryModel): SummaryModel | null {
+  if (current && current.instanceId === next.instanceId && current.model === next.model) return null;
+  return next;
+}
+
+export { providerSummaryChoice };
 
 /** The rows a group lists: an engine's own models, never a model of this
  * computer grafted on it (those are Providers > This computer). */
@@ -94,12 +124,77 @@ const SEARCH_FROM = 12;
 /** The rows a provider's list shows folded; the rest sit under "Show N more". A search lists every match. */
 export const MODELS_SHOWN = 3;
 
+const SUMMARY_MARK = "shrink-0 rounded-full border border-hairline/40 px-2 py-0.5 text-[12px] text-ink-secondary hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-accent/60 aria-pressed:bg-control aria-pressed:text-ink";
+
+function SummaryMark({ name, target, pressed, disabled, onChoose }: {
+  name: string;
+  target: SummaryModel;
+  pressed: boolean;
+  disabled: boolean;
+  onChoose: (next: SummaryModel | null) => void;
+}) {
+  return (
+    <button type="button" data-summary-choice={target.model} aria-pressed={pressed} disabled={disabled}
+      aria-label={t("summaryChoice.row", { name })}
+      onClick={() => onChoose(pressed ? null : target)}
+      className={SUMMARY_MARK}>
+      {pressed ? t("summaryChoice.current") : t("summaryChoice.mark")}
+    </button>
+  );
+}
+
+/** The one heading for the summary choice, on the list that already holds the models. */
+export function SummaryChoiceHeading({ refused }: { refused?: "off-list" | "second-picker" | null }) {
+  return (
+    <div data-summary-choice-heading="" className="flex flex-col gap-0.5 px-3.5 py-1.5">
+      <p className="text-[13px] text-ink">{t("summaryChoice.label")}</p>
+      <p className="text-[12px] leading-4 text-ink-secondary">{t("summaryChoice.smallTasks")}</p>
+      <p className="text-[12px] leading-4 text-ink-secondary">{t("summaryChoice.help")}</p>
+      {refused === "off-list" && <p data-summary-refused="off-list" className="text-[12px] leading-4 text-ink-secondary">{t("summaryChoice.offList")}</p>}
+      {refused === "second-picker" && <p data-summary-refused="second-picker" className="text-[12px] leading-4 text-ink-secondary">{t("summaryChoice.secondPicker")}</p>}
+    </div>
+  );
+}
+
+/** Local models lead the same list. A summary mark only: their on/off switch stays where it already is. */
+export function SummaryLeading({ rows, choice, onChoose, disabled }: {
+  rows: readonly SummaryRow[];
+  choice: SummaryModel | null;
+  onChoose: (next: SummaryModel | null) => void;
+  disabled: boolean;
+}) {
+  if (!rows.length) return null;
+  return (
+    <div data-summary-leading="" className="flex flex-col gap-1 px-3.5 py-1">
+      {rows.map((row) => {
+        const target = { instanceId: row.instanceId, model: row.model };
+        const pressed = choice?.instanceId === row.instanceId && choice.model === row.model;
+        return (
+          <div key={`${row.instanceId}/${row.model}`} className="flex min-h-[36px] items-center justify-between gap-3">
+            <span className="min-w-0 truncate text-[13px] text-ink">{row.label}</span>
+            <SummaryMark name={row.label} target={target} pressed={pressed} disabled={disabled} onChoose={onChoose} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface SummaryControl {
+  choice: SummaryModel | null;
+  onChoose: (next: SummaryModel | null) => void;
+  /** Set on the one list that should say the heading. A fold does not repeat it. */
+  heading?: boolean;
+  leading?: readonly SummaryRow[];
+  refused?: "off-list" | "second-picker" | null;
+}
+
 /** One provider's models, one switch each, folded under its count. Active
  * models draws one per provider; a provider's page draws its own in place
  * (#4376: "confusing to go between two different pages"), the same rows on
  * the same state (useModelSwitches). `inPage`: the fold's line is the count
  * itself, under the page's Models heading. */
-export function ProviderModels({ provider, instance, switches, mayEdit, onToggle, busy, inPage = false }: {
+export function ProviderModels({ provider, instance, switches, mayEdit, onToggle, busy, inPage = false, summary }: {
   provider: ActiveProvider;
   /** The provider's own engine, for its mark. */
   instance?: InstanceInfo;
@@ -108,6 +203,8 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
   onToggle: (keys: readonly string[], on: boolean) => void;
   busy: boolean;
   inPage?: boolean;
+  /** The summary mark on this same list. Absent: the switches alone, as before. */
+  summary?: SummaryControl;
 }) {
   const { models } = provider;
   const [query, setQuery] = useState("");
@@ -125,6 +222,10 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
       toggleLabel={t("modelSwitches.toggle", { name: provider.label })}
     >
       <div className="flex flex-col gap-1" data-model-switches={provider.id}>
+        {summary?.heading && <SummaryChoiceHeading refused={summary.refused} />}
+        {summary?.leading && summary.refused !== "second-picker" && (
+          <SummaryLeading rows={summary.leading} choice={summary.choice} onChoose={summary.onChoose} disabled={!mayEdit || busy} />
+        )}
         {models.length >= SEARCH_FROM && (
           <label className="relative mb-1 block">
             <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-secondary" />
@@ -139,12 +240,23 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
                 <span className={cn("block truncate text-[13px]", offer === "adminOff" ? "text-ink-secondary" : "text-ink")}>{model.label}</span>
                 {offer === "adminOff" && <span className="block text-[12px] leading-4 text-ink-secondary">{t("modelSwitches.adminOff")}</span>}
               </span>
+              <span className="flex shrink-0 items-center gap-2">
+              {summary && summary.refused !== "second-picker" && model.engines[0] && (
+                <SummaryMark
+                  name={model.label}
+                  target={{ instanceId: model.engines[0].instanceId, model: model.engines[0].model }}
+                  pressed={model.engines.some((engine) => engine.instanceId === summary.choice?.instanceId && engine.model === summary.choice?.model)}
+                  disabled={!mayEdit || busy}
+                  onChoose={summary.onChoose}
+                />
+              )}
               <Switch
                 checked={offer === "on"}
                 disabled={!mayEdit || busy || offer === "adminOff"}
                 aria-label={t("modelSwitches.switch", { name: model.label })}
                 onClick={() => onToggle(model.keys, offer !== "on")}
               />
+              </span>
             </div>
           );
         }} />
@@ -183,12 +295,44 @@ export function useModelSwitches() {
   return { switches, toggle, busy, error, mayEdit, place: (org !== null ? "organization" : "solo") as HarnessPlace };
 }
 
+/** The summary model, on the same list. A choice off the list is refused and not stored. */
+export function useSummaryChoice(rows: readonly SummaryListRow[]) {
+  const [stored, setStored] = useState<SummaryModel | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ summaryModel?: unknown }>("/api/me/models")
+      .then((answer) => { if (live) setStored(cleanSummaryModel(answer.summaryModel)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const judged = rows.length ? providerSummaryChoice(rows, stored) : { choice: stored, refused: null as null };
+  const choose = (next: SummaryModel | null) => {
+    const clean = next ? cleanSummaryModel(next) : null;
+    if (summaryChoiceOnList(rows, clean).refused) return;
+    const previous = stored;
+    setStored(clean);
+    setBusy(true);
+    setError(null);
+    api<{ summaryModel?: unknown }>("/api/me/models", { method: "PUT", body: JSON.stringify({ summaryModel: clean }) })
+      .then((answer) => setStored(cleanSummaryModel(answer.summaryModel)))
+      .catch((failure: Error) => { setStored(previous); setError(failure.message); })
+      .finally(() => setBusy(false));
+  };
+  return { choice: judged.choice, refused: judged.refused, choose, busy, error };
+}
+
 export function ModelSwitchesSettings() {
   const org = usePerspicaxOrg();
   const instances = useOfferedInstances("settings");
   const { switches, toggle, busy, error, mayEdit, place } = useModelSwitches();
   const providers = useMemo(() => activeModelProviders(instances, place), [instances, place]);
-  if (!providers.length) return null;
+  const rows = useMemo(() => summaryRowsOf(instances), [instances]);
+  const locals = useMemo(() => rows.filter((row) => row.local), [rows]);
+  const summary = useSummaryChoice(rows);
+  if (!providers.length && !locals.length) return null;
+  const mark = { choice: summary.choice, onChoose: summary.choose, refused: summary.refused };
   return (
     <div data-settings-card="models.switches" data-model-switches-page="">
       <SettingsGroup
@@ -197,11 +341,15 @@ export function ModelSwitchesSettings() {
         accessory={<HelpTip label={t("settings.moreAbout", { title: t("modelSwitches.title") })}>{t("modelSwitches.help")}</HelpTip>}
       >
         {org !== null && <p className="px-3.5 py-1.5 text-[12px] leading-relaxed text-ink-secondary" data-model-switches-org="">{t("modelSwitches.orgBand")}</p>}
+        <SummaryChoiceHeading refused={summary.refused} />
+        {summary.refused !== "second-picker" && (
+          <SummaryLeading rows={locals} choice={summary.choice} onChoose={summary.choose} disabled={!mayEdit || summary.busy} />
+        )}
         {providers.map((provider) => (
           <ProviderModels key={provider.id} provider={provider} instance={instances.find((instance) => instance.instanceId === provider.markInstanceId)}
-            switches={switches} mayEdit={mayEdit} onToggle={toggle} busy={busy} />
+            switches={switches} mayEdit={mayEdit} onToggle={toggle} busy={busy} summary={mark} />
         ))}
-        {error && <p role="alert" className="px-3.5 py-1.5 text-[12px] text-danger">{error}</p>}
+        {(error || summary.error) && <p role="alert" className="px-3.5 py-1.5 text-[12px] text-danger">{error || summary.error}</p>}
       </SettingsGroup>
     </div>
   );

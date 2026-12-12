@@ -625,6 +625,11 @@ const appConfigSchema = z.object({
     expert: z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200), effort: z.enum(["none", "low", "medium", "high", "xhigh", "max", "ultracode"]).optional() }).optional(),
     heavy: z.array(z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200) })).max(MODE_MAX_EXPERTS).optional(),
   }).optional(),
+  /** [M-20261211-005] A solo server's summary model. Null clears it. */
+  summaryModel: z.object({
+    instanceId: z.string().min(1).max(200),
+    model: z.string().min(1).max(200),
+  }).nullable().optional(),
   /** Historical config section name "box" (the persisted config.json key); the
    * provider is Boat now and the key is kept for compatibility. */
   box: z.object({ token: optionalText }).optional(),
@@ -905,6 +910,8 @@ export interface AppConfig extends HelperConfig {
   learnedRouting?: boolean;
   /** M-20261125-074: a solo server's person's own modes (shared/mode-models.ts). */
   modeModels?: import("../shared/mode-models.ts").ModeModels;
+  /** [M-20261211-005] A solo server's summary model. Null clears it. */
+  summaryModel?: import("../shared/summary-choice.ts").SummaryModel | null;
   /** Persisted under the historical config key "box" (ascii.dev renamed Box to Boat). */
   box?: { token?: string };
   /** A named host from the user's SSH config. Authentication stays with SSH. */
@@ -1955,6 +1962,7 @@ export function saveConfig(
   if (checkedPatch.accountSwitchByProvider !== undefined) disk.accountSwitchByProvider = checkedPatch.accountSwitchByProvider;
   if (checkedPatch.learnedRouting !== undefined) disk.learnedRouting = checkedPatch.learnedRouting;
   if (checkedPatch.modeModels !== undefined) disk.modeModels = checkedPatch.modeModels;
+  if (checkedPatch.summaryModel !== undefined) disk.summaryModel = checkedPatch.summaryModel;
   if (checkedPatch.identityMigratedAt !== undefined) disk.identityMigratedAt = checkedPatch.identityMigratedAt;
   if (checkedPatch.privateThreadsMigratedAt !== undefined) disk.privateThreadsMigratedAt = checkedPatch.privateThreadsMigratedAt;
   if (checkedPatch.invites !== undefined) disk.invites = checkedPatch.invites;

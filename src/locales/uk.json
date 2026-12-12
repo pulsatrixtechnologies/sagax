@@ -2039,6 +2039,8 @@
   "voiceMode.failure.signIn": "Не можу дістатися до рушія: потрібен новий вхід. Відкрийте застосунок, щоб увійти знову.",
   "model.effort.defaultWith": "За замовчуванням ({level})",
   "model.fastTag": "Швидкий",
+  "acceptedChoices.title": "Лише прийняті варіанти",
+  "acceptedChoices.unavailable": "Цей варіант більше не приймається для цієї моделі.",
   "model.settings.aria": "Налаштування цієї моделі",
   "model.settings.fastHint": "Використовувати швидший варіант цієї моделі (може коштувати більше)",
   "model.settings.context": "Контекст",

@@ -153,4 +153,24 @@ describe("GET/PUT /api/me/models", () => {
     expect((await call(handler, "PUT", { modeModels: null }))?.body).toMatchObject({ modeModels: {} });
     expect((await call(handler, "GET"))?.body).toMatchObject({ modeModels: {} });
   });
+
+  it("saves the summary model on the person's own list and refuses a choice that is not a model", async () => {
+    const kept = new Map<string, { instanceId: string; model: string } | null>();
+    const handler = createModelSwitchRoutes({
+      org: () => [], owner: (auth) => ((auth as { who?: string }).who ?? null), mine: () => [], save: () => {},
+      favorites: () => [], saveFavorites: () => {},
+      summaryModel: {
+        read: (owner) => kept.get(owner) ?? null,
+        save: (owner, value) => { kept.set(owner, value); },
+      },
+    });
+    expect((await call(handler, "GET"))?.body).toMatchObject({ summaryModel: null });
+    const mine = { instanceId: "desk", model: "nimbus-local" };
+    expect((await call(handler, "PUT", { summaryModel: mine }))?.body).toMatchObject({ summaryModel: mine });
+    expect((await call(handler, "GET", undefined, { who: "p2" }))?.body).toMatchObject({ summaryModel: null });
+    expect((await call(handler, "PUT", { summaryModel: "nimbus-local" }))?.status).toBe(400);
+    expect(kept.get("p1")).toEqual(mine);
+    expect((await call(handler, "PUT", { summaryModel: null }))?.body).toMatchObject({ summaryModel: null });
+    expect(kept.get("p1")).toBeNull();
+  });
 });

@@ -53,6 +53,7 @@ import { cleanHarnessDefaults, isHarnessId } from "../../shared/harness-matrix.t
 import { cleanContextDefaults, isContextSize } from "../../shared/context-size.ts";
 import { accountSwitchSettingOf, cleanAccountSwitchDefaults, cleanAccountThreshold, isAccountStrategy, type AccountSwitchSetting } from "../../shared/account-switch.ts";
 import { cleanModeModels, type ModeModels } from "../../shared/mode-models.ts";
+import { cleanSummaryModel, type SummaryModel } from "../../shared/summary-choice.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const MODEL_SWITCHES_PATH = "/api/me/models";
@@ -96,6 +97,11 @@ export interface ModelSwitchRouteDeps {
     /** Saves the whole setting; the next turn of each bot reads it. */
     save(owner: string | "installation", value: ModeModels): void;
   };
+  /** [M-20261211-005] The owner's summary model. Null clears it. */
+  summaryModel?: {
+    read(owner: string | "installation"): SummaryModel | null;
+    save(owner: string | "installation", value: SummaryModel | null): void;
+  };
   /** Learned account routing for this person. Off until they turn it on. */
   learnedRouting?: {
     read(owner: string | "installation"): boolean;
@@ -117,17 +123,23 @@ export function createModelSwitchRoutes(deps: ModelSwitchRouteDeps): RouteHandle
       ...(deps.accountSwitchDefaults ? { accountSwitchByProvider: { ...deps.accountSwitchDefaults.read(owner) } } : {}),
       ...(deps.learnedRouting ? { learnedRouting: deps.learnedRouting.read(owner) === true } : {}),
       ...(deps.modeModels ? { modeModels: cleanModeModels(deps.modeModels.read(owner)) } : {}),
+      ...(deps.summaryModel ? { summaryModel: cleanSummaryModel(deps.summaryModel.read(owner)) } : {}),
     });
     if (method === "GET") return answer();
     if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
       return json(res, 415, { error: "content-type must be application/json" });
     }
-    const body = await readBody(req).catch(() => undefined) as { disabledModels?: unknown; favoriteModels?: unknown; harnessByProvider?: unknown; contextByProvider?: unknown; accountSwitchByProvider?: unknown; learnedRouting?: unknown; modeModels?: unknown } | undefined;
+    const body = await readBody(req).catch(() => undefined) as { disabledModels?: unknown; favoriteModels?: unknown; harnessByProvider?: unknown; contextByProvider?: unknown; accountSwitchByProvider?: unknown; learnedRouting?: unknown; modeModels?: unknown; summaryModel?: unknown } | undefined;
     const rawModes = body && typeof body === "object" ? body.modeModels : undefined;
     if (deps.modeModels && rawModes !== undefined && rawModes !== null && (typeof rawModes !== "object" || Array.isArray(rawModes))) {
       return json(res, 400, { error: "modeModels is { fast?, expert?, heavy? }, or null for the defaults." });
     }
     const modes = Boolean(deps.modeModels) && rawModes !== undefined;
+    const rawSummary = body && typeof body === "object" ? body.summaryModel : undefined;
+    const summary = Boolean(deps.summaryModel) && rawSummary !== undefined;
+    if (summary && rawSummary !== null && cleanSummaryModel(rawSummary) === null) {
+      return json(res, 400, { error: "summaryModel is { instanceId, model }, or null." });
+    }
     const switches = body && typeof body === "object" && Array.isArray(body.disabledModels);
     const favorites = body && typeof body === "object" && Array.isArray(body.favoriteModels);
     const rawHarness = body && typeof body === "object" ? body.harnessByProvider : undefined;
@@ -140,7 +152,7 @@ export function createModelSwitchRoutes(deps: ModelSwitchRouteDeps): RouteHandle
       return json(res, 400, { error: "learnedRouting is true or false." });
     }
     const learned = Boolean(deps.learnedRouting) && typeof body?.learnedRouting === "boolean";
-    if (!switches && !favorites && !harness && !context && !accounts && !learned && !modes) return json(res, 400, { error: "Send { disabledModels: [\"<engine>/<model>\", …] } and/or { favoriteModels: [\"<engine>/<model>\", …] } and/or { harnessByProvider: { \"<provider>\": \"<engine>\" | null } } and/or { contextByProvider: { \"<provider>\": <tokens> | null } } and/or { accountSwitchByProvider: { \"<provider>\": { \"strategy\": \"high-water\" | \"most-free\" | \"fill-up\", \"threshold\": <10-100> } | null } } and/or { learnedRouting: true | false }." });
+    if (!switches && !favorites && !harness && !context && !accounts && !learned && !modes && !summary) return json(res, 400, { error: "Send { disabledModels: [\"<engine>/<model>\", …] } and/or { favoriteModels: [\"<engine>/<model>\", …] } and/or { harnessByProvider: { \"<provider>\": \"<engine>\" | null } } and/or { contextByProvider: { \"<provider>\": <tokens> | null } } and/or { accountSwitchByProvider: { \"<provider>\": { \"strategy\": \"high-water\" | \"most-free\" | \"fill-up\", \"threshold\": <10-100> } | null } } and/or { learnedRouting: true | false } and/or { summaryModel: { instanceId, model } | null }." });
     let accountsMap: Record<string, AccountSwitchSetting> | undefined;
     if (accounts) {
       const next: Record<string, AccountSwitchSetting> = { ...deps.accountSwitchDefaults!.read(owner) };
@@ -186,6 +198,7 @@ export function createModelSwitchRoutes(deps: ModelSwitchRouteDeps): RouteHandle
     if (accountsMap) deps.accountSwitchDefaults!.save(owner, accountsMap);
     if (learned) deps.learnedRouting!.save(owner, body!.learnedRouting as boolean);
     if (modes) deps.modeModels!.save(owner, cleanModeModels(rawModes));
+    if (summary) deps.summaryModel!.save(owner, rawSummary === null ? null : cleanSummaryModel(rawSummary));
     return answer();
   };
 }

@@ -1574,6 +1574,8 @@
   "voiceMode.progress.steps": "{count} Schritte erledigt, ich mache weiter.",
   "model.effort.defaultWith": "Standard ({level})",
   "model.fastTag": "Schnell",
+  "acceptedChoices.title": "Nur akzeptierte Auswahlen",
+  "acceptedChoices.unavailable": "Diese Auswahl wird für dieses Modell nicht mehr akzeptiert.",
   "model.settings.aria": "Einstellungen dieses Modells",
   "model.settings.fastHint": "Die schnellere Variante dieses Modells verwenden (kann mehr kosten)",
   "model.settings.context": "Kontext",

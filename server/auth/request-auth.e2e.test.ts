@@ -90,6 +90,45 @@ describe("a browser on a self-hosted server's own machine", () => {
     }
   }, 60_000);
 
+  // A plugin is an MCP server saved by its address, and a key is sometimes written in that address. The list of
+  // installed plugins returns it as saved, so it is read like the detailed MCP list; a person's own connections are
+  // read with their session only.
+  it("on a packaged desktop, is not given a plugin's saved address without the desktop's token, while the app and a paired device read it", async () => {
+    const owner = randomBytes(32).toString("base64url");
+    const fixture = await launchVerificationServer({ ...process.env, SAGAX_TEST_DESKTOP_OWNER_TOKEN: owner });
+    const url = fixture.info.url;
+    const asDesktop = { "x-openmausbot-desktop-owner": owner, "content-type": "application/json" };
+    const address = "https://mcp.example.test/mcp?api_key=invented-key-0123456789";
+    try {
+      const saved = await fetch(`${url}/api/mcp/servers`, { method: "POST", headers: asDesktop, body: JSON.stringify({ name: "docs", url: address, enabled: false }) });
+      expect(saved.status).toBe(201);
+
+      const tokenless = await fetch(`${url}/api/plugins/installed`);
+      expect(tokenless.status).toBe(403);
+      expect(await tokenless.text()).not.toContain("invented-key");
+      for (const path of ["/api/me/capabilities", "/api/me/connections", "/api/plugins/search?registry=0"]) {
+        const answer = await fetch(`${url}${path}`);
+        expect(await answer.text(), path).not.toContain("invented-key");
+        if (path.startsWith("/api/me/")) expect(answer.status, path).toBe(404);
+        // the catalog itself stays open: it holds nothing a person saved
+        else expect(answer.status, path).toBe(200);
+      }
+
+      const desktop = await fetch(`${url}/api/plugins/installed`, { headers: asDesktop });
+      expect(desktop.status).toBe(200);
+      expect((await desktop.json() as { plugins: Array<{ name: string; url: string }> }).plugins).toEqual([expect.objectContaining({ name: "docs", url: address })]);
+
+      // a paired device reads the list with its session, as the phone app does
+      const pairing = await (await fetch(`${url}/api/auth/pairing`, { method: "POST", headers: asDesktop, body: JSON.stringify({ label: "Phone", scopes: ["client"] }) })).json() as { code: string };
+      const { token } = await (await fetch(`${url}/api/auth/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: pairing.code }) })).json() as { token: string };
+      const paired = await fetch(`${url}/api/plugins/installed`, { headers: { authorization: `Bearer ${token}` } });
+      expect(paired.status).toBe(200);
+      expect((await paired.json() as { count: number }).count).toBe(1);
+    } finally {
+      await fixture.close();
+    }
+  }, 60_000);
+
   it("is trusted as before by a development server, which asked for it", async () => {
     const fixture = await launchVerificationServer();
     try {

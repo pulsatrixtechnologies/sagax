@@ -42,12 +42,15 @@ Decision: PORT COMPLET of upstream a5f9183bc. Three walls, each with tests:
   Refusals are appended to the bot's next browser result.
 - **Reads that hand out a stored secret need the desktop capability**
   (`mutatingPublicRoute`): on a packaged desktop, a loopback GET of a webhook
-  address, a Local VM status or the detailed MCP server list (`GET
-  /api/mcp/servers`: each address and arguments as saved, upstream #8626) is
-  refused 403 without the owner header. A bot's own acts carry it
-  (`server/index-leaves/performBotActRoute.ts`).
+  address, a Local VM status, the detailed MCP server list (`GET
+  /api/mcp/servers`: each address and arguments as saved, upstream #8626) or
+  the installed plugins (`GET /api/plugins/installed`: the same servers, each
+  address as saved) is refused 403 without the owner header. A bot's own acts
+  carry it (`server/index-leaves/performBotActRoute.ts`); a paired device reads
+  with its session. A person's own connections (`GET /api/me/capabilities`)
+  answer a session only, so a session-less local request reads none.
 - Tests: `server/auth/request-auth.e2e.test.ts` (real headless Chrome page cannot
-  create a bot; the MCP list refused without the desktop's token), `server/browser/egress/hostile-pages.e2e.test.ts`,
+  create a bot; the MCP list and the installed plugins refused without the desktop's token), `server/browser/egress/hostile-pages.e2e.test.ts`,
   `companion/test/control.test.ts`. Docs: `docs/self-hosting.md#a-browser-signs-in`,
   `docs/browser-packaging.md#what-a-bots-browser-can-reach`.
 

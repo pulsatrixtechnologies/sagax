@@ -671,6 +671,9 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   // in them (upstream #8626). A bot's own acts carry the desktop capability (performBotActRoute); the sign-in status
   // and tool-name reads are not this path.
   if (upper === "GET" && path === "/api/mcp/servers") return true;
+  // The installed plugins are the same servers, each with its address as saved. The catalog search beside it holds
+  // nothing a person saved; a person's own connections (/api/me/...) are read with their session, never loopback.
+  if (upper === "GET" && path === "/api/plugins/installed") return true;
   if (["GET", "HEAD", "OPTIONS"].includes(upper)) return false;
   // Agent integrations have their own high-entropy, per-boot authorization
   // and narrower route semantics. Pairing-code exchange is intentionally

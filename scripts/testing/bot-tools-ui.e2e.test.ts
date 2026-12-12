@@ -84,17 +84,12 @@ describe("bot setup and tools in the real renderer", () => {
         return false;
       })()`), { timeout: 10_000 }).toBe(true);
     };
-    // Add > MCP servers opens Plugins on Manage in the organization's scope
-    // (#3910), where "+ Add" adds a server to the workspace registry the
-    // smoke reads (/api/mcp/servers). Reopened another way, Manage is the
-    // header's "Manage" or "N connected", and the scope is chosen here.
-    const openManage = async () => {
+    // #7346: MCP servers opens Manage in workspace scope. Add now lives
+    // beside search in the Connections catalog, one Back click away.
+    const openCatalog = async () => {
       await expect.poll(() => evaluate(`(() => {
         if (document.querySelector('[data-plugins-add]')) return true;
-        const scope = [...document.querySelectorAll('[role=radiogroup][aria-label="Install scope"] [role=radio]')].find((el) => (el.textContent || "").trim() === "Organization");
-        if (scope) { if (scope.getAttribute("aria-checked") !== "true") scope.click(); return false; }
-        const header = [...document.querySelectorAll("button")].find((el) => /^(Manage|\\d+ connected)$/.test((el.textContent || "").trim()));
-        header?.click();
+        document.querySelector('[data-plugins-manage-bar] [data-plugins-home]')?.click();
         return false;
       })()`), { timeout: 10_000 }).toBe(true);
     };
@@ -149,9 +144,7 @@ describe("bot setup and tools in the real renderer", () => {
     // Add, whose "MCP servers" opens Plugins where a server is added.
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("This bot has no access yet");
     await addMcpServers();
-    // Plugins > Manage > + Add > Paste config (#2104: one "+ Add" menu in
-    // Manage's title row, PluginsPanelView.tsx).
-    await openManage();
+    await openCatalog();
     await expect.poll(() => evaluate(`(() => {
       if (document.querySelector('textarea[aria-label="Paste config"]')) return true;
       const paste = document.querySelector('[data-plugins-add-action="paste"]');
@@ -174,9 +167,16 @@ describe("bot setup and tools in the real renderer", () => {
     // the plugins overlay: re-open it the same way first.
     if (!(await snapshot()).includes("Switch Fixture on")) {
       if (!(await snapshot()).includes('button "Open Fixture"')) {
-        await openPersona("Access");
-        await addMcpServers();
-        await openManage();
+        if (!(await evaluate("Boolean(document.querySelector('[data-plugins-main]'))"))) {
+          await openPersona("Access");
+          await addMcpServers();
+        }
+        // The connected count opens Manage if the catalog stayed open.
+        await expect.poll(() => evaluate(`(() => {
+          if (document.querySelector('[data-plugins-main="installed"]')) return true;
+          document.querySelector('[data-plugins-connected]')?.click();
+          return false;
+        })()`), { timeout: 10_000 }).toBe(true);
       }
       await expect.poll(snapshot, { timeout: 10_000 }).toContain('button "Open Fixture"');
       await click("Open Fixture");

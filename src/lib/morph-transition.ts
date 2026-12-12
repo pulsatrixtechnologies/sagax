@@ -41,6 +41,8 @@ export interface MorphPlay {
   id: string;
   source: MorphParts;
   destination: () => MorphParts;
+  /** A replaced page can only supply its card after the close commits. */
+  sourceAfterClose?: () => MorphParts;
   /** Return false when this close no longer owns the surface, so the fade is dropped. */
   update: () => boolean | void;
   inApp: boolean;
@@ -142,7 +144,9 @@ function onScreen(el: HTMLElement | null): boolean {
   const width = view?.innerWidth ?? 0;
   const height = view?.innerHeight ?? 0;
   if (width < 1 || height < 1) return true;
-  return box.bottom > 0 && box.right > 0 && box.top < height && box.left < width;
+  if (box.bottom <= 0 || box.right <= 0 || box.top >= height || box.left >= width) return false;
+  const clip = el.closest?.("[data-team-canvas]")?.getBoundingClientRect();
+  return !clip || (box.bottom > clip.top && box.right > clip.left && box.top < clip.bottom && box.left < clip.right);
 }
 
 function beginMark(kind: "open" | "close" | "fade", itemKind?: MorphKind): number {
@@ -304,12 +308,17 @@ export function playMorphClose(play: MorphPlay): MorphResult {
   }
   const reduced = prefersReducedMotion();
   const supported = typeof document.startViewTransition === "function";
-  const decision = morphDecision({ reduced, supported, sourceOnScreen: onScreen(play.source.surface), inApp: play.inApp });
+  const decision = morphDecision({ reduced, supported, sourceOnScreen: !!play.sourceAfterClose || onScreen(play.source.surface), inApp: play.inApp });
   const token = beginMark(decision === "morph" ? "close" : "fade", morphSession(play.id)?.kind);
   if (decision === "fade") return fadeClose(play, token);
   const dest = play.destination();
   if (!dest.surface) return fadeClose(play, token);
-  if (dest.surface !== play.source.surface) tagResting(play.source, play.id, token);
+  let source = play.source;
+  if (play.sourceAfterClose) {
+    dest.surface.inert = true;
+    dest.surface.setAttribute("aria-hidden", "true");
+    if (document.activeElement instanceof HTMLElement && dest.surface.contains(document.activeElement)) document.activeElement.blur();
+  } else if (dest.surface !== source.surface) tagResting(source, play.id, token);
   tag(dest, play.id, token);
   let ran = false;
   const vt = startViewTransition(document, () => {
@@ -317,18 +326,23 @@ export function playMorphClose(play: MorphPlay): MorphResult {
     untag(dest, token);
     const closed = flushSync(play.update);
     if (closed === false || token !== morphToken) return;
-    tag(play.source, play.id, token);
+    // Unmatched snapshots fade in place. Never fly to a stale rectangle.
+    if (play.sourceAfterClose) {
+      source = play.sourceAfterClose();
+      if (!source.surface) document.documentElement.dataset.morph = "fade";
+    }
+    tag(source, play.id, token);
     restoreOpener(play, token);
   });
   if (!vt) {
-    untag(play.source, token);
+    untag(source, token);
     untag(dest, token);
     if (!ran) return fadeClose(play, token);
     endMark(token);
     return "fade";
   }
   const clear = () => {
-    untag(play.source, token);
+    untag(source, token);
     untag(dest, token);
     endMark(token);
   };
@@ -525,10 +539,12 @@ export function closeBotMorph(botId: string, update: () => void): MorphResult {
     update();
     return "plain";
   }
+  const findCard = session.returnFocus;
   return playMorphClose({
     id,
     source: session.source,
     destination: botProfileParts,
+    sourceAfterClose: findCard ? () => botParts(findCard()) : undefined,
     update: () => {
       if (morphSession(id) !== session) return false;
       disarmMorph(id);

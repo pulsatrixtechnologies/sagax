@@ -36,7 +36,7 @@ import { reportBackgroundError } from "./background-error.ts";
 
 export const CACHE_TTL_MS = 60 * 60_000;
 export const PING_AFTER_MS = 50 * 60_000;
-/** A busy bot is asked again this much later, while the cache is still warm. */
+/** A busy thread is asked again this much later, while the cache is still warm. */
 export const BUSY_RETRY_MS = 60_000;
 export const MIN_CONTEXT_TOKENS = 50_000;
 export const DEFAULT_WINDOW_MINUTES = 180;
@@ -74,7 +74,7 @@ export interface KeepWarmDeps {
   /** why this target cannot be warmed now (engine not on a subscription,
    * thread gone, engine without keep-warm), or null when it can */
   ineligible: (target: KeepWarmTarget) => string | null;
-  /** a turn is running for this bot or in this thread */
+  /** a turn is running in this thread (keepWarmBusy) */
   busy: (target: KeepWarmTarget) => boolean;
   /** the workspace's spend cap is reached */
   overBudget: () => boolean;
@@ -109,6 +109,16 @@ export function fmtTokens(n: number): string {
 /** A ping that read the prefix and wrote only its own message. */
 export function pingWasWarm(read: number, write: number): boolean {
   return read > 0 && write < MAX_WRITE_RATIO * read;
+}
+
+/** Whether a ping of this thread must wait. A ping forks its own session
+ * from the thread's, so only the thread's own turn (or its room's) holds it
+ * back: a turn in another thread of the same bot does not. */
+export function keepWarmBusy(
+  target: KeepWarmTarget,
+  busy: { thread: (botId: string, threadId: string) => boolean; room: (threadId: string) => boolean },
+): boolean {
+  return busy.thread(target.botId, target.threadId) || busy.room(target.threadId);
 }
 
 export function createCacheKeepWarm(deps: KeepWarmDeps) {
@@ -238,7 +248,7 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
     arm(w);
   };
 
-  /** A busy bot is asked again in a minute, while the cache is still warm. */
+  /** A busy thread is asked again in a minute, while the cache is still warm. */
   const retryLater = (w: Window, now: number) => {
     disarm(w);
     const untilCold = w.lastRequestAt + CACHE_TTL_MS - now;

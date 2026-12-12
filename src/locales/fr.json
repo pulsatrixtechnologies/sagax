@@ -14432,6 +14432,7 @@
   "providers.summary.computerModels": "{count} modèles sur cet ordinateur",
   "providers.summary.accounts": "{count} comptes connectés",
   "providers.summary.withBots": "{state} · tes bots là-bas aussi",
+  "providers.summary.withPlan": "{state} · {plan}",
   "providers.summary.reconnect": "Session expirée, reconnecte-toi",
   "providers.summary.reconnectOne": "{state} · 1 compte à reconnecter",
   "providers.summary.reconnectSome": "{state} · {count} comptes à reconnecter",

@@ -45,6 +45,8 @@ const fixture = vi.hoisted(() => ({
   /** #5742: what the server's own list is given beside the fixture's engines and keys */
   computer: null as null | AnnouncedModels,
   orgMeansForMembers: false,
+  /** #6870: GET /api/plan-usage, the plan report the app already reads */
+  plans: { providers: [] as Array<{ id: string; name: string; driver: string; plan: string | null; ok: boolean; error: string | null; state: string; access: string; instanceId: string | null }> },
 }));
 
 /** The served list from the fixture: its engines, the person's keys, the
@@ -89,6 +91,8 @@ const answers = (path: string, init?: RequestInit): unknown => {
     return { keys: fixture.keys, servers: [] };
   }
   if (path === "/api/me/local-models") return fixture.local;
+  // #6870: the plan report the app reads elsewhere (Settings > Usage)
+  if (path === "/api/plan-usage") return fixture.plans;
   // #5742: the served provider list, built as the server builds it
   if (path === "/api/me/providers/catalog") return servedCatalog();
   if (path === "/api/me/pi-model-servers") return { servers: fixture.piServers };
@@ -187,6 +191,7 @@ beforeEach(() => {
   fixture.moves = { moves: [], noEngine: false };
   fixture.computer = null;
   fixture.orgMeansForMembers = false;
+  fixture.plans = { providers: [] };
   forgetContextDefaults();
   if (!("checkVisibility" in Element.prototype)) Object.defineProperty(Element.prototype, "checkVisibility", { configurable: true, value: () => true });
   host = document.createElement("div");
@@ -249,6 +254,23 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     expect(claude.querySelector<HTMLElement>("[data-provider-row-body]")!.className).toContain("pointer-events-none");
     expect(claude.className).toContain("hover:bg-ink/[0.05]");
     expect(claude.querySelector("[aria-expanded]"), "no disclosure").toBeNull();
+  });
+
+  it("shows the plan the connected account's answer carries beside its connection (#6870), in English and in French", async () => {
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
+    fixture.plans = { providers: [{ id: "claude", name: "Claude", driver: "claude", plan: "max_20x", ok: true, error: null, state: "windows", access: "subscription", instanceId: "claude" }] };
+    await render();
+    expect(host.querySelector('[data-provider="anthropic"] [data-provider-summary]')!.textContent).toBe("Connected · Max 20x");
+    setLocale("fr");
+    await render();
+    expect(host.querySelector('[data-provider="anthropic"] [data-provider-summary]')!.textContent).toBe("Connecté · Max 20x");
+  });
+
+  it("keeps today's words when the provider reports no plan (#6870)", async () => {
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
+    fixture.plans = { providers: [{ id: "claude", name: "Claude", driver: "claude", plan: null, ok: true, error: null, state: "windows", access: "subscription", instanceId: "claude" }] };
+    await render();
+    expect(host.querySelector('[data-provider="anthropic"] [data-provider-summary]')!.textContent).toBe("Connected");
   });
 
   it("shows OpenAI once for its two sign-ins, the xAI group under the owner's label, and no tool name or address on the first level", async () => {

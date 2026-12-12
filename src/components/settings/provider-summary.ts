@@ -18,6 +18,9 @@ export interface ProviderSummary {
   tone: "neutral" | "warning";
 }
 
+/** The plans the person's accounts report, by engine instance (#6870). */
+export type AccountPlans = ReadonlyMap<string, string>;
+
 const modelsWords = (count: number, where: "computer" | "server") =>
   where === "computer"
     ? t(count === 1 ? "providers.summary.computerModelOne" : "providers.summary.computerModels", { count })
@@ -49,8 +52,11 @@ export function modelsAndUses(rows: readonly ProviderRow[], where: "computer" | 
 /** What the list says of one provider (#4376): "Connected", "2 accounts
  * connected", "Connected · your bots there too", "Sign in to use it",
  * "6 models on this computer", "1 model on this computer · Images · Voice ·
- * Listening" (#5742); a state to fix in its own words. */
-export function providerSummary(group: ProviderGroup, botsThere = false): ProviderSummary {
+ * Listening" (#5742); a state to fix in its own words. With `plans` (#6870):
+ * the plan each connected account's answer carries, said beside the
+ * connection ("Connected · Plus"); a provider that reports no plan keeps
+ * today's words. */
+export function providerSummary(group: ProviderGroup, botsThere = false, plans: AccountPlans = new Map()): ProviderSummary {
   if (group.kind === "computer") return { text: modelsAndUses(group.rows, "computer"), tone: "neutral" };
   if (group.state === "connected") {
     if (group.kind === "server") return { text: modelsAndUses(group.rows, "server"), tone: "neutral" };
@@ -61,7 +67,11 @@ export function providerSummary(group: ProviderGroup, botsThere = false): Provid
     // row, in amber, never hidden behind "Connected" (#4376 review)
     const expired = expiredAccounts(group).length;
     if (expired) return { text: t(expired === 1 ? "providers.summary.reconnectOne" : "providers.summary.reconnectSome", { state, count: expired }), tone: "warning" };
-    return { text: state, tone: "neutral" };
+    // #6870: the plan the connected accounts report, once ("Connected · Plus").
+    // Two accounts on different plans say only the connection: their words
+    // belong to the accounts' lines on the provider's page.
+    const plan = onePlan(group, plans);
+    return { text: plan ? t("providers.summary.withPlan", { state, plan }) : state, tone: "neutral" };
   }
   if (group.state === "reconnect") return { text: t("providers.summary.reconnect"), tone: "warning" };
   if (group.state === "keyMissing") return { text: t("providers.state.keyMissing"), tone: "warning" };
@@ -72,6 +82,22 @@ export function providerSummary(group: ProviderGroup, botsThere = false): Provid
 /** The accounts of a provider whose sign-in expired. */
 function expiredAccounts(group: ProviderGroup): ProviderRow[] {
   return group.rows.filter((row) => row.kind === "account" && row.state === "reconnect");
+}
+
+/** The plan to say beside a connected provider's connection (#6870): the one
+ * its connected accounts all report, null when none does or two accounts
+ * report different plans. The plan the provider's own answer carries; a
+ * provider that reports none keeps today's words. */
+export function onePlan(group: ProviderGroup, plans: AccountPlans): string | null {
+  const said = new Set<string>();
+  for (const row of group.rows) {
+    if (row.kind !== "account" || row.state !== "connected") continue;
+    for (const instanceId of row.instanceIds) {
+      const plan = plans.get(instanceId);
+      if (plan) said.add(plan);
+    }
+  }
+  return said.size === 1 ? [...said][0]! : null;
 }
 
 /** The actions a row of the list may carry: the first step of a provider

@@ -13,7 +13,7 @@ function scopedSkillInventory(bot: BotRecord, instance: { driverKind: string } |
   const personal = person ? host.personalSkillInputs(bot, person).filter((skill) => !skill.shadowed) : [];
   const personalNames = new Set(personal.filter((skill) => skill.enabled).map((skill) => skill.name));
   const assigned = skillsLibraryEnabled(host.cfg) ? (host.store.bot(bot.id)?.assignedSkills ?? bot.assignedSkills) : undefined;
-  const rows: DiscoveredSkill[] = host.resolvedSkillFiles(bot.id, assigned).filter((skill) => !personalNames.has(skill.name)).map((skill) => {
+  const rows: DiscoveredSkill[] = host.resolvedSkillFiles(bot.id, assigned).filter((skill) => !skill.disableModelInvocation && !personalNames.has(skill.name)).map((skill) => {
     const file = skill.file;
     const local = file ? relative(host.workspaceDir(bot.id), file) : "";
     const library = Boolean(file && (local === ".." || local.startsWith(".." + sep)));
@@ -23,7 +23,7 @@ function scopedSkillInventory(bot: BotRecord, instance: { driverKind: string } |
       capability: { key: `skill:${scope === "library" ? "installation" : scope}:${skill.name}`, name: skill.name },
       ...(skill.enabled && file ? { description: skill.description, ...(host.IDENTITY.kind !== "perspicax" ? { filePath: file } : {}), path: library ? `skill-library/${skill.name}/SKILL.md` : local.split(sep).join("/") } : {}) };
   });
-  for (const skill of personal) rows.push({ id: `person:skill:${skill.name}`, name: skill.name, kind: "skill", scope: "person", source: "Me",
+  for (const skill of personal.filter((entry) => !entry.disableModelInvocation)) rows.push({ id: `person:skill:${skill.name}`, name: skill.name, kind: "skill", scope: "person", source: "Me",
     enabled: skill.enabled, capability: { key: `skill:me:${skill.name}`, name: skill.name },
     ...(skill.enabled ? { description: skill.description, filePath: host.IDENTITY.kind === "perspicax"
       ? posix.join("/workspace/sagax-capability-skills/me", "skills", skill.name, "SKILL.md")

@@ -58,7 +58,7 @@ export class PersonalSkills {
 
   /** Index only. A sandbox receives the same library under its own path. */
   prompt(person: string, organization: boolean, excludeNames?: ReadonlySet<string>): string {
-    const skills = this.enabled(person).filter((skill) => !excludeNames?.has(skill.name));
+    const skills = this.enabled(person).filter((skill) => !skill.disableModelInvocation && !excludeNames?.has(skill.name));
     if (!skills.length) return "";
     // Organization sandboxes always see POSIX /workspace/… paths (#4495): path.join
     // on Windows would turn that into backslashes the container never has.

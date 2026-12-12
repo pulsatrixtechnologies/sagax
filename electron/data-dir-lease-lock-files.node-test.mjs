@@ -961,10 +961,8 @@ for (const [scenario, overrides, database, ns = "pid:[4026532202]"] of [
   });
 }
 
-test("a dead lease whose directory lock stays busy names the lock file and why", async (t) => {
-  // #5961. A filesystem that does not drop locks when a process ends leaves
-  // the directory lock busy after the owner is gone. The refusal used to name
-  // no file. It names the lock file and the record to delete.
+test("a busy lock gives the same recovery steps with a dead lease or no record", async (t) => {
+  // #5961. Removing the record cannot release another process's lock.
   const { dataDir } = temporaryDirectory();
   const base = recordWrittenByThisProcess(dataDir);
   if (base.boot === null) return t.skip("no boot identity on this platform");
@@ -973,11 +971,18 @@ test("a dead lease whose directory lock stays busy names the lock file and why",
   const holder = await holdExclusive(lockFile);
   t.after(() => killHard(holder));
   plantOver(dataDir, base, { pid: await exitedPid(), token: randomUUID(), boot: randomUUID(), lock: 1 });
-  assert.throws(() => acquireDataDirLease(dataDir), (error) => {
-    assert.match(error.message, /cannot trust directory locks on this filesystem/i);
-    assert.match(error.message, /lock did not end with the process/i);
+  function checkBusyLock(error) {
     assert.ok(error.message.includes(JSON.stringify(lockFile)));
-    assert.ok(error.message.includes(JSON.stringify(leasePath)));
+    assert.match(error.message, /another Sagax server may be starting.*try again shortly/i);
+    assert.match(error.message, /stop every Sagax server using this folder.*computer.*container/i);
+    assert.match(error.message, /restart the computer or file server.*local disk/i);
+    assert.doesNotMatch(error.message, /delete|remove|cannot trust/i);
+    assert.ok(!error.message.includes(JSON.stringify(leasePath)));
     return true;
-  });
+  }
+  assert.throws(() => acquireDataDirLease(dataDir), checkBusyLock);
+  rmSync(leasePath);
+  assert.throws(() => acquireDataDirLease(dataDir), checkBusyLock);
+  await killHard(holder);
+  assert.equal(acquireDataDirLease(dataDir).release(), true);
 });

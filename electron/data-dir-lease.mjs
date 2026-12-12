@@ -790,42 +790,22 @@ function ownerLabel(owner) {
   return owner.host === hostname() ? `process ${owner.pid}` : `process ${owner.pid} on ${owner.host}`;
 }
 
-/**
- * The directory lock is held: a live process owns this directory, proven.
- * Nothing to delete; the lock ends with that process. Its record is named
- * only when it carries the lock mark, the one record the holder wrote.
- */
-function heldLeaseError(leasePath) {
-  let owner = null;
-  try {
-    owner = readOwner(leasePath);
-  } catch {
-    // The lock alone proves the live owner.
-  }
-  const named = owner?.lock === DIRECTORY_LOCK ? ` (${ownerLabel(owner)})` : "";
-  return leaseError(`Sagax is already using this data directory${named}. Close the other instance first.`);
-}
-
-/**
- * The directory lock is busy, but the record's owner is already gone. On a
- * filesystem whose locks work, a dead process lets the lock go. A lock that
- * stays busy names that filesystem: say which file, and which record to
- * delete once nothing is running.
- */
+/** A contender can hold the lock before publishing its own record. */
 function busyDirectoryLockError(leasePath) {
   let owner = null;
   try {
     owner = readOwner(leasePath);
   } catch {
-    return heldLeaseError(leasePath);
+    // An unreadable record cannot identify the lock holder.
   }
-  if (owner && sameMachine(owner) && ownerProvablyDeadWithoutLock(owner)) {
-    const lockFile = lockPathFor(leasePath);
-    return leaseError(
-      `Sagax cannot trust directory locks on this filesystem: the lease owner is gone and the lock is still busy, so the lock did not end with the process. Lock file: ${JSON.stringify(lockFile)}. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
-    );
+  if (owner?.lock === DIRECTORY_LOCK && !(sameMachine(owner) && ownerProvablyDeadWithoutLock(owner))) {
+    return leaseError(`Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first.`);
   }
-  return heldLeaseError(leasePath);
+  return leaseError(
+    `The data folder is locked (${JSON.stringify(lockPathFor(leasePath))}). Another Sagax server may be starting or already using this data directory. Try again shortly. ` +
+    "If the folder stays locked, stop every Sagax server using this folder on any computer or in any container. " +
+    "If the lock remains after all servers have stopped, restart the computer or file server hosting the folder, or move the folder to a local disk.",
+  );
 }
 
 /** A record the lock cannot settle, and its pid could not prove gone. */

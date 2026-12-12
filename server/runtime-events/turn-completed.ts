@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** handleTurnCompleted (#1388). Pure move from server/index.ts bus.subscribe. */
 import { takeParkedFiles } from "./parked-files.ts";
+import { setupRecoveryOf } from "./setup-recovered.ts";
 import { INCIDENTS_THREAD_TITLE } from "../peers/incidents.ts";
 import { isShuttingDown } from "../process/http-shutdown.ts";
 import { emptyOkAfterAnnouncement, emptyOkAfterWork } from "../empty-ok-after-work.ts";
@@ -384,6 +385,8 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
   if (bot) {
     const resourceOwner = host.turnResourceOwners.get(event.threadId);
     const generation = host.directTurnGenerationByThread.get(event.threadId);
+    // Read now: saved steps forget a turn they answered with no engine call once this event has been handled.
+    const replayed = host.savedSteps?.dispatch?.answering?.(event) === true;
     // A person waits on this turn in the chat (server/turns/unfinished-turn.ts):
     // read now, settleTrackedRequest forgets the request below.
     const personTurn = !internal && !routineRun && !host.routines?.runForThread(event.threadId) &&
@@ -419,6 +422,8 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         host.scheduleFinishUntilRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
         host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn });
       }
+      // An engine that answered clears the bot's older "needs setup" marks on it, before the settle drops this turn's start.
+      if (event.ok) setupRecoveryOf(host.store).succeeded(bot.id, event.threadId, { replayed, stopped, isEngine: (id) => Boolean(host.registry?.get?.(id)) });
       if (host.store.taskByThread(bot.id, event.threadId)?.activity !== "dead") {
         const question = event.ok && !stopped && host.openQuestionCard(event.threadId);
         host.store.setTaskActivity(bot.id, event.threadId, question ? "waiting-on-you" : resourceOwner?.computerParkedOn !== undefined ? "parked.computer" : "idle",

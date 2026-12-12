@@ -56,7 +56,7 @@ const SAME_RESET_MS = 5 * 60_000;
 
 /** A refusal's hold that fresh usage shows is over (upstream #5199): no window at its limit, and none near its limit
  * that resets with this hold or names no reset. A window emptied early does not keep the hold, even when it still
- * names the old reset (upstream #9310). Every new turn goes to another AI while the engine is held, so no turn could
+ * names the old reset. Every new turn goes to another AI while the engine is held, so no turn could
  * end the hold. If the engine still refuses on a limit these windows do not show, that refusal holds it again. */
 function holdGone(row: PlanProviderRow, limit: EngineLimit, held: number | undefined): boolean {
   if (held === undefined || limit.blocked || limit.usedPercent === null || limit.usedPercent >= 100) return false;

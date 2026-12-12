@@ -412,6 +412,13 @@ describe("LimitResetClock holds across a restart", () => {
 // Codex "try again at …" parsing lives in server/usage/limit-reset-time.ts
 // (limitResetFromText); covered by server/usage/limit-reset-time.test.ts.
 
+it("does not cite an outside issue where an emptied window still names the old reset", () => {
+  const source = readFileSync(new URL("./limit-resets.ts", import.meta.url), "utf8");
+  const line = source.split("\n").find((row) => row.includes("names the old reset"));
+  expect(line, "the early-empty window still says what it does").toBeTruthy();
+  expect(line).not.toMatch(/#\d+/);
+});
+
 describe("nearLimitNote", () => {
   it("tells the turn when its engine is at 90% or more, with the reset", () => {
     const limit = engineLimitFromUsage(claude([92, Date.UTC(2026, 9, 19, 15, 40)], [10, NOW + 90 * HOUR]))!;

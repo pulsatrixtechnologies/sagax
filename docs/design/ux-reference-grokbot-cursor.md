@@ -1304,6 +1304,26 @@ côté de la page ou dans une fenêtre autonome. Télécharger enregistre en HTM
 version affichée. Le titre se raccourcit pour laisser les commandes accessibles
 à 390 px. Le nom du mode et Terminer restent visibles pendant le mode.
 
+**Panneau d'un mode (M-20261212-003).** Commentaires, Annoter, Versions, Modifier et
+Design system s'ouvrent à droite de la page dans un seul panneau, sur le fond de la
+fenêtre avec le filet des panneaux de l'app, 380 px au plus (40 % de la fenêtre quand
+elle est étroite). En-tête de 48 : une tuile de 28 avec l'icône du mode, son nom (16,
+poids moyen), son compte en pastille, puis le bouton rond Fermer, qui dit quel panneau
+il ferme. Corps qui défile, 16 de marge, 16 entre deux groupes, 8 entre deux cartes.
+Pied collé au bas pour les actions : une seule action principale, en pilule pleine.
+Le contenu se dessine en cartes de Réglages (même fond, même filet), jamais en bloc
+brut : un passage de la page est une citation avec le type d'élément en petite
+pastille (son chemin reste dans l'info-bulle), le message envoyé au bot se lit derrière
+un dépli, fermé par défaut. Une liste de choix (versions, design systems) est une carte
+de rangées à deux lignes, la rangée choisie remplie avec sa coche à l'accent. Chaque
+mode a son état vide (une icône fine, une phrase), sa forme de chargement et son
+message d'échec avec Réessayer ; rien de ce qu'on pouvait faire avant ne disparaît.
+Le focus entre dans le panneau à l'ouverture et revient à Options à la fermeture. Le
+panneau arrive par la droite au pas `ui` et repart au pas `micro` ; pendant sa sortie
+il ne prend ni touche, ni clic, ni focus. La consigne du mode Annoter est dans le
+panneau, plus en bandeau sur la page. Captures :
+`node scripts/capture/page-mode-panels.mjs`.
+
 **Éditer une page par sa sélection, mesuré (2026-11-17, #4099, valeurs lues en lecture
 seule dans l'app de référence installée, sans la lancer).** Le texte choisi dans la
 page porte un contour et un compositeur flottant sous lui ; le bot ne change que ce

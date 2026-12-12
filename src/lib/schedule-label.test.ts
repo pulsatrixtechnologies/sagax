@@ -100,7 +100,24 @@ const TABLE: Array<[string, string, string]> = [
   ["0 9 * *", "Custom schedule", "Horaire personnalisé"],
 ];
 
+/** #6173: a day no month has. "30 9 32 * *" once read "Monthly on day 32",
+ * "30 9 32 6 *" "Yearly on June 32" and "30 9 0 6 *" "Yearly on June 0".
+ * All three now fall back to the custom label, whose next runs say the
+ * rest. Kept out of TABLE because TABLE states one sentence per expression
+ * and these state the fallback instead. */
+const DAY_NO_MONTH_HAS: string[] = [
+  "30 9 32 * *",
+  "30 9 32 6 *",
+  "30 9 0 6 *",
+];
+
 describe("cron wording in French and English", () => {
+  it.each(DAY_NO_MONTH_HAS)("%s says no day its month has", (expression) => {
+    const schedule = { type: "cron" as const, expression, timeZone: "America/Toronto" };
+    expect(cronScheduleLabel(schedule, "en")).toBe("Custom schedule Eastern time");
+    expect(cronScheduleLabel(schedule, "fr")).toBe("Horaire personnalisé heure de l’Est");
+  });
+
   it.each(TABLE)("%s", (expression, en, fr) => {
     const schedule = { type: "cron" as const, expression, timeZone: "America/Toronto" };
     expect(cronScheduleLabel(schedule, "en")).toBe(`${en} Eastern time`);

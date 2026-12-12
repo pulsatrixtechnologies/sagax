@@ -201,6 +201,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   controls,
   askerName,
   inline = false,
+  hostNamesAsker = false,
 }: {
   pending: Pending;
   count: number;
@@ -219,6 +220,9 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
    * card names the member bot that asks); the card says it whenever its
    * title does not */
   askerName?: string;
+  /** the host already names who asks on its own row (the Inbox tray's card):
+   * the card says it only when another bot asked */
+  hostNamesAsker?: boolean;
   /** The active locale. Not read here: it is the memo key, the same way the
    * transcript takes one. Every line in this panel comes from the catalog,
    * and nothing else about a pending approval changes with the language. */
@@ -255,11 +259,11 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const inlineAction = view?.action;
   const title = !view ? inline && proposal && card ? approvalProposalTitle(card, titleName ?? askerName) : label(pending) : !inline ? view.title
     : inlineAction ? inlineAction[0]!.toLocaleUpperCase() + inlineAction.slice(1) : t("approval.aria.pending");
-  const identity = inline ? titleName ?? askerName ?? pending.askedBy : undefined;
+  const identity = inline && !hostNamesAsker ? titleName ?? askerName ?? pending.askedBy : undefined;
   // an organization approval's asker is the member's bot the title names,
   // never the admin's own bot whose chat holds the card
   const asker = relayAsk?.by?.trim() || askerName?.trim() || bot?.name?.trim();
-  const askerLine = !askedByLine && asker && !title.includes(asker) ? t("approval.askedByBot", { name: asker }) : undefined;
+  const askerLine = !hostNamesAsker && !askedByLine && asker && !title.includes(asker) ? t("approval.askedByBot", { name: asker }) : undefined;
   const whoLine = identity ? undefined : askedByLine ?? askerLine;
   // never truncated: long commands wrap and scroll
   const visibleText = proposal ? pending.detail : pending.commandAllowlist?.command ?? view?.plain;
@@ -432,12 +436,10 @@ export function PendingApprovalActions({
   /** who asked — "always allow" is remembered against them */
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
   onCancelTurn: () => void;
-  /** "inbox": the Approvals screen's large Yes / No, the same answers and
-   * the same remembered grants as the composer's row */
-  variant?: "composer" | "inbox" | "inline";
+  variant?: "composer" | "inline";
   canRemember?: boolean;
   active?: boolean;
-  /** told once an answer was sent (the Approvals screen shows what follows) */
+  /** told once an answer was sent (the Inbox tray shows what follows) */
   onDecided?: (behavior: "allow" | "deny") => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
   onDecideFailed?: () => void;
@@ -522,7 +524,7 @@ export function PendingApprovalActions({
   const quiet = "rounded-md px-1 py-1 text-[12.5px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline";
   // Organization server: a command on the server asked by a member's bot
   // waits for an organization admin; its owner can only stop the turn.
-  if (variant !== "inbox" && pending.message.card?.adminApproval && ownerOrAdmin !== true) {
+  if (pending.message.card?.adminApproval && ownerOrAdmin !== true) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 pt-2">
         <button type="button" onClick={onCancelTurn} className={quiet}>
@@ -650,49 +652,6 @@ export function PendingApprovalActions({
   const ruleError = ruleSaveError && (
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
-  if (variant === "inbox") {
-    // Yes and No side by side, as large as the panel allows: green allows
-    // exactly what the card shows, red declines it. The grants that last
-    // longer stay smaller underneath, so the big buttons only ever mean once.
-    const big = "flex min-h-14 flex-1 flex-col items-center justify-center rounded-2xl px-4 py-2.5 transition-[filter,transform] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-40";
-    return (
-      <div className="flex flex-col gap-3 px-5 pb-5 pt-3" data-approval-actions="inbox">
-        {appLine}
-        {riskHint}
-        <div className="flex gap-3">
-          <button
-            type="button"
-            data-decision="deny"
-            aria-keyshortcuts="N"
-            onClick={() => decide("deny")}
-            className={cn(big, "bg-danger text-danger-ink hover:brightness-110 focus-visible:ring-danger/60")}
-          >
-            <span className="flex items-center gap-2 text-[17px] font-semibold leading-6">
-              {t("approvals.no")}
-              <kbd className="rounded-md bg-black/15 px-1.5 text-[11px] font-medium leading-5">N</kbd>
-            </span>
-            <span className="text-[12px] leading-4 opacity-90">{denyLabel}</span>
-          </button>
-          <button
-            type="button"
-            data-decision="allow"
-            aria-keyshortcuts="Y"
-            onClick={() => decide("allow")}
-            disabled={isSkillRequest && !reviewedSha256}
-            className={cn(big, "bg-success hover:brightness-110 focus-visible:ring-success/60")}
-          >
-            <span className="flex items-center gap-2 text-[17px] font-semibold leading-6">
-              {t("approvals.yes")}
-              <kbd className="rounded-md bg-black/15 px-1.5 text-[11px] font-medium leading-5">Y</kbd>
-            </span>
-            <span className="text-[12px] leading-4 opacity-90">{allowLabel}</span>
-          </button>
-        </div>
-        {widening && <div className="flex flex-wrap items-center gap-2">{widening}</div>}
-        {ruleError}
-      </div>
-    );
-  }
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
       {appLine}
@@ -700,6 +659,7 @@ export function PendingApprovalActions({
       <div className={cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
         <button
           type="button"
+          data-decision="deny"
           onClick={() => decide("deny")}
           ref={active && isTeamSetup ? focusTeamSetupDismiss : undefined}
           className={cn(ASK_CHIP, variant === "inline" ? "me-auto bg-ink/[0.07] text-ink" : "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
@@ -709,6 +669,7 @@ export function PendingApprovalActions({
         {widening}
         <button
           type="button"
+          data-decision="allow"
           onClick={() => decide("allow")}
           disabled={isSkillRequest && !reviewedSha256}
           className={ASK_PRIMARY_BUTTON}

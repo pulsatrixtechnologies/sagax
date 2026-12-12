@@ -7,6 +7,28 @@ import externalAgents from "./drivers/agents-catalog-goldens/external-full.tools
 import { createPageSchema, wideSchema } from "./testing/oversized-tool-schema.ts";
 import { fitToolSchema, schemaBytes, toolSchemaProfile, toolSchemaProfileFor, type ToolSchemaProfile } from "./tool-schema-profile.ts";
 
+it("sends Gemini resolved local references without schema extensions", () => {
+  const schema = {
+    type: "object", $defs: { tint: { type: "string", "x-hint": "sky" } },
+    properties: { "x-shade": { $ref: "#/$defs/tint", description: "Shade" } },
+  };
+  const profile = toolSchemaProfileFor({ engine: "geminiAgent" });
+  const sent = profile ? fitToolSchema(schema, profile) : { schema };
+  expect(sent).toMatchObject({ schema: { properties: { "x-shade": { type: "string", description: "Shade" } } } });
+  expect(sent).not.toHaveProperty("schema.$defs");
+  expect(JSON.stringify(sent)).not.toMatch(/x-hint|\$ref/);
+  expect(schema.properties["x-shade"]).toHaveProperty("$ref");
+});
+
+it("keeps the original reference graph when one Gemini reference cannot resolve", () => {
+  const schema = {
+    type: "object", $defs: { tint: { type: "string" } },
+    properties: { first: { $ref: "#/$defs/tint" }, next: { $ref: "#/$defs/missing" } },
+  };
+  const fit = fitToolSchema(schema, toolSchemaProfile("gemini")!);
+  expect(fit.outcome === "kept" && fit.schema).toBe(schema);
+});
+
 type Json = Record<string, unknown>;
 const MOONSHOT = toolSchemaProfile("moonshot")!;
 const isObject = (value: unknown): value is Json => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -149,8 +171,15 @@ describe("which turns carry a schema profile", () => {
     expect(toolSchemaProfileFor({ url: "https://openrouter.ai/api/v1", model: "moonshotai/kimi-k2.6" })).toBe(MOONSHOT);
   });
 
+  // Gemini now needs its own normalization, even when an array fits unchanged in other engines.
+  it("routes both Gemini clients to their schema profile", () => {
+    for (const engine of ["geminiAgent", "antigravityAgent"]) {
+      expect(toolSchemaProfileFor({ engine })?.id).toBe("gemini");
+    }
+  });
+
   it("is no other engine or endpoint, so their tool lists are unchanged", () => {
-    for (const engine of ["claudeAgent", "codex", "geminiAgent", "grokAgent", "opencodeGo", "qwenAgent", "cursorAgent", "hermesAgent"]) {
+    for (const engine of ["claudeAgent", "codex", "grokAgent", "opencodeGo", "qwenAgent", "cursorAgent", "hermesAgent"]) {
       expect(toolSchemaProfileFor({ engine, model: "kimi-k2.6" })).toBeUndefined();
     }
     expect(toolSchemaProfileFor({ url: "https://api.groq.com/openai/v1", model: "moonshotai/kimi-k2-instruct-0905" })).toBeUndefined();

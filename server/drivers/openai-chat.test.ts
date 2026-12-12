@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createBookedOneShot } from "../index-leaves/backgroundUsage.ts";
 import { ensureDirs, NATIVE_DIR } from "../config.ts";
 import { QUESTION_UNANSWERED_NOTE } from "../../shared/ask-question.ts";
 import type { RuntimeEvent, SendTurnInput } from "../contracts.ts";
@@ -74,6 +75,27 @@ describe("createOpenAIChatRuntime one-shot usage", () => {
   };
   const choices = [{ message: { content: "helper result" }, finish_reason: "stop" }];
   const oneShots = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).endsWith("models"));
+
+  it("uses the bot model for a background title unless a helper model wins", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ choices })));
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "grove", displayName: "Grove", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://grove.invalid/v1", model: "catalog", apiKeyEnv: "GROVE_TEST_KEY" }),
+      environment: { GROVE_TEST_KEY: "fixture" },
+    });
+    try {
+      const bot = { id: "oak", name: "Oak", modelSelection: { instanceId: "grove", model: "leaf" } };
+      const title = createBookedOneShot(() => ({
+        botOneShotText: (_bot: unknown, _instance: unknown, call: unknown) => call,
+        backgroundUsage: () => undefined,
+      }))(bot, instance, "title");
+      await title("Name this");
+      await title("Name this", { model: "sprout" });
+      expect(oneShots().map(([, init]) => JSON.parse(String(init?.body)).model)).toEqual(["leaf", "sprout"]);
+    } finally {
+      await instance.dispose();
+    }
+  });
 
   it("reports the actual helper model and known provider usage once, preserving the text result", async () => {
     const instance = await fixture({

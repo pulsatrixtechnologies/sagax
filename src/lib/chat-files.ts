@@ -57,7 +57,6 @@ const CODE_MIMES = new Set([
   "application/javascript",
   "application/typescript",
   "application/xml",
-  "application/x-drawio",
   "application/x-sh",
   "application/x-httpd-php",
   "application/sql",

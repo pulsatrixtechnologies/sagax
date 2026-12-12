@@ -42,6 +42,7 @@ import { myReactions, useToggleReaction } from "@/lib/reactions";
 import { peerLine, peerRequest, peerRelay } from "@/lib/peer-message";
 import { OtherAuthorLabel } from "../MessageAuthor";
 import { stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard.ts";
+import { useKeptReplySelection } from "@/lib/kept-reply-selection";
 import { claimMessageEntrance } from "@/lib/message-entrance";
 import { webhookMessageView } from "@/lib/webhook-message";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
@@ -192,6 +193,8 @@ export const Bubble = memo(function Bubble({
   // search) keeps reading `text`
   const linkedText = user || peer || !message.recordText ? undefined : recordTextOf({ text: message.text, recordText: message.recordText });
   const markdownText = linkedText && linkedText !== message.text ? stripLeakedSystemHarnessMessages(linkedText) : text;
+  const settledReplyRef = useRef<HTMLDivElement>(null);
+  useKeptReplySelection(settledReplyRef, !user && !viewRaw ? markdownText : "");
   const wideBubble = useMemo(() => !user && Boolean(text) && prefersWideBubble(text), [user, text]);
   const attached = useMemo(() => splitMessageAttachments(message.attachments), [message.attachments]);
   const generatedPaths = attached.images;
@@ -440,7 +443,7 @@ export const Bubble = memo(function Bubble({
               {viewRaw && text ? (
                 <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}><RawMarkdownView text={text} /></div>
               ) : text ? (
-                <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}>
+                <div ref={settledReplyRef} data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}>
                   <SpeakText controls={speak}>
                     <ChatMarkdown
                       text={markdownText}

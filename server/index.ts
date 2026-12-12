@@ -54,6 +54,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
+import { closeReportedWork } from "./host/close-reported-work.ts";
 import { endComputerWait } from "./host/computer-park.ts";
 import { ToolGrantStore } from "./tools/tool-grants.ts";
 import { foreignToolSpelling, sagaxInternalSelfAnswers, sagaxInternalTool } from "./sagax-internal-tools.ts";
@@ -14301,7 +14302,7 @@ const coordinator: Coordinator = createCoordinator({
       // non-terminal. Node changes are that release signal.
       if (directThreadIds.size > 0) drainQueuedSends();
     },
-    report: (child, parent) => {
+    report: closeReportedWork(store, threadId => coordinator.activeDirect(threadId), (child, parent) => {
       peerReviews.delete(child.id);
       // A one-way send's result, failure and questions stay in its own thread,
       // but a request for the sender goes back to it. A failure says so there.
@@ -14439,19 +14440,8 @@ const coordinator: Coordinator = createCoordinator({
         const source = store.bot(parent.botId);
         if (source) markTaskContextExternallyUpdated(source, parent.threadId, markUnread);
       }
-      // A direct work thread closes once its hand-off is answered, whatever
-      // the answer (unified chat, 2026-11-05): the outcome, a failure
-      // included, is on the card in the conversation that asked, which still
-      // opens the thread. Never deleted, reopened if addressed, archived once
-      // idle (background-sweep.ts). A thread whose next request is already
-      // waiting there stays open.
-      const childTask = store.taskByThread(child.botId, child.threadId);
-      if (!child.groupId && !childTask?.closedBy && !coordinator.activeDirect(child.threadId)
-        && childTask?.openedBy?.kind === "work" && childTask.openedBy.botId === parent.botId) {
-        store.setTaskClosedBy(child.botId, child.threadId,
-          { botId: parent.botId, name: store.bot(parent.botId)?.name ?? childTask.openedBy.name, at: Date.now() });
-      }
-    },
+      return true;
+    }),
     // coordinate_bots relay: the teammate's reply IS the answer, so it goes
     // to the person as it is instead of a resume turn that would only say
     // it again (perf parity round 5: one model generation off the path).

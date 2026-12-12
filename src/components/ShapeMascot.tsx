@@ -37,6 +37,7 @@ import { cn } from "@/lib/cn";
 import { DEFAULT_ENGINE_LOOK, isBodyShape, type BodyShape, type EngineLook, type MascotShape, type ShapeSkin } from "../../shared/mascot-look";
 import type { MascotAvatarDef } from "../../shared/mascot-look";
 import { engineFrame, eyeMarkup, isMarkSlice, liveCssMatrix, livePictureOf, lookDefinition, moodFrame, paintEyeLayer, paintShapes, pathsMarkup, runtimeStill, sameLivePicture, shapesMarkup, stateStill, stillUrl, writeMarkup, type BakedStill, type EnginePose, type LivePicture, type ShapeMood, type StillFrame, type StillPath } from "./shape-avatar";
+import { motionNumbers } from "./shape-volume";
 import { shapeLook } from "./shape-look";
 import { ShapeCanvas, ShapeMaterialStill, useShapeMaterial } from "./shape-material";
 import { ShapeStageContext } from "./shape-stage";
@@ -249,7 +250,6 @@ interface DrawRefs {
   /** Eyes of a flat body, outside the slice svg so a blink does not restyle it. */
   eyeLayer: React.RefObject<HTMLSpanElement | null>;
   paths: React.RefObject<SVGDefsElement | null>;
-  move: React.RefObject<SVGGElement | null>;
   back: React.RefObject<SVGGElement | null>;
   body: React.RefObject<SVGGElement | null>;
   face: React.RefObject<SVGGElement | null>;
@@ -280,7 +280,7 @@ function ShapeSvg({ uid, frame, color, ink, layers, paint, faceD, refs, live }: 
           {layers.defs}
         </defs>
       )}
-      <g ref={refs.move} data-shape-move="">
+      <g data-shape-move="">
         <g ref={refs.back} />
         {layers?.under && faceD && (
           <g ref={refs.under} transform={at}>
@@ -522,12 +522,15 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
           // The root (breath, roll, lift) is a CSS transform on the HTML box.
           // An SVG transform here restyles every slice on every frame. It scales
           // with the laid-out size (input.drawn), the pixels the box really takes.
+          // The old svg move group was inside the root. Keep that order on
+          // the common box so the eyes, skin and move effects turn together.
+          const root = playing ? mul(frame.root, motionNumbers(playing.motion)) : frame.root;
           const box = refs.box.current;
           if (box) {
-            writeCssRoot(box, frame.root, input.drawn);
+            writeCssRoot(box, root, input.drawn);
             if (body.hasAttribute("transform")) body.removeAttribute("transform");
             releaseCssRoot(body);
-          } else writeCssRoot(body, frame.root, input.drawn);
+          } else writeCssRoot(body, root, input.drawn);
           if (!hold) paintShapes(body, eyeLayer ? frame.shapes.filter((shape) => shape.kind !== "eye") : frame.shapes, input.ink, `${uid}-`);
         }
         if (eyeLayer && (!hold || eyesMoved)) paintEyeLayer(eyeLayer, frame.shapes, input.ink, input.drawn, gaze);
@@ -546,7 +549,6 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
         const extras = playing ? moveExtrasMarkup(playing, uid, input.color) : { back: "", front: "" };
         if (refs.back.current) writeMarkup(refs.back.current, extras.back);
         if (refs.front.current) writeMarkup(refs.front.current, extras.front);
-        if (refs.move.current) writeRootTransform(refs.move.current, playing ? playing.transform : "");
         // reduced motion (a stage only): frames while the look or a change still eases, then the loop rests until the pointer or the view moves
         if (reduced) return step.moving;
         return input.size < SMALL_LIVE && !playing ? SMALL_FRAME_S : true;
@@ -558,7 +560,6 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
       intersect?.disconnect();
       release?.();
       for (const node of [refs.back.current, refs.front.current]) if (node) node.innerHTML = "";
-      refs.move.current?.removeAttribute("transform");
     };
     // the loop reads the latest input on every frame
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -675,7 +676,6 @@ export function ShapeMascot({
     box: useRef<HTMLSpanElement>(null),
     eyeLayer: useRef<HTMLSpanElement>(null),
     paths: useRef<SVGDefsElement>(null),
-    move: useRef<SVGGElement>(null),
     back: useRef<SVGGElement>(null),
     body: useRef<SVGGElement>(null),
     face: useRef<SVGGElement>(null),
@@ -710,8 +710,9 @@ export function ShapeMascot({
       ? <ShapeCanvas definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} followPointer={followPointer && settings.followPointer} live reduced={reduced} view={view} holdGaze={onStage && stage.holdGaze} />
       : <ShapeMaterialStill definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} size={drawSize ?? size} />;
   } else if (frame) {
+    // A stopped skin needs fresh still markup, free of the loop's CSS and HTML eyes.
     drawing = looping || !flatSkin
-      ? <ShapeSvg uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
+      ? <ShapeSvg key={looping ? "live" : "still"} uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
       : <img src={stillUrl(`${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
   }
   return (

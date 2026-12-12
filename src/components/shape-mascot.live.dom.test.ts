@@ -92,6 +92,40 @@ describe("a live mascot's root and eyes move together", () => {
     for (const index of [0, 1]) expect(cssMatrix(eyeBox(index))).not.toBeNull();
   });
 
+  // A wink has almost no rotation. Orbit exposes a move applied only inside the svg.
+  it("rotates both the drawing and the HTML eyes through the same orbit", async () => {
+    await act(async () => {
+      root.render(createElement(ShapeMascot, { shape: "circle", color: "blue", size: LIVE_MIN, animated: true, move: { clip: "orbit", key: 1 } }));
+    });
+    // Wait for the first quarter turn without assuming a particular frame rate.
+    await frames(2);
+    await expect.poll(() => Math.abs(cssMatrix(motionBox())?.[1] ?? 0)).toBeGreaterThan(0.8);
+    expect(motionBox()?.contains(host.querySelector("[data-shape-body]"))).toBe(true);
+    expect(motionBox()?.contains(eyeLayer())).toBe(true);
+    expect(eyeLayer()?.childElementCount).toBe(2);
+    expect(host.querySelector("[data-shape-body]")?.closest("[transform]")).toBeNull();
+  });
+
+  // React can restore the still on a mood change and reuse the live DOM on stop.
+  it("keeps one eye pair through a mood redraw and restores the still when animation stops", async () => {
+    const draw = async (mood: "idle" | "thinking", animated: boolean) => {
+      await act(async () => {
+        root.render(createElement(ShapeMascot, { shape: "circle", skin: "neon", color: "blue", size: LIVE_MIN, animated, detail: "full", mood }));
+      });
+      await frames(6);
+    };
+    const stillEyes = () => host.querySelector("[data-shape-skin-face]")?.nextElementSibling?.childElementCount;
+    await draw("idle", true);
+    expect(stillEyes()).toBe(0);
+    await draw("thinking", true);
+    expect(stillEyes()).toBe(0);
+    expect(eyeLayer()?.childElementCount).toBe(2);
+    await draw("thinking", false);
+    expect(stillEyes()).toBe(2);
+    expect(eyeLayer()?.childElementCount).toBe(0);
+    expect(motionBox()?.style.transform).toBe("");
+  });
+
   it("a skin's live eyes stay on the HTML layer, not in the svg's eyes group", async () => {
     await act(async () => {
       root.render(createElement(ShapeMascot, { shape: "circle", skin: "neon", color: "blue", size: LIVE_MIN, animated: true, detail: "full", label: null }));

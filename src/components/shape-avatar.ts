@@ -426,9 +426,9 @@ export function shapesMarkup(shapes: readonly FrameShape[], ink: string, prefix 
 /** Last markup or attribute written on a node, so a live frame does not parse
  * the same string again. Replacing a mascot's body every frame restyles the
  * page; the slice key stays put across frames so the nodes can stay too. */
-const writtenMarkup = new WeakMap<Element, string>();
+const writtenMarkup = new WeakMap<Element, { html: string; first: ChildNode | null }>();
 const writtenAttrs = new WeakMap<Element, Map<string, string>>();
-const paintedStructure = new WeakMap<Element, string>();
+const paintedStructure = new WeakMap<Element, { structure: string; first: ChildNode | null }>();
 
 function writeAttr(el: Element, name: string, value: string): void {
   let bag = writtenAttrs.get(el);
@@ -440,9 +440,12 @@ function writeAttr(el: Element, name: string, value: string): void {
 
 /** Assign innerHTML only when the markup changed. */
 export function writeMarkup(node: Element, html: string): void {
-  if (writtenMarkup.get(node) === html) return;
-  writtenMarkup.set(node, html);
+  // React may have restored the still since our last write. Checking node
+  // identity also catches an empty eye group that has children again.
+  const last = writtenMarkup.get(node);
+  if (last?.html === html && last.first === node.firstChild) return;
   node.innerHTML = html;
+  writtenMarkup.set(node, { html, first: node.firstChild });
 }
 
 function shapeStructure(shapes: readonly FrameShape[], ink: string, prefix: string): string {
@@ -464,9 +467,10 @@ function ribbonStops(stops: readonly string[]): string {
 export function paintShapes(parent: Element, shapes: readonly FrameShape[], ink: string, prefix: string): void {
   const structure = shapeStructure(shapes, ink, prefix);
   const expected = shapes.reduce((count, shape) => count + (shape.kind === "ribbon" ? 2 : 1), 0);
-  if (paintedStructure.get(parent) !== structure || parent.childElementCount !== expected) {
-    writeMarkup(parent, shapesMarkup(shapes, ink, prefix));
-    paintedStructure.set(parent, structure);
+  const last = paintedStructure.get(parent);
+  if (last?.structure !== structure || last.first !== parent.firstChild || parent.childElementCount !== expected) {
+    parent.innerHTML = shapesMarkup(shapes, ink, prefix);
+    paintedStructure.set(parent, { structure, first: parent.firstChild });
     return;
   }
   let index = 0;

@@ -67,6 +67,19 @@ describe("sameLivePicture", () => {
 });
 
 describe("paintShapes", () => {
+  // React can restore the still between identical live frames, even at the same child count.
+  it("reclaims the live slices when a redraw replaces the cached nodes", () => {
+    const g = host();
+    const shapes = [slice("body", "outline", 0)];
+    paintShapes(g, shapes, ink, prefix);
+    g.innerHTML = "<g><rect/></g>";
+    paintShapes(g, shapes, ink, prefix);
+    expect(g.firstElementChild?.getAttribute("href")).toBe("#p-outline");
+    g.innerHTML += "<g><rect/></g>";
+    paintShapes(g, shapes, ink, prefix);
+    expect(g.childElementCount).toBe(1);
+  });
+
   it("keeps the slice and eye nodes when only the pose changes", () => {
     const g = host();
     const first = [slice("body", "outline", 0), eye(4)];

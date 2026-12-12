@@ -280,7 +280,7 @@ export const Bubble = memo(function Bubble({
       {/* #2954: the person's photo is a compact rounded thumbnail above their
           words, never inside the colored bubble */}
       {user && !attachmentsOnly && attachments && userGallery("mt-0 mb-1.5")}
-      <div className={cn("flex w-full items-center gap-1.5", user ? "justify-end" : speak ? "flex-col items-start gap-0" : "justify-start")}>
+      <div className={cn("flex w-full items-center gap-1.5", user ? "justify-end" : "justify-start")}>
         {user && (
           <MessageBar
             side="user"
@@ -463,7 +463,6 @@ export const Bubble = memo(function Bubble({
             side="bot"
             time={formatTime(message.at)}
             visible={viewRaw || speaking}
-            beneath={Boolean(speak)}
             beforeMore={speak && <SpeakButton {...speak} />}
             copy={text || undefined}
             onReply={() => onReply(message)}
@@ -484,8 +483,9 @@ export const Bubble = memo(function Bubble({
             />
           </MessageBar>
         )}
-        {speak && <SpeakPlayer messageId={message.id} />}
       </div>
+      {/* Under the line, not in the bar: the time stays in the column the bubble leaves (#5230), the same as a room line. */}
+      {speak && <SpeakPlayer messageId={message.id} />}
       <ReactionChips reactions={message.reactions} selfIds={reactionSelf} bots={bots} end={user} onToggle={(emoji) => toggleReactionOn(message.id, emoji)} />
       {/* always laid out, only faded in: the answer above never moves (2026-10-15) */}
       {!user && !peer && message.turnRun && <TurnRunLine run={message.turnRun} visible={dwell.shown} />}

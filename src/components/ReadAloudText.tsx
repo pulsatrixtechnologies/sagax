@@ -124,6 +124,8 @@ export function ReadAloudText({ enabled, reader, onRead, children }: {
     };
   }, [reader, enabled]);
 
+  // A ready reader is kept out of the tree: every message is plain text
+  // until its own line is read or a word is clicked, which starts the reading.
   if (!enabled && !reader) return children;
 
   const seek = (word: HTMLElement) => {

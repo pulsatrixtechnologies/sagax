@@ -1408,7 +1408,6 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           // unusable reference, so the scanner stays out.
           ...(message ? [remarkPlainPaths] : []),
           unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkCodeFenceInfo, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
-        rehypePlugins={mathPlugin ? [mathPlugin] : []}
         rehypePlugins={mathPlugin ? [...readingWords, mathPlugin] : readingWords}
         remarkRehypeOptions={{ clobberPrefix: prefix }}
         urlTransform={chatUrlTransform}

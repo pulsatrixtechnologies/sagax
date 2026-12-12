@@ -132,7 +132,7 @@ export function RoomTextMessage({
   // #4507: record chips draw from `recordText`; `text` stays the plain words
   const markdownText = m.recordText ? recordTextOf({ text: rawText, recordText: m.recordText }) ?? botText : botText;
   const pin = roomPin(group, m, dispatch);
-  const speak = !user && botText ? { text: botText, botId: speakerBot?.id, messageId: m.id, voiceId: speakerBot?.voice, tts, localVoice } : undefined;
+  const speak = !user && m.kind === "text" && botText ? { text: botText, botId: speakerBot?.id, messageId: m.id, voiceId: speakerBot?.voice, tts, localVoice } : undefined;
   const botMenu = useBotMessageMenu({
     text: botText,
     botId: speakerBot?.id,

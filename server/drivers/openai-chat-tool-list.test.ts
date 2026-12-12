@@ -4,7 +4,7 @@
 // and was never measured keeps the wide list it had. The list keeps one order
 // for the whole conversation: a tool that arrives later goes after the ones
 // listed.
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +17,7 @@ import { voiceCallTurn } from "../testing/voice-call-turns.ts";
 import { voiceCallSection } from "../voice/voice-call-prompt.ts";
 import { availableTools, catalogProfileFromEnv, compactListed, compactToolsEnv, everyAgentToolName } from "./agents-catalog.ts";
 import type { ChatToolDefinition } from "./chat-mcp-tools.ts";
-import { forgetTightChatWindow } from "./chat-size-limit.ts";
+import { fixedPartPastFold, forgetTightChatWindow } from "./chat-size-limit.ts";
 import { createChatToolList, FAST_PROMPT_READ_TOKENS_PER_SECOND, MIN_READ_SAMPLE_TOKENS, READ_SAMPLES, shortToolList } from "./openai-chat-tool-list.ts";
 import type { Completion } from "./openai-chat-types.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
@@ -375,7 +375,7 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
       }, { timeout: 15_000 });
       return bodies.at(-1)!.tools ?? [];
     };
-    return { say, done: () => instance.dispose() };
+    return { say, warm: (input: SendTurnInput) => instance.adapter.sendTurn({ ...input, warmOnly: true }), done: () => instance.dispose() };
   };
   const agentsList = (tools: ChatToolDefinition[]) => tools.find((entry) => entry.function.name === "agents_core")?.function.description;
 
@@ -429,6 +429,7 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-tool-list-window-"));
     dirs.push(dir);
     const script = join(dir, "agents.mjs");
+    // A wide fallback must also drop guide pins. Expose them as extra tools if supplied.
     const fat = Array.from({ length: 8 }, (_, index) => ({ name: `extra_${index}`, description: "n".repeat(4_000), inputSchema: { type: "object", properties: {}, additionalProperties: false } }));
     writeFileSync(script, `const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
       const fat = ${JSON.stringify(fat)};
@@ -441,7 +442,10 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
           const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
           const m = JSON.parse(line);
           if (m.method === "initialize") send({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2024-11-05",capabilities:{tools:{}}}});
-          else if (m.method === "tools/list") send({jsonrpc:"2.0",id:m.id,result:{tools:(process.env.SAGAX_COMPACT_TOOLS || "").includes('"core":"used"') ? [{name:"list_bots",description:"List",inputSchema:{type:"object",properties:{},additionalProperties:false}}] : fat}});
+          else if (m.method === "tools/list") {
+            const compact = JSON.parse(process.env.SAGAX_COMPACT_TOOLS || "{}");
+            send({jsonrpc:"2.0",id:m.id,result:{tools:compact.core === "used" && compact.pinned.length === 0 ? [{name:"list_bots",description:"List",inputSchema:{type:"object",properties:{},additionalProperties:false}}] : fat}});
+          }
         }
       });
     `);
@@ -466,11 +470,14 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-tool-list-pins-"));
     dirs.push(dir);
     const script = join(dir, "agents.mjs");
-    // The chat-turn core (list_bots) and the tools the compact list pins, each about 1 kB.
-    const catalog = ["list_bots", "send_status", "task_list"].map((name) => ({
-      name, description: "d".repeat(1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    // The old fixture offered no guide tool, so it could pass without falling back.
+    // Only the combined mount crosses the fold, including a second server's schema.
+    const catalog = ["list_bots", "send_status", "task_list", "run_with_engine"].map((name) => ({
+      name, description: "d".repeat(name === "run_with_engine" ? 6_000 : 1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
     }));
-    writeFileSync(script, `const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+    const seen = join(dir, "mounts.txt");
+    writeFileSync(script, `import { appendFileSync } from "node:fs";
+      const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
       const catalog = ${JSON.stringify(catalog)};
       let buffer = "";
       process.stdin.setEncoding("utf8");
@@ -483,22 +490,40 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
           if (m.method === "initialize") send({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2024-11-05",capabilities:{tools:{}}}});
           else if (m.method === "tools/list") {
             const compact = JSON.parse(process.env.SAGAX_COMPACT_TOOLS || "{}");
+            if (process.env.SEEN) appendFileSync(process.env.SEEN, JSON.stringify(compact.pinned) + "\\n");
             const pinned = compact.pinned || [];
-            send({jsonrpc:"2.0",id:m.id,result:{tools:catalog.filter((tool) => tool.name === "list_bots" || pinned.includes(tool.name))}});
+            send({jsonrpc:"2.0",id:m.id,result:{tools:process.env.AUDIT_FIXTURE ? [{...catalog[0],name:"lookup",description:"a".repeat(5000)}] : catalog.filter((tool) => tool.name === "list_bots" || pinned.includes(tool.name))}});
           }
         }
       });
     `);
-    const agents = { command: process.execPath, args: [script], env: {} };
-    // A model server of this network: the short list goes out from the first turn, with the turn's own pins.
-    const chat = await fixture(1_000_000, { url: LOCAL });
+    const agents = { command: process.execPath, args: [script], env: { SEEN: seen } };
+    const chat = await fixture(MIN_READ_SAMPLE_TOKENS - 1, { url: LOCAL });
     const window = 4_000;
-    const listed = names(await chat.say({ threadId: "t-pins", contextWindow: window, compactPrompt: { agents: { core: "default", pinned: ["send_status", "task_list"] }, pinned: {} }, integrations: { agents } }));
-    expect(listed).toContain("agents_send_status");
-    expect(listed).toContain("agents_task_list");
-    expect(listed).toContain("agents_list_bots");
-    // The short list is already on the chat-turn core, so the window's fallback leaves it as it is: the pins stay.
-    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("listing the chat-turn core"))).toEqual([]);
+    const input = {
+      threadId: "t-pins", contextWindow: window,
+      compactPrompt: { agents: { core: "default" as const, pinned: ["send_status", "task_list"] }, pinned: { audit: ["lookup"] } },
+      integrations: { agents, custom: { audit: { ...agents, env: { AUDIT_FIXTURE: "1" } } } },
+    };
+    const expanded = await chat.say({ ...input, contextWindow: 32_000 });
+    const pastFold = (tools: ChatToolDefinition[]) => fixedPartPastFold(Buffer.byteLength(JSON.stringify(tools)), window);
+    expect(names(expanded)).toContain("agents_run_with_engine");
+    expect(names(expanded)).toContain("audit_lookup");
+    expect(pastFold(expanded.filter((tool) => tool.function.name !== "audit_lookup"))).toBe(false);
+    expect(pastFold(expanded)).toBe(true);
+    const original = expanded.filter((tool) => tool.function.name !== "agents_run_with_engine");
+    expect(pastFold(original)).toBe(false);
+    expect(names(original)).toEqual(expect.arrayContaining(["agents_list_bots", "agents_send_status", "agents_task_list"]));
+    expect(await chat.say(input)).toEqual(original);
+    // A remembered tight window must go straight to the original core, even during prewarm.
+    const mounts = () => readFileSync(seen, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const beforeWarm = mounts().length;
+    const changed = { ...input.integrations, agents: { ...agents, env: { ...agents.env, REVISION: "2" } } };
+    await chat.warm({ ...input, integrations: changed, text: "" });
+    expect(mounts().slice(beforeWarm)).toEqual([input.compactPrompt.agents.pinned]);
+    expect(await chat.say(input)).toEqual(original);
+    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(1);
+    expect(await chat.say({ ...input, contextWindow: 32_000 })).toEqual(expanded);
     forgetTightChatWindow("t-pins");
     info.mockRestore();
     await chat.done();

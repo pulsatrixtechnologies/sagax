@@ -357,7 +357,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   const prefixWarm = options.localModel ? createPrefixWarm({ complete, busy: () => active.size > 0 }) : undefined;
   const sendTurn = createOpenAIChatSendTurn({
     resolveKey, options, pingModels, rememberWarm, releaseWarm, active, warmThreads,
-    warmToolSessions,
+    warmToolSessions, forTurn: toolList.forTurn,
     messagesFor, unsupportedModels, nextModel, sessionGrants, emit, base, complete,
     reasoningReplayRejected, refuseModel, seesImages, clockLine, prefixWarm,
     turnEnded: (input) => { sentTurns.ended(input); if (input.ok) prefixWarm?.heard(input.cachedInput, input.costUsd); },
@@ -412,7 +412,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         // Also mounts MCP ahead of the first HTTP turn (#1975).
         ...(options.warmSession ? { warmSession: true } : {}),
         ...(options.effortLevels ? { effortLevels: options.effortLevels } : {}) },
-      sendTurn: (turn) => sendTurn(toolList.forTurn(turn)),
+      sendTurn,
       // #1373: this engine keeps no copy of Ask, Edits or Auto (only Full
       // is read at launch). Every other call asks Sagax, which answers at
       // the live level, so a change applies to the next tool call as is.

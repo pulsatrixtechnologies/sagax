@@ -375,9 +375,10 @@ process.stdin.on("data", (chunk) => {
     const seen = join(dir, "seen.txt");
     writeFileSync(seen, "");
     const script = join(dir, "agents.mjs");
-    // One tool per name, each about 1 kB, so a handful of tools fills the window's fold.
+    // The old 1 kB guide fit easily and the empty history hid any trimming.
+    // This guide alone crosses the fold, and adding history would exceed the window.
     const catalog = (names: string[]) => names.map((name) => ({
-      name, description: "d".repeat(1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      name, description: "d".repeat(name === "run_with_engine" ? 20_000 : 1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
     }));
     const slim = catalog(["list_bots"]);
     const fat = catalog(["send_status", "task_list", "connect_github", "run_with_engine"]);
@@ -412,7 +413,9 @@ process.stdin.on("data", (chunk) => {
       (bytes) => bytes > announced * 4 ? { status: 400, body: '{"error":{"code":"context_length_exceeded","message":"past the window"}}' } : null,
       { row: { max_model_len: announced } },
     );
+    const history = transcript(6, 1_000);
     const done = await f.run({
+      transcript: history,
       threadId: "window-pins",
       text: "Reply with one word.",
       images: [],
@@ -424,20 +427,17 @@ process.stdin.on("data", (chunk) => {
     expect(done).toMatchObject({ ok: true });
     expect(f.requests).toHaveLength(1);
     const names = (f.requests[0]!.tools ?? []).map((tool) => tool.function?.name ?? "");
-    // The turn's own pins stay listed through the short list, with the chat-turn core.
-    expect(names).toContain("agents_send_status");
-    expect(names).toContain("agents_task_list");
-    expect(names).toContain("agents_list_bots");
+    expect(names.filter((name) => name.startsWith("agents_")).sort()).toEqual(["agents_list_bots", "agents_send_status", "agents_task_list"]);
+    const sent = f.requests[0]!;
+    expect(fixedPartPastFold(sent.bytes, announced)).toBe(false);
+    expect(fixedPartPastFold(bytesOf(fat.find((tool) => tool.name === "run_with_engine")!.description), announced)).toBe(true);
+    expect(sent.messages.slice(1, -1)).toEqual(history.map(({ role, text }) => ({ role, content: text })));
     expect(f.retries()).toEqual([]);
-    // The short list is what a model server of this network gets from the first turn (D-20261209-059): the chat-turn
-    // core, the turn's own pins, and every tool the guides name (run_with_engine, start_thread ...). It is past the
-    // fold of this window, and the request goes whole at its size: no second, narrower mount follows, and the pins
-    // the turn arrived with are the ones listed.
     const recorded = readFileSync(seen, "utf8").trim().split("\n").filter(Boolean);
-    expect(recorded).toHaveLength(1);
-    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used" });
-    expect(JSON.parse(recorded[0]!).pinned).toEqual(expect.arrayContaining(["send_status", "task_list", "run_with_engine", "start_thread"]));
-    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("listing the chat-turn core"))).toEqual([]);
+    expect(recorded).toHaveLength(2);
+    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used", pinned: expect.arrayContaining(["send_status", "task_list", "run_with_engine", "start_thread"]) });
+    expect(JSON.parse(recorded[1]!)).toMatchObject({ core: "used", pinned: ["send_status", "task_list"] });
+    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(1);
     forgetTightChatWindow("window-pins");
   });
 

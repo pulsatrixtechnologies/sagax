@@ -5,6 +5,7 @@
 import { StrictMode, useEffect, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
+import { PersonaEditorModal } from "../components/persona/PersonaEditorModal";
 import { TeamMapPage } from "../components/TeamMapPage";
 import { loadLocale } from "../lib/i18n";
 import { isProfilePage } from "../lib/profile-views";
@@ -96,8 +97,15 @@ window.fetch = async (input, init) => {
   if (url.includes("/api/remote-hosts")) return json({ available: true, hosts: profile ? [
     { hostname: "Research computer", section: "Research", state: "enrolled", online: true },
   ] : [] });
+  if (params.has("morph")) {
+    const path = new URL(url, location.origin).pathname;
+    if (path.endsWith("/capabilities") || path.endsWith("/credentials/list")) return json({ items: [] });
+    if (path === "/api/mcp/servers") return json({ servers: [] });
+    if (path === "/api/routines") return json({ routines: [], runs: [] });
+    if (path.endsWith("/skills")) return json({ skills: [] });
+  }
   if (url.includes("/api/team-computers")) return json({ computers: [] });
-  if (url.includes("/api/")) return json({});
+  if (url.includes("/api/")) return params.has("morph") ? new Response(null, { status: 404 }) : json({});
   return realFetch(input, init);
 };
 
@@ -112,6 +120,17 @@ function OpenComputers() {
 
 const value = { state, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 const mobile = width < 640;
+
+function MorphGallery() {
+  const [current, dispatch] = useReducer(reducer, state, (initial) => reducer(initial, { type: "showTeamMap" }));
+  return (
+    <BotEditorStore value={{ ...value, state: current, dispatch }}>
+      <main className="app-content-frame relative flex h-dvh min-w-0 flex-col bg-app">
+        {current.personaEditor ? <PersonaEditorModal /> : <TeamMapPage />}
+      </main>
+    </BotEditorStore>
+  );
+}
 
 const host = profile ? (await import("../components/my-profile/MyProfileHost")).MyProfileHost : null;
 
@@ -134,7 +153,7 @@ function ProfileGallery() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {profile ? <ProfileGallery /> : <BotEditorStore value={value}>
+    {params.has("morph") ? <MorphGallery /> : profile ? <ProfileGallery /> : <BotEditorStore value={value}>
       <div data-gallery-sample="team-map" className="flex overflow-hidden bg-app text-ink" style={{ width, height }}>
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
           <TeamMapPage /><OpenComputers />

@@ -85,6 +85,15 @@ describe("showProfile", () => {
   });
 });
 
+it("returns a bot profile opened from a Team Map card to that map", () => {
+  const map = run({ ...on, bots: [{ id: "ada" } as never] }, { type: "showTeamMap" });
+  const profile = run(map, { type: "openPersonaEditor", botId: "ada", fromTeamMap: true });
+  expect(profile.activeView).toBe("chat");
+  expect(run(profile, { type: "closePersonaEditor" })).toMatchObject({ activeView: "team-map", personaEditor: null });
+  // The ordinary profile action still closes into the chat.
+  expect(run(map, { type: "openPersonaEditor", botId: "ada" }, { type: "closePersonaEditor" }).activeView).toBe("chat");
+});
+
 describe("profileBack", () => {
   it("goes to the view's parent, as the mock-up's back does", () => {
     for (const view of PROFILE_VIEWS) {

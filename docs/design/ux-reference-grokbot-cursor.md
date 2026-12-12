@@ -3906,9 +3906,10 @@ with its id; the rest is an agent's choice, named as such.
 - **One window for every record of every plugin** (M-20261127-101): the head
   (the plugin's mark, the kind and number, the title renamed in place, the
   state pills, close), the tabs, the body, and the foot of the opened card.
-- **Opening and closing** (D-20261210-044). The frame grows from its source card
-  or chip in `ui` (200 ms) and fades out in `micro` (120 ms). Both directions
-  use a 120 ms fade under Reduce Motion.
+- **Opening and closing** (D-20261210-041, D-20261210-044). In the app the frame
+  grows from its preview or chip in `ui` (200 ms) and returns to the visible
+  chip in `micro` (120 ms). A missing chip or Reduce Motion gives a 120 ms
+  fade. On desktop the default separate window fades in its own document.
 - **Moved and resized** (M-20261127-101): moved by its head (a double-click
   on its empty part puts it back in the middle), resized by its sides, its
   bottom edge and its bottom corners with the app's one handle look.

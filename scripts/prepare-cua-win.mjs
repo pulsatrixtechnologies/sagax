@@ -36,12 +36,14 @@ const RELEASES = {
     version: "0.61.3",
     file: "cua-driver-rs-0.61.3-windows-x86_64-binary.zip",
     sha256: "4dd46c5a3ab0e46644feeb86b28f8c61b655539337a9ef72702867879763ff82",
+    executableSha256: "b2f49e401932ca9d85e54e9844feee82ae49a96e2fc60aa6bb2578f0b134f480",
     machine: 0x8664,
   },
   arm64: {
     version: "0.61.3",
     file: "cua-driver-rs-0.61.3-windows-arm64-binary.zip",
     sha256: "3a926d3a96da29d9f081d1b927e59c7c38b83b77e6d8e7e10f81b94882d47c7b",
+    executableSha256: "d71934b09df8b1b1653cad2a7e902200864ff48e9a477e495d3b6bb4ce7ddb9a",
     machine: 0xaa64,
   },
 };
@@ -73,32 +75,20 @@ function peMachine(bytes) {
   return bytes.readUInt16LE(pe + 4);
 }
 
-/** Whether `candidate` is cua-driver at the SDK's version for `arch`. A
- * binary this host can run reports its version; one it cannot run (arm64 on
- * an x64 host) is accepted only by its PE machine type, and only when it
- * comes from the pinned release archive (`pinned`). #5321: a pinned official
- * archive whose `--version` probe fails on the runner (empty output, crash)
- * is still accepted after the archive digest and PE machine type match. */
-async function acceptable(candidate, arch, pinned) {
-  if (!candidate || !existsSync(candidate)) return false;
-  if (peMachine(await readFile(candidate)) !== RELEASES[arch].machine) return false;
-  if (!runsHere(arch)) return pinned;
-  const version = await binaryVersion(candidate);
-  if (version === expectedVersion) return true;
-  if (pinned && version === null) {
-    console.warn(`CUA Driver ${expectedVersion} for win32-${arch}: --version probe failed; accepting the pinned release archive`);
-    return true;
-  }
-  return false;
+// Pin the exact executable inside each verified archive. A cached file must
+// prove its own identity too. A marker beside it cannot do that.
+async function matchesRelease(candidate, release) {
+  if (!existsSync(candidate)) return false;
+  const bytes = await readFile(candidate);
+  return peMachine(bytes) === release.machine
+    && createHash("sha256").update(bytes).digest("hex") === release.executableSha256;
 }
 
 async function officialBinary(arch) {
   const release = RELEASES[arch];
   const cache = join(root, "node_modules", ".cache", "openmausbot", `cua-driver-${release.version}-win-${arch}`);
   const cachedBinary = join(cache, "cua-driver.exe");
-  const marker = join(cache, ".verified-sha256");
-  const pinned = existsSync(marker) && (await readFile(marker, "utf8")).trim() === release.sha256;
-  if (await acceptable(cachedBinary, arch, pinned)) return cachedBinary;
+  if (await matchesRelease(cachedBinary, release)) return cachedBinary;
 
   await rm(cache, { recursive: true, force: true });
   await mkdir(cache, { recursive: true });
@@ -116,17 +106,22 @@ async function officialBinary(arch) {
   }
   const archive = join(cache, release.file);
   await writeFile(archive, bytes);
-  if (cross) await run("unzip", ["-q", "-o", archive, "-d", cache], { timeout: 60_000 });
-  else await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-    "Expand-Archive -LiteralPath $env:SAGAX_CUA_ARCHIVE -DestinationPath $env:SAGAX_CUA_EXTRACT"], {
-    env: { ...process.env, SAGAX_CUA_ARCHIVE: archive, SAGAX_CUA_EXTRACT: cache },
+  if (cross) await run("unzip", ["-q", "-o", archive, "cua-driver.exe", "-d", cache], { timeout: 60_000 });
+  else await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($env:SAGAX_CUA_ARCHIVE)
+    try {
+      [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('cua-driver.exe'), $env:SAGAX_CUA_EXTRACT)
+    } finally { $zip.Dispose() }
+  `], {
+    env: { ...process.env, SAGAX_CUA_ARCHIVE: archive, SAGAX_CUA_EXTRACT: cachedBinary },
     timeout: 60_000,
     windowsHide: true,
   });
-  if (!(await acceptable(cachedBinary, arch, true))) {
-    throw new Error(`downloaded CUA Driver is not cua-driver ${expectedVersion} for win32-${arch}`);
+  if (!(await matchesRelease(cachedBinary, release))) {
+    throw new Error(`CUA Driver ${expectedVersion} executable digest or PE mismatch for win32-${arch}`);
   }
-  await writeFile(marker, release.sha256);
   return cachedBinary;
 }
 
@@ -149,16 +144,13 @@ async function stageArch(arch) {
       );
     }
     const candidate = join(realpathSync(nativePackage), "cua_driver.exe");
-    if (!(await acceptable(candidate, arch, false))) {
-      binary = await officialBinary(arch);
-    } else {
-      binary = candidate;
-    }
+    // Only an unpinned local candidate needs a runtime version probe.
+    const usable = runsHere(arch) && existsSync(candidate)
+      && peMachine(await readFile(candidate)) === RELEASES[arch].machine
+      && await binaryVersion(candidate) === expectedVersion;
+    binary = usable ? candidate : await officialBinary(arch);
   }
 
-  if (runsHere(arch) && (await binaryVersion(binary)) !== expectedVersion) {
-    throw new Error(`CUA executable must match SDK ${expectedVersion}`);
-  }
   const details = await stat(binary);
   if (!details.isFile()) {
     throw new Error(`cua-driver is not a file: ${binary}`);

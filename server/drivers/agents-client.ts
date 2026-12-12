@@ -29,7 +29,10 @@ export function createHarnessClient(baseUrl: string, token: string | (() => stri
       signal: init?.signal ?? AbortSignal.timeout(120_000),
       headers: { "content-type": "application/json", authorization: `Bearer ${typeof token === "function" ? token() : token}`, ...init?.headers },
     });
-    const body = (await res.json().catch(() => ({}))) as Json;
+    const parsed: unknown = await res.json().catch(() => undefined);
+    const valid = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
+    if (res.ok && !valid) throw new Error(`Invalid harness response (HTTP ${res.status}). Expected a JSON object.`);
+    const body = valid ? parsed as Json : {};
     return { ok: res.ok, status: res.status, body };
   }
 

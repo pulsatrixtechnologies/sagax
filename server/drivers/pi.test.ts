@@ -1882,6 +1882,26 @@ describe("PiDriver mid-turn steer (fake CLI)", () => {
     await recorder.until((e) => e.type === "turn.completed");
   });
 
+  // A steer written before pi accepted the turn's own prompt starts a run of its own, and pi then
+  // rejects that prompt as already processing: the turn is lost. Refused, the words stay queued for the next turn.
+  it("refuses a steer that arrives before the turn's own prompt is accepted", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "demo-pi-steer-"));
+    const dump = join(dir, "dump.jsonl");
+    await create({ FAKE_PI_DUMP: dump, FAKE_PI_SESSION_DELAY_MS: "800" });
+    const sent = instance.adapter.sendTurn({ threadId: "t-early", text: "queued wake" });
+    await recorder.until((e) => e.type === "turn.started");
+    await expect(instance.adapter.steer!("t-early", "addition to assignment", { steerId: "steer-pi-0003" })).resolves.toBe("refused");
+    await sent;
+    await recorder.until((e) => e.type === "turn.completed");
+    const rows = readFileSync(dump, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { steer?: unknown; prompt?: unknown });
+    expect(rows.some((row) => row.steer)).toBe(false);
+    expect(rows.some((row) => row.prompt)).toBe(true);
+    expect(recorder.events.some((e) => e.type === "steer.received")).toBe(false);
+  });
+
   it("correlates concurrent steers by frame id so a refusal lands only on its own caller", async () => {
     const dir = mkdtempSync(join(tmpdir(), "demo-pi-steer-"));
     const dump = join(dir, "dump.jsonl");

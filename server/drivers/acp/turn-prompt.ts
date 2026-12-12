@@ -144,14 +144,14 @@ const promptIdleMs = promptIdleTimeoutMs();
 const quiet = startQuietWatch(threadId, session, current);
 const sendPrompt = (promptText: string = text) => request(
   "session/prompt",
-  { sessionId, prompt: [{ type: "text", text: promptText }, ...imageBlocks] },
+  { sessionId, prompt: [{ type: "text", text: promptText }, ...imageBlocks, ...(support.promptNote ? [{ type: "text", text: support.promptNote }] : [])] },
   undefined,
   undefined,
   promptIdleMs,
   () => {
     const last = quiet.lastState();
     return `${DRIVER_KIND} sent nothing for ${formatQuietLimit(promptIdleMs)} with no tool running, so the turn was stopped as stuck` +
-      `${last ? ` (last seen: ${lastSeenPhrase(last)})` : ""}. ` +
+      `${last ? ` (last seen: ${lastSeenPhrase(last, support.quietConnection)})` : ""}. ` +
       "Send the message again to retry. On a self-hosted server, SAGAX_ACP_PROMPT_IDLE_TIMEOUT_MS sets this limit (0 turns it off).";
   },
   );

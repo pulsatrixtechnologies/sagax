@@ -237,6 +237,7 @@ export async function preparePiTurn(deps: PiSendDeps, turn: SendTurnInput, optio
     compactionObserved: false,
     responseWaiters: new Map(),
     steerSeq: 0,
+    promptAccepted: false,
     sessionFile: resumeCursor,
     sessionReady: false,
     stderr: "",

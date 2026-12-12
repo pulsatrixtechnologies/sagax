@@ -322,7 +322,7 @@ describe("chat transcript rows", () => {
     vi.stubGlobal("speechSynthesis", { getVoices: () => [] });
     vi.stubGlobal("SpeechSynthesisUtterance", class {});
     const speak = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-      .filter((item) => item.textContent === t("chat.speak.read") || item.textContent === t("chat.speak.needsSetup"))
+      .filter((item) => item.textContent === t("chat.speak.read") || item.textContent === t("chat.speak.needsKey"))
       .map((item) => `${item.textContent}${item.disabled ? " (off)" : ""}`);
     const switchTo = async (provider: "host" | "system") => {
       await rowRendersAfter((current) => reducer(current, { type: "toggleSettings", open: true }));
@@ -333,10 +333,10 @@ describe("chat transcript rows", () => {
       await switchTo("system");
       await openMenus();
       expect(speak()).toEqual([t("chat.speak.read"), t("chat.speak.read")]);
-      // Host voice needs a personal sign-in. An API key cannot enable read aloud.
+      // no speech key on the host, so Host voice cannot read aloud
       await switchTo("host");
       await openMenus();
-      expect(speak()).toEqual([`${t("chat.speak.needsSetup")} (off)`, `${t("chat.speak.needsSetup")} (off)`]);
+      expect(speak()).toEqual([`${t("chat.speak.needsKey")} (off)`, `${t("chat.speak.needsKey")} (off)`]);
     } finally {
       // the stubbed globals go in afterAll
       window.ogb = bridge;

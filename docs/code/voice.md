@@ -319,10 +319,13 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   bot's speech settings. Opt-in `readAloud` preparation confirms that the server
   can keep the clips bound to the same account. The first clip establishes the
   binding. Each seek and prefetch keeps it. Status, preparation and synthesis
-  require the speaker's own sign-in from the shared provider list. API keys
-  and organization accounts cannot serve replies or their short summaries.
-  The player uses character timing from xAI when available and otherwise
-  scales word lengths to the measured clip duration. A browser system voice uses its word boundary events when available.
+  use the shared speech provider order for replies and short summaries.
+  Personal accounts precede keys. Organization credentials require admin
+  authorization. A paid fallback can be offered for a new reading, but the
+  current reading stops if its credential fails or changes. ElevenLabs and
+  xAI supply character starts and Fish Audio supplies segment timestamps.
+  Other clips use word lengths and measured duration. Browser voices use
+  word boundary events when available.
   The `message-actions` gallery's `scene=read-aloud` uses a silent fixture.
 - The xAI key never reaches a client: the server proxies speech to text
   (`/voice/transcribe`) and text to speech (`/voice/speak`, `/voice/voices`);

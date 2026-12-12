@@ -116,13 +116,19 @@ afterEach(async () => {
 });
 
 describe("one-to-one message menu", () => {
-  it("requires personal reply speech even when the call and installed TTS are ready", async () => {
+  it("uses shared speech availability even without a call and explains missing keys and voices", async () => {
+    // A call alone cannot read a reply. Any eligible speech provider can.
     const botId = "bot-reader";
     const props = { botId, text: sentence, messageId: "reply", localVoice: false, tts: { provider: "xai" as const, configured: true, ready: true, voice: "ara" } };
     await refreshVoiceMode(botId, async () => ({ state: "ready", status: { provider: "xai", available: true } }));
     await act(async () => root.render(createElement(SpeakButton, props)));
     const button = host.querySelector<HTMLButtonElement>("[data-read-aloud-trigger]")!;
     expect(button.disabled).toBe(true);
+    expect(button.title).toBe(t("chat.speak.needsSetup"));
+    await act(async () => root.render(createElement(SpeakButton, { ...props, tts: undefined })));
+    expect(button.title).toBe(t("chat.speak.needsKey"));
+    await act(async () => root.render(createElement(SpeakButton, { ...props, tts: { ...props.tts, voice: "", ready: false } })));
+    expect(button.title).toBe(t("chat.speak.needsVoice"));
     await act(async () => {
       await refreshVoiceMode(botId, async () => ({ state: "ready", status: { provider: "xai", available: false, readAloud: true } }));
     });
@@ -176,7 +182,7 @@ describe("one-to-one message menu", () => {
       clicked: { id: "m-nova", text: shown },
       menu: { id: "m-nova", text: shown },
     }));
-    // Summaries share the reply's account restriction, including on a later clip.
+    // Summaries share the reply's binding, including on a later clip.
     expect(speaker.speak).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ messageId: "m-nova:summary", botId: "bot-nova", readAloud: true }));
     await act(async () => host.querySelector<HTMLButtonElement>("[data-more-button]")!.click());
     await act(async () => item(t("chat.reportBug")).click());

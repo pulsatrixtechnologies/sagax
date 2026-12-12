@@ -53,8 +53,6 @@ function harness(options: Options = {}) {
   let clock = 1_000_000;
   const route = createVoiceModeRoutes({
     organization: true,
-    // harness scenarios that expect the org chain: admin allowed org means
-    orgMeansForMembers: () => true,
     speaker: (auth) => (auth.kind === "session" ? people[auth.session.principalId ?? ""] ?? { principalId: "" } : auth.kind === "loopback" && auth.trust === "service" ? null : { principalId: "p-op" }),
     target: (_auth, botId, threadId) => (botId === "b-quasar" ? { botId, botName: "Quasar", threadId: threadId ?? "t-ada", ownerPrincipalId: "p-owner" } : { status: 404, error: "no such bot" }),
     serverKey: () => ORG_KEY,
@@ -173,6 +171,7 @@ describe("voice mode when xAI fails", () => {
   it("answers the reason and its kind, logs it without the key, and never says it vaguely", async () => {
     const lines: string[] = [];
     const { call } = harness({
+      orgMeansForMembers: () => true,
       log: (line) => lines.push(line),
       xai: {
         listVoices: async () => [],
@@ -259,6 +258,7 @@ describe("catalog speech routes", () => {
 
   it("offers the permitted sources before selection, then speaks from the person's and bot's own choices", async () => {
     const { call, usage } = harness({
+      orgMeansForMembers: () => true,
       mediaSourcesFor: async (person, use) => person === "p-ada" && use === "speech" ? [server, computer] : [],
       preference: () => ({ tts: "server:studio", voices: { "server:studio": "reader:fr" }, bots: { "b-quasar": { tts: "computer", voices: { computer: "warm" } } } }),
     });
@@ -293,6 +293,7 @@ describe("catalog speech routes", () => {
     const studio = { id: "server:studio", label: "Studio", baseUrl: "https://studio.test/v1", model: "demo-speech", payer: "me" as const };
     const realtime = { openUpstream: vi.fn(), session: vi.fn() };
     const { call } = harness({
+      orgMeansForMembers: () => true,
       serverKey: () => liveKey,
       mediaSourcesFor: async () => [computer, studio],
       preference: () => ({ tts: studio.id, stt: "computer", bots: { "b-quasar": { tts: "computer", stt: studio.id } } }),
@@ -365,6 +366,7 @@ describe("catalog speech routes", () => {
     let online = true;
     const other = { ...ada, session: { ...ada.session, principalId: "p-other" } };
     const { call, xai, usage } = harness({
+      orgMeansForMembers: () => true,
       people: { "p-ada": { principalId: "p-ada" }, "p-other": { principalId: "p-other" } },
       mediaSourcesFor: async (person, use) => online && person === "p-ada" && use === "speech" ? [computer] : [],
     });
@@ -421,7 +423,7 @@ describe("catalog speech routes", () => {
       ? Response.json({ text: "bonjour" })
       : new Response(new Uint8Array([6]), { headers: { "content-type": "audio/wav" } }));
     vi.stubGlobal("fetch", remote);
-    const { call, xai, usage } = harness({ assertWithinBudget: capped, mediaSourcesFor: async () => [server, localSource], preference: () => ({ stt: "computer" }) });
+    const { call, xai, usage } = harness({ orgMeansForMembers: () => true, assertWithinBudget: capped, mediaSourcesFor: async () => [server, localSource], preference: () => ({ stt: "computer" }) });
     const spoken = await call({ method: "POST", path: "/api/voice/speak", body: { text: "Hello", tts: "computer" } });
     expect(spoken.status).toBe(200);
     const heard = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe", raw: WAV, contentType: "audio/wav" });
@@ -467,7 +469,7 @@ describe("catalog speech routes", () => {
 describe("voice mode routes", () => {
   it("refuses speech and transcription once the spend limit is reached, before any xAI call", async () => {
     const refusal = Object.assign(new Error("spend limit reached"), { status: 409, code: "spend_cap" });
-    const { call, xai, usage } = harness({ assertWithinBudget: () => { throw refusal; } });
+    const { call, xai, usage } = harness({ orgMeansForMembers: () => true, assertWithinBudget: () => { throw refusal; } });
     const speak = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "hello" } });
     expect(speak.status).toBe(409);
     expect(speak.body).toMatchObject({ code: "spend_cap" });
@@ -557,10 +559,11 @@ describe("voice mode routes", () => {
   });
 
   it("reports who pays without the key", async () => {
-    const { call } = harness({ ownKeys: { "sub-ada": OWN_KEY } });
+    const { call } = harness({ orgMeansForMembers: () => true, ownKeys: { "sub-ada": OWN_KEY } });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
+    // Shared speech keys now advertise reply synthesis as well.
     expect(out.body).toEqual({
-      provider: "xai", available: true, realtime: false, organization: true, via: "speaker-key", duplex: true,
+      provider: "xai", available: true, readAloud: true, realtime: false, organization: true, via: "speaker-key", duplex: true,
       key: { source: "perspicax-key", last4: "c0Je" },
       keys: [{ source: "perspicax-key", last4: "c0Je" }, { source: "org-key", last4: "t6Yb" }],
       providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai",
@@ -599,9 +602,10 @@ describe("voice mode routes", () => {
   });
 
   it("keeps read-aloud clips on the bot's voice and original payer when that account fails", async () => {
-    // A personal API key must never stand in for a sign-in, even after a refusal.
+    // Quota can prompt for paid fallback, but cannot change the payer mid-reading.
     const account = "personal-sign-in-fixture";
     const { call, xai, usage } = harness({
+      orgMeansForMembers: () => true,
       grokAccount: async () => account, personalKey: () => MINE_KEY, orgAccount: async () => "org-sign-in-fixture",
       credentialPolicy: () => ({ aspect: "voice", personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: false }),
     });
@@ -613,27 +617,41 @@ describe("voice mode routes", () => {
     expect(first.status).toBe(200);
     expect(first.headers?.["x-read-aloud-binding"]).toEqual(expect.any(String));
     expect(leaks(first.headers)).toBe(false);
-    xai.synthesize.mockRejectedValueOnce(new Error("This account is out of credits."));
+    xai.synthesize.mockRejectedValueOnce(new Error("The xAI account needs credits to generate speech."));
     const failed = await call({ method: "POST", path, body: { ...body, readAloudBinding: first.headers?.["x-read-aloud-binding"] } });
     expect(failed.status).toBe(502);
     expect(xai.synthesize.mock.calls.map(([, voice, key]) => [voice, key])).toEqual([["ara", account], ["ara", account]]);
-    expect(failed.body.confirm).toBeUndefined();
+    expect(failed.body.confirm).toMatchObject({ to: "personal-key" });
     expect(usage).toEqual([expect.objectContaining({ payerPrincipalId: "p-ada" })]);
   });
 
-  // The same rule covers every non-personal source, including both prepare routes.
-  it.each<[string, Options]>([
-    ["organization key", {}],
-    ["organization sign-in", { serverKey: () => undefined, orgAccount: async () => "org-sign-in-fixture" }],
-    ["voice key", { serverKey: () => undefined, personalKey: () => MINE_KEY }],
-    ["Perspicax key", { serverKey: () => undefined, ownKeys: { "sub-ada": OWN_KEY } }],
-    ["server key", { organization: false }],
-  ])("never prepares or bills read aloud on a lone %s", async (_, options) => {
+  // Read aloud shares ordinary speech eligibility. Only organization means need the admin switch.
+  it.each<[string, Options, string]>([
+    ["organization key", { orgMeansForMembers: () => true }, ORG_KEY],
+    ["organization account", { orgMeansForMembers: () => true, serverKey: () => undefined, orgAccount: async () => "org-sign-in-fixture" }, "org-sign-in-fixture"],
+    ["voice key", { personalKey: () => MINE_KEY }, MINE_KEY],
+    ["Perspicax key", { ownKeys: { "sub-ada": OWN_KEY } }, OWN_KEY],
+    ["solo server key", { organization: false }, ORG_KEY],
+  ])("prepares and reads with a %s on both routes", async (_, options, expected) => {
     const { call, xai, usage } = harness(options);
+    const body = { text: "Bonjour", readAloud: true };
+    expect((await call({ method: "GET", path: "/api/voice/status" })).body.readAloud).toBe(true);
+    for (const base of ["/api/bots/b-quasar/voice", "/api/tts"]) {
+      expect((await call({ method: "POST", path: base + "/prepare", body })).body.ready).toBe(true);
+      const first = await call({ method: "POST", path: base + "/speak", body });
+      expect(first.status).toBe(200);
+      expect(first.headers?.["x-read-aloud-binding"]).toEqual(expect.any(String));
+    }
+    expect(xai.synthesize.mock.calls.map((args) => args[2])).toEqual([expected, expected]);
+    expect(usage).toHaveLength(2);
+  });
+
+  it.each([undefined, false])("refuses organization speech when admin permission is %s", async (allowed) => {
+    const { call, xai, usage } = harness({ orgMeansForMembers: allowed === undefined ? undefined : () => allowed, orgAccount: async () => "org-sign-in-fixture" });
     const body = { text: "Bonjour", readAloud: true };
     const base = "/api/bots/b-quasar/voice";
     const status = await call({ method: "GET", path: base + "/status" });
-    expect(status.body.available).toBe(true);
+    expect(status.body.refusal.cause).toBe("server_engine_not_allowed");
     expect(status.body.readAloud).toBeFalsy();
     expect((await call({ method: "POST", path: base + "/prepare", body })).status).toBe(403);
     expect((await call({ method: "POST", path: "/api/tts/prepare", body })).body.ready).toBe(false);
@@ -642,6 +660,22 @@ describe("voice mode routes", () => {
     }
     expect(xai.synthesize).not.toHaveBeenCalled();
     expect(usage).toEqual([]);
+  });
+
+  it("keeps the original payer when a personal account appears and stops on admin revocation", async () => {
+    let allowed = true;
+    let account: string | undefined;
+    const { call, xai, usage } = harness({ orgMeansForMembers: () => allowed, grokAccount: async () => account });
+    const path = "/api/bots/b-quasar/voice/speak";
+    const body = { text: "Hello", readAloud: true };
+    const first = await call({ method: "POST", path, body });
+    const next = { ...body, readAloudBinding: first.headers?.["x-read-aloud-binding"] };
+    account = "new-sign-in";
+    expect((await call({ method: "POST", path, body: next })).status).toBe(200);
+    allowed = false;
+    expect((await call({ method: "POST", path, body: next })).status).toBe(403);
+    expect(xai.synthesize.mock.calls.map((args) => args[2])).toEqual([ORG_KEY, ORG_KEY]);
+    expect(usage.map((entry) => entry.via)).toEqual(["org-key", "org-key"]);
   });
 
   it("allows a solo sign-in without a principal but stops when it is removed", async () => {
@@ -654,36 +688,38 @@ describe("voice mode routes", () => {
     expect(first.status).toBe(200);
     expect(xai.synthesize.mock.calls[0]?.[2]).toBe(account);
     account = undefined;
-    expect((await call({ method: "GET", path: "/api/voice/status" })).body.readAloud).toBeFalsy();
-    expect((await call({ method: "POST", path: "/api/tts/prepare", body })).body.ready).toBe(false);
+    // The server key can start a new reading, never continue this one.
+    expect((await call({ method: "GET", path: "/api/voice/status" })).body.readAloud).toBe(true);
+    expect((await call({ method: "POST", path: "/api/tts/prepare", body })).body.ready).toBe(true);
     expect((await call({ method: "POST", path, body: { ...body, readAloudBinding: first.headers?.["x-read-aloud-binding"] } })).status).toBe(403);
     expect(xai.synthesize).toHaveBeenCalledTimes(1);
     expect(usage).toHaveLength(1);
   });
 
-  it("skips a preferred API provider and refuses to rebind after a sign-in changes", async () => {
-    let account = "original-sign-in";
+  it("honors the preferred speech provider and stops if its key changes", async () => {
+    // Provider choice comes from the shared order, including keyed providers.
+    let key = OWN_KEY;
     const synthesize = vi.fn(async () => ({ bytes: new Uint8Array([7]), mime: "audio/mpeg" }));
     const { call, xai, usage } = harness({
-      grokAccount: async () => account, fish: { synthesize },
-      providerKeys: (provider) => provider === "fish" ? [{ key: OWN_KEY, via: "speaker-key", source: "voice-key", last4: null }] : [],
+      grokAccount: async () => "personal-sign-in", fish: { synthesize },
+      providerKeys: (provider) => provider === "fish" ? [{ key, via: "speaker-key", source: "voice-key", last4: null }] : [],
     });
     const path = "/api/tts/speak";
     const body = { text: "Hello", tts: "fish", readAloud: true };
     const first = await call({ method: "POST", path, body });
     expect(first.status).toBe(200);
-    expect(xai.synthesize.mock.calls[0]?.[2]).toBe(account);
-    account = "replacement-sign-in";
+    expect(synthesize).toHaveBeenCalledTimes(1);
+    key = MINE_KEY;
     for (const readAloudBinding of [first.headers?.["x-read-aloud-binding"], null]) {
       expect((await call({ method: "POST", path, body: { ...body, readAloudBinding } })).status).toBe(403);
     }
-    expect(synthesize).not.toHaveBeenCalled();
-    expect(xai.synthesize).toHaveBeenCalledTimes(1);
+    expect(synthesize).toHaveBeenCalledTimes(1);
+    expect(xai.synthesize).not.toHaveBeenCalled();
     expect(usage).toHaveLength(1);
   });
 
   it("reads a French time and price on the stream, and speaks a note verbatim", async () => {
-    const { call, xai } = harness();
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
     const streamed = await call({ method: "POST", path: "/api/bots/b-quasar/voice/stream", body: { text: "Rendez-vous à 14 h 30, c'est 25 $.", language: "fr" } });
     expect(streamed.status).toBe(200);
     expect(xai.synthesizeStream).toHaveBeenCalledWith("Rendez-vous à 14 heures 30, c'est 25 dollars.", undefined, ORG_KEY, { speed: 1, language: "fr" }, expect.any(AbortSignal));
@@ -695,7 +731,7 @@ describe("voice mode routes", () => {
   });
 
   it("an automatic language reads French when the sentence looks French, never an English one", async () => {
-    const { call, xai } = harness();
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
     await call({ method: "POST", path: "/api/bots/b-quasar/voice/stream", body: { text: "Votre rendez-vous est à 14h30, c'est 25 $.", language: "auto" } });
     expect(xai.synthesizeStream).toHaveBeenCalledWith("Votre rendez-vous est à 14 heures 30, c'est 25 dollars.", undefined, ORG_KEY, { speed: 1, language: "auto" }, expect.any(AbortSignal));
     await call({ method: "POST", path: "/api/bots/b-quasar/voice/stream", body: { text: "Dr Smith will see you at 14h30.", language: "auto" } });
@@ -703,7 +739,7 @@ describe("voice mode routes", () => {
   });
 
   it("speaks a language xAI TTS lacks as auto, on the organization's key", async () => {
-    const { call, xai, usage } = harness();
+    const { call, xai, usage } = harness({ orgMeansForMembers: () => true });
     await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Hola", language: "ca" } });
     expect(xai.synthesize).toHaveBeenCalledWith("Hola", undefined, ORG_KEY, { speed: 1, language: "auto" });
     expect(usage[0]).toMatchObject({ via: "org-key" });
@@ -711,7 +747,7 @@ describe("voice mode routes", () => {
   });
 
   it("validates what it sends to xAI", async () => {
-    const { call, xai } = harness();
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
     const path = "/api/bots/b-quasar/voice/speak";
     expect((await call({ method: "POST", path, body: { text: "x", speed: 3 } })).status).toBe(400);
     expect((await call({ method: "POST", path, body: { text: "x", voice: "../etc" } })).status).toBe(400);
@@ -722,7 +758,7 @@ describe("voice mode routes", () => {
   });
 
   it("transcribes a recorded turn with the language hint", async () => {
-    const { call, xai, usage } = harness();
+    const { call, xai, usage } = harness({ orgMeansForMembers: () => true });
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?language=pt-BR&threadId=t-ada", raw: WAV, contentType: "audio/wav" });
     expect(out.body).toEqual({ text: "hello bot", key: { source: "org-key", last4: "t6Yb" } });
     expect(xai.transcribe).toHaveBeenCalledWith(expect.any(Uint8Array), "audio/wav", ORG_KEY, "pt", [], { format: false });
@@ -731,7 +767,7 @@ describe("voice mode routes", () => {
 
   it("puts how long speech to text took in the thread's Events lens, never the words", async () => {
     const notices: Array<[string, string]> = [];
-    const { call } = harness({ notice: (threadId, message) => notices.push([threadId, message]) });
+    const { call } = harness({ orgMeansForMembers: () => true, notice: (threadId, message) => notices.push([threadId, message]) });
     await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?threadId=t-ada", raw: WAV, contentType: "audio/wav" });
     expect(notices).toHaveLength(1);
     expect(notices[0]![0]).toBe("t-ada");
@@ -741,10 +777,10 @@ describe("voice mode routes", () => {
 
   it("biases speech to text with the call's keyterms, and survives a failing source", async () => {
     const keyterms = vi.fn((target: { botName: string }, speaker: { principalId: string }) => [target.botName, speaker.principalId]);
-    const { call, xai } = harness({ keyterms });
+    const { call, xai } = harness({ orgMeansForMembers: () => true, keyterms });
     await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?threadId=t-ada", raw: WAV, contentType: "audio/wav" });
     expect(xai.transcribe).toHaveBeenLastCalledWith(expect.any(Uint8Array), "audio/wav", ORG_KEY, undefined, ["Quasar", "p-ada"], { format: false });
-    const broken = harness({ keyterms: () => { throw new Error("store down"); } });
+    const broken = harness({ orgMeansForMembers: () => true, keyterms: () => { throw new Error("store down"); } });
     const out = await broken.call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe", raw: WAV, contentType: "audio/wav" });
     expect(out.status).toBe(200);
     expect(broken.xai.transcribe).toHaveBeenLastCalledWith(expect.any(Uint8Array), "audio/wav", ORG_KEY, undefined, [], { format: false });
@@ -803,7 +839,7 @@ describe("voice mode routes", () => {
   });
 
   it("reads auto on a French computer as French with formatting, ignores a malformed locale, and hands back the words without fillers", async () => {
-    const { call, xai } = harness();
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
     xai.transcribe.mockResolvedValueOnce({ text: "Euh, peux-tu regarder le billet euh de CONTOSO?" });
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?language=auto&locale=fr-CA", raw: WAV, contentType: "audio/wav" });
     expect(out.body).toEqual({ text: "Peux-tu regarder le billet de CONTOSO?", key: { source: "org-key", last4: "t6Yb" } });
@@ -822,7 +858,7 @@ describe("voice mode routes", () => {
   });
 
   it("refuses audio it does not recognize", async () => {
-    const { call, xai } = harness();
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe", raw: new Uint8Array([1, 2, 3, 4, 5]), contentType: "audio/wav" });
     expect(out.status).toBe(415);
     expect(xai.transcribe).not.toHaveBeenCalled();
@@ -830,6 +866,7 @@ describe("voice mode routes", () => {
 
   it("never echoes the key in a provider error", async () => {
     const { call } = harness({
+      orgMeansForMembers: () => true,
       xai: {
         listVoices: async () => { throw new Error(`bad key ${ORG_KEY}`); },
         synthesize: async () => { throw new Error(`bad key ${ORG_KEY}`); },
@@ -844,13 +881,13 @@ describe("voice mode routes", () => {
   });
 
   it("lists voices with labels only", async () => {
-    const { call } = harness();
+    const { call } = harness({ orgMeansForMembers: () => true });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/voices" });
     expect(out.body).toEqual({ voices: [{ id: "ara", label: "Ara" }, { id: "eve", label: "Eve" }], provider: "xai", key: { source: "org-key", last4: "t6Yb" } });
   });
 
   it("rate limits each person", async () => {
-    const { call, advance } = harness();
+    const { call, advance } = harness({ orgMeansForMembers: () => true });
     for (let i = 0; i < VOICE_MODE_RATE.max; i++) await call({ method: "GET", path: "/api/bots/b-quasar/voice/voices" });
     expect((await call({ method: "GET", path: "/api/bots/b-quasar/voice/voices" })).status).toBe(429);
     advance(VOICE_MODE_RATE.windowMs);
@@ -932,6 +969,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   it("speaks on the next key when the first has no credits, names both, and remembers it for the next sentences", async () => {
     const lines: string[] = [];
     const { call, xai, usage, advance } = harness({
+      orgMeansForMembers: () => true,
       log: (line) => lines.push(line),
       ownKeys: { "sub-ada": OWN_KEY },
       personalKey: () => MINE_KEY,
@@ -966,7 +1004,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   });
 
   it("transcribes on the organization's key when both of the person's keys are refused, and the answer names them", async () => {
-    const { call, xai } = harness({ ownKeys: { "sub-ada": OWN_KEY }, personalKey: () => MINE_KEY });
+    const { call, xai } = harness({ orgMeansForMembers: () => true, ownKeys: { "sub-ada": OWN_KEY }, personalKey: () => MINE_KEY });
     xai.transcribe.mockImplementation(async (_audio, _mime, key) => {
       if (key === MINE_KEY) throw new Error(CREDITS);
       if (key === OWN_KEY) throw new Error(REJECTED);
@@ -982,7 +1020,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
 
   it("names the first cause when every key is out of funds, with the org key behind it", async () => {
     const lines: string[] = [];
-    const { call, xai } = harness({ log: (line) => lines.push(line), ownKeys: { "sub-ada": OWN_KEY } });
+    const { call, xai } = harness({ orgMeansForMembers: () => true, log: (line) => lines.push(line), ownKeys: { "sub-ada": OWN_KEY } });
     xai.synthesize.mockRejectedValue(new Error(CREDITS));
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak?locale=en", body: { text: "Bonjour." } });
     expect(out.status).toBe(502);
@@ -1009,7 +1047,8 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   it("only ever has one key on a solo server, named as the server's", async () => {
     const { call } = harness({ organization: false, speaker: () => ({ principalId: "" }) });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
-    expect(out.body).toEqual({ provider: "xai", available: true, realtime: false, via: "server", duplex: true, key: { source: "server", last4: "t6Yb" }, keys: [{ source: "server", last4: "t6Yb" }], providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai" });
+    // Shared speech keys now advertise reply synthesis as well.
+    expect(out.body).toEqual({ provider: "xai", available: true, readAloud: true, realtime: false, via: "server", duplex: true, key: { source: "server", last4: "t6Yb" }, keys: [{ source: "server", last4: "t6Yb" }], providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai" });
   });
 
   const ACCOUNT = "grk-ACCOUNTfake1Aa2Bb3Cc4Dd";
@@ -1038,7 +1077,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   });
 
   it("serves a person who has nothing of their own on the organization's Grok account, with no API key at all (#5200)", async () => {
-    const { call, xai } = harness({ serverKey: () => undefined, orgAccount: async () => ORG_ACCOUNT });
+    const { call, xai } = harness({ orgMeansForMembers: () => true, serverKey: () => undefined, orgAccount: async () => ORG_ACCOUNT });
     const status = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
     expect(status.body).toMatchObject({ available: true, via: "org-key", key: { source: "org-account", last4: null }, keys: [{ source: "org-account", last4: null }] });
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Bonjour." } });
@@ -1138,7 +1177,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   // on with the paid key still comes with it
   it("still offers the paid key when the first cause is a refusal and an account behind it is dry", async () => {
     const policy = { aspect: "voice" as const, personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: false };
-    const { call, xai } = harness({ grokAccount: async () => ACCOUNT, orgAccount: async () => ORG_ACCOUNT, credentialPolicy: () => policy });
+    const { call, xai } = harness({ orgMeansForMembers: () => true, grokAccount: async () => ACCOUNT, orgAccount: async () => ORG_ACCOUNT, credentialPolicy: () => policy });
     xai.synthesize.mockImplementation(async (_text, _voice, key) => {
       throw new Error(key === ACCOUNT ? refusal(401) : CREDITS);
     });
@@ -1161,7 +1200,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
   });
 
   it("says why in one line when the account and every API key are out of credits, and places no call", async () => {
-    const { call, xai } = harness({ grokAccount: async () => ACCOUNT, ownKeys: { "sub-ada": OWN_KEY } });
+    const { call, xai } = harness({ orgMeansForMembers: () => true, grokAccount: async () => ACCOUNT, ownKeys: { "sub-ada": OWN_KEY } });
     xai.synthesize.mockRejectedValue(new Error(CREDITS));
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak?locale=en", body: { text: "Bonjour." } });
     expect(out.status).toBe(502);
@@ -1236,6 +1275,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
       synthesize: vi.fn(async (): Promise<{ bytes: Uint8Array; mime: string }> => { throw new Error("ElevenLabs rejected the key or its permissions (Voices and Text to Speech). Check the ElevenLabs key in Settings > Voice."); }),
     };
     const { call, xai } = harness({
+      orgMeansForMembers: () => true,
       grokAccount: async () => ACCOUNT,
       openai, elevenlabs,
       providerKeys: (provider) => provider === "openai"
@@ -1353,6 +1393,7 @@ describe("voice mode with OpenAI and ElevenLabs (2026-10-29)", () => {
       synthesize: vi.fn(async (_text: string, _voice: string | undefined, _key: string, _options: { speed?: number; language?: string }) => (options.eleven ? options.eleven() : { bytes: new Uint8Array([9]), mime: "audio/mpeg" })),
     };
     const h = harness({
+      orgMeansForMembers: () => true,
       ...(options.noXai ? { serverKey: () => undefined } : {}),
       openai,
       elevenlabs,
@@ -1456,6 +1497,7 @@ describe("voice mode with OpenAI and ElevenLabs (2026-10-29)", () => {
     const transcribe = vi.fn(async (_audio: Uint8Array, _mime: string, _key: string) => ({ text: "Bonjour Nimbus" }));
     const notices: string[] = [];
     const { call, xai, usage } = harness({
+      orgMeansForMembers: () => true,
       openai: { transcribe, synthesize: async () => ({ bytes: new Uint8Array([1]), mime: "audio/mpeg" }) },
       providerKeys: (provider) => (provider === "openai" ? [{ key: OPENAI_KEY, via: "speaker-key", source: "voice-key", last4: "8Qq", payerPrincipalId: "p-ada" }] : []),
       preference: () => ({ voice: "", speed: 1, language: "auto", stt: "openai" }),
@@ -1488,7 +1530,7 @@ describe("the provider a person's Auto speaks with (#4231)", () => {
   });
 
   it("is xAI when an xAI key serves the person first", async () => {
-    const { call, route } = harness({ openai, providerKeys: openaiKey } as Options);
+    const { call, route } = harness({ orgMeansForMembers: () => true, openai, providerKeys: openaiKey } as Options);
     expect((await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" })).body.tts).toBe("xai");
     expect(await route.autoSpeakingProvider(person)).toBe("xai");
   });

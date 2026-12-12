@@ -339,7 +339,7 @@ export interface VoiceKeyState extends VoiceKeyInfo {
 }
 
 export interface VoiceModeStatus {
-  /** A personal sign-in can synthesize reply clips independently of calls. */
+  /** An eligible speech provider can synthesize reply clips independently of calls. */
   readAloud?: true;
   provider: "xai";
   available: boolean;

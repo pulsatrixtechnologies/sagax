@@ -25,13 +25,15 @@ export type SpeakProps = {
 };
 
 /** The button and both message menus start or control the same reader. */
-export function useSpeakAction({ text, botId, messageId, voiceId, localVoice }: SpeakProps) {
+export function useSpeakAction({ text, botId, messageId, voiceId, tts, localVoice }: SpeakProps) {
   const speech = useSpeech();
   const status = useVoiceModeStatus(localVoice ? "" : botId ?? "");
   const mine = speech.messageId === messageId && speech.status !== "idle";
   const reader = mine ? speech.reader : undefined;
   const ready = mine || localVoice || status?.readAloud === true;
-  const label = t(mine ? "chat.speak.stop" : ready ? "chat.speak.read" : "chat.speak.needsSetup");
+  const label = ready ? t(mine ? "chat.speak.stop" : "chat.speak.read")
+    : !tts?.configured && (tts?.provider ?? "elevenlabs") === "elevenlabs" ? t("chat.speak.needsKey")
+    : t(tts?.configured && !(voiceId || tts.voice) ? "chat.speak.needsVoice" : "chat.speak.needsSetup");
 
   const start = (from?: ReadPosition) => {
     if (ready) void speaker.speak(text, { botId, messageId, voiceId, readAloud: from ?? true });

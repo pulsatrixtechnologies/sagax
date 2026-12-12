@@ -1821,6 +1821,7 @@ function adoptKeptChild(proc, port, listening) {
     isShuttingDown: () => desktopShutdownStarted,
     adopt: serverSupervisor.adoptPending,
     log: slog,
+    onChildReadable: () => localComputerGrant.attach(proc),
   }).catch((error) => {
     slog(`late server probe failed: ${error.message}`);
     return "failed";
@@ -1947,18 +1948,17 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   // Main's own time-boxed calls to the server (refreshSharedComputersAllowed)
   // wait for this, not for the open port.
   localServerAnswering = probe.then(() => undefined, () => undefined);
-  // The window signs in locally only once the child holds this app's mutation
-  // capability, so the boot confirms it before calling itself good
-  // (electron/server-boot-probe.mjs, authorizeDesktopServerBoot): the capability
-  // is re-sent the moment the child can read a message, and a refusal either
-  // fails the boot, where the health answer proved the child listens, or is
-  // logged, where the early listener opened the window while the server loads.
+  // Mutation capability and this computer's grant are re-sent once the child
+  // can read (electron/server-boot-probe.mjs): the spawn post races its
+  // listener. A refusal fails a health-ready boot, and is only logged when
+  // the early listener already opened the window.
   const answered = await Promise.race([portOpened, probe]);
   const identity = await authorizeDesktopServerBoot({
     proc, port, probe, identity: answered, log: (line) => slog(line),
     capability: { token: desktopMutationToken, companionToken: companionMutationToken },
     isCurrent: () => serverSupervisor.isCurrent(proc) && !serverSupervisor.isClaimed(proc),
     shuttingDown: () => desktopShutdownStarted,
+    onChildReadable: () => localComputerGrant.attach(proc),
   });
   if (serverSupervisor.isClaimed(proc)) return { proc: null, abort: true };
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };

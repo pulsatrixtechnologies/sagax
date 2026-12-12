@@ -36,8 +36,9 @@ const FIELD = "w-full min-w-0 border border-[var(--settings-card-line)] text-ink
 export const PANEL_FIELD = `${FIELD} rounded-lg bg-app px-2.5 py-2 text-[13px] leading-[18px]`;
 /** A text field on the panel's own ground (the foot's composer, the editor): the card's fill. */
 export const PANEL_GROUND_FIELD = `${FIELD} rounded-xl bg-[var(--settings-card)] px-3 py-2.5 text-[13px] leading-[18px]`;
-/** A field that grows with what is written in it, up to a few lines. */
-export const PANEL_GROWING = "field-sizing-content max-h-40 min-h-[56px] resize-none";
+/** A field that grows with what is written in it, up to a few lines, and
+ * keeps its drag handle so a long draft can be given more room. */
+export const PANEL_GROWING = "field-sizing-content max-h-40 min-h-[56px] resize-y";
 /** A row's icon action (delete, remove): 28px, the hover wash, a pressed tone. */
 export const PANEL_ICON_BUTTON = "ui-icon-button shrink-0 enabled:active:bg-selected";
 /** A row that is itself a choice (a version, a design system). */

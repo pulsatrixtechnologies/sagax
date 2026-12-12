@@ -163,6 +163,8 @@ describe("Comments", () => {
     expect(side().querySelector("[data-page-side-empty]")?.textContent).toContain(t("pages.comments.empty"));
     const field = side().querySelector<HTMLTextAreaElement>("[data-page-side-footer] textarea")!;
     expect(field.getAttribute("aria-label")).toBe(t("pages.comments.add"));
+    // the field keeps its drag handle for a long draft, beside its growth
+    expect(field.className).toContain("resize-y");
     expect(side().querySelector<HTMLButtonElement>("[data-page-comment-add]")!.disabled).toBe(true);
     expect(side().querySelector("[role=switch]")?.closest("label")?.textContent).toContain(t("pages.readers.title"));
     expectKeyboardReach(3);
@@ -260,6 +262,8 @@ describe("Annotate", () => {
     expect(side().querySelector("ol")?.getAttribute("aria-label")).toBe(t("pages.annotate.count", { count: "1" }));
     const note = side().querySelector("[data-page-annotation='1']")!;
     expect(note.querySelector("textarea")?.getAttribute("aria-label")).toBe(t("pages.annotate.note", { n: "1" }));
+    // the note's field keeps its drag handle for a long draft, beside its growth
+    expect(note.querySelector("textarea")!.className).toContain("resize-y");
     expect(named(t("pages.annotate.remove"))).toBeDefined();
     expect(note.querySelector("[data-page-annotation-keep]")?.textContent).toBe(t("pages.annotate.asComment"));
     const fold = named(t("pages.annotate.messagePreview"))!;

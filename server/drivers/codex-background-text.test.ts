@@ -228,6 +228,32 @@ describe("codexBackgroundProviderArgs", () => {
     expect(argsFor('[model_providers.mygw]\nbase_url = "https://gw.example/v1"\n').config).toBeNull();
   });
 
+  // An override's dotted path cannot spell a header name with a dot in it, and env_http_headers names a header the same
+  // way: read key by key, such a header was in neither. The table goes in the call's own config, the name as written.
+  it("keeps a header whose quoted name holds a dot: the table goes in a config of the call's own, under the name the person wrote", () => {
+    const carried = [
+      'model_providers.mygw.base_url = "https://gw.example/v1"',
+      'model_providers.mygw.http_headers."X.Team" = "invented-team"',
+      'model_providers.mygw.http_headers.Plain = "invented-plain"', "",
+    ].join("\n");
+    for (const toml of [
+      '[model_providers]\nmygw = { base_url = "https://gw.example/v1", http_headers = { "X.Team" = "invented-team", Plain = "invented-plain" } }\n',
+      '[model_providers.mygw]\nbase_url = "https://gw.example/v1"\n[model_providers.mygw.http_headers]\n"X.Team" = "invented-team"\nPlain = "invented-plain"\n',
+      'model_providers.mygw.base_url = "https://gw.example/v1"\nmodel_providers.mygw.http_headers."X.Team" = "invented-team"\nmodel_providers.mygw.http_headers.Plain = "invented-plain"\n',
+    ]) {
+      const { args, env, config } = argsFor(toml);
+      expect(args, toml).toEqual([]);
+      expect(env, toml).toEqual({ CODEX_HOME: home });
+      expect(config, toml).toBe(carried);
+    }
+    // a name with a quote or a space in it is written as TOML reads it back; a single-quoted name is the same name
+    const odd = argsFor('[model_providers.mygw]\nbase_url = "https://gw.example/v1"\nhttp_headers = { "X \\"Team\\"" = "invented-team", \'Y.Team\' = "invented-other" }\n');
+    expect(odd.args).toEqual([]);
+    expect(odd.config).toContain('model_providers.mygw.http_headers."X \\"Team\\"" = "invented-team"\nmodel_providers.mygw.http_headers."Y.Team" = "invented-other"\n');
+    // a plain name stays in the environment, as before
+    expect(argsFor('[model_providers.mygw]\nbase_url = "https://gw.example/v1"\nhttp_headers = { "X-Team" = "invented-team" }\n').config).toBeNull();
+  });
+
   it("leaves those keys out, in argv as in a file, for a provider that signs in with the person's Codex account", () => {
     // that sign-in is read from the person's own Codex home, which a home made for the call does not have
     const { args, overrides, config } = argsFor([
@@ -404,6 +430,26 @@ describe("Codex generateMemoryText (fake CLI)", () => {
     expect(seen?.files).toBe(1);
     if (process.platform !== "win32") expect(seen?.mode).toBe(0o600);
     expect(env.CODEX_HOME).toBe(own);
+  }, 30_000);
+
+  it("runs a gateway that asks for a header with a dot in its name with that header in the call's own config, and nothing of it in argv", async () => {
+    const own = join(scratch, ".codex");
+    writeFileSync(join(own, "config.toml"), '[model_providers]\nmygw = { name = "My gateway", base_url = "http://127.0.0.1:9/v1", http_headers = { "X.Team" = "invented-team" } }\n');
+    let seen: string | undefined;
+    const spawn: typeof spawnCli = (cli, argv, options) => {
+      seen = readFileSync(join(String(options.env?.CODEX_HOME), "config.toml"), "utf8");
+      return spawnCli(cli, argv, options);
+    };
+    const env = { ...process.env, CODEX_HOME: own, FAKE_CODEX_TEXT_LOG: log, FAKE_CODEX_TEXT_REPLY: "through the gateway" };
+    await expect(runCodexOneShot({
+      spawn, kill: killCliTree, cli: FAKE_CLI, env, prompt: "hello", model: "glm-5", modelProvider: "mygw",
+      providerArgs: codexBackgroundProviderArgs(env, "mygw::glm-5"), providerConfig: codexBackgroundProviderConfig(env, "mygw::glm-5"),
+    })).resolves.toBe("through the gateway");
+    expect(seen).toBe('model_providers.mygw.name = "My gateway"\nmodel_providers.mygw.base_url = "http://127.0.0.1:9/v1"\nmodel_providers.mygw.http_headers."X.Team" = "invented-team"\n');
+    const [call] = calls();
+    expect(call!.argv.join(" ")).not.toMatch(/invented|X\.Team|http_headers/);
+    expect(JSON.stringify(call!.env)).not.toContain("invented");
+    expect(existsSync(call!.env.CODEX_HOME!)).toBe(false);
   }, 30_000);
 
   it("runs once more on the bot's own model when OpenAI blocks this region, then goes straight there", async () => {

@@ -2,9 +2,10 @@
 // call on one fails with "Model provider `x` not found" (codex-cli 0.167). Such a call carries the provider's own
 // table as `-c` overrides (upstream #4833). Security: a bearer token or a header, however its table is written (its
 // own table, a dotted key or an inline table), moves into the child's environment instead of argv, where a process
-// listing would show it; a header that cannot be read as a string is left out (upstream #8626). What neither argv nor
-// the environment can carry (a query parameter, an address with a query or a sign-in in it) goes with the whole table
-// in a config.toml of the call's own (codexConfigProviderFile): Codex has no environment form for those.
+// listing would show it; a header that cannot be read as a string is left out. What neither argv nor the environment
+// can carry (a query parameter, an address with a query or a sign-in in it, a header whose quoted name holds a dot)
+// goes with the whole table in a config.toml of the call's own (codexConfigProviderFile): Codex has no environment
+// form for those.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -59,10 +60,11 @@ function declared(env: Record<string, string | undefined>, modelId: string | nul
   return null;
 }
 
-/** An entry a `-c` override must not carry: its value may hold a key Codex reads from no environment variable (a query
- * parameter, an address with a query or a sign-in in it). */
+/** An entry a `-c` override must not or cannot carry: its value may hold a key Codex reads from no environment variable
+ * (a query parameter, an address with a query or a sign-in in it), or a name on its path is not a bare key (a quoted
+ * header name with a dot in it), which neither an override's dotted path nor `env_http_headers` can spell. */
 function fileOnly({ path, raw }: Entry): boolean {
-  if (path[0] === "query_params") return true;
+  if (path[0] === "query_params" || !path.every((part) => BARE_KEY.test(part))) return true;
   const address = path.join(".") === "base_url" ? stringValue(raw) : null;
   if (address === null) return false;
   const url = URL.canParse(address) ? new URL(address) : null;
@@ -207,7 +209,7 @@ function overrides(env: Record<string, string | undefined>, provider: string, en
   const bearer = token ? stringValue(token.raw) : null;
   let headers = 0;
   for (const { path, raw } of entries) {
-    if (!path.every((part) => BARE_KEY.test(part)) || fileOnly({ path, raw }) || path[0] === "experimental_bearer_token" || (bearer !== null && path[0] === "env_key")) continue;
+    if (fileOnly({ path, raw }) || path[0] === "experimental_bearer_token" || (bearer !== null && path[0] === "env_key")) continue;
     const value = path[0] === "http_headers" && path.length === 2 ? stringValue(raw) : null;
     if (value === null) {
       if (path[0] !== "http_headers") set(path.join("."), raw);

@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
 import { filterModelSections, type ModelMenuRow, type ModelMenuSection } from "@/lib/model-menu";
 import { favoriteKey, toggleModelFavorite } from "@/lib/model-favorites";
 import { modelKey, modelOffer, type ModelSwitches } from "../../../shared/offered-models";
-import { speedControl } from "../../../shared/accepted-choices";
+import { speedMenu } from "../../../shared/accepted-choices";
 import { fastBaseOf, fastTwinOf, modelDefaultEffort, modelEffortLevels } from "../../../shared/model-capabilities";
 import { AUTO_OPTIMIZE_VALUES, autoOptimizeOf, type AutoOptimize } from "../../../shared/model-auto-optimize";
 import type { EffortLevel } from "../../../shared/wire";
@@ -23,7 +23,7 @@ import { FIELD, Switch } from "../SettingsPrimitives";
 import { ShowMoreFold } from "../ShowMoreFold";
 import { AcceptedChoiceNote, EffortSegments } from "../ModelMenuSettings";
 import { SegmentedChoice } from "../SegmentedChoice";
-import { engineSections } from "../ModelMenu";
+import { engineSections } from "@/lib/model-menu";
 import { MODELS_SHOWN, switchableModels, toggledList } from "../settings/ModelSwitchesSettings";
 import { providerOfModel } from "../../../shared/model-provider";
 import { EffortRow } from "./EffortControls";
@@ -128,8 +128,10 @@ export function ModelManager({
 
   const activeOptions = active?.models.options ?? [];
   const activeOption = activeOptions.find((option) => option.id === selection.model);
+  const modelAcceptsSpeed = Boolean(active && (fastBaseOf(activeOptions, selection.model) || fastTwinOf(activeOptions, selection.model)));
   const fastBase = active && !autoOn ? fastBaseOf(activeOptions, selection.model) : undefined;
   const fastTwin = active && !autoOn ? fastTwinOf(activeOptions, selection.model) : undefined;
+  const speed = speedMenu({ autoOn, modelAcceptsSpeed, savedFast: selection.fast?.model ?? null });
   const engineEfforts = active?.capabilities?.effortLevels;
   const efforts = active?.capabilities?.modelVariants ? [] : modelEffortLevels(activeOption, engineEfforts);
   const optimize = autoOptimizeOf(selection.autoOptimize);
@@ -239,7 +241,7 @@ export function ModelManager({
           {error && <p role="alert" className="px-1 text-[12px] text-danger">{error}</p>}
         </div>
 
-        {advanced && active && (fastBase || fastTwin || Boolean(selection.fast?.model) || efforts.length > 0 || selection.effort || active.capabilities?.modelVariants) && (
+        {advanced && active && (speed.show || efforts.length > 0 || selection.effort || active.capabilities?.modelVariants) && (
           <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-border px-5 py-3" data-model-manager-settings="">
             {active.capabilities?.modelVariants ? (
               <EffortRow bot={bot} threadId={threadId} updateBotDefault={Boolean(threadId)} compact
@@ -253,7 +255,6 @@ export function ModelManager({
               </div>
             )}
             {(() => {
-              const speed = speedControl({ accepted: Boolean(fastBase || fastTwin), savedFast: selection.fast?.model ?? null });
               if (!speed.show) return null;
               return (
                 <label className="flex items-center gap-2 text-[12.5px] text-ink-secondary">

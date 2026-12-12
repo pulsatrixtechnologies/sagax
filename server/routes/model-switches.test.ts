@@ -173,4 +173,23 @@ describe("GET/PUT /api/me/models", () => {
     expect((await call(handler, "PUT", { summaryModel: null }))?.body).toMatchObject({ summaryModel: null });
     expect(kept.get("p1")).toBeNull();
   });
+
+  it("refuses a summary model that is off the list or not assigned, and does not save it", async () => {
+    const kept = new Map<string, { instanceId: string; model: string } | null>();
+    const handler = createModelSwitchRoutes({
+      org: () => [], owner: (auth) => ((auth as { who?: string }).who ?? null), mine: () => [], save: () => {},
+      favorites: () => [], saveFavorites: () => {},
+      summaryModel: {
+        read: (owner) => kept.get(owner) ?? null,
+        refusal: (value) => value.model === "nimbus-paid" || value.instanceId === "missing" ? "Choose a model from the provider list." : null,
+        save: (owner, value) => { kept.set(owner, value); },
+      },
+    });
+    expect(await call(handler, "PUT", { summaryModel: { instanceId: "missing", model: "nimbus-paid" } })).toEqual({ status: 400, body: { error: "Choose a model from the provider list." } });
+    expect(kept.has("p1")).toBe(false);
+    const mine = { instanceId: "desk", model: "nimbus-local" };
+    expect((await call(handler, "PUT", { summaryModel: mine }))?.body).toMatchObject({ summaryModel: mine });
+    expect(kept.get("p1")).toEqual(mine);
+    expect((await call(handler, "PUT", { summaryModel: null }))?.body).toMatchObject({ summaryModel: null });
+  });
 });

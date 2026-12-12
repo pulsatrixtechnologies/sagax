@@ -99,6 +99,8 @@ export interface SideJobsDeps {
   signIn?: (botId: string, instance: SideJobInstance, call: TextCall) => TextCall;
   /** The person's summary model, when they have chosen one. Absent: the bot's own. */
   summaryModel?: (bot: SideJobBot) => SummaryModel | null;
+  /** Why a chosen summary model must not run, or null. Absent: the checks below. */
+  summaryRefusal?: (choice: SummaryModel) => string | null;
 }
 
 export interface SideJobs {
@@ -120,22 +122,23 @@ function ownCall(job: SideJob, instance: SideJobInstance): TextCall | undefined 
   return call?.bind(instance);
 }
 
-/** The summary model when the person chose one and that engine can write.
- * Otherwise the bot's own call. A missing engine is not a silent other model. */
-function compactionCall(
+/** The chosen summary writer for a compaction, before the bot's engine or the
+ * helper. Unset: the caller keeps today's own-engine then helper order.
+ * Chosen but unusable: nobody else receives the transcript. */
+function chosenCompactionWriter(
   deps: SideJobsDeps,
   bot: SideJobBot,
-  own: SideJobInstance,
-  call: TextCall,
-  model: string | undefined,
-): { call: TextCall; model?: string } {
+): { status: "unset" } | { status: "blocked" } | { status: "ready"; call: TextCall; model: string } {
   const summary = deps.summaryModel?.(bot) ?? null;
-  if (!summary) return { call, ...(model ? { model } : {}) };
-  if (summary.instanceId === own.instanceId) return { call, model: summary.model };
-  const other = deps.instance(summary.instanceId);
-  const otherUnsigned = other && other.enabled && !deps.refusal(other) ? ownCall("compaction", other) : undefined;
-  if (!other || !otherUnsigned) return { call, ...(model ? { model } : {}) };
-  return { call: deps.signIn ? deps.signIn(bot.id, other, otherUnsigned) : otherUnsigned, model: summary.model };
+  if (!summary) return { status: "unset" };
+  if (deps.summaryRefusal?.(summary)) return { status: "blocked" };
+  const instance = deps.instance(summary.instanceId);
+  if (!instance || !instance.enabled || deps.refusal(instance)) return { status: "blocked" };
+  if (deps.modelAllowed && !deps.modelAllowed({ instanceId: summary.instanceId, model: summary.model })) return { status: "blocked" };
+  const unsigned = ownCall("compaction", instance);
+  if (!unsigned) return { status: "blocked" };
+  const call = deps.signIn ? deps.signIn(bot.id, instance, unsigned) : unsigned;
+  return { status: "ready", call, model: summary.model };
 }
 
 export function createSideJobs(deps: SideJobsDeps): SideJobs {
@@ -228,7 +231,18 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
   return {
     text(job, botId, at = {}) {
       const bot = deps.bot(botId);
-      const own = at.instance ?? (bot ? deps.instance(bot.modelSelection.instanceId) : null);
+      if (!bot) return null;
+      if (job === "compaction") {
+        const chosen = chosenCompactionWriter(deps, bot);
+        if (chosen.status === "blocked") return null;
+        if (chosen.status === "ready") {
+          return {
+            via: "engine",
+            generateText: (prompt, options) => chosen.call(prompt, { ...options, model: chosen.model }),
+          };
+        }
+      }
+      const own = at.instance ?? deps.instance(bot.modelSelection.instanceId);
       // A bot without an engine, or on one the organisation disallows, gets no
       // model step at all. That holds for the helper too: it stands in for an
       // engine that cannot write, never for one that may not be used.
@@ -255,12 +269,9 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
         // a local queue that serves interactive work first would put that turn
         // behind its own summary (#5928).
         if (job === "compaction") {
-          const picked = compactionCall(deps, bot, own, call, model);
           return {
             via: "engine",
-            generateText: picked.model
-              ? (prompt, options) => picked.call(prompt, { ...options, model: picked.model })
-              : picked.call,
+            generateText: model ? (prompt, options) => call(prompt, { ...options, model }) : call,
           };
         }
         return { via: "engine", generateText: booked(job, bot, own, call, { kind: "bot", botId: bot.id }, model) };

@@ -7,6 +7,7 @@ import { dropCancelledVoiceEvent } from "../voice/voice-call-duplex.ts";
 import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/phone-tools.ts";
 import { cwToolRowWidget } from "../widgets/cw-widget-actions.ts";
 import { followUpSuggestionsOf } from "../harness/special-token-filter.ts";
+import { assistantTranscript } from "../../shared/client-cancel.ts";
 import { mcpStepProblem } from "../../shared/mcp-failure.ts";
 export function handleItemEvents(event: any, ctx: any, host: any): void {
   const {
@@ -20,8 +21,9 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
         // just that something ended. A client abort stores no reply text.
         const choices = followUpSuggestionsOf(event);
         pushAssistantText(event.text, event.turnId ?? (choices ? liveTurnId : undefined), choices);
-        if (!choices && bot && typeof host.draftSummaryFollowUps === "function") {
-          void host.draftSummaryFollowUps(bot, event.threadId, event.text, event.turnId ?? liveTurnId);
+        const transcript = assistantTranscript(typeof event.text === "string" ? event.text : "");
+        if (!choices && bot && transcript.kind === "text" && transcript.text.trim() && typeof host.draftSummaryFollowUps === "function") {
+          void host.draftSummaryFollowUps(bot, event.threadId, transcript.text, event.turnId ?? liveTurnId);
         }
       } else if (event.itemType === "assistant_image") {
         // #4205: a picture a tool returned to the model is what the bot read

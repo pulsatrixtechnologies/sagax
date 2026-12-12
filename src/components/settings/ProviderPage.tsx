@@ -59,7 +59,7 @@ import { PersonalProviderKey, PersonalProviderServerForm, removePersonalKey, rem
 import { LocalModelsSettings } from "./LocalModelsSettings";
 import { PiServerDetail, removePiServer } from "./PiModelServers";
 import { BotsLinkAdvanced, BotsLinkSection, botsLinkOnPage, useBotsLink } from "./LinkedGrokBotSettings";
-import { ProviderModels, SummaryChoiceHeading, SummaryLeading, activeModelProviders, summaryRowsOf, useModelSwitches, useSummaryChoice } from "./ModelSwitchesSettings";
+import { ProviderModels, SummaryChoiceHeading, activeModelProviders, summaryRowsOf, useModelSwitches, useSummaryChoice } from "./ModelSwitchesSettings";
 import { RunsWith, runsWithShown, useProviderRunsWith } from "../RunsWith";
 import { ContextSize, contextSizeShown, useProviderContextSizes } from "../ContextSize";
 import { accountAddress, accountName, accountPlan, accountRows, modelsAndUses, usesWords } from "./provider-summary";
@@ -901,30 +901,10 @@ function ServerSection({ group, list }: { group: ProviderGroup; list: ProviderLi
   );
 }
 
-/** Local models on this provider's page. The same choice as Active models, not a second list. */
-function ComputerSummary() {
-  const instances = useOfferedInstances("settings");
-  const { mayEdit } = useModelSwitches();
-  const rows = useMemo(() => summaryRowsOf(instances), [instances]);
-  const locals = useMemo(() => rows.filter((row) => row.local), [rows]);
-  const summary = useSummaryChoice(rows);
-  if (!locals.length) return null;
-  return (
-    <SettingsGroup title={t("providers.page.modelsTitle")} groupId="provider-models">
-      <SummaryChoiceHeading refused={summary.refused} />
-      {summary.refused !== "second-picker" && (
-        <SummaryLeading rows={locals} choice={summary.choice} onChoose={summary.choose} disabled={!mayEdit || summary.busy} />
-      )}
-      {summary.error && <p role="alert" className="px-3.5 py-1.5 text-[12px] text-danger">{summary.error}</p>}
-    </SettingsGroup>
-  );
-}
-
 /** This computer's page: its models settings (from Settings > Computer). */
 function ComputerPage({ group }: { group: ProviderGroup }) {
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-2" data-provider-page={group.id}>
-      {group.id === COMPUTER_PROVIDER_ID && <ComputerSummary />}
       <SettingsGroup groupId="provider-computer">
         <div className="px-3.5"><LocalModelsSettings bare /></div>
       </SettingsGroup>

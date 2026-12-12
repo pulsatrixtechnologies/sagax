@@ -100,6 +100,8 @@ export interface ModelSwitchRouteDeps {
   /** [M-20261211-005] The owner's summary model. Null clears it. */
   summaryModel?: {
     read(owner: string | "installation"): SummaryModel | null;
+    /** Why this choice cannot be saved, or null. Absent: a well-shaped pair is saved. */
+    refusal?(value: SummaryModel): string | null;
     save(owner: string | "installation", value: SummaryModel | null): void;
   };
   /** Learned account routing for this person. Off until they turn it on. */
@@ -137,8 +139,13 @@ export function createModelSwitchRoutes(deps: ModelSwitchRouteDeps): RouteHandle
     const modes = Boolean(deps.modeModels) && rawModes !== undefined;
     const rawSummary = body && typeof body === "object" ? body.summaryModel : undefined;
     const summary = Boolean(deps.summaryModel) && rawSummary !== undefined;
-    if (summary && rawSummary !== null && cleanSummaryModel(rawSummary) === null) {
+    const cleanSummary = summary && rawSummary !== null ? cleanSummaryModel(rawSummary) : null;
+    if (summary && rawSummary !== null && cleanSummary === null) {
       return json(res, 400, { error: "summaryModel is { instanceId, model }, or null." });
+    }
+    if (cleanSummary) {
+      const why = deps.summaryModel!.refusal?.(cleanSummary);
+      if (why) return json(res, 400, { error: why });
     }
     const switches = body && typeof body === "object" && Array.isArray(body.disabledModels);
     const favorites = body && typeof body === "object" && Array.isArray(body.favoriteModels);
@@ -198,7 +205,7 @@ export function createModelSwitchRoutes(deps: ModelSwitchRouteDeps): RouteHandle
     if (accountsMap) deps.accountSwitchDefaults!.save(owner, accountsMap);
     if (learned) deps.learnedRouting!.save(owner, body!.learnedRouting as boolean);
     if (modes) deps.modeModels!.save(owner, cleanModeModels(rawModes));
-    if (summary) deps.summaryModel!.save(owner, rawSummary === null ? null : cleanSummaryModel(rawSummary));
+    if (summary) deps.summaryModel!.save(owner, rawSummary === null ? null : cleanSummary);
     return answer();
   };
 }

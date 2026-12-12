@@ -1,3 +1,11 @@
+import { z } from "zod";
+
+/** Stored summary model on a solo server. Null clears it. */
+export const summaryModelConfigSchema = z.object({
+  instanceId: z.string().min(1).max(200),
+  model: z.string().min(1).max(200),
+}).nullable().optional();
+
 /** [M-20261211-005] One summary model, chosen on the existing provider list.
  * Local models come first. Titles and follow-up suggestions reuse that
  * choice once it is set. Until then they stay on the bot's own model.

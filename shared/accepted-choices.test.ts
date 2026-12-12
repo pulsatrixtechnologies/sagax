@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { acceptedChoices, savedChoiceState, speedControl } from "./accepted-choices";
+import { acceptedChoices, savedChoiceState, speedControl, speedMenu } from "./accepted-choices";
 
 describe("accepted speed and thinking choices", () => {
   const offered = [
@@ -31,5 +31,11 @@ describe("accepted speed and thinking choices", () => {
     expect(speedControl({ accepted: false, savedFast: "nimbus-fast" })).toEqual({ show: true, unavailable: true });
     expect(speedControl({ accepted: true, savedFast: "nimbus-fast" })).toEqual({ show: true, unavailable: false });
     expect(speedControl({ accepted: false, savedFast: null })).toEqual({ show: false, unavailable: false });
+  });
+
+  it("does not treat Auto's separate quick-task model as a rejected speed", () => {
+    expect(speedMenu({ autoOn: true, modelAcceptsSpeed: true, savedFast: "nimbus-fast" })).toEqual({ show: false, unavailable: false });
+    expect(speedMenu({ autoOn: false, modelAcceptsSpeed: false, savedFast: "nimbus-fast" })).toEqual({ show: true, unavailable: true });
+    expect(speedMenu({ autoOn: false, modelAcceptsSpeed: true, savedFast: null })).toEqual({ show: true, unavailable: false });
   });
 });

@@ -12,7 +12,7 @@ import type { ContextSizeChoice, RunsWithChoice } from "../ModelMenuSettings";
 import { ModelNoEngineNotice } from "../ModelNoEngineNotice";
 import { EffortRow } from "./EffortControls";
 import { toggleModelFavorite } from "@/lib/model-favorites";
-import { speedControl } from "../../../shared/accepted-choices";
+import { speedMenu } from "../../../shared/accepted-choices";
 import { fastBaseOf, fastTwinOf, modelDefaultEffort, modelEffortLevels } from "../../../shared/model-capabilities";
 import type { EffortLevel } from "../../../shared/wire";
 import { MENU_MAX_HEIGHT, MENU_WIDTH } from "./helpers";
@@ -136,6 +136,7 @@ export function ModelPickerMenu({
   // On Auto the model changes per turn: only the effort stays.
   const activeOptions = active?.models.options ?? [];
   const activeOption = activeOptions.find((option) => option.id === selection.model);
+  const modelAcceptsSpeed = Boolean(active && (fastBaseOf(activeOptions, selection.model) || fastTwinOf(activeOptions, selection.model)));
   const fastBase = active && !autoOn ? fastBaseOf(activeOptions, selection.model) : undefined;
   const fastTwin = active && !autoOn ? fastTwinOf(activeOptions, selection.model) : undefined;
   const engineEfforts = active?.capabilities?.effortLevels;
@@ -187,7 +188,7 @@ export function ModelPickerMenu({
         } : undefined}
         variantRow={variantRow}
         fast={(() => {
-          const speed = active ? speedControl({ accepted: Boolean(fastBase || fastTwin), savedFast: selection.fast?.model ?? null }) : { show: false, unavailable: false };
+          const speed = speedMenu({ autoOn, modelAcceptsSpeed, savedFast: selection.fast?.model ?? null });
           if (!active || !speed.show) return undefined;
           return {
             on: speed.unavailable ? false : Boolean(fastBase),

@@ -548,13 +548,63 @@ describe("when the helper is not used", () => {
     expect(claude.calls.at(-1)?.options?.model).toBe("nimbus-chat");
   });
 
-  it("keeps the bot's own model when the chosen summary engine cannot write", async () => {
+  // A chosen summary engine that cannot write does not send the transcript to the bot's account.
+  it("does not send the transcript to the bot when the chosen summary engine cannot write", async () => {
     const { jobs, state, claude } = setup({
-      summaryModel: () => ({ instanceId: "missing-engine", model: "nimbus-brief" }),
+      summaryModel: () => ({ instanceId: "desk", model: "nimbus-local" }),
     });
     state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
+    const paid = textEngine("paid", "claudeAgent");
+    expect(jobs.text("compaction", "claude", { instance: paid.instance })).toBeNull();
+    expect(claude.calls).toEqual([]);
+    expect(paid.calls).toEqual([]);
+  });
+
+  it("writes a chosen local summary for a bot whose engine has no one-off call, and does not ask the helper", async () => {
+    const { jobs, state, claude } = setup({
+      summaryModel: () => ({ instanceId: "desk", model: "nimbus-local" }),
+    });
+    const desk = textEngine("desk", "openai-compat");
+    state.instances.set("desk", desk.instance);
+    const text = jobs.text("compaction", "pi");
+    expect(text?.via).toBe("engine");
+    await text!.generateText("summarize");
+    expect(desk.calls.at(-1)?.options?.model).toBe("nimbus-local");
+    expect(claude.calls).toEqual([]);
+    expect(jobs.text("memory", "pi")?.via).toBe("helper");
+  });
+
+  it("does not call a summary model the workspace was not assigned", () => {
+    const { jobs, state, claude, openrouter } = setup({
+      summaryModel: () => ({ instanceId: "openrouter", model: "nimbus-brief" }),
+      modelAllowed: () => false,
+    });
+    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
+    expect(jobs.text("compaction", "claude")).toBeNull();
+    expect(openrouter.calls).toEqual([]);
+    expect(claude.calls).toEqual([]);
+  });
+
+  it("does not fall back to the bot when the chosen summary engine is refused", () => {
+    const { jobs, state, claude, openrouter } = setup({
+      summaryModel: () => ({ instanceId: "openrouter", model: "nimbus-brief" }),
+    });
+    state.refused.add("openrouter");
+    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
+    expect(jobs.text("compaction", "claude")).toBeNull();
+    expect(claude.calls).toEqual([]);
+    expect(openrouter.calls).toEqual([]);
+  });
+
+  it("uses the chosen summary writer even when the bot's own engine is refused", async () => {
+    const { jobs, state, claude, openrouter } = setup({
+      summaryModel: () => ({ instanceId: "openrouter", model: "nimbus-brief" }),
+    });
+    state.refused.add("claude");
+    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
     await jobs.text("compaction", "claude")!.generateText("summarize");
-    expect(claude.calls.at(-1)?.options?.model).toBe("nimbus-chat");
+    expect(openrouter.calls.at(-1)?.options?.model).toBe("nimbus-brief");
+    expect(claude.calls).toEqual([]);
   });
 });
 

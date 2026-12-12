@@ -1606,12 +1606,11 @@ import { accountOwnedBy, accountOwnerOf, allowedWithOwnedAccounts, describeUnown
 import { accountWords } from "../shared/model-accounts.ts";
 import { providerOfInstance } from "../shared/model-provider.ts";
 import { engineCascadeFacts, modelCascadeFacts } from "./agent-model-cascade.ts";
-import { accountPickText, accountSwitchSettingOf, cleanAccountSwitchDefaults, type AccountPick, type AccountSwitchSetting } from "../shared/account-switch.ts";
+import { accountPickText, accountSwitchSettingOf, type AccountPick } from "../shared/account-switch.ts";
 import { createAccountMeter } from "./usage/account-meter.ts";
 import { createAccountSwitch } from "./usage/account-switch-host.ts";
-import { cleanModeModels, type ModeModels } from "../shared/mode-models.ts";
-import { cleanSummaryModel, followUpCarrier, smallTaskModel, type SummaryModel } from "../shared/summary-choice.ts";
-import { draftFollowUpLines } from "./messages/summary-follow-ups.ts";
+import { type ModeModels } from "../shared/mode-models.ts";
+import { createSummaryTasks } from "./index-leaves/summary-tasks.ts";
 import { outcomeOfSettledTurn } from "./usage/learned-routing.ts";
 import { createUsageForecast } from "./usage/usage-forecast.ts";
 import { addedAccount, providerFirstAccount } from "../shared/added-account.ts";
@@ -12386,6 +12385,34 @@ const personSettings = new PersonSettingsStore(DATA_DIR);
 function personSettingsOwner(principalId: string | null | undefined): string | null {
   return IDENTITY.kind === "perspicax" ? personSettingsPrincipal(principalId) : null;
 }
+const summaryTasks = createSummaryTasks({
+  kind: () => IDENTITY.kind,
+  installation: () => cfg,
+  person: (owner) => personSettings.get(owner),
+  personOwner: personSettingsOwner,
+  botOwner: (bot) => effectiveBotOwner(bot),
+  saveInstallation: (next) => {
+    saveConfig({ summaryModel: next });
+    cfg.summaryModel = next;
+  },
+  savePerson: (owner, next) => personSettings.setSummaryModel(owner, next),
+  offered: () => registry.instances().flatMap((instance) => (instance.models?.options ?? []).map((option) => ({ instanceId: instance.instanceId, model: option.id }))),
+  assigned: (value) => !hostedModels || hostedModels.allows(value),
+  policyRefusal: (instanceId) => {
+    const live = registry.get(instanceId);
+    return live ? policyModelRefusal(live) : undefined;
+  },
+  instance: (instanceId) => registry.get(instanceId),
+  followUpsEnabled: (bot) => followUpPreference.enabled(effectiveBotOwner(bot) || undefined) === true,
+  book: bookedOneShot,
+  replies: (threadId) => store.activePath(threadId),
+  patchReply: (threadId, id, patch) => store.patchMessage(threadId, id, patch),
+});
+const {
+  summaryModelFor, botTitleEngine, draftSummaryFollowUps,
+  personAccountSwitchDefaults, personModeModels, modeModelsOf, accountSwitchDefaultsOf,
+  personLearnedRouting, contextDefaultsOf, harnessDefaultsOf,
+} = summaryTasks;
 const botFileGrant = createBotFileGrant(getLeafHost);
 // #3424: About me per person (server/profiles/person-about-me.ts). The
 // operator's is the server's profile; on an organization server anyone else
@@ -18029,6 +18056,7 @@ const sideJobs = createSideJobs({
   // read from the file as it is now, like the sign-in list: a helper removed from config.json stops being used at once
   helper: cacheUntilConfigChanges((config) => helperSelection(config)),
   ...(hostedModels ? { modelAllowed: (selection: ModelSelection) => hostedModels.allows(selection) } : {}),
+  summaryRefusal: (choice) => summaryTasks.writerRefusal(choice),
   assertWithinBudget: () => assertWithinBudget(cfg, DATA_DIR),
   book: bookTurnUsage,
   log: (line) => console.log(line),
@@ -18317,26 +18345,7 @@ const oneShotSignIn = createOneShotSignIn<BotRecord, ProviderInstance>({
 function botOneShotText<O extends TextGenerationOptions>(bot: BotRecord, instance: ProviderInstance, call: (prompt: string, options?: O) => Promise<string>): (prompt: string, options?: O) => Promise<string> {
   return (prompt, options) => oneShotSignIn.run(bot, instance, (access) => call(prompt, { ...options, ...(access ? { access } : {}) } as O));
 }
-/** A thread title's one-shot (generateThreadTitle) on the bot's own engine,
- * signed in as its turn is (#3519), its usage booked (D-20261210-017). */
-function botTitleEngine(bot: BotRecord, instance: ProviderInstance): Pick<ProviderInstance, "generateText"> {
-  const task = smallTaskModel(summaryModelFor(bot), { instanceId: bot.modelSelection.instanceId, model: bot.modelSelection.model });
-  const target = registry.get(task.instanceId) ?? instance;
-  if (!target?.generateText) return instance.generateText ? { generateText: bookedOneShot(bot, instance, "title") } : instance;
-  const call = bookedOneShot(bot, target, "title");
-  return { generateText: (prompt, options) => call(prompt, { ...options, ...(task.model ? { model: task.model } : {}) }) };
-}
-async function draftSummaryFollowUps(bot: BotRecord, threadId: string, text: string, turnId?: string): Promise<void> {
-  const summary = summaryModelFor(bot);
-  const enabled = followUpPreference.enabled(effectiveBotOwner(bot) || undefined) === true;
-  if (!summary || followUpCarrier(summary, enabled) !== "summary") return;
-  const instance = registry.get(summary.instanceId);
-  if (!instance?.generateText) return;
-  const lines = await draftFollowUpLines(text, bookedOneShot(bot, instance, "follow-up"), summary.model);
-  if (!lines?.length) return;
-  const reply = store.activePath(threadId).findLast((row) => row.kind === "text" && row.role === "bot" && (!turnId || row.turnId === turnId));
-  if (reply && !reply.followUpSuggestions) store.patchMessage(threadId, reply.id, { followUpSuggestions: lines });
-}
+
 function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens" | "background">) => Promise<string> } | null {
   const bot = store.bot(botId);
   const instance = bot ? registry.get(bot.modelSelection.instanceId) : undefined;
@@ -19134,6 +19143,7 @@ function appendFinishUntilRow(threadId: string, line: FinishUntilLine, turnId?: 
 const soloGoalReceipts = new Map<string, Message>();
 
 installMainRuntimeEventSubscriber(bus, () => ({
+  get draftSummaryFollowUps() { return draftSummaryFollowUps; },
   get reportBackgroundError() { return reportBackgroundError; },
   get EXEC_USE_BOT_COMPUTER() { return EXEC_USE_BOT_COMPUTER; },
   get engineMcpServers() { return engineMcpServers; },
@@ -30926,18 +30936,7 @@ ROUTES.push(createModelSwitchRoutes({
       }
     },
   },
-  summaryModel: {
-    read: (owner) => summaryModelOf(owner),
-    save: (owner, value) => {
-      const next = value === null ? null : cleanSummaryModel(value);
-      if (owner === "installation") {
-        saveConfig({ summaryModel: next });
-        cfg.summaryModel = next;
-      } else {
-        personSettings.setSummaryModel(owner, next);
-      }
-    },
-  },
+  summaryModel: summaryTasks.route,
   // #5014: the person's account strategy per provider, read per turn
   accountSwitchDefaults: {
     read: (owner) => accountSwitchDefaultsOf(owner),
@@ -33826,49 +33825,7 @@ function turnContextWindow(bot: Pick<BotRecord, "contextWindow" | "ownerUserId">
     chosen: bot.contextWindow, defaults: personContextDefaults(effectiveBotOwner(bot)),
   });
 }
-/** #5014 (D-20261119-050): a person's account strategy per provider, read
- * by each turn (server/usage/account-switch-host.ts). */
-function personAccountSwitchDefaults(principalId: string | null | undefined): Record<string, AccountSwitchSetting> {
-  if (IDENTITY.kind !== "perspicax") return cleanAccountSwitchDefaults(cfg.accountSwitchByProvider);
-  const owner = personSettingsOwner(principalId);
-  return owner ? personSettings.get(owner).accountSwitchByProvider ?? {} : {};
-}
-/** M-20261125-074: the person's own modes, read by each turn of their bots. */
-function personModeModels(principalId: string | null | undefined): ModeModels {
-  if (IDENTITY.kind !== "perspicax") return cleanModeModels(cfg.modeModels);
-  const owner = personSettingsOwner(principalId);
-  return owner ? personSettings.get(owner).modeModels ?? {} : {};
-}
-/** The same setting for a settings owner (GET/PUT /api/me/models). */
-function modeModelsOf(owner: string | "installation"): ModeModels {
-  return owner === "installation" ? cleanModeModels(cfg.modeModels) : { ...personSettings.get(owner).modeModels };
-}
-function summaryModelOf(owner: string | "installation"): SummaryModel | null {
-  return owner === "installation" ? cleanSummaryModel(cfg.summaryModel) : cleanSummaryModel(personSettings.get(owner).summaryModel);
-}
-function summaryModelFor(bot: { ownerUserId?: string | null } | null | undefined): SummaryModel | null {
-  if (IDENTITY.kind !== "perspicax") return cleanSummaryModel(cfg.summaryModel);
-  const owner = personSettingsOwner(effectiveBotOwner(bot));
-  return owner ? cleanSummaryModel(personSettings.get(owner).summaryModel) : null;
-}
-/** #5014: the same map for a settings owner (GET/PUT /api/me/models). */
-function accountSwitchDefaultsOf(owner: string | "installation"): Record<string, AccountSwitchSetting> {
-  return owner === "installation" ? cleanAccountSwitchDefaults(cfg.accountSwitchByProvider) : { ...personSettings.get(owner).accountSwitchByProvider };
-}
-/** Learned routing is this person's own switch. Off until they turn it on.
- * A solo server keeps it on the installation, the same way as the account strategy. */
-function personLearnedRouting(person: string | null): boolean {
-  if (IDENTITY.kind !== "perspicax") return cfg.learnedRouting === true;
-  return person ? personSettings.get(person).learnedRouting === true : false;
-}
-/** #4417: the same map for a settings owner (GET/PUT /api/me/models). */
-function contextDefaultsOf(owner: string | "installation"): Record<string, number> {
-  return owner === "installation" ? cleanContextDefaults(cfg.contextByProvider) : { ...personSettings.get(owner).contextByProvider };
-}
-/** The default engine per provider kept for a settings owner. */
-function harnessDefaultsOf(owner: string | "installation"): Record<string, string> {
-  return owner === "installation" ? cleanHarnessDefaults(cfg.harnessByProvider) : { ...personSettings.get(owner).harnessByProvider };
-}
+
 /** The caller's provider catalog (GET /api/me/providers/catalog). */
 function harnessCatalogFor(auth: RequestAuth): Promise<ProviderCatalog> {
   const owner = providerAccountOwner(sessionPrincipal(auth)) ?? undefined;

@@ -57,6 +57,13 @@ export function speedControl(input: { accepted: boolean; savedFast: string | nul
   return { show: false, unavailable: false };
 }
 
+/** Auto keeps a separate quick-task model. That model is not a speed the
+ * selected model rejected. Speed is the selected model's own support. */
+export function speedMenu(input: { autoOn: boolean; modelAcceptsSpeed: boolean; savedFast: string | null }): { show: boolean; unavailable: boolean } {
+  if (input.autoOn) return { show: false, unavailable: false };
+  return speedControl({ accepted: input.modelAcceptsSpeed, savedFast: input.savedFast });
+}
+
 /** The effort or speed line: the saved id stays when it is no longer accepted. */
 export function savedChoiceState(acceptedIds: readonly string[], saved: string | undefined): { applied?: string; unavailableId?: string } {
   const decision = acceptedChoices(

@@ -480,7 +480,7 @@ export function changeDraftAttachmentPending(id: string, pending: boolean): void
   for (const listener of attachmentPendingListeners.get(id) ?? []) listener();
 }
 
-function subscribeToAttachmentPending(id: string, listener: () => void): () => void {
+export function subscribeToAttachmentPending(id: string, listener: () => void): () => void {
   const listeners = attachmentPendingListeners.get(id) ?? new Set<() => void>();
   listeners.add(listener);
   attachmentPendingListeners.set(id, listeners);

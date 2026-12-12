@@ -51,6 +51,8 @@ import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
 import { trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
+import { updateRoutineRequests, type RoutineRequest } from "./routine-request-waits.ts";
+export { routineAskAction, routineWaitingLine } from "./routine-request-waits.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { flowRunBlockedReason, routineProblemStreakNote, routineReportOutcome, routineRepeatingRule } from "./routine-report.ts";
 import { ROUTINE_PROBLEM_STREAK_TOLD, routineProblemToldAt, routineReportsByStreak, routineRunsSeveralTimesADay } from "../../shared/routine-repeat.ts";
@@ -376,8 +378,7 @@ interface RunTrouble {
   engine?: string;
   /** Flow refused run init / unknown routine: first matching tool output. */
   flowBlocked?: string;
-  /** Open approval asks of the run, by request id: the action as a person reads it. */
-  asks?: Map<string, string>;
+  asks?: RoutineRequest[];
   /** Actions whose approval nobody answered in time: they did not run. */
   unanswered?: string[];
   /** #3009: tool steps that failed in the run, settled later or not. */
@@ -403,38 +404,6 @@ interface RunTrouble {
 export function routineLoopStopProblem(reason: string): string {
   const why = humanizeToolIds(reason.replace(/^\s*stuck-loop:\s*/i, "").trim());
   return `The loop guard stopped the run before it finished${why ? `: ${why}` : ""}`;
-}
-
-/** What a run waiting on its person says, in the conversation and the run
- * (2026-11-02: it showed the bare tool id "agents__send_to_bot"). */
-export function routineWaitingLine(
-  event: { requestType?: string; input?: string; mcpTool?: string },
-  action: string | undefined,
-  botName?: (botId: string) => string | undefined,
-): string | undefined {
-  if (event.requestType === "question") return action ? `Waiting for your answer: ${action}` : "Waiting for your answer";
-  let target: string | undefined;
-  try {
-    const args = event.input ? JSON.parse(event.input) as Record<string, unknown> : undefined;
-    const id = typeof args?.bot_id === "string" ? args.bot_id : typeof args?.botId === "string" ? args.botId : undefined;
-    target = id ? botName?.(id) : undefined;
-  } catch { /* not JSON: no target */ }
-  if (target) return `Waiting for your approval to send this to ${target}`;
-  return action ? `Waiting for your approval: ${action}` : "Waiting for your approval";
-}
-
-/** An approval's action as the run's waiting line and outcome name it: an MCP
- * ask titled with the bare tool id (`agents__send_to_bot`) reads as words
- * ("send to bot"), never the id itself. */
-export function routineAskAction(summary: string | undefined, mcpTool?: string): string | undefined {
-  const text = redactSecretsInText(summary ?? "").replace(/\s+/g, " ").trim();
-  const bareId = /^(?:mcp__)?[a-z][\w-]{0,63}__[a-z][a-z0-9_]{0,63}$/i;
-  const id = text && (text === mcpTool || bareId.test(text)) ? text : !text && mcpTool ? mcpTool : undefined;
-  if (id) {
-    const name = id.replace(/^mcp__/i, "").split("__").pop() ?? id;
-    return name.replace(/[_-]+/g, " ").trim() || undefined;
-  }
-  return text.slice(0, 500) || undefined;
 }
 
 export interface RoutineHandedOutOutcome {
@@ -4097,24 +4066,17 @@ export class RoutineManager {
       }
       return null;
     } else if (event.type === "turn.started") {
+      const previous = this.runTrouble.get(run.id);
+      if (previous) delete previous.asks;
       run.status = "running";
       run.attention = undefined;
       delete run.waitingOn;
-    } else if (event.type === "request.opened") {
-      const action = routineAskAction(event.summary, event.mcpTool);
-      if (event.requestId && action && event.requestType !== "question") (this.troubleOf(run.id).asks ??= new Map()).set(event.requestId, action);
-      this.wait(run, routineWaitingLine(event, action, this.options.botName));
-    } else if (event.type === "request.resolved") {
-      run.status = "running";
-      run.attention = undefined;
-      // 2026-11-02: an approval nobody answered in time is the run's outcome
-      // to tell ("that step did not run"), not an engine error.
-      const trouble = this.runTrouble.get(run.id);
-      const action = event.requestId ? trouble?.asks?.get(event.requestId) : undefined;
-      if (event.requestId) trouble?.asks?.delete(event.requestId);
-      if (trouble && action && event.source === "timeout") {
-        const list = (trouble.unanswered ??= []);
-        if (!list.includes(action) && list.length < 10) list.push(action);
+    } else if (event.type === "request.opened" || event.type === "request.resolved") {
+      const attention = updateRoutineRequests(this.troubleOf(run.id), event, this.options.botName);
+      if (attention) this.wait(run, attention);
+      else {
+        run.status = "running";
+        run.attention = undefined;
       }
     } else if (event.type === "item.completed" && event.itemType === "assistant_text") {
       // #3515: the record keeps whole sentences, never a word cut in two

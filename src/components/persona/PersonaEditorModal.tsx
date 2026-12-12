@@ -17,6 +17,7 @@ import {
   type PersonaCategory,
   type PersonaGroup,
 } from "@/lib/persona-sections";
+import { closeBotMorph } from "@/lib/morph-transition";
 import { BotProfilePage } from "../bot-profile/BotProfilePage";
 
 export { PERSONA_CATEGORIES, PERSONA_GROUPS, isPersonaCategory, type PersonaCategory, type PersonaGroup };
@@ -43,10 +44,13 @@ export function PersonaEditorModal() {
   const gone = editor !== null && bot === undefined;
   useEffect(() => { if (gone) dispatch({ type: "closePersonaEditor" }); }, [gone, dispatch]);
   if (!editor || !bot) return null;
-  // Closing lands on this bot's chat, whichever conversation was open before.
+  // The Team Map returns to its card. Other opens close into this bot's chat.
   const close = () => {
-    if (state.selectedId === bot.id) dispatch({ type: "closePersonaEditor" });
-    else dispatch({ type: "select", id: bot.id });
+    const leave = () => {
+      if (editor.returnToTeamMap || state.selectedId === bot.id) dispatch({ type: "closePersonaEditor" });
+      else dispatch({ type: "select", id: bot.id });
+    };
+    closeBotMorph(bot.id, leave);
   };
   return <BotProfilePage key={bot.id} bot={bot} section={editor.section} onClose={close} />;
 }

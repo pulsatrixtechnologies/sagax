@@ -4,6 +4,7 @@
 // and was never measured keeps the wide list it had. The list keeps one order
 // for the whole conversation: a tool that arrives later goes after the ones
 // listed.
+import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { publicReceptionPrompt } from "../bots/public-reception.ts";
 import { onDemandPromptText, systemPromptReference } from "../context/prompt-references.ts";
+import { guideNamedTools } from "../context/prompt-named-tools.ts";
 import type { CompactPromptInput, RuntimeEvent, SendTurnInput } from "../contracts.ts";
 import * as systemPrompt from "../system-prompt.ts";
 import { voiceCallTurn } from "../testing/voice-call-turns.ts";
@@ -28,7 +30,10 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+// D-20261206-089: D-20261212-010 separates the old online guide pins from
+// local prompt pins. Keep both baselines explicit in the runtime fixtures.
 const wide: CompactPromptInput = { agents: { core: "default", pinned: [] }, pinned: {} };
+const onlineShort = shortToolList(wide, {}, guideNamedTools());
 const turn = (threadId: string, compactPrompt?: CompactPromptInput, model = "m"): SendTurnInput => ({ threadId, text: "hi", model, ...(compactPrompt ? { compactPrompt } : {}) });
 const tool = (name: string): ChatToolDefinition => ({ type: "function", function: { name, description: name, parameters: { type: "object", properties: {} } } });
 const names = (tools: ChatToolDefinition[]) => tools.map((entry) => entry.function.name);
@@ -54,7 +59,7 @@ describe("which list a compact turn gets", () => {
     // 4,000 tokens read (12,000 came from its cache) in 4 s: 1,000 tokens a second.
     list.noteRead("m", { input: 16_000, cachedInput: 12_000, firstTokenMs: 4_000 });
     expect(list.promptReadRate("m")).toBe(1_000);
-    expect(list.forTurn(turn("next", wide)).compactPrompt).toEqual(shortToolList(wide));
+    expect(list.forTurn(turn("next", wide)).compactPrompt).toEqual(onlineShort);
     expect(list.forTurn(turn("next", wide)).compactPrompt?.agents.core).toBe("used");
     expect(list.forTurn(started)).toBe(started);
   });
@@ -178,7 +183,33 @@ describe("the tools the turn's own prompt names", () => {
   };
   const namesTool = (text: string, name: string) => new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`).test(text);
   const pins = (input: Partial<SendTurnInput>, threadId = "t") => createChatToolList({ localModel: true }).forTurn({ ...turn(threadId, wide), ...input }).compactPrompt!.agents;
-  const GUIDES = shortToolList(wide).agents.pinned;
+  // The written turn itself names these, independently of the guide registry.
+  const WRITTEN = ["ask_choice", "remote_support_hosts", "sagax_approvals", "sagax_help"];
+  const GUIDES = onlineShort.agents.pinned;
+
+  it("finds guide-only tools through the real agents directory on a local turn", () => {
+    expect(systemPromptReference("prompt:threads")).toContain("start_thread");
+    const agents = pins({});
+    const requests = [{ method: "tools/list" }, ...GUIDES.map((query) => ({
+      method: "tools/call", params: { name: "search_tools", arguments: { query } },
+    }))];
+    const input = requests.map((request, id) => JSON.stringify({ jsonrpc: "2.0", id, ...request })).join("\n") + "\n";
+    const output = execFileSync(process.execPath, ["server/drivers/agents-proxy.ts"], {
+      input, encoding: "utf8", env: { SAGAX_COMPACT_TOOLS: compactToolsEnv(agents) },
+    });
+    const replies = output.trim().split("\n").map((line) => JSON.parse(line)).sort((a, b) => a.id - b.id);
+    const listed = replies[0].result.tools.map((entry: { name: string }) => entry.name);
+    expect(listed).toEqual(expect.arrayContaining(["search_tools", "call_tool"]));
+    const available = availableTools(catalogProfileFromEnv({})).map((entry) => entry.name);
+    expect(GUIDES).toContain("start_thread");
+    GUIDES.forEach((name, index) => {
+      expect(listed).not.toContain(name);
+      if (available.includes(name)) {
+        const { matches } = JSON.parse(replies[index + 1].result.content[0].text);
+        expect(matches[0].name).toBe(name);
+      }
+    });
+  });
 
   it("reads real texts: the references answer and the prompts name tools", () => {
     const texts = servedTexts();
@@ -205,9 +236,9 @@ describe("the tools the turn's own prompt names", () => {
       }
     }
     expect(missing).toEqual([]);
-    // A turn whose prompt names nothing still lists what a guide it can ask for names (a `prompt:` route answers in
-    // the middle of the turn), and nothing the wide list leaves to a search.
-    const short = pins({ integrations });
+    // D-20261212-010: only online turns still preload the registry.
+    expect(pins({ integrations }).pinned).toEqual([]);
+    const short = shortToolList(wide, integrations.agents.env, guideNamedTools()).agents;
     expect(short.pinned).toEqual(expect.arrayContaining(["ask_choice", "sagax_help", "sagax_approvals", "skills_list"]));
     expect(short.pinned.filter((name) => !listed(name, wide.agents))).toEqual([]);
     // start_thread is named by the threads guide; a coordinating turn's wide list leaves it to a search, so the short one does too.
@@ -218,7 +249,7 @@ describe("the tools the turn's own prompt names", () => {
   // gained the comparison card (#7117, merged after this PR was written), so it is a guide's own now and stays
   // listed. connect_github is still named by no text.
   it("still leaves to a search the tools no prompt names", () => {
-    const short = shortToolList(wide).agents;
+    const short = onlineShort.agents;
     for (const name of ["task_list", "send_status", "connect_github"]) {
       expect(compactListed(name, { core: "default", pinned: new Set(), coordinating: true })).toBe(true);
       expect(compactListed(name, { core: short.core, pinned: new Set(short.pinned), coordinating: true })).toBe(false);
@@ -226,10 +257,10 @@ describe("the tools the turn's own prompt names", () => {
   });
 
   it("keeps end_call listed on a compact call turn: the phone-call instruction tells the bot to call it", () => {
-    expect(pins(voiceCallTurn("written")).pinned).toEqual(GUIDES);
+    expect(pins(voiceCallTurn("written")).pinned).toEqual(WRITTEN);
     const call = pins(voiceCallTurn("call"));
     expect(call.core).toBe("used");
-    expect(call.pinned).toEqual([...GUIDES, "end_call"].sort());
+    expect(call.pinned).toEqual([...WRITTEN, "end_call"].sort());
     // What Sagax's own tool server then lists for a call turn: end_call, as the wide list of main does.
     const profile = catalogProfileFromEnv({ SAGAX_VOICE_CALL: "1" });
     const lists = (agents: CompactPromptInput["agents"]) => availableTools(profile).map((entry) => entry.name)
@@ -249,29 +280,29 @@ describe("the tools the turn's own prompt names", () => {
       systemVolatile: "\n\nA section written tomorrow:\nBefore a long step, call send_status.",
       text: "Run the morning check, then connect_github if the sign-in expired.",
     });
-    expect(sections.pinned).toEqual([...GUIDES, "connect_github", "send_status", "task_list"].sort());
+    expect(sections.pinned).toEqual(["connect_github", "send_status", "task_list"]);
     // A prompt that comes whole, with no halves.
-    expect(pins({ system: "A section written tomorrow: hand the job over with start_thread." }).pinned).toEqual([...new Set([...GUIDES, "start_thread"])].sort());
+    expect(pins({ system: "A section written tomorrow: hand the job over with start_thread." }).pinned).toEqual(["start_thread"]);
     // The naming rule is the one a session's kept tools use: a one-word name counts only when written as code.
-    expect(pins({ system: "Stake your claim on the ticket." }).pinned).toEqual(GUIDES);
-    expect(pins({ system: "Call `claim` before you touch the ticket." }).pinned).toEqual([...GUIDES, "claim"].sort());
+    expect(pins({ system: "Stake your claim on the ticket." }).pinned).toEqual([]);
+    expect(pins({ system: "Call `claim` before you touch the ticket." }).pinned).toEqual(["claim"]);
     // A tool the wide list itself leaves to a search stays there, named or not.
     expect(compactListed("wait_until", { core: "default", pinned: new Set(), coordinating: false })).toBe(false);
-    expect(pins({ system: "Use wait_until for anything slow." }).pinned).toEqual(GUIDES);
+    expect(pins({ system: "Use wait_until for anything slow." }).pinned).toEqual([]);
   });
 
   it("keeps for the whole conversation a tool one of its turns named, and adds the one a later turn names", () => {
     const list = createChatToolList({ localModel: true });
     const say = (threadId: string, input: Partial<SendTurnInput>) => list.forTurn({ ...turn(threadId, wide), ...input }).compactPrompt!;
-    expect(say("c", voiceCallTurn("written")).agents.pinned).toEqual(GUIDES);
+    expect(say("c", voiceCallTurn("written")).agents.pinned).toEqual(WRITTEN);
     // A call starts in a written conversation: end_call joins its list.
     const call = say("c", voiceCallTurn("call"));
-    expect(call.agents.pinned).toEqual([...GUIDES, "end_call"].sort());
+    expect(call.agents.pinned).toEqual([...WRITTEN, "end_call"].sort());
     // The call is over and the instruction left the prompt: the list does not change again.
     expect(say("c", voiceCallTurn("after"))).toEqual(call);
-    expect(say("c", { system: "Before a long step, call send_status." }).agents.pinned).toEqual([...GUIDES, "end_call", "send_status"].sort());
+    expect(say("c", { system: "Before a long step, call send_status." }).agents.pinned).toEqual([...WRITTEN, "end_call", "send_status"].sort());
     // Another conversation has its own.
-    expect(say("d", voiceCallTurn("written")).agents.pinned).toEqual(GUIDES);
+    expect(say("d", voiceCallTurn("written")).agents.pinned).toEqual(WRITTEN);
   });
 });
 
@@ -346,7 +377,7 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
   /** A server that says it read `read` prompt tokens, none from its cache (`cacheFigure` false: it gives no cache
    * figure), and starts its answer after `waitMs`. */
   const fixture = async (read: number, { url = HOSTED, waitMs = 5, cacheFigure = true }: { url?: string; waitMs?: number; cacheFigure?: boolean } = {}) => {
-    const bodies: Array<{ tools?: ChatToolDefinition[] }> = [];
+    const bodies: Array<{ messages: { content: string }[]; tools?: ChatToolDefinition[] }> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       if (!String(input).endsWith("/chat/completions")) return new Response(JSON.stringify({ data: [] }), { status: 200 });
       bodies.push(JSON.parse(String(init?.body)));
@@ -375,7 +406,7 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
       }, { timeout: 15_000 });
       return bodies.at(-1)!.tools ?? [];
     };
-    return { say, warm: (input: SendTurnInput) => instance.adapter.sendTurn({ ...input, warmOnly: true }), done: () => instance.dispose() };
+    return { say, messages: () => bodies.at(-1)!.messages, warm: (input: SendTurnInput) => instance.adapter.sendTurn({ ...input, warmOnly: true }), done: () => instance.dispose() };
   };
   const agentsList = (tools: ChatToolDefinition[]) => tools.find((entry) => entry.function.name === "agents_core")?.function.description;
 
@@ -388,7 +419,8 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
     const agents = server("core");
     const first = await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents } });
     expect(agentsList(first)).toBe(SHORT);
-    expect(JSON.parse(SHORT)).toMatchObject({ core: "used", pinned: expect.arrayContaining(["ask_choice", "sagax_help"]) });
+    expect(JSON.parse(SHORT)).toEqual({ core: "used", pinned: [] });
+    expect(chat.messages()[0].content).toContain("agents_search_tools with its name, then agents_call_tool");
     const second = await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents } });
     expect(JSON.stringify(second)).toBe(JSON.stringify(first));
     // A turn that is not compact keeps the full list, as before.
@@ -399,9 +431,13 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
   it("keeps the wide list on a hosted address, in every conversation, as before", async () => {
     const chat = await fixture(MIN_READ_SAMPLE_TOKENS - 1);
     const agents = server("core");
-    expect(agentsList(await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents } }))).toBe(WIDE);
-    expect(agentsList(await chat.say({ threadId: "t2", compactPrompt: wide, integrations: { agents } }))).toBe(WIDE);
-    expect(agentsList(await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents } }))).toBe(WIDE);
+    const first = await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents } });
+    expect(agentsList(first)).toBe(WIDE);
+    expect(JSON.stringify(chat.messages())).not.toContain("agents_search_tools");
+    for (const threadId of ["t2", "t1"]) {
+      const next = await chat.say({ threadId, compactPrompt: wide, integrations: { agents } });
+      expect(JSON.stringify(next)).toBe(JSON.stringify(first));
+    }
     await chat.done();
   }, 30_000);
 
@@ -410,7 +446,7 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
     const chat = await fixture(MIN_READ_SAMPLE_TOKENS, { waitMs: 600, cacheFigure: false });
     const agents = server("core");
     expect(agentsList(await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents } }))).toBe(WIDE);
-    expect(agentsList(await chat.say({ threadId: "t2", compactPrompt: wide, integrations: { agents } }))).toBe(SHORT);
+    expect(agentsList(await chat.say({ threadId: "t2", compactPrompt: wide, integrations: { agents } }))).toBe(compactToolsEnv(onlineShort.agents));
     expect(agentsList(await chat.say({ threadId: "t1", compactPrompt: wide, integrations: { agents } }))).toBe(WIDE);
     await chat.done();
   }, 30_000);
@@ -501,7 +537,9 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
     const chat = await fixture(MIN_READ_SAMPLE_TOKENS - 1, { url: LOCAL });
     const window = 4_000;
     const input = {
-      threadId: "t-pins", contextWindow: window,
+      // The guide alone no longer pins this large schema. Name it in the
+      // turn so the test still has to cross the fold before falling back.
+      system: "Use run_with_engine.", threadId: "t-pins", contextWindow: window,
       compactPrompt: { agents: { core: "default" as const, pinned: ["send_status", "task_list"] }, pinned: { audit: ["lookup"] } },
       integrations: { agents, custom: { audit: { ...agents, env: { AUDIT_FIXTURE: "1" } } } },
     };

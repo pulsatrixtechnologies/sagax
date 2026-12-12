@@ -240,13 +240,8 @@ describe("control-omb ui drives the real renderer", () => {
     })()`);
     await openFixtureAccountMenu(info.ui);
     await click("Settings");
-    // Settings is its own chunk (src/components/lazy-screens.tsx): opened before
-    // the idle prefetch has fetched it, it paints once the chunk arrives.
-    await expect.poll(() => evaluate(`(() => {
-      const tab = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Providers');
-      tab?.click();
-      return Boolean(tab);
-    })()`), { timeout: 10_000 }).toBe(true);
+    // #7295 moved Connected accounts from the Providers tab to Account.
+    await expect.poll(() => evaluate(openSettingsPageJs("Account")), { timeout: 10_000 }).toBe(true);
     // #4329 (the owner: "You select a provider, you log in, done"): the
     // saved key is a provider of the list; its row opens the provider's
     // page, whose API key section's Replace opens the key's editor in place (#4376).
@@ -311,7 +306,8 @@ describe("control-omb ui drives the real renderer", () => {
       const evaluate = async (js: string) => (await ui("eval", info.ui, "--js", js)).result;
       await openFixtureAccountMenu(info.ui);
       await ui("click", info.ui, "--name", "Settings");
-      await expect.poll(() => evaluate(openSettingsPageJs("Providers")), { timeout: 10_000 }).toBe(true);
+      // #7295: Add a provider now sits under Account, in Connected accounts.
+      await expect.poll(() => evaluate(openSettingsPageJs("Account")), { timeout: 10_000 }).toBe(true);
       // The page and its add flow render after a click: wait for each control.
       const clickWhenShown = (selector: string) => expect.poll(() => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el?.click(); return Boolean(el); })()`), { timeout: 10_000 }).toBe(true);
       await clickWhenShown('[data-add-provider-open]');

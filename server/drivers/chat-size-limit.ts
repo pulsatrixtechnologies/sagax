@@ -8,6 +8,43 @@ import { object } from "./openai-chat-protocol.ts";
 /** nginx's "413 Request Entity Too Large" page, Express's "request entity too large", "Payload Too Large", and
  * OpenAI's "Request too large for <model>". */
 const TOO_LARGE = /\b(?:request entity|payload|request) too large\b/i;
+/** Counts that live only in the refusal sentence: "prompt (N tokens) ... in the context (M)". */
+const PROMPT_TOKENS = /prompt \((\d+) tokens\)/;
+const CONTEXT_TOKENS = /in the context \((\d+)\)/;
+/** Room left for the answer when the provider counted the prompt against its window. */
+const RESEND_WINDOW_SHARE = 0.8;
+
+function refusalRecord(body: string): Record<string, unknown> | undefined {
+  try {
+    const answer = object(JSON.parse(body));
+    return object(answer?.error) ?? (answer?.object === "error" ? answer : undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+function counted(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+function countedIn(text: string, pattern: RegExp): number | undefined {
+  const match = pattern.exec(text)?.[1];
+  if (match === undefined) return undefined;
+  const value = Number(match);
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+/** Share of the refused request that fits the window the provider counted. Structured fields win (n_ctx of
+ * n_prompt_tokens). Otherwise the counts in the message text do. Undefined when the prompt is already under the
+ * window or the counts are missing, so the caller keeps half the bytes. */
+export function shareThatFits(body: string): number | undefined {
+  const error = refusalRecord(body);
+  const message = typeof error?.message === "string" ? error.message : "";
+  const window = counted(error?.n_ctx) ?? countedIn(message, CONTEXT_TOKENS);
+  const prompt = counted(error?.n_prompt_tokens) ?? countedIn(message, PROMPT_TOKENS);
+  if (window === undefined || prompt === undefined || prompt < window) return undefined;
+  return window / prompt * RESEND_WINDOW_SHARE;
+}
 
 export function refusesRequestSize(status: number, body: string): boolean {
   if (status === 413 || TOO_LARGE.test(body)) return true;
@@ -27,9 +64,12 @@ export function refusesRequestSize(status: number, body: string): boolean {
 
 export class RequestTooLargeError extends Error {
   readonly bytes: number;
-  constructor(message: string, bytes: number) {
+  /** Share of `bytes` the next send should aim at, when the refusal named its window. */
+  readonly fits: number | undefined;
+  constructor(message: string, bytes: number, fits?: number) {
     super(message);
     this.bytes = bytes;
+    this.fits = fits;
   }
 }
 

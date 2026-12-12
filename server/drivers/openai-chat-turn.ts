@@ -499,7 +499,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           // first, then this round's long tool outputs, then the oldest
           // history (chat-size-limit.ts). Only once per round.
           if (error instanceof RequestTooLargeError && !abort.signal.aborted) {
-            const resend = resized ? null : smallerResend(messages, request, error.bytes);
+            const resend = resized ? null : smallerResend(messages, request, error.bytes, error.fits === undefined ? undefined : Math.floor(error.bytes * error.fits));
             native("out", { refused: "request_too_large", bytes: error.bytes, ...(resend ? { before: resend.before, after: resend.after } : {}) });
             console.warn(`${options.driverKind}: ${model} refused a ${error.bytes}-byte request as too large; ${resend ? `resending smaller (${sizeChange(resend.before, resend.after)})` : "not resending"}`);
             if (!resend) throw new ChatProtocolError(requestTooLargeMessage(options.models().options.find((option) => option.id === model)?.label ?? model));

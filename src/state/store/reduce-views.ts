@@ -57,20 +57,6 @@ export function reduceViews(state: AppState, action: Action, _reduce: ReduceFn):
         triggersOpen: false,
         memoryManagerOpen: false,
       };
-    case "showApprovals":
-      return {
-        ...state,
-        activeView: "approvals",
-        ...closedRightPanels,
-        settingsOpen: false,
-        computerOpen: false,
-        inspectorOpen: false,
-        activityOpen: false,
-        appSettingsOpen: false,
-        pluginsOpen: false,
-        triggersOpen: false,
-        memoryManagerOpen: false,
-      };
     case "showRemoteSessions":
       return {
         ...state,

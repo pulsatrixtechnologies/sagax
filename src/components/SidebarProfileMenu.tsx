@@ -90,6 +90,7 @@ import { t } from "@/lib/i18n";
 import { useAchievements } from "@/lib/achievements";
 import { useAccountMenuAbove } from "@/lib/account-menu-above";
 import { watchSavedServers } from "@/lib/account-menu";
+import { openInboxTray } from "@/lib/inbox-tray";
 import { achievementTitleName } from "./achievements/MemberCard";
 import { formatPoints } from "./achievements/AchievementsPage";
 import "./achievements/achievements.css";
@@ -689,7 +690,8 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const accountUsageHidden = uiCustomize.active
     ? uiCustomize.draft.zones.sidebar.hidden.includes("accountUsage")
     : storedLayout.zones.sidebar.hidden.includes("accountUsage");
-  const openApprovals = () => dispatch({ type: "showApprovals" });
+  // [D-20261212-052] the Inbox is the tray at the bell, opened on Waiting
+  const openApprovals = (focus: boolean) => openInboxTray({ focus });
   const profileItems = profileMenuItems({
     usagePercent: account.percent,
     usageName: account.percentName,
@@ -760,7 +762,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const avatar = (size: number) => <FootAvatar url={profile?.avatarUrl} initials={initials} size={size} />;
 
   // The approvals dot on the avatar's bottom-right corner opens the
-  // Approvals screen (the #approvals screen). It is a button of its own, a
+  // Inbox tray on Waiting. It is a button of its own, a
   // sibling laid over the account button (never nested in it), so a click
   // never opens the account menu. Placed from the avatar's box in each
   // variant: its left edge, its size, centred vertically in the trigger.
@@ -775,7 +777,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       // a native button: Enter and Space arrive as this same click
       onClick={(event) => {
         event.stopPropagation();
-        openApprovals();
+        openApprovals(event.detail === 0);
       }}
       style={{ left: dotAt.left + dotAt.size - 10, top: `calc(50% + ${dotAt.size / 2 - 10}px)` }}
       // 12px on screen, a 24px target through the invisible ::before

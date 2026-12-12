@@ -34,7 +34,9 @@
  * badge, with the notices the shell's one source publishes). &update=1 is an
  * update ready in the sidebar; &update=error is a failed update there
  * [D-20261210-037]. &notice=perspicax is Perspicax unreachable in the sidebar
- * [D-20261210-038]. Neither adds to the bell. */
+ * [D-20261210-038]. Neither adds to the bell.
+ * [D-20261212-052] ?tray=three|one|none|closed|history|journal|ignored: the
+ * Inbox tray open above the bell on that state (inbox-tray-scene.ts). */
 import { memo, StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -42,6 +44,8 @@ import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { isProfilePage, isProfileViewName } from "../lib/profile-views";
 import { AppSidebar } from "../components/AppSidebar";
 import { InboxNoticesSource } from "../components/approvals/InboxNotices";
+import { InboxTrayHost } from "../components/approvals/InboxTrayHost";
+import { inboxSceneAsked, inboxSceneRoute, startInboxScene } from "./inbox-tray-scene";
 import { ChatView } from "../components/ChatView";
 import { BotChatWindow } from "../components/BotChatWindow";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
@@ -130,6 +134,9 @@ window.fetch = async (input, init) => {
   if (params.get("notice") === "perspicax" && url.pathname === "/api/connector-status") {
     return reply({ perspicax: { state: "unreachable", since: Date.now() - 60_000 } });
   }
+  // [D-20261212-052] ?tray=<state>: the Inbox tray over this shell, on the scene's own requests
+  const tray = inboxSceneAsked ? inboxSceneRoute(url, init) : null;
+  if (tray) return tray;
   if (url.pathname === "/api/approvals" && url.searchParams.get("count") === "1") return reply({ count: Number(params.get("inbox")) || 0 });
   if (url.pathname.endsWith("/send-state") && params.get("blocked") === "connect") {
     return reply({ block: { reason: "engine_not_connected", name: "Claude", message: "Claude is not connected for you.", action: { kind: "connect", instanceId: "gallery", engine: "Claude" } } });
@@ -404,9 +411,14 @@ function ShellRow() {
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId) ?? current.bots[1]!);
   const profileFrame = useStoreSelector((current) => isProfilePage(current.activeView));
   const settingsOpen = useStoreSelector((current) => current.settingsOpen);
+  // ?tray=<state>: the question is Iris's, the command Milo's, the lost access Lina's
+  useEffect(() => {
+    if (inboxSceneAsked) startInboxScene([{ id: "iris", name: "Iris" }, { id: "milo", name: "Milo" }, { id: "lina", name: "Lina" }]);
+  }, []);
   return (
     <div className="flex h-dvh flex-col" data-app-shell="">
       <InboxNoticesSource />
+      <InboxTrayHost />
       <div className="app-shell-row relative flex min-h-0 flex-1">
         <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">

@@ -1,4 +1,4 @@
-// The Approvals screen's data on the client (shared/approvals-inbox.ts for
+// The Inbox tray's data on the client (shared/approvals-inbox.ts for
 // the shape, server/routes/approvals-inbox.ts for the routes): the list,
 // kept fresh while the screen is open, the bulk answer, the arrival chime,
 // and the plain words a row reads as. Never an id on screen.
@@ -33,22 +33,9 @@ export async function loadInbox(history: boolean, opened = false, ignored = fals
 }
 
 const INBOX_CHANGED = "sagax:inbox-changed";
-const INBOX_WAITING = "sagax:inbox-waiting";
-
-/** The sidebar's Inbox bell: Today opens on Waiting, even when it is already open. */
-export function requestInboxWaiting(): void {
-  window.dispatchEvent(new Event(INBOX_WAITING));
-}
-
-/** Today listens so an open page returns to Waiting. */
-export function useInboxWaitingRequest(onRequest: () => void): void {
-  const latest = useRef(onRequest);
-  latest.current = onRequest;
-  useEffect(() => {
-    const handler = () => latest.current();
-    window.addEventListener(INBOX_WAITING, handler);
-    return () => window.removeEventListener(INBOX_WAITING, handler);
-  }, []);
+/** A request was answered or set aside here: the bell reads its count again. */
+export function noteInboxChanged(): void {
+  window.dispatchEvent(new Event(INBOX_CHANGED));
 }
 
 export async function setInboxIgnored(entry: Pick<InboxApproval, "threadId" | "requestId">, ignored: boolean): Promise<void> {
@@ -56,7 +43,7 @@ export async function setInboxIgnored(entry: Pick<InboxApproval, "threadId" | "r
     method: "POST",
     body: JSON.stringify({ threadId: entry.threadId, requestId: entry.requestId, ignored }),
   });
-  window.dispatchEvent(new Event(INBOX_CHANGED));
+  noteInboxChanged();
 }
 
 export interface BulkAnswer {

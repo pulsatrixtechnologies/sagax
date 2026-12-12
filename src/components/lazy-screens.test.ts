@@ -260,7 +260,7 @@ describe("launch bundle", () => {
       "RemoteAgentSettingsPanel", "remote-desktop-panel", "RoutineCalendarPage",
       "RoutinesPage", "SettingsModal", "TeamMapPage", "TriggersPanel", "WorkspaceBackupSettings",
       "achievements/AchievementsScreen", "bot-catalog/BotCatalogModal", "code/CodePage", "code/RunView", "code/DiffView",
-      "approvals/ApprovalsPage", "approvals/ApprovalDetail", "approvals/ApprovalsHistory",
+      "approvals/InboxTray", "approvals/InboxTrayCard", "approvals/InboxTrayWaiting", "approvals/ApprovalsHistory",
       "settings/AppearanceSettings", "settings/CredentialsSettings", "settings/ProvidersSettings",
       "EnginesSettings",
     ].map((name) => `components/${name}.tsx`);

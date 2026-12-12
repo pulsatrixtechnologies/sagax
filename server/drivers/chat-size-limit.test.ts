@@ -197,6 +197,13 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
         res.end(JSON.stringify(announce.props ?? { error: { code: 404, message: "File Not Found", type: "not_found_error" } }));
         return;
       }
+      // The local refresh also reads the native catalog. This fixture has none, so a 404
+      // leaves the published window in place. The empty GET must not be parsed as a chat body.
+      if (req.url === "/api/v1/models") {
+        res.writeHead(404, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { code: 404, message: "File Not Found", type: "not_found_error" } }));
+        return;
+      }
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const raw = Buffer.concat(chunks);

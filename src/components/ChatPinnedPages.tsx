@@ -11,7 +11,6 @@ import { armPageMorph } from "@/lib/morph-transition";
 import { openPage, useOpenPage } from "@/lib/open-page";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import type { WebPanel } from "@/lib/web-panels";
-import { PinnedPageActions, pinnedPageHandlers, type PinnedTarget } from "./PinnedPageActions";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 
 /** A page named in the bar: same height as a round control, room to read the name. */
@@ -164,8 +163,6 @@ export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[
   const open = useOpenPage();
   const wrapRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
-  const [target, setTarget] = useState<PinnedTarget | null>(null);
-  const handlers = (panel: WebPanel) => pinnedPageHandlers(panel, wrapRef, setTarget);
   const [slot, setSlot] = useState<Slot>(EMPTY_SLOT);
 
   useLayoutEffect(() => {
@@ -217,7 +214,6 @@ export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[
   const hidden = panels.slice(slot.visible);
   const items: SidebarMenuItem[] = hidden.map((panel) => ({
     key: panel.id,
-    ...handlers(panel),
     label: panel.name,
     icon: <AppWindow size={16} aria-hidden="true" />,
     active: panel.page.pageId === activeId,
@@ -243,8 +239,6 @@ export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[
         <button
           key={panel.id}
           type="button"
-          {...handlers(panel)}
-          aria-haspopup="menu"
           data-chat-pinned-page={panel.id}
           aria-label={panel.name}
           title={panel.name}
@@ -262,7 +256,7 @@ export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[
           <SidebarPopoverMenu
             items={items}
             ariaLabel={t("chat.pinnedPages.moreLabel", { count: more })}
-            placement="below-start"
+            placement="below"
             renderTrigger={() => (
               <span
                 data-chat-pinned-overflow={more}
@@ -274,10 +268,6 @@ export function ChatPinnedPages({ panels: given }: { panels?: readonly WebPanel[
             )}
           />
         </div>
-      )}
-      {target && panels.some((panel) => panel.page.pageId === target.panel.page.pageId) && (
-        <PinnedPageActions key={target.panel.page.pageId} target={target} close={() => setTarget(null)}
-          open={() => openPanel(target.panel, target.chip)} />
       )}
       <MeasureRow refEl={measureRef} panels={panels} />
     </div>

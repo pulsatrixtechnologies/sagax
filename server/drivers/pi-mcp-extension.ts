@@ -17,6 +17,7 @@ import { foreignMailboxAccessDenied } from "../../shared/mailbox-user.ts";
 import { allowsTool, canUseMcpServer, parseToolScope, type ToolIdentity } from "../../shared/tool-scope.ts";
 import { ASK_USER_TOOL, formatQuestionAnswers, MAX_OPTIONS, MAX_QUESTIONS, parseAskQuestions, QUESTION_UNANSWERED_NOTE } from "../../shared/ask-question.ts";
 import { CALL_TOOL, directoryCallTarget, isDirectoryTool } from "../mcp/mcp-directory.ts";
+import { PI_SIGN_IN_VARIABLES } from "../mcp/pi-sign-ins.ts";
 import {
   StdioMcp,
   type McpServerDef,
@@ -174,18 +175,9 @@ interface PiExtensionApi {
   setActiveTools?(names: string[]): void;
 }
 
-/** #4410: the sign-ins pi bills with (server/drivers/pi.ts PI_SIGN_IN_ENV,
- * a test keeps the two lists equal). pi reads them from its own variables
- * at each request, so they stay there; nothing pi starts for the bot (its
- * shell commands, its MCP servers) gets them. */
-export const PI_SIGN_IN_VARIABLES = ["ANTHROPIC_OAUTH_TOKEN"] as const;
-
-/** A copy of an environment without the sign-ins. */
-export function withoutSignIns(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const out = { ...env };
-  for (const name of PI_SIGN_IN_VARIABLES) delete out[name];
-  return out;
-}
+// #4410: the sign-in list this file and the stdio MCP client share lives in
+// server/mcp/pi-sign-ins.ts (PI_SIGN_IN_VARIABLES), below both, so the client
+// does not import this module for it (the cycle #7429 found).
 
 /** #4410: a `tool_call` of pi's shell runs its command with the sign-ins
  * unset first (pi's shell inherits pi's variables). Mutates the call's

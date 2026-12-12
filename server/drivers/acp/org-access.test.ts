@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { piAccessEnvironment, piCatalogEnvironment, PI_ACCESS_KEY_ENV, PI_SIGN_IN_ENV } from "../pi.ts";
-import { PI_SIGN_IN_VARIABLES } from "../pi-mcp-extension.ts";
+import { PI_SIGN_IN_VARIABLES } from "../../mcp/pi-sign-ins.ts";
 import { geminiApplyAccess } from "./gemini.ts";
 import { grokApplyAccess, grokPickAuthMethod } from "./grok.ts";
 import { KIMI_MOONSHOT_MODEL, kimiApplyAccess } from "./kimi.ts";
@@ -130,6 +130,9 @@ describe("pi", () => {
     const env = piAccessEnvironment({ HOME: "/data" }, { via: "subscription", identity: "subscription:p:claude", environment: { ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat01-bob", ANTHROPIC_AUTH_TOKEN: "nope" }, engineHome: dir });
     expect(env).toEqual({ HOME: "/data", PI_CODING_AGENT_DIR: dir, ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat01-bob" });
     expect(PI_SIGN_IN_ENV).toEqual(["ANTHROPIC_OAUTH_TOKEN"]);
+    // #7429: the sign-in list lives in server/mcp/pi-sign-ins.ts (the stdio
+    // MCP client reads it from there, below both modules), so this test holds
+    // that module's list equal to PI_SIGN_IN_ENV.
     expect(PI_SIGN_IN_ENV).toEqual([...PI_SIGN_IN_VARIABLES]);
     expect(piCatalogEnvironment({ HOME: "/data" }, true).ANTHROPIC_OAUTH_TOKEN).toBeUndefined();
   });

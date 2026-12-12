@@ -15,9 +15,9 @@ import { mcpStdioServer } from "../mcp/mcp-gate-config.ts";
 import extension, {
   allocateToolName,
   hideSignInsFromShell,
-  withoutSignIns,
   toTypebox,
 } from "./pi-mcp-extension.ts";
+import { withoutSignIns } from "../mcp/pi-sign-ins.ts";
 // #6093: the stdio MCP client moved to its own module so every production
 // MCP stream reads frames through the shared frame reader.
 import { StdioMcp, truncateToolText } from "../mcp/stdio-mcp-client.ts";

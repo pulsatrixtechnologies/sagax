@@ -20,6 +20,8 @@ const fixture = vi.hoisted(() => ({
 }));
 
 const answers = (path: string, init?: RequestInit): unknown => {
+  if (path.startsWith("/api/me/usage?")) return { groups: [], total: { turns: 0 } };
+  if (path === "/api/plan-usage") return { providers: [] };
   if (path === "/api/approval-rules/default") return { mode: init?.method === "PUT" ? JSON.parse(String(init.body)).mode : "auto" };
   if (path === "/api/approval-rules") return { rules: [{ id: "r1", botId: null, botName: null, tool: "Read", scope: {}, behavior: "ask", description: "Read the shared notes" }] };
   if (path === "/api/settings/bot") {
@@ -92,6 +94,16 @@ describe("the six pages (D-20261211-004)", () => {
     expect(railRows().map((row) => row.textContent?.trim())).toEqual(["General", "Account", "Usage", "Bot", "Permissions", "Vault"]);
     expect(host.querySelector("[data-settings-rail]")?.getAttribute("aria-label")).toBe("Settings pages");
     expect(host.querySelector('[data-settings-page-title]')?.textContent).toBe("General");
+  });
+
+  it("uses the same title inset on Usage and General", async () => {
+    // M-20261211-024: the shared header already includes the group label inset.
+    const titleWrapper = () => pane().querySelector("[data-settings-page-title]")!.parentElement!;
+    await settings("general");
+    const sharedClasses = titleWrapper().className;
+    await settings("usage");
+    expect(titleWrapper().textContent).toBe("Usage");
+    expect(titleWrapper().className).toBe(sharedClasses);
   });
 
   it("moves between the pages with the arrows, Home and End, and opens the page it lands on", async () => {

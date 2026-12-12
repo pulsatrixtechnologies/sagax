@@ -31,6 +31,9 @@ export const DOCUMENT_MIMES: Readonly<Record<string, string>> = {
   vbs: "text/x-vbs",
   reg: "text/x-reg",
   kix: "text/x-kix",
+  // A draw.io diagram and plain XML a browser types as nothing (#7158).
+  drawio: "application/x-drawio",
+  xml: "application/xml",
   properties: "text/plain",
   rtf: "application/rtf",
   doc: "application/msword",

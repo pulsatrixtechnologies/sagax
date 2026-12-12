@@ -527,6 +527,9 @@ export function mimeFor(path: string): string {
     case ".vbs": return "text/x-vbs";
     case ".reg": return "text/x-reg";
     case ".kix": return "text/x-kix";
+    // A draw.io diagram and plain XML stay downloads: never previewed.
+    case ".drawio": return "application/x-drawio";
+    case ".xml": return "application/xml";
     // Archives are typed by name only and stay downloads: never previewed, never unpacked.
     default: return ARCHIVE_MIME_BY_EXTENSION[extname(path).toLowerCase()] ?? "application/octet-stream";
   }

@@ -770,6 +770,12 @@ describe("private document intake", () => {
     expect(documentMime({ name: "archive.zip", type: "application/zip" })).toBeNull();
   });
 
+  it("accepts a draw.io diagram and XML a browser types as nothing (#7158)", () => {
+    expect(documentMime({ name: "network-backups-2026-12-10.drawio", type: "" })).toBe("application/x-drawio");
+    expect(documentMime({ name: "NETWORK.DRAWIO", type: "application/octet-stream" })).toBe("application/x-drawio");
+    expect(documentMime({ name: "backup-config.xml", type: "" })).toBe("application/xml");
+  });
+
   it("accepts plain-text config files the browser types as nothing (#5005)", () => {
     expect(documentMime({ name: "nginx.conf", type: "" })).toBe("text/x-conf");
     expect(documentMime({ name: "app.CFG", type: "application/octet-stream" })).toBe("text/x-cfg");

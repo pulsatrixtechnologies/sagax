@@ -47,6 +47,9 @@ describe("classifyFile", () => {
     expect(classifyFile({ name: "song.flac", mime: "" })).toBe("audio");
     expect(classifyFile({ name: "deck.pptx", mime: "application/x-unknown" })).toBe("document");
     expect(classifyFile({ name: "app.tsx", mime: "application/octet-stream" })).toBe("code");
+    // A draw.io diagram and plain XML stay readable files, never hidden under Other (#7158).
+    expect(classifyFile({ name: "diagram.drawio", mime: "application/x-drawio" })).toBe("code");
+    expect(classifyFile({ name: "backup-config.xml", mime: "application/xml" })).toBe("code");
     expect(classifyFile({ name: "Dockerfile" })).toBe("code");
     expect(classifyFile({ name: "backup.tar.gz" })).toBe("archive");
     expect(classifyFile({ name: "README" })).toBe("other");

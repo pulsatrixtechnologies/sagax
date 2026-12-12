@@ -56,6 +56,8 @@ export const ARCHIVE_EXTENSIONS = new Set(Object.values(ARCHIVE_MIMES));
  * the bot can read, not an executable package. A PE or ELF payload that
  * claims one of those types is still refused by the content check.
  * Office/OpenDocument packages are documents, despite using ZIP internally.
+ * A draw.io diagram is XML text kept as its own download (#7158): its
+ * registered type (iana/atom+xml), never a type a browser claims for it.
  * The claimed mime determines the extension; an attacker-controlled filename
  * never does. */
 export const FILE_MIMES: Readonly<Record<string, string>> = {
@@ -102,6 +104,8 @@ export const FILE_MIMES: Readonly<Record<string, string>> = {
   "text/x-vbs": ".vbs",
   "text/x-reg": ".reg",
   "text/x-kix": ".kix",
+  "application/x-drawio": ".drawio",
+  "application/xml": ".xml",
   "application/rtf": ".rtf",
   "text/rtf": ".rtf",
   "application/msword": ".doc",

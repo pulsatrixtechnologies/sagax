@@ -333,6 +333,13 @@ describe("message-linked files", () => {
     }
   });
 
+  it("serves a draw.io diagram with its own MIME type (#7158)", async () => {
+    writeFileSync(join(workspace, "network.drawio"), "<mxfile host='app.diagrams.net'/>");
+    const file = await openMessageFile("network.drawio", [workspace]);
+    expect(file.mime).toBe("application/x-drawio");
+    await file.handle.close();
+  });
+
   it("serves OpenDocument formats with their standard MIME types", async () => {
     for (const [extension, mime] of [
       ["odt", "application/vnd.oasis.opendocument.text"],

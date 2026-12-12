@@ -240,13 +240,8 @@ describe("control-omb ui drives the real renderer", () => {
     })()`);
     await openFixtureAccountMenu(info.ui);
     await click("Settings");
-    // Settings is its own chunk (src/components/lazy-screens.tsx): opened before
-    // the idle prefetch has fetched it, it paints once the chunk arrives.
-    await expect.poll(() => evaluate(`(() => {
-      const tab = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Providers');
-      tab?.click();
-      return Boolean(tab);
-    })()`), { timeout: 10_000 }).toBe(true);
+    // #7295 moved Connected accounts from the Providers tab to Account.
+    await expect.poll(() => evaluate(openSettingsPageJs("Account")), { timeout: 10_000 }).toBe(true);
     // #4329 (the owner: "You select a provider, you log in, done"): the
     // saved key is a provider of the list; its row opens the provider's
     // page, whose API key section's Replace opens the key's editor in place (#4376).
@@ -311,7 +306,8 @@ describe("control-omb ui drives the real renderer", () => {
       const evaluate = async (js: string) => (await ui("eval", info.ui, "--js", js)).result;
       await openFixtureAccountMenu(info.ui);
       await ui("click", info.ui, "--name", "Settings");
-      await expect.poll(() => evaluate(openSettingsPageJs("Providers")), { timeout: 10_000 }).toBe(true);
+      // #7295: Add a provider now sits under Account, in Connected accounts.
+      await expect.poll(() => evaluate(openSettingsPageJs("Account")), { timeout: 10_000 }).toBe(true);
       // The page and its add flow render after a click: wait for each control.
       const clickWhenShown = (selector: string) => expect.poll(() => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el?.click(); return Boolean(el); })()`), { timeout: 10_000 }).toBe(true);
       await clickWhenShown('[data-add-provider-open]');
@@ -338,7 +334,8 @@ describe("control-omb ui drives the real renderer", () => {
       // A provider's models are read on its own page (#4376). The Models page
       // listed them under "Active models" until #6923 hid that section
       // (M-20261208-087), so this opens the provider's row instead.
-      await evaluate(`[...document.querySelectorAll('[data-providers-page] [data-provider-open]')].find((row) => row.getAttribute('aria-label')?.startsWith('Azure Foundry')).click(); true`);
+      // The form can show the name before the refreshed list has its button.
+      await clickWhenShown('[data-providers-page] [data-provider-open][aria-label^="Azure Foundry,"]');
       await expect.poll(() => evaluate(`document.querySelector('[data-provider-models]')?.textContent ?? ''`)).toContain("azure-chat");
       await ui("screenshot", info.ui, "--out", join(evidenceDir, "azure-models.png"));
       await evaluate(`document.querySelector('[aria-label="Close settings"]').click(); true`);
@@ -422,17 +419,15 @@ describe("control-omb ui drives the real renderer", () => {
     const helloRows = transcript.match(/StaticText "hello"/g)!.length;
     // (a) the fake engine's reply text, as a transcript row
     expect(transcript).toContain(`StaticText "${REPLY}"`);
-    // (b) the scripted calls (Bash among them): each stretch of steps that
-    // worked folds into one "Worked" row, and the failed one stays where it
-    // happened, between the two stretches (#4462: only the work folds, one
-    // row per stretch; #3581: a failure is what the person needs to see),
-    // then "Used 3 tools"
-    const oneToolRow = 'button "Worked, 1 tool, press to see the detail"';
-    const failedRow = 'button "Could not run a command · Failed · Tool details"';
-    expect(transcript.split(oneToolRow).length - 1).toBe(2);
-    expect(transcript).toContain(failedRow);
-    expect(transcript.indexOf(oneToolRow)).toBeLessThan(transcript.indexOf(failedRow));
-    expect(transcript.lastIndexOf(oneToolRow)).toBeGreaterThan(transcript.indexOf(failedRow));
+    // #7331 shows each command in order inside one tool card. Check the
+    // card totals and each detail button, including the failure in the middle.
+    expect(transcript).toContain('button "3 tools used · 1 failed"');
+    const rows = [...transcript.matchAll(/button "([^"]+) · Tool details"/g)].map((match) => match[1]);
+    expect(rows).toEqual([
+      expect.stringMatching(/^Ran a command · .+ · Completed$/),
+      expect.stringMatching(/^Could not run a command · .+ · Failed$/),
+      expect.stringMatching(/^Ran a command · .+ · Completed$/),
+    ]);
     expect(transcript).toMatch(/button "Used 3 tools/);
     expect(tree).not.toContain("Not logged in");
     expect(tree).not.toContain("Execution timeline");

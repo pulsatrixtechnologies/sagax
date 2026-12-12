@@ -18,7 +18,7 @@
 // One row per bot and cause. It ends when the access works again: the engine
 // account works again (engine-refusals.ts onEngineWorksAgain: a turn on it
 // that completes, a sign-in that is verified), that bot answers on that
-// engine by any account (a key connected since), or the bot no longer uses
+// engine for that person by any account (a key connected since), or the bot no longer uses
 // that engine (moved to another one, or deleted). Kept on disk so a restart
 // neither loses it nor says it a second time.
 import { readFileSync } from "node:fs";
@@ -49,7 +49,7 @@ export function lostEngineAccessCause(facts: { planAccess: boolean; key: boolean
   return facts.planAccess ? "plan_access" : facts.key ? "key_refused" : "signed_out";
 }
 
-const idOf = (botId: string, cause: string) => `${botId}\u0000${cause}`;
+const idOf = ({ person, botId, cause }: Pick<LostEngineAccess, "person" | "botId" | "cause">) => `${person.trim().toLowerCase()}\u0000${botId}\u0000${cause}`;
 const same = (a: string | undefined, b: string | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
 export interface LostEngineAccessBook {
@@ -60,7 +60,7 @@ export interface LostEngineAccessBook {
   /** The engine account works again: what it stopped is over. How many ended. */
   worksAgain(engine: string, account: string | undefined): number;
   /** `botId` answered on `engine`, by whatever account: its access works. */
-  botAnswered(botId: string, engine: string): number;
+  botAnswered(botId: string, engine: string, person: string): number;
   /** What `person` is told now, oldest first. `still`: the bot is still
    * there and still uses that engine; a row it rejects is over and leaves. */
   listFor(person: string, still: (entry: LostEngineAccess) => boolean): LostEngineAccess[];
@@ -83,7 +83,7 @@ export function createLostEngineAccess(options: { file?: string | null; now?: ()
         || typeof row.person !== "string" || !row.person.trim() || typeof row.at !== "number" || !Number.isFinite(row.at)) continue;
       // a refusal's stretch is forgotten past this (engine-refusals.ts)
       if (row.at <= now() - SIGNED_OUT_STRETCH_MS) continue;
-      rows.set(idOf(row.botId, row.cause), {
+      rows.set(idOf({ person: row.person, botId: row.botId, cause: row.cause }), {
         botId: row.botId, cause: row.cause as LostEngineAccessCause, engine: row.engine,
         ...(typeof row.account === "string" ? { account: row.account } : {}), person: row.person, at: row.at,
       });
@@ -102,10 +102,10 @@ export function createLostEngineAccess(options: { file?: string | null; now?: ()
   return {
     note(entry) {
       if (!entry.botId || !entry.engine || !entry.person.trim()) return false;
-      const id = idOf(entry.botId, entry.cause);
+      const id = idOf(entry);
       const earlier = rows.get(id);
       // the same stretch: said once, and its account follows the last refusal
-      if (earlier && earlier.engine === entry.engine && same(earlier.person, entry.person)) {
+      if (earlier && earlier.engine === entry.engine && earlier.at > now() - SIGNED_OUT_STRETCH_MS) {
         if (earlier.account !== entry.account) {
           rows.set(id, { ...earlier, ...(entry.account !== undefined ? { account: entry.account } : {}) });
           save();
@@ -117,10 +117,10 @@ export function createLostEngineAccess(options: { file?: string | null; now?: ()
       return true;
     },
     worksAgain: (engine, account) => drop((entry) => entry.engine === engine && (entry.account ?? "") === (account ?? "")),
-    botAnswered: (botId, engine) => drop((entry) => entry.botId === botId && entry.engine === engine),
+    botAnswered: (botId, engine, person) => drop((entry) => same(entry.person, person) && entry.botId === botId && entry.engine === engine),
     listFor(person, still) {
       if (!person.trim()) return [];
-      drop((entry) => !still(entry));
+      drop((entry) => entry.at <= now() - SIGNED_OUT_STRETCH_MS || !still(entry));
       return [...rows.values()].filter((entry) => same(entry.person, person)).sort((a, b) => a.at - b.at);
     },
   };

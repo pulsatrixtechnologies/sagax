@@ -61,7 +61,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         // #3551: the account signs in again: its open sign-in cards close on every bot
         if (instance && access?.payerPrincipalId) host.signInCards?.signedIn(access.payerPrincipalId, { instanceId: instance.instanceId });
         // [D-20261211-016] this bot answered on this engine: its lost-access notice is over
-        if (instance) host.lostEngineAccess?.botAnswered(bot.id, instance.instanceId);
+        if (instance) host.lostEngineAccess?.botAnswered(bot.id, instance.instanceId, access?.payerPrincipalId?.trim() || host.effectiveBotOwner(bot));
       }
 
       host.safePoints.clear(event.threadId);
@@ -198,21 +198,27 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         const candidate = routineRun ?? host.routines?.runForThread(event.threadId);
         return candidate && ["failed", "blocked", "waiting", "queued"].includes(candidate.status) ? candidate : null;
       })();
+      // [D-20261211-016] Snapshot the refused turn before an async retry can
+      // change the payer or engine. Only the final reconnect or an unhandled
+      // refusal (including a routine) means this bot actually stopped.
+      const refused = !event.ok && !stopped && signedOut && bot && !onComputer
+        ? host.registry?.get?.(event.providerInstanceId ?? dispatch?.engine.instanceId ?? bot.modelSelection.instanceId) : undefined;
+      const access = refused && host.turnAccessByThread?.get(event.threadId);
+      const account = refused && host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, refused));
+      const lost = refused && !bot.hidden && host.lostEngineAccess ? {
+        botId: bot.id, engine: refused.instanceId, account,
+        person: access?.payerPrincipalId?.trim() || host.effectiveBotOwner(bot),
+        cause: lostEngineAccessCause({
+          planAccess: isPlanAccessRefusal(failureCause),
+          key: driverKeyBacked(host.cfg, refused.driverKind, refused.instanceId) || keyVia(access?.via),
+        }),
+      } : undefined;
+      const onReconnect = lost ? () => host.lostEngineAccess.note({ ...lost, at: Date.now() }) : undefined;
       const limitTaken = !event.ok && !stopped && !lazyClaimAlreadyReported && !computerParked && Boolean(bot) &&
         host.limitFailover.turnFailed({ threadId: event.threadId, turnId: completedTurnId, cause: failureCause, stopReason: event.stopReason,
-          routineRun: routineForFailover, engine: event.providerInstanceId ?? bot?.modelSelection.instanceId });
-      // #6405, D-20261205-020: the account retry continues this turn, and the
-      // block below remembers a sign-out only when nothing took the turn.
-      // Remember it here too, so the next message of this person, in this
-      // conversation or another, does not start the refused account again.
-      if (limitTaken && signedOut && bot && !onComputer && host.noteEngineRefusal && host.refusalAccount && host.turnSlotFor) {
-        const instance = host.registry?.get?.(event.providerInstanceId ?? bot.modelSelection.instanceId);
-        if (instance) {
-          const access = host.turnAccessByThread?.get(event.threadId);
-          const account = host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance));
-          host.noteEngineRefusal({ engine: instance.instanceId, account, cause: "signed_out", at: Date.now() });
-        }
-      }
+          routineRun: routineForFailover, onReconnect, engine: event.providerInstanceId ?? bot?.modelSelection.instanceId });
+      // #6405: hold the refused account even when another account takes over.
+      if (refused) host.noteEngineRefusal({ engine: refused.instanceId, account, cause: "signed_out", at: Date.now() });
       const peerResend = limitTaken && peerLimit && completedTurnId
         ? host.limitFailover.peerResendOf(event.threadId, completedTurnId)
         : undefined;
@@ -278,36 +284,9 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         host.repeatsShownFailure(host.store.messagesFor(event.threadId), {
           role: "bot", kind: "activity", tool: host.failedTurnTool(failureCause),
         }, bot.id));
-      // #3315: a turn its engine refused for a sign-in holds that engine for
-      // this payer (new turns and conversations start on a chosen backup),
-      // and its stretch files one incident per bot, not one per refused turn.
-      let signedOutAgain = false;
-      // A refused sign-in is held for this payer. The message bar does not
-      // say it (#6406): a direct turn moves to another account, and the
-      // chat's one reconnect line is the statement when none can answer.
-      // Where that line is absent, the turn keeps its own row (M-20261129-059).
-      if (!event.ok && !stopped && !limitTaken && bot) {
-        const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
-        if (instance && signedOut && !onComputer) {
-          const access = host.turnAccessByThread.get(event.threadId);
-          const account = host.refusalAccount(access?.via ?? "server", access?.payerPrincipalId, host.turnSlotFor(bot, instance));
-          host.noteEngineRefusal({ engine: instance.instanceId, account, cause: "signed_out", at: Date.now() });
-          signedOutAgain = !firstSignedOut(instance.instanceId, account, `incident:${bot.id}`);
-          // [D-20261211-016] nothing took this turn: the bot really stopped is
-          // said once in the Inbox of the person whose access it is
-          // (server/engines/lost-engine-access.ts), from this same verdict
-          if (!bot.hidden) host.lostEngineAccess?.note({
-            botId: bot.id,
-            cause: lostEngineAccessCause({
-              planAccess: isPlanAccessRefusal(failureCause),
-              key: driverKeyBacked(host.cfg, instance.driverKind, instance.instanceId) || keyVia(access?.via),
-            }),
-            engine: instance.instanceId, account,
-            person: access?.payerPrincipalId?.trim() || host.effectiveBotOwner(bot),
-            at: Date.now(),
-          });
-        }
-      }
+      // #3315: one incident per bot for this stretch of refused access.
+      const signedOutAgain = Boolean(refused && !limitTaken && !firstSignedOut(refused.instanceId, account, `incident:${bot.id}`));
+      if (!limitTaken) onReconnect?.();
       const handedOff = limitTaken && !peerResend;
       const broken = !event.ok && !stopped && !handedOff && !emptyRetried && !signInHeld && !signedOutAgain &&
         !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)

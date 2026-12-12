@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { createLimitFailoverHost } from "../usage/limit-failover-host.ts";
+import { LimitFailoverStore } from "../usage/limit-failover.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openSafetyHold, resetSafetyReviewForTests, safetyHoldOpen } from "../safety/safety-review.ts";
 import { activeEngineRefusal, clearEngineRefusal, noteEngineRefusal } from "../engines/engine-refusals.ts";
 import { limitKindOf } from "../usage/limit-reset-time.ts";
@@ -372,13 +374,13 @@ describe("a turn its engine refused for a lost access (D-20261211-016)", () => {
   const PLAN_REFUSAL = "API Error: 403 Your organization has disabled subscription access for this app. Use an API key instead.";
   afterEach(() => clearEngineRefusal(engine, account));
 
-  function run(book: LostEngineAccessBook, bot: { id: string; hidden?: boolean }, event: { ok: boolean; cause?: string; taken?: boolean }): void {
+  function run(book: LostEngineAccessBook, bot: { id: string; hidden?: boolean }, event: { ok: boolean; cause?: string; taken?: boolean; routine?: boolean; failover?: ReturnType<typeof createLimitFailoverHost> }): void {
     const noop: any = new Proxy(function () {}, {
       get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
       apply: () => undefined,
     });
     const overrides: Record<string, unknown> = {
-      limitFailover: { turnFailed: () => event.taken === true, dispatchOf: () => undefined },
+      limitFailover: event.failover ?? { turnFailed: () => event.taken === true, dispatchOf: () => undefined },
       turnFailureCause: () => event.cause,
       // the real classification of a failed turn (routine-recovery.ts)
       readinessFailureClass: (failure: string, facts: { stopReason?: string }) => classifyRoutineFailure(failure, facts),
@@ -398,11 +400,43 @@ describe("a turn its engine refused for a lost access (D-20261211-016)", () => {
       handleTurnCompleted({
         type: "turn.completed", threadId: `t-${bot.id}`, turnId: "turn-1", ok: event.ok,
         ...(event.ok ? {} : { stopReason: "failed" }), providerInstanceId: engine,
-      }, { bot: { ...bot, modelSelection: { instanceId: engine, model: "demo-model" } }, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" }, host);
+      }, { routineRun: event.routine ? { id: "run", routineId: "routine", status: "failed" } : undefined, bot: { ...bot, modelSelection: { instanceId: engine, model: "demo-model" } }, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" }, host);
     } catch {
       // later steps of the handler are not under test
     }
   }
+
+  // #7375: the real host takes responsibility even when no account takes the turn.
+  // A stub returning false misses both the immediate and deferred reconnect.
+  it.each(["peer", "user", "takeover", "routine"])("reports only a stopped turn through failover (%s)", async (kind) => {
+    const book = createLostEngineAccess();
+    const note = vi.spyOn(book, "note");
+    const selection = { instanceId: engine, model: "opus" };
+    const request = { turnId: "turn-1", messageId: "m1", origin: { kind: kind === "peer" ? "peer" : "user" } };
+    const spare = { instanceId: "spare", driverKind: "claudeAgent", models: ["opus"], via: "subscription" as const };
+    const resend = vi.fn(async () => true);
+    const replaceFailure = vi.fn();
+    const failover = createLimitFailoverHost({
+      store: new LimitFailoverStore({ file: null, now: Date.now }), now: Date.now, enabled: () => true,
+      engineName: (id) => id, engine: (instanceId) => ({ instanceId, driverKind: "claudeAgent" }),
+      candidates: async () => kind === "takeover" ? [spare] : [], preferred: () => [], config: () => undefined,
+      payer: () => "pr_ada", threadSelection: () => selection, busy: () => false, switchThread: () => null,
+      note: vi.fn(), replaceFailure, request: () => request, resend, rerunRoutine: () => false,
+    });
+    failover.noteDispatch("t-bot-scout", {
+      botId: "bot-scout", engine: { instanceId: engine, driverKind: "claudeAgent" }, selection,
+      payer: "pr_ada", at: Date.now(), ...(kind === "peer" ? { peer: true } : {}),
+    });
+    run(book, { id: "bot-scout" }, { ok: false, cause: kind === "user" ? "401 Unauthorized" : PLAN_REFUSAL, failover, routine: kind === "routine" });
+    await failover.idle();
+    expect(resend).toHaveBeenCalledTimes(kind === "takeover" ? 1 : 0);
+    expect(replaceFailure).toHaveBeenCalledTimes(kind === "peer" || kind === "user" ? 1 : 0);
+    expect(note).toHaveBeenCalledTimes(kind === "takeover" ? 0 : 1);
+    expect(book.listFor("pr_owner", () => true)).toEqual([]);
+    expect(book.listFor("pr_ada", () => true)).toEqual(kind === "takeover" ? [] : [
+      expect.objectContaining({ botId: "bot-scout", engine, account, cause: kind === "user" ? "signed_out" : "plan_access" }),
+    ]);
+  });
 
   it("three refused turns of the teammate are ONE row that names it, for the person who pays; the bot that reported it has none", () => {
     const book = createLostEngineAccess();

@@ -17,6 +17,9 @@ const always = () => true;
 let dir: string | undefined;
 afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = undefined; });
 
+// The fixtures use timestamps near zero. Keep them live now that expiry also runs between restarts.
+const liveBook = () => createLostEngineAccess({ now: () => 1_000 });
+
 describe("lost engine access (D-20261211-016)", () => {
   it("names the cause from the engine layer's own facts, never from prose", () => {
     expect(lostEngineAccessCause({ planAccess: true, key: false })).toBe("plan_access");
@@ -26,7 +29,7 @@ describe("lost engine access (D-20261211-016)", () => {
   });
 
   it("three refused turns of one bot for one cause are one row, for the bot really stopped; the bot that only reported it has none", () => {
-    const book = createLostEngineAccess();
+    const book = liveBook();
     expect(book.note(refused({ at: 100 }))).toBe(true);
     expect(book.note(refused({ at: 200 }))).toBe(false);
     expect(book.note(refused({ at: 300 }))).toBe(false);
@@ -38,7 +41,7 @@ describe("lost engine access (D-20261211-016)", () => {
   });
 
   it("one row per bot and per cause", () => {
-    const book = createLostEngineAccess();
+    const book = liveBook();
     book.note(refused());
     book.note(refused({ cause: "signed_out", at: 150 }));
     book.note(refused({ botId: "bot-other", at: 160 }));
@@ -46,7 +49,7 @@ describe("lost engine access (D-20261211-016)", () => {
   });
 
   it("another person never reads the row, whatever the case of the id; nobody is told a row with no person", () => {
-    const book = createLostEngineAccess();
+    const book = liveBook();
     book.note(refused());
     expect(book.listFor("pr_bob", always)).toEqual([]);
     expect(book.listFor("", always)).toEqual([]);
@@ -56,7 +59,7 @@ describe("lost engine access (D-20261211-016)", () => {
   });
 
   it("clears when the access works again: the engine account works, the bot answers on that engine, or the bot left it", () => {
-    const book = createLostEngineAccess();
+    const book = liveBook();
     book.note(refused());
     // another account of the same engine working says nothing of this one
     expect(book.worksAgain("engine-a", JSON.stringify(["subscription", "pr_bob", "primary"]))).toBe(0);
@@ -65,9 +68,9 @@ describe("lost engine access (D-20261211-016)", () => {
 
     book.note(refused({ at: 400 }));
     // another bot answering on that engine is not this bot's access
-    expect(book.botAnswered("bot-atlas", "engine-a")).toBe(0);
+    expect(book.botAnswered("bot-atlas", "engine-a", "pr_ada")).toBe(0);
     // the bot answered on that engine by another account (a key connected since)
-    expect(book.botAnswered("bot-scout", "engine-a")).toBe(1);
+    expect(book.botAnswered("bot-scout", "engine-a", "pr_ada")).toBe(1);
     expect(book.listFor("pr_ada", always)).toEqual([]);
 
     book.note(refused({ at: 500 }));
@@ -77,6 +80,25 @@ describe("lost engine access (D-20261211-016)", () => {
     // lost again later: a new stretch, said once more
     expect(book.note(refused({ at: 900 }))).toBe(true);
     expect(book.listFor("pr_ada", always)).toEqual([refused({ at: 900 })]);
+  });
+
+  it("keeps refusals and answers of a shared bot separate by payer", () => {
+    const book = liveBook();
+    book.note(refused());
+    book.note(refused({ person: "pr_bob", account: "other" }));
+    expect(book.botAnswered("bot-scout", "engine-a", "pr_bob")).toBe(1);
+    expect(book.listFor("pr_ada", always)).toEqual([refused()]);
+    expect(book.listFor("pr_bob", always)).toEqual([]);
+  });
+
+  it("expires a stretch on read or a fresh refusal without a restart", () => {
+    let now = 100;
+    const book = createLostEngineAccess({ now: () => now });
+    book.note(refused());
+    book.note(refused({ botId: "other" }));
+    now += SIGNED_OUT_STRETCH_MS;
+    expect(book.note(refused({ at: now }))).toBe(true);
+    expect(book.listFor("pr_ada", always)).toEqual([refused({ at: now })]);
   });
 
   it("a restart neither loses the row nor says it a second time; a stretch long over is forgotten", () => {

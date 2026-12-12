@@ -1374,7 +1374,7 @@ import { createRecordLinks } from "./perspicax/record-links.ts";
 import { SeenRecords } from "./perspicax/seen-records.ts";
 import { createRecordCardsRoutes, recordReadOrgRule } from "./routes/record-cards.ts";
 import { botProductEnabled, botProductsOff, normalProductId } from "../shared/bot-products.ts";
-import { createMeEnginesRoutes, myEngineAccess as myEngineAccessOf, type MyEngineAccess } from "./routes/me-engines.ts"; import { createAccountNames } from "./engines/account-names.ts"; import { accountUserNames } from "./engines/account-users.ts";
+import { createMeEnginesRoutes, myEngineAccess as myEngineAccessOf, type MyEngineAccess } from "./routes/me-engines.ts"; import { createAccountNames } from "./engines/account-names.ts"; import { accountUserNames, usesAccount } from "./engines/account-users.ts";
 import { createOrgBotsRoutes } from "./routes/org-bots.ts";
 import { createPeopleAvatarRoutes } from "./routes/people-avatar.ts";
 import { createRoutineDelegationStubRoutes } from "./routes/routine-delegation-stub.ts";
@@ -27847,10 +27847,9 @@ ROUTES.push(createInboxRoute({
  * the Inbox's notices: only the person whose access it is reads a row, and a
  * bot that left that engine (or is gone) has none. */
 function inboxLostAccess(viewer: InboxViewer): InboxLostAccess[] {
-  const uses = (bot: BotRecord, engine: string) => bot.modelSelection.instanceId === engine || Boolean(bot.fallback?.some((candidate) => candidate.instanceId === engine));
   return lostEngineAccess.listFor(viewer.principalId, (entry) => {
     const bot = store.bot(entry.botId);
-    return Boolean(bot) && !bot!.hidden && uses(bot!, entry.engine);
+    return !!bot && !bot.hidden && usesAccount(bot, (id) => store.tasks(id), new Set([entry.engine]));
   }).map((entry) => {
     const live = registry.get(entry.engine);
     return {

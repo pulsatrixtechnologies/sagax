@@ -339,8 +339,8 @@ export function ChatViewShell(m: Record<string, any>) {
           at the bottom of the chat, just above the composer, on the message
           column, whatever the scroll. Part of the dock, so the transcript pad
           (measured from the dock) keeps the last message clear of it. */}
-      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4 [&:not(:has(.turn-presence))>div]:hidden">
-        <div className={cn(chatColumnClassName, "pb-1.5")}>
+      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4">
+        <div className={cn(chatColumnClassName, "pb-1.5", windowedMessages.length > 0 && "min-h-7", "empty:pb-0")}>
           <TurnPresence
             ultracode={ultracodeFromSelection(bot.modelSelection)}
             bot={bot}

@@ -9005,7 +9005,7 @@ const pushHub = new PushHub({
       return true;
     }
   },
-  // Settings > Notifications > Notification sound, the person's tone on the phone too
+  // Settings > General > Notifications > Notification sound, the person's tone on the phone too
   personSoundChoice: (person) => {
     if (IDENTITY.kind !== "perspicax") return undefined;
     try {
@@ -30846,7 +30846,7 @@ ROUTES.push(createPersonSettingsRoutes({
   }
 }));
 const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
-// 2026-10-30 (lot 2): the person's own model switches (Settings > Models)
+// 2026-10-30 (lot 2): the person's own model switches (Settings > Account > Advanced)
 ROUTES.push(createModelSwitchRoutes({
   org: () => orgDisabledModels(),
   owner: (auth) => {
@@ -34780,7 +34780,7 @@ const agentApi = createAgentApi({
   // Fleet writes (#1944): person's AI client reuses the same PATCH routes as
   // the Edit bot window and Automations editor (performAsMember).
   // 2026-11-19 (the Perspicax picker): the models the person turned off by
-  // hand (Settings > Models), listed with enabled false
+  // hand (Settings > Account > Advanced), listed with enabled false
   personTurnedOffModels: (caller) => caller.kind === "person" ? personDisabledModels(caller.id) : [],
   async listModels(caller, agentId) {
     // agentId null: what the person may pick for a new bot (no bot yet).

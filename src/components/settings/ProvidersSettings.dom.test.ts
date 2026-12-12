@@ -615,7 +615,7 @@ describe("One provider's page (#4329 B3)", () => {
     const [[path, body]] = apiCalls("PUT") as [[string, string]];
     expect(path).toBe("/api/me/models");
     expect(JSON.parse(body).disabledModels).toHaveLength(1);
-    // the store's config now holds it: Settings > Models > Active models reads the same
+    // the store's config now holds it: Settings > Account > Advanced > Active models reads the same
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "configStatus", config: expect.objectContaining({ myDisabledModels: JSON.parse(body).disabledModels }) });
     expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ section: "engines" }));
   });

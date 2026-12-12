@@ -1263,7 +1263,7 @@ subscription or key):
   allowed, else on the first allowed engine installed here; a thread's own
   model on such an engine follows its bot again.
 - The list reaches every open Sagax app in its config (`allowedEngines`,
-  refreshed live): the model picker, Settings > Models and New bot list
+  refreshed live): the model picker, Settings > Account > Advanced and New bot list
   only these providers and their models (`shared/offered-engines.ts`). A
   provider the person already connected but no longer allowed is not
   listed.
@@ -1273,7 +1273,7 @@ Perspicax, Model providers: "Members may use their own account on a
 provider that is not allowed") brings back the 2026-10-27 exception: an
 engine outside `allowedEngines` runs for a person on their own
 subscription or key, never on the organization's key. The person sees it
-in the picker and Settings > Models with "Allowed through your own
+in the picker and Settings > Account > Advanced with "Allowed through your own
 account"; Auto still never picks it, and their bot stays on it when the
 list changes. Turning it off moves such bots to Auto at once, as a change
 of the list does. A sign-in the provider refused since (expired) never

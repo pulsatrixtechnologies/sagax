@@ -209,7 +209,7 @@ the session; the other left out tools stay as the session froze them.
 
 ### Lot E: the person's side
 
-The tool selection card (Settings > Developer > Per bot) shows one more row,
+The tool selection card (Settings > General > Advanced > Per bot) shows one more row,
 "Not listed up front", only when the bot left something out for the person
 reading: each tool with its human label (the id in the tooltip), Left out or
 Always listed, a switch that keeps it listed always, and "Bring all back".

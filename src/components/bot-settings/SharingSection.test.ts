@@ -219,7 +219,7 @@ describe("Settings > Organization on a Perspicax server", () => {
     expect(markup).not.toContain("My subscriptions and keys");
     expect(markup).not.toContain("data-my-engines");
     expect(markup).not.toContain("Routines in my name");
-    // #2767: the GitHub OAuth App's client id moved to Settings > Developer
+    // #2767: the GitHub OAuth App's client id moved to Settings > General > Advanced
     expect(markup).not.toContain('data-settings-card="organization.githubApp"');
   });
   it("gives an admin the force actions menu on every bot, and a member none (OrgSharing.test.ts has the rest)", async () => {

@@ -1962,7 +1962,7 @@
   "botPanel.access.scopeReadHint": "仅搜索、获取和列出。",
   "botPanel.access.scopeWrite": "读写",
   "botPanel.access.scopeWriteHint": "工具授权和发送上限仍然有效。",
-  "botPanel.browserSwitchedOff": "内置浏览器在应用设置的计算机中已关闭",
+  "botPanel.browserSwitchedOff": "内置浏览器已在应用设置 → Bot → 高级中关闭",
   "botPanel.loading": "正在加载…",
   "botPanel.overview.refresh": "无法刷新。正在显示上次加载的概览。",
   "botPanel.overview.does": "会做",

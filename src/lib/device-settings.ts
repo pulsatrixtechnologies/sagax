@@ -31,7 +31,7 @@ export interface DeviceEnv {
   isPreferenceKey(key: string): boolean;
   /** Write a preference as Settings does (applyBotPreference). */
   applyPreference(key: string, value: string): void;
-  /** Settings > Appearance > App icon: show this choice; the id now shown. */
+  /** Settings > General > Appearance > More appearance > App icon: show this choice; the id now shown. */
   setAppIcon?(id: string): Promise<string>;
   audioInputs(): Promise<Array<{ id: string; label: string }>>;
   preferredAudioInput(): string | undefined;

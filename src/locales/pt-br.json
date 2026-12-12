@@ -402,7 +402,7 @@
   "botPanel.avatar.reset": "Redefinir",
   "botPanel.avatar.types": "PNG, JPEG, GIF ou WebP · até 10 MB",
   "botPanel.avatar.useMascot": "Usar o mascote",
-  "botPanel.browserSwitchedOff": "O navegador integrado está desligado em Ajustes, Computadores",
+  "botPanel.browserSwitchedOff": "O navegador integrado está desativado em Ajustes → Bot → Advanced",
   "botPanel.cloud.backend": "Backend de nuvem",
   "botPanel.cloud.boat": "Boat",
   "botPanel.cloud.boatLong": "Boat é o computador hospedado padrão. Escolha VPS auto-hospedado para usar o seu host Linux Docker configurado por SSH.",

@@ -176,7 +176,7 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
   await wait(500);
 
-  // 2. The admin adds the xAI key (Settings > Models). Grok voice uses it (2026-10-14).
+  // 2. The admin adds the xAI key (Settings > Account > Connected accounts). Grok voice uses it (2026-10-14).
   const put = await win.webContents.executeJavaScript(`fetch("/api/config", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ xai: { key: ${jsLiteral(fakeKey)} } }) }).then(r => r.status)`);
   check("the admin saves the xAI key", put < 300, `HTTP ${put}`);
   const status = await win.webContents.executeJavaScript(`fetch(${jsLiteral(`/api/bots/${bot.id}/voice/status`)}).then(r => r.text())`);

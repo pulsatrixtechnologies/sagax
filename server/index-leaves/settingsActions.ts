@@ -91,7 +91,7 @@ function settingsActions() {
       return { status: 200, body: { text: "Done." } };
     },
     // #1545: an engine's sign-in card, like request_credential's: the person
-    // signs in from Settings > Models; only they see the card
+    // signs in from Settings > Account > Advanced; only they see the card
     card: (input, card) => {
       const actor = actorForTurn(host.actTurnFacts(input.threadId, input.generation));
       const person = actor.kind === "person" ? actor.personKey : actor.kind === "operator" ? host.localPrincipalId() : null;

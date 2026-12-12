@@ -81,7 +81,7 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   detail opens and every minute while it is open. The account menu's Usage
   draws the same detail for every connected account, including one with no
   figure and no limit, and its row says the same sum unless an account is
-  starred. Settings > Appearance > Conversation holds the person's choices
+  starred. Settings > General > Appearance > More appearance > Conversation holds the person's choices
   (`src/lib/usage-pill-preferences.ts`): the pill in the message bar
   (`sagax.usagePillInBar.v1`, on), its shape (`sagax.usagePillShape.v1`: bars,
   circles, battery, dots, text; circles) and the context indicator
@@ -351,7 +351,7 @@ window the person's usage report shows used up with no extra usage left
   (`server/routes/bots-mutate-small.ts`), so Auto's chip names no model either.
   The route takes that verdict from the turn's answer (`modes.auto.limited`,
   never a second test): its `chain` is empty and each account is in
-  `excluded` with `limit`. Settings > Models, "What Auto would choose now",
+  `excluded` with `limit`. Settings > Account > Advanced, "What Auto would choose now",
   shows no order of choice, only the tooltip's line read from
   `modes.auto.limited` (`limitedLine`), and lists each account under "Left out".
 - A report at 100 % is read again by the server, with no app asking: while a

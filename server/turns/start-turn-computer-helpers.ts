@@ -162,7 +162,7 @@ export function createComputerHelpersStartTurn(host: StartTurnHost) {
       }
       if (!localVm.ready || !localVm.runtime) {
         dropLease();
-        throw new Error(`${localVm.problem ?? "the Local VM is not ready"} (App Settings → Computers)`);
+        throw new Error(`${localVm.problem ?? "the Local VM is not ready"} (App Settings → Bot → Advanced)`);
       }
       // The readiness walk can wait minutes for the desktop, and the group
       // path re-validates its lease afterwards; the direct path needs the

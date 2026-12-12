@@ -1186,7 +1186,7 @@ French locale: French, see Streaming speech to text).
 - macOS: `NSMicrophoneUsageDescription` (electron-builder.yml) and the
   `com.apple.security.device.audio-input` entitlement
   (build/entitlements.mac.plist) are in the signed build; macOS asks once.
-- Windows: Settings > Privacy & security > Microphone must allow desktop
+- Windows: Settings > Permissions > Privacy & security > Microphone must allow desktop
   apps. No macOS helper is involved.
 - Electron grants the microphone to the local UI and, in server mode, to the
   organization server's origin drawn with the bundled UI, audio only

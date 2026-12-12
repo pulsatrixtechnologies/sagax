@@ -140,7 +140,7 @@ pull or build a new release.
 ## Connect ChatGPT from the browser
 
 A browser paired with Full access can connect an installed Codex CLI without opening a
-terminal: **Settings → Engines → Codex → Connect ChatGPT**. OMB starts
+terminal: **Settings → Account → Advanced → Codex → Connect ChatGPT**. Sagax starts
 `codex login --device-auth` on the server and shows a one-time code. Choose
 **Open sign-in page**, enter the code on OpenAI's page, and complete sign-in
 with your own account. OMB checks for completion and refreshes the model list.
@@ -314,13 +314,13 @@ this checkout, so keep the folder in place (and build it again after a
 `git pull`).
 
 Engine CLIs read their logins from the service user's home: sign them in
-from Settings → Engines (below), or as that user in a terminal, before you
+from Settings → Account → Advanced (below), or as that user in a terminal, before you
 rely on routines running unattended.
 
 ## Installing the engines without a terminal
 
 Engines whose installer is an npm package (Claude Code, Codex, OpenCode,
-MiniMax, pi) can be installed and updated from **Settings → Engines** when
+MiniMax, pi) can be installed and updated from **Settings → Account → Advanced** when
 npm is on the server's PATH. OMB runs `npm install -g` as its own user into
 `<data dir>/tools/npm`, so nothing needs sudo and nothing touches a global
 prefix; that folder goes ahead of everything else on the engines' PATH, so
@@ -337,7 +337,7 @@ that makes one read-only request to the provider from the server.
 
 - **Anthropic API key**: while one is saved, every Claude bot runs on it and
   Claude Code reports the real cost per turn to the usage ledger. Nobody has
-  to sign in, and Settings → Engines shows "workspace API key" instead of a
+  to sign in, and Settings → Account → Advanced shows "workspace API key" instead of a
   person. Remove the key to go back to personal logins. The server's own
   `ANTHROPIC_API_KEY` environment variable is deliberately ignored; use the
   page, `config.json`, or `SAGAX_ANTHROPIC_API_KEY`.
@@ -410,7 +410,7 @@ always prints.
 
 ## Signing the engines in without a terminal
 
-On a hosted server, the engine CLIs sign in from Settings → Engines:
+On a hosted server, the engine CLIs sign in from Settings → Account → Advanced:
 
 - **Codex**: "Connect ChatGPT" shows a one-time code to enter on OpenAI's
   device page. Once connected, Settings names the account and offers
@@ -480,7 +480,7 @@ with **Copy** and **Not now**; **Copy** takes you to this computer's
 start it (a server's own page never starts a copy itself). Any time later, that
 button on the server's row replaces what the server has (backed up on the
 server first; **Swap {server} back** puts it back; copying again replaces that
-backup, and the panel says so). On the server's own page, **Settings → Backups
+backup, and the panel says so). On the server's own page, **Settings → General → Backups and storage
 → Import from this computer** leads to the same place. No file, no password: the app uploads the encrypted workspace
 backup directly, continues where a dropped connection left it, and the server
 restarts itself to install it. API keys, engine sign-ins and paired devices

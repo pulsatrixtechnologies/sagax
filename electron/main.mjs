@@ -173,7 +173,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // resolve to ::1 and paint a black window
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
 let SERVER_PORT = 8799;
-// Settings > Appearance > App icon (electron/app-icon.mjs). Read lazily:
+// Settings > General > Appearance > More appearance > App icon (electron/app-icon.mjs). Read lazily:
 // userData is pinned before anything reads it.
 let appIconStoreInstance = null;
 const appIconStore = () => (appIconStoreInstance ??= createAppIconStore(app.getPath("userData")));
@@ -361,7 +361,7 @@ function applyUnreadBadge(win = mainWindow) {
 // uses Chromium's software renderer: the supported machine reproduced two
 // NVIDIA/libGLES GPU-process crashes that left an invisible focused window
 // intercepting input. This app is not graphics-heavy, so reliability wins.
-// Settings > Appearance > Desktop: "Use hardware acceleration" (on by
+// Settings > General > Appearance > More appearance > Desktop: "Use hardware acceleration" (on by
 // default). It can only be decided before ready, so a change made in the app
 // is kept in userData (desktop-shell-preferences.mjs) and applies at the
 // next launch. A missing key keeps the default.
@@ -2513,7 +2513,7 @@ ipcMain.on("desktop:notify", (event, request) => {
   const origin = pageContexts?.originOf(event.sender) ?? "";
   desktopAttention.notify(request && typeof request === "object" ? { ...request, origin } : request);
 });
-// Settings > Notifications: whether notifications reach Notification Center,
+// Settings > General > Notifications: whether notifications reach Notification Center,
 // a test notification, and the System Settings pane that allows them.
 ipcMain.handle("desktop:notification-status", (event) => {
   if (!fromMainWindowTop(event)) return null;
@@ -3854,7 +3854,7 @@ function mainPageWebPreferences() {
     // from the second launch on (the reference design does the same).
     v8CacheOptions: "bypassHeatCheck",
     preload: path.join(__dirname, "preload.cjs"),
-    // Settings > Appearance > Desktop: the spell checker (on by default);
+    // Settings > General > Appearance > More appearance > Desktop: the spell checker (on by default);
     // macOS reads this when the window opens, the others also change live.
     spellcheck: readShellPreferences(app.getPath("userData")).spellcheck,
     additionalArguments: mainPageRendererArguments(app, rendererOrigin(), desktopRemoteAccess, softwareRendering),
@@ -4489,7 +4489,7 @@ ipcMain.handle("org-memory:show-folder", desktopUiOnly("org-memory:show-folder",
   return (await shell.openPath(state.vault)) === "";
 }));
 
-// Settings > Appearance > App icon. The page draws every icon through the
+// Settings > General > Appearance > More appearance > App icon. The page draws every icon through the
 // system template and sends PNGs; nothing here reads a file the page names.
 // The language the person last chose, on the local page or on the
 // organization server's page drawn from this bundle (desktop-language.mjs).
@@ -4507,7 +4507,7 @@ ipcMain.on("desktop-language:get", (event) => {
 ipcMain.handle("desktop-language:set", desktopUiOnly("desktop-language:set", (_event, language) =>
   writeDesktopLanguage(app.getPath("userData"), language)));
 // Hardware acceleration (next launch) and the spell checker (now, where the
-// platform lets it change live), from Settings > Appearance > Desktop.
+// platform lets it change live), from Settings > General > Appearance > More appearance > Desktop.
 ipcMain.on("desktop-shell-preferences:get", (event) => {
   let value = null;
   try {
@@ -4527,7 +4527,7 @@ ipcMain.handle("desktop-shell-preferences:set", desktopUiOnly("desktop-shell-pre
   return saved;
 }));
 // The usage icon of the menu bar (macOS) or of the notification area
-// (Windows), #5407: Settings > Appearance turns it on or off; the figures are
+// (Windows), #5407: Settings > General > Appearance turns it on or off; the figures are
 // the page's own (the account on screen), never computed here.
 const usageTray = createUsageTray({
   Tray,
@@ -4818,7 +4818,7 @@ function openBotFromShell(botId) {
   win.focus();
   mainPage()?.send("desktop:open-bot", { botId: String(botId) });
 }
-// Settings > Appearance > Desktop: the bots' global shortcuts on or off, and
+// Settings > General > Appearance > More appearance > Desktop: the bots' global shortcuts on or off, and
 // which chord (kept with the other shell choices, desktop-shell-preferences.mjs).
 function botHotkeyConfig() {
   try {
@@ -5297,7 +5297,7 @@ ipcMain.handle("organization:disconnect", localWorkspaceOnly("organization:disco
   const client = ensureManagedDesktop();
   // Disconnecting pauses the daily schedule instead of deleting it, so
   // reconnecting the same organisation as the same person resumes it. Turning
-  // daily backups off in Settings → Backups is what ends it.
+  // daily backups off in Settings → General → Backups and storage is what ends it.
   return client.disconnect();
 }));
 ipcMain.on("company-backups:client-state", receiveCompanyBackupClientState);
@@ -5840,7 +5840,7 @@ app.whenReady().then(async () => {
   // system icon. Unpackaged dev runs get the same compiled icon from
   // scripts/dev-desktop.mjs; the flat PNG is only the fallback
   // when that script could not run (no Xcode actool).
-  // The person's custom app icon (Settings > Appearance) wins over both;
+  // The person's custom app icon (Settings > General > Appearance) wins over both;
   // it is their choice to trade the Liquid Glass rendering for it.
   const customAppIcon = savedAppIcon();
   if (customAppIcon) { try { showAppIcon(customAppIcon); } catch (error) { console.warn("[app-icon] restore failed", error); } }

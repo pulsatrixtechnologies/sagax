@@ -231,7 +231,7 @@ decrypted archive, the staging and the restored folder).
   engines (per engine home, with people), provider keys, connections,
   credential vault, MCP, GitHub, cloud agents, triggers, phones, shared
   links, engine settings. Counts only, never a name or a value. The restore
-  preview and Settings > Backups after the restore (`GET
+  preview and Settings > General > Backups and storage after the restore (`GET
   /api/workspace-backup/status` `lastRestoreReconnect`) show it
   (`WorkspaceBackupReconnectList`, keys `backup.reconnect.*`).
 - A bot export (`server/bots/bot-zip.ts` walkFiles) leaves out the same sign-in

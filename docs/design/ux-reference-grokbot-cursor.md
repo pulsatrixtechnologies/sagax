@@ -289,7 +289,7 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   `src/lib/open-motion.ts` et les règles `open-motion` de `src/styles.css`.
 - **Alignement de l'en-tête (D-20261203-018)** : tout l'en-tête du panneau du bot
   (mascotte, nom et titre, ligne de confidentialité, sélecteur Activité /
-  Bibliothèque) est centré par défaut. Réglages > Apparence > Barre latérale >
+  Bibliothèque) est centré par défaut. Réglages > Général > Apparence > Plus d'apparence > Barre latérale >
   « En-tête du panneau du bot » offre Centré ou À gauche ; À gauche garde
   l'en-tête aligné à gauche de #5985. Un choix de la personne, pour tous ses
   bots, qui la suit d'un appareil à l'autre (`src/lib/bot-panel-head-align.ts`,
@@ -304,7 +304,7 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   la personne d'un appareil à l'autre. Deux entrées :
   clic droit > Personnaliser, où chaque section prend un cadre pointillé avec, en
   haut à droite, la poignée, Monter, Descendre et l'œil (la section ne prend ni clic
-  ni focus pendant ce temps), puis Enregistrer ; et Réglages > Apparence > Plus
+  ni focus pendant ce temps), puis Enregistrer ; et Réglages > Général > Apparence > Plus
   d'apparence, « Disposition du panneau du bot » (onglets, sections, boutons) et
   « Boutons de la barre de message », la même liste dans le même ordre, avec
   Réinitialiser. L’œil de Suggestions et de Permissions applique leur préférence
@@ -2085,7 +2085,7 @@ and `sidebar-logo-preferences.test.ts`:
   56px): the circles sit 10px under the window's top edge, like every other
   round control of the top row (owner, 2026-11-25, #5379), and the tiles
   start right under. The logo
-  (Settings > Appearance > Sidebar logo) is off unless turned on (`"1"`);
+  (Settings > General > Appearance > More appearance > Sidebar logo) is off unless turned on (`"1"`);
   with it on, or without a title bar, the brand row under the inset strip
   holds them as before (`SIDEBAR_HEAD_ROW`, the chat header's 56px).
 - Pinned tiles (the Primary Bot among them when pinned): 95px wide, their
@@ -2216,7 +2216,7 @@ Rules that hold at every width:
   the apps grid, then the avatar; a downloaded update is not there (it is the
   account menu's first row, and the avatar's dot).
 - Header: the bot conversation names its bot the way the person chose in
-  Settings > Appearance > Conversation, "Conversation header" (owner,
+  Settings > General > Appearance > More appearance > Conversation, "Conversation header" (owner,
   2026-11-23: both looks are fine, it is a setting; #4536). "Centered pill",
   the default: the 40px pill (mascot 24px, the title cut first; #4163),
   centred on the column, floating over the transcript's top. "Title at the
@@ -2241,11 +2241,11 @@ Rules that hold at every width:
   Activity > Usage (#5224).
 - Reading column: the transcript, the cards and the composer share one
   column, centred, at most 960px of content inside a 16px gutter on each
-  side (Settings > Appearance > Chat width "Wide" and "Full" stay the
+  side (Settings > General > Appearance > More appearance > Chat width "Wide" and "Full" stay the
   person's own choice).
 - Under the composer: 48px between the field and the window's bottom edge
   (#5158: a click in the field stays clear of an auto-hidden Dock or
-  taskbar). The person may choose another step in Settings > Appearance >
+  taskbar). The person may choose another step in Settings > General > Appearance >
   Conversation, "Space under the composer": Small (16px), Standard (48px,
   the default) or Large (80px); the transcript's end follows the dock's
   height by itself (owner, 2026-11-23, #5238; the steps are an agent's
@@ -2529,13 +2529,13 @@ shares nothing (2026-10-02). Keep these rules, covered by
 - Unassigned (what is in none of my sections: my bots, bots shared with me,
   groups, conversations with people) is always shown, on top. Deleting a
   section puts its items back in Unassigned and never deletes anything.
-- When Settings > Appearance > Sidebar "Keep people apart" is on (the
+- When Settings > General > Appearance > More appearance > Sidebar "Keep people apart" is on (the
   default, `sagax.sidebarPeopleApart.v1`), unassigned conversations with
   people sit in the automatic People section (`builtin:people`), next to
   Unassigned's bots and groups. Personal sections stay free to mix a bot,
   a group and a person. Off mixes people back into Unassigned (#1661).
 - The automatic Bot threads section (`builtin:bot-chats`, the conversations
-  between two bots) shows only when Settings > Appearance > Sidebar "Show
+  between two bots) shows only when Settings > General > Appearance > More appearance > Sidebar "Show
   Bot threads" is on (`sagax.sidebarBotThreads.v1`). It is off by default
   for everyone (owner, 2026-11-23, #5239). Off hides the section only: the
   threads are neither deleted nor changed.
@@ -2579,7 +2579,7 @@ thread. Hiding is per person and view-only (`src/lib/sidebar-hidden.ts`,
 key `sagax.sidebarHidden.v1`, synced by `/api/me/preferences` on an
 organization server): bots by id, groups by id, people by principal; still
 reached by search, the palette and the To: picker. The sidebar draws nothing
-for a hidden entry, in any width (#3576): Settings > Appearance > Hidden from
+for a hidden entry, in any width (#3576): Settings > General > Appearance > More appearance > Hidden from
 the sidebar is the one list, each bot or group with its kind and Show. A conversation with a
 person is not hidden but closed (menu "Close", panel "Close conversation",
 same `person:` entry): it simply leaves the sidebar and is listed nowhere
@@ -2634,7 +2634,7 @@ row that is not there leaves no hairline at the top, at the end or twice in a
 row, and the keyboard follows the drawn order
 (`SidebarProfileMenu.order.dom.test.ts`). Connected
 apps (puzzle) and Browse Bots (2x2 grid) stay rows above that row
-(`SidebarPlaces`) while Settings > Appearance > Sidebar shortcuts is on
+(`SidebarPlaces`) while Settings > General > Appearance > More appearance > Sidebar shortcuts is on
 (2026-10-14, `src/lib/sidebar-shortcuts-preferences.ts`, per person in
 localStorage `sagax-sidebar-shortcuts`; Advanced mode only, Browse Bots not on
 a remote client). A person with no stored choice gets the old experimental
@@ -2912,10 +2912,10 @@ Electron restart (no HMR); launch-test them before committing.
   live captions (`captions.ts`: the person's words as heard, the bot's
   sentence word by word at the voice's pace, three lines at most) stand beside
   the character on the side the window holds room on (`MascotCaptions`);
-  the switch is `captions` in the call settings (Settings > Appearance). The
+  the switch is `captions` in the call settings (Settings > General > Appearance). The
   mascot's pose follows the phase (`callPose`).
 - The call hotkey (`electron/mascot-hotkey.mjs`, Control+Option+Space by
-  default, `HOTKEY_CHOICES`, Settings > Appearance) is registered with
+  default, `HOTKEY_CHOICES`, Settings > General > Appearance) is registered with
   `globalShortcut` only while the brain asks (setting on and a mascot shown,
   `hotkeyConfig`), never twice, and let go when no mascot is shown, when the
   main page goes and at quit. Main reports `tap`, `hold` and `release`
@@ -2938,7 +2938,7 @@ Electron restart (no HMR); launch-test them before committing.
   (`move:<clip>`, the list of `moves.ts`, shared with the Appearance gallery);
   Hide for 1 hour (`snooze`, `hiddenUntil`, the window reopens by itself) and
   Put back in the window (`dock`); On the desktop (always on top, fly away, activity) and
-  Settings (Settings > Appearance). Items may be separators, greyed or one
+  Settings (Settings > General > Appearance). Items may be separators, greyed or one
   level of submenu (`menuTemplate`). A move goes from main straight to that
   window (`floating-bot:move`), never through the brain. A switch re-keys the
   window in main (`floating-bots:rekey`): same mascot, same spot.
@@ -3075,7 +3075,7 @@ Electron restart (no HMR); launch-test them before committing.
   goes in the legacy table, never removed.
 - Per device:, the mood (`omb.floatingBots.mood.v1`, never punishing),
   and the settings "Fly away during tasks" and "Activity level"
-  (`omb.floatingBots.prefs.v1`, Settings > Appearance and the right-click
+  (Settings > General > Appearance and the right-click
   menu). The bar under the mascot is the thread's context, from the chat
   header's own figures. User docs: `apps/docs/content/docs/features/floating-bots.mdx`.
 
@@ -3154,7 +3154,7 @@ The dev context pods (Environment, Context, Connectors, Changes) and the
 right edge, same card. Both draw with `src/lib/side-card.ts` (`SIDE_CARD`,
 `SIDE_CARD_HEADER`, `SIDE_CARD_ICON_BUTTON`) and take their width from
 `railGeometry` (`src/components/dev-pods/DevPods.tsx`); the run card sits
-in `RailAligned`. The person enables it in Settings > Developer. When the rail fits
+in `RailAligned`. The person enables it in Settings > General > Advanced. When the rail fits
 it sits beside the messages. In a narrow pane the composer reserves its height.
 Closing the card dismisses the current run, including steps that arrive later.
 
@@ -3236,7 +3236,7 @@ its structural `src/styles/retro98.css`) and Meadow. Each skin is one mode
 ##### Skin families (2026-10-19)
 
 Decision: "chaque skin devrait avoir ses propres variantes au lieu d'avoir des
-skins très proches visuellement". Settings > Appearance > Skin shows
+skins très proches visuellement". Settings > General > Appearance > Skin shows
 FAMILIES (`src/lib/skin-families.ts`), then the chosen family's Variant
 (swatches, like Background effects' Colour) and its Mode (Light, Dark,
 Auto: follows the system; a pill like Intensity). A variant in a scheme IS
@@ -3360,7 +3360,7 @@ classes and variables. Same CSP and sandbox. Tests:
 
 #### Accent on bot bubbles (desktop and iOS)
 
-Settings > Appearance > "Accent on bot bubbles" (`sagax.botBubble.v1`, off
+Settings > General > Appearance > More appearance > "Accent on bot bubbles" (`sagax.botBubble.v1`, off
 by default, one synced key; desktop `src/lib/bot-reply-bubbles.ts`, iOS
 `ios/Sources/CompanionCore/BotBubble.swift`). On, only a bot's own reply
 bubble, in a 1:1 chat and in a room, takes 14 % of the skin's accent mixed
@@ -3385,7 +3385,7 @@ composes the SVG sources from `public/brand/pulsatrix-owl-mark-color-tight.svg`
 16 to 64 px use a thickened variant so the pulse line stays visible. Never
 edit an output by hand; change the composition and regenerate.
 `scripts/app-icon.test.mjs` fails when a source drifts from the mark. The
-Sagax owl, the default until then, stays in Settings > Appearance > App icon
+Sagax owl, the default until then, stays in Settings > General > Appearance > More appearance > App icon
 as "Owl" (`public/brand/sagax-owl-app-icon.svg`); the default choice keeps the
 id `sagax` so a saved reset still means "the bundle's icon". The Android
 launcher is a separate artwork.
@@ -3394,7 +3394,7 @@ launcher is a separate artwork.
 
 #### Background effects behind the conversation (2026-10-18)
 
-Settings > Appearance > Background effects ("Effets d'arrière-plan"), shown
+Settings > General > Appearance > More appearance > Background effects ("Effets d'arrière-plan"), shown
 as the skins are: a live preview (move the pointer and click in it), a
 gallery of miniatures, the effect's colour (swatches) and the intensity
 (low / medium / high). Per person and computer, nothing goes to the server:

@@ -279,7 +279,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       } : {}),
       ...(params.get("keys") === "unreadable" ? { unavailable: true } : {}),
     },
-    // Settings > Developer > Per bot (#2658): the first bot's technical cards
+    // Settings > General > Advanced > Per bot (#2658): the first bot's technical cards
     "/api/webhooks": { webhooks: [], attempts: [] },
     "/api/mcp/servers": { servers: [] },
     "/api/bots/bot-0/memory": {

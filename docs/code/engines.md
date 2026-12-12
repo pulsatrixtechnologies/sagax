@@ -310,7 +310,7 @@ Evidence: `docs/plans/grok-convergence-media-evidence.md`.
 
 ## Bot models page (2026-11-01, #1675)
 
-Settings > Models opens with **Bot models**: the person's own bots (no admin
+Settings > Account > Advanced opens with **Bot models**: the person's own bots (no admin
 gate for own bots), grouped by sidebar section. Each row edits engine/model
 in place (same `ModelPicker` / `setModel` path as the bot panel), effort, who
 pays, and shows backups plus a warning when the engine is signed out, expired
@@ -340,7 +340,7 @@ use the same rule. Low-level thread-only calls still work.
 whether it is on, `chain` is the dispatch chain, `excluded` names candidate
 exclusions and their reasons, and `backups` is configured startup recovery.
 Another person's endpoint never appears. Disabled or refused base models
-cannot sneak back into Auto's chain. Settings > Models shows these same
+cannot sneak back into Auto's chain. Settings > Account > Advanced shows these same
 server diagnostics for a chosen bot (`AutoModelSettings`). Tests: model
 picker interaction/Simple, model-health, model-auto, store, model-switches
 and bot-continuity fixtures; headless composer turn smoke.
@@ -583,7 +583,7 @@ config). With it on, such an engine is offered to a person whose own
 account pays (`shared/offered-engines.ts` `engineOffer`, `ownAccountOnly`;
 server `orgOfferedEngines`, `orgEngineAllowRefusal`, `orgEngineTurnRefusal`,
 `applyOrgEngineAllowList`, `orgOwnAccountsOutsideList`) and the picker and
-Settings > Models say "Allowed through your own account". Auto never picks
+Settings > Account > Advanced say "Allowed through your own account". Auto never picks
 outside the list (`autoEnginesFor`). The admin is held to their own person
 sheet for the organization's key (`serverEngineAllowedFor`: only the
 server's own operator is exempt). An expired sign-in (#1533 / #1759 marker) no
@@ -601,7 +601,7 @@ Connected. Tests: `server/engines/engine-access.test.ts`.
 (`data-model-scope`), lists an OpenAI-compatible server's own `/models`
 rows on an organization server, and the person's computer models are
 grafted only on engines that can run them (`desktopLocalModels.overlay`).
-Named OpenAI-compatible servers: Settings > Models > Keys, "Add an
+Named OpenAI-compatible servers: Settings > Account > Connected accounts, "Add an
 OpenAI-compatible server" (`OpenAiCompatServers`), each an engine
 `compat-<id>` on its own key (`server/openai-compat-servers.ts`,
 `openaiCompatServers` in config.json, `SAGAX_COMPAT_SERVER_API_KEY`),

@@ -1976,7 +1976,7 @@
   "botPanel.access.scopeReadHint": "僅搜尋、取得和列出。",
   "botPanel.access.scopeWrite": "讀寫",
   "botPanel.access.scopeWriteHint": "工具授權和傳送上限仍然有效。",
-  "botPanel.browserSwitchedOff": "內建瀏覽器在應用程式設定的電腦中已關閉",
+  "botPanel.browserSwitchedOff": "內建瀏覽器已在應用程式設定 → Bot → 進階中關閉",
   "botPanel.loading": "正在載入…",
   "botPanel.overview.refresh": "無法重新整理。正在顯示上次載入的概覽。",
   "botPanel.overview.does": "會做",

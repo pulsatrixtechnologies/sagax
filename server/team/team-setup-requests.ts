@@ -241,7 +241,7 @@ export class TeamSetupRequestService {
 
   /** A target this Primary Bot may name or validate: visible, not archived, in an authorized team, the same
    * person, and a selected peer when peers are restricted. The Primary Bot itself stays in scope. */
-  private targetInScope(chief: BotRecord, target: BotRecord | undefined): target is BotRecord {
+  private targetInScope(chief: BotRecord, target: BotRecord | null | undefined): target is BotRecord {
     if (!target || target.hidden || target.temporary?.archived) return false;
     if (!(this.options.canAccessTeam(chief, target.section, target.sectionId) || Boolean(this.options.covers?.(chief, target)))) return false;
     if (this.options.sameOwner && !this.options.sameOwner(chief, target)) return false;

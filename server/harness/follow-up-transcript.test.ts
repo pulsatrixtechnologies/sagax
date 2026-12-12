@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { FOLLOW_UP_SUGGESTIONS_KEY, type UserPreferences } from "../../shared/user-preferences.ts";
 import { assistantTranscript } from "../../shared/client-cancel.ts";
+import { createFollowUpPreferenceHost } from "../index-leaves/followUpPreferenceHost.ts";
+import type { PersonPreferences } from "../people/user-preferences.ts";
 import { followUpPreferenceAccess, followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { promptWithReply, transcriptText } from "../messages/replies.ts";
 import { runRuntimeEventPreamble } from "../runtime-events/preamble.ts";
@@ -46,10 +48,23 @@ function transcriptFixture() {
 }
 
 describe("follow-ups in the provider reply", () => {
+  // The same XML is ordinary reply text when the turn omitted the instruction.
+  it("keeps even a complete trailer when follow-ups are off", async () => {
+    const raw = `${visible}\n${trailer}`;
+    const bus = new EventBus(() => {}, () => false);
+    const seen: RuntimeEvent[] = [];
+    bus.subscribe((event) => seen.push(event));
+    bus.publish(delta(raw));
+    bus.publish(complete(raw));
+    await bus.flush();
+    expect(seen).toMatchObject([{ delta: raw }, { text: raw }]);
+  });
+
+  // Enable parsing for this thread to exercise the production opt-in path.
   it.each([false, true])("strips the trailer before the public transcript, logs and bot replay (separate item: %s)", async (separate) => {
     const { host, rows, spoken, persist } = transcriptFixture();
     const logs: string[] = [];
-    const bus = new EventBus((_path, lines) => { logs.push(lines); });
+    const bus = new EventBus((_path, lines) => { logs.push(lines); }, (thread) => thread === base.threadId);
     bus.subscribe((event) => {
       const ctx = runRuntimeEventPreamble(event, host);
       if (ctx) handleItemEvents(event, ctx, host);
@@ -74,6 +89,23 @@ describe("follow-ups in the provider reply", () => {
 });
 
 describe("the person's follow-up prompt preference", () => {
+  // The settings route and the sender now share one store wrapper. Both
+  // writes must still reach the person's other devices through the save hook.
+  it("shares preference updates from the route and the speaker", () => {
+    const row: PersonPreferences = { stored: true, preferences: {}, updatedAt: null };
+    const save = vi.fn((_person: string, write: () => PersonPreferences) => write());
+    const { followUpPreference, syncedPreferenceStore } = createFollowUpPreferenceHost({
+      load: vi.fn(), remove: vi.fn(), get: () => row,
+      put: (_person, input) => Object.assign(row, { preferences: input }),
+      merge: (_person, set) => { Object.assign(row.preferences, set); return row; },
+    }, save, () => "ada");
+    syncedPreferenceStore.put("ada", { [FOLLOW_UP_SUGGESTIONS_KEY]: "off" });
+    expect(followUpPreference.enabled(undefined)).toBe(false);
+    followUpPreference.note({ origin: "operator" }, "on");
+    expect(syncedPreferenceStore.get("ada").preferences[FOLLOW_UP_SUGGESTIONS_KEY]).toBe("on");
+    expect(save.mock.calls.map(([person]) => person)).toEqual(["ada", "ada"]);
+  });
+
   it("defaults on and uses the speaker's own saved choice", () => {
     const people = new Map<string, UserPreferences>();
     const pref = followUpPreferenceAccess({

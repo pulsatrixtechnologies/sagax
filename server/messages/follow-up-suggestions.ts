@@ -7,7 +7,17 @@ const OPEN = "<next>";
 const CLOSE = "</next>";
 
 export const FOLLOW_UP_PROMPT =
-  ` End with ${OPEN}2-3 user asks, one/line${CLOSE} if useful.`;
+  ` If useful end:\n${OPEN}2-3 user asks, one/line${CLOSE}`;
+
+// Keep the actual turn's opt-in alongside its existing per-thread measurements.
+// Reading preferences again during delivery could change the grammar mid-reply.
+export function turnPromptMetadata(prompt: { stable: string; volatile: string; volatileSections?: readonly { id: string }[] }) {
+  return {
+    stable: Buffer.byteLength(prompt.stable),
+    volatile: Buffer.byteLength(prompt.volatile),
+    followUps: prompt.volatileSections?.some(({ id }) => id === "follow-up-suggestions") ?? false,
+  };
+}
 
 export function followUpPromptPart(enabled: boolean) {
   return { id: "follow-up-suggestions", label: "Follow-up suggestions", text: enabled ? FOLLOW_UP_PROMPT : "" };
@@ -57,57 +67,81 @@ export function followUpPreferenceAccess(deps: {
   };
 }
 
-export function splitFollowUpSuggestions(raw: string): { text: string; suggestions?: string[] } {
-  let text = "";
-  let cursor = 0;
-  for (let start = raw.indexOf(OPEN); start !== -1; start = raw.indexOf(OPEN, cursor)) {
-    text += raw.slice(cursor, start);
-    const end = raw.indexOf(CLOSE, start + OPEN.length);
-    if (end === -1) return { text: text.trimEnd() };
-    cursor = end + CLOSE.length;
-    if (!raw.slice(cursor).trim()) {
-      const lines = raw.slice(start + OPEN.length, end).split(/\r?\n/)
-        .map((line) => line.trim().replace(/^(?:[-*] |\d+[.)] )/, ""))
-        .filter((line) => line && !/[\p{Cc}\p{Zl}\p{Zp}<>]/u.test(line));
-      const suggestions = [...new Set(lines)].slice(0, 3);
-      return { text: text.trimEnd(), ...(suggestions.length ? { suggestions } : {}) };
-    }
-  }
-  return { text: text + raw.slice(cursor) };
+function choices(trailer: string): string[] | undefined {
+  const block = trailer.trimEnd();
+  if (!block.startsWith(OPEN) || !block.endsWith(CLOSE)) return;
+  const lines = block.slice(OPEN.length, -CLOSE.length).split(/\r?\n/)
+    .map((line) => line.trim().replace(/^(?:[-*] |\d+[.)] )/, "").trim())
+    .filter(Boolean);
+  if (lines.some((line) => /[\p{Cc}\p{Zl}\p{Zp}<>]/u.test(line))) return;
+  const unique = [...new Set(lines)];
+  if (unique.length >= 2) return unique.slice(0, 3);
 }
 
-/** Keep at most one marker prefix between deltas. The block's content only
- * needs to be read once, from the completed item. */
+/** A shorter run or the other fence character cannot end a Markdown sample. */
+function nextFence(line: string, fence: string): string {
+  const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.trimEnd());
+  if (!match) return fence;
+  const run = match[1]!;
+  if (fence) return run.startsWith(fence) && !match[2] ? "" : fence;
+  return run.startsWith("`") && match[2]!.includes("`") ? "" : run;
+}
+
+/** Only a line-start marker outside code can begin a trailer. Hold that
+ * candidate until the item ends. A later marker supersedes it, and any
+ * prose after a close makes the earlier block literal again. */
 export class FollowUpTextStream {
-  private marker = OPEN;
+  private fence = "";
+  private line = "";
   private pending = "";
+  private closed = false;
+  private emitted = 0;
 
   feed(delta: string): string {
-    let remaining = this.pending + delta;
     let visible = "";
-    this.pending = "";
-    while (remaining) {
-      const index = remaining.indexOf(this.marker);
-      if (index === -1) {
-        let tail = Math.min(remaining.length, this.marker.length - 1);
-        while (tail > 0 && !this.marker.startsWith(remaining.slice(-tail))) tail -= 1;
-        const cut = remaining.length - tail;
-        if (this.marker === OPEN) visible += remaining.slice(0, cut);
-        this.pending = remaining.slice(cut);
-        break;
+    for (const part of delta.split(/(?<=\n)/)) {
+      if (!part) continue;
+      if (this.closed && part.trim()) {
+        visible += this.pending;
+        this.pending = "";
+        this.closed = false;
       }
-      if (this.marker === OPEN) visible += remaining.slice(0, index);
-      remaining = remaining.slice(index + this.marker.length);
-      this.marker = this.marker === OPEN ? CLOSE : OPEN;
+      const previousLength = this.line.length;
+      this.line += part;
+      const candidate = !this.fence && (OPEN.startsWith(this.line) || this.line.startsWith(OPEN));
+      if (candidate && previousLength < OPEN.length && this.line.length >= OPEN.length) {
+        visible += this.pending;
+        this.pending = "";
+      }
+      if (!candidate && !this.pending) {
+        visible += this.line.slice(this.emitted);
+        this.emitted = this.line.length;
+      }
+      if (part.endsWith("\n")) {
+        this.pending += this.line.slice(this.emitted);
+        this.fence = nextFence(this.line, this.fence);
+        if (this.fence && this.pending) {
+          visible += this.pending;
+          this.pending = "";
+        }
+        if (this.pending && this.line.includes(CLOSE)) this.closed = true;
+        this.line = "";
+        this.emitted = 0;
+      }
     }
     return visible;
   }
 
-  get buffering(): boolean {
-    return this.marker === CLOSE || Boolean(this.pending);
+  finish(): { text: string; suggestions?: string[] } {
+    const trailer = this.pending + this.line.slice(this.emitted);
+    const suggestions = choices(trailer);
+    return suggestions ? { text: "", suggestions } : { text: trailer };
   }
+}
 
-  finish(): string {
-    return this.marker === OPEN && !this.pending.startsWith("<nex") ? this.pending : "";
-  }
+export function splitFollowUpSuggestions(raw: string): { text: string; suggestions?: string[] } {
+  const stream = new FollowUpTextStream();
+  const visible = stream.feed(raw);
+  const tail = stream.finish();
+  return tail.suggestions ? { text: visible.replace(/\r?\n$/, ""), suggestions: tail.suggestions } : { text: visible + tail.text };
 }

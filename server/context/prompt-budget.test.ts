@@ -15,7 +15,7 @@ import {
   PROFILE_PROMPT, LEARN_PROMPT, THREADS_PROMPT, WIDGET_PROMPT, WIDGET_APPROVAL_PROMPT,
   CLAUDE_REUSE_VOLATILE_SECTIONS, type PromptPart,
 } from "../system-prompt.ts";
-import { FOLLOW_UP_PROMPT, followUpPromptPart } from "../messages/follow-up-suggestions.ts";
+import { FOLLOW_UP_PROMPT, followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
 import { lightenColdPrompt } from "./cold-prompt-budget.ts";
 import { COMPACT_VOLATILE_SECTIONS, compactVolatileOrder } from "./compact-prompt.ts";
 import { onDemandPromptParts } from "./prompt-references.ts";
@@ -80,6 +80,11 @@ describe("prompt size by engine and turn kind (#1997)", () => {
     for (const engine of ENGINES) for (const kind of ["chat", "room"] as const) {
       const enabled = fixture(engine, kind, "A", true).built;
       const disabled = fixture(engine, kind, "A", false).built;
+      // A toggle between turns must reuse the same warm process in chat and rooms.
+      expect(turnPromptMetadata(enabled).followUps).toBe(true);
+      expect(turnPromptMetadata(disabled).followUps).toBe(false);
+      expect(enabled.stable).toBe(disabled.stable);
+      expect(enabled.volatile).toContain(FOLLOW_UP_PROMPT);
       expect(disabled.stable + disabled.volatile).not.toContain("<next>");
       const section = enabled.sections.find(({ id }) => id === "follow-up-suggestions")!;
       expect(section.text.trim()).toBe(FOLLOW_UP_PROMPT.trim());
@@ -87,8 +92,8 @@ describe("prompt size by engine and turn kind (#1997)", () => {
     }
   });
 
-  // The byte golden changes because chat and room can now include the trailer
-  // instruction, and the old unsolicited widget advice is gone.
+  // The snapshot moves the optional instruction from stable to volatile and
+  // measures its explicit line break. The prompt limits stay unchanged.
   it("measures each section and both cache halves using the production builders", () => {
     const rows = ENGINES.flatMap(engine => KINDS.map(kind => {
       const { built, skills } = fixture(engine, kind);

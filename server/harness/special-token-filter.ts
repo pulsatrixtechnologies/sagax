@@ -24,10 +24,17 @@ export const followUpSuggestionsOf = (event: RuntimeEvent) => suggestionsByEvent
 
 function endsAssistantItem(event: RuntimeEvent): boolean {
   return event.type === "turn.started" || event.type === "turn.completed" || event.type === "session.exited"
+    || event.type === "cap.exhausted" || (event.type === "runtime.error" && event.terminal)
     || (event.type === "item.completed" && event.itemType === "assistant_text");
 }
 
 export class SpecialTokenFilter {
+  private readonly followUps: (threadId: string) => boolean;
+
+  constructor(followUps: (threadId: string) => boolean = () => false) {
+    this.followUps = followUps;
+  }
+
   /** Per thread: each open text stream, with the last delta that names it. */
   private streams = new Map<string, Map<string, { last: TextDelta; stream: ChatSpecialTokenStream; followUps?: FollowUpTextStream }>>();
 
@@ -44,7 +51,7 @@ export class SpecialTokenFilter {
       const key = streamKey(event);
       let entry = open.get(key);
       if (!entry) {
-        entry = { last: event, stream: new ChatSpecialTokenStream(), followUps: event.streamKind === "assistant_text" ? new FollowUpTextStream() : undefined };
+        entry = { last: event, stream: new ChatSpecialTokenStream(), followUps: event.streamKind === "assistant_text" && this.followUps(event.threadId) ? new FollowUpTextStream() : undefined };
         open.set(key, entry);
       }
       entry.last = event;
@@ -54,7 +61,8 @@ export class SpecialTokenFilter {
     }
     const out = this.flushThread(event);
     if (event.type === "item.completed" && event.itemType === "assistant_text" && typeof event.text === "string") {
-      const { text, suggestions } = splitFollowUpSuggestions(stripChatSpecialTokens(event.text));
+      const raw = stripChatSpecialTokens(event.text);
+      const { text, suggestions } = this.followUps(event.threadId) ? splitFollowUpSuggestions(raw) : { text: raw };
       if (text !== event.text) {
         if (!suggestions && !text.trim() && event.text.trim()) return out;
         const clean = { ...event, text };
@@ -67,20 +75,18 @@ export class SpecialTokenFilter {
     return out;
   }
 
-  /** Flush display text in order. A usage frame can arrive mid-trailer,
-   * so its split marker survives until the assistant item or turn ends. */
+  /** Flush display text in order. A usage frame can split a fence, a line
+   * or a marker. Keep the parser until the assistant item or turn ends. */
   private flushThread(event: RuntimeEvent): RuntimeEvent[] {
     const open = this.streams.get(event.threadId);
     if (!open) return [];
     const out: RuntimeEvent[] = [];
     for (const [key, entry] of open) {
+      if (entry.last.streamKind === "assistant_text" && !endsAssistantItem(event)) continue;
+      open.delete(key);
       const tail = entry.stream.finish();
       let rest = entry.followUps?.feed(tail) ?? tail;
-      if (entry.followUps?.buffering && !endsAssistantItem(event)) entry.stream = new ChatSpecialTokenStream();
-      else {
-        open.delete(key);
-        rest += entry.followUps?.finish() ?? "";
-      }
+      rest += entry.followUps?.finish().text ?? "";
       if (rest) out.push({ ...entry.last, eventId: newId(), delta: rest });
     }
     if (!open.size) this.streams.delete(event.threadId);

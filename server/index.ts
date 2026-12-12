@@ -8361,7 +8361,6 @@ const botMailOwner = createBotMailOwner(getLeafHost);
 const botmailConfined = createBotmailConfined(getLeafHost);
 const smsReplyAfter = createSmsReplyAfter(getLeafHost);
 const savePersonPreferences = createSavePersonPreferences(getLeafHost);
-const followUpPreference = createFollowUpPreferenceHost(getLeafHost);
 const botMemoryReachable = createBotMemoryReachable(getLeafHost);
 const botSkillsRefusal = createBotSkillsRefusal(getLeafHost);
 const botComputerShell = createBotComputerShell(getLeafHost);
@@ -8934,6 +8933,7 @@ const userPreferenceStore = createUserPreferenceStore(DATA_DIR); const accountNa
 // Read once at start, before the server listens: a person's first turn looks
 // their language up here and never pays the file's read and parse (#3539).
 userPreferenceStore.load();
+const { followUpPreference, syncedPreferenceStore } = createFollowUpPreferenceHost(userPreferenceStore, savePersonPreferences, localPrincipalId);
 // The bot creation wizard's drafts (server/bots/bot-wizard-store.ts).
 const botWizardStore = createBotWizardStore(DATA_DIR);
 const viewerBotOverrideStore = createViewerBotOverrideStore(DATA_DIR);
@@ -10235,7 +10235,7 @@ utilityParentPort?.on("message", (event) => {
   }
 });
 
-const bus = new EventBus();
+const bus = new EventBus(undefined, (threadId) => turnPromptBytes.get(threadId)?.followUps === true);
 // #3346: permission requests the server holds outside any engine, decided by
 // the same request.opened pipeline; each turn's end retires the ones it left.
 // Published through bus.publish read at call time (the saved-steps override).
@@ -10846,7 +10846,7 @@ const directTurnBots = new Map<string, BotRecord>();
 /** Prompt bytes for the turn in flight, by thread, until the settled turn
  * books them next to its token usage: stable bytes ride the cacheable
  * prefix, volatile bytes are the part that legitimately changes. */
-const turnPromptBytes = new Map<string, { stable: number; volatile: number }>();
+const turnPromptBytes = new Map<string, { stable: number; volatile: number; followUps: boolean }>();
 /** Bucket sizes for the turn in flight, measured from what that turn already held. */
 const turnContextBuckets = new Map<string, NonNullable<ReturnType<typeof measureContextBuckets>>>();
 let providerFleetReloading = false;
@@ -25813,21 +25813,8 @@ ROUTES.push(createTtsProviderRoutes({
   },
   view: (auth, status) => { const viewer = viewerIdentity(auth); return orgXaiMediaView(configForPerson(configForAccess(status as ReturnType<typeof configStatus>, auth.scopes.includes("admin")), viewer), viewer); }
 }));
-// Server mode: a person's appearance, language, notifications and mascot
-// settings follow them across devices (shared/user-preferences.ts).
-// A person who turns read receipts on or off changes what both sides of
-// their conversations with people see: those clients fetch positions again.
-// Every save also reaches the person's other devices at once (a
-// `preferences` frame, to that person's own streams only:
-// preferencesFrameAllowed), so a section deleted on the phone leaves the
-// desktop within seconds instead of at its next start.
 ROUTES.push(createUserPreferenceRoutes({
-  store: {
-    get: (principalId) => userPreferenceStore.get(principalId),
-    remove: (principalId) => userPreferenceStore.remove(principalId),
-    put: (principalId, input) => savePersonPreferences(principalId, () => userPreferenceStore.put(principalId, input)),
-    merge: (principalId, set, remove) => savePersonPreferences(principalId, () => userPreferenceStore.merge(principalId, set, remove))
-  },
+  store: syncedPreferenceStore,
   organization: () => IDENTITY.kind === "perspicax"
 }));
 ROUTES.push(createViewerBotOverrideRoutes({

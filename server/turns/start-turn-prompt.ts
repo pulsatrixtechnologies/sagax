@@ -15,7 +15,7 @@ import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { peerLimitRetryFor } from "./peer-limit-retry.ts";
-import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
+import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
 export function createPromptStartTurn(host: StartTurnHost) {
@@ -329,7 +329,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       offerAgentsCatalog(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.agents);
       offerConnectorCatalogs(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.connectorsKept);
     }
-    turnPromptBytes.set(state.threadId, { stable: Buffer.byteLength(state.prompt.stable), volatile: Buffer.byteLength(state.prompt.volatile) });
+    turnPromptBytes.set(state.threadId, turnPromptMetadata(state.prompt));
     const catalogBytes = toolDefinitionBytes(state.integrations.agents?.env);
     const buckets = measureContextBuckets({
       sections: state.prompt.sections,

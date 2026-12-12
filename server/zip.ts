@@ -182,7 +182,7 @@ export interface ZipLimits {
  * read interrupted by a signal), and a header or a directory parsed out of a
  * short read is wrong bytes, not a damaged archive: keep asking until the
  * slice is full. False when the file ends before it is. */
-function readFully(fd: number, buffer: Buffer, length: number, position: number): boolean {
+export function readFully(fd: number, buffer: Buffer, length: number, position: number): boolean {
   let filled = 0;
   while (filled < length) {
     const read = readSync(fd, buffer, filled, length - filled, position + filled);

@@ -221,6 +221,8 @@ export class OwnedFile {
     try {
       writeFileAtomic(this.path, text, this.options);
     } catch (error) {
+      // The rename may already have succeeded. Even a rollback to the last text must reach disk.
+      this.last = undefined;
       // The interrupted bookkeeping is no longer on its way to disk: the next deferred write carries it.
       if (interrupted && this.producer) {
         this.produce ??= this.producer;
@@ -338,6 +340,8 @@ export class OwnedFile {
         return;
       }
       // Synchronous on purpose: no write on the loop can run between the check above and the rename.
+      // Invalidate before the rename, while this generation still owns the write.
+      this.last = undefined;
       renameWithRetry(tmp, this.path);
       this.last = text;
     } catch (error) {

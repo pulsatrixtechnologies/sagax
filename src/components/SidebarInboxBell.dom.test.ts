@@ -130,13 +130,15 @@ describe("the Inbox bell in the sidebar foot", () => {
     expect(bell().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("moves focus into the tray on a keyboard press only: a pointer click moves none", async () => {
+  it("opens the same tray from the keyboard and pointer [D-20261212-125]", async () => {
     await render(createElement(SidebarInboxBell));
     // a click from Enter or Space carries no pointer detail
     await act(async () => { bell().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })); });
-    expect(inboxTrayOpen()?.focus).toBe(true);
+    const keyboard = inboxTrayOpen()!;
+    expect(keyboard.filters.tab).toBe("pending");
     await act(async () => { closeInboxTray(); });
     await act(async () => { bell().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
-    expect(inboxTrayOpen()?.focus).toBe(false);
+    expect(inboxTrayOpen()).toMatchObject({ filters: keyboard.filters, key: keyboard.key });
+    expect(inboxTrayOpen()!.nonce).toBeGreaterThan(keyboard.nonce);
   });
 });

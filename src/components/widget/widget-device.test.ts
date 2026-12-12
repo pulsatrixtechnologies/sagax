@@ -12,7 +12,7 @@ describe("a widget's place buttons", () => {
   it("opens the Inbox tray on Waiting for the approvals page, with no view change", () => {
     const dispatch = vi.fn();
     performWidgetAppAction(dispatch, { type: "open_page", page: "approvals" }, "bot-1");
-    expect(inboxTrayOpen()).toMatchObject({ filters: { tab: "pending", scope: "all" }, key: null, focus: false });
+    expect(inboxTrayOpen()).toMatchObject({ filters: { tab: "pending", scope: "all" }, key: null });
     expect(dispatch).not.toHaveBeenCalled();
   });
 

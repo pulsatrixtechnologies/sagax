@@ -258,5 +258,5 @@ export function startInboxScene(bots?: readonly InboxSceneBot[]): void {
   if (TRAY === "ignored") ignored = pending.splice(0, 1);
   if (TRAY === "closed") return;
   const tab: InboxTab = TRAY === "history" || params.get("tab") === "history" ? "history" : TRAY === "journal" || params.get("tab") === "journal" ? "journal" : "pending";
-  openInboxTray({ filters: { tab, ...(TRAY === "ignored" ? { scope: "ignored" as const } : {}) }, focus: params.get("focus") === "1" });
+  openInboxTray({ filters: { tab, ...(TRAY === "ignored" ? { scope: "ignored" as const } : {}) } });
 }

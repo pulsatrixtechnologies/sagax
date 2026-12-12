@@ -692,8 +692,6 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const accountUsageHidden = uiCustomize.active
     ? uiCustomize.draft.zones.sidebar.hidden.includes("accountUsage")
     : storedLayout.zones.sidebar.hidden.includes("accountUsage");
-  // [D-20261212-052] the Inbox is the tray at the bell, opened on Waiting
-  const openApprovals = (focus: boolean) => openInboxTray({ focus });
   const profileItems = profileMenuItems({
     usagePercent: account.percent,
     usageName: account.percentName,
@@ -779,7 +777,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       // a native button: Enter and Space arrive as this same click
       onClick={(event) => {
         event.stopPropagation();
-        openApprovals(event.detail === 0);
+        openInboxTray();
       }}
       style={{ left: dotAt.left + dotAt.size - 10, top: `calc(50% + ${dotAt.size / 2 - 10}px)` }}
       // 12px on screen, a 24px target through the invisible ::before

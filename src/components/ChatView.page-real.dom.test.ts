@@ -45,6 +45,7 @@ class TestResizeObserver {
 
 const { ChatView } = await import("./ChatView");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
+const { REDUCED_FADE_MS } = await import("./MenuMotion");
 const { closePagePanel, openPage, resetOpenPage, registerPagePanelHost } = await import("@/lib/open-page");
 const { setLocale, t } = await import("@/lib/i18n");
 setLocale("en");
@@ -117,6 +118,16 @@ async function resize(width: number) {
     }
   });
 }
+// Without View Transitions the reader stays painted but inert through the
+// shared fade. Wait for its removal before checking focus or opening another.
+async function finishPageExit() {
+  expect(panel()?.inert).toBe(true);
+  expect(panel()?.getAttribute("aria-hidden")).toBe("true");
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, REDUCED_FADE_MS)); });
+  await frames();
+  expect(panel()).toBeNull();
+}
+
 async function openTheCard() {
   const button = container.querySelector<HTMLButtonElement>(`[data-page-card="${pageId}"] [data-page-open]`)
     ?? container.querySelector<HTMLButtonElement>(`[data-page-card="${pageId}"] button`);
@@ -234,7 +245,7 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
     await openTheCard();
     const opener = container.querySelector<HTMLElement>(`[data-page-card="${pageId}"] [data-page-open]`);
     await act(async () => { container.querySelector<HTMLButtonElement>("[data-page-close]")!.click(); });
-    await frames();
+    await finishPageExit();
     expect(panel()).toBeNull();
     expect(host().hasAttribute("data-page-cover")).toBe(false);
     expect(chatColumn().hasAttribute("inert")).toBe(false);
@@ -256,7 +267,7 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
     expect(container.querySelector("[data-page-more]")).not.toBeNull();
     dispatched = [];
     await act(async () => { close.click(); });
-    await frames();
+    await finishPageExit();
     expect(panel()).toBeNull();
     // this bot's conversation is on screen again, with the card that opened the page
     expect(container.querySelector(`[data-page-card="${pageId}"]`)).not.toBeNull();
@@ -281,7 +292,7 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
       input().dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    await frames();
+    await finishPageExit();
     expect(panel()).toBeNull();
   });
 });
@@ -350,6 +361,7 @@ describe("the optional side conversation", () => {
       expect(document.querySelectorAll("[data-page-pin-bar]")).toHaveLength(1);
       expect(host().hasAttribute("data-page-cover")).toBe(true);
       await act(async () => { closePagePanel(); });
+      await finishPageExit();
     }
   });
 });

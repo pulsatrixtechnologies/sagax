@@ -967,7 +967,7 @@ export function RecordCard({ record, label, kindName, product, read, window: lay
     const words = chipTitle(label);
     const title = card && (titleEdit
       ? <RecordTitle key={`${record.product}/${record.kind}/${record.id}`} title={card.title} edit={titleEdit} />
-      : <p dir="auto" className={cn(DIALOG.title, "shrink-0 break-words px-5 pb-4 pt-2", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
+      : <p dir="auto" data-morph-title="" className={cn(DIALOG.title, "shrink-0 break-words px-5 pb-4 pt-2", schedule?.trail.length && "pb-1")} title={card.title}>{schedule?.task ?? card.title}</p>);
     const body = (() => {
       if (missBody) return <div className="min-h-0 flex-1 overflow-y-auto">{missBody}</div>;
       if (!card) {

@@ -24,6 +24,7 @@ import { PageFrame, PageGlyph } from "./PageViewer";
 import { intervalLabel } from "./artifacts/ArtifactsSection";
 import { useWidgetTheme } from "./WidgetFrame";
 import { encodeSkinTokens } from "@/lib/page-theme";
+import { armPageMorph } from "@/lib/morph-transition";
 import { openPage } from "@/lib/open-page";
 import { capabilityLine, versionCapabilities } from "@/lib/page-capabilities-line";
 import type { PageCapabilities } from "../../shared/page-capabilities";
@@ -207,6 +208,7 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
   const open = () => {
     if (!page) return;
     const version = pageCardOpenVersion(status, ref.version);
+    armPageMorph("page-card", ref.pageId, cardRef.current, cardRef.current?.querySelector<HTMLElement>("[data-page-open]") ?? null, true);
     void openPage({ pageId: ref.pageId, botId: page.botId, threadId: page.threadId, title, ...(version !== undefined ? { version } : {}) });
   };
   const stateLine = status === "deleted"
@@ -221,7 +223,7 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
   return (
     <article ref={cardRef} data-page-card={ref.pageId} data-page-card-version={ref.version} aria-label={t("pages.cardAria", { title })}
       className="group relative my-2 w-full max-w-[420px] overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-sm transition-shadow hover:shadow-md">
-      <div data-page-thumb aria-hidden="true" className="relative h-[200px] overflow-hidden bg-app">
+      <div data-page-thumb data-morph-image="" aria-hidden="true" className="relative h-[200px] overflow-hidden bg-app">
         {src ? (
           <PageFrame src={src} theme={theme} thumbnail className="pointer-events-none absolute left-0 top-0 h-[400px] w-[200%] origin-top-left scale-50" />
         ) : unavailable ? (
@@ -234,7 +236,7 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
       <footer className="flex items-center gap-2.5 px-3 pb-3 pt-1">
         <PageGlyph size={28} className="rounded-lg" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium text-ink">{title}</span>
+          <span data-morph-title="" className="block truncate text-[13.5px] font-medium text-ink">{title}</span>
           <span data-page-card-state={status ?? ""} className="block truncate text-[12px] text-ink-secondary">
             {cardKind === "design" ? t("pages.kind.design") : t("pages.label")}{stateLine}
           </span>

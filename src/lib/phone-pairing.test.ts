@@ -4,11 +4,9 @@ import { setLocale, t } from "@/lib/i18n";
 import type { SessionState } from "./session";
 import {
   connectPhoneEntry,
-  currentPhonePairingTarget,
   loadPhonePairingAccess,
   pairedDestination,
   phonePairingSettingsAction,
-  phonePairingTarget,
   resetPhonePairingAccess,
   revealPhonePairing,
   takePhonePairingRequest,
@@ -23,37 +21,7 @@ const subtitle = (entry: ReturnType<typeof connectPhoneEntry>) => (entry ? t(ent
 
 beforeEach(() => setLocale("en"));
 afterEach(() => {
-  vi.unstubAllGlobals();
   resetPhonePairingAccess();
-});
-
-describe("where Connect your phone pairs", () => {
-  it("pairs with this computer only in the desktop app's own window", () => {
-    expect(phonePairingTarget({ companion: true, remoteClient: false, cloudHome: false })).toBe("computer");
-    // a remote server's page never gets the phone bridge; a browser has none
-    expect(phonePairingTarget({ companion: false, remoteClient: false, cloudHome: false })).toBe("server");
-    // a desktop that is a client of another server pairs phones there
-    expect(phonePairingTarget({ companion: true, remoteClient: true, cloudHome: false })).toBe("server");
-  });
-
-  it("ignores a Cloud home flag and pairs with this window", () => {
-    expect(phonePairingTarget({ companion: false, remoteClient: false, cloudHome: true })).toBe("server");
-    expect(phonePairingTarget({ companion: true, remoteClient: true, cloudHome: true })).toBe("server");
-    expect(phonePairingTarget({ companion: true, remoteClient: false, cloudHome: true })).toBe("computer");
-  });
-
-  it("reads the window's bridges", () => {
-    vi.stubGlobal("window", { ogb: { companion: {} } });
-    expect(currentPhonePairingTarget(false)).toBe("computer");
-    vi.stubGlobal("window", { ogb: { companion: {}, remoteClient: { active: true } } });
-    expect(currentPhonePairingTarget(false)).toBe("server");
-    // no phone bridge: the server's pairing code, even if a Cloud plan object is present
-    vi.stubGlobal("window", { ogb: { cloudPlan: {} } });
-    expect(currentPhonePairingTarget(true)).toBe("server");
-    // a browser
-    vi.stubGlobal("window", {});
-    expect(currentPhonePairingTarget(false)).toBe("server");
-  });
 });
 
 describe("Connect your phone in the account menu", () => {

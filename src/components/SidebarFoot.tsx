@@ -21,7 +21,7 @@ import { t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { useAccountMenuAbove } from "@/lib/account-menu-above";
 import { api } from "@/state/store";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useStoreSelector } from "@/state/store-selector";
 import { connectedAppItems, type AccountConnector } from "@/lib/connected-apps";
 import type { PluginItem } from "@/lib/plugins-model";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
@@ -31,7 +31,6 @@ import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import { SidebarNoticeStack } from "./SidebarNoticeStack";
 import { FootRoundButton } from "./SidebarFootButton";
 import { SidebarInboxBell } from "./SidebarInboxBell";
-import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 
 /** The connected apps, read from the same routes as the Connect apps panel
  * (its MCP servers, its catalog, and the Providers list's connectors of the
@@ -111,11 +110,7 @@ export function FootConnectApps({ apps, onOpen, bare = false }: { apps: readonly
 }
 
 export function SidebarFootExtras({ density }: { density: SidebarDensity }) {
-  const dispatch = useStoreDispatch();
-  return <>
-    <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
-    <SidebarNoticeStack rail={density === "icons"} />
-  </>;
+  return <SidebarNoticeStack rail={density === "icons"} />;
 }
 
 export function SidebarFoot({ places, onOpenApps }: { places?: SidebarMenuItem[]; onOpenApps: () => void }) {

@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  type DirectoryCommand as Command,
   aclOutputIsOwnerOnly,
   ensureOwnerOnlyAcl,
   ensureOwnerOnlyDataDir,
@@ -121,156 +122,215 @@ describe("ensureOwnerOnlyAcl (#5258)", () => {
 });
 
 describe("ensureOwnerOnlyDataDir: a data folder at start", () => {
-  const me = userInfo().username;
-  const LOCKED = [
-    `C:\\sagax-data DESKTOP\\${me}:(OI)(CI)(F)`,
-    String.raw`              NT AUTHORITY\SYSTEM:(OI)(CI)(F)`,
-    String.raw`              BUILTIN\Administrators:(OI)(CI)(F)`,
-    "Successfully processed 1 files; Failed processing 0 files",
-  ].join("\n");
-  // a Windows in French names SYSTEM and Administrators in its own words
-  const LOCKED_FR = [
-    `C:\\sagax-data DESKTOP\\${me}:(OI)(CI)(F)`,
-    String.raw`              AUTORITE NT\Système:(OI)(CI)(F)`,
-    String.raw`              BUILTIN\Administrateurs:(OI)(CI)(F)`,
-    "1 fichiers correctement traités ; échec du traitement de 0 fichiers",
-  ].join("\n");
-  const INHERITED = [
-    `C:\\sagax-data DESKTOP\\${me}:(I)(OI)(CI)(F)`,
-    String.raw`              NT AUTHORITY\SYSTEM:(I)(OI)(CI)(F)`,
-    String.raw`              BUILTIN\Administrators:(I)(OI)(CI)(F)`,
-    "Successfully processed 1 files; Failed processing 0 files",
-  ].join("\n");
-  const stopped = () => Object.assign(new Error("spawnSync icacls.exe ETIMEDOUT"), { code: "ETIMEDOUT", signal: "SIGTERM" });
-  const reads = (args: string[]) => args.length === 1;
+  // #7195: Windows returns SIDs directly now. Model the same accounts on
+  // localized hosts at that boundary, without trusting a display-name parser.
+  const dir = String.raw`C:\data folder\Ada's [test] $dir`;
+  const owner = "S-1-5-21-1-2-3-1001";
+  const system = "S-1-5-18";
+  const admins = "S-1-5-32-544";
+  const everyone = "S-1-1-0";
+  const grant = (sid: string) => `${sid}:AccessAllowed:3:2032127`;
+  const listing = (...sids: string[]) => [owner, "True", ...sids.map(grant), ""].join("\r\n");
+  const locked = listing(owner, system, admins);
+  const inherited = locked.replace("True", "False").replaceAll(":3:", ":19:");
+  const publicAcl = listing(owner, system, everyone);
+  const script = (command: Command) => command.args.at(-1)!;
+  const writes = (command: Command) => script(command).includes("::SetAccessControl(");
+  const timeout = () => Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
+
+  function record(current: string | Error, after: string | Error = locked) {
+    const calls: Command[] = [];
+    setOwnerOnlyAclTestHooks({
+      platform: "win32",
+      directory: (command) => {
+        calls.push(command);
+        const result = writes(command) ? after : current;
+        if (result instanceof Error) throw result;
+        return result;
+      },
+    });
+    return calls;
+  }
 
   it("is a no-op off Windows", () => {
-    const calls: string[][] = [];
-    setOwnerOnlyAclTestHooks({ platform: "darwin", runner: (args) => { calls.push(args); return ""; } });
-    ensureOwnerOnlyDataDir(join(tmpdir(), "unused"));
+    const calls = record(publicAcl);
+    setOwnerOnlyAclTestHooks({ platform: "darwin" });
+    ensureOwnerOnlyDataDir(dir);
     expect(calls).toEqual([]);
   });
 
-  it("only reads a folder that already carries the policy as its own entries, in any Windows language", () => {
-    for (const current of [LOCKED, LOCKED_FR]) {
-      const calls: string[][] = [];
-      setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => { calls.push(args); return current; } });
-      ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`);
-      // one read, no grant, no inheritance change: nothing under the folder is walked
-      expect(calls).toEqual([[String.raw`C:\sagax-data`]]);
-    }
+  // These are the SID projections of the English, French, German and mixed
+  // Spanish listings. Account order and language must not affect the read.
+  it.each([
+    ["NT AUTHORITY\\SYSTEM", "BUILTIN\\Administrators", locked],
+    ["AUTORITE NT\\Système", "BUILTIN\\Administrateurs", listing(admins, owner, system)],
+    ["NT-AUTORITÄT\\SYSTEM", "VORDEFINIERT\\Administratoren", listing(system, admins, owner)],
+    ["NT AUTHORITY\\SYSTEM", "BUILTIN\\Administradores", listing(owner, admins, system)],
+  ])("only reads a protected folder with %s and %s (#7195)", (systemName, adminName, current) => {
+    const calls = record(current);
+    ensureOwnerOnlyDataDir(dir);
+    expect(calls.map(writes)).toEqual([false]);
+    const read = calls[0]!;
+    expect(read.file).toMatch(/\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i);
+    expect(read.options.windowsHide).toBe(true);
+    expect(read.options.env.SAGAX_ACL_PATH).toBe(dir);
+    expect(script(read)).toContain("WindowsIdentity]::GetCurrent().User");
+    expect(script(read)).toContain("$ace.SecurityIdentifier.Value");
+    for (const name of [systemName, adminName, dir]) expect(script(read)).not.toContain(name);
   });
 
-  it("applies the policy, grants first, when the entries are inherited from the parent", () => {
-    const calls: string[][] = [];
-    setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => { calls.push(args); return reads(args) ? INHERITED : ""; } });
-    ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`);
-    expect(calls.map((args) => args[1])).toEqual([undefined, "/grant:r", "/inheritance:r"]);
-    expect(calls[1]!.slice(2).every((grant) => grant.endsWith(":(OI)(CI)F"))).toBe(true);
+  it("replaces owner + SYSTEM + Everyone full control and verifies the result (#7424)", () => {
+    const calls = record(publicAcl);
+    ensureOwnerOnlyDataDir(dir);
+    expect(calls.map(writes)).toEqual([false, true]);
+    const failed = record(publicAcl, publicAcl);
+    expect(() => ensureOwnerOnlyDataDir(dir)).toThrow("verification failed");
+    expect(failed.map(writes)).toEqual([false, true]);
   });
 
-  it("applies the policy when someone else has access, or when the folder cannot be read", () => {
-    const another = LOCKED.replace(`${me}:(OI)`, "SomeoneElse:(OI)");
-    const fourth = `${LOCKED_FR}\n              Tout le monde:(OI)(CI)(F)`;
-    const everyoneReads = `${LOCKED}\n              Everyone:(OI)(CI)(RX)`;
-    for (const current of [everyoneReads, fourth, another, null]) {
-      const calls: string[][] = [];
-      setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => {
-        calls.push(args);
-        if (!reads(args)) return "";
-        if (current === null) throw new Error("cannot read");
-        return current;
+  it.each(["Ada", "Ada.", "Ada+", "xAda", "AdaX", "Adaa"])(
+    "never treats a display name (%s) as owner identity", (name) => {
+      // Names with regex punctuation or matching suffixes used to influence
+      // the owner check. Neither a name in the token nor an ACE is a SID.
+      for (const acl of [locked.replaceAll(owner, name), listing("DOMAIN\\" + name, system, admins)]) {
+        const calls = record(acl);
+        ensureOwnerOnlyDataDir(dir);
+        expect(calls.map(writes)).toEqual([false, true]);
+      }
+    },
+  );
+
+  // #7195: exact SID equality supersedes the username regex. A prefix,
+  // punctuation match or identical account name in another domain cannot pass.
+  it.each([
+    ["same account number in another domain", listing("S-1-5-21-4-5-6-1001", system, admins)],
+    ["longer owner SID", listing(owner + "0", system, admins)],
+    ["shorter owner SID", listing(owner.slice(0, -1), system, admins)],
+    ["SYSTEM replaced", listing(owner, everyone, admins)],
+    ["English Administrators lookalike", listing(owner, system, admins + "0")],
+    ["duplicate SYSTEM", listing(owner, system, system)],
+    ["extra full access", listing(owner, admins, system, everyone)],
+    ["extra read", locked + "S-1-1-0:AccessAllowed:3:1179785"],
+    ["inherited entries", inherited],
+    ["inheritance enabled", locked.replace("True", "False")],
+    ["inherited flag", locked.replace(":3:", ":19:")],
+    ["inherit only", locked.replace(":3:", ":11:")],
+    ["deny", locked.replace("AccessAllowed", "AccessDenied")],
+    ["missing full control", locked.replace("2032127", "1179785")],
+    ["unreadable", new Error("cannot read")],
+  ] as const)("repairs %s with all grants prepared before inheritance removal", (_, current) => {
+    const calls = record(current);
+    ensureOwnerOnlyDataDir(dir);
+    expect(calls.map(writes)).toEqual([false, true]);
+    const repair = script(calls[1]!);
+    expect(repair).toContain("DirectorySecurity]::new()");
+    expect(repair).toContain("foreach ($sid in @($owner,");
+    for (const sid of [system, admins]) expect(repair).toContain(`SecurityIdentifier]::new('${sid}')`);
+    expect(repair).toContain("'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'");
+    expect(repair).toMatch(/AddAccessRule.*?SetAccessRuleProtection\(\$true, \$false\).*?::SetAccessControl.*?::GetAccessControl/s);
+  });
+
+  it("accepts one SYSTEM grant when the process itself runs as SYSTEM", () => {
+    const calls = record(listing(system, admins).replace(owner, system));
+    ensureOwnerOnlyDataDir(dir);
+    expect(calls.map(writes)).toEqual([false]);
+  });
+
+  // A single DACL write replaces the old pair of commands. Retry that exact
+  // write (including verification) and never issue a separate inheritance call.
+  it.each(["success", "grant failure", "public readback"])("retries only the timed-out write, background %s", (outcome) => {
+    const success = outcome === "success";
+    const calls = record(inherited, timeout());
+    const later: Command[] = [];
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      setOwnerOnlyAclTestHooks({ background: (command, done) => {
+        later.push(command);
+        done(outcome === "grant failure" ? new Error("grant failed") : null, success ? locked : publicAcl);
       } });
-      ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`);
-      expect(calls.map((args) => args[1])).toEqual([undefined, "/grant:r", "/inheritance:r"]);
+      expect(() => ensureOwnerOnlyDataDir(dir)).not.toThrow();
+      expect(calls.map(writes)).toEqual([false, true]);
+      expect(later).toEqual([calls[1]]);
+      expect(script(later[0]!)).toMatch(/ErrorActionPreference = 'Stop'.*AddAccessRule.*SetAccessRuleProtection.*::SetAccessControl/s);
+      expect(logged).toHaveBeenCalledTimes(success ? 1 : 2);
+      if (!success) expect(logged).toHaveBeenLastCalledWith(expect.stringContaining("repair failed"));
+    } finally {
+      logged.mockRestore();
     }
   });
 
-  it("goes on with the start when a call is stopped at its time limit, and finishes in the background", () => {
-    for (const slow of ["/grant:r", "/inheritance:r"]) {
-      const later: string[][][] = [];
-      setOwnerOnlyAclTestHooks({
-        platform: "win32",
-        runner: (args) => {
-          if (reads(args)) return INHERITED;
-          if (args[1] === slow) throw stopped();
-          return "";
-        },
-        background: (calls) => { later.push(calls); },
-      });
-      expect(() => ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`)).not.toThrow();
-      // the same two calls, whole and in order, with no time limit this time
-      expect(later).toHaveLength(1);
-      expect(later[0]!.map((args) => args[1])).toEqual(["/grant:r", "/inheritance:r"]);
-      expect(later[0]!.every((args) => args[0] === String.raw`C:\sagax-data`)).toBe(true);
+  it.each([
+    { code: "EACCES" },
+    { code: "ENOBUFS", signal: "SIGTERM" },
+    { signal: "SIGTERM" },
+    { killed: true },
+    { killed: true, signal: "SIGTERM" },
+  ])("stops startup without a retry for %j (#7195)", (failure) => {
+    const error = Object.assign(new Error("grant failed"), failure);
+    const calls = record(inherited, error);
+    const background = vi.fn();
+    setOwnerOnlyAclTestHooks({ background });
+    expect(() => ensureOwnerOnlyDataDir(dir)).toThrow(error);
+    expect(calls.map(writes)).toEqual([false, true]);
+    if (!("code" in failure) || failure.code !== "EACCES") {
+      const reads = record(error);
+      expect(() => ensureOwnerOnlyDataDir(dir)).toThrow(error);
+      expect(reads.map(writes)).toEqual([false]);
     }
+    expect(background).not.toHaveBeenCalled();
   });
 
-  it("still stops the start on any other failure, and starts nothing in the background", () => {
-    const later: string[][][] = [];
+  it.runIf(process.platform === "win32")("on Windows: a failed background grant preserves inherited access", () => {
+    const folder = mkdtempSync(join(tmpdir(), "sagax-acl-failure-"));
+    dirs.push(folder);
+    const file = join(folder, "fixture.txt");
+    writeFileSync(file, "existing");
+    const read = () => execFileSync(icaclsExecutable(), [folder], { windowsHide: true });
+    const before = read();
+    let failed = false;
     setOwnerOnlyAclTestHooks({
-      platform: "win32",
-      runner: (args) => { if (reads(args)) return INHERITED; throw new Error("access denied"); },
-      background: (calls) => { later.push(calls); },
+      directory: (command) => {
+        if (writes(command)) throw timeout();
+        return inherited;
+      },
+      background: (command, done) => {
+        // Fail the grant inside the actual script before it can persist the DACL.
+        const args = command.args.map((arg) => arg.replace("$next.AddAccessRule($rule)", "$next.AddAccessRule($null)"));
+        try {
+          done(null, execFileSync(command.file, args, { ...command.options, stdio: "pipe" }));
+        } catch (error) {
+          failed = true;
+          done(error as Error, "");
+        }
+      },
     });
-    expect(() => ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`)).toThrow("access denied");
-    expect(later).toEqual([]);
+    ensureOwnerOnlyDataDir(folder);
+    expect(failed).toBe(true);
+    expect(read()).toEqual(before);
+    expect(readFileSync(file, "utf8")).toBe("existing");
   });
 
-  // #7195: ENOBUFS+SIGTERM and SIGTERM-only must stop the start, not continue.
-  // Only ETIMEDOUT (execFileSync timeout) continues in the background.
-  it("stops the start on ENOBUFS with SIGTERM and on SIGTERM with no code (#7195)", () => {
-    const enobufsSigterm = () => Object.assign(new Error("ENOBUFS"), { code: "ENOBUFS", signal: "SIGTERM" });
-    const sigtermNoCode = () => Object.assign(new Error("SIGTERM"), { signal: "SIGTERM" });
-
-    for (const [label, makeError] of [["ENOBUFS+SIGTERM", enobufsSigterm], ["SIGTERM no code", sigtermNoCode]] as const) {
-      const later: string[][][] = [];
-      setOwnerOnlyAclTestHooks({
-        platform: "win32",
-        runner: (args) => {
-          if (reads(args)) return INHERITED;
-          throw makeError();
-        },
-        background: (calls) => { later.push(calls); },
-      });
-      expect(() => ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`), label).toThrow();
-      expect(later, label).toEqual([]);
-    }
-  });
-
-  // #7195: a Windows that names one group in another language (e.g. English
-  // SYSTEM but Spanish Administrators) must still read only the folder.
-  // The fix requires both English names before calling aclOutputIsOwnerOnly.
-  it("only reads a folder whose English names are mixed with another language (#7195)", () => {
-    // A Windows in Spanish names Administrators "Administradores" but keeps
-    // "NT AUTHORITY\SYSTEM" in English. Before the fix, englishNames matched
-    // on the single English name, aclOutputIsOwnerOnly then failed (no
-    // "builtin\administrators"), and the folder was walked every start.
-    const LOCKED_ES = [
-      `C:\\sagax-data DESKTOP\\${me}:(OI)(CI)(F)`,
-      String.raw`              NT AUTHORITY\SYSTEM:(OI)(CI)(F)`,
-      String.raw`              BUILTIN\Administradores:(OI)(CI)(F)`,
-      "1 archivos procesados correctamente; 0 fallidos",
-    ].join("\n");
-    const calls: string[][] = [];
-    setOwnerOnlyAclTestHooks({ platform: "win32", runner: (args) => { calls.push(args); return LOCKED_ES; } });
-    ensureOwnerOnlyDataDir(String.raw`C:\sagax-data`);
-    // one read, no grant: the shape check passes and the folder is not walked
-    expect(calls).toEqual([[String.raw`C:\sagax-data`]]);
-  });
-
-  it.runIf(process.platform === "win32")("on Windows: locks a new folder once, then only reads it", () => {
-    const dir = mkdtempSync(join(tmpdir(), "sagax-acl-start-"));
-    dirs.push(dir);
-    writeFileSync(join(dir, "fixture.txt"), "existing");
-    ensureOwnerOnlyDataDir(dir);
-    expect(isOwnerOnlyProtected(dir, "directory")).toBe(true);
-    const calls: string[][] = [];
-    const real = execFileSync;
-    setOwnerOnlyAclTestHooks({ runner: (args) => { calls.push(args); return real(icaclsExecutable(), args, { encoding: "utf8", windowsHide: true }); } });
-    ensureOwnerOnlyDataDir(dir);
-    expect(calls).toEqual([[dir]]);
-    expect(readFileSync(join(dir, "fixture.txt"), "utf8")).toBe("existing");
+  // #7195: the localized icacls display is no longer the verification API.
+  // Use the real SID reader and also prove an explicit public grant disappears.
+  it.runIf(process.platform === "win32")("on Windows: repairs public access once and keeps inherited files readable", () => {
+    const folder = mkdtempSync(join(tmpdir(), "sagax-acl-start-"));
+    dirs.push(folder);
+    const file = join(folder, "fixture.txt");
+    writeFileSync(file, "existing");
+    execFileSync(icaclsExecutable(), [folder, "/grant:r", "*S-1-1-0:(OI)(CI)F"], { windowsHide: true });
+    const calls: boolean[] = [];
+    setOwnerOnlyAclTestHooks({ directory: (command) => {
+      calls.push(writes(command));
+      return execFileSync(command.file, command.args, command.options);
+    } });
+    ensureOwnerOnlyDataDir(folder);
+    expect(calls).toEqual([false, true]);
+    calls.length = 0;
+    ensureOwnerOnlyDataDir(folder);
+    expect(calls).toEqual([false]);
+    expect(readFileSync(file, "utf8")).toBe("existing");
+    writeFileSync(file, "updated");
+    expect(readFileSync(file, "utf8")).toBe("updated");
   });
 });
 

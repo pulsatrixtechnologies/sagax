@@ -533,7 +533,7 @@ import {
 } from "./contracts.ts";
 import { USAGE_LIMIT } from "./drivers/retry.ts";
 import { recoveryCapabilityError } from "./automatic-recovery.ts";
-import { createCacheKeepWarm, keepWarmBusy, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
+import { createCacheKeepWarm, createKeepWarmTurns, keepWarmBusy, type KeepWarmStatus } from "./cache-keepwarm.ts";
 import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
@@ -6750,8 +6750,7 @@ bindLeafHost({
   get limitFailover() { return limitFailover; },
   get emptyResponseRetry() { return emptyResponseRetry; },
   get resendUserMessage() { return resendUserMessage; },
-  get keepWarmTargets() { return keepWarmTargets; },
-  get keepWarmContext() { return keepWarmContext; },
+  get keepWarmTurns() { return keepWarmTurns; },
   get cacheKeepWarm() { return cacheKeepWarm; },
   get limitPlanDriver() { return limitPlanDriver; },
   get LIMIT_DRIVER() { return LIMIT_DRIVER; },
@@ -16681,8 +16680,6 @@ const emptyResponseRetry = createEmptyResponseRetry();
 // MIT, Karan Bansal): an idle Claude thread with a big context gets one
 // forked, tool-less cache read per idle stretch while its window is open,
 // instead of a full re-write on the next message. Off unless switched on.
-const keepWarmTargets = new Map<string, KeepWarmTarget>();
-const keepWarmContext = new Map<string, number>();
 /** The bot a thread's turn runs for: its own 1:1 thread, or a room's speaker. */
 function keepWarmBotFor(threadId: string): BotRecord | null {
   return store.botByThread(threadId) ?? (groupSpeakers.get(threadId) ? store.bot(groupSpeakers.get(threadId)!.botId) : null);
@@ -16743,6 +16740,11 @@ const cacheKeepWarm = createCacheKeepWarm({
   }
 });
 cacheKeepWarmStatus = (threadId) => cacheKeepWarm.status(threadId);
+const keepWarmTurns = createKeepWarmTurns({
+  keepWarm: cacheKeepWarm,
+  botFor: keepWarmBotFor,
+  automated: (threadId) => Boolean(directRequestOwners.get(threadId)?.automation) || activeRoutineRunForThread(threadId) !== null,
+});
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   try { agentSpans.onEvent(event); } catch (error) { reportBackgroundError(error); }
@@ -16759,20 +16761,11 @@ bus.subscribe((event: RuntimeEvent) => {
       const instanceId = event.providerInstanceId ?? dispatch?.engine.instanceId;
       if (dispatch && instanceId) accountMeter.noteHeader(dispatch.payer, instanceId, event.info);
     } else if (event.type === "thread.token-usage.updated") {
-      if (event.contextTokens !== undefined) keepWarmContext.set(event.threadId, event.contextTokens);
+      if (event.contextTokens !== undefined) keepWarmTurns.contextMeasured(event.threadId, event.contextTokens);
     } else if (event.type === "turn.started") {
-      keepWarmContext.delete(event.threadId);
-      const bot = keepWarmBotFor(event.threadId);
-      if (bot && event.providerInstanceId) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId });
-      cacheKeepWarm.noteTurnStarted(event.threadId);
+      keepWarmTurns.turnStarted(event.threadId, event.providerInstanceId);
     } else if (event.type === "turn.completed") {
-      const target = keepWarmTargets.get(event.threadId);
-      const contextTokens = keepWarmContext.get(event.threadId);
-      keepWarmTargets.delete(event.threadId);
-      keepWarmContext.delete(event.threadId);
-      // A routine run's thread is one-off: nobody comes back to it warm.
-      if (!target || routines?.runForThread(event.threadId)) return;
-      cacheKeepWarm.noteTurnCompleted(target, { ok: event.ok, stopReason: event.stopReason, contextTokens });
+      keepWarmTurns.turnCompleted(event.threadId, { ok: event.ok, stopReason: event.stopReason });
     }
   } catch (error) {
     console.warn(`cache keep-warm: ${(error as Error).message}`);

@@ -318,12 +318,15 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       arm(w);
     },
 
-    /** The thread was deleted, or its engine changed: end its window quietly. */
+    /** The thread's window ends quietly: a turn the person did not start
+     * runs in it. Without a live window nothing changes, so why the last
+     * one stopped, and its last ping, stay on show until the person's turn. */
     cancelThread(threadId: string): void {
+      const w = windows.get(threadId);
+      if (!w) return;
       stoppedWhy.delete(threadId);
       lastPing.delete(threadId);
-      const w = windows.get(threadId);
-      if (w) end(w, null);
+      end(w, null);
     },
 
     /** The bot was deleted, or its keep-warm was switched off. */
@@ -365,3 +368,54 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
 }
 
 export type CacheKeepWarm = ReturnType<typeof createCacheKeepWarm>;
+
+export interface KeepWarmTurnsDeps {
+  keepWarm: Pick<CacheKeepWarm, "noteTurnStarted" | "noteTurnCompleted" | "cancelThread">;
+  /** the bot a thread's turn runs for, while it exists */
+  botFor: (threadId: string) => { id: string } | null;
+  /** the turn starting in this thread is not the person's own: a routine run
+   * (a scheduled one, a wait's follow-up in the chat it was asked in) or
+   * another automation started it */
+  automated: (threadId: string) => boolean;
+}
+
+/** Follows a thread's turns for keep-warm: which thread, bot and engine the
+ * turn that just ended ran on, and how big its context was.
+ *
+ * Only the person's own turn arms the window. A turn the server started ends
+ * whatever window the thread had: nobody is waiting behind it, and before,
+ * the window sat paused under it for good (no completion ever armed it
+ * again) with its session held. The verdict is taken when the turn starts,
+ * from that turn's own request, never afterwards from the runs a thread
+ * once held: a wait's follow-up runs in the person's chat, and that finished
+ * run used to keep the chat from ever being warmed again. */
+export function createKeepWarmTurns(deps: KeepWarmTurnsDeps) {
+  const targets = new Map<string, KeepWarmTarget>();
+  const context = new Map<string, number>();
+  return {
+    targets,
+    context,
+    contextMeasured(threadId: string, tokens: number): void {
+      context.set(threadId, tokens);
+    },
+    turnStarted(threadId: string, instanceId: string | undefined): void {
+      context.delete(threadId);
+      const bot = deps.botFor(threadId);
+      if (bot && instanceId && !deps.automated(threadId)) {
+        targets.set(threadId, { threadId, botId: bot.id, instanceId });
+      } else {
+        targets.delete(threadId);
+        deps.keepWarm.cancelThread(threadId);
+      }
+      deps.keepWarm.noteTurnStarted(threadId);
+    },
+    turnCompleted(threadId: string, turn: { ok: boolean; stopReason?: string | null }): void {
+      const target = targets.get(threadId);
+      const contextTokens = context.get(threadId);
+      targets.delete(threadId);
+      context.delete(threadId);
+      if (!target) return;
+      deps.keepWarm.noteTurnCompleted(target, { ...turn, contextTokens });
+    },
+  };
+}

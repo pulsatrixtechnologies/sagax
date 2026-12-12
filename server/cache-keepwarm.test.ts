@@ -231,6 +231,29 @@ describe("cache keep-warm", () => {
     expect(h.pings).toHaveLength(2);
   });
 
+  it("ends a live window quietly: its timer, a ping in flight and the held session all go", async () => {
+    const h = harness();
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(PING_AFTER_MS);
+    expect(h.keepWarm.status("t1")).toHaveProperty("last");
+    h.keepWarm.cancelThread("t1");
+    expect(h.keepWarm.status("t1")).toBeUndefined();
+    expect(h.liveTimers()).toBe(0);
+    expect(h.holds.at(-1)).toBeNull();
+    h.state.manual = true;
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    expect(h.keepWarm.status("t1")).not.toHaveProperty("last");
+    await h.advance(PING_AFTER_MS);
+    h.keepWarm.cancelThread("t1");
+    expect(h.aborted()).toBe(true);
+    await h.settle(WARM);
+    await h.advance(3 * 60 * MIN);
+    expect(h.keepWarm.status("t1")).toBeUndefined();
+    expect(h.pings).toHaveLength(2);
+    expect(h.booked).toHaveLength(2);
+    expect(h.holds.at(-1)).toBeNull();
+  });
+
   it("asks a busy bot again a minute later while the cache is still warm, then gives up", async () => {
     const h = harness();
     h.state.busy = true;

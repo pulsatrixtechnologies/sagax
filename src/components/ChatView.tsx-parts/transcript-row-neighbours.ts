@@ -7,7 +7,7 @@ import { voiceCallVisibleSpan } from "@/lib/voice-call-transcript";
 import type { ListedItem } from "./types";
 
 export function listedItemMessages(item: ListedItem): readonly Message[] {
-  return item.kind === "message" ? [item.message] : item.kind === "exchange" ? item.run.messages : item.messages;
+  return item.kind === "message" ? (item.toolRun ? [...item.toolRun.messages, item.message] : [item.message]) : item.kind === "exchange" ? item.run.messages : item.messages;
 }
 
 interface RowNeighbours {

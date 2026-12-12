@@ -6,6 +6,7 @@
 //   POST /api/limit-resets/after-reset  {routineId, engine}: move only that automation's next run past the reset
 //   POST /api/limit-resets/release      {engine}: "Try again now", end the engine's limit hold at once (upstream #5199)
 import { AFTER_RESET_MS, type LimitResetSchedule } from "../../shared/limit-reset.ts";
+import { LIMIT_RECHECK_MS } from "../usage/limit-resets.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { LimitResetView } from "../usage/limit-reset-host.ts";
 import type { RoutineRequestService } from "../routines/routine-requests.ts";
@@ -52,8 +53,10 @@ export function createLimitResetRoutes(deps: LimitResetRouteDeps): RouteHandler 
     if (path === "/api/limit-resets" && method === "GET") {
       res.setHeader("cache-control", "no-store");
       const limits = deps.limits(auth);
-      const fresh = limits.ensureFresh();
-      if (url.searchParams.get("refresh") === "1" || limits.report().checkedAt === 0) await fresh;
+      // Check again reads usage unless it was read moments ago. A background look keeps the five-minute read.
+      const refresh = url.searchParams.get("refresh") === "1";
+      const fresh = limits.ensureFresh(refresh ? LIMIT_RECHECK_MS : undefined);
+      if (refresh || limits.report().checkedAt === 0) await fresh;
       return json(res, 200, limits.report());
     }
     if (path === "/api/limit-resets/continue" && method === "POST") {

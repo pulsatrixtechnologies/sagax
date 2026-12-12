@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { EngineLimitsReport } from "../../shared/limit-reset.ts";
+import { LIMIT_RECHECK_MS } from "../usage/limit-resets.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RoutineManager } from "../routines/routines.ts";
@@ -84,6 +85,34 @@ async function serve() {
 }
 
 describe("GET /api/limit-resets (#1918)", () => {
+  it("Check again reads usage again past a read only a minute old", async () => {
+    const ages: Array<number | undefined> = [];
+    const routes = [createLimitResetRoutes({
+      limits: () => ({
+        ensureFresh: async (maxAgeMs?: number) => { ages.push(maxAgeMs); },
+        report: () => ({ checkedAt: NOW, engines: [] }),
+        resetAt: () => null,
+        release: () => false,
+      }),
+      routines: { listRoutines: () => [], deferNextRun: () => null } as unknown as RoutineManager,
+      requests: { submit: async () => { throw new Error("unused"); } },
+      threadTitle: () => null,
+      threadEngine: () => "grok",
+      engineName: () => "Grok",
+    })];
+    const server = createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: person(ADA), json, readBody })) json(res, 404, {});
+    });
+    servers.push(server);
+    await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+    const port = (server.address() as AddressInfo).port;
+    const get = (query: string) => fetch(`http://127.0.0.1:${port}/api/limit-resets${query}`);
+    expect((await get("")).status).toBe(200);
+    expect((await get("?refresh=1")).status).toBe(200);
+    expect(ages).toEqual([undefined, LIMIT_RECHECK_MS]);
+  });
+
   it("shows a person who pays with their own sign-in their own usage, not the server's account at its limit", async () => {
     const { ada, bob } = await serve();
     expect((await ada()).engines).toEqual([expect.objectContaining({ engine: "grok", usedPercent: 14, blocked: false, resetsAt: NOW + 96 * HOUR })]);

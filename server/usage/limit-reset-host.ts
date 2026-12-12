@@ -25,33 +25,28 @@ import type { PlanAccount, PlanUsageReport } from "./plan-usage.ts";
 /** The server's own engine accounts. */
 export const SERVER_LIMIT_SCOPE = "server";
 
-/** Fresh usage can end a Codex refusal before the reset that refusal named:
- * the conversations waiting on that reset go back at their next turn, and
- * what was scheduled for it is pulled forward.
- * Codex only: the other engines' named reset is their own clock, and a
- * reading that shows room is no promise the window closed at its start. */
-export function codexHoldRelease(deps: {
-  driverKind: (engine: string) => string | undefined;
+/** A hold ended before the reset it named: fresh usage showed the window was
+ * emptied, the person chose Try again now, or a turn on that engine worked.
+ * Waiting conversations go back at their next turn, on every engine. The
+ * order of backups is unchanged; this only ends the wait. */
+export function limitHoldRelease(deps: {
   /** How many waiting rows went back. */
   recoverHold: (engine: string, heldUntil: number) => number;
   tick: () => Promise<unknown>;
   report: (error: unknown) => void;
 }): (engine: string, heldUntil: number) => void {
   return (engine, heldUntil) => {
-    if (deps.driverKind(engine) !== "codex") return;
     if (deps.recoverHold(engine, heldUntil) > 0) void deps.tick().catch(deps.report);
   };
 }
 
 export function limitHoldOptions(
   dataDir: string,
-  registry: { get(engine: string): { driverKind: string } | undefined },
   store: Pick<LimitFailoverStore, "recoverHold">,
   failover: Pick<LimitFailoverHost, "tick">,
 ) {
   return {
-    onHoldReleased: codexHoldRelease({
-      driverKind: (engine) => registry.get(engine)?.driverKind,
+    onHoldReleased: limitHoldRelease({
       recoverHold: (engine, heldUntil) => store.recoverHold(engine, heldUntil),
       tick: () => failover.tick(),
       report: reportBackgroundError,

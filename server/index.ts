@@ -16867,7 +16867,7 @@ const limitReset = createLimitResetHost({
     try { return routines?.listRunsRaw() ?? []; }
     catch { return []; }
   },
-  ...limitHoldOptions(DATA_DIR, registry, limitFailoverStore, limitFailover),
+  ...limitHoldOptions(DATA_DIR, limitFailoverStore, limitFailover),
 });
 
 /** A reset as the English line says it, in this server's zone. */

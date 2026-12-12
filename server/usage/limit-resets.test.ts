@@ -268,6 +268,40 @@ describe("LimitResetClock hold release", () => {
     instance.stop();
   });
 
+  it("ends a hold when that window was emptied early and still names the old reset", () => {
+    const clock = () => {
+      const released: Array<[string, number]> = [];
+      const instance = new LimitResetClock({
+        accounts: () => accounts, now: () => NOW,
+        onHoldReleased: (engine, heldUntil) => released.push([engine, heldUntil]),
+      });
+      instance.noteRefusal("claude", NOW + 4 * HOUR);
+      return { instance, released };
+    };
+    const emptied = clock();
+    emptied.instance.noteUsage(report(claude([3, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR])));
+    expect(emptied.instance.blockedUntil("claude")).toBeNull();
+    expect(emptied.released).toEqual([["claude", NOW + 4 * HOUR]]);
+    const unnamed = clock();
+    unnamed.instance.noteUsage(report(claude([3, null], [40, NOW + 5 * 24 * HOUR])));
+    expect(unnamed.instance.blockedUntil("claude"), "an emptied window that names no reset").toBeNull();
+    const under = clock();
+    under.instance.noteUsage(report(claude([89, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR])));
+    expect(under.instance.blockedUntil("claude"), "under the near-limit line").toBeNull();
+    const near = clock();
+    near.instance.noteUsage(report(claude([90, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR])));
+    expect(near.instance.blockedUntil("claude"), "still near its limit").toBe(NOW + 4 * HOUR);
+    near.instance.noteUsage(report(claude([95, null], [8, NOW + 5 * 24 * HOUR])));
+    expect(near.instance.blockedUntil("claude"), "near its limit and naming no reset").toBe(NOW + 4 * HOUR);
+    const twice = clock();
+    twice.instance.noteUsage(report(claude([3, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR])));
+    twice.instance.noteRefusal("claude", NOW + 4 * HOUR);
+    twice.instance.noteUsage(report(claude([3, NOW + 4 * HOUR], [8, NOW + 5 * 24 * HOUR])));
+    expect(twice.instance.blockedUntil("claude"), "usage does not end the same reset twice").toBe(NOW + 4 * HOUR);
+    expect(twice.released).toEqual([["claude", NOW + 4 * HOUR]]);
+    for (const item of [emptied, unnamed, under, near, twice]) item.instance.stop();
+  });
+
   it("re-reads usage every few minutes while an engine is held, with nothing else waiting, and so ends a hold that reset early", async () => {
     vi.useFakeTimers({ now: NOW });
     let usage = report(claude([100, NOW + 23 * HOUR], [8, NOW + 5 * 24 * HOUR]));

@@ -5,7 +5,7 @@
 // « Open in a window ». Never a window drawn inside Sagax. One surface for
 // both, and one frame (PageFrame, also the card's thumbnail), so they show
 // the same page and offer the same actions:
-//   - the title pill becomes a field from Rename in Options;
+//   - click the title to rename the page;
 //   - one round Options menu and Close (D-20261211-020). Active modes
 //     keep their name and Done. Escape leaves the menu before the mode.
 //   - the page itself, whole and interactive, in the app's theme.
@@ -28,7 +28,7 @@
 // frame, and its fields are plain text (parseAnnotationMessage). Nothing
 // reaches a bot until the person presses Send.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Code2, Download, Ellipsis, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, RefreshCw, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
+import { Check, Download, Ellipsis, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, RefreshCw, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -158,21 +158,26 @@ const errorText = pageErrorText;
 // the page's glyph and its "cannot be drawn" view live beside this file
 export { PageGlyph, PageUnavailable };
 
-function PageTitlePill({ title, busy, draft, setDraft, onRename }: {
-  title: string;
-  busy: boolean;
-  draft: string | null;
-  setDraft(value: string | null): void;
-  onRename(title: string): Promise<boolean>;
-}) {
+/** The title pill: a click turns it into a field; Enter saves, Escape or
+ * leaving it without a change cancels. */
+export function PageTitlePill({ title, busy, onRename }: { title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean }) {
+  const [draft, setDraft] = useState<string | null>(null);
   const save = async () => {
     const next = draft === null ? null : renameTitle(draft, title);
     if (next === null) return setDraft(null);
-    if (await onRename(next)) setDraft(null);
+    if (await onRename?.(next)) setDraft(null);
   };
   const pillClass = "flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm";
   const label = <><PageGlyph size={18} /><span className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
-  if (draft === null) return <span data-page-title className={pillClass}>{label}</span>;
+  if (!onRename) return <span className={pillClass}>{label}</span>;
+  if (draft === null) {
+    return (
+      <button type="button" data-page-title aria-label={t("pages.rename")} title={t("pages.rename")} onClick={() => setDraft(title)}
+        className={cn(pillClass, "hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent")}>
+        {label}
+      </button>
+    );
+  }
   return (
     <form data-page-title-edit className="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-accent/60 bg-raised px-3 shadow-sm"
       onSubmit={(event) => { event.preventDefault(); void save(); }}>
@@ -266,7 +271,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
   const [version, setVersion] = useState<number | null>(initialVersion ?? null);
   const [mode, setMode] = useState<PageMode | null>(null);
-  const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const panel = pageModePanel(mode);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -536,17 +540,17 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       <PageHeader className={bar.header} fade={bar.fade} onClose={hideChrome ? undefined : onClose} closeLabel={closeLabel}
         closeAfterActions focusClose={focusClose}
         leading={follow === true && refreshedAt !== null ? <PageRefreshed at={refreshedAt} /> : undefined}
-        title={<PageTitlePill title={title} busy={busy} draft={titleDraft} setDraft={setTitleDraft} onRename={rename} />}
+        title={<PageTitlePill title={title} busy={busy} onRename={artifactPreview ? undefined : rename} />}
         actions={<>
           {mode && (
             <PageModeStatus mode={mode} label={t(PAGE_MODE_LABEL[mode])} done={t("pages.mode.done")}
               doneLabel={t("pages.mode.leave", { name: t(PAGE_MODE_LABEL[mode]) })} onDone={leaveMode} />
           )}
           {page && (
-            <PopoverMenu label={t("pages.actions")} menuLabel={t("pages.actions")} keyboardNavigation icon={<Ellipsis size={17} />} buttonClass={cn(ROUND, "window-no-drag")} data-page-more="">
+            <PopoverMenu label={t("pages.actions")} menuLabel={t("pages.actions")} keyboardNavigation
+              menuClassName="overflow-y-auto overscroll-contain" icon={<Ellipsis size={17} />} buttonClass={cn(ROUND, "window-no-drag")} data-page-more="">
               {(close) => (
                 <>
-                  {shown && !artifactPreview && <MenuItem icon={<Code2 size={14} />} label={t("html.source")} checked={mode === "source"} data-page-source="" onClick={() => { close(); applyMode("source"); }} />}
                   {chat && (!chat.disabled || chat.open) && (
                     <MenuItem icon={chat.open ? <PanelLeftClose size={14} /> : <MessageSquare size={14} />} checked={chat.open}
                       label={t(chat.open ? "pages.hideConversation" : "pages.showConversation")} data-page-chat-toggle="" onClick={() => { close(); chat.onToggle(); }} />
@@ -561,7 +565,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
                   <MenuItem icon={inFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} checked={inFullscreen}
                     label={t(inFullscreen ? "pages.exitFullscreen" : "pages.fullscreen")} data-page-fullscreen=""
                     onClick={() => { close(); if (inFullscreen) leaveMode(); else applyMode("fullscreen"); }} />
-                  {!artifactPreview && titleDraft === null && <MenuItem icon={<Pencil size={14} />} label={t("pages.rename")} data-page-rename="" onClick={() => { close(); setTitleDraft(title); }} />}
                   {page.versions.length > 1 && <MenuItem icon={<History size={14} />} label={t("pages.versions", { count: String(page.versions.length) })} checked={mode === "versions"} data-page-versions="" onClick={() => { close(); applyMode("versions"); }} />}
                   {!artifactPreview && <MenuItem icon={<Highlighter size={14} />} label={annotating ? t("pages.annotate.exit") : t("pages.annotate.start")} checked={mode === "annotate"} data-page-annotate="" onClick={() => { close(); applyMode("annotate"); }} />}
                   <MenuItem icon={<Play size={14} />} label={t("pages.present")} checked={mode === "present"} data-page-present="" onClick={() => { close(); applyMode("present"); }} />
@@ -669,8 +672,8 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             {panel === "versions" && (
               <VersionsPanel page={page} version={version} onPick={(n) => { setVersion(n); setAnnotations([]); }} />
             )}
-            {(panel === "edit" || panel === "source") && shown && (
-              <PageEditor readOnly={panel === "source"} pageId={pageId} version={shown.n} page={page} busy={busy} call={call}
+            {panel === "edit" && shown && (
+              <PageEditor pageId={pageId} version={shown.n} page={page} busy={busy} call={call}
                 onSaved={(next, n) => { update(next); setVersion(n); setReloads((count) => count + 1); }} />
             )}
             {panel === "design" && shown && (
@@ -754,8 +757,7 @@ function AnnotationPanel({ annotations, setAnnotations, sent, busy, message, onS
 
 type Call = <T>(path: string, init: RequestInit) => Promise<T | null>;
 
-function PageEditor({ readOnly, pageId, version, page, busy, call, onSaved }: {
-  readOnly: boolean;
+function PageEditor({ pageId, version, page, busy, call, onSaved }: {
   pageId: string;
   version: number;
   page: PublishedPageSummary;
@@ -787,7 +789,6 @@ function PageEditor({ readOnly, pageId, version, page, busy, call, onSaved }: {
     setSaved(publish && next.currentVersion === answer.version ? t("pages.editor.savedPublished", { n: String(answer.version) }) : t("pages.editor.saved", { n: String(answer.version) }));
   };
   if (source === null) return <Loader2 size={14} className="animate-spin text-ink-secondary" />;
-  if (readOnly) return <textarea readOnly aria-label={t("html.source")} value={source} className="min-h-0 flex-1 resize-none bg-transparent font-mono text-[12px] text-ink" />;
   const live = page.status === "published";
   return (
     <section aria-label={t("pages.edit")} className="flex min-h-0 flex-1 flex-col gap-2">

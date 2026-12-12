@@ -464,7 +464,7 @@ describe("the published pages page", () => {
     expect(items).toContain("Open in a window");
     expect(document.querySelector("[data-page-share]")).not.toBeNull();
     expect(document.querySelector("[data-page-pin-bar]")).not.toBeNull();
-    expect(document.querySelector("[data-page-download-item], [data-page-edit], [data-page-source], [data-page-chat-toggle]")).toBeNull();
+    expect(document.querySelector("[data-page-download-item], [data-page-edit], [data-page-chat-toggle]")).toBeNull();
     await click(document.querySelector("[data-page-open-window]"));
     expect(openPage).toHaveBeenCalledWith({ pageId: "livePage01", botId: "bot1", threadId: "t1", title: "Page livePage01" }, "window");
     expect(host.querySelector('[data-my-apps-open-app="livePage01"]')).not.toBeNull();

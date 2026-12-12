@@ -102,7 +102,8 @@ describe("the open page", () => {
     expect(frame?.getAttribute("srcdoc")).toContain("connect-src 'none'");
     expect(frame?.getAttribute("srcdoc")).toContain(selected === undefined ? "Live artifact" : "Historical artifact");
     expect(calls.some(({ path }) => path === `/api/bots/b1/artifacts/${id}`)).toBe(true);
-    expect(menu().querySelector("[data-page-share], [data-page-comments], [data-page-rename], [data-page-edit], [data-page-annotate], [data-page-source], [data-page-download-item]")).toBeNull();
+    expect(host.querySelector("button[data-page-title]")).toBeNull();
+    expect(menu().querySelector("[data-page-share], [data-page-comments], [data-page-edit], [data-page-annotate], [data-page-download-item]")).toBeNull();
     expect(menu().querySelector("[data-page-versions]")).not.toBeNull();
   });
 
@@ -119,8 +120,7 @@ describe("the open page", () => {
   it("the title pill renames on Enter, and Escape leaves the title as it was", async () => {
     render({});
     await flush();
-    const rename = menu().querySelector<HTMLButtonElement>("[data-page-rename]")!;
-    act(() => rename.click());
+    act(() => (host.querySelector("[data-page-title]") as HTMLButtonElement).click());
     const input = host.querySelector("[data-page-title-edit] input") as HTMLInputElement;
     expect(input).not.toBeNull();
     act(() => {
@@ -129,8 +129,7 @@ describe("the open page", () => {
     expect(host.querySelector("[data-page-title-edit]")).toBeNull();
     expect(calls.some((call) => call.init?.method === "PATCH")).toBe(false);
 
-    const reopen = menu().querySelector<HTMLButtonElement>("[data-page-rename]")!;
-    act(() => reopen.click());
+    act(() => (host.querySelector("[data-page-title]") as HTMLButtonElement).click());
     const field = host.querySelector("[data-page-title-edit] input") as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     act(() => {

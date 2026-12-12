@@ -552,7 +552,7 @@ export function FilesBrowser({ threadId, files, error, onRetry, onJump, initialF
 
 /** A button that opens a small menu under it; a click outside or Escape
  * closes it. The menu's items get `close` to shut it after acting. */
-export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, className, defaultOpen = false, keyboardNavigation = false, ...data }: {
+export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, className, menuClassName, defaultOpen = false, keyboardNavigation = false, ...data }: {
   label: string;
   icon: React.ReactNode;
   buttonClass: string;
@@ -561,6 +561,7 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
   className?: string;
   defaultOpen?: boolean;
   keyboardNavigation?: boolean;
+  menuClassName?: string;
 } & Record<`data-${string}`, string>) {
   const [open, setOpen] = useState(defaultOpen);
   const ref = useRef<HTMLDivElement>(null);
@@ -595,7 +596,7 @@ export function PopoverMenu({ label, icon, buttonClass, menuLabel, children, cla
         <AnchoredPopover anchorRef={buttonRef} popoverRef={menuElRef} role="menu" aria-label={menuLabel}
           onKeyDown={keyboardNavigation ? (event) => {
             if (moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
-          } : undefined} align="end" className={cn(MENU_SURFACE, MENU_FIT_ROW)}>
+          } : undefined} align="end" className={cn(MENU_SURFACE, MENU_FIT_ROW, menuClassName)}>
           {children(close)}
         </AnchoredPopover>
       )}

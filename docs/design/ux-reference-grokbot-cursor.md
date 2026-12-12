@@ -1230,8 +1230,8 @@ captures `scripts/capture/usage-page.mjs`.
 ### 2.12 Pages publiées
 
 Une page ouverte couvre la conversation qui reste montée dessous. La pastille
-du titre est centrée. À droite, Options et Fermer sont côte à côte. Renommer dans
-Options transforme le titre en champ. Entrée enregistre le titre (D-20261211-020).
+du titre est centrée. À droite, Options et Fermer sont côte à côte. Un clic sur
+le titre le transforme en champ. Entrée enregistre le titre (D-20261211-020).
 Le compositeur flottant se
 pose sur la page avec le même texte (« Message » et le nom du bot). Contenu par défaut :
 grand titre, un paragraphe d'état daté, onglets texte soulignés avec compte, grille de

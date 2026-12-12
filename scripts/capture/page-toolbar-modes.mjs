@@ -40,7 +40,7 @@ const vite = spawn(
 );
 let browser;
 const notes = [];
-const states = ["collapsed", "expanded", "comments", "annotate", "versions", "source", "edit", "design", "fullscreen", "present"];
+const states = ["collapsed", "expanded", "comments", "annotate", "versions", "edit", "design", "fullscreen", "present"];
 try {
   const origin = `http://127.0.0.1:${port}`;
   const gallery = `${origin}/src/gallery/page-viewer.html`;
@@ -80,6 +80,30 @@ try {
             done: document.querySelector("[data-page-mode-done]")?.textContent ?? "",
           }))),
         });
+        if (state === "expanded") {
+          // Force overflow even with a published page's shorter action list.
+          await page.setViewportSize({ width: 1280, height: 320 });
+          const menu = page.getByRole("menu");
+          await page.waitForFunction(() => {
+            const box = document.querySelector('[role="menu"]');
+            return box && box.scrollHeight > box.clientHeight;
+          });
+          // Allow the placement observer to finish processing the viewport resize.
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          for (const key of ["ArrowUp", "ArrowDown"]) {
+            await page.keyboard.press(key);
+            const visible = await menu.evaluate(async (box, last) => {
+              // Check after the scroll event and any resulting repositioning.
+              await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              const rows = box.querySelectorAll("button:enabled");
+              const row = rows[last ? rows.length - 1 : 0];
+              const rect = row.getBoundingClientRect();
+              const bounds = box.getBoundingClientRect();
+              return row === document.activeElement && rect.top >= bounds.top && rect.bottom <= Math.min(bounds.bottom, innerHeight);
+            }, key === "ArrowUp");
+            if (!visible) throw new Error(`Short Options menu lost focus or clipped a row after ${key}`);
+          }
+        }
         await page.close();
       }
     }

@@ -106,16 +106,15 @@ function expectMode(mode: string, label: string) {
   expect(done?.getAttribute("aria-label")).toBe(t("pages.mode.leave", { name: label }));
 }
 
-// D-20261211-020 replaces the expanding row of #7332. Share and the
-// title's Rename now belong to the same menu as the other actions.
+// D-20261211-020 replaces the expanding row of #7332. Share now belongs to the same menu as the other actions.
 describe("one Options menu and Close", () => {
   it("offers every design page action once with an icon and a name", async () => {
     render({ chat: { open: false, onToggle: vi.fn() } });
     await flush();
-    expect([...host.querySelectorAll("[data-page-header] button")]).toEqual([options(), host.querySelector("[data-page-close]")]);
+    expect([...host.querySelectorAll("[data-page-header] button")]).toEqual([host.querySelector("button[data-page-title]"), options(), host.querySelector("[data-page-close]")]);
     expect(options().getAttribute("aria-label")).toBe(t("pages.actions"));
     const menu = openMenu();
-    const actions = ["source", "chat-toggle", "comments", "pin-bar", "fullscreen", "rename", "versions", "annotate", "present", "edit", "design-system", "share", "download-item", "decline"];
+    const actions = ["chat-toggle", "comments", "pin-bar", "fullscreen", "versions", "annotate", "present", "edit", "design-system", "share", "download-item", "decline"];
     expect(menu.querySelectorAll("button")).toHaveLength(actions.length);
     for (const action of actions) {
       const row = menu.querySelector<HTMLButtonElement>(`[data-page-${action}]`)!;
@@ -142,15 +141,24 @@ describe("one Options menu and Close", () => {
     expect(host.querySelector("[data-page-share-popover]")).not.toBeNull();
   });
 
-  it("navigates the menu and returns focus without leaving the source view", async () => {
+  it("remeasures Options on an ancestor scroll but keeps the menu height capped during its own scroll", async () => {
+    render();
+    await flush();
+    const menu = openMenu();
+    const measure = vi.spyOn(options(), "getBoundingClientRect");
+    menu.dispatchEvent(new Event("scroll"));
+    expect(measure).not.toHaveBeenCalled();
+    host.dispatchEvent(new Event("scroll"));
+    expect(measure).toHaveBeenCalled();
+    measure.mockRestore();
+  });
+
+  it("navigates the menu and returns focus without leaving Comments", async () => {
     const onClose = vi.fn();
     render({ onClose });
     await flush();
-    await choose("[data-page-source]");
-    expectMode("source", t("code.title"));
-    const code = host.querySelector<HTMLTextAreaElement>("[data-page-side] textarea")!;
-    expect(code.readOnly).toBe(true);
-    expect(code.value).toContain("Harbor notes");
+    await choose("[data-page-comments]");
+    expectMode("comments", t("pages.comments.title"));
     const menu = openMenu();
     const rows = menu.querySelectorAll("button");
     expect(rows[0].getAttribute("aria-checked")).toBe("true");
@@ -163,7 +171,7 @@ describe("one Options menu and Close", () => {
     key("Escape");
     expect(document.activeElement).toBe(options());
     expect(options().getAttribute("aria-expanded")).toBe("false");
-    expectMode("source", t("code.title"));
+    expectMode("comments", t("pages.comments.title"));
     act(() => host.querySelector<HTMLButtonElement>("[data-page-mode-done]")!.click());
     expect(host.querySelector("[data-page-mode]")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();

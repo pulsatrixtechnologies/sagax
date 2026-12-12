@@ -207,8 +207,8 @@ scaled-down drawing of its top and its icon, title and "Page"
 (`PagePublishCard`). A click opens it in the conversation frame
 (`PageSurface` in src/components/PageViewer.tsx, src/lib/open-page.ts,
 src/lib/page-chat-layout.ts). The header shows the title, Options and Close
-(D-20261211-020). Rename opens the title field and Enter saves. View source
-opens the editor in read-only mode. Each mode keeps its name and Done visible.
+(D-20261211-020). Click the title to rename the page and press Enter to save.
+The menu scrolls in short windows. Each mode keeps its name and Done visible.
 Default surface
 for published HTML pages is **stage** (measured reference design 0.78.1 HTML/file
 artifacts and Sagax 0.8.23 iOS): the page covers the mounted conversation and

@@ -31,19 +31,19 @@ struct CardZoomAppear: ViewModifier {
     }
 }
 
-/// These two modifiers share the initiating view's ID and namespace.
+/// Both modifiers return one concrete view type even on older systems.
+/// Explicit returns avoid a ViewBuilder conditional around the content,
+/// which adds implicit layout stacks in long modifier chains (#5159).
 struct CardZoomSource: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var sourceID: String?
     var namespace: Namespace.ID?
 
-    @ViewBuilder
-    func body(content: Content) -> some View {
+    func body(content: Content) -> AnyView {
         if !reduceMotion, let sourceID, let namespace, #available(iOS 18, *) {
-            content.matchedTransitionSource(id: sourceID, in: namespace)
-        } else {
-            content
+            return AnyView(content.matchedTransitionSource(id: sourceID, in: namespace))
         }
+        return AnyView(content)
     }
 }
 
@@ -52,13 +52,11 @@ struct CardZoomNavigation: ViewModifier {
     var sourceID: String?
     var namespace: Namespace.ID
 
-    @ViewBuilder
-    func body(content: Content) -> some View {
+    func body(content: Content) -> AnyView {
         if !reduceMotion, let sourceID, #available(iOS 18, *) {
-            content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
-        } else {
-            content
+            return AnyView(content.navigationTransition(.zoom(sourceID: sourceID, in: namespace)))
         }
+        return AnyView(content)
     }
 }
 

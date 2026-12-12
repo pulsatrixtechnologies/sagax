@@ -248,6 +248,8 @@ posixOnly("Perspicax organization, slice 3: directory, sharing with a user, acce
       flowPlugins: expect.anything(),
       // The per-person Grok bridge is on by default (#2193)
       allowGrokBridge: true,
+      // #7304 exposes the public page policy even before the organization enables it.
+      pagesLinkSharing: false,
     });
     shared = await createBot(alice, "Xavier", "claude");
     const refusals = [

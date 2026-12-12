@@ -16,7 +16,7 @@ import { api } from "@/state/store";
 import { PillSelect, type PillOption } from "../SettingsPrimitives";
 import type { OwnerRuleRow } from "../bot-settings/OwnerPermissionsCard";
 import { CardNote, PermissionGroup } from "./CatalogParts";
-import { toolLabel, type DetailTool } from "./PluginDetailView";
+import { toolLabel, type DetailTool } from "./detail-tool";
 
 export type ToolChoice = "auto" | "allow" | "ask" | "deny" | "off";
 type RuleBehavior = Exclude<ToolChoice, "auto" | "off">;

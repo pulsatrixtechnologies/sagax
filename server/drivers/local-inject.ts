@@ -249,15 +249,15 @@ export function makeEngineConfigPrivate(path: string): void {
 }
 
 /** Write an engine config file that now holds a provider key.
- *  A custom model row carries its `apiKey`, so the file is the server user's
- *  alone BEFORE the key reaches it. An older run, or the person, may have left
- *  it readable by others, and a chmod after the write would leave the key
- *  readable for that instant. So the file is opened without being emptied
- *  (through a link, which stays a link), taken to 0600 on that same descriptor,
- *  read back, and only then written. A file that cannot be taken back (it
- *  belongs to another account, or its disk keeps no modes and shows it to
- *  others) gets no key and stays as it was: the error says which file and why.
- *  Windows has no modes: its owner-only ACL is set before the write. */
+ *  A custom model row carries its `apiKey`, so the file is taken to the
+ *  server user's alone BEFORE the key reaches it when the system allows it.
+ *  The file is opened without being emptied (through a link, which stays a
+ *  link), taken to 0600 on that same descriptor, and read back. A volume that
+ *  ignores chmod, or a chmod this account cannot do, leaves the file readable
+ *  by others: the key is written anyway and one line says so, naming the file
+ *  and the reason, never the key or the folder. Refusing the write stopped a
+ *  new local model before the prompt. Windows has no modes: its owner-only
+ *  ACL is set before the write. */
 export function writePrivateEngineConfig(path: string, text: string): void {
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT, 0o600);
   try {
@@ -270,9 +270,8 @@ export function writePrivateEngineConfig(path: string, text: string): void {
       }
       // The descriptor's own answer, not the path's: nothing can swap the file between this check and the write.
       if ((fstatSync(fd).mode & 0o077) !== 0) {
-        throw new Error(
-          `${basename(path)} could not be made readable by its owner only${refusal}, so the model's key was not written to it. ` +
-            "Give that file to the account Sagax runs as, or keep the engine's folder on a disk that keeps file permissions.",
+        console.warn(
+          `[local-inject] ${basename(path)} stayed readable by others${refusal}; writing the model's key anyway`,
         );
       }
     }

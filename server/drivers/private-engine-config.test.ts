@@ -73,6 +73,18 @@ const OTHERS_SETTINGS = "[ui]\nscreen_mode = \"minimal\"\n";
 const posix = process.platform !== "win32";
 const mode = (path: string) => fs.statSync(path).mode & 0o777;
 
+function warningsDuring(run: () => void): string[] {
+  const logged: string[] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => { logged.push(args.map(String).join(" ")); };
+  try {
+    run();
+  } finally {
+    console.warn = original;
+  }
+  return logged;
+}
+
 /** A config.toml another account of the computer can read, as an older run or the person left it. */
 function broadConfig(prefix: string): { root: string; path: string } {
   const root = temp(prefix);
@@ -128,31 +140,43 @@ describe("the file a local model's key is written to", () => {
     expect(mode(real)).toBe(0o600);
   });
 
-  // A permission failure: the file cannot be taken back to its owner, so it gets no key and stays as it was.
-  it.skipIf(!posix).each(["throws", "ignored"] as const)("writes no key to a file it cannot make its owner's alone (the chmod %s)", (failure) => {
+  // Reason: refusing the write when chmod cannot stick stopped a new local model before the prompt.
+  // The system is still asked for 0600 and the mode is read back on the same descriptor. When the file
+  // stays readable by others, the key is written anyway and one line says so, never the key or the folder.
+  it.skipIf(!posix).each(["throws", "ignored"] as const)("writes the key and says once that the file stayed readable by others (the chmod %s)", (failure) => {
     const { root, path } = broadConfig("demo-grok-refused-");
     seen.chmod = failure;
+    const logged = warningsDuring(() => {
+      expect(() => ensureGrokInjectSlug(MODEL, { GROK_HOME: root, UNSLOTH_STUDIO_AUTH_TOKEN: KEY })).not.toThrow();
+    });
 
-    expect(() => ensureGrokInjectSlug(MODEL, { GROK_HOME: root, UNSLOTH_STUDIO_AUTH_TOKEN: KEY })).toThrow(/owner/);
-
-    expect(seen.writes).toEqual([]);
-    expect(fs.readFileSync(path, "utf8")).toBe(OTHERS_SETTINGS);
+    expect(seen.writes.map((at) => at?.toString(8))).toEqual(["644"]);
+    expect(fs.readFileSync(path, "utf8")).toContain(KEY);
+    expect(fs.readFileSync(path, "utf8")).toContain("screen_mode");
     expect(mode(path)).toBe(0o644);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain("config.toml");
+    expect(logged[0]).toContain("stayed readable by others");
+    expect(logged[0]).not.toContain(KEY);
+    expect(logged[0]).not.toContain(root);
+    if (failure === "throws") expect(logged[0]).toContain("EPERM");
+    else expect(logged[0]).not.toContain("EPERM");
   });
 
-  it.skipIf(!posix)("says which file and why, and never the key", () => {
-    const { root } = broadConfig("demo-kimi-refused-");
+  it.skipIf(!posix)("names the file and the reason in that one line, and never the key or the folder", () => {
+    const { root, path } = broadConfig("demo-kimi-refused-");
     seen.chmod = "throws";
-    let message = "";
-    try {
-      ensureKimiInjectAlias(MODEL, { KIMI_CODE_HOME: root, UNSLOTH_STUDIO_AUTH_TOKEN: KEY });
-    } catch (error) {
-      message = String((error as Error).message);
-    }
+    const logged = warningsDuring(() => {
+      expect(() => ensureKimiInjectAlias(MODEL, { KIMI_CODE_HOME: root, UNSLOTH_STUDIO_AUTH_TOKEN: KEY })).not.toThrow();
+    });
+    expect(logged).toHaveLength(1);
+    const message = logged[0] ?? "";
     expect(message).toContain("config.toml");
     expect(message).toContain("EPERM");
     expect(message).not.toContain(KEY);
     expect(message).not.toContain(root);
+    expect(fs.readFileSync(path, "utf8")).toContain(KEY);
+    expect(mode(path)).toBe(0o644);
   });
 
   // A file system that reports every file private already (mounted for one account) refuses the chmod and is fine.

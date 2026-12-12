@@ -1211,7 +1211,7 @@
   "botPanel.access.scopeReadHint": "केवल खोज, प्राप्त करना और सूची।",
   "botPanel.access.scopeWrite": "पढ़ना और लिखना",
   "botPanel.access.scopeWriteHint": "उपकरण अनुमतियाँ और भेजने की सीमाएँ अभी भी लागू होती हैं।",
-  "botPanel.browserSwitchedOff": "अंतर्निहित ब्राउज़र ऐप सेटिंग, कंप्यूटर में बंद है",
+  "botPanel.browserSwitchedOff": "ऐप की सेटिंग → Bot → Advanced में बिल्ट-इन ब्राउज़र बंद है",
   "botPanel.loading": "लोड हो रहा है…",
   "botPanel.overview.refresh": "ताज़ा नहीं हो सका। आखिरी लोड किया सारांश दिखाया जा रहा है।",
   "botPanel.overview.does": "करता है",

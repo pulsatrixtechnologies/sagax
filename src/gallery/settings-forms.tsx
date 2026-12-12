@@ -51,7 +51,7 @@ window.fetch = async (input, init) => {
       { id: "bs_0000000000000002", kind: "serviceAccount", label: "Portail fournisseur", injection: { via: "env", name: "SUPPLIER_PASSWORD" }, login: "compte.service", botIds: ["bot-boreas"] },
     ] });
   }
-  // a member of an organization signed in with Perspicax (Settings > Voice > Phone calls)
+  // a member of an organization signed in with Perspicax (Settings > Bot > Voice > Phone calls)
   if (path === "/api/org") {
     return json({ org: { name: "Demo", identity: { kind: "perspicax", issuer: "https://id.example" } }, link: { state: "ok" }, viewerRole: "member", settings: {} });
   }

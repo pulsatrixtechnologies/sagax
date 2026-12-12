@@ -1,7 +1,7 @@
 // The person's one device list, ready to draw (#6086): the rows
 // (my-device-rows.ts), what each paired phone may do, and the session each
 // device holds, with the actions bound. The Devices page
-// (Settings > Computer > Devices) draws it with MyDevicesList; any other view of
+// (Settings > Permissions > My devices) draws it with MyDevicesList; any other view of
 // the person's own computers and sessions takes the same hook and the same
 // rows, so a device reads the same everywhere and is managed in one way.
 import { useEffect, useState } from "react";

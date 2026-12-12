@@ -8,7 +8,7 @@
 //   - a rule in words keeps the card (the organization's Ask first, or the
 //     person's own): owner-approval.ts ownerVerdictOver reads it before any
 //     allow rule, so the card comes back whatever was saved;
-//   - the person's own STRUCTURED ask rule (Settings > Security) keeps the
+//   - the person's own STRUCTURED ask rule (Settings > Permissions) keeps the
 //     card: owner-approval.ts ownerDecision answers {card, "ask-rule"} and
 //     matchOwnerRule sorts ask above allow, so a saved allow never wins,
 //     UNLESS the saved allow has the same identity as that ask rule: then

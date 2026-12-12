@@ -91,7 +91,7 @@ What the organization pays for says nothing beyond chat until the admin gives
 the organization's means to members, the voice's own grant
 (`orgMeansForMembers`, M-20261128-333, D-20261130-023).
 `providersFor(catalog, use)` reads the providers of one use in the list's
-order, which is not an order to try them in. Settings > Providers reads
+order, which is not an order to try them in. Settings > Account > Connected accounts reads
 these `uses` off the served list (`GET /api/me/providers/catalog`,
 `lineUses` in `src/lib/provider-rows.ts`), never works them out again: the
 line of this computer and of a server ("1 model on this computer · Images ·
@@ -310,7 +310,7 @@ Evidence: `docs/plans/grok-convergence-media-evidence.md`.
 
 ## Bot models page (2026-11-01, #1675)
 
-Settings > Models opens with **Bot models**: the person's own bots (no admin
+Settings > Account > Advanced opens with **Bot models**: the person's own bots (no admin
 gate for own bots), grouped by sidebar section. Each row edits engine/model
 in place (same `ModelPicker` / `setModel` path as the bot panel), effort, who
 pays, and shows backups plus a warning when the engine is signed out, expired
@@ -340,7 +340,7 @@ use the same rule. Low-level thread-only calls still work.
 whether it is on, `chain` is the dispatch chain, `excluded` names candidate
 exclusions and their reasons, and `backups` is configured startup recovery.
 Another person's endpoint never appears. Disabled or refused base models
-cannot sneak back into Auto's chain. Settings > Models shows these same
+cannot sneak back into Auto's chain. Settings > Account > Advanced shows these same
 server diagnostics for a chosen bot (`AutoModelSettings`). Tests: model
 picker interaction/Simple, model-health, model-auto, store, model-switches
 and bot-continuity fixtures; headless composer turn smoke.
@@ -500,7 +500,7 @@ Tests: `server/models/resolve-harness.test.ts` (the whole matrix),
 `server/harness-choice.e2e.test.ts` (fake engines: the same conversation goes
 on after the change, and a bot with no choice stays where it is).
 
-## Settings > Providers (2026-10-30, redone 2026-11-14)
+## Settings > Account > Connected accounts (2026-10-30, redone 2026-11-14)
 
 One page, section id `providers` (`src/components/settings/ProvidersSettings.tsx`).
 Since #4329 lot 1 it is a short list a person with no IT knowledge can run:
@@ -568,8 +568,8 @@ open the page that holds them now (`providerCardTarget` in
 generation) and the page's own Advanced (cloud agent keys, claude.ai
 connectors, the bots link) stay under the list. `GET /api/me/engines` says
 where a person's own key lives (`keyWhere`: `perspicax` or `server`). Sign-in
-and key links (`engines.keys`, `connections`, "Add in Providers") open
-Providers (`CARD_HOME`, `MERGED` in `src/lib/settings-sections.ts`).
+and key links (`engines.keys`, `connections`, "Add in Connected accounts") open
+Settings > Account > Connected accounts (`CARD_HOME`, `MERGED` in `src/lib/settings-sections.ts`).
 
 ## Providers the admin turns off are off for everyone (2026-10-30)
 
@@ -583,7 +583,7 @@ config). With it on, such an engine is offered to a person whose own
 account pays (`shared/offered-engines.ts` `engineOffer`, `ownAccountOnly`;
 server `orgOfferedEngines`, `orgEngineAllowRefusal`, `orgEngineTurnRefusal`,
 `applyOrgEngineAllowList`, `orgOwnAccountsOutsideList`) and the picker and
-Settings > Models say "Allowed through your own account". Auto never picks
+Settings > Account > Advanced say "Allowed through your own account". Auto never picks
 outside the list (`autoEnginesFor`). The admin is held to their own person
 sheet for the organization's key (`serverEngineAllowedFor`: only the
 server's own operator is exempt). An expired sign-in (#1533 / #1759 marker) no
@@ -601,7 +601,7 @@ Connected. Tests: `server/engines/engine-access.test.ts`.
 (`data-model-scope`), lists an OpenAI-compatible server's own `/models`
 rows on an organization server, and the person's computer models are
 grafted only on engines that can run them (`desktopLocalModels.overlay`).
-Named OpenAI-compatible servers: Settings > Models > Keys, "Add an
+Named OpenAI-compatible servers: Settings > Account > Connected accounts, "Add an
 OpenAI-compatible server" (`OpenAiCompatServers`), each an engine
 `compat-<id>` on its own key (`server/openai-compat-servers.ts`,
 `openaiCompatServers` in config.json, `SAGAX_COMPAT_SERVER_API_KEY`),
@@ -1065,7 +1065,7 @@ isolated home (`server/drivers/acp/grok-mcp-isolation.ts`, from
 - Tests: `server/drivers/acp/grok-mcp-isolation.test.ts`, `acp.test.ts`
   ("#2747: a bot's Grok never loads the person's own MCP servers").
 
-## Settings > Models and voice (2026-10-14)
+## Settings > Account > Advanced (2026-10-14)
 
 One page (`EnginesSettings.tsx`, section id `engines`) replaced Integrations
 (`connections`) and Models and accounts. Keep these rules, covered by
@@ -1400,7 +1400,7 @@ model in the chip clears it (a pin). Rules:
   the composer menu and the window's Auto mode with its sentence
   (`GET /api/bots/:id/auto-model`), the worker's status row
   and the delegation card (`Message.autoModel`), `check_delegation` receipts
-  (`workerModel`), Settings > Model providers (one paragraph).
+  (`workerModel`), Settings > Account > Advanced (one paragraph).
 
 Tests: `server/models/model-auto.test.ts`, `server/auto-model.e2e.test.ts`,
 `server/team/team-setup-requests.test.ts`, `shared/viewer-bot-overrides.test.ts`,

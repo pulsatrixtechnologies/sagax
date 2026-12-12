@@ -73,7 +73,7 @@ describe("Listening says why nothing is transcribed (#5377)", () => {
     await f.utterance();
     // the other provider that can hear (shared/voice-providers.ts) is named too: its key takes over by itself
     await vi.waitFor(() => expect(currentListening()!.error).toBe(
-      "xAI has no credits left for the organization's xAI key ···c0Je. Ask an admin, or add your own xAI key in Settings > Providers. The answers stay in the chat. An OpenAI key also transcribes: add one in Settings > Providers and Listening goes on with it by itself.",
+      "xAI has no credits left for the organization's xAI key ···c0Je. Ask an admin, or add your own xAI key in Settings > Account > Connected accounts. The answers stay in the chat. An OpenAI key also transcribes: add one in Settings > Account > Connected accounts and Listening goes on with it by itself.",
     ));
     expect(f.uploads.every((url) => url.includes("/voice/transcribe"))).toBe(true);
     expect(currentListening()!.view.lines).toEqual([]);
@@ -93,7 +93,7 @@ describe("Listening says why nothing is transcribed (#5377)", () => {
     await startListening({ botId: "bot-a", threadId: "t-1", personName: "Ada" }, f.deps);
     await f.utterance();
     await vi.waitFor(() => expect(currentListening()!.error).toBe(
-      "OpenAI has no credits left for your OpenAI key ···n8Qq. Add credits to that OpenAI account, or change the key in Settings > Providers. The answers stay in the chat.",
+      "OpenAI has no credits left for your OpenAI key ···n8Qq. Add credits to that OpenAI account, or change the key in Settings > Account > Connected accounts. The answers stay in the chat.",
     ));
   });
 
@@ -102,7 +102,7 @@ describe("Listening says why nothing is transcribed (#5377)", () => {
     const f = fakes(outOfCredits);
     await startListening({ botId: "bot-a", threadId: "t-1", personName: "Ada" }, f.deps);
     await f.utterance();
-    await vi.waitFor(() => expect(currentListening()!.error).toMatch(/Une clé OpenAI transcrit aussi : ajoutes-en une dans Réglages > Fournisseurs et l'écoute continue avec elle d'elle-même\.$/));
+    await vi.waitFor(() => expect(currentListening()!.error).toMatch(/Une clé OpenAI transcrit aussi : ajoutes-en une dans Réglages > Compte > Comptes connectés et l'écoute continue avec elle d'elle-même\.$/));
   });
 
   it("says the voice service does not answer when it is down, never a raw status line", async () => {

@@ -385,7 +385,7 @@ export const personalMcpInputSchema = z.union([
 export type PersonalMcpInput = z.infer<typeof personalMcpInputSchema>;
 
 /** 2026-10-28: an add_mcp_server call (agents-catalog.ts) as the person's
- * own server (Settings > Connections), never the server's shared list. A
+ * own server (Connections), never the server's shared list. A
  * remote URL with no header, one header (its token), or OAuth with dynamic
  * sign-in; or a command, which runs in the person's own environment. Pure:
  * parsePersonalMcpInput still validates what this returns. A string says
@@ -397,11 +397,11 @@ export function personalMcpInputFromAgent(body: unknown): PersonalMcpInput | str
   if (typeof value.url === "string" && value.command === undefined) {
     const headers = value.headers && typeof value.headers === "object" && !Array.isArray(value.headers)
       ? Object.entries(value.headers as Record<string, unknown>) : [];
-    if (headers.length > 1) return "Your own servers take one header (a token). Add this one in Settings > Connections, where you can name its header.";
+    if (headers.length > 1) return "Your own servers take one header (a token). Add this one in Connections, where you can name its header.";
     if (headers.some(([, header]) => typeof header !== "string")) return "Header values must be text.";
     const oauth = value.oauth && typeof value.oauth === "object" ? value.oauth as Record<string, unknown> : undefined;
     if (oauth && (oauth.clientId !== undefined || oauth.clientSecret !== undefined)) {
-      return "Your own servers sign in without a pre-registered app. Add this one without oauth, then sign in from Settings > Connections.";
+      return "Your own servers sign in without a pre-registered app. Add this one without oauth, then sign in from Connections.";
     }
     const type = value.type === "sse" ? "sse" as const : value.type === undefined || value.type === "http" ? "http" as const : null;
     if (!type) return "type is http or sse.";

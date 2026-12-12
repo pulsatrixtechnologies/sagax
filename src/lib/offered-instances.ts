@@ -1,7 +1,7 @@
 // The engines the app offers this person, from shared/offered-engines.ts
 // (the server's answer too). Every list of providers or models reads it:
 // the model menu and window, New bot, a bot's backups and recovery, and
-// Settings > Models and voice ("settings": also the engines the
+// Settings > Account > Advanced ("settings": also the engines the
 // organization did not give the person, so they can connect their own).
 // Solo: every engine, unchanged.
 import { useMemo } from "react";

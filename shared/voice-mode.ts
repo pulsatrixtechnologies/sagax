@@ -302,7 +302,7 @@ export const ELEVENLABS_VOICE_SERVER_ENGINE = "elevenlabsVoice";
 export const FISH_VOICE_SERVER_ENGINE = "fishVoice";
 
 /** Who pays for the voice: the person's own xAI key (in Perspicax), the
- * organization (its Grok account or its key, Settings > Connections), or,
+ * organization (its Grok account or its key, Settings > Account > Connected accounts), or,
  * on a solo server, the server's key. */
 export type VoiceModeVia = "speaker-key" | "org-key" | "server";
 

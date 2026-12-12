@@ -99,22 +99,22 @@ export function routinesInConversationEnabled(config: FeatureFlagConfig | null |
 
 /** The former Experimental switch for the sidebar's Browse Bots row, stored
  * under the server's long-standing `templates` feature key. The row now
- * follows Settings > Appearance > Sidebar shortcuts; this value only seeds
+ * follows Settings > General > Appearance > More appearance > Sidebar shortcuts; this value only seeds
  * that setting for a person who never chose (sidebar-shortcuts-preferences). */
 export function browseBotsEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.templates === true;
 }
 
 /** VPS Computer: a bot's computer on the person's own SSH-reachable VPS
- * (Settings > Connections VPS, Settings > Computer's VPS card, the Cloud
+ * (Settings > Bot > Advanced, Settings > Bot > Advanced, the Cloud
  * backend picker). Experimental: off until switched on in Settings >
  * Experimental features; mirrors the server's vpsComputerEnabled. */
 export function vpsComputerEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.vpsComputer === true;
 }
 
-/** Boat Computer: a hosted cloud computer (Settings > Connections Boat key,
- * Settings > Computer's Boat card, the Cloud place, Team map's "Boat
+/** Boat Computer: a hosted cloud computer (Settings > Account > Connected accounts,
+ * Settings > Bot > Advanced, the Cloud place, Team map's "Boat
  * computer"). Experimental: off until switched on; mirrors the server's
  * boatComputerEnabled. */
 export function boatComputerEnabled(config: FeatureFlagConfig | null | undefined): boolean {
@@ -130,10 +130,10 @@ export function decisionModelEnabled(config: FeatureFlagConfig | null | undefine
 
 /** The Data window: the chat header's Data button opens a bot's Data
  * results in a window of their own. Experimental: off until switched on in
- * Settings > Developer > Experimental features; mirrors the server's dataWindowEnabled.
+ * Settings > General > Advanced > Experimental features; mirrors the server's dataWindowEnabled.
  * While off there is no Data button and the window refuses to open. */
 /** The meeting notetaker (a bot joins a Google Meet and takes notes).
- * Experimental, off until switched on in Settings > Developer > Experimental features;
+ * Experimental, off until switched on in Settings > General > Advanced > Experimental features;
  * mirrors the server's meetingNotetakerEnabled, which enforces it. */
 export function meetingNotetakerEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.meetingNotetaker === true;

@@ -394,7 +394,7 @@ describe("which failed runs wake the bot (2026-11-01)", () => {
     expect(runFailureWakesBot({ status: "failed", error: expired })).toBe(false);
     expect(runFailureWakesBot({ status: "failed", error: credits })).toBe(false);
     expect(runFailureWakesBot({ status: "failed", error: codexSignInExpired("ChatGPT login is required") })).toBe(false);
-    expect(runFailureWakesBot({ status: "failed", error: "This bot's engine is signed out. Sign in again in Settings → Model providers." })).toBe(false);
+    expect(runFailureWakesBot({ status: "failed", error: "This bot's engine is signed out. Sign in again in Settings > Account > Advanced." })).toBe(false);
     expect(runFailureWakesBot({ status: "waiting", attention: CLAUDE_NEEDS_RECONNECTING } as { status: string })).toBe(false);
     expect(runFailureWakesBot({ status: "waiting", attention: engineNeedsReconnecting("Codex") } as { status: string })).toBe(false);
     expect(runFailureWakesBot({ status: "failed", error: "401 Unauthorized from the CRM" })).toBe(true);

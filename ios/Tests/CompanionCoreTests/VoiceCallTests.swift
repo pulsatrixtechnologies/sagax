@@ -1207,7 +1207,7 @@ final class VoiceKeyWordsTests: XCTestCase {
         XCTAssertFalse(failure.transient)
         XCTAssertTrue(permanentVoiceFailure(failure))
         XCTAssertFalse(transientVoiceFailure(failure))
-        XCTAssertEqual(VoiceWords.line(failure), "xAI has no credits left for your voice key ···Wez8. Add credits to that xAI account, or change the key in Settings > Models and voice > My voice keys on the computer. The answers stay in the chat.")
+        XCTAssertEqual(VoiceWords.line(failure), "xAI has no credits left for your voice key ···Wez8. Add credits to that xAI account, or change the key in Settings > Account > Connected accounts > My voice keys on the computer. The answers stay in the chat.")
         // a refusal: no key serves this person
         let refused = try XCTUnwrap(VoiceFailure.parse(status: 403, data: Data(#"{"code":"voice_no_access","cause":"server_engine_not_allowed","error":"no","card":{"keysUrl":"https://p/keys"}}"#.utf8)))
         XCTAssertTrue(refused.refused)
@@ -1239,7 +1239,7 @@ final class VoiceKeyWordsTests: XCTestCase {
         XCTAssertEqual(VoiceWords.keyLabel(VoiceKeyInfo(source: "grok-account", last4: "4Dd")), "your connected Grok account ···4Dd")
         XCTAssertEqual(VoiceWords.keyLabel(VoiceKeyInfo(source: "org-account")), "the organization's Grok account")
         XCTAssertEqual(VoiceWords.keyAction(VoiceKeyInfo(source: "grok-account")), "Add credits on the connected Grok account.")
-        XCTAssertEqual(VoiceWords.keyAction(VoiceKeyInfo(source: "org-account")), "Ask an admin to check the organization's Grok account, or connect your own Grok account in Settings > Providers.")
+        XCTAssertEqual(VoiceWords.keyAction(VoiceKeyInfo(source: "org-account")), "Ask an admin to check the organization's Grok account, or connect your own Grok account in Settings > Account > Connected accounts.")
         let refusedBody = Data(#"{"error":"No call was placed: your connected Grok account is out of credits. Add credits on the connected Grok account, then call back. Your organization's xAI key is out of credits.","code":"realtime_key_refused","failure":"quota","key":{"source":"grok-account","last4":"4Dd"}}"#.utf8)
         let refused = try XCTUnwrap(VoiceFailure.parse(status: 502, data: refusedBody))
         XCTAssertEqual(VoiceWords.line(refused), english)

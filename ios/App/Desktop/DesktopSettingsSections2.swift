@@ -1072,13 +1072,13 @@ struct DesktopEnginesSettings: View {
     @State private var adding = false
     @State private var addStep = "choose"
 
-    /// Settings > Providers (ProvidersSettings.tsx, 2026-10-30): "Providers"
-    /// with its help and the Show filter over one card: "Add a provider",
+    /// Settings > Account > Connected accounts (ProvidersSettings.tsx, 2026-10-30):
+    /// "Connected accounts" with its help and the Show filter over one card: "Add a provider",
     /// the connected providers as rows (their mark, the name, who pays and
     /// where the key lives, "Connected"), "To connect" folded under its
     /// count, then the cloud coding agents' keys.
     var body: some View {
-        DesktopSettingsGroup(Text("Providers"), accessory: AnyView(header), identifier: "providers") {
+        DesktopSettingsGroup(Text("Connected accounts"), accessory: AnyView(header), identifier: "providers") {
             if adding {
                 addProvider
             } else {
@@ -1280,7 +1280,7 @@ struct DesktopEnginesSettings: View {
     }
 }
 
-/// Settings > Providers > What serves what (#5180): which credential form
+/// Settings > Account > Connected accounts > What serves what (#5180): which credential form
 /// serves each aspect, in try order, with the live state. Reads
 /// GET /api/me/credential-serves.
 struct DesktopWhatServesWhat: View {
@@ -1648,7 +1648,7 @@ struct DesktopEngineCard: View {
                         } else if engine.ready {
                             DesktopText("Ready on the computer. Its sign-in and updates are managed in Sagax there.", color: \.inkSecondary)
                         } else {
-                            DesktopText("Install it and sign in on the computer, in Sagax > Settings > Model providers. This list updates when you check again.",
+                            DesktopText("Install it and sign in on the computer, in Sagax > Settings > Account > Advanced. This list updates when you check again.",
                                         color: \.inkSecondary)
                         }
                     }

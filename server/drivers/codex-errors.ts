@@ -10,7 +10,7 @@ export type CodexRoute = "plan" | "own" | "other";
 export const CODEX_MISSING_CREDENTIALS = /missing bearer or basic authentication/i;
 
 export function codexNotSignedIn(): string {
-  return `Codex isn't signed in. Sign in to Codex in Settings → Model providers and accounts.`;
+  return `Codex isn't signed in. Sign in to Codex in Settings > Account > Advanced.`;
 }
 
 /** Codex's own words name ChatGPT's plans ("Upgrade to Pro"), which read as Sagax's. codex-cli 0.160.1 ends them
@@ -39,7 +39,7 @@ export function codexUserError(value: string, route: CodexRoute, codexErrorInfo?
   if (value.includes("provider_not_configured")) {
     return route === "plan"
       ? "provider_not_configured: ChatGPT has not enabled this model for the selected account. Refresh models or reconnect ChatGPT plan in Settings. API billing will not be used."
-      : "provider_not_configured: This Codex account cannot use the selected route. For the new ChatGPT plan models, choose ChatGPT plan in Settings → Engines and Continue with ChatGPT, then select a model from that account.";
+      : "provider_not_configured: This Codex account cannot use the selected route. For the new ChatGPT plan models, choose ChatGPT plan in Settings → Account → Advanced and Continue with ChatGPT, then select a model from that account.";
   }
   return value.slice(0, 400);
 }
@@ -58,7 +58,7 @@ export function codexSignInRefused(error: unknown): boolean {
   return typeof message === "string" && CODEX_SIGN_IN_REFUSED.test(message);
 }
 
-export const CODEX_SIGN_IN_EXPIRED = "Codex's ChatGPT sign-in has expired. Reconnect Codex in Settings → Model providers and accounts.";
+export const CODEX_SIGN_IN_EXPIRED = "Codex's ChatGPT sign-in has expired. Reconnect Codex in Settings > Account > Advanced.";
 
 export function codexSignInExpired(raw: string): string {
   return `${CODEX_SIGN_IN_EXPIRED} Codex said: ${raw.slice(0, 300)}`;

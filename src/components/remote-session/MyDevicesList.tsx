@@ -8,9 +8,9 @@
 // ONE row with its other names; an old name not seen for a while can be
 // removed from the menu, never automatically (the server sends no hardware id,
 // so the name, without .local and .localdomain, is the only match). A device
-// not seen for 14 days is dimmed. The Computer menu and Settings > Computer
+// not seen for 14 days is dimmed. The Computer menu and Settings > Bot > Bots' computer
 // read this same list (src/lib/desktop-bridge.ts).
-// The Devices page (Settings > Computer > Devices, #6086) is the one place in
+// The Devices page (Settings > Permissions > My devices, #6086) is the one place in
 // Settings that shows it, and it folds the phones paired to this computer into
 // the same rows: `paired` carries what each of those may do, so the page has
 // one device list and not two, and so does a session a browser or an app holds

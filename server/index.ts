@@ -8850,7 +8850,7 @@ const ORG_ENGINE_NOT_ALLOWED = "Your organization does not allow this model prov
 const ORG_ENGINE_HIDDEN = "Your organization does not offer this model provider for a new choice. A bot already on it keeps it.";
 /** 2026-10-30 (lot 2): a model turned off, by the organization or by the person. */
 const MODEL_TURNED_OFF_BY_ORG = "Your organization turned this model off. Pick another model or Auto.";
-const MODEL_TURNED_OFF_BY_PERSON = "You turned this model off in Settings > Providers > Models. Turn it back on there, or pick another model.";
+const MODEL_TURNED_OFF_BY_PERSON = "You turned this model off in Settings > Account > Advanced. Turn it back on there, or pick another model.";
 /** Organization server: Perspicax owns each signed-in person's name and email. */
 const PROFILE_MANAGEMENT = profileManagement(IDENTITY);
 // Every stream frame and request rechecks email sessions against this list,
@@ -9005,7 +9005,7 @@ const pushHub = new PushHub({
       return true;
     }
   },
-  // Settings > Notifications > Notification sound, the person's tone on the phone too
+  // Settings > General > Notifications > Notification sound, the person's tone on the phone too
   personSoundChoice: (person) => {
     if (IDENTITY.kind !== "perspicax") return undefined;
     try {
@@ -13259,7 +13259,7 @@ ROUTES.push(createMcpServerRenameRoutes({
   },
   response: (auth) => mcpServerResponse(mcpViewer(auth))
 }));
-/** A person's own MCP server (Settings > Connections), the one way it is
+/** A person's own MCP server (Connections), the one way it is
  * added: their screen, and since 2026-10-28 their bot's add_mcp_server on
  * an organization server. */
 // Capabilities > Sources > GitHub: the one list of credentials. A person's
@@ -24444,7 +24444,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       store.appendMessage(threadId, {
         role: "bot",
         kind: "access",
-        text: `${owner.bot.name} asks you to sign in to ${name} again to use ${account.label} connectors. Open Settings > Providers > Models to sign in.`,
+        text: `${owner.bot.name} asks you to sign in to ${name} again to use ${account.label} connectors. Open Settings > Account > Advanced to sign in.`,
         ...(owner.group ? { from: { botId: owner.bot.id, name: owner.bot.name, color: owner.bot.color } } : {}),
         access: { reason: "sign_in", engine: name, instanceId: engine.instanceId, botId: owner.bot.id, botName: owner.bot.name, ownerPrincipalId: principalId, payerPrincipalId: principalId }
       });
@@ -24480,7 +24480,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       store.appendMessage(threadId, {
         role: "bot",
         kind: "access",
-        text: `${owner.bot.name} asks you to sign in to ${name}. Open Settings > Providers > Models to sign in.`,
+        text: `${owner.bot.name} asks you to sign in to ${name}. Open Settings > Account > Advanced to sign in.`,
         ...(owner.group ? { from: { botId: owner.bot.id, name: owner.bot.name, color: owner.bot.color } } : {}),
         access: { reason: "sign_in", engine: name, instanceId: claude.instanceId, botId: owner.bot.id, botName: owner.bot.name, ownerPrincipalId: principalId, payerPrincipalId: principalId }
       });
@@ -27118,7 +27118,7 @@ ROUTES.push(createComputerStatusRoutes({
     busy: (key) => computerCareScheduler.busy(key)
   }
 }));
-// Settings > Computer: who is working on the computer now (same gate as the
+// Settings > Bot > Bots' computer: who is working on the computer now (same gate as the
 // routes above), so the person can stop a bot's task and let a held-back
 // Update through. The stop itself reuses POST /api/bots/:id/interrupt with its
 // own authorization. A personal server reports the Local VM's lease holder; an
@@ -27178,7 +27178,7 @@ ROUTES.push(createComputerWorkingBotsRoutes({
     botName: (botId) => store.bot(botId)?.name ?? null
   })
 }, HOST_CONTROL_PATH));
-// Settings > Computer: scheduled update in a maintenance window and the disk
+// Settings > Bot > Bots' computer: scheduled update in a maintenance window and the disk
 // saver (server/computer/computer-care.ts, server/routes/computer-care.ts), for the
 // same computers as the routes above.
 const computerCare = new MaintenanceStore(join(DATA_DIR, "computer-maintenance.json"));
@@ -30846,7 +30846,7 @@ ROUTES.push(createPersonSettingsRoutes({
   }
 }));
 const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
-// 2026-10-30 (lot 2): the person's own model switches (Settings > Models)
+// 2026-10-30 (lot 2): the person's own model switches (Settings > Account > Advanced)
 ROUTES.push(createModelSwitchRoutes({
   org: () => orgDisabledModels(),
   owner: (auth) => {
@@ -31491,7 +31491,7 @@ const videoGenerations = new VideoGenerations({
 
 // Voice mode (server/voice/voice-mode.ts): xAI speech to text and text to speech
 // for the floating voice bar, with the speaker's own xAI key (Perspicax),
-// else the server's xAI key (Settings > Models and voice, xai.key; since
+// else the server's xAI key (Settings > Account > Advanced, xai.key; since
 // 2026-10-14 Grok voice has no key of its own). The key never leaves the
 // server; the spoken turn itself goes through the normal send route.
 // #2125: the bot's voice chat speed and language (bot panel), applied to its speech.
@@ -31630,7 +31630,7 @@ const voiceModeDeps: VoiceModeDeps = {
     warm: (key) => void grokVoice.listVoices(key).catch(reportBackgroundError)
   },
   // OpenAI and ElevenLabs (2026-10-29): the person picks who speaks and who
-  // hears in Settings > Voice and Edit bot > Voice; each falls back on the
+  // hears in Settings > Bot > Voice and Edit bot > Voice; each falls back on the
   // others (server/voice/voice-mode.ts)
   openai: openAiVoiceMode,
   elevenlabs: elevenLabsVoiceMode,
@@ -31780,7 +31780,7 @@ const voiceModeDeps: VoiceModeDeps = {
 const voiceModeRoutes = createVoiceModeRoutes(voiceModeDeps);
 ROUTES.push(voiceModeRoutes);
 
-/** #5180: Settings > Providers > What serves what. Reuses resolveVoiceKeys,
+/** #5180: Settings > Account > Connected accounts > What serves what. Reuses resolveVoiceKeys,
  * personImageCredentials and the person's Grok sign-in / keys; never a secret. */
 async function credentialServesTextCandidates(principalId: string): Promise<CredentialCandidate[]> {
   const organization = IDENTITY.kind === "perspicax";
@@ -34780,7 +34780,7 @@ const agentApi = createAgentApi({
   // Fleet writes (#1944): person's AI client reuses the same PATCH routes as
   // the Edit bot window and Automations editor (performAsMember).
   // 2026-11-19 (the Perspicax picker): the models the person turned off by
-  // hand (Settings > Models), listed with enabled false
+  // hand (Settings > Account > Advanced), listed with enabled false
   personTurnedOffModels: (caller) => caller.kind === "person" ? personDisabledModels(caller.id) : [],
   async listModels(caller, agentId) {
     // agentId null: what the person may pick for a new bot (no bot yet).

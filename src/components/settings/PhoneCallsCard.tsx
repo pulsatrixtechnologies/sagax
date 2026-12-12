@@ -1,4 +1,4 @@
-// Settings > Voice > Phone calls (#2080): same page for every organization
+// Settings > Bot > Voice > Phone calls (#2080): same page for every organization
 // member. The do-not-call list is set in Perspicax; Sagax shows the state
 // only. Every call is a live conversation that opens with the AI disclosure
 // (#4193): no callback number is said nor needed, so none is shown. Solo

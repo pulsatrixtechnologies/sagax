@@ -420,7 +420,7 @@ describe("a refusal the person reads in their own language, end to end", () => {
     expect(call.type).toBe("refused");
     expect(call.code).toBe("realtime_key_refused");
     expect(call.error).toBe(
-      "Aucun appel : la clé xAI de ton organisation n'a plus de crédits. Ce n'est pas ta clé : demande à un administrateur de ton organisation. Tu peux aussi ajouter ta propre clé xAI dans Réglages > Fournisseurs, puis rappeler.",
+      "Aucun appel : la clé xAI de ton organisation n'a plus de crédits. Ce n'est pas ta clé : demande à un administrateur de ton organisation. Tu peux aussi ajouter ta propre clé xAI dans Réglages > Compte > Comptes connectés, puis rappeler.",
     );
     // credits are never dressed up as the voice or the network
     expect(call.error).not.toMatch(/ne répond pas|réseau|ne connaît pas cette voix/i);
@@ -433,7 +433,7 @@ describe("a refusal the person reads in their own language, end to end", () => {
     const call = await placeCall("p-cara", undefined, "en");
     expect(call.code).toBe("realtime_key_refused");
     expect(call.error).toBe(
-      "No call was placed: your organization's xAI key is out of credits. That key is not yours to fix: ask an administrator of your organization. You can also add your own xAI key in Settings > Providers, then call back.",
+      "No call was placed: your organization's xAI key is out of credits. That key is not yours to fix: ask an administrator of your organization. You can also add your own xAI key in Settings > Account > Connected accounts, then call back.",
     );
   });
 
@@ -466,7 +466,7 @@ describe("a refusal the person reads in their own language, end to end", () => {
     const call = await placeCall("p-cara");
     expect(call.code).toBe("realtime_not_configured");
     expect(call.error).toBe(
-      "Aucun appel : aucune voix en direct n'est prête pour toi. Ajoute une clé xAI dans Réglages > Fournisseurs, puis rappelle.",
+      "Aucun appel : aucune voix en direct n'est prête pour toi. Ajoute une clé xAI dans Réglages > Compte > Comptes connectés, puis rappelle.",
     );
     // nothing was asked of the provider: the call never left the server
     expect(asked).toEqual([]);
@@ -478,7 +478,7 @@ describe("a refusal the person reads in their own language, end to end", () => {
     const call = await placeCall("p-cara", undefined, "en");
     expect(call.code).toBe("realtime_not_configured");
     expect(call.error).toBe(
-      "No call was placed: no live voice is set up for you. Add an xAI key in Settings > Providers, then call back.",
+      "No call was placed: no live voice is set up for you. Add an xAI key in Settings > Account > Connected accounts, then call back.",
     );
   });
 
@@ -495,7 +495,7 @@ describe("a refusal the person reads in their own language, end to end", () => {
     const french = await placeCall("p-cara", undefined, "en", "fr-CA");
     expect(french.code).toBe("realtime_key_refused");
     expect(french.error).toBe(
-      "Aucun appel : la clé xAI de ton organisation n'a plus de crédits. Ce n'est pas ta clé : demande à un administrateur de ton organisation. Tu peux aussi ajouter ta propre clé xAI dans Réglages > Fournisseurs, puis rappeler.",
+      "Aucun appel : la clé xAI de ton organisation n'a plus de crédits. Ce n'est pas ta clé : demande à un administrateur de ton organisation. Tu peux aussi ajouter ta propre clé xAI dans Réglages > Compte > Comptes connectés, puis rappeler.",
     );
     expect(french.error).not.toMatch(/^No call was placed:/);
   });
@@ -507,7 +507,7 @@ describe("a refusal the person reads in their own language, end to end", () => {
     const english = await placeCall("p-cara", undefined, "fr", "en");
     expect(english.code).toBe("realtime_key_refused");
     expect(english.error).toBe(
-      "No call was placed: your organization's xAI key is out of credits. That key is not yours to fix: ask an administrator of your organization. You can also add your own xAI key in Settings > Providers, then call back.",
+      "No call was placed: your organization's xAI key is out of credits. That key is not yours to fix: ask an administrator of your organization. You can also add your own xAI key in Settings > Account > Connected accounts, then call back.",
     );
     expect(english.error).not.toMatch(/^Aucun appel :/);
   });

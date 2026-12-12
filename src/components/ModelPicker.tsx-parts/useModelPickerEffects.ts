@@ -90,7 +90,7 @@ export function useModelPickerEffects(opts: {
     void refreshLocalModelsOnOpen({ key: displayedInstanceId, orgMode: false, refreshModels: async () => { await refreshInstanceModels(displayedInstanceId); } });
   }, [anyOpen, displayedInstanceId, orgMode, railDriverKind, railNeedsSetup, refreshInstances, refreshInstanceModels]);
 
-  // A person's own model servers (Settings > Providers, pi only) answer the
+  // A person's own model servers (Settings > Account > Connected accounts, pi only) answer the
   // menu too: opening it asks the servers whose list is too old, so a model
   // added on one of them shows up without testing the server by hand (#5929).
   // The same 10 s window as the other local rows, and the rows of a server

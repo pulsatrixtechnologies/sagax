@@ -1,4 +1,4 @@
-// Settings > Developer > Experimental: the Data window, off by default. Routines in the
+// Settings > General > Advanced > Experimental: the Data window, off by default. Routines in the
 // conversation and Group turns are in General > Advanced (2026-10-14): one
 // way to reach them, no second Experimental switch hiding them again. Their
 // saved values keep applying whether or not the page is open.
@@ -73,7 +73,7 @@ const render = async () => {
 };
 const switchNamed = (label: string) => fixture.switches.filter((props) => props["aria-label"] === label).at(-1);
 
-describe("Settings > Developer > Experimental", () => {
+describe("Settings > General > Advanced > Experimental", () => {
   it("offers the Data window, off by default, and no longer a switch for routine and group settings", async () => {
     fixture.section = "developer";
     fixture.features = { dataWindow: false };

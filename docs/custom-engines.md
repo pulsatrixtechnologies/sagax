@@ -45,7 +45,7 @@ instance at it:
 
 ## Two names that are not cards of their own yet
 
-Two vendor names you will not find as a card in Settings → Providers yet
+Two vendor names you will not find as a card in Settings → Account → Connected accounts yet
 (#5700; their cards are #5792). Both run today, on a generic path:
 
 - **OMP** (npm `@oh-my-pi/pi-coding-agent`, which runs on Bun) runs on the

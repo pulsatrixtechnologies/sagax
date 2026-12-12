@@ -1,4 +1,4 @@
-// Settings > Computer: recover the bot's computer when it is stuck, or
+// Settings > Bot > Bots' computer: recover the bot's computer when it is stuck, or
 // update it now (parity R7, system 6 and 5). Sagax keeps no snapshot of the
 // computer: recover is the same rebuild as an update (POST
 // /api/computer/update, server/routes/computer-status.ts), from the current

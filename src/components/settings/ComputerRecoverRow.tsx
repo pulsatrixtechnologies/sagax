@@ -1,4 +1,4 @@
-// Settings > Computer > Computer care, first rows (parity R7, system 6 and
+// Settings > Bot > Bots' computer, first rows (parity R7, system 6 and
 // 5): Recover when the bot's computer is stuck (Grok Bot's "Recover
 // computer"), Update now otherwise, and Reset as its own red row below. Update
 // and Recover rebuild from the current image and keep the person's files

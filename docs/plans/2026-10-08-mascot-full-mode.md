@@ -49,7 +49,7 @@ what the owner saw, is **ChatGPT Pets** in the ChatGPT desktop app combined with
 ### A.3 Voice behaviours (documented)
 
 - Start: "Start voice chat" in a thread, "Start new voice chat" in a new one, the pet click, the pet's
-  voice icon, or a configurable **Voice chat hotkey** (Settings > Voice; distinct from dictation).
+  voice icon, or a configurable **Voice chat hotkey** (Settings > Bot > Voice; distinct from dictation).
 - End: "Stop voice chat" control. Mute: microphone control on screen (no official mute hotkey found).
 - Interruptions: you can cut ChatGPT mid-answer, steer, ask progress while tasks run (full duplex).
 - Voice starts separate tasks, reports progress, blockers and results back; same permissions as the tasks.

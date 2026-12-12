@@ -173,7 +173,7 @@ struct OrganizationSettingsPage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Each turn runs on the subscription of the person who speaks first, then on their key in Perspicax, then on the organization's key if an admin set one. A bot's routines always use its owner's credentials.")
                         .foregroundStyle(Theme.textSecondary)
-                    Text(configured ? "An organization key is set on this server (Settings > Connections)." : "No organization key is set on this server.")
+                    Text(configured ? "An organization key is set on this server (Settings > Account > Connected accounts)." : "No organization key is set on this server.")
                         .foregroundStyle(Theme.textPrimary)
                 }
                 .font(Theme.Font.label)

@@ -1,5 +1,5 @@
 // Who may make a one-time pairing code here, and whether this server hands
-// any out. Asked once by the Devices page (Settings > Computer > Devices,
+// any out. Asked once by the Devices page (Settings > Permissions > My devices,
 // #6086), which draws the "Pairing code" way to add a device only where it can
 // work, and gives the answer to the code form (ServerPairingCard).
 import { useEffect, useState } from "react";

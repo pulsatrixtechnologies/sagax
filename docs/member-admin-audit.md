@@ -87,7 +87,7 @@ under Full access, or would write lasting instructions from untrusted text.
 | `save_team_memory` (old name `propose_team_memory`) | own (the memory its person may write: the bot owner's own on a server several people use) | admin tier | own, self scope; the bot saves it at once, no card (#4439); an organization Refuse or Ask first rule on the tool still holds it | Their own memory. |
 | `create_bot`, `propose_bot_deletion`, `create_room`, `manage_room` | own (self scope override) | allowed at self | unchanged | Already. |
 | `create_agent`, `delete_agent`, `archive_bot` | own (a temporary agent or a bot of theirs) | admin tier | own, self scope (2026-10-26); `delete_agent` on their own agent needs no grant (tool guard `ownerScoped`) | Own bots. |
-| `add_mcp_server` | own (2026-10-28: the person's own servers, Settings > Connections; a command runs in their own environment) | admin tier | own, self scope; the route adds to the speaking person's own list on an organization server and refuses a person whose integrations an admin manages | Their own list. The server's shared list stays an admin's screen. |
+| `add_mcp_server` | own (2026-10-28: the person's own servers, Connections; a command runs in their own environment) | admin tier | own, self scope; the route adds to the speaking person's own list on an organization server and refuses a person whose integrations an admin manages | Their own list. The server's shared list stays an admin's screen. |
 | `request_credential` | org (server keys) | admin tier | unchanged | Organization secrets. |
 | `shared_computer`, `vm_exec` | the person's own computers, the bot's own Local VM | admin tier | own, self scope (2026-10-27/28); the admin card stays for a shared VM or someone else's desktop (section 1) | See section 1. |
 | `act`, `manage_settings` | any route, under the person's own rights | admin tier | own, self scope (#1269); never for a turn no person speaks in. The permission tier stays own so the call is not refused outright; since 2026-10-28 (#1098) a write through `act` on their own bots and routes is theirs; `act` on someone else's bot or a route that reaches the organization still waits for an admin card (section 1) | The route checks the person. |
@@ -149,7 +149,7 @@ Local VM or VPS.
 1. Done 2026-10-19: the four admin keys are delegable (section 4); a
    shared bot's speaker answers their own destination's card; Always allow
    rules on one's own cloud computer and Local VM, listed and revocable in
-   Settings > Computer. Done 2026-10-21: permanent grants on a member's bot
+   Settings > Bot > Bots' computer. Done 2026-10-21: permanent grants on a member's bot
    (Always allow on its server command keeps the program for that bot;
    owner and admin see and remove it in the bot's rules).
 2. **`shared_computer`** on an organization server acts on the speaker's own

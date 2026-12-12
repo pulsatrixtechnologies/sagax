@@ -1,5 +1,5 @@
-// The microphone this computer uses (Settings > Models and voice >
-// Microphone). One choice for dictation, voice notes and calls. A device id
+// The microphone this computer uses (Settings > General > Input).
+// One choice for dictation, voice notes and calls. A device id
 // only means something on the computer that listed it, so the choice stays
 // in this window's local storage and never travels with the person's
 // preferences. A saved microphone that is unplugged falls back to the

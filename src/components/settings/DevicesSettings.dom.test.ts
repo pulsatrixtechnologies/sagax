@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The Devices page mounted whole (Settings > Computer > Devices, #6086), in the
+// The Devices page mounted whole (Settings > Permissions > My devices, #6086), in the
 // contexts a person opens it from: the desktop app on its own computer, the
 // same app on an organization server, a browser on a server. What it must
 // hold: every control of the former Remote access screen, reached and working;

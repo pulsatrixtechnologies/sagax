@@ -57,8 +57,8 @@ describe("a voice the provider does not know", () => {
 // where to go and what to do, and never names an English menu page inside a
 // French sentence.
 describe("every refusal reason the server computes is said in the person's language", () => {
-  const FRENCH_PATH = "Réglages > Fournisseurs";
-  const ENGLISH_PATH = "Settings > Providers";
+  const FRENCH_PATH = "Réglages > Compte > Comptes connectés";
+  const ENGLISH_PATH = "Settings > Account > Connected accounts";
 
   it("no live voice on this installation", () => {
     expect(realtimeNotOnServerCallReason("en")).toBe(
@@ -211,7 +211,7 @@ describe("every refusal reason the server computes is said in the person's langu
     expect(noCallReason([TRIED("grok-account", "quota"), TRIED("org-account", "quota")], "fr"))
       .toBe("Aucun appel : ton compte Grok connecté n'a plus de crédits. Ajoute du crédit au compte Grok connecté, puis rappelle. Le compte Grok de ton organisation n'a plus de crédits.");
     expect(noCallReason([TRIED("grok-account", "key"), TRIED("org-account", "quota"), TRIED("org-key", "key")], "fr"))
-      .toBe("Aucun appel : ton compte Grok connecté a été refusé. Vérifie ton compte Grok dans Réglages > Fournisseurs. Le compte Grok de ton organisation n'a plus de crédits, et la clé xAI de ton organisation a été refusée.");
+      .toBe("Aucun appel : ton compte Grok connecté a été refusé. Vérifie ton compte Grok dans Réglages > Compte > Comptes connectés. Le compte Grok de ton organisation n'a plus de crédits, et la clé xAI de ton organisation a été refusée.");
     expect(noCallReason([TRIED("grok-account", "quota"), TRIED("org-account", "key")], "en"))
       .toBe("No call was placed: your connected Grok account is out of credits. Add credits on the connected Grok account, then call back. Your organization's Grok account was refused.");
     expect(noCallReason([TRIED("grok-account", "quota"), TRIED("org-account", "quota"), TRIED("org-key", "quota")], "en"))
@@ -294,7 +294,7 @@ describe("the first real cause of a chain, then the others in one line", () => {
   // read "refusé, et la clé API xAI non plus", as if both were refused.
   it("the connected account refused and the organization's xAI key dry: each with its own state", () => {
     expect(chainCallReason([ROW("grok-account", "key"), ROW("org-key", "quota")], "fr")).toBe(
-      "Aucun appel : ton compte Grok connecté a été refusé. Vérifie ton compte Grok dans Réglages > Fournisseurs. La clé xAI de ton organisation n'a plus de crédits.",
+      "Aucun appel : ton compte Grok connecté a été refusé. Vérifie ton compte Grok dans Réglages > Compte > Comptes connectés. La clé xAI de ton organisation n'a plus de crédits.",
     );
     expect(chainCallReason([ROW("grok-account", "quota"), ROW("voice-key", "key")], "en")).toBe(
       "No call was placed: your connected Grok account is out of credits. Add credits on the connected Grok account, then call back. Your voice key was refused.",
@@ -309,7 +309,7 @@ describe("the first real cause of a chain, then the others in one line", () => {
       "Aucun appel : ton compte Grok connecté n'a plus de crédits. Ajoute du crédit au compte Grok connecté, puis rappelle. La clé xAI de ton organisation n'a plus de crédits.",
     );
     expect(chainCallReason([ROW("voice-key", "key"), ROW("org-key", "quota")], "en")).toBe(
-      "No call was placed: your voice key was refused. Change your voice key in Settings > Providers, then call back. Your organization's xAI key is out of credits.",
+      "No call was placed: your voice key was refused. Change your voice key in Settings > Account > Connected accounts, then call back. Your organization's xAI key is out of credits.",
     );
   });
 
@@ -329,7 +329,7 @@ describe("the first real cause of a chain, then the others in one line", () => {
 
   it("never reads credits as the voice or a network, nor an English menu in French", () => {
     const french = chainCallReason([ROW("grok-account", "key"), ROW("org-key", "quota", "openai")], "fr")!;
-    expect(french).toBe("Aucun appel : ton compte Grok connecté a été refusé. Vérifie ton compte Grok dans Réglages > Fournisseurs. La clé OpenAI de ton organisation n'a plus de crédits.");
+    expect(french).toBe("Aucun appel : ton compte Grok connecté a été refusé. Vérifie ton compte Grok dans Réglages > Compte > Comptes connectés. La clé OpenAI de ton organisation n'a plus de crédits.");
     expect(french).not.toMatch(/\b(Settings|Providers)\b|ne connaît pas|ne répond pas/);
   });
 });

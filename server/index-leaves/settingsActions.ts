@@ -91,7 +91,7 @@ function settingsActions() {
       return { status: 200, body: { text: "Done." } };
     },
     // #1545: an engine's sign-in card, like request_credential's: the person
-    // signs in from Settings > Models; only they see the card
+    // signs in from Settings > Account > Advanced; only they see the card
     card: (input, card) => {
       const actor = actorForTurn(host.actTurnFacts(input.threadId, input.generation));
       const person = actor.kind === "person" ? actor.personKey : actor.kind === "operator" ? host.localPrincipalId() : null;
@@ -101,7 +101,7 @@ function settingsActions() {
       host.store.appendMessage(input.threadId, {
         role: "bot",
         kind: "access",
-        text: `${owner.bot.name} asks you to sign in to ${card.name}. Open Settings > Providers > Models to sign in.`,
+        text: `${owner.bot.name} asks you to sign in to ${card.name}. Open Settings > Account > Advanced to sign in.`,
         ...(owner.group ? { from: { botId: owner.bot.id, name: owner.bot.name, color: owner.bot.color } } : {}),
         access: { reason: "sign_in", engine: card.name, instanceId: card.instanceId, botId: owner.bot.id, botName: owner.bot.name, ownerPrincipalId: person, payerPrincipalId: person }
       });

@@ -51,7 +51,7 @@ const switchTag = (markup: string, label: string) => {
   expect(match, `missing switch: ${label}`).not.toBeNull();
   return match![0];
 };
-// the workspace switch lives on Settings > Computer > Browser since #2080 L3 (#2225)
+// the workspace switch lives on Settings > Bot > Advanced since #2080 L3 (#2225)
 const settings = () => renderToStaticMarkup(createElement(ComputerBrowserSettings));
 const access = () => renderToStaticMarkup(createElement(BotAccess, { bot }));
 

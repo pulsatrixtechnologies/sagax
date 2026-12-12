@@ -267,7 +267,7 @@ export const DESKTOP_BRIDGE_MESSAGES = {
 
 export class DesktopBridges {
   private bridges = new Map<string, Bridge>();
-  /** The name a person gave one of their computers (Settings > Computer),
+  /** The name a person gave one of their computers (Settings > Bot > Bots' computer),
    * by person and desktop id. It outlives the bridge's own entry, so an app
    * restart keeps it, and with a labels file it survives a server restart. */
   private labels = new Map<string, string>();

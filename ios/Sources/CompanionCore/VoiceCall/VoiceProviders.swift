@@ -1,4 +1,4 @@
-// Settings > Voice, "Who speaks and who listens" (2026-10-29,
+// Settings > Bot > Voice, "Who speaks and who listens" (2026-10-29,
 // src/components/settings/VoiceProviderSettings.tsx): the providers the
 // person has a usable key for (`GET /api/voice/status`), a provider's voices
 // (`GET /api/voice/voices`) and "Test the voice" (`POST /api/voice/speak`),

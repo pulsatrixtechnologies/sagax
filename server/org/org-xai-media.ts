@@ -1,4 +1,4 @@
-// The organization's xAI key (Settings > Connections, `xai.key`) also pays
+// The organization's xAI key (Settings > Account > Connected accounts, `xai.key`) also pays
 // for speech when the voice engine is Grok (read aloud, voice notes, the
 // phone's voice, /api/tts/*) and for bot avatars when the image provider is
 // xAI. On an organization server it serves those only for the people

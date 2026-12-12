@@ -85,7 +85,7 @@ const ROUTING_LOOKUP = /\bworkspace routing discovery (?:failed|timed out)\b/i;
 import { OUT_OF_CREDITS } from "../../shared/engine-limit-words.ts";
 
 const OWNER_ACTION: Record<Exclude<RoutineOwnerCause, "setup" | "usage_limit">, string> = {
-  signed_out: "This bot's engine is signed out. Sign in again in Settings → Model providers.",
+  signed_out: "This bot's engine is signed out. Sign in again in Settings > Account > Advanced.",
   credits: "This bot's engine account is out of credit. Add credit with the provider, or choose another engine for this bot.",
 };
 

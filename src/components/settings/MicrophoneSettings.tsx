@@ -1,4 +1,4 @@
-// Settings > Models and voice > Microphone: which input this computer
+// Settings > General > Input: which input this computer
 // records with, for dictation, voice notes and calls (lib/audio-input). The
 // list comes from the window's own enumerateDevices; the choice stays on this
 // computer. The macOS dictation helper keeps the system's input.

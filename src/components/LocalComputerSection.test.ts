@@ -544,7 +544,7 @@ describe("VPS computer inventory UI", () => {
   });
 });
 
-describe("Settings → Computers", () => {
+describe("Settings → Bot → Advanced", () => {
   afterEach(() => { storeFixture.config = null; });
   // Cloud/VPS stay Card toggles; Setup/Isolation/Safety are SettingsGroup advanced (#2080 L3).
   const markup = (part: "main" | "advanced" = "advanced") =>

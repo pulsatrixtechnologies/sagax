@@ -1,4 +1,4 @@
-// Settings > Computer on a desktop whose server hands out no device bridge: the
+// Settings > Bot > Bots' computer on a desktop whose server hands out no device bridge: the
 // "Your computer" card (#2080 L3). With no bridge there are no device rows to
 // draw here, so the card is short; it still carries the row that opens the
 // Devices page, which holds the pairing and remote access for this computer

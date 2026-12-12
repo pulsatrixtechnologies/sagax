@@ -54,6 +54,7 @@ export interface WaitRecord {
   /** "due" marks a due check-back. "line" records delivery before attempting a follow-up. */
   handed?: CheckBackHanded;
   followUpRetryAt?: number;
+  cardPending?: boolean;
 }
 export interface NewWait { botId: string; threadId: string; label: string; condition: NewWaitCondition; followUp?: string; hours?: number }
 export type CreateWaitResult =
@@ -71,6 +72,7 @@ export interface WaitManagerOptions {
   post(wait: WaitRecord, notice: WaitNotice): boolean;
   followUp(wait: WaitRecord & { followUp: string }): void;
   showCard(wait: WaitRecord & { followUp: string }): string | undefined;
+  findCard?(threadId: string, waitId: string): string | undefined;
   settleCard(wait: WaitRecord, how: "fired" | "expired" | "cancelled"): void;
 }
 
@@ -96,6 +98,7 @@ const recordSchema = z.object({
   nextCheckAt: z.number(),
   errors: z.number(),
   cardMessageId: z.string().optional(),
+  cardPending: z.boolean().optional(),
   ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string() }).optional(),
   followUpRetryAt: z.number().optional(),
   handed: z.enum(["due", "line"]).optional(),
@@ -185,7 +188,16 @@ export class WaitManager {
       this.waits = parsed.success
         ? parsed.data.waits.flatMap((candidate) => {
             const record = recordSchema.safeParse(candidate);
-            return record.success ? [record.data as WaitRecord] : [];
+            if (!record.success) return [];
+            const wait = record.data as WaitRecord;
+            if (wait.cardPending) {
+              // The card may have landed just before a crash or a failed id save.
+              try { wait.cardMessageId = options.findCard?.(wait.threadId, wait.id); }
+              catch { return []; }
+              if (!wait.cardMessageId) return [];
+              delete wait.cardPending;
+            }
+            return [wait];
           })
         : [];
     } catch {
@@ -211,7 +223,7 @@ export class WaitManager {
       threadId: input.threadId,
       label: input.label,
       condition,
-      ...(input.followUp ? { followUp: input.followUp } : {}),
+      ...(input.followUp ? { followUp: input.followUp, cardPending: true } : {}),
       createdAt: now,
       // A check-back is kept until it is told (#4528). `hours` does not drop it, and neither does a busy chat.
       expiresAt: condition.kind === "time_reached"
@@ -222,10 +234,19 @@ export class WaitManager {
     };
     this.commit(() => this.waits.push(wait));
     if (wait.followUp) {
-      const cardMessageId = this.options.showCard(wait as WaitRecord & { followUp: string });
-      if (cardMessageId) {
-        try { this.commit(() => { wait.cardMessageId = cardMessageId; }); } catch (error) { console.error(`wait ${wait.id}: could not store the card id`, error); }
+      // Until the cancellation card exists, a restart must ignore this
+      // registration even if the disk also refuses the cleanup write.
+      let cardMessageId: string | undefined;
+      try {
+        cardMessageId = this.options.showCard(wait as WaitRecord & { followUp: string });
+        if (!cardMessageId) throw new Error("Could not create the wait card.");
+      } catch (error) {
+        this.waits = this.waits.filter((w) => w !== wait);
+        try { this.save(); } catch (cleanupError) { console.error(`wait ${wait.id}: could not remove registration`, cleanupError); }
+        throw error;
       }
+      delete wait.cardPending;
+      try { this.commit(() => { wait.cardMessageId = cardMessageId; }); } catch (error) { console.error(`wait ${wait.id}: could not store the card id`, error); }
     }
     const note = verdict.page && !verdict.page.ok
       ? `The page could not be read just now (${verdict.page.error}); checks go on every minute and slow down while it keeps failing.`

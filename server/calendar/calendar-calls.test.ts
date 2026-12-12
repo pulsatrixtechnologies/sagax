@@ -343,3 +343,19 @@ describe("CalendarCallManager", () => {
     expect(calls.get(dueDaily.id)?.nextRunAt).toBe(THURSDAY_NOON_UTC - 1);
   });
 });
+
+it("starts only the still active recurrence after missing a week, even across midnight", async () => {
+  const file = tempFile();
+  const at = (day: number) => new Date(2031, 3, day, 23, 40).getTime();
+  const weekday = new Date(at(4)).getDay();
+  const call = manager(file, at(3)).create(input({
+    schedule: { type: "daily", time: "23:40", weekdays: [weekday] }, durationMinutes: 50,
+  }));
+  const onDue = vi.fn();
+  const now = at(11) + 30 * 60_000;
+  const resumed = new CalendarCallManager({ file, now: () => now, botExists: () => true, onDue });
+  await resumed.tick();
+  await resumed.tick();
+  expect(onDue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ nextRunAt: at(11) }), at(11));
+  expect(manager(file, now).get(call.id)?.nextRunAt).toBe(at(18));
+});

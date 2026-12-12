@@ -40,8 +40,14 @@ Decision: PORT COMPLET of upstream a5f9183bc. Three walls, each with tests:
   AKS sandbox) never the private network unless `browserEngine.egress.allow`.
   Meeting browsers keep WebRTC UDP. `agent_browser_read` with `url` refused.
   Refusals are appended to the bot's next browser result.
+- **Reads that hand out a stored secret need the desktop capability**
+  (`mutatingPublicRoute`): on a packaged desktop, a loopback GET of a webhook
+  address, a Local VM status or the detailed MCP server list (`GET
+  /api/mcp/servers`: each address and arguments as saved, upstream #8626) is
+  refused 403 without the owner header. A bot's own acts carry it
+  (`server/index-leaves/performBotActRoute.ts`).
 - Tests: `server/auth/request-auth.e2e.test.ts` (real headless Chrome page cannot
-  create a bot), `server/browser/egress/hostile-pages.e2e.test.ts`,
+  create a bot; the MCP list refused without the desktop's token), `server/browser/egress/hostile-pages.e2e.test.ts`,
   `companion/test/control.test.ts`. Docs: `docs/self-hosting.md#a-browser-signs-in`,
   `docs/browser-packaging.md#what-a-bots-browser-can-reach`.
 

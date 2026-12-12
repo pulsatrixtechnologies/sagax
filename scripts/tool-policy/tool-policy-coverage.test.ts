@@ -2,7 +2,7 @@
 // A new route fails here until `node scripts/tool-policy/generate.ts` writes
 // its row and the row is reviewed.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,6 +112,33 @@ describe("tool policy coverage", () => {
     expect(policyFor("DELETE", "/api/groups/room-1/tasks/t-1")).toMatchObject({ tier: "admin", ownerScoped: true });
     expect(policyFor("POST", "/api/bots/bot-1/tool-grants/tg_1/revoke").ownerScoped).toBeUndefined();
     expect(policyFor("DELETE", "/api/team-memory/m-1").ownerScoped).toBeUndefined();
+  });
+
+  // #6152: a route compared to a path constant is a real registration.
+  // routeInventory only reads string literals (`path === "/api/…"`).
+  // Teaching it to follow constants adds rows to the generated tool-policy
+  // table, and those rows still need a reviewed tier before they ship.
+  // it.fails keeps the check: when the scanner follows constants and the
+  // new rows are reviewed, this assertion starts passing and `.fails` comes off.
+  // `business/` is created because the scanner reads that tree too; without
+  // it the scan throws and a later fix would still look like the expected failure.
+  it.fails("inventories a GET route compared to a path constant", () => {
+    const root = mkdtempSync(join(tmpdir(), "route-inventory-"));
+    try {
+      mkdirSync(join(root, "server"));
+      mkdirSync(join(root, "business"));
+      writeFileSync(join(root, "server", "demo.ts"), `
+      const DEMO_ROUTE = "/api/demo";
+      export function handle(path: string, method: string) {
+        if (method === "GET" && path === DEMO_ROUTE) return "done";
+      }
+    `);
+      expect(routeInventory(root)).toContainEqual(expect.objectContaining({
+        method: "GET", kind: "exact", route: "/api/demo",
+      }));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("treats an unknown route as a write, off by default", () => {

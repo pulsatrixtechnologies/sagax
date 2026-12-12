@@ -68,7 +68,6 @@ import { parseToolScope } from "../../shared/tool-scope.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { ATTACHMENTS_DIR, readAttachment, saveImage, saveImportedAttachment } from "../attachments/attachments.ts";
 import { botFolder, SOUL_FILE } from "./bot-folder.ts";
-import { exportedTasks, READS_EVERY_THREAD, stagedForOthers, type ThreadReads } from "./bot-zip-reader.ts";
 import type { BotPlugins } from "./bot-plugins.ts";
 import { profilePatchSchema } from "./bot-profile.ts";
 import { importHostPlace } from "./bot-zip-computer-order.ts";
@@ -416,8 +415,8 @@ const MIME_BY_EXT: Record<string, string> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".tgz": "application/gzip", ".tsv": "text/tab-separated-values",
 };
 
-/** Everything that concerns the bot, as a list of files to write; of its conversations, those `reads` admits. */
-export function planBotZip(host: BotZipHost, botId: string, options: BotZipExportOptions, reads: ThreadReads = READS_EVERY_THREAD): BotZipPlan {
+/** Everything that concerns the bot, as a list of files to write. */
+export function planBotZip(host: BotZipHost, botId: string, options: BotZipExportOptions): BotZipPlan {
   const bot = host.store.bot(botId);
   if (!bot) throw new BotZipError("No such bot.", "not_found", 404);
   const files: PlanFile[] = [];
@@ -469,7 +468,7 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
 
   // the desk: memory, docs, skills and every other file
   let memory = 0, docs = 0, workspace = 0;
-  for (const file of walkFiles(workspaceDir(bot.id), { skip: stagedForOthers(bot.tasks ?? [], reads) })) {
+  for (const file of walkFiles(workspaceDir(bot.id))) {
     addFile(`workspace/${file.rel}`, file.path, file.size);
     if (file.rel === "MEMORY.md" || file.rel.startsWith("memory/")) memory += 1;
     else if (file.rel.startsWith("docs/")) docs += 1;
@@ -514,7 +513,7 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
     name: routine.name, prompt: routine.prompt, target: routine.target, runOn: routine.runOn, enabled: routine.enabled, schedule: routine.schedule,
     durationMinutes: routine.durationMinutes, ...(routine.timeoutMinutes !== undefined ? { timeoutMinutes: routine.timeoutMinutes } : {}),
     ...(routine.continuity !== undefined ? { continuity: routine.continuity } : {}), ...(routine.overlap ? { overlap: routine.overlap } : {}),
-    ...(routine.sourceThreadId && reads(routine.sourceThreadId) ? { sourceThreadId: routine.sourceThreadId } : {}), ...(routine.resultsThreadId && reads(routine.resultsThreadId) ? { resultsThreadId: routine.resultsThreadId } : {}),
+    ...(routine.sourceThreadId ? { sourceThreadId: routine.sourceThreadId } : {}), ...(routine.resultsThreadId ? { resultsThreadId: routine.resultsThreadId } : {}),
   }));
   includes.routines = routines.length;
   if (routines.length) add("routines.json", `${JSON.stringify(routines, null, 2)}\n`, true);
@@ -538,9 +537,11 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
     add("sharing.json", `${JSON.stringify(sharing, null, 2)}\n`);
   }
 
-  // conversations, messages and their files: the ones this export holds (bot-zip-reader.ts)
+  // conversations, messages and their files
   if (options.conversations) {
-    const tasks = exportedTasks(bot.tasks ?? [], reads);
+    // A confidential thread (server/threads/confidential-threads.ts) never leaves in
+    // an export, whoever asks: not its messages, its files, nor its record.
+    const tasks = (bot.tasks ?? []).filter((task) => task.confidential !== true);
     let messages = 0;
     const attachments = new Set<string>();
     for (const task of tasks) {
@@ -569,7 +570,7 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
   const confidentialSelected = bot.tasks?.some((task) => task.threadId === bot.threadId && task.confidential === true) === true;
   const document = {
     identity, settings, host: host_, ...(avatar ? { avatar } : {}),
-    exportedFrom: { id: bot.id, createdAt: bot.createdAt, ...(confidentialSelected || !reads(bot.threadId) ? {} : { threadId: bot.threadId }) },
+    exportedFrom: { id: bot.id, createdAt: bot.createdAt, ...(confidentialSelected ? {} : { threadId: bot.threadId }) },
   };
   add("bot.json", `${JSON.stringify(document, null, 2)}\n`, true);
 

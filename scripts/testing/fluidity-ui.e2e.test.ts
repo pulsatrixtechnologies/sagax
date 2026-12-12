@@ -90,6 +90,45 @@ suite("composer and record window fluidity in Chrome", () => {
     expect(resizeErrors).toEqual([]);
   }, 30_000);
 
+  // #7389: on the real conversation, each height change of the message box
+  // raised one "ResizeObserver loop completed with undelivered notifications"
+  // in the console (one per added line). The probe's ResizeObserver wrote the
+  // field's height inside its own callback; the dock's observer saw the same
+  // frame change twice, and the second delivery ended as the loop error. The
+  // isolated composer page above mounts no dock, so this runs on the real
+  // ChatView gallery page, where it fails without the fix.
+  it("raises no ResizeObserver loop error when the message box grows a line at a time", async () => {
+    // The error is an uncaught window "error" event. Playwright's pageerror
+    // never sees it here (the vite client reports the same error itself), so
+    // the count is read in the page, where the browser raises it.
+    await page.addInitScript(() => {
+      (window as Window & { loopErrors?: number }).loopErrors = 0;
+      window.addEventListener("error", (event) => {
+        if (String(event.message).includes("ResizeObserver loop")) {
+          (window as Window & { loopErrors: number }).loopErrors += 1;
+        }
+      });
+    });
+    await page.goto(`${base}/src/gallery/page-chat-real.html?lang=en&skin=pulsatrix&ask=1&busy=1`);
+    const input = page.locator('.mention-editor textarea:not([aria-hidden="true"])');
+    await input.waitFor();
+    await input.click();
+    const heights: number[] = [];
+    for (const more of ["second line", "third line", "fourth line"]) {
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type(more);
+      // the field grows on the frame after the key, as in the app
+      await page.waitForTimeout(150);
+      heights.push(await input.evaluate((field: HTMLTextAreaElement) => field.clientHeight));
+    }
+    // The box really changed height, so the observer callbacks did run.
+    expect(new Set(heights).size).toBeGreaterThan(1);
+    // The loop error arrives with the frame that ends the delivery round.
+    await page.waitForTimeout(300);
+    const loopErrors = await page.evaluate(() => (window as Window & { loopErrors?: number }).loopErrors ?? -1);
+    expect(loopErrors).toBe(0);
+  }, 30_000);
+
   it.each(["cold", "warm", "system", "in-app"] as const)("opens a %s record window with the expected motion", async (mode) => {
     await page.emulateMedia({ reducedMotion: mode === "system" ? "reduce" : "no-preference" });
     await page.goto(`${base}/src/gallery/record-window.html?lang=en&scene=ticket`);

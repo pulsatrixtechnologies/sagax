@@ -17,6 +17,7 @@ import {
   TEXT_ONLY_ATTACHMENT_NOTE,
   noModelLeftMessage,
 } from "./openai-chat-shared.ts";
+import { createChatToolList } from "./openai-chat-tool-list.ts";
 import { createWarmToolSessions } from "./openai-chat-tools-warm.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { turnClockNote, turnClockNow } from "../turns/turn-clock.ts";
@@ -128,20 +129,27 @@ function replayDelivered(
 
 export { announcesAction, noModelLeftMessage } from "./openai-chat-shared.ts";
 
+/** The key a turn or a one-shot call signs in with (#3519): the account of
+ * an owner or speaker key, else the instance's own. */
+export function resolveOpenAIChatKey<Config>(options: RuntimeOptions<Config>, turn?: SendTurnInput): string {
+  if (turn?.access?.via === "owner-key" || turn?.access?.via === "speaker-key") {
+    if (turn.access.localKeyPrincipal && typeof options.apiKey === "function") return options.apiKey(turn).trim();
+    return turn.access.environment?.SAGAX_PERSONAL_PROVIDER_KEY?.trim() || "";
+  }
+  return (typeof options.apiKey === "function" ? options.apiKey(turn) : options.apiKey).trim();
+}
+
+/** A one-shot call's account (#3519): the key a turn of the same bot on
+ * the same access reads, through the same resolveOpenAIChatKey. */
+export function oneShotOpenAIChatTurn(access: TurnAccessInput | undefined): SendTurnInput | undefined {
+  return access ? { threadId: "one-shot", text: "", access } as SendTurnInput : undefined;
+}
+
 /** Shared runtime for the three providers that speak OpenAI chat completions. */
 export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>): ProviderInstance {
   const { input } = options;
-  const resolveKey = (turn?: SendTurnInput): string => {
-    if (turn?.access?.via === "owner-key" || turn?.access?.via === "speaker-key") {
-      if (turn.access.localKeyPrincipal && typeof options.apiKey === "function") return options.apiKey(turn).trim();
-      return turn.access.environment?.SAGAX_PERSONAL_PROVIDER_KEY?.trim() || "";
-    }
-    return (typeof options.apiKey === "function" ? options.apiKey(turn) : options.apiKey).trim();
-  };
-  /** A one-shot call's account (#3519): the key a turn of the same bot on
-   * the same access reads, through the same resolveKey. */
-  const oneShotTurn = (access: TurnAccessInput | undefined): SendTurnInput | undefined =>
-    access ? { threadId: "one-shot", text: "", access } as SendTurnInput : undefined;
+  const resolveKey = (turn?: SendTurnInput): string => resolveOpenAIChatKey(options, turn);
+  const oneShotTurn = (access: TurnAccessInput | undefined): SendTurnInput | undefined => oneShotOpenAIChatTurn(access);
   const listeners = new Set<RuntimeEventListener>();
   const active = new Map<string, {
     abort: AbortController;
@@ -255,7 +263,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   /** Models the provider refused for a conversation (ModelUnsupportedError). */
   const unsupportedModels = new Set<string>();
 
-  const { complete } = createChatCompletions(options, auth);
+  /** The list each conversation is sent: short for a server that reads slowly, in a fixed order (openai-chat-tool-list.ts). */
+  const toolList = createChatToolList({ localModel: options.localModel, defaultModel: () => options.models().default });
+  const complete = toolList.measured(createChatCompletions(options, auth).complete);
 
   /** A model refused for conversations leaves the catalog for good (this
    * process); the next one to try is the catalog's default, else its first
@@ -347,7 +357,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   const prefixWarm = options.localModel ? createPrefixWarm({ complete, busy: () => active.size > 0 }) : undefined;
   const sendTurn = createOpenAIChatSendTurn({
     resolveKey, options, pingModels, rememberWarm, releaseWarm, active, warmThreads,
-    warmToolSessions,
+    warmToolSessions, forTurn: toolList.forTurn,
     messagesFor, unsupportedModels, nextModel, sessionGrants, emit, base, complete,
     reasoningReplayRejected, refuseModel, seesImages, clockLine, prefixWarm,
     turnEnded: (input) => { sentTurns.ended(input); if (input.ok) prefixWarm?.heard(input.cachedInput, input.costUsd); },

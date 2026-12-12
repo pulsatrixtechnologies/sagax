@@ -353,14 +353,92 @@ process.stdin.on("data", (chunk) => {
     expect(names.some((name) => name.includes("extra_"))).toBe(false);
     expect(f.retries()).toEqual([]);
     const recorded = readFileSync(seen, "utf8");
-    const wideAt = recorded.indexOf('"core":"default"');
-    const coreAt = recorded.indexOf('"core":"used"');
-    expect(wideAt).toBeGreaterThanOrEqual(0);
-    expect(coreAt).toBeGreaterThan(wideAt);
-    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("listing the chat-turn core"))).toEqual([
-      expect.stringContaining(`announces a ${announced}-token window`),
-    ]);
+    // D-20261209-059: a model server of this machine or network (what the provider announces) is listed the short list
+    // from the first mount (openai-chat-tool-list.ts), so the wide list this test used to see mounted first, then
+    // narrowed with a log line, is never mounted here. The mount-wide-then-narrow path stays for a server measured
+    // fast and is covered in openai-chat-tool-list.test.ts.
+    expect(recorded).toContain('"core":"used"');
+    expect(recorded).not.toContain('"core":"default"');
+    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("listing the chat-turn core"))).toEqual([]);
     forgetTightChatWindow("window-core");
+  });
+
+  // The tight-window fallback measures the list the turn arrives with: a short list (openai-chat-tool-list.ts) can be
+  // wider than that list, the prompts and the guides naming tools it leaves to a search. A window that fits the
+  // original pins must not lose them.
+  it("keeps the original pins when the tight window falls back from a short list wider than the fold", async () => {
+    forgetTightChatWindow("window-pins");
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dir = mkdtempSync(join(tmpdir(), "window-pins-"));
+    cleanups.push(async () => { await removeTempDir(dir); });
+    const seen = join(dir, "seen.txt");
+    writeFileSync(seen, "");
+    const script = join(dir, "agents.mjs");
+    // The old 1 kB guide fit easily and the empty history hid any trimming.
+    // This guide alone crosses the fold, and adding history would exceed the window.
+    const catalog = (names: string[]) => names.map((name) => ({
+      name, description: "d".repeat(name === "run_with_engine" ? 20_000 : 1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    }));
+    const slim = catalog(["list_bots"]);
+    const fat = catalog(["send_status", "task_list", "connect_github", "run_with_engine"]);
+    writeFileSync(script, `import { appendFileSync } from "node:fs";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const slim = ${JSON.stringify(slim)};
+const fat = ${JSON.stringify(fat)};
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let newline;
+  while ((newline = buffer.indexOf("\\n")) !== -1) {
+    const line = buffer.slice(0, newline);
+    buffer = buffer.slice(newline + 1);
+    if (!line.trim()) continue;
+    const message = JSON.parse(line);
+    if (message.method === "initialize") send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "agents-fixture", version: "0" } } });
+    else if (message.method === "tools/list") {
+      appendFileSync(process.env.SEEN, (process.env.SAGAX_COMPACT_TOOLS || "") + "\\n");
+      const compact = JSON.parse(process.env.SAGAX_COMPACT_TOOLS || "{}");
+      send({ jsonrpc: "2.0", id: message.id, result: { tools: compact.core === "used" ? [...slim, ...fat.filter((tool) => (compact.pinned || []).includes(tool.name))] : [...slim, ...fat] } });
+    } else if (message.id !== undefined && message.method === "tools/call") {
+      send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "ok" }] } });
+    }
+  }
+});
+`);
+    // A window that cannot hold the short list (the guides alone push it past the fold) but holds the original pins.
+    const announced = 6_000;
+    const f = await provider(
+      (bytes) => bytes > announced * 4 ? { status: 400, body: '{"error":{"code":"context_length_exceeded","message":"past the window"}}' } : null,
+      { row: { max_model_len: announced } },
+    );
+    const history = transcript(6, 1_000);
+    const done = await f.run({
+      transcript: history,
+      threadId: "window-pins",
+      text: "Reply with one word.",
+      images: [],
+      system: "Fixture system prompt.",
+      contextWindow: announced,
+      compactPrompt: { agents: { core: "default", pinned: ["send_status", "task_list"] }, pinned: {} },
+      integrations: { agents: { command: process.execPath, args: [script], env: { SEEN: seen, SAGAX_BOT_ID: "bot-fresh" } } },
+    });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(1);
+    const names = (f.requests[0]!.tools ?? []).map((tool) => tool.function?.name ?? "");
+    expect(names.filter((name) => name.startsWith("agents_")).sort()).toEqual(["agents_list_bots", "agents_send_status", "agents_task_list"]);
+    const sent = f.requests[0]!;
+    expect(fixedPartPastFold(sent.bytes, announced)).toBe(false);
+    expect(fixedPartPastFold(bytesOf(fat.find((tool) => tool.name === "run_with_engine")!.description), announced)).toBe(true);
+    expect(sent.messages.slice(1, -1)).toEqual(history.map(({ role, text }) => ({ role, content: text })));
+    expect(f.retries()).toEqual([]);
+    const recorded = readFileSync(seen, "utf8").trim().split("\n").filter(Boolean);
+    expect(recorded).toHaveLength(2);
+    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used", pinned: expect.arrayContaining(["send_status", "task_list", "run_with_engine", "start_thread"]) });
+    expect(JSON.parse(recorded[1]!)).toMatchObject({ core: "used", pinned: ["send_status", "task_list"] });
+    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(1);
+    forgetTightChatWindow("window-pins");
   });
 
   it.each([[4, 1_000], [10, 3_300]])("sends a request that fits the announced window whole (%i messages of %i bytes)", async (count, bytes) => {

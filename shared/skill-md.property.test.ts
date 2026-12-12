@@ -1,8 +1,10 @@
 // #6173, family "parsing what a person stated": a SKILL.md is text a person
 // pastes or imports, so the rules in shared/skill-md.ts are checked on
 // generated text, not only on the one input that broke before. Every
-// property below passes on main as written; the two shapes main gets wrong
-// are kept as it.fails with their shrunk counterexamples, named in the test.
+// property below passes on main as written; the three shapes main gets wrong
+// (a description with a quote at either end, and the two quoted or
+// backslash-escaped values below) are kept as it.fails with their shrunk
+// counterexamples, named in the test.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 

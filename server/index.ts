@@ -54,6 +54,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
+import { endComputerWait } from "./host/computer-park.ts";
 import { ToolGrantStore } from "./tools/tool-grants.ts";
 import { foreignToolSpelling, sagaxInternalSelfAnswers, sagaxInternalTool } from "./sagax-internal-tools.ts";
 import { createAgentCardGuard } from "./tools/agent-tool-card-guard.ts";
@@ -14323,12 +14324,10 @@ const coordinator: Coordinator = createCoordinator({
         return;
       }
       // A root a restart ended has no requester to tell but the person: its
-      // own conversation says why it stopped. One the person stopped
-      // themselves (Stop cancels every park, decision 4) needs no line:
-      // they pressed it, and the transcript already shows the stop.
+      // conversation says why, unless the person stopped it themselves.
       if (!parent) {
         coordinationAccountRetries.delete(child.id);
-        parkedSeats.delete(child.id);
+        endComputerWait(store, parkedSeats, child);
         const followupEnded = followupEndedRoots.has(child.id);
         const followupLine = followupEndedRoots.get(child.id);
         followupEndedRoots.delete(child.id);

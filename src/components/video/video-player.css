@@ -68,7 +68,7 @@
   right: 0;
   z-index: 3;
   pointer-events: none;
-  transition: opacity var(--transition-duration-ui) var(--ease-standard);
+  transition: opacity 280ms ease;
 }
 
 .vpc-top {
@@ -206,7 +206,7 @@
   box-shadow: 0 10px 36px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(18px);
   cursor: pointer;
-  transition: transform var(--transition-duration-micro) var(--ease-standard), background var(--transition-duration-micro) var(--ease-standard);
+  transition: transform 160ms ease, background 160ms ease;
 }
 
 .vpc-play:hover {
@@ -441,7 +441,7 @@
 .vpc-drawer {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--transition-duration-ui) var(--ease-out-quint);
+  transition: grid-template-rows 280ms ease;
   background: var(--color-inset, var(--color-card));
   color: var(--color-ink);
   border-top: 1px solid color-mix(in srgb, var(--color-hairline) 65%, transparent);
@@ -595,7 +595,7 @@
 
 .vpc-zoom {
   transform-origin: center center;
-  transition: transform var(--transition-duration-micro) var(--ease-standard);
+  transition: transform 120ms ease;
 }
 
 .vpc-zoom[data-zoomed="true"] {
@@ -687,7 +687,7 @@ button.vpc-live {
 
 .vpc-scrub {
   touch-action: none;
-  transition: height var(--transition-duration-micro) var(--ease-standard);
+  transition: height 120ms ease;
 }
 
 .vpc-scrub:hover {

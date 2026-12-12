@@ -144,7 +144,7 @@ function WidgetFrameComponent({ code, pending = false, imperfect = false }: { co
     <div ref={frameRef} dir="ltr" role="group" aria-label={title} data-widget-frame="" className="group/widget relative my-2 min-w-0">
       <div
         data-widget-tools=""
-        className="pointer-events-none absolute end-1.5 -top-3 z-10 flex items-center gap-0.5 rounded-lg border border-hairline/40 bg-panel/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity duration-micro group-hover/widget:pointer-events-auto group-hover/widget:opacity-100 group-focus-within/widget:pointer-events-auto group-focus-within/widget:opacity-100 touch:pointer-events-auto touch:opacity-100"
+        className="pointer-events-none absolute end-1.5 -top-3 z-10 flex items-center gap-0.5 rounded-lg border border-hairline/40 bg-panel/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity duration-150 group-hover/widget:pointer-events-auto group-hover/widget:opacity-100 group-focus-within/widget:pointer-events-auto group-focus-within/widget:opacity-100 touch:pointer-events-auto touch:opacity-100"
       >
         <button type="button" className={cn(TOOL, showSource && "bg-raised text-ink")} onClick={() => setShowSource((value) => !value)} aria-pressed={showSource} aria-label={sourceLabel} title={sourceLabel}>
           <Code size={13} aria-hidden="true" />

@@ -6,7 +6,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import { LEGACY_ENVIRONMENT_PATH } from "../../src/lib/environment-descriptor.ts";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -48,15 +47,6 @@ const matchRoute = (route: PreviewRoute, pathname: string, method: string | unde
   return match ? { match } : undefined;
 };
 
-/** Proxy the app's API, published pages, and the environment descriptor onto a fixture. */
-export function fixtureProxy(target: string): Record<string, { target: string }> {
-  return {
-    "/api": { target },
-    "/pages": { target },
-    [LEGACY_ENVIRONMENT_PATH]: { target },
-  };
-}
-
 /** Serve `entry` in an isolated page whose /api requests are proxied to `fixture`. */
 export async function mountPreview(
   fixture: { info: { url: string } },
@@ -67,7 +57,12 @@ export async function mountPreview(
   const ui = await createServer({
     root: REPO_ROOT,
     ...(logLevel ? { logLevel } : {}),
-    server: { host: "127.0.0.1", port: 0, proxy: fixtureProxy(fixture.info.url) },
+    server: { host: "127.0.0.1", port: 0, proxy: {
+      "/api": { target: fixture.info.url },
+      // a published page's own preview, framed by the app
+      "/pages": { target: fixture.info.url },
+      "/.well-known/openmausbot/environment": { target: fixture.info.url },
+    } },
     plugins: [{
       name: "isolated-preview",
       configureServer(server) {

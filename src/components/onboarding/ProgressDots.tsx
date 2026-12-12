@@ -30,7 +30,7 @@ export function ProgressDots({
     >
       {/* the pill: one element, moved on transform only */}
       <span
-        className="pointer-events-none absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent transition-transform duration-enter ease-out-quint"
+        className="pointer-events-none absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent transition-transform duration-300 ease-out-quint"
         style={{ width: SLOT, transform: `translate(${index * (SLOT + GAP)}px, -50%)` }}
         aria-hidden="true"
       />
@@ -38,7 +38,7 @@ export function ProgressDots({
         const dot = (
           <span
             className={cn(
-              "size-1.5 rounded-full transition-[background-color,opacity] duration-enter",
+              "size-1.5 rounded-full transition-[background-color,opacity] duration-300",
               i === index ? "opacity-0" : i < index ? "bg-ink-secondary" : "bg-hairline",
             )}
           />

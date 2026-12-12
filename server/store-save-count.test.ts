@@ -4,6 +4,7 @@
 // writes synchronously on the event loop. A change a person asked for (a new
 // thread, access, a profile edit) is still written on the loop before the call
 // returns, so a failed write refuses it.
+import { DatabaseSync } from "node:sqlite";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { setImmediate as nextTick } from "node:timers/promises";
@@ -74,6 +75,25 @@ function table(rows: Row[]): string {
 describe("one turn's saves (#3663)", () => {
   beforeEach(() => {
     rmSync(DATA_DIR, { recursive: true, force: true });
+  });
+
+  it("persists a single task without rewriting the JSON registry in SQLite mode", () => {
+    vi.stubEnv("SAGAX_REGISTRY_STORAGE", "sqlite");
+    try {
+      const store = new Store(selection);
+      const bot = store.createBot({ name: "Fern" }, { seedMessages: false });
+      const peer = store.createBot({ name: "Moss" }, { seedMessages: false });
+      const db = new DatabaseSync(join(DATA_DIR, "bot-registry.db"));
+      try {
+        db.exec("CREATE TABLE changes (bot TEXT); CREATE TRIGGER track AFTER UPDATE ON records BEGIN INSERT INTO changes VALUES (new.bot); END");
+        store.patchTask(bot.id, bot.threadId, { title: "Sprout" });
+        flushOwnedFilesSync();
+        const changed = db.prepare("SELECT DISTINCT bot FROM changes").all();
+        expect(changed).toEqual([{ bot: bot.id }]);
+        expect(new Store(selection).bot(peer.id)?.name).toBe("Moss");
+        expect(new Store(selection).taskByThread(bot.id, bot.threadId)?.title).toBe("Sprout");
+      } finally { db.close(); }
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("writes a turn's bookkeeping off the event loop and at most a few times, and only its new thread on the loop", async () => {

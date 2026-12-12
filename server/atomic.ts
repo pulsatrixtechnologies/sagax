@@ -201,10 +201,17 @@ export class OwnedFile {
   /** A deferred write failed and none succeeded since: the streak is logged once. */
   private failing = false;
 
-  constructor(path: string, options: AtomicWriteOptions = {}) {
+  private readonly storage?: { read(): string; write(text: string): void };
+
+  constructor(path: string, options: AtomicWriteOptions = {}, storage?: OwnedFile["storage"]) {
+    this.storage = storage;
     this.path = path;
     this.options = options;
     this.own();
+  }
+
+  read(): string {
+    return this.storage ? this.storage.read() : readFileSync(this.path, "utf8");
   }
 
   loaded(text: string): void {
@@ -219,7 +226,8 @@ export class OwnedFile {
     this.writing = undefined;
     if (text === this.last) return false;
     try {
-      writeFileAtomic(this.path, text, this.options);
+      if (this.storage) this.storage.write(text);
+      else writeFileAtomic(this.path, text, this.options);
     } catch (error) {
       // The interrupted bookkeeping is no longer on its way to disk: the next deferred write carries it.
       if (interrupted && this.producer) {
@@ -324,6 +332,11 @@ export class OwnedFile {
   }
 
   private async persist(text: string, generation: number): Promise<void> {
+    if (this.storage) {
+      this.storage.write(text);
+      this.last = text;
+      return;
+    }
     const tmp = `${this.path}.${process.pid}.${randomUUID()}.tmp`;
     this.tmp = tmp;
     let handle: Awaited<ReturnType<typeof open>> | undefined;
@@ -372,7 +385,7 @@ export class OwnedFile {
     if (!this.pending()) return;
     let disk: string | undefined;
     try {
-      disk = readFileSync(this.path, "utf8");
+      disk = this.read();
     } catch {
       disk = undefined;
     }

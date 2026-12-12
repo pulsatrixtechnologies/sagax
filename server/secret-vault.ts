@@ -108,13 +108,26 @@ export class SecretVault {
     privateFolder(threadFolder, "one");
     const file = join(threadFolder, messageId);
     rmSync(file, { force: true });
+    const previous = this.byCard.get(messageId);
+    if (previous && "file" in previous) this.byCard.delete(messageId);
     const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
     const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow, 0o600);
     try {
-      writeSync(fd, value);
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
+      try {
+        const bytes = Buffer.from(value, "utf8");
+        let offset = 0;
+        while (offset < bytes.length) {
+          const written = writeSync(fd, bytes, offset, bytes.length - offset);
+          if (written === 0) throw new Error("file write made no progress");
+          offset += written;
+        }
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+    } catch (error) {
+      rmSync(file, { force: true });
+      throw error;
     }
     const shown = home.shown === home.host ? file : [home.shown, SECRET_FOLDER, owner.threadId, messageId].join("/");
     const until = this.now() + SECRET_FILE_TTL_MS;

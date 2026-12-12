@@ -21,6 +21,7 @@ import * as ownWindows from "@/lib/record-own-windows";
 import { RECORD_WINDOW_CHANNEL, recordOwnWindowsKey, recordWindowId, recordWindowRequestKey, type OpenRecordOwnWindow, type RecordWindowOpenResult } from "@/lib/record-own-windows";
 import { BotEditorStore, initialState, type AppState, type useStore } from "@/state/store";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
+import { REDUCED_FADE_MS } from "@/components/MenuMotion";
 import { RecordLink } from "@/components/RecordLink";
 import { loadMarkdownEditorCore } from "@/components/markdown/MarkdownEditor";
 import { markdownText, typeMarkdown } from "@/components/markdown/markdown-editor-test-utils";
@@ -153,8 +154,11 @@ describe("« Open in a window » in the record window's head", () => {
     expect(ownWindows.pendingRecordWindowRequest(PERSON)).toMatchObject({ record: TICKET_REF, label: "#481516", draftId: "bot:bot-1:t-1" });
     // until the new window shows the record, the one inside stays: never an empty screen
     expect(card()).not.toBeNull();
-    fromAnotherWindow({ type: "shown", windowId: WINDOW_ID });
-    await advance(200);
+    // Flush the async hand-off before advancing fake time. React starts the pinned
+    // window's reduced-motion fade only when it commits the close (D-20261206-089).
+    await act(async () => { fromAnotherWindow({ type: "shown", windowId: WINDOW_ID }); });
+    expect(card()?.getAttribute("aria-hidden")).toBe("true");
+    await advance(REDUCED_FADE_MS);
     expect(card()).toBeNull();
   });
 

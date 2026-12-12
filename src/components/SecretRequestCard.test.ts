@@ -130,3 +130,20 @@ describe("SecretRequestCard ask card", () => {
     expect(html).not.toContain("Where to get this key");
   });
 });
+
+describe("SecretRequestCard help link", () => {
+  it("links to a web page the server names", () => {
+    const html = view({});
+    expect(html).toContain("Where to get this key");
+    expect(html).toContain('href="https://platform.openai.com/api-keys"');
+  });
+
+  it("shows no link when the address the server names is not a web page", () => {
+    for (const refused of ["data:text/html,<p>demo</p>", "demo-app://run", "file:///tmp/demo", "javascript:alert(1)", "not a url"]) {
+      const html = view({ helpUrl: refused });
+      expect(html, refused).not.toContain("Where to get this key");
+      expect(html, refused).not.toContain("demo-app:");
+      expect(html, refused).toContain("Save securely");
+    }
+  });
+});

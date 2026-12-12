@@ -60,8 +60,7 @@ function readBootSession() {
       return normalizeBootId(runIdentityProbe("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"]));
     }
   } catch {
-    // An unreadable boot id is not a startup failure. The lease simply falls
-    // back to the pid-only protocol this module has always used.
+    // A missing boot ID cannot establish local ownership or prove a reboot.
   }
   return null;
 }
@@ -205,9 +204,8 @@ function processIdentity() {
  * own: the pid and its start time still have to agree the owner is gone, so a
  * lock dropped by a plain open and close of the lock file cannot pass a live
  * owner for a dead one. The verdict is trusted only for a record this machine
- * wrote, which is the one its own identifier marks: a network share may not
- * carry locks between computers, and a record from one names another computer's
- * kernel, so both keep the other-machine refusal (#7390).
+ * wrote according to sameMachine: a network share may not carry locks
+ * between computers (#7390).
  *
  * The lock file is never unlinked (a new file would be another lock) and never
  * opened outside SQLite: closing any other descriptor on it would drop this
@@ -355,12 +353,6 @@ function probeDirectoryLock(leasePath) {
   }
 }
 
-/** This process and the record share one pid namespace, so the pid can be checked. */
-function samePidNamespace(owner) {
-  const ns = pidNamespace();
-  return ns !== null && owner.pidns === ns;
-}
-
 /**
  * true: alive, false: gone, undefined: the lock cannot tell.
  * A free lock removes a marked record only when the pid cannot be checked
@@ -370,7 +362,7 @@ function samePidNamespace(owner) {
 function lockVerdict(owner, lock) {
   if (lock === "held") return true;
   if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && sameMachine(owner)) {
-    if (samePidNamespace(owner)) return undefined;
+    if (!ownerPidIsUnverifiable(owner)) return undefined;
     return false;
   }
   return undefined;
@@ -435,11 +427,18 @@ function ownerIsAlive(owner, lock) {
   return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
-// A missing or unreadable ID proves nothing, even if both probes failed.
-// Use the same proof before trusting a local lock, boot or pid (#7390).
-function sameMachine(record) {
-  const local = machineId();
-  return local !== null && record.mid === local;
+// Known IDs take precedence even if the host names or boot IDs match (#7390).
+// Only pre-ID builds used the host name as fallback. Preserve that rule so
+// upgrading after a crash does not strand their lease across a reboot.
+function sameMachine(record, parentAuthorized = false) {
+  if (record.mid !== undefined && record.mid !== null) {
+    const local = machineId();
+    if (local !== null) return record.mid === local;
+  }
+  if (parentAuthorized) return true;
+  const boot = bootSession();
+  return (boot !== null && record.boot === boot)
+    || (record.mid === undefined && record.host === hostname());
 }
 
 /** What to do when a record really does look like another computer's. */
@@ -762,7 +761,8 @@ function validateChildDelegation(dataDir, encoded) {
   const matchesLiveParent = (owner) => Boolean(owner
     && owner.pid === capability.pid
     && owner.token === capability.token
-    && sameMachine(owner)
+    // The private capability proves delegation even if both probes fail.
+    && sameMachine(owner, true)
     && ownerIsAlive(owner, probeDirectoryLock(parentLeasePath)));
   if (!matchesLiveParent(readOwner(parentLeasePath))) {
     throw invalid();

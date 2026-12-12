@@ -599,7 +599,7 @@ test("a live but unrelated Windows pid reused within the same boot is treated as
   const leasePath = path.join(dataDir, LEASE_NAME);
   const stale = {
     version: 1,
-    // PID reuse is evidence only on the same machine. Legacy records fail closed.
+    // Supply local identity to exercise PID reuse for the current record format.
     mid: recordWrittenByThisProcess(dataDir).mid,
     pid: siblingPid,
     host: hostname(),
@@ -668,13 +668,13 @@ test("process identity does not weaken exclusion: a live owner still blocks", (t
   // be checked from here, in either direction, so the verdict never depends on
   // which pid this namespace happens to hold: this process's own (the reported
   // case), another live one, or none. The same boot id still proves this
-  // computer. Without a boot id (Windows), another hostname cannot be told
-  // apart from another computer and still fails closed.
+  // computer. A known matching machine ID proves it even on Windows,
+  // so only expect the foreign-machine error when both proofs are missing.
   for (const pid of [process.pid, sleeper.pid, 999_999]) {
     plantOver(dataDir, base, { pid, token: randomUUID(), pidns: "pid:[4026532001]", start: 12, host: `${hostname()}-sibling` });
     assert.throws(
       () => acquireDataDirLease(dataDir),
-      base.boot === null ? /already owned by a process on another machine/i : /may already be using this data directory from another container \(process \d+ on .+-sibling\), which cannot be checked from here/i,
+      base.boot === null && base.mid === null ? /already owned by a process on another machine/i : /may already be using this data directory from another container \(process \d+ on .+-sibling\), which cannot be checked from here/i,
     );
   }
   // Without a namespace a local pid cannot settle a legacy Linux record.

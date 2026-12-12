@@ -5,7 +5,7 @@ import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { MODULE_URL, liveSleeper, runNode } from "../scripts/testing/data-dir-lease-processes.mjs";
+import { MODULE_URL, exitedPid, killHard, liveSleeper, runNode, spawnHolder } from "../scripts/testing/data-dir-lease-processes.mjs";
 import { acquireDataDirLease, dataDirLeaseIsActive } from "./data-dir-lease.mjs";
 
 function temporaryDirectory(t) {
@@ -88,37 +88,63 @@ test("a computer carrying the same host name keeps the other's lease, in every r
     return readFileSync(leasePath, "utf8");
   };
   for (const lock of [1, undefined]) {
-    const record = { ...base, mid: OTHER_MACHINE, pid: sleeper.pid, token: randomUUID(), lock };
+    // Without a local machine ID, a matching boot would prove this is local.
+    const boot = base.mid === null ? randomUUID() : base.boot;
+    const record = { ...base, boot, mid: OTHER_MACHINE, pid: sleeper.pid, token: randomUUID(), lock };
     writeFileSync(leasePath, JSON.stringify(record));
     assert.equal(record.host, hostname(), "the two computers carry one host name");
     assert.equal(JSON.parse(kept(leasePath)).mid, OTHER_MACHINE);
     rmSync(leasePath);
   }
-  // A record from before the identifier was written names no machine at all.
-  const { mid: _mid, ...legacy } = base;
+  // Legacy records use the old host/boot rule. Keep the live PID check,
+  // without attributing this test process's start time to the sleeper.
+  const { mid: _mid, start: _start, ...legacy } = base;
   writeFileSync(leasePath, `${JSON.stringify({ ...legacy, pid: sleeper.pid, token: randomUUID(), lock: 1 })}\n`, { mode: 0o600 });
   const planted = readFileSync(leasePath, "utf8");
-  assert.throws(() => acquireDataDirLease(dataDir), /already owned by a process on another machine/i);
+  assert.equal(dataDirLeaseIsActive(dataDir), true);
+  assert.throws(() => acquireDataDirLease(dataDir), /already using this data directory/i);
   assert.equal(readFileSync(leasePath, "utf8"), planted);
 });
 
-test("two unavailable machine IDs never authorize retirement of a live lease", async (t) => {
+test("a crashed legacy owner with only a matching host name can be recovered", async (t) => {
   const { dataDir } = temporaryDirectory(t);
-  const sleeper = liveSleeper(t);
-  // Isolate the cached probes in a child. Simulate an unreadable local ID on
-  // every platform while leaving SQLite and ordinary record reads intact.
-  const result = await runNode(`
+  const lease = acquireDataDirLease(dataDir);
+  const file = path.join(dataDir, readdirSync(dataDir).find((name) => name.endsWith(".lease")));
+  const { mid: _mid, ...legacy } = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(lease.release(), true);
+  writeFileSync(file, JSON.stringify({ ...legacy, boot: null, pid: await exitedPid() }));
+  assert.equal(dataDirLeaseIsActive(dataDir), false);
+  assert.equal(acquireDataDirLease(dataDir).release(), true);
+});
+
+// Isolate cached probes in children. Keep the boot probe independent so a
+// missing machine ID can be tested both with and without a matching boot.
+function unavailableMachine(boot) {
+  return `
     import assert from "node:assert/strict";
     import fs from "node:fs";
     import cp from "node:child_process";
     import { syncBuiltinESMExports } from "node:module";
     import { join } from "node:path";
     const read = fs.readFileSync;
+    const boot = ${JSON.stringify(boot)};
     const unavailable = () => { throw new Error("probe unavailable"); };
-    fs.readFileSync = (file, ...args) => file === "/etc/machine-id" ? unavailable() : read(file, ...args);
-    cp.execFileSync = unavailable;
+    fs.readFileSync = (file, ...args) => {
+      if (file === "/etc/machine-id") return unavailable();
+      if (file === "/proc/sys/kernel/random/boot_id") return boot ?? unavailable();
+      return read(file, ...args);
+    };
+    cp.execFileSync = (command) => command === "/usr/sbin/sysctl" && boot ? boot : unavailable();
     syncBuiltinESMExports();
-    const { acquireDataDirLease, dataDirLeaseIsActive } = await import(${JSON.stringify(MODULE_URL)});
+    const { acquireDataDirLease, acquireDataDirLeaseForProcess, dataDirLeaseIsActive } =
+      await import(${JSON.stringify(MODULE_URL)});
+  `;
+}
+
+test("two unavailable machine IDs never authorize retirement of a live lease", async (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const sleeper = liveSleeper(t);
+  const result = await runNode(`${unavailableMachine(null)}
     const dir = ${JSON.stringify(dataDir)};
     const lease = acquireDataDirLease(dir);
     const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
@@ -134,4 +160,58 @@ test("two unavailable machine IDs never authorize retirement of a live lease", a
     }
   `);
   assert.equal(result.code, 0, result.stderr);
+});
+
+test("a killed owner without a machine ID is recoverable on the same boot", async (t) => {
+  if (process.platform === "win32") return t.skip("Windows has no boot ID probe");
+  const { dataDir } = temporaryDirectory(t);
+  const start = `${unavailableMachine(randomUUID())}
+    const dir = ${JSON.stringify(dataDir)};
+  `;
+  const writer = await runNode(`${start}
+    acquireDataDirLease(dir);
+    process.kill(process.pid, "SIGKILL");
+  `);
+  assert.equal(writer.signal, "SIGKILL", writer.stderr);
+  const reader = await runNode(`${start}
+    const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
+    const record = JSON.parse(read(file, "utf8"));
+    assert.equal(record.mid, null);
+    assert.equal(record.boot, boot);
+    assert.equal(dataDirLeaseIsActive(dir), false);
+    assert.equal(acquireDataDirLease(dir).release(), true);
+  `);
+  assert.equal(reader.code, 0, reader.stderr);
+});
+
+test("a different boot cannot authorize recovery when the machine ID is unavailable", async (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const result = await runNode(`${unavailableMachine(randomUUID())}
+    const dir = ${JSON.stringify(dataDir)};
+    const lease = acquireDataDirLease(dir);
+    const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
+    const record = JSON.parse(read(file, "utf8"));
+    assert.equal(lease.release(), true);
+    for (const mid of [null, "ab".repeat(32)]) {
+      const planted = JSON.stringify({ ...record, mid, boot: "${randomUUID()}", pid: ${await exitedPid()} });
+      fs.writeFileSync(file, planted);
+      assert.equal(dataDirLeaseIsActive(dir), true);
+      assert.throws(() => acquireDataDirLease(dir), /another machine/i);
+      assert.ok(read(file, "utf8") === planted);
+    }
+  `);
+  assert.equal(result.code, 0, result.stderr);
+});
+
+test("a live parent can delegate to a child with neither identity probe", async (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const parent = await spawnHolder(dataDir, { printDelegation: true });
+  t.after(() => killHard(parent.child));
+  const result = await runNode(`${unavailableMachine(null)}
+    const child = acquireDataDirLeaseForProcess(${JSON.stringify(dataDir)});
+    assert.equal(child.delegated, true);
+    assert.equal(child.release(), true);
+  `, parent.delegation);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(dataDirLeaseIsActive(dataDir), true);
 });

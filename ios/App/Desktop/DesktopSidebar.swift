@@ -636,7 +636,7 @@ final class DesktopSidebarFlags: ObservableObject {
 /// opens the achievements; at the right a separate 36 pt round button with
 /// the apps grid opens Plugins. No places: Team map, Automations,
 /// Memory and Browse Bots are rows of the account menu. The rail keeps the
-/// pair button, the round Plugins button and the avatar, stacked.
+/// round Plugins button and the avatar, stacked.
 struct DesktopSidebarFooter: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
@@ -660,11 +660,6 @@ struct DesktopSidebarFooter: View {
                 .buttonStyle(DesktopHoverFill(radius: 8, fill: \.sidebarHover))
                 .accessibilityLabel(Text("Collapse or expand the sidebar"))
                 .accessibilityIdentifier("desktop-sidebar-expand")
-            }
-            if icons, DesktopSettingsSection.available(for: session.surfaceGate).contains(.companion) {
-                AnyView(DesktopRailPhoneButton())
-            }
-            if icons {
                 if session.connection != nil { capabilitiesButton }
                 AnyView(railAccount)
             } else {
@@ -803,32 +798,6 @@ struct DesktopFootCapabilitiesButton: View {
         .desktopTourAnchor("nav-apps")
         .accessibilityLabel(Text("Connections"))
         .accessibilityIdentifier("desktop-sidebar-capabilities")
-    }
-}
-
-/// The rail's phone button (`SidebarPhoneButton`): a 40 pt square, an 18 pt
-/// tablet-and-phone at stroke 1.8, opening Settings > Pair devices.
-struct DesktopRailPhoneButton: View {
-    @Environment(\.desktopTheme) private var theme
-    @EnvironmentObject private var model: DesktopShellModel
-    @State private var hovering = false
-
-    var body: some View {
-        Button {
-            model.settingsSection = .companion
-            model.modal = .settings
-        } label: {
-            DesktopIconView(icon: .tabletSmartphone, size: 18, strokeWidth: 1.8)
-                .foregroundStyle(hovering ? theme.sidebarInk : theme.sidebarInkSecondary)
-                .frame(width: 40, height: 40)
-                .background(hovering ? theme.sidebarHover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .frame(maxWidth: .infinity)
-        .accessibilityLabel(Text("Pair devices"))
-        .accessibilityIdentifier("desktop-sidebar-phone")
     }
 }
 

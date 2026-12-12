@@ -140,6 +140,16 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(names("tabs")).toEqual(["panel:activity", "panel:coding", "panel:library"]);
   });
 
+  it("keeps the page bar through both Settings resets because each owns only its lists", () => {
+    const pageBar = { person: "ada", order: ["comments"], shown: ["comments"] };
+    setUiLayout({ ...defaultUiLayout(), pageBar });
+    mount();
+    for (const group of ["botPanel", "messageBar"]) {
+      click(host.querySelector(`[data-settings-layout="${group}"] [data-layout-reset]`));
+      expect(getUiLayout().pageBar).toEqual(pageBar);
+    }
+  });
+
   it("Reset puts back the defaults of its own lists", () => {
     let layout = hideInZone(defaultUiLayout(), "botPanelButtons", "close");
     layout = hideInZone(layout, "botPage", "panel:library");

@@ -18,19 +18,17 @@ vi.mock("./artifact-windows", async (original) => ({
   dockArtifactWindow: dock,
 }));
 vi.mock("../BotChatWindow", () => ({ BotChatWindow: () => null }));
-vi.mock("../bot-settings/FilesSection", () => ({
-  MenuItem: ({ label, onClick }: { label: string; onClick(): void }) => createElement("button", { onClick }, label),
-}));
+// M-20261212-003 shares Dock between the menu and bar. Exercise the same action through its descriptor.
 vi.mock("../PageViewer", async () => {
   const { useEffect } = await import("react");
   return {
-    PageSurface: ({ pageId, onChange, moreItems }: {
+    PageSurface: ({ pageId, onChange, extraAction }: {
       pageId: string;
       onChange(page: { id: string; botId: string; title: string }): void;
-      moreItems?(close: () => void): ReactNode;
+      extraAction?: import("../PageToolbar").PageAction | null;
     }) => {
       useEffect(() => onChange({ id: pageId, botId: "b1", title: "Sample board" }), []);
-      return moreItems?.(() => {}) ?? null;
+      return extraAction && createElement("button", { onClick: extraAction.run }, extraAction.label);
     },
   };
 });

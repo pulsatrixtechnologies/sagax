@@ -84,6 +84,8 @@ describe("the store side of waits", () => {
 
   it("shows a card with the follow-up, and settles it", () => {
     const id = host.showCard({ ...wait, followUp: "Deploy it." });
+    expect(host.findCard?.(wait.threadId, wait.id)).toBe(id);
+    expect(host.findCard?.(wait.threadId, "other")).toBeUndefined();
     expect(store.message(id!)).toMatchObject({ role: "bot", kind: "options", card: {
       title: "Waiting: the build", subtitle: "Then Scout will: Deploy it.", options: [], answered: "allow", dismissed: true,
       autoApplied: true, requestId: "w1", tool: "wait_until", waitRequest: { waitId: "w1", label: "the build", followUp: "Deploy it." } } });

@@ -208,7 +208,13 @@ scaled-down drawing of its top and its icon, title and "Page"
 (`PageSurface` in src/components/PageViewer.tsx, src/lib/open-page.ts,
 src/lib/page-chat-layout.ts). The header shows the title, Options and Close
 (D-20261211-020). Click the title to rename the page and press Enter to save.
-The menu scrolls in short windows. Each mode keeps its name and Done visible.
+The menu scrolls in short windows. Standalone windows keep their title and
+Options visible at rest, with the last refresh time in Options. Choose
+Customize the bar to show actions, drag rows or press Up or Down on a switch.
+Done returns to Options. The order and switches follow the viewer through
+`sagax.uiLayout.v1` (`pageBar`). Only available actions that fit appear next
+to Options. Each mode shows its pressed icon and a Done check, with names in
+tooltips and accessible labels (M-20261212-002, M-20261212-003).
 Default surface
 for published HTML pages is **stage** (measured reference design 0.78.1 HTML/file
 artifacts and Sagax 0.8.23 iOS): the page covers the mounted conversation and

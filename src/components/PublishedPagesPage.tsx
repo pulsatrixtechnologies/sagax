@@ -37,7 +37,7 @@ import { useCaptionChrome } from "./DesktopCapabilities";
 import { pageErrorText, pageFrameAppearance, previewSrc, usePagesPolicy } from "./page-controls";
 import { SampleWindow, sampleWords, useSamples } from "./PageSamplesGallery";
 import { PageManageDialog, PageShareLayer, shownVersion, type PageLook as Look } from "./PageManageDialog";
-import { PageOpenWindowItem } from "./PageOpenWindowItem";
+import { pageOpenWindowAction } from "./PageOpenWindowItem";
 import { refreshPageRead, usePagesSession } from "./pages-session";
 import { PageSurface } from "./PageViewer";
 import { ArtifactDialogs, useArtifactActions } from "./artifacts/ArtifactsSection";
@@ -390,7 +390,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
             onClose={() => setOpenApp(null)}
             onChange={(next) => setPages((current) => current.map((entry) => (entry.id === next.id ? { ...entry, ...next } : entry)))}
             className="h-full min-h-0"
-            moreItems={(close) => <PageOpenWindowItem page={{ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title }} close={close} />}
+            extraAction={pageOpenWindowAction({ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title })}
           />
         </div>
       )}

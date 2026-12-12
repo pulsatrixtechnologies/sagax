@@ -1,24 +1,28 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import type { Audio } from "../tts/elevenlabs.ts";
-import { candidateProvider, type VoiceKeyCandidate, type VoiceKeyRefusals } from "./voice-keys.ts";
+import { candidateProvider, type VoiceKeyCandidate } from "./voice-keys.ts";
 
 const bindingKey = randomBytes(32);
 
-function bindingFor(who: string, botId: string, candidate: VoiceKeyCandidate, voice: string | undefined): string {
-  return createHmac("sha256", bindingKey)
-    .update(JSON.stringify([who, botId, candidateProvider(candidate), candidate.source, candidate.via, candidate.payerPrincipalId, candidate.key, voice]))
-    .digest("base64url");
-}
-
-/** A later clip must match the original account, bot and voice. */
-export function bindReadAloud(who: string, botId: string, candidates: VoiceKeyCandidate[], refusals: VoiceKeyRefusals, binding: unknown, voiceFor: (provider: ReturnType<typeof candidateProvider>) => string | undefined) {
-  const identify = (entry: VoiceKeyCandidate) => bindingFor(who, botId, entry, voiceFor(candidateProvider(entry)));
-  const candidate = binding !== undefined
-    ? candidates.find((entry) => identify(entry) === binding)
-    : refusals.order(who, candidates)[0]?.candidate;
-  if (!candidate) return undefined;
-  return { candidate, binding: identify(candidate) };
+/** Sign the requested voice and whether the provider actually used its
+ * default. A long reading can outlive the cache of unknown voice names. */
+export function bindReadAloud(who: string, botId: string, candidates: VoiceKeyCandidate[], binding: unknown, voiceFor: (provider: ReturnType<typeof candidateProvider>) => string | undefined) {
+  const identify = (candidate: VoiceKeyCandidate, useDefault: boolean) => {
+    const provider = candidateProvider(candidate);
+    return createHmac("sha256", bindingKey)
+      .update(JSON.stringify([who, botId, provider, candidate.source, candidate.via, candidate.payerPrincipalId, candidate.key, voiceFor(provider), useDefault]))
+      .digest("base64url");
+  };
+  if (binding === undefined) return { candidates, voiceFor, identify };
+  for (const candidate of candidates) {
+    for (const useDefault of [false, true]) {
+      if (identify(candidate, useDefault) === binding) {
+        return { candidates: [candidate], voiceFor: useDefault ? () => undefined : voiceFor, identify: () => binding };
+      }
+    }
+  }
+  return undefined;
 }
 
 export function sendSpeechClip(res: ServerResponse, audio: Audio, headers: Record<string, string>, binding?: string) {

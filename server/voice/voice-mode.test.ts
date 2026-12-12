@@ -1065,6 +1065,56 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
 
   const ORG_ACCOUNT = "grk-ORGACCOUNTfake5Ee6Ff7Gg8Hh";
 
+  describe.each(["/api/bots/b-quasar/voice/speak", "/api/tts/speak"])("read-aloud binding on %s", (path) => {
+    it("binds the account that served after a credit refusal, even after the refusal expires", async () => {
+      const { call, xai, usage, advance } = harness({
+        grokAccount: async () => ACCOUNT, orgAccount: async () => ORG_ACCOUNT,
+        orgMeansForMembers: () => true, serverKey: () => undefined,
+      });
+      xai.synthesize.mockRejectedValueOnce(new Error("The xAI account needs credits to generate speech."));
+      const body = { text: "First.", readAloud: true };
+      const first = await call({ method: "POST", path, body });
+      expect(first.status).toBe(200);
+      const readAloudBinding = first.headers?.["x-read-aloud-binding"];
+      expect(readAloudBinding).toEqual(expect.any(String));
+      advance(VOICE_KEY_REFUSAL_TTL_MS);
+      const next = await call({ method: "POST", path, body: { ...body, text: "Next.", readAloudBinding } });
+      expect(next.status).toBe(200);
+      expect(next.headers?.["x-read-aloud-binding"]).toBe(readAloudBinding);
+      expect(xai.synthesize.mock.calls.map((args) => args[2])).toEqual([ACCOUNT, ORG_ACCOUNT, ORG_ACCOUNT]);
+      expect(usage.map((entry) => entry.via)).toEqual(["org-key", "org-key"]);
+    });
+
+    it("retries a newly refused voice on the same bound account", async () => {
+      const { call, xai } = harness({ grokAccount: async () => ACCOUNT, personalKey: () => MINE_KEY });
+      const body = { text: "First.", voice: "eve", readAloud: true };
+      const first = await call({ method: "POST", path, body });
+      expect(first.status).toBe(200);
+      const readAloudBinding = first.headers?.["x-read-aloud-binding"];
+      expect(readAloudBinding).toEqual(expect.any(String));
+      xai.synthesize.mockRejectedValueOnce(new Error(refusal(404, {}, { voice: true })));
+      const next = await call({ method: "POST", path, body: { ...body, text: "Next.", readAloudBinding } });
+      expect(next.status).toBe(200);
+      expect(next.headers?.["x-read-aloud-binding"]).toBe(readAloudBinding);
+      expect(xai.synthesize.mock.calls.map(([, voice, key]) => [voice, key])).toEqual([["eve", ACCOUNT], ["eve", ACCOUNT], [undefined, ACCOUNT]]);
+    });
+
+    it("keeps the default voice after an unknown saved voice even when the refusal expires", async () => {
+      const { call, xai, advance } = harness({ grokAccount: async () => ACCOUNT, legacyChoice: () => ({ provider: "xai", voice: "eve" }) });
+      xai.synthesize.mockRejectedValueOnce(new Error(refusal(404, {}, { voice: true })));
+      const body = { text: "First.", readAloud: true, ...(path.startsWith("/api/bots") ? { voice: "eve" } : {}) };
+      const first = await call({ method: "POST", path, body });
+      expect(first.status).toBe(200);
+      const readAloudBinding = first.headers?.["x-read-aloud-binding"];
+      expect(readAloudBinding).toEqual(expect.any(String));
+      advance(VOICE_KEY_REFUSAL_TTL_MS);
+      const next = await call({ method: "POST", path, body: { ...body, text: "Next.", readAloudBinding } });
+      expect(next.status).toBe(200);
+      expect(next.headers?.["x-read-aloud-binding"]).toBe(readAloudBinding);
+      expect(xai.synthesize.mock.calls.map(([, voice, key]) => [voice, key])).toEqual([["eve", ACCOUNT], [undefined, ACCOUNT], [undefined, ACCOUNT]]);
+    });
+  });
+
   it("places the organization's Grok account after the person's own forms and before the organization's key (#5200)", async () => {
     const out = await resolveVoiceKeys({
       organization: true, orgMeansForMembers: () => true, serverKey: () => ORG_KEY, hasOwnKey: () => true,

@@ -1359,16 +1359,18 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
       return;
     }
     const speaking = ttsKeys.filter((candidate) => Boolean(adapterOf(candidate)?.synthesize));
-    const bound = options.alignment ? bindReadAloud(who, target.botId, speaking, refusals, record.readAloudBinding, voiceFor) : undefined;
+    const bound = options.alignment ? bindReadAloud(who, target.botId, speaking, record.readAloudBinding, voiceFor) : undefined;
     if (options.alignment && !bound) return json(res, 403, { error: "The selected voice account is unavailable for read aloud." });
     try {
-      const { value: audio, used, skipped } = await tryKeys<Audio>(action, bound ? [bound.candidate] : speaking, (candidate) => {
+      const { value, used, skipped } = await tryKeys(action, bound?.candidates ?? speaking, (candidate) => {
         const provider = candidateProvider(candidate);
-        const synthesize = (voice: string | undefined) => onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options));
-        return bound ? synthesize(voiceFor(provider)) : speakOnKnownVoice(who, candidate, voiceFor(provider), refusals, synthesize, deps.log ?? console.warn, onDefault(provider));
+        const synthesize = async (voice: string | undefined) => ({
+          audio: await onThisKey(candidate, () => adapterOf(candidate)!.synthesize!(text, voice, candidate.key, options)), voice,
+        });
+        return speakOnKnownVoice(who, candidate, (bound?.voiceFor ?? voiceFor)(provider), refusals, synthesize, deps.log ?? console.warn, onDefault(provider));
       });
       usageFor(used)(usageModel(candidateProvider(used), "tts"), text.length);
-      sendSpeechClip(res, audio, keyHeaders(used, skipped), bound?.binding);
+      sendSpeechClip(res, value.audio, keyHeaders(used, skipped), bound?.identify(used, value.voice === undefined));
       return;
     } catch (error) {
       return json(res, 502, failed(action, error));

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** patchRoutineAs (#1388). Pure move from server/index.ts. */
+import { listedRoutine } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createPatchRoutineAs(getHost: () => Host): any {
@@ -15,7 +16,7 @@ function patchRoutineAs(auth: RequestAuth, req: IncomingMessage, id: string, bod
   if (host.routineNeedsRun(auth, host.routineBotId(id)) || host.routineNeedsRun(auth, (body as { botId?: unknown } | null)?.botId)) return { status: 403, body: host.NEEDS_RUN };
   const notYours = routineResultsRefusal(body);
   if (notYours) return { status: 403, body: { error: notYours } };
-  const existingRoutine = host.routines!.listRoutines().find((candidate) => candidate.id === id);
+  const existingRoutine = listedRoutine(host.routines, id);
   const runAsChoice = host.routineRunAsChoice(auth, body, existingRoutine);
   if ("refusal" in runAsChoice) return { status: runAsChoice.refusal.status, body: { error: runAsChoice.refusal.error, code: runAsChoice.refusal.code, ...(runAsChoice.refusal.permission ? { permission: runAsChoice.refusal.permission } : {}) } };
   if (!resolved && existingRoutine && body?.precheck?.source?.type === "tool") {

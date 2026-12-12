@@ -12,6 +12,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const bots: BotRecord[] = [];
   const messages: Array<{ id: string; card?: OptionCardData }> = [];
   const teams = ["", "Work", "Engineering", "Private"];
+  const catalog: Record<string, string[]> = { claude: ["sonnet", "opus"], codex: ["gpt-fixture"] };
   const bot = (id: string, overrides: Partial<BotRecord> = {}) => {
     const value: BotRecord = { id, threadId: `${id}-thread`, name: id, title: "", description: "", soul: "", section: "Work",
       notifications: true, color: "blue", unread: false, createdAt: 1, resumeCursors: {}, modelSelection: { instanceId: "claude", model: "sonnet" },
@@ -47,7 +48,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const service = new TeamSetupRequestService({ store, teams: (_owner) => teams, maxBots: 100, canAccessTeam,
     canPersist, ownsThread: () => sourceExists, targetBusy, deleteBot, autoApply, validateChange,
     validateModel: (selection, current) => {
-      if (!({ claude: ["sonnet", "opus"], codex: ["gpt-fixture"] }[selection.instanceId]?.includes(selection.model))) return "Model is not in the current catalog";
+      if (!(catalog[selection.instanceId]?.includes(selection.model))) return "Model is not in the current catalog";
       return current?.approvalMode === "full" && selection.instanceId !== current.modelSelection.instanceId ? "Existing permissions are incompatible" : null;
     },
     ...(caps ? { driverCapabilities: (instanceId: string) => caps[instanceId] } : {}),
@@ -56,7 +57,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const propose = (operations: unknown[], newTeams: string[] = []) => service.propose({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations, newTeams } });
   const submit = (operations: unknown[], newTeams: string[] = []) => service.submit({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations, newTeams } });
   const resolve = (requestId: string, behavior = "allow") => service.resolve({ botId: chief.id, threadId: chief.threadId, requestId, behavior });
-  return { service, store, chief, peer, bot, teams, propose, submit, resolve, apply, deleteBot, messages, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
+  return { service, store, chief, peer, bot, teams, catalog, propose, submit, resolve, apply, deleteBot, messages, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
 }
 const specialist = (key: string, section: string, modelSelection = { instanceId: "claude", model: "sonnet" }) => ({ action: "create", key,
   fields: { name: key, title: "Specialist", soul: "Finish the assigned work.", section, modelSelection } });
@@ -337,6 +338,32 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { section: "x".repeat(61) } }]))
       .toThrow(/^operations\.0\.fields\.section: [^.]+$/);
   });
+  it("lists every refused model or effort of a plan together, each with its bot, before anything is written", async () => {
+    const h = harness(); h.autoApply.mockReturnValue(true);
+    const outsider = h.bot("Otis", { section: "Private" });
+    const plan = [
+      specialist("Mira", "Work", { instanceId: "claude", model: "made-up" }),
+      specialist("Noor", "Work"),
+      { action: "update", botId: h.peer.id, fields: { modelSelection: { instanceId: "codex", model: "also-made-up" } } },
+      // A bot this Primary Bot may not change is named by the id the plan gave, never by what the server holds on it.
+      { action: "update", botId: outsider.id, fields: { modelSelection: { instanceId: "codex", model: "made-up-too" } } },
+    ];
+    const all = 'New bot "Mira": Model is not in the current catalog\n@Ada: Model is not in the current catalog\nBot Otis: Model is not in the current catalog';
+    expect(() => h.propose(plan)).toThrow(all);
+    await expect(h.submit(plan)).rejects.toThrow(all);
+    expect(h.messages).toHaveLength(0); expect(h.apply).not.toHaveBeenCalled();
+    // One refusal alone names its bot too.
+    expect(() => h.propose(plan.slice(0, 2))).toThrow('New bot "Mira": Model is not in the current catalog');
+    // A card waiting while two of its models left the catalog: confirming it lists both, and writes nothing.
+    const moves = [h.peer, h.bot("Bea")].map((bot) => ({ action: "update", botId: bot.id, fields: { modelSelection: { instanceId: "claude", model: "opus" } } }));
+    h.autoApply.mockReturnValue(false);
+    const card = await h.submit(moves);
+    h.catalog.claude = ["sonnet"];
+    const settled = await h.resolve(card.requestId);
+    expect(settled?.result.state).not.toBe("applied");
+    expect(settled?.result.error).toBe("@Ada: Model is not in the current catalog; @Bea: Model is not in the current catalog");
+    expect(h.apply).not.toHaveBeenCalled();
+  });
   it("rejects unknown models, foreign teams, missing specialists and duplicate names", () => {
     const h = harness();
     expect(() => h.propose([specialist("Mira", "Engineering", { instanceId: "codex", model: "made-up" })])).toThrow(/catalog/);
@@ -407,6 +434,37 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { modelSelection: { instanceId: "codex", model: "gpt-fixture" } } }])).toThrow(/incompatible/);
     h.chief.peers = [];
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { title: "X" } }])).toThrow(/peer scope/);
+  });
+  it("does not name a same-team bot left off the Primary Bot's peers, nor an archived one, when a model is refused", async () => {
+    const refusedModel = { instanceId: "codex", model: "made-up" };
+    const messageOf = (run: () => unknown) => {
+      try { run(); return ""; }
+      catch (error) { return error instanceof Error ? error.message : String(error); }
+    };
+    const h = harness();
+    const aside = h.bot("bot-aside", { name: "Quill", section: "Work" });
+    h.chief.peers = [];
+    const plan = [{ action: "update", botId: aside.id, fields: { modelSelection: refusedModel } }];
+    const peerRefusal = messageOf(() => h.propose(plan));
+    expect(peerRefusal).toBe(`Bot ${aside.id}: Model is not in the current catalog`);
+    expect(peerRefusal).not.toContain("Quill");
+    await expect(h.submit(plan)).rejects.toThrow(peerRefusal);
+
+    const archived = harness();
+    const old = archived.bot("bot-archived", {
+      name: "Archie", section: "Work",
+      temporary: {
+        via: "mcp", createdAt: 1, ownerPrincipalId: null,
+        createdBy: { kind: "person", principalId: "pr_00000000-0000-4000-8000-00000000a9c1" },
+        idleHours: 24, lastActiveAt: 1,
+        archived: { at: 1, by: { kind: "system" }, reason: "expired", purgeAt: 2 },
+      },
+    });
+    const archivedPlan = [{ action: "update", botId: old.id, fields: { modelSelection: refusedModel } }];
+    const archivedRefusal = messageOf(() => archived.propose(archivedPlan));
+    expect(archivedRefusal).toBe(`Bot ${old.id}: Model is not in the current catalog`);
+    expect(archivedRefusal).not.toContain("Archie");
+    await expect(archived.submit(archivedPlan)).rejects.toThrow(archivedRefusal);
   });
   it("routes separately confirmed deletion through lifecycle guards once and never permits self-deletion", async () => {
     const h = harness();

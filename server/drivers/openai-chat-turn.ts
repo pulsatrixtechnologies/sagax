@@ -40,6 +40,7 @@ import {
   stoppedAfter,
 } from "./openai-chat-shared.ts";
 import { ChatRepeatGuard } from "./chat-repeat-guard.ts";
+import { gateRefusal, RefusedBesideReply } from "./refused-beside-reply.ts";
 import { TextCallHoldback, textToolCalls } from "./chat-text-tool-calls.ts";
 import { turnTrace } from "../turns/turn-trace.ts";
 import { chatToolsFingerprint, chatToolsTurnLimit, withWarmTokens, type WarmToolSessions } from "./openai-chat-tools-warm.ts";
@@ -155,6 +156,8 @@ type OpenAIChatTurnState = {
   failure: string | undefined;
   toolFailed: boolean;
   toolStopped: boolean;
+  /** The tool-error stop was only steps the gate refused beside the reply (refused-beside-reply.ts). */
+  refusedAfterReply: boolean;
   correctiveRounds: number;
   denials: string[];
   seenCalls: Set<string>;
@@ -356,6 +359,7 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
       usage: { input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}) },
     } : {}),
     ...(denials.length ? { denials } : {}),
+    ...(!ok && stopReason === "tool_error" && state.refusedAfterReply ? { refusedAfterReply: true } : {}),
   });
   resolveDone();
 }
@@ -382,6 +386,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   let failure: string | undefined;
   let toolFailed = false;
   let toolStopped = false;
+  const refusal = new RefusedBesideReply();
   let correctiveRounds = 0, cutOffs = 0;
   // The room a local model's prompt leaves for its reply in the window its server announces.
   const room = options.localModel ? createReplyRoom(() => chatWindow(options, turn, model), request) : undefined;
@@ -701,7 +706,8 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       // A failure stays pending only until the bot runs tools again: one that went on to use more tools has read the error
       // and reacted (a wrong guess, a bad query, then the right call), so its turn is not failed for it, on any model. The
       // failed step still shows as failed; a failure in the last calls before the answer, or a person's no, still ends it.
-      if (!denials.length) toolFailed = false;
+      if (!denials.length) { toolFailed = false; refusal.reset(); }
+      if (toolFailed && reply.trim()) refusal.spokeAfter();
       const screenshotParts: ChatContentPart[] = [];
       for (const call of completion.toolCalls) {
         abort.signal.throwIfAborted();
@@ -709,6 +715,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
         let started = false;
         let fatal: Error | undefined;
         let skipRepeatCount = false;
+        let gateRefused = false;
         try {
           let args: unknown;
           // A tool with no parameters is often called with empty arguments.
@@ -761,8 +768,8 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             // isolation holds it; never auto-accept here with empty
             // facts (that skipped those holds). Reads with ask:false
             // still run without a card.
-            const allowed = !shown.ask
-              || await approval.ask(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool);
+            const asked = shown.ask ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool) : undefined;
+            const allowed = asked?.allowed ?? true;
             abort.signal.throwIfAborted();
             emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id,
               title: shown.title, ...(shown.toolId ? { tool: shown.toolId } : {}), ...(shownPreview ? { input: shownPreview } : {}),
@@ -773,11 +780,10 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
               // gets the same approval decision as any call of that tool
               result = await tools.execute(call.function.name, args as Record<string, unknown>, abort.signal, async (renamed) => {
                 const renamedPreview = renamed.input === args ? inputPreview : preview(renamed.input);
-                const renamedAllowed = !renamed.ask
-                  || await approval.ask(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool);
+                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool) : undefined;
                 abort.signal.throwIfAborted();
-                if (!renamedAllowed) denials.push(renamed.title);
-                return renamedAllowed;
+                if (again?.allowed === false) { denials.push(renamed.title); gateRefused = gateRefusal(again.source); }
+                return again?.allowed ?? true;
               });
               if (result.images?.length && !seesImages(turn)) {
                 const { images: _dropped, ...rest } = result;
@@ -793,6 +799,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
               }
             } else {
               denials.push(shown.title);
+              gateRefused = gateRefusal(asked?.source);
               result = { ok: false, text: "Permission denied or expired; the tool was not executed." };
             }
           }
@@ -813,7 +820,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           ...base(turn.threadId, turnId), type: "item.completed", itemType: "tool", itemId: call.id, ok: result.ok, output,
           ...(result.ok ? cwToolResult(call.function.name, text) : {}),
         });
-        if (!result.ok) toolFailed = true;
+        if (!result.ok) { toolFailed = true; refusal.failed(gateRefused, Boolean(reply.trim())); }
         messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: result.ok, result: repeatNote ? `${text}\n\n${repeatNote}` : text }) });
         screenshotParts.push(...chatToolImages(call.id, result.images));
         abort.signal.throwIfAborted();
@@ -829,7 +836,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   } finally {
     await finalizeOpenAIChatTurn(ctx, {
       tools, mountIntegrations, toolsFp, toolsReused, usage, hasUsage, costUsd, cachedInput, ok, stopReason, failure,
-      toolFailed, toolStopped, correctiveRounds, denials, seenCalls, nudged, unread, deliveredAsides, model,
+      toolFailed, toolStopped, refusedAfterReply: toolStopped && refusal.holds, correctiveRounds, denials, seenCalls, nudged, unread, deliveredAsides, model,
     });
   }
 }

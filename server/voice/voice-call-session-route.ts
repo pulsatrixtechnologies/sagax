@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import { isVoiceModeLanguage } from "../../shared/voice-mode.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import type { VoiceModeDeps, VoiceTarget } from "./voice-mode.ts";
+import type { VoiceModeDeps, VoiceTarget } from "./voice-mode-types.ts";
 import { parseVoiceAudioTiming } from "./voice-timing.ts";
 
 export const VOICE_CALL_KEYTERM_MAX = 100;

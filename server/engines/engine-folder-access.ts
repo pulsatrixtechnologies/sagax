@@ -18,13 +18,10 @@
 // is skipped for such a pick, skipSubscriptionAuthForLocalInject). None of
 // the four engines a sign-in can expire on (subscriptionDriver) refuses to
 // start without its account for such a pick, so no engine keeps the card.
+import { engineFolderOf } from "./engine-folder.ts";
+export { engineFolderOf } from "./engine-folder.ts";
 import { runsOnNoAccount } from "../../shared/account-hold.ts";
 import type { EngineCredentialPlan, MaterializeDeps, SubscriptionDriver, TurnAccess } from "./engine-credentials.ts";
-
-/** Where a driver reads a person's own folder of the engine. */
-export function engineFolderOf(driver: string, dir: string): { claudeConfigDir: string } | { codexHome: string } | { engineHome: string } {
-  return driver === "claudeAgent" ? { claudeConfigDir: dir } : driver === "codex" ? { codexHome: dir } : { engineHome: dir };
-}
 
 /** An expired sign-in never holds a model of a computer. Every other
  * refusal (the organization's lists, a disabled person, another person's

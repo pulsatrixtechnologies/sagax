@@ -8,7 +8,32 @@ import {
   type ApprovalMode,
   type PersonApprovalMode,
 } from "../../shared/approval-mode.ts";
-import type { BotRecord, TaskRecord } from "../store.ts";
+import type { WireBot, WireTask } from "../../shared/wire.ts";
+
+export interface StoredApproval {
+  /** Creation default used until the current owner chooses a personal mode. */
+  approvalModeFallback?: PersonApprovalMode;
+  /** Server-private elevation journal. Full/Custom executes as Ask until
+   * Electron confirms the exact prepared reply and then activates it over
+   * the utility-process channel. Any marker surviving a restart is revoked
+   * during Store load. */
+  approvalGrant?: {
+    requestId: string;
+    mode: "full" | "custom";
+    phase: "prepared" | "confirmed" | "activated" | "committed";
+    /** Optional existing thread receiving this already-approved bot default. */
+    threadId?: string;
+    /** Composer grant: leave the bot default and other threads unchanged. */
+    threadOnly?: true;
+    /** Copy the saved bot default onto threadId, including standing approvals. */
+    refreshPermissions?: true;
+    /** Explicit bot-wide grant, including existing threads. */
+    allThreads?: true;
+  };
+}
+
+type BotRecord = StoredApproval & Pick<WireBot, "approvalMode" | "autoApprove" | "alwaysAllow">;
+type TaskRecord = Pick<WireTask, "approvalOwn" | "approvalMode" | "autoApprove" | "alwaysAllow">;
 
 export function initialBotApprovalFields(
   fallback: PersonApprovalMode, inherit: boolean, explicitMode?: ApprovalMode,

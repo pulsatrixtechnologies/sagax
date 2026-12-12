@@ -14,8 +14,7 @@ import { dispatchRefusal, retryNote, type RoutineFailureFacts } from "./routine-
 import { isFlowRoutine } from "./routine-readiness.ts";
 import { watchNoteBlock } from "./routine-watch.ts";
 import { routineRunInstructions } from "../../shared/routine-goal.ts";
-import { cloneRun, routineRunStartedByPerson } from "./routines.ts";
-import type { RoutineContinuityCarry, RoutineManagerOptions } from "./routines.ts";
+import { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
 import type { RoutineRetryCause } from "../../shared/routines.ts";
 import type { RoutineContextAttachment, RoutineRun, RoutineRunTrigger } from "./routine-run-types.ts";
 
@@ -51,7 +50,7 @@ export type RoutinePassStartsDeps = {
   rowsHeld: () => number;
   paused: () => boolean;
   /** The store's hooks for the engine: prepareTurn, startTurn, startGoal, engineForRun, memoryHint. */
-  hooks: () => RoutineManagerOptions;
+  hooks: () => RoutineStartHooks;
   /** The run's routine's prompt, or nothing once the routine is gone. */
   storedPrompt: (run: RoutineRun) => string | undefined;
   /** What the run is told to do, built from its routine's prompt: continuity, goal, problems, answers, files. */

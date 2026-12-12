@@ -38,7 +38,7 @@ import { z } from "zod";
 
 import { isPrincipalId } from "../auth/principals.ts";
 import { ORG_BOT_ACCOUNT_DRIVERS, orgBotAccountDriver, type OrgBotAccountDriver } from "../../shared/org-bot-account.ts";
-import { engineFolderOf } from "../engines/engine-folder-access.ts";
+import { engineFolderOf } from "../engines/engine-folder.ts";
 
 export const MAX_ACCOUNT_LABEL = 80;
 const ACCOUNT_ID = /^oba_[\w-]{1,64}$/;

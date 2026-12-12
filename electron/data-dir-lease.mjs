@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, uptime } from "node:os";
 import { dirname, join } from "node:path";
+import { readMachineId } from "./data-dir-lease-machine.mjs";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
 const LEASE_NAME = "openmausbot-server.lease";
@@ -44,17 +45,19 @@ function isPid(value) {
  */
 let cachedBootSession;
 
+function runIdentityProbe(command, args) {
+  return execFileSync(command, args, {
+    encoding: "utf8", timeout: 5_000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"],
+  });
+}
+
 function readBootSession() {
   try {
     if (process.platform === "linux") {
       return normalizeBootId(readFileSync("/proc/sys/kernel/random/boot_id", "utf8"));
     }
     if (process.platform === "darwin") {
-      return normalizeBootId(execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], {
-        encoding: "utf8",
-        timeout: 5_000,
-        stdio: ["ignore", "pipe", "ignore"],
-      }));
+      return normalizeBootId(runIdentityProbe("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"]));
     }
   } catch {
     // An unreadable boot id is not a startup failure. The lease simply falls
@@ -74,47 +77,10 @@ function bootSession() {
   return cachedBootSession;
 }
 
-/**
- * A name is not an identity (2026-12-11, issue #7390). Two computers carrying
- * one host name that share a data directory on a volume whose locks do not
- * cross machines could each read the other's lease as a stale one and remove
- * it, because the record named its owner by host name and pid alone. The boot
- * id cannot settle that either: a share carries the record but not the kernel
- * that wrote it, so both read one boot id there.
- *
- * This identifier belongs to the machine and nothing else, read from its own
- * system and never from the data directory: the folder is what the two share,
- * so a file written there would name the same machine to both. Like the boot
- * id it only ever proves a record DEAD, never alive; an unreadable one is not a
- * failure to start, and the lease falls back to the record checks, which fail
- * closed as they do for a record from an older build.
- */
 let cachedMachineId;
 
-function normalizeMachineId(value) {
-  const id = String(value).trim().replace(/-/g, "").toLowerCase();
-  return MACHINE_ID.test(id) ? id : null;
-}
-
-function readMachineId() {
-  try {
-    if (process.platform === "linux") return normalizeMachineId(readFileSync("/etc/machine-id", "utf8"));
-    if (process.platform === "darwin") {
-      return normalizeMachineId(execFileSync("/usr/sbin/sysctl", ["-n", "kern.uuid"], {
-        encoding: "utf8",
-        timeout: 5_000,
-        stdio: ["ignore", "pipe", "ignore"],
-      }));
-    }
-  } catch {
-    // An unreadable machine id is not a startup failure.
-  }
-  return null;
-}
-
-/** Stable for the machine's lifetime; a platform with no id reports null there. */
 function machineId() {
-  if (cachedMachineId === undefined) cachedMachineId = readMachineId();
+  if (cachedMachineId === undefined) cachedMachineId = readMachineId(runIdentityProbe);
   return cachedMachineId;
 }
 
@@ -389,16 +355,6 @@ function probeDirectoryLock(leasePath) {
   }
 }
 
-/**
- * Whether this kernel sees the owner's lock. A record with no identifier of
- * this machine cannot say whose lock it names: a host name is shared by two
- * computers, and on a share both read one boot id that neither kernel wrote.
- * Such a record falls back to the record checks, which fail closed.
- */
-function lockSeenHere(owner) {
-  return owner.mid === machineId();
-}
-
 /** This process and the record share one pid namespace, so the pid can be checked. */
 function samePidNamespace(owner) {
   const ns = pidNamespace();
@@ -413,7 +369,7 @@ function samePidNamespace(owner) {
  */
 function lockVerdict(owner, lock) {
   if (lock === "held") return true;
-  if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && lockSeenHere(owner)) {
+  if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && sameMachine(owner)) {
     if (samePidNamespace(owner)) return undefined;
     return false;
   }
@@ -479,20 +435,11 @@ function ownerIsAlive(owner, lock) {
   return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
-/**
- * Whether a record was written on this computer. The host name alone cannot
- * say: macOS renames the host when it joins another network, so a lease left
- * by a crash on one network looked like another machine's on the next and the
- * desktop refused to start until the file was deleted by hand (MOCA-270). Two
- * computers that keep one name cannot be told apart by it either (#7390), and
- * a boot id read from a share names a boot neither computer ran.
- *
- * Only the machine's own identifier says so. A record carrying none was
- * written before the identifier existed: it cannot be told apart from another
- * computer's, so it fails closed rather than being read as this one's.
- */
+// A missing or unreadable ID proves nothing, even if both probes failed.
+// Use the same proof before trusting a local lock, boot or pid (#7390).
 function sameMachine(record) {
-  return record.mid === machineId();
+  const local = machineId();
+  return local !== null && record.mid === local;
 }
 
 /** What to do when a record really does look like another computer's. */
@@ -601,10 +548,9 @@ function parseWmiDateTime(value) {
 function processCreationTimeMs(pid) {
   if (process.platform !== "win32") return null;
   try {
-    const output = execFileSync(
+    const output = runIdentityProbe(
       "wmic",
       ["process", "where", `ProcessId=${pid}`, "get", "CreationDate", "/format:csv"],
-      { encoding: "utf8", timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] },
     );
     for (const line of output.split(/\r?\n/)) {
       const trimmed = line.trim();

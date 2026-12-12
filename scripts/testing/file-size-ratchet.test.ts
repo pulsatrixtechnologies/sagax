@@ -130,8 +130,6 @@ const LINES: Record<string, number> = {
   "server/mcp-gate.ts": 1023,
   "src/components/AttachmentPreview.tsx": 1013,
   "server/drivers/acp/opencode-go.ts": 1008,
-  "electron/data-dir-lease-lock-files.node-test.mjs": 1049,
-  "electron/data-dir-lease.mjs": 1004,
   "electron/desktop-bridge.mjs":     990,
   "shared/package-format.ts": 1002,
 };

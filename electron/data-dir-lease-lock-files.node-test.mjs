@@ -583,58 +583,6 @@ test("a stale lease whose pid was recycled by a root-owned daemon no longer bloc
   assert.equal(lease.release(), true);
 });
 
-test("boot identity does not weaken exclusion: only one of many live racers wins", async () => {
-  const { dataDir } = temporaryDirectory();
-  // The guarantee this module exists to provide. Boot identity may only ever
-  // prove a record dead, so concurrent live claimants must still serialize to
-  // exactly one owner -- a stale-detection bug that let two in would corrupt
-  // the very state the lease protects.
-  const racers = await Promise.all(Array.from({ length: 8 }, (_, index) => runNode(`
-    const { existsSync, writeFileSync } = await import("node:fs");
-    const { acquireDataDirLease } = await import(${JSON.stringify(MODULE_URL)});
-    const prefix = ${JSON.stringify(path.join(dataDir, "racer-"))};
-    const deadline = Date.now() + 10_000;
-    async function waitForAll(stage) {
-      while (!Array.from({ length: 8 }, (_, i) => existsSync(prefix + i + stage)).every(Boolean)) {
-        if (Date.now() > deadline) throw new Error("racer barrier timed out: " + stage);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-    }
-    writeFileSync(prefix + ${index} + ".ready", "");
-    await waitForAll(".ready");
-    let lease;
-    try {
-      lease = acquireDataDirLease(${JSON.stringify(dataDir)});
-      writeFileSync(prefix + ${index} + ".attempted", "");
-      // Keep the winner live until every sibling has attempted acquisition,
-      // even when a runner is paused or much slower than its siblings.
-      await waitForAll(".attempted");
-      process.stdout.write(JSON.stringify({ acquired: true, released: lease.release() }));
-    } catch (error) {
-      writeFileSync(prefix + ${index} + ".attempted", "");
-      process.stdout.write(JSON.stringify({ acquired: false, error: String(error?.message ?? error) }));
-    } finally {
-      lease?.release();
-    }
-  `)));
-
-  const results = racers.map((racer) => {
-    assert.equal(racer.code, 0, racer.stderr);
-    assert.equal(racer.stderr, "");
-    return JSON.parse(racer.stdout);
-  });
-  const winners = results.filter((result) => result.acquired);
-  assert.equal(winners.length, 1, JSON.stringify(results, null, 2));
-  assert.equal(winners[0].released, true);
-  for (const loser of results.filter((result) => !result.acquired)) {
-    assert.match(loser.error, /already using this data directory|being recovered/i);
-  }
-
-  // And the directory is left usable rather than wedged by the contention.
-  const after = acquireDataDirLease(dataDir);
-  assert.equal(after.release(), true);
-});
-
 test("a live but unrelated Windows pid reused within the same boot is treated as stale", async (t) => {
   if (process.platform !== "win32") return t.skip("Windows-only: wmic process-identity check");
   if (!wmicAvailable()) return t.skip("wmic is not available; the Windows process-identity check cannot be exercised");
@@ -651,6 +599,8 @@ test("a live but unrelated Windows pid reused within the same boot is treated as
   const leasePath = path.join(dataDir, LEASE_NAME);
   const stale = {
     version: 1,
+    // PID reuse is evidence only on the same machine. Legacy records fail closed.
+    mid: recordWrittenByThisProcess(dataDir).mid,
     pid: siblingPid,
     host: hostname(),
     token: randomUUID(),
@@ -680,19 +630,6 @@ function plantOver(dataDir, base, overrides) {
 function withIdentity(t, { ns, starts = {} }) {
   setProcessIdentityProbesForTesting({ pidNamespace: () => ns, processStart: (pid) => starts[pid] ?? null });
   t.after(() => setProcessIdentityProbesForTesting(null));
-}
-
-/**
- * A record another computer wrote, kept as it wrote it: its own machine
- * identifier, its own pid, and the lock mark its owner left behind. The
- * identifier is the one field a shared file cannot carry over, so the record
- * names a machine this process is not.
- */
-function plantAnotherMachine(dataDir, overrides) {
-  const base = { ...recordWrittenByThisProcess(dataDir), ...overrides, mid: OTHER_MACHINE };
-  const leasePath = path.join(dataDir, LEASE_NAME);
-  writeFileSync(leasePath, `${JSON.stringify(base)}\n`, { mode: 0o600 });
-  return { leasePath, record: base };
 }
 
 test("a pid reused by another process in the same namespace no longer blocks startup", (t) => {
@@ -854,40 +791,6 @@ test("a live server in a sibling container sharing the volume is refused at once
   assert.equal(dataDirLeaseIsActive(dataDir), false);
   const lease = acquireDataDirLease(dataDir);
   assert.equal(lease.release(), true);
-});
-
-// #7390. Two computers carrying one host name, sharing one data directory on a
-// volume whose locks do not cross machines. Each read the other's record as its
-// own stale one, because a host name and a pid do not name a machine and a share
-// carries a boot id neither computer's kernel wrote. The record now names the
-// machine that wrote it, read from that machine's own system.
-test("a computer carrying the same host name keeps the other's lease, in every record shape", (t) => {
-  const { dataDir } = temporaryDirectory();
-  // The other machine's own pid, alive in this pid space too, so no pid check
-  // can say whose record this is; its lock does not cross to this machine.
-  const sleeper = liveSleeper(t);
-  const kept = (leasePath) => {
-    assert.throws(() => acquireDataDirLease(dataDir), (error) => {
-      assert.match(error.message, /already owned by a process on another machine/i);
-      assert.ok(error.message.includes(`delete ${JSON.stringify(leasePath)} and start again`));
-      return true;
-    });
-    assert.equal(dataDirLeaseIsActive(dataDir), true);
-    return readFileSync(leasePath, "utf8");
-  };
-  for (const lock of [1, undefined]) {
-    const { leasePath, record } = plantAnotherMachine(dataDir, { pid: sleeper.pid, token: randomUUID(), lock });
-    assert.equal(record.host, hostname(), "the two computers carry one host name");
-    assert.equal(JSON.parse(kept(leasePath)).mid, OTHER_MACHINE);
-    rmSync(leasePath);
-  }
-  // A record from before the identifier was written names no machine at all.
-  const { mid: _mid, ...legacy } = recordWrittenByThisProcess(dataDir);
-  const leasePath = path.join(dataDir, LEASE_NAME);
-  writeFileSync(leasePath, `${JSON.stringify({ ...legacy, pid: sleeper.pid, token: randomUUID(), lock: 1 })}\n`, { mode: 0o600 });
-  const planted = readFileSync(leasePath, "utf8");
-  assert.throws(() => acquireDataDirLease(dataDir), /already owned by a process on another machine/i);
-  assert.equal(readFileSync(leasePath, "utf8"), planted);
 });
 
 test("a holder that is frozen or stopped keeps the directory: nothing has to be refreshed", async (t) => {

@@ -84,8 +84,8 @@ describe("Sagax data-directory lease", () => {
       lock: 1,
     });
     expect(boot === null || (typeof boot === "string" && boot.length > 0)).toBe(true);
-    // Windows has no machine identifier to read, so mid is null there.
-    expect(mid === null || (typeof mid === "string" && /^[0-9a-f]{1,64}$/.test(mid))).toBe(true);
+    // An unavailable probe writes null. A successful one stores only the SHA-256 digest.
+    expect(mid === null || (typeof mid === "string" && /^[0-9a-f]{64}$/.test(mid))).toBe(true);
     expect(Object.keys(stored).filter((key) => key !== "pidns" && key !== "start").sort()).toEqual(
       ["boot", "createdAt", "host", "lock", "mid", "pid", "token", "uptime", "version"],
     );

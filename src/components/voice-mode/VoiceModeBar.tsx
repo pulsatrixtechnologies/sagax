@@ -213,7 +213,9 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
       call.interrupt();
       setPreviewing({ id: voiceId, loading: true });
       const raw = voices?.find((voice) => voice.id === voiceId)?.label ?? voiceId;
-      const label = readableOr(shownVoiceName(raw, { provider: settings.tts }), t("ids.customVoice"));
+      const label = voiceId
+        ? readableOr(shownVoiceName(raw, { provider: settings.tts }), t("ids.customVoice"))
+        : t("voiceProviders.localDefault");
       const unsubscribe = speaker.subscribe((snapshot) => {
         if (snapshot.status === "speaking") setPreviewing((current) => (current?.id === voiceId ? { id: voiceId, loading: false } : current));
       });

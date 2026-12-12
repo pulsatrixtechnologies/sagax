@@ -2,6 +2,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { activeLocale, loadLocale, setLocale } from "@/lib/i18n";
 import { VoiceModeSettingsPanel, type VoiceModeSettingsPanelProps } from "./VoiceModeSettingsPanel";
 
 const VOICES = [
@@ -174,19 +175,73 @@ describe("VoiceModeSettingsPanel", () => {
     expect(markup).toMatch(/aria-selected="true"[^>]*data-value="marin"|data-value="marin"[^>]*aria-selected="true"/);
   });
 
+  function pressVoiceKey(p: VoiceModeSettingsPanelProps, id: string, key: string) {
+    const list = elements(VoiceModeSettingsPanel(p)).find((el) => el.props["data-voice-list"] === "voice" && el.props["aria-label"] === "Voice");
+    const event = {
+      key, preventDefault() {},
+      target: { closest: () => ({ getAttribute: () => id }) },
+      currentTarget: { querySelector: () => null },
+    };
+    (list!.props.onKeyDown as (e: typeof event) => void)(event);
+  }
+
   it("moves the voice grid by one card with the arrow keys", () => {
     const p = props();
-    // The voice list is a listbox; the speed row carries the same name on its slider.
-    const list = elements(VoiceModeSettingsPanel(p)).find((el) => el.props["data-voice-list"] === "voice" && el.props["aria-label"] === "Voice");
-    (list!.props.onKeyDown as (event: { key: string; preventDefault(): void; target: { closest(selector: string): { getAttribute(name: string): string | null } | null }; currentTarget: { querySelector(): null } }) => void)({
-      key: "ArrowRight",
-      preventDefault() {},
-      // Ara is the default card and comes first in the grid, so right goes
-      // to the next card, altair; down from altair leaves the grid and stays.
-      target: { closest: () => ({ getAttribute: () => "ara" }) },
-      currentTarget: { querySelector: () => null },
+    // The old expectation counted Ara twice. In the rendered order Altair,
+    // Ara, Atlas, the card to the right of Ara is Atlas.
+    pressVoiceKey(p, "ara", "ArrowRight");
+    expect(p.onChange).toHaveBeenCalledWith({ voice: "atlas" });
+  });
+
+  it("moves one card right or one row down from a default in first position", () => {
+    const p = props({ voices: [VOICES[1]!, { id: "eve", label: "Eve" }, { id: "leo", label: "Leo" }] });
+    pressVoiceKey(p, "ara", "ArrowRight");
+    expect(p.onChange).toHaveBeenLastCalledWith({ voice: "eve" });
+    pressVoiceKey(p, "ara", "ArrowDown");
+    expect(p.onChange).toHaveBeenLastCalledWith({ voice: "leo" });
+  });
+
+  it("resets a saved local voice when the catalog names no default", () => {
+    const p = props({
+      settings: { voice: "willow", speed: 1, language: "auto", tts: "chatterbox" },
+      voices: [{ id: "willow", label: "Willow" }, { id: "default", label: "River" }],
     });
-    expect(p.onChange).toHaveBeenCalledWith({ voice: "altair" });
+    const tree = elements(VoiceModeSettingsPanel(p));
+    const cards = tree.filter((el) => "data-voice-card" in el.props);
+    expect(cards.map((el) => el.props["data-voice-card"])).toEqual(["", "willow", "default"]);
+    const pick = elements(cards[0]).find((el) => el.type === "button" && !("data-preview" in el.props));
+    (pick!.props.onClick as () => void)();
+    expect(p.onChange).toHaveBeenCalledWith({ voice: "" });
+    pressVoiceKey(p, "willow", "ArrowLeft");
+    expect(p.onChange).toHaveBeenNthCalledWith(2, { voice: "" });
+    const reset = html({ ...p, settings: { ...p.settings, voice: "" } });
+    expect(reset).toContain('aria-selected="true" data-value="" data-voice-card=""');
+    expect(reset.match(/>Default</g)).toHaveLength(1);
+  });
+
+  it("uses the named local default without adding an empty alternative", () => {
+    const markup = html(props({
+      settings: { voice: "", speed: 1, language: "auto", tts: "chatterbox" },
+      voices: [{ id: "sky", label: "Sky" }, { id: "river", label: "River", isDefault: true }],
+    }));
+    expect(markup).not.toContain('data-voice-card=""');
+    expect(markup).toContain('aria-selected="true" data-value="river"');
+    expect(markup.match(/data-voice-default=""/g)).toHaveLength(1);
+  });
+
+  it("localizes both the supplied and the added empty card in French", async () => {
+    const previous = activeLocale();
+    try {
+      await loadLocale("fr-CA");
+      for (const voices of [[{ id: "", label: "Default" }], [{ id: "sky", label: "Sky" }]]) {
+        const markup = html(props({ settings: { voice: "", speed: 1, language: "auto", tts: "chatterbox" }, voices }));
+        expect(markup.match(/data-voice-card=""/g)).toHaveLength(1);
+        expect(markup).toContain(">Par défaut<");
+        expect(markup).not.toContain("Default");
+      }
+    } finally {
+      setLocale(previous);
+    }
   });
 
   // A local speech server that publishes no voice lists one unnamed card: the

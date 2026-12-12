@@ -275,21 +275,15 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
   const showSpeed = Boolean(speeds && speeds.length > 0);
   const showLanguage = Boolean(languages && languages.length > 0);
   const accentColor = accent || "var(--color-accent)";
-  // A local speech server that publishes no voice lists one card with the
-  // empty id: the server's default. Picking it stores "" and the panel keeps
-  // that card selected.
   const listed = voices?.filter((voice) => voice.id) ?? [];
-  const unnamed = Boolean(voices?.some((voice) => !voice.id));
   const defaultId = providerDefaultVoiceId(settings.tts, listed);
-  // With only the empty card there is nothing to mark beside it.
-  const markedDefaultId = listed.length ? defaultId : undefined;
-  const defaultCardId = unnamed ? "" : markedDefaultId ?? "";
-  // The card the arrow keys move to, unnamed card included.
-  const cardIds = [defaultCardId, ...listed.map((voice) => voice.id)];
-  const chosen = settings.voice === "" ? defaultCardId : settings.voice;
-  // The cards on screen: the unnamed default card of a local server, else the
-  // voices with an id.
-  const cards = voices === null ? [] : unnamed ? voices : listed;
+  // A local server without a named default reads "" as its own choice.
+  // Normalize its placeholder and a names-only catalog to one localized card.
+  const cards = voices && defaultId === ""
+    ? [{ id: "", label: t("voiceProviders.localDefault") }, ...listed]
+    : listed;
+  const cardIds = cards.map((voice) => voice.id);
+  const chosen = settings.voice || defaultId;
 
   return (
     <div className="flex flex-col px-1 pb-2" data-voice-settings>
@@ -330,7 +324,7 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
               const next = voiceCardStep(cardIds, card.getAttribute("data-voice-card") ?? "", event.key);
               if (next === undefined || next === card.getAttribute("data-voice-card")) return;
               event.preventDefault();
-              onChange({ voice: defaultCardId === next && unnamed ? "" : next });
+              onChange({ voice: next });
               onOpen(null);
               const list = event.currentTarget as { querySelector?: (selector: string) => { focus?: () => void } | null };
               const escapeId = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(next) : next;
@@ -339,13 +333,13 @@ export function VoiceModeSettingsPanel(props: VoiceModeSettingsPanelProps) {
           >
             {cards.map((voice) => {
               const selected = chosen === voice.id;
-              const markedDefault = voice.id !== "" && voice.id === markedDefaultId;
+              const markedDefault = voice.id !== "" && voice.id === defaultId;
               const playing = previewing?.id === voice.id;
               const voiceName = shownVoiceName(voice.label, { provider: settings.tts, own: voice.own });
               const trait = voice.id ? voiceTraitText(settings.tts, voice.id) || providerDescription(voice) : "";
               return (
                 <VoiceCard
-                  key={voice.id || "default"}
+                  key={voice.id}
                   voice={voice.id}
                   selected={selected}
                   markedDefault={markedDefault}

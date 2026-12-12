@@ -21,7 +21,7 @@ export function EmbeddedLibraryPage({ title, onClose, children, footer, actions,
 }) {
   const root = useRef<HTMLDivElement>(null);
   const { fullscreen, toggle } = useOsFullscreen();
-  const bar = usePageBar(false, true);
+  const bar = usePageBar(false);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (!fullscreen && !root.current?.closest("[inert]") && pageHandlesEscape(event)) onClose();

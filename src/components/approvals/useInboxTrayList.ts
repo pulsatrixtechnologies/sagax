@@ -1,0 +1,328 @@
+// The Inbox tray's list [D-20261212-052]: the same state the Inbox screen
+// kept (the server's list, kept fresh; the filters; what was just answered;
+// the request that is open; the ticks of a bulk answer; Ignore and Restore),
+// over the same routes. The tray only draws it (InboxTray.tsx). An answered
+// request folds to its outcome and stays in its place until the tray closes.
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+
+import { bulkPlan, DEFAULT_INBOX_FILTERS, filterInbox, sortInbox, type InboxApproval, type InboxFilters } from "../../../shared/approvals-inbox";
+import { JOURNAL_DEFAULT_DAYS, type JournalEntry } from "../../../shared/action-journal";
+import { useJournal } from "@/lib/action-journal";
+import { bulkAnswer, inboxChatTarget, setInboxIgnored, useHeldSignals, useInbox } from "@/lib/approvals-inbox";
+import { t } from "@/lib/i18n";
+import { inboxWaitingTotal, useInboxNotices, type InboxNotice } from "@/lib/inbox-notices";
+import { closeInboxTray, type InboxTrayOpen } from "@/lib/inbox-tray";
+import { readableErrorMessage } from "@/lib/readable-error";
+import { useShowThreads } from "@/lib/thread-preferences";
+import { openNotificationTarget, useStore, type Bot } from "@/state/store";
+import { selectionAfterRemoval } from "./inbox-keys";
+
+/** An answered card stays hidden this long while the server catches up;
+ * still listed after that, the answer did not go through and it returns. */
+const ANSWERED_HIDE_MS = 10_000;
+/** How long a line about a bulk answer or a refused answer stays. */
+const NOTE_MS = 6_000;
+
+export type InboxDecision = "allow" | "deny" | "answer" | "skip";
+
+/** What an answered request folds to, in its place in the tray. */
+export interface InboxOutcome {
+  entry: InboxApproval;
+  decision: InboxDecision;
+  /** the answer in words, when the card gave one */
+  detail?: string;
+}
+
+/** One line of the Waiting stack: a request, its outcome once answered, or one of the app's notices. */
+export type InboxStackItem =
+  | { key: string; kind: "request"; entry: InboxApproval }
+  | { key: string; kind: "outcome"; outcome: InboxOutcome }
+  | { key: string; kind: "notice"; notice: InboxNotice };
+
+export const noticeKey = (notice: Pick<InboxNotice, "id">): string => `notice:${notice.id}`;
+
+/** A bulk answer may cover it (a Deny covers a card that needs a security key). */
+export const bulkable = (entry: InboxApproval): boolean => entry.decidable && (entry.bulk === true || entry.bulk === "needs-key");
+
+function useNow(refreshed: unknown): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => { if (refreshed) setNow(Date.now()); }, [refreshed]);
+  return now;
+}
+
+/** The ticks of a bulk answer and its confirmation. */
+function useInboxBulk(shown: readonly InboxApproval[], settle: (key: string) => void, refresh: () => Promise<void>, say: (note: string) => void) {
+  const [selecting, setSelecting] = useState(false);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [confirm, setConfirm] = useState<"allow" | "deny" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const keys = useMemo(() => shown.map((entry) => entry.key), [shown]);
+  // Ticks only on cards still listed.
+  useEffect(() => {
+    setChecked((was) => {
+      const next = new Set([...was].filter((key) => keys.includes(key)));
+      return next.size === was.size ? was : next;
+    });
+  }, [keys]);
+  const toggle = useCallback((key: string) => {
+    setSelecting(true);
+    setChecked((was) => {
+      const next = new Set(was);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+  const stop = useCallback(() => { setSelecting(false); setChecked(new Set()); }, []);
+  const decidable = useMemo(() => shown.filter(bulkable), [shown]);
+  const checkedEntries = useMemo(() => shown.filter((entry) => checked.has(entry.key)), [shown, checked]);
+  const run = async (always = false) => {
+    if (!confirm) return;
+    const plan = bulkPlan(checkedEntries, confirm);
+    setBusy(true);
+    try {
+      const out = await bulkAnswer(confirm, plan.answered, always);
+      for (const result of out.results) if (result.ok) settle(result.key);
+      void refresh();
+      const left = checkedEntries.length - out.answered;
+      say(t(confirm === "allow" ? "approvals.bulk.doneAllow" : "approvals.bulk.doneDeny", { count: out.answered }) + (left > 0 ? ` ${t("approvals.bulk.left", { count: left })}` : ""));
+      stop();
+    } catch (cause) {
+      say(readableErrorMessage(cause, t("approvals.error")));
+    } finally {
+      setConfirm(null);
+      setBusy(false);
+    }
+  };
+  return {
+    selecting, checked, confirm, busy, decidable, checkedEntries,
+    allChecked: decidable.length > 0 && decidable.every((entry) => checked.has(entry.key)),
+    toggle, stop, run, setConfirm,
+    start: () => setSelecting(true),
+    checkAll: () => { setSelecting(true); setChecked(new Set(decidable.map((entry) => entry.key))); },
+    clear: () => setChecked(new Set()),
+  };
+}
+
+export type InboxBulk = ReturnType<typeof useInboxBulk>;
+
+export interface InboxTrayList {
+  filters: InboxFilters;
+  patch: (next: Partial<InboxFilters>) => void;
+  clearFilters: () => void;
+  filtered: boolean;
+  viewingIgnored: boolean;
+  loading: boolean;
+  error: boolean;
+  journalError: boolean;
+  now: number;
+  bots: ReadonlyMap<string, Bot>;
+  scopes: { org: boolean; team: boolean };
+  /** every request the filters apply to (the bot filter counts them) */
+  all: readonly InboxApproval[];
+  /** the ignored requests, for the Ignored view and "Restore all" */
+  ignored: readonly InboxApproval[];
+  shown: readonly InboxApproval[];
+  stack: readonly InboxStackItem[];
+  /** the requests that were not there on the previous read: their row slides in */
+  arrived: ReadonlySet<string>;
+  /** the keys J and K walk: the waiting requests, then the notices */
+  keys: readonly string[];
+  selected: string | null;
+  setSelected: Dispatch<SetStateAction<string | null>>;
+  current: InboxApproval | null;
+  /** the Waiting tab's number, the bell's own */
+  pendingCount: number;
+  note: string | null;
+  held: ReturnType<typeof useHeldSignals>;
+  history: NonNullable<ReturnType<typeof useInbox>["data"]>["history"];
+  journal: ReturnType<typeof useJournal>;
+  journalDays: number;
+  setJournalDays: (days: number) => void;
+  bulk: InboxBulk;
+  changingIgnore: string | null;
+  onDecided: (entry: InboxApproval, decision: InboxDecision, detail?: string) => void;
+  onDecideFailed: (key: string) => void;
+  changeIgnored: (entry: InboxApproval, ignored: boolean) => Promise<void>;
+  restoreAll: () => Promise<void>;
+  skip: (entry: InboxApproval) => void;
+  openChat: (entry: InboxApproval) => void;
+  openHeld: (target: { botId?: string; threadId?: string }) => void;
+  openJournalThread: (entry: JournalEntry) => void;
+  cancelTurn: (entry: InboxApproval) => void;
+}
+
+/** Skipped without an answer, never denied (#3471): the conversation's own
+ * skip, for a question and for a permission. Null where the card has none. */
+export function inboxSkipAction(entry: InboxApproval): { type: "skipCard"; threadId: string; requestId: string; tool?: true } | null {
+  if (!entry.decidable || entry.proactiveId) return null;
+  if (entry.kind === "question") return { type: "skipCard", threadId: entry.threadId, requestId: entry.requestId };
+  if (entry.kind === "permission") return { type: "skipCard", threadId: entry.threadId, requestId: entry.requestId, tool: true };
+  return null;
+}
+
+export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
+  const { state, dispatch } = useStore();
+  const [filters, setFilters] = useState<InboxFilters>(request.filters);
+  const patch = useCallback((next: Partial<InboxFilters>) => setFilters((was) => ({ ...was, ...next })), []);
+  const [selected, setSelected] = useState<string | null>(request.key);
+  // A second entry while the tray is open moves it to what that entry asks for.
+  const seen = useRef(request.nonce);
+  useEffect(() => {
+    if (seen.current === request.nonce) return;
+    seen.current = request.nonce;
+    setFilters(request.filters);
+    if (request.key) setSelected(request.key);
+  }, [request]);
+
+  // The store's own count of conversations waiting on the person: a change
+  // there reloads the list at once instead of waiting for the next poll.
+  const signal = useMemo(() => state.bots
+    .flatMap((bot) => (bot.tasks ?? []).filter((task) => task.activity === "waiting-on-you").map((task) => task.threadId))
+    .sort().join(","), [state.bots]);
+  const viewingIgnored = filters.scope === "ignored";
+  const notices = useInboxNotices();
+  const { data, error, refresh, arrived } = useInbox(filters.tab === "history", signal, filters.tab === "pending");
+  // #4233: what waited while the person was quiet, read here (brief or not)
+  const held = useHeldSignals(data?.held, filters.tab === "pending");
+  // 2026-10-26: the Journal tab reads its own route, only while it is open
+  const [journalDays, setJournalDays] = useState(JOURNAL_DEFAULT_DAYS);
+  const journal = useJournal(filters.tab === "journal", journalDays);
+  const now = useNow(data);
+  const bots = useMemo(() => new Map(state.bots.map((bot) => [bot.id, bot])), [state.bots]);
+
+  const [answered, setAnswered] = useState<Map<string, number>>(new Map());
+  const [outcomes, setOutcomes] = useState<Map<string, InboxOutcome>>(new Map());
+  const active = useMemo(() => sortInbox((data?.pending ?? []).filter((entry) => {
+    const at = answered.get(entry.key);
+    return at === undefined || now - at > ANSWERED_HIDE_MS;
+  })), [data, answered, now]);
+  const ignored = useMemo(() => sortInbox(data?.ignored ?? []), [data]);
+  const all = viewingIgnored ? ignored : active;
+  const shown = useMemo(() => filterInbox(all, filters), [all, filters]);
+  const stack = useMemo<InboxStackItem[]>(() => {
+    if (viewingIgnored) return [];
+    const live = new Set(shown.map((entry) => entry.key));
+    const done = filterInbox([...outcomes.values()].filter((outcome) => !live.has(outcome.entry.key)).map((outcome) => outcome.entry), filters);
+    const requests = sortInbox([...shown, ...done]).map((entry): InboxStackItem => live.has(entry.key)
+      ? { key: entry.key, kind: "request", entry }
+      : { key: entry.key, kind: "outcome", outcome: outcomes.get(entry.key)! });
+    return [...requests, ...notices.map((notice): InboxStackItem => ({ key: noticeKey(notice), kind: "notice", notice }))];
+  }, [shown, outcomes, notices, filters, viewingIgnored]);
+  const keys = useMemo(() => stack.filter((item) => item.kind !== "outcome").map((item) => item.key), [stack]);
+  const keysRef = useRef(keys);
+  keysRef.current = keys;
+
+  // Something is always open while the stack has something to answer.
+  useEffect(() => {
+    if (!data || (selected && keys.includes(selected))) return;
+    setSelected(keys[0] ?? null);
+  }, [data, keys, selected]);
+  // Forget answered cards the server no longer lists.
+  useEffect(() => {
+    if (!data) return;
+    const live = new Set(data.pending.map((entry) => entry.key));
+    setAnswered((was) => {
+      const next = new Map([...was].filter(([key]) => live.has(key)));
+      return next.size === was.size ? was : next;
+    });
+  }, [data]);
+
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(null), NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+
+  const settle = useCallback((key: string) => {
+    setAnswered((was) => new Map(was).set(key, Date.now()));
+    setSelected((was) => (was === key ? selectionAfterRemoval(keysRef.current, key) : was));
+  }, []);
+  const onDecided = useCallback((entry: InboxApproval, decision: InboxDecision, detail?: string) => {
+    setOutcomes((was) => new Map(was).set(entry.key, { entry, decision, ...(detail ? { detail } : {}) }));
+    settle(entry.key);
+    void refresh();
+  }, [settle, refresh]);
+  // The server refused the answer (a key cancelled, 403, 409): the card
+  // comes back as it was, open, with a line saying so.
+  const onDecideFailed = useCallback((key: string) => {
+    setAnswered((was) => { if (!was.has(key)) return was; const next = new Map(was); next.delete(key); return next; });
+    setOutcomes((was) => { if (!was.has(key)) return was; const next = new Map(was); next.delete(key); return next; });
+    setSelected(key);
+    setNote(t("approvals.answerFailed"));
+    void refresh();
+  }, [refresh]);
+  const bulk = useInboxBulk(viewingIgnored ? [] : shown, settle, refresh, setNote);
+
+  const [changingIgnore, setChangingIgnore] = useState<string | null>(null);
+  const changeIgnored = async (entry: InboxApproval, hide: boolean) => {
+    setChangingIgnore(entry.key);
+    try {
+      await setInboxIgnored(entry, hide);
+      if (selected === entry.key) setSelected(selectionAfterRemoval(keys, entry.key));
+      await refresh();
+    } catch (cause) {
+      setNote(readableErrorMessage(cause, t("approvals.error")));
+    } finally {
+      setChangingIgnore(null);
+    }
+  };
+  const restoreAll = async () => {
+    try {
+      for (const entry of ignored) await setInboxIgnored(entry, false);
+      patch({ scope: "all" });
+      await refresh();
+    } catch (cause) {
+      setNote(readableErrorMessage(cause, t("approvals.error")));
+    }
+  };
+
+  // the same routing as a notification: a room's task opens its room, then
+  // the task; a bot's topic opens where the single stream shows it. The
+  // conversation is behind the tray, so the tray gets out of its way.
+  const showThreads = useShowThreads();
+  const open = (target: { botId: string; threadId: string; cardId?: string }) => {
+    openNotificationTarget(dispatch, target, state, showThreads);
+    closeInboxTray();
+  };
+  const skip = (entry: InboxApproval) => {
+    const action = inboxSkipAction(entry);
+    if (!action) return;
+    dispatch(action);
+    onDecided(entry, "skip");
+  };
+  const cancelTurn = (entry: InboxApproval) => {
+    const group = state.groups.find((candidate) => candidate.threadId === entry.threadId || candidate.tasks?.some((task) => task.threadId === entry.threadId));
+    if (group) dispatch({ type: "interruptGroup", groupId: group.id, threadId: entry.threadId });
+    else dispatch({ type: "interrupt", botId: entry.botId, threadId: entry.threadId });
+  };
+
+  const waiting = (data?.count ?? data?.pending.length ?? 0) - (data?.pending.filter((entry) => answered.has(entry.key)).length ?? 0);
+  return {
+    filters, patch,
+    clearFilters: () => setFilters((was) => ({ ...DEFAULT_INBOX_FILTERS, tab: was.tab, q: was.q })),
+    filtered: filters.scope !== "all" || Boolean(filters.bot) || Boolean(filters.kind) || filters.risky,
+    viewingIgnored,
+    loading: !data && !error,
+    error: Boolean(error),
+    journalError: Boolean(journal.error),
+    now, bots,
+    scopes: data?.scopes ?? { org: false, team: false },
+    all, ignored, shown, stack, arrived, keys, selected, setSelected,
+    current: shown.find((entry) => entry.key === selected) ?? null,
+    pendingCount: inboxWaitingTotal(waiting, notices),
+    note, held,
+    history: data?.history ?? [],
+    journal, journalDays, setJournalDays, bulk, changingIgnore,
+    onDecided, onDecideFailed, changeIgnored, restoreAll, skip,
+    openChat: (entry) => open(inboxChatTarget(entry)),
+    openHeld: (target) => { if (target.botId && target.threadId) open({ botId: target.botId, threadId: target.threadId }); },
+    openJournalThread: (entry) => open({ botId: entry.botId, threadId: entry.threadId }),
+    cancelTurn,
+  };
+}

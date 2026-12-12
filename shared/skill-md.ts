@@ -122,7 +122,9 @@ export function parseSkillMd(raw: string): ParsedSkill | { error: string } {
  * are the three patterns the public registry audits actually caught. */
 export function scanSkillText(raw: string): string[] {
   const warnings: string[] = [];
-  if (/[A-Za-z0-9+/]{120,}={0,2}/.test(raw)) {
+  // Encoders commonly wrap at 64 or 76 columns. Require a full continuation line.
+  const blob = /[A-Za-z0-9+/]{120,}|[A-Za-z0-9+/]{60,}\r?\n[A-Za-z0-9+/]+={0,2}(?=\r?\n|$)/;
+  if (blob.test(raw)) {
     warnings.push("contains a long base64-looking blob — a common wrapper for hidden instructions or payloads");
   }
   if (/\b(curl|wget)\b[^\n]{0,200}\|\s*(ba|z|da)?sh\b/.test(raw)) {

@@ -121,8 +121,8 @@ describe("the rows' and cards' three dots menus", () => {
     "src/components/BrowserPanel.tsx-parts/LiveBrowserView.tsx",
     "src/components/RoutineCalendarPage.tsx",
     "src/components/RoutineToggleLine.tsx",
-    // the Approvals screen's filter menus, in their own file since #7098
-    "src/components/approvals/ApprovalsFilterBar.tsx",
+    // the Inbox tray's Filters and More options menus (D-20261212-052)
+    "src/components/approvals/InboxTrayMenus.tsx",
     "src/components/settings/OwnAvatarField.tsx",
     "src/components/my-profile/MyProfilePage.tsx-parts/ProfileAvatar.tsx",
     "src/components/settings/AccountCard.tsx",

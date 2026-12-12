@@ -5,7 +5,7 @@ import type { Bot, InstanceInfo, ModelSelection } from "@/state/store";
 import { InstanceProviderMark } from "../ProviderIcons";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { COMPACT_SQUARE } from "@/lib/compact-chip";
+import { COMPACT_SQUARE, COMPOSER_CHIP } from "@/lib/compact-chip";
 import { autoChipLabel } from "@/lib/auto-model";
 import { effortLabel } from "@/lib/effort-label";
 import { isUltracodeEffort } from "../../../shared/ultracode-effort";
@@ -130,7 +130,7 @@ export function ModelPickerTrigger({
     title={bot.busy ? `${composerLine ?? composerLabel}${followLine}\n${t(threadId ? "model.threadBusy" : "model.busy")}` : `${composerLine ?? composerLabel}${followLine}`}
     className={cn(
       // M-20261126-104: back inside the message box, just before the voice button
-      "flex max-w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-50",
+      COMPOSER_CHIP,
       isUltracodeEffort(selection.effort) && "ultracode-effort-chip",
       accountHeld && "opacity-60 ring-1 ring-inset ring-current",
     )}

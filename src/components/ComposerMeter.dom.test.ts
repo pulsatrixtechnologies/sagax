@@ -116,6 +116,8 @@ describe("the usage pill of the message bar", () => {
 
   // #7162: one unlabeled percentage was trading the conversation's context
   // for the account limit as plan figures arrived. Each figure keeps its name.
+  // M-20261212-005 keeps #7162's visible names on the combined pill.
+  // The standalone ring now names context through its accessible name and tooltip.
   it("#7162: names the context beside the account limit, and names the context when it is the only figure", async () => {
     await mount();
     expect(pillText()).toBe("ctx 42% · wk 89%");
@@ -126,7 +128,8 @@ describe("the usage pill of the message bar", () => {
     root = createRoot(host);
     await mount();
     expect(half("usage")).toBeNull();
-    expect(half("context")?.textContent).toBe("ctx 42%");
+    expect(half("context")?.textContent).toBe("42%");
+    expect(half("context")?.getAttribute("aria-label")).toBe("Context: 42% used");
   });
 
   it("M-20261126-096: the serving account full is not 100% while another account can take over", async () => {
@@ -263,7 +266,8 @@ describe("the usage pill of the message bar", () => {
     engineLimits([]);
     await mount();
     expect(half("usage")).toBeNull();
-    expect(half("context")?.textContent).toBe("ctx 42%");
+    expect(half("context")?.textContent).toBe("42%");
+    expect(half("context")?.getAttribute("aria-label")).toBe("Context: 42% used");
     await mount({ bot: bot({ tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context: { tokens: 84_000 } } }] }) });
     expect(half("context")).toBeNull();
     expect(host.querySelector("[data-composer-meter]")).toBeNull();
@@ -489,14 +493,111 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     }
   });
 
+  const showContext = async (tokens: number, size = 256_000, busy = false) => {
+    act(() => prefs.usagePillInBar.set("off"));
+    const usage = { turns: 4, input: 100, output: 50, context: { tokens, window: size } };
+    await mount({ bot: bot({ busy, tasks: [{ threadId: "t-1", usage }] }) });
+    return half("context")!;
+  };
+
+  it.each([[28, "quiet"], [49, "quiet"], [50, "warning"], [74, "warning"], [79, "warning"], [80, "danger"], [93, "danger"]] as const)(
+    "context indicator at %i percent has the %s tone and names the reading", async (percent, tone) => {
+      const trigger = await showContext(percent * 1000, 100_000);
+      expect(trigger.dataset.tone).toBe(tone);
+      expect(trigger.getAttribute("aria-label")).toBe(`Context: ${percent}% used`);
+      expect(trigger.title).toBe(trigger.getAttribute("aria-label"));
+      expect(trigger.querySelector("[data-rolling-number]")?.textContent).toBe(`${percent}%`);
+    },
+  );
+
+  // Happy DOM dispatches key events without the browser's native button activation.
+  const pressKey = (key: string, repeat = false, type = "keydown") => {
+    const target = document.activeElement!;
+    const event = new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true });
+    act(() => {
+      if (!target.dispatchEvent(event) || !(target instanceof HTMLButtonElement)) return;
+      if ((key === "Enter" && type === "keydown") || (key === " " && type === "keyup")) target.click();
+    });
+  };
+
+  // #7467: focusing the action let the next space in a message request compaction.
+  it("opens on the panel, ignores typing after a pointer click and restores focus on Escape", async () => {
+    const trigger = await showContext(71_400);
+    await click(trigger);
+    const panel = document.querySelector('[data-composer-meter-detail="context"]')!;
+    expect(panel.textContent).toContain("71.4k / 256k");
+    // Keep the raw subtraction and round only for display, like the accounts panel.
+    expect(panel.textContent).toContain("28% used · 185k left");
+    for (const key of "ok go") {
+      pressKey(key);
+      pressKey(key, false, "keyup");
+    }
+    expect(fixture.api.mock.calls.some(([path]) => path === "/api/bots/scout/compact")).toBe(false);
+    expect(document.activeElement).toBe(panel);
+    act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it.each(["Enter", " "])("opening with %j and repeating it never chooses Compact now", async (key) => {
+    const trigger = await showContext(71_400);
+    trigger.focus();
+    pressKey(key);
+    pressKey(key, true);
+    pressKey(key, false, "keyup");
+    const panel = document.querySelector('[data-composer-meter-detail="context"]')!;
+    expect(panel.getAttribute("role")).toBe("dialog");
+    expect(panel.getAttribute("aria-label")).toBe("Context: 28% used");
+    expect(document.activeElement).toBe(panel);
+    pressKey(key, true);
+    pressKey(key, false, "keyup");
+    const action = panel.querySelector("button")!;
+    action.focus();
+    pressKey(key, true);
+    expect(fixture.api.mock.calls.some(([path]) => path === "/api/bots/scout/compact")).toBe(false);
+    pressKey("Escape");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("context indicator compacts once and reports the pending request", async () => {
+    const trigger = await showContext(71_400);
+    await click(trigger);
+    const action = document.querySelector<HTMLButtonElement>("[data-composer-meter-compact]")!;
+    const request = Promise.withResolvers<unknown>();
+    fixture.api.mockImplementationOnce(() => request.promise);
+    await click(action);
+    // The trigger and disabled action share the same pending label.
+    expect(trigger.getAttribute("aria-label")).toBe("Compacting…");
+    expect(trigger.textContent).toBe("…");
+    expect(action.disabled).toBe(true);
+    await click(action);
+    expect(fixture.api.mock.calls.filter(([path]) => path === "/api/bots/scout/compact")).toEqual([
+      ["/api/bots/scout/compact", { method: "POST", body: JSON.stringify({ threadId: "t-1" }) }],
+    ]);
+    await act(async () => { request.resolve({}); });
+    expect(action.disabled).toBe(false);
+  });
+
+  it("context indicator keeps a busy turn disabled and focuses the panel", async () => {
+    await click(await showContext(120_000, 100_000, true));
+    const panel = document.querySelector('[data-composer-meter-detail="context"]')!;
+    expect(panel.textContent).toContain("120% used · 0 left");
+    expect(panel.querySelector("button")?.disabled).toBe(true);
+    expect(document.activeElement).toBe(panel);
+  });
+
   it("the pill switched off leaves the context's own ring and its detail", async () => {
     act(() => prefs.usagePillInBar.set("off"));
     await mount();
     expect(half("usage")).toBeNull();
-    expect(half("context")?.textContent).toBe("ctx 42%");
+    expect(half("context")?.textContent).toBe("42%");
+    expect(half("context")?.getAttribute("aria-label")).toBe("Context: 42% used");
     await click(half("context"));
     const detail = document.querySelector('[data-composer-meter-detail="context"]')!;
-    expect(detail.textContent).toContain("Context 84k (42% of 200k)");
+    // M-20261212-005 splits the old sentence between the header and caption.
+    expect(detail.textContent).toContain("Context84k / 200k");
+    expect(detail.textContent).toContain("42% used · 116k left");
     expect(detail.querySelector("[data-composer-meter-compact]")).not.toBeNull();
   });
 
@@ -522,7 +623,8 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     act(() => prefs.contextIndicator.set("off"));
     act(() => prefs.usagePillInBar.set("off"));
     await mount({ bot: bot({ tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context: { tokens: 170_000, window: 200_000 } } }] }) });
-    expect(half("context")?.textContent).toBe("ctx 85%");
+    expect(half("context")?.textContent).toBe("85%");
+    expect(half("context")?.getAttribute("aria-label")).toBe("Context: 85% used");
     await click(half("context"));
     expect(document.querySelector('[data-composer-meter-detail="context"] [data-composer-meter-compact]')?.textContent).toBe("Compact now");
   });

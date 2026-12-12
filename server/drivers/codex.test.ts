@@ -2395,6 +2395,26 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(await instance.snapshot()).toMatchObject({ authenticated: false, chatgptPlan: true, warning: { message } });
   });
 
+  it("rebuilds a writer-locked conversation once from the chat", async () => {
+    await create();
+    const dump = join(scratch, "locked.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    process.env.FAKE_CODEX_RESUME_ERROR = JSON.stringify({ message: "thread cedar already has an active writer" });
+    const recoveryText = "Earlier: gather leaves\nUser: sort";
+    await instance.adapter.sendTurn({ threadId: "forest", text: "sort", resumeCursor: "cedar", recoveryText });
+    await expect(recorder.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: true });
+    const calls = JSON.parse(readFileSync(dump, "utf8")).calls;
+    expect(calls.filter((c: { method: string }) => c.method === "turn/start")).toMatchObject([
+      { params: { input: [{ type: "text", text: recoveryText }] } },
+    ]);
+    expect(recorder.events.filter(e => e.type === "session.started")).toMatchObject([{ rebuilt: true }]);
+    expect(recorder.events.filter(e => e.type === "runtime.notice")).toMatchObject([{ message: expect.stringMatching(/another Codex/) }]);
+  });
+
+  it("explains a writer lock when there is no chat to replay", () => {
+    expect(codexUserError("thread cedar already has an active writer", "own")).toMatch(/close.*conversation/i);
+  });
+
   // Was a bricked thread: a personal thread whose rollout Codex no longer had
   // failed every turn the same way, until the person switched engines.
   it("rebuilds a personal thread Codex no longer has, once, from the chat", async () => {

@@ -3464,11 +3464,14 @@ body {
    its controls keep their own rings (#2136). The keyboard shortcuts sheet's
    list takes focus the same way, so the arrows scroll it (#4097), and so
    does a modal of the bot page when it opens (#4470), and the mascot picker
-   under the mascot (#5369), and the side panel of an open page's mode. */
+   under the mascot (#5369), and the side panel of an open page's mode.
+   The Inbox tray takes focus as a whole on a keyboard open: its open
+   request wears the ring instead (D-20261212-052). */
 [data-page-side]:focus-visible,
 [data-bot-profile-page]:focus-visible,
 [data-bot-page-modal]:focus-visible,
 [data-mascot-picker-popover]:focus-visible,
+[data-inbox-tray]:focus-visible,
 [data-shortcut-columns]:focus-visible {
   outline: none;
 }
@@ -4162,6 +4165,16 @@ html[data-morph="close"][data-morph-kind="record"]::view-transition-old(root),
 html[data-morph="close"][data-morph-kind="record"]::view-transition-new(root) {
   animation-duration: var(--transition-duration-micro);
   animation-timing-function: var(--ease-exit);
+}
+/* Without a returning card, only the old profile snapshot fades. */
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-group(*),
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-old(*),
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-new(*) {
+  animation-duration: var(--transition-duration-fade);
+  animation-timing-function: linear;
+}
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-old(.morph-image) {
+  visibility: visible;
 }
 /* The Team Map action popover repeats the same name as its bot card. */
 html[data-morph="open"][data-morph-kind="bot"] [data-team-map-popover] {
@@ -5694,26 +5707,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   background-color: color-mix(in srgb, #000000 35%, var(--color-bubble-user));
   color: #ffffff;
 }
-@keyframes approval-row-out {
-  0% { opacity: 1; transform: translateX(0); max-height: 96px; }
-  60% { opacity: 0; transform: translateX(28px); max-height: 96px; }
-  100% { opacity: 0; transform: translateX(28px); max-height: 0; padding-top: 0; padding-bottom: 0; }
-}
-@keyframes approval-mark-in {
-  0% { opacity: 0; transform: scale(0.6); }
-  70% { opacity: 1; transform: scale(1.08); }
-  100% { opacity: 1; transform: scale(1); }
-}
 .approval-row-enter { animation: approval-row-in var(--transition-duration-ui) var(--ease-emphasized) both; }
-.approval-row-leave { animation: approval-row-out var(--transition-duration-ui) var(--ease-exit) both; overflow: hidden; pointer-events: none; }
-.approval-mark-in { animation: approval-mark-in var(--transition-duration-enter) var(--ease-emphasized) both; }
 @media (prefers-reduced-motion: reduce) {
-  .approval-row-enter, .approval-mark-in { animation: none; }
-  .approval-row-leave { animation: none; display: none; }
+  .approval-row-enter { animation: none; }
 }
-:root[data-reduced-motion="true"] .approval-row-enter,
-:root[data-reduced-motion="true"] .approval-mark-in { animation: none; }
-:root[data-reduced-motion="true"] .approval-row-leave { animation: none; display: none; }
+:root[data-reduced-motion="true"] .approval-row-enter { animation: none; }
 
 /* ── Colour tints (2026-10-19) ─────────────────────────────────────────────
    Decision: « des variantes pour chacun : la couleur de base, rouge, rose, bleu,

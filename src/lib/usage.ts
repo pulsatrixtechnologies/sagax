@@ -139,6 +139,10 @@ export function cachedUsageNote(total: TaskUsage): string | null {
 
 export type ContextTone = "quiet" | "warning" | "danger";
 
+export function contextTone(percent: number | undefined): ContextTone {
+  return percent === undefined ? "quiet" : percent >= 80 ? "danger" : percent >= 50 ? "warning" : "quiet";
+}
+
 /** The last model call's prompt against the model's window, with the same
  * thresholds ccusage's statusline uses: green under 50%, red over 80%. */
 export function contextShare(u: TaskUsage): { tokens: number; window?: number; percent?: number; tone: ContextTone } | null {
@@ -146,7 +150,7 @@ export function contextShare(u: TaskUsage): { tokens: number; window?: number; p
   if (!ctx || !hasFiniteCost(ctx.tokens) || ctx.tokens <= 0) return null;
   const window = hasFiniteCost(ctx.window) && ctx.window > 0 ? ctx.window : undefined;
   const percent = window ? Math.min(999, Math.round((ctx.tokens / window) * 100)) : undefined;
-  const tone: ContextTone = percent === undefined ? "quiet" : percent >= 80 ? "danger" : percent >= 50 ? "warning" : "quiet";
+  const tone = contextTone(percent);
   return { tokens: ctx.tokens, window, percent, tone };
 }
 

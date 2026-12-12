@@ -24,6 +24,7 @@ import {
 import {
   defaultUiLayout,
   getUiLayout,
+  resetLayoutDraft,
   resetUiLayoutToDefaults,
   setUiLayout,
   subscribeUiLayout,
@@ -130,7 +131,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     }).then((ok) => {
       if (!ok) return;
       // Reset draft to defaults while staying in mode so the person can Save or keep editing.
-      setDraft(cloneLayout(defaultUiLayout()));
+      setDraft(resetLayoutDraft);
       setDragging(null);
     });
   }, [confirm]);

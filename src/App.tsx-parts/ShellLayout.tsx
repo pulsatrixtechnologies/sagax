@@ -13,7 +13,7 @@ import { useScreenPanelOpen } from "@/lib/screen-panel";
 import { ScreenPanelWindowHost } from "@/components/ScreenPanelWindowHost";
 import { ComposeToPicker } from "@/components/ComposeToPicker";
 import {
-  ActivityPanel, ApprovalsPage, ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ActivityPanel, ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, ScreenPanel, SettingsModal, StagedOrgImport,
 } from "@/components/lazy-screens";
 import { ArchivedBotsPanel } from "@/components/Sidebar";
@@ -22,6 +22,7 @@ import { ReleaseNotesPrompt } from "@/components/ReleaseNotesPrompt";
 import { TermsGate } from "@/components/TermsGate";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { InboxNoticesSource } from "@/components/approvals/InboxNotices";
+import { InboxTrayHost } from "@/components/approvals/InboxTrayHost";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { WindowDragStrip } from "@/components/DesktopCapabilities";
 import { NoEngines } from "@/components/NoEngines";
@@ -90,7 +91,6 @@ export function ShellLayout(shell: ShellNavigation) {
     setPanelSlot,
     botPanelOpen,
     mainIsCode,
-    mainIsApprovals,
     mainIsPages,
     mainIsApps,
     archivedBots,
@@ -136,6 +136,8 @@ export function ShellLayout(shell: ShellNavigation) {
       <HostControlIndicator />
       {/* Menu-bar / tray usage icon click: the pill's accounts detail (M-20261126-104). */}
       <UsageTrayDetailHost />
+      {/* D-20261212-052: the Inbox, a tray that opens above the sidebar's bell. */}
+      <InboxTrayHost />
       {/* The one bottom-left card at a time (only the star is left in Sagax). */}
       {/* Hibou 98 only: title bar, menus and toolbar (renders nothing otherwise) */}
       <RetroChromeSlot slot="top" onNewBot={() => setComposeOpen((open) => !open)} />
@@ -153,7 +155,7 @@ export function ShellLayout(shell: ShellNavigation) {
       <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
       {/* nothing answers this person on an organization server: say so above
           the conversation, with the way back to the first-run step */}
-      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsApprovals && !mainIsPages && !mainIsApps && <OrgEngineNotice />}
+      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsApps && <OrgEngineNotice />}
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
@@ -166,8 +168,6 @@ export function ShellLayout(shell: ShellNavigation) {
         <MyProfileHost organization={org !== null} onRoutinesBack={closeCalendar} onOpenRoom={openCalendarRoom} />
       ) : mainIsCode ? (
         <CodePage />
-      ) : mainIsApprovals ? (
-        <ApprovalsPage />
       ) : mainIsPages && !mainIsApps ? (
         <PublishedPagesPage />
       ) : mainIsApps ? (

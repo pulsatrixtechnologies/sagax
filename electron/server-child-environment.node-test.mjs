@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import test from "node:test";
 
 import { serverChildEnvironment } from "./server-child-environment.mjs";
@@ -29,9 +30,10 @@ test("the child environment carries every variable the fork needs (#6833: moved,
   assert.equal(env.SAGAX_DESKTOP_LANGUAGE, "fr");
   assert.equal(env.SAGAX_DESKTOP_PARENT, "1");
   assert.equal(env.SAGAX_DESKTOP_LAUNCH_ID, "launch-1");
-  assert.equal(env.SAGAX_STATIC_DIR, "/resources/ui");
+  // The child receives native paths, including Windows separators.
+  assert.equal(env.SAGAX_STATIC_DIR, join("/resources", "ui"));
   assert.equal(env.SAGAX_RESOURCES_PATH, "/resources");
-  assert.equal(env.SAGAX_SKILLS_DIR, "/resources/skills");
+  assert.equal(env.SAGAX_SKILLS_DIR, join("/resources", "skills"));
   assert.equal(env.SAGAX_PORT, "8799");
   assert.equal(env.SAGAX_APP_VERSION, "0.8.203");
   assert.equal(env.SAGAX_USER_DATA, "/user/data");

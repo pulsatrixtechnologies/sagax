@@ -103,7 +103,7 @@ function Meter() {
     <ComposerMeterView
       now={NOW}
       shape="circles"
-      context={{ percent: 42, detail: "42%" }}
+      context={{ percent: 42, tokens: 84_000, window: 200_000, detail: "42%" }}
       usage={{ accounts, favorite: { id: null, onToggle: () => undefined }, poolKnown: true }}
     />
   );

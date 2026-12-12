@@ -111,7 +111,6 @@ function startGroupTurn(
         sender: options.sender
       });
   // Admitted (see startTurn): the room's speakers are booked to this sender.
-  if (options.trigger) host.turnTriggers.set(threadId, options.trigger);
   const titled = group.dm ? null : host.store.titleGroupTaskFromFirstMessage(group.id, text, threadId);
   const snippet = titled?.title;
 
@@ -299,6 +298,7 @@ function startGroupTurn(
       });
       return;
     }
+    if (options.trigger) host.turnTriggers.set(threadId, options.trigger);
     if (goalCoordinator) {
       await host.runGroupGoalOperation({ groupId, threadId, coordinator: goalCoordinator, members, operation });
     } else {

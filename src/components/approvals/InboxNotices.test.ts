@@ -45,10 +45,12 @@ vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => fixture.calls.pu
 
 import { useInboxNotices } from "@/lib/inbox-notices";
 import { WelcomeViewerContext } from "../onboarding/welcome-viewer";
-import { InboxNoticesGroup, InboxNoticesSource } from "./InboxNotices";
+import { InboxNoticesSource } from "./InboxNotices";
+// [D-20261212-052] the Inbox tray draws a notice as a row; open, it carries its words, its action and its close
+import { InboxNoticeItem } from "./InboxTrayRows";
 
 function Inbox() {
-  return createElement(InboxNoticesGroup, { notices: useInboxNotices() });
+  return createElement("div", null, useInboxNotices().map((notice) => createElement(InboxNoticeItem, { key: notice.id, notice, open: true, onOpen: () => {} })));
 }
 
 let host: HTMLDivElement;
@@ -122,14 +124,14 @@ it("leaves the sidebar's kinds out of the Inbox (M-20261210-022, D-20261210-037,
     fixture.release = { version: "9.9.8", open: () => {}, dismiss: () => {} };
     await render();
     expect(items(), kind).toHaveLength(0);
-    expect(host.querySelector("[data-inbox-notices]")).toBeNull();
+    expect(host.querySelector("[data-inbox-notice]")).toBeNull();
   }
   fixture.connection = null;
   fixture.release = null;
   fixture.update = { status: "error", version: "9.9.9" };
   await render();
   expect(items()).toHaveLength(0);
-  expect(host.querySelector("[data-inbox-notices]")).toBeNull();
+  expect(host.querySelector("[data-inbox-notice]")).toBeNull();
 });
 
 it("closes each item on its own, with a named close, and the tip for good", async () => {
@@ -148,7 +150,7 @@ it("closes each item on its own, with a named close, and the tip for good", asyn
   expect(titles()).toEqual(["1 failed run to look at"]);
   await click(items()[0]!.querySelector("[data-inbox-notice-close]"));
   expect(items()).toHaveLength(0);
-  expect(host.querySelector("[data-inbox-notices]")).toBeNull();
+  expect(host.querySelector("[data-inbox-notice]")).toBeNull();
 });
 
 it("never repeats the requests waiting on the person as a notice: they are the Inbox's own rows", async () => {
@@ -160,5 +162,5 @@ it("never repeats the requests waiting on the person as a notice: they are the I
 
 it("shows nothing when there is nothing to remind", async () => {
   await render();
-  expect(host.querySelector("[data-inbox-notices]")).toBeNull();
+  expect(host.querySelector("[data-inbox-notice]")).toBeNull();
 });

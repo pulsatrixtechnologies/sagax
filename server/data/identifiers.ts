@@ -1,3 +1,11 @@
+import { DATA_RESULTS_SCHEMA } from "../../shared/data-surface.ts";
+
+export const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
+export const quoteLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`;
+
+/** A relation expression for a result table in DATA_RESULTS_SCHEMA. */
+export const resultRelation = (name: string) => `${DATA_RESULTS_SCHEMA}.${quoteIdent(name)}`;
+
 /** A table reference, not a SQL expression. Quoted parts keep their exact spaces and doubled quotes. */
 export function tableIdentifierParts(input: string): string[] | null {
   const text = input.trim();

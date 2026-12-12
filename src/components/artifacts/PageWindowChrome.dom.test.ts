@@ -75,7 +75,6 @@ beforeEach(() => {
     fitContent: async () => null,
     isAlwaysOnTop: async () => false,
     setAlwaysOnTop: async () => true,
-    onPointer: () => () => {},
   };
   summary = {
     id: "abcdefgh12345678", title: "Rapport mensuel", status: "published", access: "link", expiresAt: null, currentVersion: 1,
@@ -191,11 +190,16 @@ const paddingTop = (element: Element) => {
   const clearance = /padding-top:\s*var\(--chat-top-fade-clearance, (\d+)px\)/.exec(element.getAttribute("style") ?? "");
   return Number(clearance?.[1] ?? 0);
 };
-const outOfFlow = (element: Element) => element.classList.contains("absolute") || element.classList.contains("fixed");
+// Tailwind positions sr-only absolutely. The mode announcement before the
+// header therefore takes no space in the column, even without a height class.
+const outOfFlow = (element: Element) =>
+  element.classList.contains("absolute") || element.classList.contains("fixed") || element.classList.contains("sr-only");
 function span(element: Element): Span {
   const parent = element.parentElement!;
   const box = parent === host ? { top: 0, bottom: Infinity } : span(parent);
   let top = box.top;
+  // sr-only also clips the entire box with inset(50%), leaving no hit area.
+  if (element.classList.contains("sr-only")) return { top, bottom: top };
   if (outOfFlow(element)) {
     expect(element.classList.contains("top-0"), `an absolute box the model does not place: ${element.outerHTML.slice(0, 80)}`).toBe(true);
   } else {
@@ -285,7 +289,7 @@ describe("a page's own window: the system's buttons and the drag strip, from the
 
 describe("a page's own window: its header keeps clear of the system's buttons and drags the window (M-20261207-027)", () => {
   const headerControls = (header: HTMLElement) => [
-    ...header.querySelectorAll("button, input, [data-page-refreshed]"),
+    ...header.querySelectorAll("button, input"),
   ];
 
   it("macOS: room left of the traffic lights; Windows: room right of the caption buttons", async () => {
@@ -367,10 +371,10 @@ describe("a page's own window: its header keeps clear of the system's buttons an
       const strip = header.querySelector("[data-page-drag]")!;
       // data-page-drag is the bar's own drag strip, not a control
       const named = headerControls(header).filter((control) => !control.hasAttribute("data-page-drag"));
-      // last refresh, title pill, pin, « ⋯ », Full screen, Share.
-      // Download left the bar for « ⋯ » (M-20261207-079).
+      // M-20261212-002 moves the refresh time into Options.
+      expect(header.querySelector("[data-page-refreshed]")).toBeNull();
       // No × in the bar: the system's buttons close the window (M-20261207-067).
-      for (const selector of ["[data-page-refreshed]", "[data-page-title]", "[data-page-more]"]) {
+      for (const selector of ["[data-page-title]", "[data-page-more]"]) {
         expect(header.querySelector(selector), `${platform}: ${selector}`).not.toBeNull();
       }
       expect(header.querySelector("[data-page-close]"), platform).toBeNull();

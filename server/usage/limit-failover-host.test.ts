@@ -619,6 +619,24 @@ describe("a turn its engine's limit refused", () => {
     expect(own.state.lines.at(-1)!.line).not.toHaveProperty("owner");
   });
 
+  it("names the payer on a message and a move that wait for that payer's reset", async () => {
+    const waiting = world({ allowed: ["claude"] });
+    waiting.host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: A, payer: "ada", at: waiting.clock.now,
+    });
+    waiting.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: LIMIT });
+    await waiting.host.idle();
+    expect(waiting.store.resumes()).toEqual([expect.objectContaining({ kind: "message", messageId: "m1", payer: "ada" })]);
+
+    const moved = world();
+    moved.host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: A, payer: "ada", at: moved.clock.now,
+    });
+    moved.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: LIMIT });
+    await moved.host.idle();
+    expect(moved.store.failover("bot", "thread")).toMatchObject({ payer: "ada" });
+  });
+
   it("with no engine left, says so and sends the message again on its own engine once the limit resets", async () => {
     const w = world({ allowed: ["claude"] });
     w.host.start();
@@ -761,6 +779,37 @@ describe("the next turn", () => {
     await w.host.beforeTurn("bot", "thread", undefined);
     expect(w.state.selection).toEqual(A);
   });
+  it("sends the next turn home when a fresh reading shows room and the payer block still names the old reset", () => {
+    const w = world();
+    const reset = w.clock.now + 5 * 3_600_000;
+    w.store.record({
+      botId: "bot", threadId: "thread", from: A, to: B, resetsAt: w.clock.now - w.store.afterResetMs, at: w.clock.now, payer: "server",
+    });
+    w.store.block("server", "claude", reset);
+    w.state.selection = { ...B };
+    w.deps.planUsedPercent = (_payer, id) => id === "claude" ? 20 : null;
+    w.deps.planLimitUntil = () => null;
+    expect(w.host.beforeTurn("bot", "thread", undefined)).toBeNull();
+    expect(w.state.selection).toEqual(A);
+    expect(w.store.blockedUntil("server", "claude")).toBeNull();
+    expect(w.state.lines.at(-1)).toEqual({ threadId: "thread", line: { kind: "back", engine: "Claude" } });
+  });
+
+  it("keeps the backup when a fresh reading still shows that payer's plan spent", () => {
+    const w = world();
+    const reset = w.clock.now + 5 * 3_600_000;
+    w.store.record({
+      botId: "bot", threadId: "thread", from: A, to: B, resetsAt: w.clock.now - w.store.afterResetMs, at: w.clock.now, payer: "server",
+    });
+    w.store.block("server", "claude", reset);
+    w.state.selection = { ...B };
+    w.deps.planUsedPercent = (_payer, id) => id === "claude" ? 100 : null;
+    w.deps.planLimitUntil = (_payer, id) => id === "claude" ? reset : null;
+    expect(w.host.beforeTurn("bot", "thread", undefined)).toBeNull();
+    expect(w.state.selection).toEqual(B);
+    expect(w.store.blockedUntil("server", "claude")).toBe(reset);
+  });
+
   it("goes back to the engine the thread was on once the reset has passed, with one line", async () => {
     const w = world();
     w.dispatch();

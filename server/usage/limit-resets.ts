@@ -97,8 +97,9 @@ export interface LimitClockOptions {
   onUsage?: (report: PlanUsageReport) => void;
   /** Fresh usage showed this engine's refusal is over before the reset it
    * named (`heldUntil`): a conversation waiting on that reset can go back
-   * at its next turn instead. */
-  onHoldReleased?: (engine: string, heldUntil: number) => void;
+   * at its next turn instead. `scope` is the clock whose hold ended, so
+   * another payer waiting on the same engine is left where it is. */
+  onHoldReleased?: (engine: string, heldUntil: number, scope?: string) => void;
   now?: () => number;
   /** Where the refusals held now are kept, with the time each began, so a restart does not end a hold. Absent: memory only. */
   file?: string;

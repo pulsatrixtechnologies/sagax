@@ -6,7 +6,6 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { EngineLimitsReport } from "../../shared/limit-reset.ts";
-import { LIMIT_RECHECK_MS } from "../usage/limit-resets.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RoutineManager } from "../routines/routines.ts";
@@ -110,7 +109,10 @@ describe("GET /api/limit-resets (#1918)", () => {
     const get = (query: string) => fetch(`http://127.0.0.1:${port}/api/limit-resets${query}`);
     expect((await get("")).status).toBe(200);
     expect((await get("?refresh=1")).status).toBe(200);
-    expect(ages).toEqual([undefined, LIMIT_RECHECK_MS]);
+    // 30000 on its own: a missing constant made both ages undefined and the
+    // comparison with that constant still passed.
+    expect(ages[0]).toBeUndefined();
+    expect(ages[1]).toBe(30_000);
   });
 
   it("shows a person who pays with their own sign-in their own usage, not the server's account at its limit", async () => {

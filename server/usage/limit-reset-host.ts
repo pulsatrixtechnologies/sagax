@@ -30,13 +30,17 @@ export const SERVER_LIMIT_SCOPE = "server";
  * Waiting conversations go back at their next turn, on every engine. The
  * order of backups is unchanged; this only ends the wait. */
 export function limitHoldRelease(deps: {
-  /** How many waiting rows went back. */
-  recoverHold: (engine: string, heldUntil: number) => number;
+  /** How many waiting rows went back. `payer` is whose hold ended. */
+  recoverHold: (engine: string, heldUntil: number, payer?: string) => number;
   tick: () => Promise<unknown>;
   report: (error: unknown) => void;
-}): (engine: string, heldUntil: number) => void {
-  return (engine, heldUntil) => {
-    if (deps.recoverHold(engine, heldUntil) > 0) void deps.tick().catch(deps.report);
+}): (engine: string, heldUntil: number, scope?: string) => void {
+  return (engine, heldUntil, scope) => {
+    // Match this payer's resumes and failovers first; the tick then takes
+    // only what that match made due.
+    const payer = scope === undefined ? undefined : scope.startsWith("person:") ? scope.slice("person:".length) : scope;
+    const moved = payer === undefined ? deps.recoverHold(engine, heldUntil) : deps.recoverHold(engine, heldUntil, payer);
+    if (moved > 0) void deps.tick().catch(deps.report);
   };
 }
 
@@ -47,7 +51,9 @@ export function limitHoldOptions(
 ) {
   return {
     onHoldReleased: limitHoldRelease({
-      recoverHold: (engine, heldUntil) => store.recoverHold(engine, heldUntil),
+      recoverHold: (engine, heldUntil, payer) => payer === undefined
+        ? store.recoverHold(engine, heldUntil)
+        : store.recoverHold(engine, heldUntil, payer),
       tick: () => failover.tick(),
       report: reportBackgroundError,
     }),
@@ -109,7 +115,7 @@ export function createLimitResetHost(options: LimitClockOptions & {
       waiting: () => options.reportHeld?.(key) === true || options.routines().some((routine) =>
         waitingOn(routine) && routine.schedule.at === null && scopeOf(routine, routine.schedule.engine) === key),
       ...(options.onScopeUsage ? { onUsage: (report: PlanUsageReport) => options.onScopeUsage?.(key, report) } : {}),
-      onHoldReleased: (engine, heldUntil) => options.onHoldReleased?.(engine, heldUntil),
+      onHoldReleased: (engine, heldUntil) => options.onHoldReleased?.(engine, heldUntil, key),
       onChange: () => {
         options.onChange?.();
         let runs: ReadonlyArray<{ routineId: string; scheduledFor: number }> | undefined;

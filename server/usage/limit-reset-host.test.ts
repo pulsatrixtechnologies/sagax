@@ -1,7 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { limitHoldOptions, limitHoldRelease, SERVER_LIMIT_SCOPE } from "./limit-reset-host.ts";
+import { LimitFailoverStore } from "./limit-failover.ts";
+import { createLimitResetHost, limitHoldOptions, limitHoldRelease, SERVER_LIMIT_SCOPE } from "./limit-reset-host.ts";
 
 function deps(moved: number) {
   return {
@@ -63,4 +66,51 @@ it("keeps person and server hold files separate, and an early end brings every e
   expect(store.recoverHold).toHaveBeenCalledWith("claude-main", 1_000);
   expect(store.recoverHold).toHaveBeenCalledWith("codex-main", 2_000);
   expect(failover.tick).toHaveBeenCalledTimes(2);
+});
+
+// Two payers share one engine and one reset. Ending one's hold must not make
+// the other's scheduled message due, and must not lift the other's block.
+it("releases one payer's waiting message and leaves the other payer blocked", () => {
+  const now = 1_700_000_000_000;
+  const reset = now + 5 * 3_600_000;
+  const dir = mkdtempSync(join(tmpdir(), "limit-hold-"));
+  const store = new LimitFailoverStore({ file: null, now: () => now });
+  const due: string[] = [];
+  const failover = {
+    tick: async () => {
+      for (const row of store.takeDue()) if (row.kind === "message") due.push(row.messageId);
+    },
+  };
+  const home = { instanceId: "codex", model: "gpt" };
+  const backup = { instanceId: "grok", model: "grok-4.5" };
+  const host = createLimitResetHost({
+    accounts: () => [],
+    now: () => now,
+    routines: () => [],
+    retime: () => {},
+    ...limitHoldOptions(dir, store, failover),
+  });
+  try {
+    for (const payer of ["ada", "nimbus"] as const) {
+      store.block(payer, "codex", reset);
+      store.record({
+        botId: `${payer}-bot`, threadId: `t-${payer}`, from: home, to: backup, resetsAt: reset, at: now, payer,
+      });
+      store.schedule({
+        kind: "message", botId: `${payer}-bot`, threadId: `t-${payer}`, messageId: `m-${payer}`,
+        engine: "codex", at: reset + store.afterResetMs, payer,
+      });
+      host.noteRefusal("codex", reset, `person:${payer}`);
+    }
+    expect(host.clockFor("person:ada").release("codex")).toBe(true);
+
+    expect(due).toEqual(["m-ada"]);
+    expect(store.resumes().map((row) => row.kind === "message" ? row.messageId : row.routineId)).toEqual(["m-nimbus"]);
+    expect(store.due(store.failover("ada-bot", "t-ada")!)).toBe(true);
+    expect(store.failover("nimbus-bot", "t-nimbus")?.resetsAt).toBe(reset);
+    expect(store.blockedUntil("ada", "codex")).toBeNull();
+    expect(store.blockedUntil("nimbus", "codex")).toBe(reset);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

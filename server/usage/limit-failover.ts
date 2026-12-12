@@ -305,6 +305,8 @@ export interface LimitFailover {
    * person's own accounts (D-20261130-040): each is tried at most once, on
    * every account, then the credit line (#6015). */
   skippedModels?: string[];
+  /** Whose limit moved the thread. A row saved before this was named is the server's. */
+  payer?: string;
   at: number;
 }
 
@@ -332,6 +334,8 @@ export type LimitResume = (
   at: number;
   /** Already put off once because the thread was busy. */
   retry?: true;
+  /** Whose limit it waits on. Absent on a row saved before this was named: the server's. */
+  payer?: string;
 };
 
 /** `estimated`: the engine named no reset, so `until` is Sagax's estimate
@@ -466,12 +470,14 @@ export class LimitFailoverStore {
       ...(earlier ? [earlier.from.model, earlier.to.model, failover.from.model] : [failover.from.model]),
     ])];
     const withSkipped = skipped.length ? { skippedModels: skipped } : {};
+    const payer = failover.payer ?? earlier?.payer;
+    const withPayer = payer ? { payer } : {};
     const kept = earlier && earlier.to.instanceId === failover.from.instanceId && earlier.to.model === failover.from.model
       ? {
         ...moved, from: earlier.from, resetsAt: later.resetsAt, ...(later.estimated ? { estimated: true as const } : {}),
         ...(earlier.modelOnly ? { modelOnly: true as const } : {}),
-        ...withSkipped,
-      } : { ...failover, ...withSkipped };
+        ...withSkipped, ...withPayer,
+      } : { ...failover, ...withSkipped, ...withPayer };
     this.state.failovers = [...this.state.failovers.filter((row) => row.threadId !== failover.threadId), kept].slice(-MAX_ROWS);
     this.save();
     return kept;
@@ -493,12 +499,16 @@ export class LimitFailoverStore {
    * instead of sitting out a window already spent. A row bound to one model
    * (`modelOnly`) is left alone: this engine answering again says nothing of
    * that model's own window. Returns how many rows were moved. */
-  recoverHold(instanceId: string, heldUntil: number): number {
+  recoverHold(instanceId: string, heldUntil: number, payer?: string): number {
     const now = this.deps.now();
     const wait = this.afterResetMs;
+    // No payer: every row, as before. A payer: only that payer's rows. A row
+    // saved before it named a payer belongs to the server's own account.
+    const samePayer = (rowPayer: string | undefined) =>
+      payer === undefined || rowPayer === payer || (rowPayer === undefined && payer === "server");
     let moved = 0;
     this.state.failovers = this.state.failovers.map((row) => {
-      if (row.from.instanceId !== instanceId || row.modelOnly || row.resetsAt <= now) return row;
+      if (!samePayer(row.payer) || row.from.instanceId !== instanceId || row.modelOnly || row.resetsAt <= now) return row;
       if (Math.abs(row.resetsAt - heldUntil) > HOLD_MATCH_MS) return row;
       moved++;
       // A hold releases only once its reset AND the buffer have passed (see
@@ -506,12 +516,23 @@ export class LimitFailoverStore {
       return { ...row, resetsAt: now - wait };
     });
     this.state.resumes = this.state.resumes.map((resume) => {
-      if (resume.engine !== instanceId || resume.at <= now) return resume;
+      if (!samePayer(resume.payer) || resume.engine !== instanceId || resume.at <= now) return resume;
       if (Math.abs(resume.at - wait - heldUntil) > HOLD_MATCH_MS) return resume;
       moved++;
       return { ...resume, at: now };
     });
-    if (moved) this.save();
+    // The block that named this reset would still send the next turn to the
+    // backup. Clear that payer's block only; another payer's block stays.
+    let cleared = false;
+    if (payer !== undefined) {
+      const key = LimitFailoverStore.key(payer, instanceId);
+      const block = this.state.blocks.find((row) => row.key === key);
+      if (block && Math.abs(block.until - heldUntil) <= HOLD_MATCH_MS) {
+        this.state.blocks = this.state.blocks.filter((row) => row.key !== key);
+        cleared = true;
+      }
+    }
+    if (moved || cleared) this.save();
     return moved;
   }
 

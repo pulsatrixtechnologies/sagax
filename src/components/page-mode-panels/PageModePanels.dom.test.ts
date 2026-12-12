@@ -276,6 +276,25 @@ describe("Annotate", () => {
     expect(onSend).toHaveBeenCalledTimes(1);
     expectKeyboardReach(4);
   });
+
+  it("takes the kept mark off a note once the note's text was edited", async () => {
+    let list = notes;
+    const rerender = () => render(createElement(PageAnnotationsPanel, {
+      shell: shell(t("pages.mode.annotate")), annotations: list,
+      setAnnotations: (update: (current: typeof notes) => typeof notes) => { list = update(list); },
+      sent: false, busy: false, message: "About the page", onSend: vi.fn(), onComment: vi.fn(async () => true),
+    }));
+    await rerender();
+    const note = side().querySelector("[data-page-annotation='1']")!;
+    const keep = note.querySelector<HTMLButtonElement>("[data-page-annotation-keep]")!;
+    click(keep);
+    await flush();
+    expect(keep.querySelector("svg.lucide-check")).not.toBeNull();
+    type(note.querySelector<HTMLTextAreaElement>("textarea")!, "something else now");
+    rerender();
+    expect(keep.querySelector("svg.lucide-check")).toBeNull();
+    expect(keep.querySelector("svg.lucide-message-square")).not.toBeNull();
+  });
 });
 
 describe("Versions", () => {

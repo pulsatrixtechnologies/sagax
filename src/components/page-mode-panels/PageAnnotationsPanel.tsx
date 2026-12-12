@@ -21,11 +21,13 @@ export function PageAnnotationsPanel({ shell, annotations, setAnnotations, sent,
   onSend(): void;
   onComment(item: Annotation): Promise<boolean>;
 }) {
-  // the notes kept as a comment since the panel opened: their button says so
-  const [kept, setKept] = useState<number[]>([]);
+  // the notes kept as a comment since the panel opened, with the text that
+  // was kept: the button says so only while the note still holds that text
+  const [kept, setKept] = useState<{ n: number; note: string }[]>([]);
   const keep = async (item: Annotation) => {
-    if (await onComment(item)) setKept((list) => (list.includes(item.n) ? list : [...list, item.n]));
+    if (await onComment(item)) setKept((list) => [...list.filter((entry) => entry.n !== item.n), { n: item.n, note: item.note }]);
   };
+  const isKept = (item: Annotation) => kept.some((entry) => entry.n === item.n && entry.note === item.note);
   const none = annotations.length === 0;
   return (
     <PageModePanel {...shell} panel="annotate" icon={Highlighter} count={annotations.length}
@@ -55,7 +57,7 @@ export function PageAnnotationsPanel({ shell, annotations, setAnnotations, sent,
                 className={cn(PANEL_FIELD, PANEL_GROWING)} />
               <div>
                 <button type="button" data-page-annotation-keep disabled={busy} className="ui-button ui-button-sm" onClick={() => void keep(item)}>
-                  {kept.includes(item.n) ? <Check size={13} aria-hidden="true" className="text-success" /> : <MessageSquare size={13} aria-hidden="true" />}
+                  {isKept(item) ? <Check size={13} aria-hidden="true" className="text-success" /> : <MessageSquare size={13} aria-hidden="true" />}
                   {t("pages.annotate.asComment")}
                 </button>
               </div>

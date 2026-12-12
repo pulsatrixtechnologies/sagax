@@ -41,7 +41,6 @@ struct PhoneBotPanel: View {
 }
 
 private struct PhoneBotPanelContent: View {
-    @Namespace private var profileZoom
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
@@ -135,7 +134,7 @@ private struct PhoneBotPanelContent: View {
                 .navigationDestination(for: PanelComputerRoute.self) { _ in ComputerView(bot: current) }
                 .navigationDestination(for: PanelRulesRoute.self) { _ in BotRuleSetsPage(bot: current) }
                 .navigationDestination(for: PanelOverviewPage.self) { page in AnyView(overviewPage(page)) }
-                .navigationDestination(for: PanelProfileRoute.self) { route in AnyView(profilePage(route.tab, sourceID: route.sourceID)) }
+                .navigationDestination(for: PanelProfileRoute.self) { route in AnyView(profilePage(route.tab)) }
                 .navigationDestination(for: PanelPersonaRoute.self) { _ in AnyView(profilePage(.settings)) }
                 .navigationDestination(for: BotPermissionsPart.self) { part in
                     AnyView(BotPermissionsPartPage(bot: current, part: part))
@@ -498,7 +497,7 @@ private struct PhoneBotPanelContent: View {
                     onShapeMove: { owlHandle.shape($0) }
                 )
                 Button("Open bot profile", systemImage: "person.crop.circle") {
-                    openProfile(tab: .general, sourceID: "mascot")
+                    openProfile(tab: .general)
                 }
                 Button("Edit avatar", systemImage: "pencil") {
                     editingAvatar = true
@@ -507,14 +506,12 @@ private struct PhoneBotPanelContent: View {
             }
             .accessibilityLabel(Text("Edit avatar"))
             .accessibilityIdentifier("profile-mascot")
-            .modifier(CardZoomSource(sourceID: "mascot", namespace: profileZoom))
             .mascotAppearancePopover(bot: current, isPresented: $editingAvatar)
             .environment(\.desktopTheme, DesktopTheme.of(themePalette))
             PhoneInlineText(value: current.name, placeholder: nil, label: "Edit name", font: Theme.PhonePanel.name,
                             required: true, limit: 100, id: "profile-name") { save(name: $0) }
                 .padding(.top, Theme.PhonePanel.nameTop - 8)
-            PanelEditPill { openProfile(tab: .settings, sourceID: "edit") }
-                .modifier(CardZoomSource(sourceID: "edit", namespace: profileZoom))
+            PanelEditPill { openProfile(tab: .settings) }
                 .padding(.top, Theme.PhonePanel.pillTop - 8)
         }
     }
@@ -648,16 +645,16 @@ private struct PhoneBotPanelContent: View {
         }
     }
 
-    private func openProfile(tab: BotProfileTab, sourceID: String? = nil) {
+    private func openProfile(tab: BotProfileTab) {
         Haptics.selection()
-        path.append(PanelProfileRoute(tab: tab, sourceID: sourceID))
+        path.append(PanelProfileRoute(tab: tab))
     }
 
     private func openPersona() {
         openProfile(tab: .settings)
     }
 
-    private func profilePage(_ tab: BotProfileTab, sourceID: String? = nil) -> some View {
+    private func profilePage(_ tab: BotProfileTab) -> some View {
         BotProfilePage(
             bot: current,
             startTab: tab,
@@ -665,7 +662,6 @@ private struct PhoneBotPanelContent: View {
             actions: editActions,
             slackURL: slackURL
         )
-        .modifier(CardZoomNavigation(sourceID: sourceID, namespace: profileZoom))
     }
 
     /// The system share sheet with a link that opens this bot in Sagax on
@@ -1152,7 +1148,6 @@ private enum PanelOverviewPage: Hashable {
 /// The bot profile page (the Edit pill), opened on a tab.
 private struct PanelProfileRoute: Hashable {
     var tab: BotProfileTab = .general
-    var sourceID: String? = nil
 }
 
 /// Legacy persona route; redirected to the profile Settings tab.

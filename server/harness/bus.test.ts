@@ -650,6 +650,73 @@ describe("EventBus streamed text", () => {
       expect(written).not.toMatch(/Zq7-inven|ted-marker|Qw8-othe|r-marker|invented-marker|other-marker/);
       expect(text("thread-1")).toBe("A [credential].B [credential].");
     });
+
+    // The long-line cut keeps a keyword with its value. Redacting the two pieces apart used to leave the value readable.
+    it("masks a bearer value when a long line is cut, through the log, until the turn ends", async () => {
+      const marker = "Qw7InventedMarker";
+      const cases: { seam: string; min: number; close?: string }[] = [
+        { seam: "Bearer ", min: 12 },
+        { seam: "password=", min: 8 },
+        { seam: "password: ", min: 8 },
+        { seam: "api_key=", min: 8 },
+        { seam: "--token ", min: 1 },
+        { seam: "Authorization: Basic ", min: 4 },
+        { seam: "https://user:", min: 1, close: "@h" },
+        { seam: "sk-", min: 16 },
+        { seam: "custom_key=", min: 1 },
+      ];
+      let n = 0;
+      for (const length of [4095, 4096, 4097, 8200]) {
+        for (const side of ["end", "cross"] as const) {
+          for (const spec of cases) {
+            const close = spec.close ?? "";
+            let line = "";
+            if (side === "cross") {
+              const fill = length - spec.seam.length - marker.length - close.length;
+              if (fill < 0) continue;
+              line = `${spec.seam}${"x".repeat(fill)}${marker}${close}`;
+            } else {
+              const body = `${"Q".repeat(Math.max(0, spec.min - marker.length))}${marker}${close}`;
+              const tail = spec.seam + body;
+              if (tail.length > length) continue;
+              line = tail.length === length ? tail : `${"a".repeat(length - tail.length - 1)} ${tail}`;
+            }
+            const threadId = `long-${n++}`;
+            const seen: string[] = [];
+            const bus = new EventBus();
+            bus.subscribe((event) => { if (event.type === "content.delta" && event.threadId === threadId) seen.push(event.delta); });
+            bus.publish(delta(line, { threadId, eventId: `e-${threadId}` }));
+            bus.publish(testEvent({ eventId: `end-${threadId}`, type: "turn.completed", ok: true, turnId: "turn-1", threadId } as Partial<RuntimeEvent>));
+            await bus.flush();
+            const label = `${spec.seam.trim()} ${side} ${length}`;
+            expect(seen.join(""), label).toContain(marker);
+            expect(file(threadId), label).not.toContain(marker);
+          }
+        }
+      }
+    });
+
+    // A flush after four value characters used to write them, and the rest arrived with no keyword, so the two lines
+    // put the value back together. The flush masks the partial, and the rest is masked with the same keyword.
+    it("masks a password assignment flushed after four value characters and resumed", async () => {
+      const marker = "Qw7InventedMarker";
+      const four = marker.slice(0, 4);
+      const rest = marker.slice(4);
+      const keys = ["password", "api_key", "api-key", "secret", "token", "passwd", "auth_token", "access_key", "private_key", "custom-key"];
+      for (const [index, key] of keys.entries()) {
+        const threadId = `flush-${index}`;
+        const bus = new EventBus();
+        bus.publish(delta(`${key}=${four}`, { threadId, eventId: `a-${index}` }));
+        await bus.flush();
+        bus.publish(delta(rest, { threadId, eventId: `b-${index}` }));
+        bus.publish(testEvent({ eventId: `end-${index}`, type: "turn.completed", ok: true, turnId: "turn-1", threadId } as Partial<RuntimeEvent>));
+        await bus.flush();
+        const written = file(threadId);
+        expect(written, key).not.toContain(marker);
+        expect(written, key).not.toContain(four);
+        expect(written, key).not.toContain(rest);
+      }
+    });
   });
 
   it("never merges across threads, stream kinds, turns or synthetic text", async () => {

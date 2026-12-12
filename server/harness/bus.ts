@@ -27,7 +27,7 @@ import { flushNativeLog } from "../drivers/native.ts";
 import { appendLog, logAppended, registerSealedLog, sealLogLines } from "../encryption/content-at-rest.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { toolKeepSteps } from "../tools/tool-keep.ts";
-import { maskUncertainSecretPrefix, redactSecrets, streamedSecretCut } from "../redact.ts";
+import { maskUncertainSecretPrefix, redactSecrets, streamedSecretCut, unfinishedSecretTail } from "../redact.ts";
 import { batchSaves } from "../save-batch.ts";
 import { capThreadLog, currentThreadLogCap } from "../threads/thread-log-rotation.ts";
 import { newId, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener } from "../contracts.ts";
@@ -137,6 +137,9 @@ export class EventBus {
   /** Per stream: the end of its text the log has not written yet. Keyed so one stream's tail waits through another
    * stream and through any event that is not the end of its turn. */
   private unlogged = new Map<string, TextDelta>();
+  /** A stream whose open secret was already written masked. The raw tail stays so the rest of the value can arrive;
+   * writing that same tail again would put the partial value back. */
+  private openFlushed = new Set<string>();
   private readonly appendLog: EventLogAppend;
   /** Accepted events not yet handed to the append, in publish order. */
   private queued: QueuedLog[] = [];
@@ -370,12 +373,25 @@ export class EventBus {
   }
 
   /** Write the tails `match` selects. `maskPrefix` is a flush: the reply may continue nowhere, so an unfinished
-   * secret's prefix is masked. A turn's end writes the tail as it stands and the ordinary redaction masks a whole secret. */
+   * secret's prefix is masked. The keyword of an open value stays with that stream, so characters that arrive after
+   * the flush are masked with it. A turn's end writes a tail that has grown since that flush; the ordinary redaction
+   * then masks the whole value. A tail the flush already masked, with nothing added, is not written again. */
   private releaseUnlogged(match: (rest: TextDelta) => boolean, maskPrefix: boolean) {
     for (const [key, rest] of this.unlogged) {
       if (!match(rest)) continue;
+      const keep = maskPrefix ? unfinishedSecretTail(rest.delta) : "";
+      if (maskPrefix && keep && this.openFlushed.has(key) && keep === rest.delta) continue;
+      if (!maskPrefix && this.openFlushed.has(key)) {
+        this.unlogged.delete(key);
+        this.openFlushed.delete(key);
+        continue;
+      }
       this.unlogged.delete(key);
       this.queueLine(maskPrefix ? { ...rest, delta: maskUncertainSecretPrefix(rest.delta) } : rest);
+      if (keep) {
+        this.unlogged.set(key, { ...rest, eventId: newId(), delta: keep });
+        this.openFlushed.add(key);
+      } else this.openFlushed.delete(key);
     }
   }
 
@@ -384,6 +400,7 @@ export class EventBus {
     if (event.type === "content.delta" && typeof event.delta === "string") {
       const key = this.streamKey(event);
       const rest = this.unlogged.get(key);
+      if (rest) this.openFlushed.delete(key);
       const text = (rest ? rest.delta : "") + event.delta;
       const cut = streamedSecretCut(text);
       // The rest waits as the line that will carry it: this event's own line when nothing of its text is written now,

@@ -36,6 +36,7 @@ import {
   redactSecretsInText as redactSecretPatterns,
   scrubHeldSecrets,
   streamedSecretCut,
+  unfinishedSecretTail,
 } from "../shared/redact.ts";
 // Side effect: registers the filled-vault scrubber on the shared held API
 // (Lot A0). Import before any redactSecretsInText call on the server.
@@ -46,7 +47,7 @@ import { redactFilledSecrets } from "./vault/filled-secret-guard.ts";
 // timeline) and the server scrub the same shapes without the client bundling
 // server code. Held / filled vault values register through addHeldSecretScrubber
 // and run inside the shared pass. `mask` stays the shared one.
-export { addHeldSecretScrubber, holdsCredential, HELD_SECRET_MASK, mask, maskUncertainSecretPrefix, redactCutSecrets, scrubHeldSecrets, streamedSecretCut };
+export { addHeldSecretScrubber, holdsCredential, HELD_SECRET_MASK, mask, maskUncertainSecretPrefix, redactCutSecrets, scrubHeldSecrets, streamedSecretCut, unfinishedSecretTail };
 
 export interface RedactTextOptions {
   /** Number each masked span (`«redacted #2, 49 chars»`) so a text read back

@@ -196,20 +196,96 @@ export function redactSecretsInText(text: string): string {
 }
 
 /** The longest unfinished line that waits for its end, and the longest open private key block. Past them the text is
- * written as it stands: a line that long is not a key, a header or an assignment. */
+ * written as it stands, except a secret keyword, which stays with its value however long that value already is. */
 const UNFINISHED_LINE_MAX = 4096;
 const UNFINISHED_KEY_BLOCK_MAX = 16_384;
+
+const tokenChar = (char: string) => /[A-Za-z0-9._~+/=-]/.test(char);
+const urlChar = (char: string) => !/[\s/@'"«»]/.test(char);
+
+/** Keyword plus the separator in front of its value. `value` says whether the next character is still that value.
+ * A key prefix is its own keyword: the characters after it are the value, so a cut cannot fall between the two. */
+const SECRET_INTRODUCERS: { re: RegExp; value: (char: string) => boolean; port?: boolean }[] = [
+  { re: /\bBearer\s+/g, value: tokenChar },
+  { re: /\bAuthorization["']?\s*[:=]\s*["']?Basic\s+/gi, value: tokenChar },
+  { re: /\b(?:[A-Za-z0-9_-]*_)?(?:api[_-]?key|apikey|secret|token|password|passwd|authorization|auth[_-]?token|access[_-]?key|private[_-]?key)s?["']?\s*[=:]\s*["']?/gi, value: tokenChar },
+  { re: /\b[A-Za-z][A-Za-z0-9_-]*[_-]keys?=["']?/gi, value: tokenChar },
+  { re: /--(?:token|password|passwd|api-key|apikey|secret|access-key|auth-token)(?:=|\s+)["']?/gi, value: tokenChar },
+  { re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]+:/gi, value: urlChar, port: true },
+  { re: /\bLLM\|/g, value: (char) => tokenChar(char) || char === "|" },
+  { re: /\b(?:om[dg]_|sgx_brg_|sk-(?:ant-|proj-|live-|test-)?|(?:sk|rk)_(?:live|test)_|xai-|gsk_|csk-|hf_|pypi-AgE|(?:ghp|gho|ghu|ghs|ghr)_|github_pat_|xox[abposr]-|xapp-\d-|gl(?:pat|dt|rtr?)-|(?:AKIA|ASIA)|AIza|npm_|whsec_|ntn_|pplx-|SG\.|eyJ)/g, value: tokenChar },
+];
+
+interface OpenSecret { start: number; valueStart: number }
+
+function introducers(line: string): { start: number; valueStart: number; value: (char: string) => boolean; port: boolean }[] {
+  const found: { start: number; valueStart: number; value: (char: string) => boolean; port: boolean }[] = [];
+  for (const intro of SECRET_INTRODUCERS) {
+    intro.re.lastIndex = 0;
+    for (let match = intro.re.exec(line); match; match = intro.re.exec(line)) {
+      found.push({ start: match.index, valueStart: match.index + match[0].length, value: intro.value, port: intro.port === true });
+    }
+  }
+  return found;
+}
+
+/** The open secret that reaches the end of `text`, if the last line stops inside one. A port (digits only after the
+ * colon of an address) is not one: the masking confirms a password in an address only once `@` has arrived. */
+function openSecretAtEnd(text: string): OpenSecret | null {
+  const lineStart = text.lastIndexOf("\n") + 1;
+  const line = text.slice(lineStart);
+  let best: OpenSecret | null = null;
+  for (const intro of introducers(line)) {
+    let at = intro.valueStart;
+    while (at < line.length && intro.value(line[at]!)) at++;
+    if (at !== line.length) continue;
+    const value = line.slice(intro.valueStart);
+    if (intro.port && /^\d*$/.test(value)) continue;
+    const start = lineStart + intro.start;
+    if (!best || start < best.start) best = { start, valueStart: lineStart + intro.valueStart };
+  }
+  return best;
+}
+
+/** Move `cut` back to the start of a keyword whose value crosses it. The tail may then be longer than the chunk: a
+ * value is not split off from the keyword that makes it a secret. */
+function cutBeforeOpenSecret(text: string, cut: number): number {
+  const lineStart = text.lastIndexOf("\n", Math.max(0, cut - 1)) + 1;
+  const line = text.slice(lineStart);
+  const at = cut - lineStart;
+  let moved = at;
+  for (const intro of introducers(line)) {
+    if (intro.start >= at || intro.start >= moved) continue;
+    let open = intro.valueStart > at;
+    if (!open && intro.valueStart <= at) {
+      open = true;
+      for (let i = intro.valueStart; i < at; i++) if (!intro.value(line[i]!)) { open = false; break; }
+      if (open) open = at < line.length && intro.value(line[at]!);
+    }
+    if (open) moved = intro.start;
+  }
+  return lineStart + moved;
+}
+
+/** What a flush must keep so the rest of an open value is still masked with its keyword. Empty when the line does
+ * not end inside a secret. */
+export function unfinishedSecretTail(text: string): string {
+  const open = openSecretAtEnd(text);
+  return open ? text.slice(open.start) : "";
+}
 
 /** A text that arrives piece by piece is redacted piece by piece, and a secret cut in two passes the masking one half
  * at a time. This is where the text read so far may be cut: what comes before is redacted now, what comes after waits
  * for the text that follows and is redacted with it. The cut is at the last line break, since a key, a header or an
- * assignment is read on one line (the last word alone, for a line longer than UNFINISHED_LINE_MAX); before a private
- * key block whose end is not on a finished line; and never inside a held value, or an end that starts one. */
+ * assignment is read on one line; before a private key block whose end is not on a finished line; and never inside a
+ * held value, or an end that starts one. A line longer than UNFINISHED_LINE_MAX is cut on a space, never between a
+ * secret keyword and its value. */
 export function streamedSecretCut(text: string): number {
   let cut = text.lastIndexOf("\n") + 1;
   if (text.length - cut > UNFINISHED_LINE_MAX) {
     cut = text.length;
     while (cut > text.length - UNFINISHED_LINE_MAX && !/\s/.test(text[cut - 1]!)) cut--;
+    cut = cutBeforeOpenSecret(text, cut);
   }
   if (text.includes("PRIVATE KEY-----")) {
     let begin = -1;
@@ -256,5 +332,9 @@ export function maskUncertainSecretPrefix(text: string): string {
     const at = text.length - token.length;
     if (at < cut && redactSecretsInText(token) === token) cut = at;
   }
+  // An assignment flushed before its value is long enough is not a shape above. Mask the value anyway: the keyword
+  // stays, and the caller keeps it so the characters that arrive next are masked with it.
+  const open = openSecretAtEnd(text);
+  if (open && open.valueStart < text.length && open.valueStart < cut) cut = open.valueStart;
   return cut < text.length ? text.slice(0, cut) + HELD_SECRET_MASK : text;
 }

@@ -1271,8 +1271,8 @@ export interface WireMessage extends WaitLineField {
   /** Cleared only after verified settlement of the request and its dependencies, including across restarts. */
   requestPending?: boolean;
   requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
-  /** The last assistant text item from a settled provider turn. */
-  turnTerminal?: boolean;
+  turnTerminal?: boolean; // The last assistant text item from a settled provider turn.
+  followUpSuggestions?: string[]; // Presentation metadata, separate from the reply text.
   /** Set on the reply of a request whose computer steps were saved (`learned`)
    * or that was answered from saved steps with no AI (`replayed`). Clients
    * that do not know it ignore it. */

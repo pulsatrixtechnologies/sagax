@@ -200,6 +200,10 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
   `src/components/ChatView.turn-fold.dom.test.ts`, `src/lib/routine-run-exchange.test.ts`.
   La rangée ne nomme jamais l'étape (la ligne de travail le fait). Une délégation
   échouée reste visible hors de la rangée. Même rangée que « A travaillé » d'un salon.
+- Suggestions de suite : jusqu'à trois pastilles sous la dernière bulle écrite
+  d'un tour terminé, après les actions de la réponse. Un appui remplit le
+  compositeur et place le curseur à la fin. Un nouvel envoi retire les
+  pastilles. Réglages > Apparence > Conversation donne le choix de les afficher.
 - Compositeur : une capsule flottante, détachée du bas, largeur de la colonne. À gauche
   un bouton +, au centre « Message » suivi du nom du bot, à droite le micro (dictée)
   puis un bouton rond plein à la couleur du bot (mode voix). Le + ouvre un petit menu

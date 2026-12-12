@@ -45,8 +45,11 @@ const envelope = (png: string) => [
   `<attached-image path="${png}" name="chart.png" />`,
 ].join("\n");
 
-async function build(options: { png: string; native: boolean; continuation?: string; instructions?: string; carried?: Array<{ path: string; mime: string; bytes: number }> }) {
+async function build(options: { png: string; native: boolean; continuation?: string; instructions?: string; followUps?: boolean; carried?: Array<{ path: string; mime: string; bytes: number }> }) {
   const hold = vi.fn(() => undefined);
+  // The room prompt fixture uses the sender's preference, just like a real turn.
+  const followUpPreference = { enabled: vi.fn(() => options.followUps ?? false) };
+  const buildSystemPrompt = vi.fn((_persona: string, _soul: string, _parts: Array<{ id: string; text: string }>) => ({ stable: "", sections: [] }));
   const overrides: Record<string, unknown> = {
     IDENTITY: { kind: "local" },
     cfg: {},
@@ -60,7 +63,8 @@ async function build(options: { png: string; native: boolean; continuation?: str
     roomPeopleOf: () => [],
     reachablePeers: () => [],
     teamAvailabilityPart: () => ({ id: "team", label: "Team", text: "" }),
-    buildSystemPrompt: () => ({ stable: "", sections: [] }),
+    buildSystemPrompt,
+    followUpPreference,
     compactPromptFor: () => ({ leftOut: [], agents: { core: "unused" } }),
     extractTurnImages: (text: string, extract: Record<string, unknown>) => extractTurnImages(text, { ...extract, attachmentsDir: join(options.png, "..") }),
     holdTurnAttachments: hold,
@@ -73,13 +77,13 @@ async function build(options: { png: string; native: boolean; continuation?: str
     bot, threadId: room.threadId, userName: "Alice", readyGroup: room, integrations: {}, hop: 1, latestUser: undefined,
     resolvedLatestImages: { text: "", images: [], videos: [] }, cardContinuation: options.continuation, skillAuthoring: false,
     roomContext: "Alice: look at the numbers", roomComputerKind: null, roomPlan: { note: "" }, groupId: room.id, selectedSkills: [],
-    roomPerspicaxPrompt: "", readyBot: bot, internalGeneration: "generation-1", roomTurnSelection: () => ({ model: "model-1" }),
+    roomSpeakerId: "person-wren", roomPerspicaxPrompt: "", readyBot: bot, internalGeneration: "generation-1", roomTurnSelection: () => ({ model: "model-1" }),
     instance: { driverKind: "fake", instanceId: "engine-1", adapter: { capabilities: { nativeImageInput: options.native } } },
     usesNativeImageInput: options.native, turnImages: [...(options.carried ?? [])],
     orchestration: options.instructions ? { roomHandoffId: "a-1", turnInstructions: options.instructions } : undefined,
   };
   await createBuildRoomMemberPrompt(host)(ctx);
-  return { text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold };
+  return { text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold, buildSystemPrompt, followUpPreference };
 }
 
 describe("a room turn's tail carries its pictures natively (upstream #6463)", () => {
@@ -152,5 +156,16 @@ describe("a room turn's pictures share one budget across its sources", () => {
     const png = picture();
     const { text } = await build({ png, native: true, instructions: envelope(png) });
     expect(text).not.toContain("were not attached");
+  });
+});
+
+describe("room follow-up prompt", () => {
+  afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+
+  it.each([true, false])("uses the sender's preference (%s) in the actual room prompt builder", async (followUps) => {
+    const { buildSystemPrompt, followUpPreference } = await build({ png: picture(), native: true, followUps });
+    expect(followUpPreference.enabled).toHaveBeenCalledWith("person-wren");
+    const section = buildSystemPrompt.mock.calls[0]![2].find(({ id }) => id === "follow-up-suggestions");
+    expect(Boolean(section?.text.includes("<next>"))).toBe(followUps);
   });
 });

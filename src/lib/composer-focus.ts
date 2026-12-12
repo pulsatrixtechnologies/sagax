@@ -6,9 +6,9 @@ export const COMPOSER_INPUT_SELECTOR = '[data-tour="composer"] textarea';
 
 /** Put the caret at the end of the composer's text, if one is on screen.
  * Returns whether it found one. */
-export function focusComposer(): boolean {
-  if (typeof document === "undefined") return false;
-  const input = document.querySelector<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR);
+export function focusComposer(scope?: ParentNode): boolean {
+  if (!scope && typeof document === "undefined") return false;
+  const input = (scope ?? document).querySelector<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR);
   if (!input || input.disabled) return false;
   focusDraftEnd(input);
   return true;

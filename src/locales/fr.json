@@ -17207,5 +17207,6 @@
   "voiceTrait.openai.cinder": "Grave et chaleureux",
   "voiceTrait.openai.beacon": "Clair et posé",
   "voiceTrait.openai.bossa": "Douce et chaleureuse",
-  "voiceTrait.openai.tempo": "Vif et posé"
+  "voiceTrait.openai.tempo": "Vif et posé",
+  "settings.followUpSuggestions.title": "Afficher les suggestions de suite"
 }

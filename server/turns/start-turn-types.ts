@@ -384,6 +384,7 @@ export type StartTurnHost = {
   revokeEarlierTurnCapabilities: any,
   revokeInternalCapabilityGeneration: any,
   richOutputPrompt: any,
+  followUpPreference?: ReturnType<typeof import("../messages/follow-up-suggestions.ts").followUpPreferenceAccess>,
   roomHandoffProblem: any,
   routineLineage: any,
   routineRunSpeaker: any,

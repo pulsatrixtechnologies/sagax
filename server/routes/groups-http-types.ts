@@ -38,6 +38,7 @@ export interface GroupsHttpStore {
 }
 
 export interface GroupsHttpDeps {
+  followUpPreference?: ReturnType<typeof import("../messages/follow-up-suggestions.ts").followUpPreferenceAccess>;
   store: GroupsHttpStore;
   visibleFor(auth: RequestAuth, path: string): GroupsHttpVisible;
   viewerId(auth: RequestAuth): string | undefined;

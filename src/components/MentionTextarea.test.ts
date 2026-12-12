@@ -30,10 +30,9 @@ it("sizes the composer, its mirror and its sizer from one rule, 14 px, 16 px on 
   expect(composer).not.toMatch(/text-\[14px\] leading-5 placeholder/);
 });
 
-// field-sizing: content (and the old height:auto plus scrollHeight read) lays
-// the whole window out from inside text insertion, once per key. The in-flow
-// sizer reserves the height instead, and the textarea is stretched over it,
-// so a one-line key does not measure anything. The cap stays six lines.
+// Only the hidden native probe can use field-sizing. Applying it to the
+// editable field forced layout during insertion. The fluidity browser test
+// covers wrapping, the six-line cap, shrinking and scroll sync. [D-20261206-088]
 // A line break is the exception, and the reason is written here: once the
 // sizer catches up a frame later the browser has pinned the caret to the
 // scroll maximum, 7 px below where this composer's previous field parked it
@@ -51,21 +50,22 @@ it("sizes the composer, its mirror and its sizer from one rule, 14 px, 16 px on 
 // observed width, or a bar is already padded, and otherwise keeps the
 // wide-field guess so an ordinary line does not lay the window out. The mount
 // observation is not a change: the layout effect already padded that draft.
-it("sizes the field from an in-flow sizer instead of field-sizing or a scrollHeight read", async () => {
+it("keeps native sizing on the hidden probe and geometry reads off the plain native path", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const source = readFileSync(new URL("./MentionTextarea.tsx", import.meta.url), "utf8");
-  expect(css).not.toMatch(/field-sizing:\s*content/);
-  expect(css).toMatch(/\.mention-editor-sizer\s*\{[^}]*max-height:\s*6lh;/);
-  expect(css).toMatch(/\.mention-editor textarea\s*\{[^}]*position:\s*absolute;/);
+  expect(css).toMatch(/\.mention-editor textarea\.mention-editor-sizer\s*\{[^}]*field-sizing:\s*content/);
+  expect(css).toMatch(/\.mention-editor textarea\s*\{[^}]*max-height:\s*calc\(6lh/);
+  expect(css).not.toMatch(/\.mention-editor textarea\s*\{[^}]*field-sizing:/);
   // A per-component scrollbar width hid Hibou 98's classic bar. The overlay
   // rule and that skin's own rule own the bar. The mirror padding follows it.
   const fieldRule = css.match(/\.mention-editor textarea\s*\{[^}]*\}/)?.[0] ?? "";
   expect(fieldRule).not.toMatch(/scrollbar-width/);
   expect(css).toMatch(/padding-inline-end:\s*calc\(4px \+ var\(--mention-bar-end, 0px\)\)/);
-  expect(source).not.toContain("field-sizing");
+  expect(source).toContain("observer.observe(sizer");
   expect(source).toContain("mention-editor-sizer");
-  const plainStart = source.indexOf("sizerNode.nodeValue");
+  const plainStart = source.indexOf("sizer.value = text;");
+  expect(plainStart).toBeGreaterThan(0);
   const plain = source.slice(plainStart, source.indexOf("draftMayScroll", plainStart));
   expect(plain).not.toContain("scrollHeight");
   expect(plain).not.toContain("offsetWidth");

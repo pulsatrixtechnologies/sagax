@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { MOTION_MS } from "@/lib/motion";
 import { AudioLines, PhoneOff } from "lucide-react";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
 
@@ -291,7 +292,7 @@ export function CallOverlay(_props: { bot: Bot }) {
 }
 
 /** Same length as `--animate-call-dock-out` in styles.css. */
-const CALL_DOCK_EXIT_MS = 180;
+const CALL_DOCK_EXIT_MS = MOTION_MS.micro;
 
 /** Voice mode: on a wide main column the bar itself is the header center.
  * This dock keeps a short spacer so the date sits under that 68px pill.

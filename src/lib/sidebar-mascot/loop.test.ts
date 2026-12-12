@@ -90,6 +90,33 @@ describe("the sidebar mascot loop", () => {
     expect(boxes).toBe(beforeLeave.boxes);
   });
 
+  it("reads no box in the frame: the boxes are read when the pointer moves or the sidebar scrolls (M-20261210-020)", () => {
+    const side = fakeSidebar();
+    attachSidebarMascotRoot(side.el);
+    const calls: string[] = [];
+    for (const [name, top] of [["a", 100], ["b", 150], ["c", 200]] as const) {
+      registerSidebarMascot({
+        getBox: () => { calls.push(`read ${name}`); return rect(10, top, 36, 36); },
+        onRest: () => calls.push(`write ${name}`),
+        onGaze: (_gaze, _intensity, box) => calls.push(`write ${name} ${box.top}`),
+      });
+    }
+    run();
+    calls.length = 0;
+    side.fire("pointermove", { pointerType: "mouse", clientX: 200, clientY: 160 });
+    // the pointer's event reads every face once, before any write
+    expect(calls).toEqual(["read a", "read b", "read c"]);
+    calls.length = 0;
+    clock += 16;
+    frames.shift()!(clock);
+    // the frame writes each face from those boxes and reads none
+    expect(calls).toEqual(["write a 100", "write b 150", "write c 200"]);
+    // a scroll moves the faces: its event reads them again
+    calls.length = 0;
+    side.fire("scroll");
+    expect(calls).toEqual(["read a", "read b", "read c"]);
+  });
+
   it("a scroll under a still pointer wakes it", () => {
     const side = fakeSidebar();
     attachSidebarMascotRoot(side.el);

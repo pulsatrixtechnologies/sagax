@@ -38,7 +38,9 @@ export function PageDesignSystemPanel({ shell, version, page, busy, call, onSave
         setCurrent(/data-sagax-design-system="([^"]*)"/.exec(answer.content)?.[1] ?? null);
         return true;
       })
-      .catch(() => { if (live) setSource((content) => content ?? ""); return false; });
+      // without the version's source a pick would save empty content the
+      // server refuses: the source stays unavailable until a retry succeeds
+      .catch(() => { if (live) setSource(null); return false; });
     void Promise.all([listed, drawn]).then((done) => { if (live) setRead(done.every(Boolean) ? "ready" : "failed"); });
     return () => { live = false; };
   }, [page.id, version, attempt]);

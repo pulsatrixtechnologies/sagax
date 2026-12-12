@@ -388,6 +388,22 @@ describe("Design system", () => {
     expectHeader(t("pages.designSystem"));
   });
 
+  it("keeps the picks unavailable while the version's source could not be read, until Try again succeeds", async () => {
+    answers.systems = [{ id: "ledger", name: "Ledger", tokens: { "--bg": "#000" }, own: false }];
+    fail = (path) => path.endsWith("/source");
+    await render(panel());
+    const pick = () => side().querySelector<HTMLButtonElement>("[data-design-systems] button[aria-pressed]")!;
+    expect(pick().disabled).toBe(true);
+    click(pick());
+    await flush();
+    expect(call).not.toHaveBeenCalledWith("/versions", expect.anything());
+    fail = () => false;
+    click(side().querySelector("[data-page-side-retry]")!);
+    await flush();
+    expect(side().querySelector("[data-page-side-notice]")).toBeNull();
+    expect(pick().disabled).toBe(false);
+  });
+
   it("says when there is none to choose, and when the list could not be read", async () => {
     await render(panel());
     expect(side().querySelector("[data-page-side-empty]")?.textContent).toBe(t("pages.designSystem.empty"));

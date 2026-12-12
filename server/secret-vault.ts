@@ -247,12 +247,32 @@ export class SecretVault {
   scrub(text: string): string {
     if (!text || this.held.length === 0) return text;
     const now = this.now();
-    let out = text;
+    // Security: every live form is found in the original text, then matches that overlap are masked as one
+    // (upstream #9040). Masking value by value searched text an earlier mask had rewritten, so a short value ate the
+    // start of a longer one and the rest of the longer one stayed readable.
+    const spans: Array<[start: number, end: number]> = [];
     for (const entry of this.held) {
       if (entry.until <= now) continue;
-      for (const form of entry.forms) if (out.includes(form)) out = out.split(form).join(HELD_SECRET_MASK);
+      for (const form of entry.forms) {
+        if (!form) continue;
+        for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) spans.push([at, at + form.length]);
+      }
     }
-    return out;
+    if (!spans.length) return text;
+    spans.sort((a, b) => a[0] - b[0]);
+    let out = "";
+    let copied = 0;
+    let [start, end] = spans[0]!;
+    for (const [nextStart, nextEnd] of spans) {
+      if (nextStart < end) {
+        end = Math.max(end, nextEnd);
+        continue;
+      }
+      out += text.slice(copied, start) + HELD_SECRET_MASK;
+      copied = end;
+      [start, end] = [nextStart, nextEnd];
+    }
+    return out + text.slice(copied, start) + HELD_SECRET_MASK + text.slice(end);
   }
 
   private hold(value: string, until: number): void {

@@ -182,3 +182,37 @@ describe("held-secret redaction when many values are live", () => {
     expect(vault.scrub("token later-invented-1-padding")).toBe(`token ${HELD_SECRET_MASK}`);
   });
 });
+
+describe("held-secret redaction when one live value starts like another", () => {
+  it("masks the longer value whole, whichever of the two was held first", () => {
+    const vault = new SecretVault(clock);
+    vault.saveRef(ATLAS, "card-short", "short", "invented123");
+    vault.saveRef(ATLAS, "card-long", "long", "invented123456");
+    // The short value must not eat the front of the longer one and leave its tail readable.
+    expect(vault.scrub("code invented123456")).toBe(`code ${HELD_SECRET_MASK}`);
+    expect(vault.scrub("code invented123")).toBe(`code ${HELD_SECRET_MASK}`);
+  });
+
+  it("matches a value literally when it holds characters a pattern would read", () => {
+    const vault = new SecretVault(clock);
+    vault.saveRef(ATLAS, "card-odd", "odd", "inv.ented+(value)[1]$^|\\*?{2}");
+    expect(vault.scrub("code inv.ented+(value)[1]$^|\\*?{2} end")).toBe(`code ${HELD_SECRET_MASK} end`);
+    expect(vault.scrub("code invXented+(value)[1]$^|\\*?{2} end")).toBe("code invXented+(value)[1]$^|\\*?{2} end");
+  });
+
+  it("masks two values as one when the text holds them overlapping, and a value that overlaps itself", () => {
+    const vault = new SecretVault(clock);
+    vault.saveRef(ATLAS, "card-left", "left", "invented-abcdef");
+    vault.saveRef(ATLAS, "card-right", "right", "defghi-invented");
+    expect(vault.scrub("code invented-abcdefghi-invented end")).toBe(`code ${HELD_SECRET_MASK} end`);
+    vault.saveRef(ATLAS, "card-repeat", "repeat", "zqzqz");
+    expect(vault.scrub("code zqzqzqz end")).toBe(`code ${HELD_SECRET_MASK} end`);
+  });
+
+  it("keeps one mask per value when two values only touch, and the text around them", () => {
+    const vault = new SecretVault(clock);
+    vault.saveRef(ATLAS, "card-one", "one", "invented-one");
+    vault.saveRef(ATLAS, "card-two", "two", "INVENTED-TWO");
+    expect(vault.scrub("a invented-oneINVENTED-TWO b invented-one c")).toBe(`a ${HELD_SECRET_MASK}${HELD_SECRET_MASK} b ${HELD_SECRET_MASK} c`);
+  });
+});

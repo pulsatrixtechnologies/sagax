@@ -2081,7 +2081,7 @@ import { createDrainDelegationWakes } from "./index-leaves/drainDelegationWakes.
 import { createCoordinatorValidate } from "./index-leaves/coordinatorValidate.ts";
 import { createConfigForAccess } from "./index-leaves/configForAccess.ts";
 import { createCommandAllowlistResponse } from "./index-leaves/commandAllowlistResponse.ts";
-import { createAnnounceProfileChange } from "./index-leaves/announceProfileChange.ts";
+import { announcedProfileKey, createAnnounceProfileChange } from "./index-leaves/announceProfileChange.ts";
 import { createAgentSummary } from "./index-leaves/agentSummary.ts";
 import { createWorkplaceNoteText } from "./index-leaves/workplaceNoteText.ts";
 import { createWakeDelegationSource } from "./index-leaves/wakeDelegationSource.ts";
@@ -14838,9 +14838,9 @@ function groupMemberProfiles(group: { memberIds: readonly string[] }): BotPublic
     return bot ? [botPublicProfile(bot)] : [];
   });
 }
-/** The public identity last announced per bot: a change (a rename, a new
+/** The public identity and engine last announced per bot: a change (a rename, a new
  * look) re-announces every room it is in, so each person there sees it. */
-const announcedProfiles = new Map<string, string>(store.bots.map((bot) => [bot.id, JSON.stringify(botPublicProfile(bot))]));
+const announcedProfiles = new Map<string, string>(store.bots.map((bot) => [bot.id, announcedProfileKey(botPublicProfile(bot), bot.modelSelection?.instanceId)]));
 
 
 

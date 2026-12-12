@@ -38,6 +38,8 @@ function setup(over: Record<string, unknown> = {}, botOver: Record<string, unkno
   let busy = false;
   const host: Host = {
     IDENTITY: { kind: "solo" },
+    approvalModeFor: () => "ask",
+    botAtThreadCapacity: () => false,
     cfg: { profile: { name: "Grace Hopper" } },
     store: {
       appendMessage: (_thread: string, message: Record<string, unknown>) => {
@@ -182,8 +184,32 @@ describe("startCallBrainTurn", () => {
     expect(callBrainTurns.current(t.threadId)).toBeUndefined();
   });
 
-  it("leaves disabled Full access to the organization send gate", async () => {
-    const t = setup({ IDENTITY: { kind: "perspicax" }, autoEnginesFor: () => [],
+  // #6841: fast admission must leave a second conversation to the same
+  // queue as a written message when the bot has no free thread slot.
+  it("defers a fast call to the send route at capacity without consuming the line", async () => {
+    const atCapacity = vi.fn(() => true);
+    const t = setup({ autoEnginesFor: () => [], botAtThreadCapacity: atCapacity });
+    expect(await t.say("hello")).toBeNull();
+    expect(atCapacity).toHaveBeenCalledWith(t.bot.id, t.threadId);
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  // Missing endpoints used to leave a gap between local and usual path logs.
+  it("traces the fast fallback with identifiers alone", async () => {
+    const t = setup({ autoEnginesFor: () => [] });
+    const log = vi.spyOn(console, "log");
+    try {
+      await t.say("private words");
+      expect(log).toHaveBeenCalledWith(`[call-brain] ${t.threadId} utt=utt-${threadCount}-1-000000: fast fallback (no direct local model)`);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  // The organization gate applies even when a direct endpoint can answer.
+  it.each([true, false])("leaves disabled Full access to the organization send gate (local=%s)", async (local) => {
+    const t = setup({ IDENTITY: { kind: "perspicax" }, ...(!local && { autoEnginesFor: () => [] }),
       approvalModeFor: () => "full", orgFullAccessPolicy: () => false });
     expect(await t.say("hello")).toBeNull();
     expect(t.host.startTurn).not.toHaveBeenCalled();

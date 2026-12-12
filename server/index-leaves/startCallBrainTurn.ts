@@ -101,13 +101,15 @@ function brainFor(host: Host, input: CallBrainSend): Chosen | ChosenFast | { why
   if ((host.threadBusy(botId, threadId) && !callBrainTurns.current(threadId)) || host.activeGroupTurnForBot(botId) || host.parksBehindCoordination(botId, threadId) ||
     host.hasQueuedSteeredMessages(botId, threadId) || host.isShuttingDown()) return no("the bot is working");
   if (host.cloudGuestDriven(threadId) || host.botmailConfined(threadId)) return no("a confined conversation");
+  // Leave a disabled Full access request to the send route's refusal.
+  if (host.IDENTITY.kind === "perspicax" && host.approvalModeFor(bot) === "full" && !host.orgFullAccessPolicy()) return no("full access disabled");
   const engines = host.autoEnginesFor(bot, input.speaker, false, undefined, true);
   const hold = pickCallBrain(engines, host.voiceCalls.heldBrain(threadId));
   const endpoint = hold && resolveCallBrainEndpoint(hold, host.registry.get(hold.instanceId));
   if (!hold || !endpoint || endpoint.via !== "direct") {
     if (!bot.modelSelection?.instanceId || !bot.modelSelection.model) return no("no local model");
-    // Leave a disabled Full access request to the send route's refusal.
-    if (host.IDENTITY.kind === "perspicax" && host.approvalModeFor(bot) === "full" && !host.orgFullAccessPolicy()) return no("full access disabled");
+    // Let the direct route queue a second conversation at the thread limit.
+    if (host.botAtThreadCapacity(botId, threadId)) return no("at capacity");
     return { bot };
   }
   host.voiceCalls.holdBrain(threadId, hold);
@@ -153,6 +155,7 @@ export function createStartCallBrainTurn(getHost: () => Host) {
       // If the endpoint disappeared mid-answer, release its busy state
       // before admission, including when the new turn is refused.
       stopCallBrainTurn(host, botId, threadId, cut);
+      console.log(`[call-brain] ${threadId} utt=${input.voiceCall?.utteranceId}: fast fallback (no direct local model)`);
       // Admission owns the transcript and sendId. A refusal must be retryable.
       const message = await host.startTurn(botId, text, {
         threadId, sendId: input.sendId, sender: input.sender, trigger: input.trigger, speaker: input.speaker,

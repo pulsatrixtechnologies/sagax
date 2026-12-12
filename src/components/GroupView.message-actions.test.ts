@@ -89,6 +89,7 @@ describe("room message actions", () => {
     const items = [...document.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
     expect(items.map((item) => item.textContent)).toEqual(expect.arrayContaining(["Read this aloud", "Show raw markdown", "Pin message", "Reply", "Copy", "Copy request ID"]));
     const speak = items.find((item) => item.textContent === "Read this aloud");
+    // A key can enable speech again, so show the specific setup step.
     expect(speak?.title).toBe("Add an ElevenLabs key in an agent profile to read messages aloud");
     expect(speak?.disabled).toBe(true);
   });

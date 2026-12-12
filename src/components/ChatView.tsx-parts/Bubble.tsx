@@ -35,6 +35,7 @@ import { prefersWideBubble } from "@/lib/rich-blocks";
 import { CHAT_BUBBLE_TEXT_CLASS, chatBubbleWidth, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { SentCitations } from "../CitationUI";
 import { MessageMenuEntries, useOneToOneAnswerMenu } from "../message-menu";
+import { SpeakButton, SpeakPlayer, SpeakText } from "../SpeakButton";
 import { TurnRunLine } from "../TurnRunLine";
 import { ReactionChips } from "../Reactions";
 import { myReactions, useToggleReaction } from "@/lib/reactions";
@@ -181,6 +182,9 @@ export const Bubble = memo(function Bubble({
   const rawText = peer ? peer.body : message.connectorSetup && message.role !== "user" ? "" : (message.text ?? "");
   // a bot's leaked internal system lines never reach the reader
   const text = user ? rawText : message.attachmentDelivery && !viewRaw ? "" : stripLeakedSystemHarnessMessages(rawText);
+  const speak = !user && message.kind === "text" && text && (!peer || peer.delivery === "relayed_reply")
+    ? { text, botId, messageId: message.id, voiceId, tts, localVoice }
+    : undefined;
   // #4507: `text` never holds a record address; a bot's reply draws its
   // record chips from `recordText`, everything else (copy, export, quote,
   // search) keeps reading `text`
@@ -268,6 +272,7 @@ export const Bubble = memo(function Bubble({
       data-retro-author={user ? viewerName || t("retro.chat.you") : peer?.name ?? botName}
       data-retro-time={formatTime(message.at)}
       data-retro-role={user ? "user" : "bot"}
+      data-read-aloud-row={speak ? "" : undefined}
       {...dwell.handlers}
     >
       {peer && <PeerLabel peer={peer} autoModel={message.autoModel} />}
@@ -433,18 +438,20 @@ export const Bubble = memo(function Bubble({
                 <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}><RawMarkdownView text={text} /></div>
               ) : text ? (
                 <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}>
-                  <ChatMarkdown
-                    text={markdownText}
-                    botId={botId}
-                    draftId={`bot:${botId}:${threadId}`}
-                    emailDrafts={bots.find((candidate) => candidate.id === botId)?.emailDrafts !== false}
-                    mentionPeers={mentionPeers}
-                    message={{ threadId, messageId: message.id }}
-                    offerSagaxCopy={message.role === "bot" && !peer}
-                    youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body })}
-                    delivered={group?.delivered}
-                    collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
-                  />
+                  <SpeakText controls={speak}>
+                    <ChatMarkdown
+                      text={markdownText}
+                      botId={botId}
+                      draftId={`bot:${botId}:${threadId}`}
+                      emailDrafts={bots.find((candidate) => candidate.id === botId)?.emailDrafts !== false}
+                      mentionPeers={mentionPeers}
+                      message={{ threadId, messageId: message.id }}
+                      offerSagaxCopy={message.role === "bot" && !peer}
+                      youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body })}
+                      delivered={group?.delivered}
+                      collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
+                    />
+                  </SpeakText>
                 </div>
               ) : null}
               {group && <AttachmentGallery images={group.images} files={group.files} message={{ threadId, messageId: message.id }} eager={eagerAttachments} beneath />}
@@ -456,6 +463,7 @@ export const Bubble = memo(function Bubble({
             side="bot"
             time={formatTime(message.at)}
             visible={viewRaw || speaking}
+            beforeMore={speak && <SpeakButton {...speak} />}
             copy={text || undefined}
             onReply={() => onReply(message)}
             requestId={message.id.startsWith("optimistic-") ? undefined : message.id}
@@ -476,6 +484,8 @@ export const Bubble = memo(function Bubble({
           </MessageBar>
         )}
       </div>
+      {/* Under the line, not in the bar: the time stays in the column the bubble leaves (#5230), the same as a room line. */}
+      {speak && <SpeakPlayer messageId={message.id} />}
       <ReactionChips reactions={message.reactions} selfIds={reactionSelf} bots={bots} end={user} onToggle={(emoji) => toggleReactionOn(message.id, emoji)} />
       {/* always laid out, only faded in: the answer above never moves (2026-10-15) */}
       {!user && !peer && message.turnRun && <TurnRunLine run={message.turnRun} visible={dwell.shown} />}

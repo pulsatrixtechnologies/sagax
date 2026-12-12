@@ -209,6 +209,7 @@ export function MessageHoverActions({
   copy,
   requestId,
   react,
+  beforeMore,
   persistent,
   onOpenChange,
   children,
@@ -221,6 +222,7 @@ export function MessageHoverActions({
   /** What "Copy request ID" puts on the clipboard. */
   requestId?: string;
   react?: HoverReactions;
+  beforeMore?: ReactNode;
   persistent?: ReactNode;
   onOpenChange?: (open: boolean) => void;
   children?: ReactNode;
@@ -341,6 +343,7 @@ export function MessageHoverActions({
           {replyIcon}
         </button>
       )}
+      {beforeMore}
       <button
         ref={moreRef}
         type="button"

@@ -66,6 +66,7 @@ import type { PreviewImage } from "./AttachmentPreview";
 import { MemeImage } from "./MemeImage";
 import { MarkdownImageContext } from "./markdown-image-context";
 import { provideMarkdownRenderer } from "./markdown-renderer";
+import { useReadingWords } from "./read-aloud-markdown";
 import { AttachmentPreviewDialog, MarkdownImagePreview, type MessageAttachmentContext } from "./AttachmentPreview";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
 import { t } from "../lib/i18n";
@@ -1393,7 +1394,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
     };
   }, [needsMath]);
   const mathPlugin = needsMath && katexReady ? katexPlugin : null;
-  // A reply with a table takes the message's width; its prose stays at reading width (.chat-wide).
+  const readingWords = useReadingWords();
   const wideTable = /(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)/.test(source);
   return (
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
@@ -1407,7 +1408,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           // unusable reference, so the scanner stays out.
           ...(message ? [remarkPlainPaths] : []),
           unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkCodeFenceInfo, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
-        rehypePlugins={mathPlugin ? [mathPlugin] : []}
+        rehypePlugins={mathPlugin ? [...readingWords, mathPlugin] : readingWords}
         remarkRehypeOptions={{ clobberPrefix: prefix }}
         urlTransform={chatUrlTransform}
         components={components}

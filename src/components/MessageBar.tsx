@@ -22,6 +22,8 @@ export function MessageBar({
   requestId,
   react,
   visible = false,
+  beneath = false,
+  beforeMore,
   persistent,
   children,
   view,
@@ -37,6 +39,8 @@ export function MessageBar({
   visible?: boolean;
   /** Controls of a mode the person turned on, kept in the row. */
   persistent?: ReactNode;
+  beneath?: boolean;
+  beforeMore?: ReactNode;
   /** The menu's own entries, as MessageMenuItem. */
   children?: ReactNode;
   /** The entries that change how the message is shown (read aloud, raw
@@ -51,14 +55,15 @@ export function MessageBar({
       data-message-bar
       data-open={open ? "true" : undefined}
       className={cn(
-        "relative flex shrink-0 select-none flex-col gap-0.5 self-end pb-0.5",
-        mirrored ? "items-end" : "items-start",
+        "relative flex shrink-0 select-none gap-0.5 pb-0.5",
+        beneath ? "mt-1 flex-row items-center self-start" : "flex-col self-end",
+        !beneath && (mirrored ? "items-end" : "items-start"),
         open || visible
           ? "opacity-100"
           : "opacity-0 focus-within:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100",
       )}
     >
-      <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} persistent={persistent} onOpenChange={setOpen} view={view}>
+      <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} beforeMore={beforeMore} persistent={persistent} onOpenChange={setOpen} view={view}>
         {children}
       </MessageHoverActions>
       <span data-message-time data-time={time} className="select-none px-1 text-[11px] tabular-nums leading-4 whitespace-nowrap text-ink-tertiary" />

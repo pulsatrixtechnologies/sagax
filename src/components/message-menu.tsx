@@ -135,7 +135,7 @@ export function botAnswerViewItems({
           readShortSummary({
             clicked: { id: messageId, text },
             menu,
-            speak: (summary, spokenId) => { void speaker.speak(summary, { botId, messageId: spokenId, voiceId }); },
+            speak: (summary, spokenId) => { void speaker.speak(summary, { botId, messageId: spokenId, voiceId, readAloud: true }); },
           });
         },
         section: "view",

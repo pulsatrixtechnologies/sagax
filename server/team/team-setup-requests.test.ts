@@ -323,7 +323,7 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { [field]: true } }])).toThrow();
     expect(h.messages).toHaveLength(0);
   });
-  it("lists every refused model or effort of a plan together, each with its bot, before anything is written (upstream #8765)", async () => {
+  it("lists every refused model or effort of a plan together, each with its bot, before anything is written", async () => {
     const h = harness(); h.autoApply.mockReturnValue(true);
     const outsider = h.bot("Otis", { section: "Private" });
     const plan = [
@@ -419,6 +419,37 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { modelSelection: { instanceId: "codex", model: "gpt-fixture" } } }])).toThrow(/incompatible/);
     h.chief.peers = [];
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { title: "X" } }])).toThrow(/peer scope/);
+  });
+  it("does not name a same-team bot left off the Primary Bot's peers, nor an archived one, when a model is refused", async () => {
+    const refusedModel = { instanceId: "codex", model: "made-up" };
+    const messageOf = (run: () => unknown) => {
+      try { run(); return ""; }
+      catch (error) { return error instanceof Error ? error.message : String(error); }
+    };
+    const h = harness();
+    const aside = h.bot("bot-aside", { name: "Quill", section: "Work" });
+    h.chief.peers = [];
+    const plan = [{ action: "update", botId: aside.id, fields: { modelSelection: refusedModel } }];
+    const peerRefusal = messageOf(() => h.propose(plan));
+    expect(peerRefusal).toBe(`Bot ${aside.id}: Model is not in the current catalog`);
+    expect(peerRefusal).not.toContain("Quill");
+    await expect(h.submit(plan)).rejects.toThrow(peerRefusal);
+
+    const archived = harness();
+    const old = archived.bot("bot-archived", {
+      name: "Archie", section: "Work",
+      temporary: {
+        via: "mcp", createdAt: 1, ownerPrincipalId: null,
+        createdBy: { kind: "person", principalId: "pr_00000000-0000-4000-8000-00000000a9c1" },
+        idleHours: 24, lastActiveAt: 1,
+        archived: { at: 1, by: { kind: "system" }, reason: "expired", purgeAt: 2 },
+      },
+    });
+    const archivedPlan = [{ action: "update", botId: old.id, fields: { modelSelection: refusedModel } }];
+    const archivedRefusal = messageOf(() => archived.propose(archivedPlan));
+    expect(archivedRefusal).toBe(`Bot ${old.id}: Model is not in the current catalog`);
+    expect(archivedRefusal).not.toContain("Archie");
+    await expect(archived.submit(archivedPlan)).rejects.toThrow(archivedRefusal);
   });
   it("routes separately confirmed deletion through lifecycle guards once and never permits self-deletion", async () => {
     const h = harness();

@@ -1,5 +1,5 @@
 // Whether a chat turn that stops on a failed tool call stopped only on steps its own gate refused (the person's no on
-// a card, or a rule's), with the bot's reply written in the message that carried them (upstream #8465). Such steps ran
+// a card, or a rule's), with the bot's reply written in the message that carried them. Such steps ran
 // nothing and the reply was already out, so a routine run that ends there keeps its reply and completes with the
 // refused step as its problem (server/routines/routines.ts). A step that broke, a card nobody answered, a closing
 // turn, or a reply that only follows the refusal is not that case.

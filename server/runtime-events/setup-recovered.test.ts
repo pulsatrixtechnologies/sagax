@@ -1,5 +1,5 @@
 // A bot whose every conversation was marked "needs setup" on one engine, after its default moved to an engine that
-// answers (upstream #8423). The store's fold alone keeps the label once the conversation that answered is closed.
+// answers. The store's fold alone keeps the label once the conversation that answered is closed.
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

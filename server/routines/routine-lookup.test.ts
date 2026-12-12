@@ -1,4 +1,4 @@
-// One routine or one run asked for by itself (upstream #8814): the answer is what the list gives under that id, and
+// One routine or one run asked for by itself: the answer is what the list gives under that id, and
 // the list is not rebuilt to find it. A server holds up to two thousand runs, and these look-ups run on every frame,
 // request and tool step.
 import { mkdtempSync, rmSync } from "node:fs";

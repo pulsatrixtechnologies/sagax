@@ -426,7 +426,7 @@ describe("a room turn and the teammates outside the room", () => {
 });
 
 describe("a room thread on Auto", () => {
-  it("stays with the bot the person named there while another thread is the room's current one (upstream #8737)", async () => {
+  it("stays with the bot the person named there while another thread is the room's current one", async () => {
     const first = await makeBot("Bramble", "Named thread");
     const named = await makeBot("Larkspur", "Named thread");
     const room = await makeRoom("Planning", [first.id, named.id], "Named thread", { kind: "auto", fallbackBotId: first.id });
@@ -546,7 +546,7 @@ describe("post_to_room", () => {
     expect(receipt?.comm).toMatchObject({ groupId: room.id, withName: "Standup" });
   }, 40_000);
 
-  it("opens a new current thread when the person archived the room's current one, so the post stays visible (upstream #8650)", async () => {
+  it("opens a new current thread when the person archived the room's current one, so the post stays visible", async () => {
     const poster = await makeBot("Desk Poster", "Archived room");
     const listener = await makeBot("Desk Reader", "Archived room");
     const room = await makeRoom("Trading Desk", [poster.id, listener.id], "Archived room");

@@ -319,7 +319,7 @@ describe("approvals that follow the other engines", () => {
   });
 });
 
-describe("a step refused beside the bot's reply (upstream #8465)", () => {
+describe("a step refused beside the bot's reply", () => {
   const REPLY = "Here is the summary.";
   /** One turn: the first message carries the call (with the reply or not), its card is answered, the bot ends in words. */
   async function turn(content: string | null, decide: { behavior: "allow" | "deny"; source?: "auto" }, tool = "audit_write") {

@@ -1,4 +1,4 @@
-// One routine or one run asked for by itself (upstream #8814). The lists are asked for often, a server holds up to
+// One routine or one run asked for by itself. The lists are asked for often, a server holds up to
 // two thousand runs, and many callers only want one entry: each of those used to build the whole list (every
 // routine's health, or every run sorted and copied) to pick one out of it, some once per frame, request or busy
 // thread. A caller that wants one asks for that one here and gets exactly what the list has under that id.

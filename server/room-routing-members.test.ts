@@ -42,7 +42,7 @@ describe("roomTurnMembers", () => {
   });
 });
 
-// upstream #8737: on Auto, a follow-up in a room thread went to whichever bot spoke last, so a teammate the named bot
+// On Auto, a follow-up in a room thread went to whichever bot spoke last, so a teammate the named bot
 // handed work to took the thread over.
 describe("the bot the person named keeps a room thread on Auto", () => {
   const members = [{ id: "atlas", name: "Atlas" }, { id: "juniper", name: "Juniper" }];

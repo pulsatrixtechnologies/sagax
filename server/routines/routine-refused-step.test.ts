@@ -1,6 +1,6 @@
 // A run whose turn stopped on a step that was refused (the person's no on a card, or a rule's) beside the reply it had
 // already written: the reply stands, so the run completes, with the refused step as its problem; it is never told as
-// a plain success, and any other failed step still fails the run (upstream #8465).
+// a plain success, and any other failed step still fails the run.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -1,7 +1,7 @@
 // A setup failure (an engine signed out or out of credits) marks its conversation "dead" (runtime-lifecycle.ts). The
 // store's fold (Store.activityOf) keeps the bot available while another open conversation of it is not dead, but the
 // mark itself stayed until that same conversation ran again: once the conversation that answered was closed, the bot
-// read "unavailable, needs setup" again, even after its default moved to an engine that answers (upstream #8423).
+// read "unavailable, needs setup" again, even after its default moved to an engine that answers.
 // A later turn of the bot that its engine answered shows that engine's setup works now, so the mark goes with it, for
 // the same person's conversations marked before that turn started whose turns go to that engine: the ones last sent
 // to it, and the ones that follow the bot's default once that default is the engine that answered. Never for:

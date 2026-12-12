@@ -220,6 +220,16 @@ export class TeamSetupRequestService {
     return scope;
   }
 
+  /** A target this Primary Bot may name or validate: visible, not archived, in an authorized team, the same
+   * person, and a selected peer when peers are restricted. The Primary Bot itself stays in scope. */
+  private targetInScope(chief: BotRecord, target: BotRecord | undefined): target is BotRecord {
+    if (!target || target.hidden || target.temporary?.archived) return false;
+    if (!(this.options.canAccessTeam(chief, target.section, target.sectionId) || Boolean(this.options.covers?.(chief, target)))) return false;
+    if (this.options.sameOwner && !this.options.sameOwner(chief, target)) return false;
+    if (target.id !== chief.id && Array.isArray(chief.peers) && !chief.peers.includes(target.id)) return false;
+    return true;
+  }
+
   /** `refused`: when given, a model or effort the server refuses is noted there under `refused.who` instead of
    * thrown, so a plan's answer lists every one of them together. */
   private fields(input: z.infer<typeof fieldsSchema>, current?: BotRecord, refused?: { who: string; lines: string[] }): TeamSetupFields {
@@ -281,7 +291,7 @@ export class TeamSetupRequestService {
         if (target) throw new TeamSetupError("A proposed bot already exists. Review a new proposal.", 409);
         if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
       } else {
-        if (!target || target.hidden || target.temporary?.archived || !covered(target) || (this.options.sameOwner && !this.options.sameOwner(chief, target)) || (target.id !== chief.id && Array.isArray(chief.peers) && !chief.peers.includes(target.id))) throw new TeamSetupError("A target bot is outside this Primary Bot's authorized team and peer scope", 403);
+        if (!this.targetInScope(chief, target)) throw new TeamSetupError("A target bot is outside this Primary Bot's authorized team and peer scope", 403);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
         const sourceThreadId = immediate && target.id === chief.id ? request.threadId : undefined;
         if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
@@ -337,23 +347,22 @@ export class TeamSetupRequestService {
     const operations: TeamSetupOperation[] = entries.map((operation) => {
       const target = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
       const { soulAppend, ...requested } = operation.fields;
-      // A bot this Primary Bot may not change is never read here; validate() refuses it.
-      const readable = Boolean(target && !target.hidden && (this.options.canAccessTeam(chief, target.section, target.sectionId) || this.options.covers?.(chief, target)) &&
-        (!this.options.sameOwner || this.options.sameOwner(chief, target)));
-      const who = operation.action === "create" ? `New bot ${JSON.stringify(requested.name?.trim() || operation.key)}` : readable ? `@${target!.name}` : `Bot ${operation.botId}`;
+      // Scope before the name or the record: a bot this Primary Bot may not change is labeled by the id the plan gave.
+      const named = this.targetInScope(chief, target) ? target : undefined;
+      const who = operation.action === "create" ? `New bot ${JSON.stringify(requested.name?.trim() || operation.key)}` : named ? `@${named.name}` : `Bot ${operation.botId}`;
       if (soulAppend !== undefined) {
         if (operation.action === "create") throw new TeamSetupError("soulAppend only adds to an existing bot's instructions; give a new bot its full soul");
         if (requested.soul !== undefined) throw new TeamSetupError("Use either soul or soulAppend for a bot, not both");
-        if (target && readable) {
+        if (named) {
           // Re-saving runs the whole text through redaction; never let an added rule rewrite what the bot already had.
           // Check the joined text: an added rule can complete a pattern that starts in the existing instructions.
-          const kept = (target.soul ?? "").trimEnd();
+          const kept = (named.soul ?? "").trimEnd();
           const joined = kept ? `${kept}\n\n${soulAppend}` : soulAppend;
-          if (!redactSecretsInText(joined).startsWith(kept)) throw new TeamSetupError(`@${target.name}'s instructions hold credential-like text; change them with a full soul instead`);
+          if (!redactSecretsInText(joined).startsWith(kept)) throw new TeamSetupError(`@${named.name}'s instructions hold credential-like text; change them with a full soul instead`);
           requested.soul = joined;
         }
       }
-      const fields = this.fields({ ...requested, section: requested.section ?? target?.section ?? chief.section ?? "" }, target ?? undefined, { who, lines: refusedModels });
+      const fields = this.fields({ ...requested, section: requested.section ?? named?.section ?? chief.section ?? "" }, named, { who, lines: refusedModels });
       // A Primary Bot on Auto creates its specialists on Auto (the card
       // reads "Auto, on <engine/model>"); the model it named stays the base.
       if (operation.action === "create" && chief.modelSelection.auto === true && fields.modelSelection) {
@@ -362,7 +371,7 @@ export class TeamSetupRequestService {
       return { action: operation.action, botId: operation.action === "create" ? newId() : operation.botId,
         ...(operation.action === "create" ? { threadId: newId() } : {}),
         fields,
-        ...(target ? { expectedRevision: teamSetupRevision(target, fields) } : {}),
+        ...(named ? { expectedRevision: teamSetupRevision(named, fields) } : {}),
       };
     });
     if (refusedModels.length) throw new TeamSetupError(refusedModels.join("\n"));

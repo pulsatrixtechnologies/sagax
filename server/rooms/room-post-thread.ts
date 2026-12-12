@@ -1,5 +1,4 @@
-// The room thread a post_to_room message lands in: the room's current thread, unless the person archived it
-// (upstream #8650).
+// The room thread a post_to_room message lands in: the room's current thread, unless the person archived it.
 
 interface RoomPostStore {
   activeGroupTask(groupId: string): { archivedAt?: number } | null | undefined;

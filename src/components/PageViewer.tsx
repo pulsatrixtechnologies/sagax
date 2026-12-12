@@ -7,7 +7,7 @@
 // the same page and offer the same actions:
 //   - click the title to rename the page;
 //   - one round Options menu and Close (D-20261211-020). Active modes
-//     keep their name and Done. Escape leaves the menu before the mode.
+//     show their icon and a check. Escape leaves the menu before the mode.
 //   - the page itself, whole and interactive, in the app's theme.
 // Earlier lots (Grok Bot parity R8, chat rows 31 to 34) are all still here:
 // rename, versions, the person's own edit, comments, the annotation mode
@@ -28,7 +28,7 @@
 // frame, and its fields are plain text (parseAnnotationMessage). Nothing
 // reaches a bot until the person presses Send.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Download, Ellipsis, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, RefreshCw, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
+import { Check, Download, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, RefreshCw, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { fadeOwnWindow } from "@/lib/morph-transition";
@@ -37,7 +37,7 @@ import { relativeTime } from "@/lib/memory";
 import { PageArtifactFrame } from "./PageArtifactFrame";
 import { PageFrame, PageFrameSwap } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
-import { PAGE_ROUND_BUTTON as ROUND, PageHeader } from "./PageHeader";
+import { PageHeader } from "./PageHeader";
 import { ChatBottomEdge } from "./ChatHeaderBar";
 import { usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
@@ -60,7 +60,8 @@ import {
 } from "../../shared/published-pages";
 import { ACCESS_LABEL, needsLinkConfirm, pageErrorText, pageGone, previewSrc, saveFile, usePagesPolicy, when } from "./page-controls";
 import { parsePageModeExit, parsePageSelectionMessage } from "../../shared/page-selection";
-import { PageModeStatus } from "./PageToolbar";
+import { PageOptions } from "./PageOptions";
+import { PageModeStatus, type PageAction } from "./PageToolbar";
 import {
   PAGE_MODE_LABEL,
   pageModeFullscreen,
@@ -73,7 +74,6 @@ import { PageSharePopover } from "./PageShare";
 import { SwitchRow } from "./SettingsPrimitives";
 import { useWidgetTheme } from "./WidgetFrame";
 import { encodeSkinTokens } from "@/lib/page-theme";
-import { MenuItem, PopoverMenu } from "./bot-settings/FilesSection";
 import { PageCapabilityStrip, useCapabilityStripVisible, usePageCapabilityBroker } from "./PageCapabilityStrip";
 import { PageSelectionAsk } from "./PageSelectionAsk";
 import { followedVersion, PageEditUndo, PageUpdatedLine, undoEditPlan, type PageEdit } from "./PageEditUndo";
@@ -225,7 +225,7 @@ export interface PageSurfaceProps {
   focusClose?: boolean;
   onChange?(page: PublishedPageSummary): void;
   /** Extra entries of « ⋯ » (Open in a window). */
-  moreItems?(close: () => void): ReactNode;
+  extraAction?: PageAction | null;
   /** The page over its conversation: the top bar's chat toggle puts the
    * conversation beside the page and takes it away (#4099). Absent in a
    * window of its own, where no conversation is there to show. */
@@ -266,7 +266,7 @@ export interface PageAsk {
   threadId?: string;
 }
 
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, moreItems, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
   const { dispatch } = useStore();
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
@@ -544,53 +544,35 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             <PageModeStatus mode={mode} label={t(PAGE_MODE_LABEL[mode])} done={t("pages.mode.done")}
               doneLabel={t("pages.mode.leave", { name: t(PAGE_MODE_LABEL[mode]) })} onDone={leaveMode} />
           )}
-          {page && (
-            <PopoverMenu label={t("pages.actions")} menuLabel={t("pages.actions")} keyboardNavigation
-              menuClassName="overflow-y-auto overscroll-contain" icon={<Ellipsis size={17} />} buttonClass={cn(ROUND, "window-no-drag")} data-page-more="">
-              {(close) => (
-                <>
-                  {chat && (!chat.disabled || chat.open) && (
-                    <MenuItem icon={chat.open ? <PanelLeftClose size={14} /> : <MessageSquare size={14} />} checked={chat.open}
-                      label={t(chat.open ? "pages.hideConversation" : "pages.showConversation")} data-page-chat-toggle="" onClick={() => { close(); chat.onToggle(); }} />
-                  )}
-                  {!artifactPreview && <MenuItem icon={<MessageSquare size={14} />} label={commentsLabel} checked={panel === "comments"} data-page-comments="" onClick={() => { close(); applyMode("comments"); }} />}
-                  {source?.summary.source && !source.refreshing && <MenuItem icon={<RefreshCw size={14} />} label={t("artifacts.refreshNow")} data-page-source-refresh="" onClick={() => { close(); source.refresh(); }} />}
-                  {canPin && !pin.full && (
-                    <MenuItem icon={pin.pinned ? <PinOff size={14} /> : <Pin size={14} />} checked={pin.pinned} data-page-pin-bar=""
-                      label={t(pin.pinned ? "pages.unpinFromBar" : "pages.pinToBar")} title={t(pin.pinned ? "pages.unpinFromBarHint" : "pages.pinToBarHint")}
-                      onClick={() => { close(); pin.toggle(); }} />
-                  )}
-                  <MenuItem icon={inFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} checked={inFullscreen}
-                    label={t(inFullscreen ? "pages.exitFullscreen" : "pages.fullscreen")} data-page-fullscreen=""
-                    onClick={() => { close(); if (inFullscreen) leaveMode(); else applyMode("fullscreen"); }} />
-                  {page.versions.length > 1 && <MenuItem icon={<History size={14} />} label={t("pages.versions", { count: String(page.versions.length) })} checked={mode === "versions"} data-page-versions="" onClick={() => { close(); applyMode("versions"); }} />}
-                  {!artifactPreview && <MenuItem icon={<Highlighter size={14} />} label={annotating ? t("pages.annotate.exit") : t("pages.annotate.start")} checked={mode === "annotate"} data-page-annotate="" onClick={() => { close(); applyMode("annotate"); }} />}
-                  <MenuItem icon={<Play size={14} />} label={t("pages.present")} checked={mode === "present"} data-page-present="" onClick={() => { close(); applyMode("present"); }} />
-                  {shown && !artifactPreview && <MenuItem icon={<Pencil size={14} />} label={t("pages.edit")} checked={mode === "edit"} data-page-edit="" onClick={() => { close(); applyMode("edit"); }} />}
-                  {!artifactPreview && shown?.kind === "design" && <MenuItem icon={<Palette size={14} />} label={t("pages.designSystem")} checked={mode === "design"} data-page-design-system="" onClick={() => { close(); applyMode("design"); }} />}
-                  {!artifactPreview && !page.conversationOnly && version !== null && <MenuItem icon={<Share size={14} />} label={t("pages.share")} data-page-share="" onClick={() => { close(); setSharing(true); }} />}
-                  {shown && !artifactPreview && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); void exportVersion(); }} />}
-                  {proposed && (
-                    <MenuItem icon={<XCircle size={14} />} data-page-decline="" label={t("pages.decline")} onClick={() => {
-                      close();
-                      void call<{ page: PublishedPageSummary }>("/decline", { method: "POST", body: JSON.stringify({ version: shown.n }) }).then((answer) => { if (answer) update(answer.page); });
-                    }} />
-                  )}
-                  {follow && windowSelf && (
-                    <MenuItem
-                      icon={<Pin size={14} />}
-                      label={t("pages.alwaysOnTop")}
-                      checked={alwaysOnTop}
-                      data-page-always-on-top=""
-                      onClick={() => { close(); toggleAlwaysOnTop(); }}
-                    />
-                  )}
-                  {moreItems?.(close)}
-                  {follow === true && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}
-                </>
-              )}
-            </PopoverMenu>
-          )}
+          {page && <PageOptions mode={mode} actions={[
+            chat && (!chat.disabled || chat.open) && {
+              id: "chat-toggle", Icon: chat.open ? PanelLeftClose : MessageSquare, checked: chat.open,
+              label: t(chat.open ? "pages.hideConversation" : "pages.showConversation"), run: () => chat.onToggle(),
+            },
+            !artifactPreview && { id: "comments", Icon: MessageSquare, label: commentsLabel, checked: panel === "comments", run: () => applyMode("comments") },
+            !!source?.summary.source && !source.refreshing && { id: "source-refresh", Icon: RefreshCw, label: t("artifacts.refreshNow"), run: () => source.refresh() },
+            canPin && !pin.full && {
+              id: "pin-bar", Icon: pin.pinned ? PinOff : Pin, checked: pin.pinned,
+              label: t(pin.pinned ? "pages.unpinFromBar" : "pages.pinToBar"), title: t(pin.pinned ? "pages.unpinFromBarHint" : "pages.pinToBarHint"),
+              run: () => pin.toggle(),
+            },
+            { id: "fullscreen", Icon: inFullscreen ? Minimize2 : Maximize2, checked: inFullscreen,
+              label: t(inFullscreen ? "pages.exitFullscreen" : "pages.fullscreen"), run: () => inFullscreen ? leaveMode() : applyMode("fullscreen") },
+            page.versions.length > 1 && { id: "versions", Icon: History, label: t("pages.versions", { count: String(page.versions.length) }), checked: mode === "versions", run: () => applyMode("versions") },
+            !artifactPreview && { id: "annotate", Icon: Highlighter, label: annotating ? t("pages.annotate.exit") : t("pages.annotate.start"), checked: mode === "annotate", run: () => applyMode("annotate") },
+            { id: "present", Icon: Play, label: t("pages.present"), checked: mode === "present", run: () => applyMode("present") },
+            shown && !artifactPreview && { id: "edit", Icon: Pencil, label: t("pages.edit"), checked: mode === "edit", run: () => applyMode("edit") },
+            !artifactPreview && shown?.kind === "design" && { id: "design-system", Icon: Palette, label: t("pages.designSystem"), checked: mode === "design", run: () => applyMode("design") },
+            !artifactPreview && !page.conversationOnly && version !== null && { id: "share", Icon: Share, label: t("pages.share"), run: () => setSharing(true) },
+            shown && !artifactPreview && { id: "download-item", Icon: Download, label: t("pages.download"), run: () => void exportVersion() },
+            proposed && { id: "decline", Icon: XCircle, label: t("pages.decline"), run: () => {
+              void call<{ page: PublishedPageSummary }>("/decline", { method: "POST", body: JSON.stringify({ version: shown.n }) }).then((answer) => { if (answer) update(answer.page); });
+            } },
+            follow && windowSelf && { id: "always-on-top", Icon: Pin, label: t("pages.alwaysOnTop"), checked: alwaysOnTop, run: toggleAlwaysOnTop },
+            extraAction,
+          ]}>
+            {follow === true && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}
+          </PageOptions>}
           {sharing && page && !artifactPreview && !page.conversationOnly && version !== null && (
             <PageSharePopover page={page} version={version} linkOff={!policy.linkSharing} onChange={update} onClose={() => setSharing(false)}
               className="absolute right-3 top-[52px]" />

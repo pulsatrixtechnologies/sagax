@@ -105,6 +105,8 @@ export type ZoneLayout = {
 export type UiLayoutV1 = {
   version: 1;
   zones: Record<ZoneId, ZoneLayout>;
+  /** Keep disabled actions in place while the person edits the page bar. */
+  pageBar?: { person: string; order: string[]; shown: string[] };
 };
 
 export type ComponentSpec = {

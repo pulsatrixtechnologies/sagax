@@ -12053,6 +12053,8 @@
   "pages.versionPick": "Version affichée",
   "pages.present": "Présenter",
   "pages.actions": "Options",
+  "pages.mode.customizeBar": "Personnaliser la barre",
+  "pages.mode.showInBar": "Afficher dans la barre",
   "pages.mode.done": "Terminer",
   "pages.mode.leave": "Terminer, {name}",
   "pages.mode.annotate": "Annoter",

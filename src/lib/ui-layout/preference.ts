@@ -164,6 +164,12 @@ export function parseUiLayout(raw: string | null | undefined): UiLayoutV1 {
     for (const zoneId of ZONE_IDS) {
       zones[zoneId] = normalizeZone(zoneId, zonesRaw[zoneId], fallback.zones[zoneId]);
     }
+    const bar = (parsed as UiLayoutV1).pageBar;
+    if (typeof bar?.person === "string") {
+      const order = normalizeStringList(bar.order);
+      const shown = normalizeStringList(bar.shown).filter((id) => order.includes(id));
+      return { version: 1, zones, pageBar: { person: bar.person, order, shown } };
+    }
     return { version: 1, zones };
   } catch {
     return fallback;

@@ -17,7 +17,7 @@ function cloneZone(zone: ZoneLayout): ZoneLayout {
 export function cloneLayout(layout: UiLayoutV1): UiLayoutV1 {
   const zones = {} as UiLayoutV1["zones"];
   for (const zoneId of ZONE_IDS) zones[zoneId] = cloneZone(layout.zones[zoneId]);
-  return { version: 1, zones };
+  return { ...layout, zones };
 }
 
 function withZone(layout: UiLayoutV1, zoneId: ZoneId, next: ZoneLayout): UiLayoutV1 {

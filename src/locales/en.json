@@ -12052,6 +12052,8 @@
   "pages.versionPick": "Version shown",
   "pages.present": "Present",
   "pages.actions": "Options",
+  "pages.mode.customizeBar": "Customize the bar",
+  "pages.mode.showInBar": "Show in the bar",
   "pages.mode.done": "Done",
   "pages.mode.leave": "Done, {name}",
   "pages.mode.annotate": "Annotate",

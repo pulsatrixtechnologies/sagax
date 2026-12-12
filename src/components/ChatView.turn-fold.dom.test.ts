@@ -116,15 +116,93 @@ describe("every text of a turn is its own bubble in the person's chat (#4437)", 
     expect(host.querySelectorAll("[data-step-row]")).toHaveLength(0);
   });
 
-  it("with Tool calls on, the steps between two texts fold behind a row of their own, the texts stay out of it", () => {
+  // The latest turn now uses the in-bubble tool card. Keep the narration order assertion.
+  it("with Tool calls on, the latest stretches fold into tool cards while narration stays in order", () => {
     fixture.showToolCalls = true;
     render({ ...bot, messages: settled });
     expect(runs()).toHaveLength(2);
     for (const run of runs()) {
-      expect(run.querySelector("button")!.textContent).toMatch(/^Worked/);
+      expect(run.querySelector("button")!.textContent).toMatch(/^1 tool used/);
+      // Each fold spans two seconds between notes even without provider durations.
+      expect(run.querySelector("button [data-step-duration]")?.textContent).toBe("2.0s");
+      expect(run.closest("[data-chat-bubble]")).not.toBeNull();
       for (const text of NOTES) expect(run.textContent).not.toContain(text);
     }
     for (const text of NOTES) expect(inBubble(text)).toBe(true);
+  });
+
+  it("pairs latest calls with their adjacent reply and leaves historical turns folded", () => {
+    fixture.showToolCalls = true;
+    const older = { ...step("old", 2_000, "Read"), turnId: "older" };
+    const olderReply = { ...note("old-reply", 2_500, "Previous answer"), turnId: "older", turnTerminal: true };
+    const failed = { ...step("fail", 4_000, "Read"), tool: { name: "Read", ok: false, output: "The file was unavailable." } };
+    const answer = { ...note("answer", 7_000, "Current answer"), turnTerminal: true };
+    render({ ...bot, messages: [ask, older, olderReply, { ...ask, id: "ask-again", at: 3_000 }, failed, step("ok", 5_000, "Read"), answer] });
+    expect(runs()).toHaveLength(2);
+    expect(runs()[0]!.querySelector("button")!.textContent).toMatch(/^Worked/);
+    const card = runs()[1]!;
+    expect(card.closest("[data-chat-bubble]")?.textContent).toContain("Current answer");
+    expect(card.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
+    expect(card.querySelectorAll('[data-testid="tool-activity"]')).toHaveLength(2);
+    expect(card.textContent).toContain("The file was unavailable.");
+    expect(card.textContent).not.toContain("Retry");
+
+    const task = bot.tasks![0]!;
+    render({
+      ...bot, busy: true,
+      tasks: [{ ...task, busy: true, activity: "working", turnStartedAt: 8_000 }],
+      messages: [
+        ask, older, olderReply, { ...ask, id: "ask-again", at: 3_000 }, failed, step("ok", 5_000, "Read"), answer,
+        { ...ask, id: "next-ask", at: 8_000 },
+        { ...step("pending", 9_000, "Grep"), turnId: "next", tool: { name: "Grep" } },
+      ],
+    });
+    expect(runs()).toHaveLength(3);
+    expect(runs()[1]!.closest("[data-chat-bubble]")?.textContent).toContain("Current answer");
+    expect(runs()[2]!.getAttribute("data-live")).toBe("true");
+  });
+
+  it("opens a timed-out receipt without replaying the successful call before it", () => {
+    fixture.showToolCalls = true;
+    const failed = { ...step("timeout", 3_000, "Read"), tool: { name: "Read", ok: false, output: "Request timed out." } };
+    render({ ...bot, messages: [
+      ask, step("saved", 2_000, "Write"), failed, { ...note("answer", 6_000, "Could not read the file."), turnTerminal: true },
+    ] });
+    const rows = runs()[0]!.querySelectorAll('[data-testid="tool-activity"]');
+    expect(rows).toHaveLength(2);
+    const receipt = rows[1]!;
+    expect(receipt.textContent).toContain("Request timed out.");
+    fixture.dispatch.mockClear();
+    flushSync(() => receipt.querySelector("button")!.click());
+    expect(receipt.querySelector("button")!.getAttribute("aria-expanded")).toBe("true");
+    // These previews carry no single-call resume action. Chat Retry edits the original request.
+    expect(receipt.textContent).not.toContain("Retry");
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+  });
+
+  // A turn stored without a turn id: its card runs on its own calls only.
+  it("keeps an earlier turn's unfinished call still when the next request starts, and runs this turn's call", () => {
+    fixture.showToolCalls = true;
+    const unfinished = (id: string, at: number): Message => ({ id, role: "bot", kind: "activity", at, tool: { name: "Read" } });
+    const task = bot.tasks![0]!;
+    const busy = { ...bot, busy: true, tasks: [{ ...task, busy: true, activity: "working" as const, turnStartedAt: 8_000 }] };
+    render({ ...busy, messages: [ask, unfinished("stale", 2_000), { ...ask, id: "next-ask", at: 8_000 }] });
+    expect(runs()).toHaveLength(1);
+    expect(runs()[0]!.hasAttribute("data-tool-card")).toBe(true);
+    expect(runs()[0]!.getAttribute("data-live")).toBeNull();
+    expect(runs()[0]!.querySelector('[role="timer"]')).toBeNull();
+
+    // The live header starts at the request, while the row starts at the call.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(11_000);
+    try {
+      render({ ...busy, messages: [{ ...ask, at: 8_000 }, unfinished("now", 9_000)] });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(runs()).toHaveLength(1);
+    expect(runs()[0]!.getAttribute("data-live")).toBe("true");
+    expect(runs()[0]!.querySelector('[role="timer"]')).not.toBeNull();
+    expect([...runs()[0]!.querySelectorAll('[role="timer"]')].map((timer) => timer.textContent)).toEqual(["3.0s", "2.0s"]);
   });
 
   it("while the turn runs, a sentence it wrote is a bubble, never under Working; only the open stretch says Working", () => {
@@ -279,6 +357,62 @@ describe("memoized transcript rows", () => {
       expect(renderedIds).not.toContain(ask.id);
     } finally {
       renderBoundary.mockRestore();
+    }
+  });
+
+  function toolList() {
+    const config = { features: { showToolCalls: true } } as typeof initialState.config;
+    const store = createStoreSource<typeof initialState, Action>({ ...initialState, config }, fixture.dispatch);
+    return (messages: Message[]) => flushSync(() => root.render(createElement(
+      StoreSourceContext.Provider, { value: store }, createElement(ChatView, { bot: { ...bot, messages } }),
+    )));
+  }
+
+  it("refreshes the card inside an unchanged reply when its timing or calls change", () => {
+    const start = note("start", 1_000, "Checking.");
+    const reply = note("reply", 5_000, "Done");
+    const call = step("check", 3_000, "Read");
+    const duration = () => runs()[0]?.querySelector("button [data-step-duration]")?.textContent;
+    const draw = toolList();
+    draw([ask, start, call, reply]);
+    const boundary = vi.spyOn(StepBoundary.prototype, "render");
+    try {
+      draw([ask, start, call, reply]);
+      expect(boundary).not.toHaveBeenCalled();
+    } finally {
+      boundary.mockRestore();
+    }
+    expect(duration()).toBe("4.0s");
+    const later = { ...start, at: 2_000 };
+    draw([ask, later, call, reply]);
+    expect(duration()).toBe("3.0s");
+    const failed = { ...call, tool: { name: "Read", ok: false, output: "Read failed." } };
+    draw([ask, later, failed, reply]);
+    expect(runs()[0]?.textContent).toContain("Read failed.");
+    draw([ask, later, reply]);
+    expect(runs()).toHaveLength(0);
+  });
+
+  it("refreshes the same step when only its card mode or clock origin changes", async () => {
+    const activity = await import("@/lib/activity-runs");
+    const show = toolList();
+    const group = vi.spyOn(activity, "groupTranscript");
+    const call = { ...step("check", 3_000, "Read"), tool: { name: "Read", ok: true, durationMs: 1_000 } };
+    const run = { kind: "run" as const, id: "run:check", messages: [call], elapsedMs: 1_000 };
+    // Hold the steps and elapsed time fixed to isolate each memoized field.
+    const draw = (fields: { toolCard?: true; cardStartedAt?: number }) => {
+      group.mockReturnValue([{ ...run, ...fields }]);
+      show([call]);
+    };
+    try {
+      draw({});
+      expect(runs()[0]?.hasAttribute("data-tool-card")).toBe(false);
+      draw({ toolCard: true });
+      expect(runs()[0]?.hasAttribute("data-tool-card")).toBe(true);
+      draw({ toolCard: true, cardStartedAt: 1_000 });
+      expect(runs()[0]?.querySelector("button [data-step-duration]")?.textContent).toBe("3.0s");
+    } finally {
+      group.mockRestore();
     }
   });
 

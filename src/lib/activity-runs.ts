@@ -15,6 +15,7 @@ import { failedTurnCause } from "../../shared/failed-turn";
 import { isStoppedTurnName } from "../../shared/client-cancel";
 import { localDay } from "@/lib/transcript-derivations";
 import { SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE, type SandboxWakeLine } from "../../shared/sandbox-wake";
+import { isFailedTeammateStep } from "@/lib/step-label";
 import { formatElapsed } from "@/lib/working-time";
 import { ONE_PASSWORD_WAITING } from "../../shared/credential-vault";
 import { HOST_CONTROL_NOTICE } from "../../shared/host-control";
@@ -33,7 +34,7 @@ export type ActivityTranscriptItem =
    * bot worked, when it is known; `closed`: the bot wrote after it, so this
    * stretch is over even while its turn still runs. `askedBy`: step id to
    * the person who asked, so the label sits on that step's row. */
-  | { kind: "run"; id: string; messages: Message[]; elapsedMs?: number; closed?: true; askedBy?: Readonly<Record<string, string>> };
+  | { kind: "run"; id: string; messages: Message[]; elapsedMs?: number; closed?: true; toolCard?: true; cardStartedAt?: number; askedBy?: Readonly<Record<string, string>> };
 
 export type TranscriptItem = ActivityTranscriptItem;
 
@@ -233,10 +234,35 @@ export function isToolStep(message: Message): message is Message & { tool: NonNu
   return failedTurnCause(tool.name) === null;
 }
 
+/** Calls use the card; requests, navigation and notices keep their own rows. */
+function isCardToolStep(message: Message): message is Message & { tool: NonNullable<Message["tool"]> } {
+  return message.role === "bot" && isToolStep(message) && !message.inputRequest && !message.sendReceipt &&
+    !message.tool.roleNotice && message.parallelTask?.role !== "card" && !isFailedTeammateStep(message);
+}
+
+/** Select the live turns and the latest other turn on the full branch.
+ * Older transcripts fall back to a stretch after the person's message. */
+export function recentToolSteps(messages: readonly Message[], liveTurns: ReadonlySet<string>): (message: Message) => boolean {
+  const tailIndex = messages.findLastIndex((message) => message.role === "bot" &&
+    (!message.turnId || !liveTurns.has(message.turnId)) && (message.kind === "text" || isCardToolStep(message)));
+  const turnId = messages[tailIndex]?.turnId;
+  const legacyIds = new Set<string>();
+  if (!turnId) {
+    for (let i = tailIndex; i >= 0; i--) {
+      const message = messages[i]!;
+      if (message.role === "user" && !message.steered) break;
+      if (!message.turnId && isCardToolStep(message)) legacyIds.add(message.id);
+    }
+  }
+  return (message) => isCardToolStep(message) && (message.turnId
+    ? message.turnId === turnId || liveTurns.has(message.turnId)
+    : legacyIds.has(message.id));
+}
+
 /** One stretch of a turn's work behind one row, and how long it took.
  * `closed`: the bot wrote a text of the same turn after it, so the
  * stretch is over even while the turn still runs. */
-type TurnFold = { turnId: string; elapsedMs: number; messages: Message[]; closed: boolean };
+type TurnFold = { startedAt: number; elapsedMs: number; messages: Message[]; closed: boolean };
 
 /** A person's chat draws every text the bot writes during a turn as its own
  * bubble, in order, from the moment it is written and after the turn ends
@@ -245,7 +271,7 @@ type TurnFold = { turnId: string; elapsedMs: number; messages: Message[]; closed
  * message and the bot's first text) goes behind one row at its place, so
  * the Working group holds tool calls and never the bot's words. A failed
  * step stays where it was (a failed hand-off is why no answer came). */
-function chatTurnFolds(messages: Message[]): { byAnchorId: Map<string, TurnFold>; hiddenIds: Set<string> } {
+function chatTurnFolds(messages: Message[], toolCard: (message: Message) => boolean): { byAnchorId: Map<string, TurnFold>; hiddenIds: Set<string> } {
   const byAnchorId = new Map<string, TurnFold>();
   const hiddenIds = new Set<string>();
   // the newest text each turn wrote: a stretch before it is over
@@ -261,20 +287,24 @@ function chatTurnFolds(messages: Message[]): { byAnchorId: Map<string, TurnFold>
     const first = stretch[0];
     if (!first) return;
     const last = stretch.at(-1)!;
-    const closed = (lastText.get(first.turnId!) ?? -1) > lastIndex;
+    const closed = first.turnId !== undefined
+      ? (lastText.get(first.turnId) ?? -1) > lastIndex
+      : next?.role === "bot" && next.kind === "text";
     const endedAt = next !== undefined && next.turnId === first.turnId ? next.at : last.at + (last.tool?.durationMs ?? 0);
-    byAnchorId.set(first.id, { turnId: first.turnId!, elapsedMs: Math.max(0, endedAt - startedAt), messages: stretch, closed });
+    byAnchorId.set(first.id, { startedAt, elapsedMs: Math.max(0, endedAt - startedAt), messages: stretch, closed });
     for (const message of stretch) hiddenIds.add(message.id);
     stretch = [];
   };
   messages.forEach((message, index) => {
     // "On your computer" is stored for the server, never drawn: it splits nothing
     if (isHiddenStatusActivity(message)) return;
-    const work = message.turnId !== undefined && isToolStep(message) && message.tool.ok !== false;
+    const card = toolCard(message);
+    const work = card || (message.turnId !== undefined && isToolStep(message) && message.tool.ok !== false);
     if (!work) {
       close(message);
     } else {
-      if (stretch.length && stretch[0]!.turnId !== message.turnId) close(message);
+      const anchor = stretch[0];
+      if (anchor && (anchor.turnId !== message.turnId || toolCard(anchor) !== card || (card && !sameBurst(anchor, message, true)))) close(message);
       if (!stretch.length) {
         // the stretch starts with what came just before it in this turn,
         // or with the person's message that started the turn
@@ -331,7 +361,7 @@ function sameBurst(anchor: Message, message: Message, foldTurns: boolean): boole
 
 /** Who asked for each step. A receipt claims the steps already open; one
  * that arrives first claims the steps that follow, until the burst ends. */
-function askersInBurst(messages: Message[], foldTurns: boolean): Map<string, string> {
+function askersInBurst(messages: Message[], foldTurns: boolean, toolCard: (message: Message) => boolean): Map<string, string> {
   const asked = new Map<string, string>();
   let open: string[] = [];
   let pending: string | undefined;
@@ -352,7 +382,7 @@ function askersInBurst(messages: Message[], foldTurns: boolean): Map<string, str
       } else if (asker.name) pending = asker.name;
       continue;
     }
-    if (isToolStep(message) && foldTurns && message.tool.ok === false) {
+    if (isToolStep(message) && foldTurns && message.tool.ok === false && !toolCard(message)) {
       if (pending) asked.set(message.id, pending);
       boundary();
       continue;
@@ -372,7 +402,7 @@ function askersInBurst(messages: Message[], foldTurns: boolean): Map<string, str
 /** Pull the burst's receipts out from between its steps and emit them after
  * the steps, still in order, so the steps join and the request line can
  * still count them. */
-function liftBurstReceipts(messages: Message[], foldTurns: boolean): Message[] {
+function liftBurstReceipts(messages: Message[], foldTurns: boolean, toolCard: (message: Message) => boolean): Message[] {
   const out: Message[] = [];
   let tools: Message[] = [];
   let receipts: Message[] = [];
@@ -392,7 +422,7 @@ function liftBurstReceipts(messages: Message[], foldTurns: boolean): Message[] {
       receipts.push(message);
       continue;
     }
-    if (isToolStep(message) && !(foldTurns && message.tool.ok === false)) {
+    if (isToolStep(message) && !(foldTurns && message.tool.ok === false && !toolCard(message))) {
       const anchor = tools.find(isToolStep);
       if (anchor && !sameBurst(anchor, message, foldTurns)) flush();
       tools.push(message);
@@ -414,12 +444,12 @@ function askedByRecord(steps: readonly Message[], asked: ReadonlyMap<string, str
   return Object.keys(record).length ? record : undefined;
 }
 
-function group(messages: Message[], foldTurns: boolean): TranscriptItem[] {
-  const asked = askersInBurst(messages, foldTurns);
-  const ordered = liftBurstReceipts(messages, foldTurns);
+function group(messages: Message[], foldTurns: boolean, toolCard: (message: Message) => boolean = () => false): TranscriptItem[] {
+  const asked = askersInBurst(messages, foldTurns, toolCard);
+  const ordered = liftBurstReceipts(messages, foldTurns, toolCard);
   const items: TranscriptItem[] = [];
   const folds = foldTurns
-    ? chatTurnFolds(ordered)
+    ? chatTurnFolds(ordered, toolCard)
     : { byAnchorId: new Map<string, TurnFold>(), hiddenIds: new Set<string>() };
   const messageItem = (message: Message): TranscriptItem => {
     const name = isToolStep(message) ? asked.get(message.id) : undefined;
@@ -455,7 +485,7 @@ function group(messages: Message[], foldTurns: boolean): TranscriptItem[] {
     if (fold) {
       flush();
       const record = askedByRecord(fold.messages, asked);
-      items.push({ kind: "run", id: `run:${fold.messages[0]!.id}`, messages: fold.messages, elapsedMs: fold.elapsedMs, ...(fold.closed ? { closed: true } : {}), ...(record ? { askedBy: record } : {}) });
+      items.push({ kind: "run", id: `run:${fold.messages[0]!.id}`, messages: fold.messages, elapsedMs: fold.elapsedMs, ...(fold.closed ? { closed: true } : {}), ...(toolCard(message) ? { toolCard: true, cardStartedAt: fold.startedAt } : {}), ...(record ? { askedBy: record } : {}) });
       continue;
     }
     if (folds.hiddenIds.has(message.id)) continue;
@@ -474,8 +504,8 @@ export function groupActivityRuns(messages: Message[]): ActivityTranscriptItem[]
   return group(messages, false);
 }
 
-export function groupTranscript(messages: Message[]): TranscriptItem[] {
-  return group(messages, true);
+export function groupTranscript(messages: Message[], toolCard?: (message: Message) => boolean): TranscriptItem[] {
+  return group(messages, true, toolCard);
 }
 
 const MAX_NAMES = 3;

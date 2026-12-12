@@ -32,6 +32,7 @@ const { ResourceUsageBody } = await import("@/components/resource-usage/Resource
 const { ConnectorSetupBody } = await import("@/components/connector-setup/ConnectorSetupCard");
 const { resolveConnectorSetupTarget } = await import("../../shared/connector-setup");
 const { OutboundCard } = await import("@/components/OutboundCard");
+const { ToolActivity } = await import("@/components/ToolActivity");
 const { RoutineChangeLine } = await import("@/components/RoutineToggleLine");
 const { BotEmailAddressCard } = await import("@/components/bot-settings/BotEmailAddress");
 const { BotMailAddressLine } = await import("@/components/TypedTriggers");
@@ -198,6 +199,16 @@ describe("no UUID on screen", () => {
     expect(visibleText(createElement(OutboundCard, { message: call }))).toContain("Ne pas appeler");
     expect(visibleText(createElement(OutboundCard, { message: pay }))).toMatch(/3 articles achetés · 45,20\s\$/);
     setLocale("en");
+  });
+
+  it("a tool card's opened call shows its arguments without the ids (Copy keeps them)", () => {
+    const text = visibleText(createElement(ToolActivity, {
+      tool: { name: "Read", ok: true, input: JSON.stringify({ bot_id: BOT_ID, threads: [THREAD_ID], note: "kept" }) },
+      cardAt: 1, defaultOpen: true,
+    }));
+    expect(text).toContain("Arguments");
+    expect(text).toContain("kept");
+    expectNoUuid(text);
   });
 
   it("the wizard's drafts to resume name the bot, or a plain word, never its id", () => {

@@ -1,6 +1,8 @@
 import { StepBoundary, stepFallbackText, stepIdOf } from "../MessageBoundary";
-import { memo, use, type ReactNode } from "react";
+import { memo, useContext, use, type ReactNode } from "react";
 import { ChatBusyContext } from "@/components/MessageActions";
+import { LiveToolsContext, LiveTurnsContext } from "@/hooks/use-live-tool-ids";
+import { foldsLiveTurn } from "@/lib/tool-liveness";
 import { openBot, openThread, type Action, type Bot, type ConfigStatus, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { isCancelledTranscriptRow } from "../../../shared/client-cancel";
 import { isPureLeakedSystemHarnessMessage } from "../../../shared/system-message-guard.ts";
@@ -67,9 +69,12 @@ import type { Dispatch } from "react";
 import type { AppState } from "@/state/store";
 import { ActivityChip, AttentionRow, RoutineRunRow, WaitingHistoryLine } from "./chips";
 import { usePinnedHeld } from "@/lib/pinned-waiting";
+import { cn } from "@/lib/cn";
+import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
+import { useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { Bubble } from "./Bubble";
 import { FailedTurnRow } from "./ErrorRows";
-import type { ListedItem } from "./types";
+import type { ChatToolRun, ListedItem } from "./types";
 import { VirtualRow } from "../VirtualRow";
 
 import { listedItemMessages } from "./transcript-row-neighbours";
@@ -83,7 +88,6 @@ export const TRANSCRIPT_ROW_ESTIMATE = 160;
 export function transcriptRowKey(item: ListedItem): string {
   return `${item.kind}:${listedItemMessages(item)[0]?.id ?? (item.kind === "voiceCall" ? item.callId : "")}`;
 }
-
 
 export const DRAWN_TAIL_ROWS = 3;
 
@@ -298,18 +302,7 @@ function MessagesListItem({
         <CwActivityWidgets messages={item.messages} threadId={threadId} botId={botId} />
         {shown.length > 0 && (
           <StepBoundary stepId={item.id} fallbackText={stepFallbackText(shown[0])}>
-            <ActivityRun
-              messages={shown}
-              elapsedMs={item.elapsedMs}
-              // #4437: a stretch the bot wrote after is over, even mid-turn
-              live={liveRun}
-              focusedId={focusedId}
-              nameOf={botNames(bots)}
-              renderStep={(step) => (
-                <div className="contents" data-mid={step.id}>
-                  <ActivityChip message={step} place={place} askedBy={item.kind === "run" ? item.askedBy?.[step.id] : undefined} />
-                </div>
-              )}
+            <ChatActivityRun item={item} messages={shown} liveRun={liveRun} place={place} focusedId={focusedId} nameOf={botNames(bots)}
               renderMessage={(message) => (
                 <div className="contents" data-mid={message.id}>
                   <Bubble
@@ -589,6 +582,7 @@ function MessagesListItem({
             onRegenerate={regenerate}
             replyTarget={replyTargets?.[0]}
             onReply={onReply}
+            toolRun={item.toolRun && <ChatActivityRun item={item.toolRun} messages={item.toolRun.messages} place={place} focusedId={focusedId} nameOf={botNames(bots)} insideReply />}
           />
           {/* #2694: each point of a brief, rated where it was said */}
           {!user && m.briefItems?.length ? <BriefItemsFeedback message={m} botId={botId} threadId={threadId} /> : null}
@@ -626,14 +620,16 @@ function sameTarget(a: GotoTarget, b: GotoTarget): boolean {
 
 function sameListedItem(a: ListedItem, b: ListedItem): boolean {
   if (a === b) return true;
-  if (a.kind === "message") return b.kind === "message" && a.message === b.message && a.askedBy === b.askedBy;
+  if (a.kind === "message") return b.kind === "message" && a.message === b.message && a.askedBy === b.askedBy &&
+    (a.toolRun === b.toolRun || Boolean(a.toolRun && b.toolRun && sameListedItem(a.toolRun, b.toolRun)));
   if (a.kind === "exchange") return b.kind === "exchange" && sameExchange(a.run, b.run);
   if (a.kind === "voiceCall") return b.kind === "voiceCall" && a.callId === b.callId && shallowEqual(a.messages, b.messages);
   if (b.kind === "message" || b.kind === "exchange" || b.kind === "voiceCall") return false;
   if (a.id !== b.id || !shallowEqual(a.messages, b.messages)) return false;
   switch (a.kind) {
     case "run":
-      return b.kind === "run" && a.closed === b.closed && a.elapsedMs === b.elapsedMs && shallowEqual(a.askedBy, b.askedBy);
+      return b.kind === "run" && a.closed === b.closed && a.toolCard === b.toolCard &&
+        a.cardStartedAt === b.cardStartedAt && a.elapsedMs === b.elapsedMs && shallowEqual(a.askedBy, b.askedBy);
     case "askLine":
       return b.kind === "askLine" && equalRows(a.asks, b.asks);
     case "incomingLine":
@@ -680,4 +676,50 @@ function BusyCallRecordRow(props: Omit<Parameters<typeof CallRecordRow>[0], "bus
 
 function BusyStatusActivityRow(props: Omit<Parameters<typeof StatusActivityRow>[0], "busy">) {
   return <StatusActivityRow {...props} busy={use(ChatBusyContext)} />;
+}
+
+function ChatActivityRun({ item, messages, place, focusedId, nameOf, liveRun, renderMessage, insideReply = false }: {
+  item: ChatToolRun;
+  messages: Message[];
+  place: EffectivePlace;
+  focusedId?: string | null;
+  nameOf: ReturnType<typeof botNames>;
+  /** the turn this row folds still runs, derived from the live turns (#4437); a card inside a reply draws none of its own */
+  liveRun?: boolean;
+  renderMessage?: (message: Message) => ReactNode;
+  insideReply?: boolean;
+}) {
+  const busy = use(ChatBusyContext);
+  const liveTools = useContext(LiveToolsContext);
+  const liveTurns = useContext(LiveTurnsContext);
+  const liveRunNow = liveRun ?? (!item.closed && foldsLiveTurn(messages, liveTurns));
+  // A legacy turn has no id to look up: the shared live-tool rule
+  // (liveToolIds, read from the rows the running call already lights) says
+  // whether this card runs. A receipt an earlier turn left incomplete never
+  // starts ticking when the next request begins; a call the live turn holds
+  // still does.
+  const legacyLive = Boolean(item.toolCard && !insideReply && !item.closed && !messages[0]?.turnId && busy &&
+    liveTools.has(messages[0]!.id));
+  const bubbleClass = useBotReplyBubbleClass();
+  const widths = useChatBubbleWidthClasses();
+  const run = (
+    <ActivityRun
+      messages={messages}
+      elapsedMs={item.elapsedMs}
+      cardStartedAt={item.cardStartedAt}
+      live={legacyLive || liveRunNow}
+      toolCard={item.toolCard}
+      focusedId={focusedId}
+      nameOf={nameOf}
+      renderStep={(step) => (
+        <div className="contents" data-mid={step.id}>
+          <ActivityChip message={step} place={place} askedBy={item.askedBy?.[step.id]} card={item.toolCard} cardLive={legacyLive} />
+        </div>
+      )}
+      renderMessage={renderMessage}
+    />
+  );
+  return item.toolCard && !insideReply
+    ? <div className={cn("min-w-0 self-start rounded-[18px]", widths.wide, bubbleClass)} data-chat-bubble>{run}</div>
+    : run;
 }

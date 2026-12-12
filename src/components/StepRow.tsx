@@ -6,7 +6,7 @@
 // loud, no green check. Failed: the words turn a quiet danger colour.
 // Every tool step, a folded run of steps, the turn digest and a bot's
 // coordination receipts use this one row so the thread reads as one voice.
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import type { StepPhase } from "@/lib/step-label";
@@ -28,6 +28,11 @@ export function StepRow({
   data,
   wide = false,
   quietChevron = false,
+  tone,
+  source,
+  below,
+  autoOpen,
+  shimmer = phase === "running",
 }: {
   label: string;
   /** what the step acted on, after the label in paler grey */
@@ -55,36 +60,59 @@ export function StepRow({
   wide?: boolean;
   /** the chevron shows only on hover, focus or once open (the turn's line) */
   quietChevron?: boolean;
+  tone?: "tool-call" | "tool-group";
+  source?: string;
+  below?: ReactNode;
+  /** Open by default while the state calls for it, until explicitly toggled. */
+  autoOpen?: boolean;
+  shimmer?: boolean;
 }) {
-  const [open, setOpen] = useState(forceOpen || defaultOpen);
+  const [choice, setOpen] = useState<boolean>();
+  const open = choice ?? (forceOpen || defaultOpen || Boolean(autoOpen));
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const hadFocus = useRef(false);
+  const [opened, setOpened] = useState(open);
+  useLayoutEffect(() => {
+    if (tone && open) setOpened(true);
+    else if (hadFocus.current) {
+      trigger.current?.focus({ preventScroll: true });
+      hadFocus.current = false;
+    }
+  }, [open, tone]);
   useEffect(() => {
     if (forceOpen) setOpen(true);
   }, [forceOpen]);
   const detailId = useId();
+  const durationId = tone && ariaLabel && duration ? `${detailId}-duration` : undefined;
   const expandable = children !== undefined && children !== null && !onActivate;
   const interactive = expandable || Boolean(onActivate);
   const words = (
     <>
-      {icon && <span className="flex shrink-0 items-center opacity-80">{icon}</span>}
+      {icon && <span className="flex shrink-0 items-center opacity-80" data-step-icon>{icon}</span>}
       <span
         data-step-label
         className={cn(
           "min-w-0 truncate",
-          phase === "running" && "thinking-shimmer",
+          shimmer && "thinking-shimmer",
           phase === "failed" && "text-danger/90",
         )}
-        style={phase === "running" ? ({ "--sheen-period": "2000ms", "--sheen-delay": "0ms" } as CSSProperties) : undefined}
+        style={shimmer && !tone ? ({ "--sheen-period": "2000ms", "--sheen-delay": "0ms" } as CSSProperties) : undefined}
       >
         {label}
-        {phase === "running" && <span aria-hidden="true" className="thinking-sheen"><span data-text={label} /></span>}
+        {shimmer && <span aria-hidden="true" className="thinking-sheen"><span data-text={label} /></span>}
       </span>
-      {target && <span data-step-target className="min-w-0 shrink-[2] truncate text-ink-tertiary" title={title ?? target}>{target}</span>}
-      {extra}
-      {duration && <span data-step-duration className="shrink-0 tabular-nums text-ink-tertiary opacity-80">{duration}</span>}
+      {(target || (tone === "tool-call" && extra)) && (
+        <span data-step-target className="min-w-0 shrink-[2] truncate text-ink-tertiary" title={title ?? target}>{target}{tone === "tool-call" && extra}</span>
+      )}
+      {source && <span data-step-source className="truncate rounded bg-hover px-1.5 text-[11px] leading-4 text-ink-secondary" title={source}>{source}</span>}
+      {tone !== "tool-call" && extra}
+      {duration && <span id={durationId} role={tone && phase === "running" ? "timer" : undefined} data-step-duration className="shrink-0 tabular-nums whitespace-nowrap text-ink-tertiary opacity-80">{duration}</span>}
       {expandable && (
         <ChevronDown
           size={13}
           aria-hidden="true"
+          data-step-chevron
           data-quiet={quietChevron && !open ? "true" : undefined}
           className={cn(
             "shrink-0 text-ink-tertiary transition-[transform,opacity] duration-150",
@@ -98,26 +126,51 @@ export function StepRow({
   );
   const rowClass = cn(
     "group/step inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 text-start text-[13px] leading-5 text-ink-secondary",
+    tone && "w-full gap-2 px-3 focus-visible:-outline-offset-2",
+    tone === "tool-call" && "tool-call-line hover:bg-hover",
+    tone === "tool-group" && "min-h-9 [&_[data-step-label]]:font-medium [&>svg]:ms-auto",
     interactive && "cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
   );
   return (
-    <div className="flex min-w-0 max-w-full flex-col items-start" data-testid={testId} data-step-row data-phase={phase} {...data}>
+    <div className="flex min-w-0 max-w-full flex-col items-start" data-testid={testId} data-step-row data-step-tone={tone} data-phase={phase} {...data}>
       {interactive ? (
         <button
           type="button"
+          ref={trigger}
           className={rowClass}
           title={title}
           aria-label={ariaLabel}
+          aria-describedby={durationId}
           aria-expanded={expandable ? open : undefined}
-          aria-controls={expandable && open ? detailId : undefined}
-          onClick={() => (onActivate ? onActivate() : setOpen((value) => !value))}
+          aria-controls={expandable && (tone || open) ? detailId : undefined}
+          onClick={() => (onActivate ? onActivate() : setOpen(!open))}
         >
           {words}
         </button>
       ) : (
         <div className={rowClass} title={title} aria-label={ariaLabel} role={ariaLabel ? "group" : undefined}>{words}</div>
       )}
-      {expandable && open && (
+      {below}
+      {expandable && tone && (
+        <div
+          id={detailId}
+          ref={panel}
+          data-step-detail
+          inert={!open}
+          aria-hidden={!open}
+          onFocusCapture={() => { hadFocus.current = true; }}
+          onBlurCapture={(event) => {
+            if (event.relatedTarget && !panel.current?.contains(event.relatedTarget as Node)) hadFocus.current = false;
+          }}
+          className="tool-call-fold w-full min-w-0"
+          data-open={open}
+        >
+          <div className="min-h-0 min-w-0 overflow-hidden">
+            {(open || opened) && (typeof children === "function" ? children() : children)}
+          </div>
+        </div>
+      )}
+      {expandable && !tone && open && (
         <div id={detailId} data-step-detail className={cn("ms-1.5 mt-1 mb-1 border-s border-hairline/60 ps-3", wide ? "flex w-full flex-col gap-2 pe-1.5" : "w-[min(38rem,100%)]")}>
           {typeof children === "function" ? (children as () => ReactNode)() : children}
         </div>

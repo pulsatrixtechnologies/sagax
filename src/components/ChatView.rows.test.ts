@@ -218,9 +218,14 @@ describe("chat transcript rows", () => {
       const grown = await rowRendersAfter(turn(true, [...messages, next]));
       expect(grown).toMatchObject({ botText: 0, userText: 0, speak: 0 });
       // #3581: the running turn's row says "Working" and nothing more; the
-      // working line under the transcript names the new step
-      const live = document.querySelector('[data-testid="activity-run"][data-live="true"]');
-      expect(live?.textContent).toContain(t("chat.activity.working"));
+      // working line under the transcript names the new step. The running
+      // turn's fold is the tool card now (M-20261211-001), so the live run
+      // is looked up as a card [D-20261206-088: only the lookup changed,
+      // the card carries the same data-live="true" and "Working" header].
+      // the stored turn has no id, so no turn runs by liveTurnIds and the
+      // card says its count, as a finished stretch would
+      const live = document.querySelector('[data-testid="activity-run"][data-tool-card]');
+      expect(live?.textContent).toContain(t("step.turn.used.many", { count: 2 }));
       expect(document.querySelector(".turn-presence")?.textContent).toContain(liveActivityPhrases(next).phrases[0]);
       expect(await rowRendersAfter(turn(false))).toMatchObject({ botText: 0, userText: 0, speak: 0 });
       ended = true;

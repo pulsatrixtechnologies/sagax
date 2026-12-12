@@ -376,7 +376,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           issue = issueForStatus(response.status, false);
           return;
         }
-        type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown };
+        type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown; owned_by?: unknown };
         const json = await response.json() as { data?: Row[]; models?: Row[] } | Row[];
         let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
         // A private Cohere deployment lists `{ models: [{ name, endpoints }] }`
@@ -436,7 +436,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         if (!options.length) return;
         imageInputs = listedImageInputs;
         if (config.model && !options.some((model) => model.id === config.model)) {
-          options.unshift({ id: config.model, label: config.model, custom: true, ...localRow });
+          // upstream #8241: a llama.cpp server that runs one model answers any name with it, at that model's window.
+          const window = rows.length === 1 && rows[0]!.owned_by === "llamacpp" ? options[0]!.contextWindow : undefined;
+          options.unshift({ id: config.model, label: config.model, ...(window ? { contextWindow: window } : {}), custom: true, ...localRow });
         }
         catalog = { default: config.model ?? options[0].id, options };
       } catch (error) {

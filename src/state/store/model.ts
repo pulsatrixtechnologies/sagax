@@ -37,6 +37,7 @@ import type { GraphConnectorOption } from "../../../shared/trigger-sources";
 import type { OrgImportDocument } from "../../../shared/org-import";
 import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
+import { focusNotificationCard } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
 import { singleStreamTurnField } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
@@ -1779,7 +1780,7 @@ export type Action =
    * change back, so the client has no action for it. */
   | { type: "makeTaskConfidential"; botId: string; threadId: string; onDone?: () => void; onError?: (message: string) => void }
   /** `whole`: the whole thread, not its newest page (a search hit can be older). */
-  | { type: "switchTask"; botId: string; threadId: string; whole?: true }
+  | { type: "switchTask"; botId: string; threadId: string; whole?: true; cardId?: string }
   | { type: "switchTaskFailed"; botId: string; threadId: string }
   /** A cached page of the thread a switch is opening, drawn until its snapshot lands. */
   | { type: "previewThread"; botId: string; threadId: string; page: Pick<ThreadPage<Message>, "messages" | "hasMore" | "activeLeafId"> }
@@ -2088,17 +2089,9 @@ export function openNotificationTarget(
   // One conversation: openBotThread is the gate (an earlier segment scrolls
   // the conversation back, a thread outside the stream opens beside it). A
   // notification always opens the topic it is about, never a fresh one.
-  if (known && target.threadId) openBotThread(dispatch, bot, target.threadId, threadsShown);
+  if (known && target.threadId) openBotThread(dispatch, bot, target.threadId, threadsShown, target.cardId);
   else openBot(dispatch, bot, threadsShown, { landing: false });
   focusNotificationCard(dispatch, target, known ? undefined : bot.threadId);
-}
-
-/** #2909: a question, approval or needs-you notification opens the chat ON
- * its card: the conversation scrolls to the message that holds it. */
-function focusNotificationCard(dispatch: (action: Action) => void, target: NotificationTarget, fallbackThreadId?: string): void {
-  const threadId = target.threadId || fallbackThreadId;
-  if (!target.cardId || !threadId) return;
-  dispatch({ type: "focusMessage", threadId, messageId: target.cardId });
 }
 
 /** Threads hidden: whether `threadId` opens beside the one conversation
@@ -2247,6 +2240,7 @@ export function openBotThread(
   bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
   threadId: string,
   threadsShown: boolean,
+  cardId?: string,
 ) {
   // THE gate with one conversation (shared/single-stream.ts): every way
   // into one of a bot's threads (a notification, a chip, a link, a search
@@ -2293,7 +2287,7 @@ export function openBotThread(
     }
   }
   if (threadsShown || threadId === bot.threadId) dispatch({ type: "select", id: bot.id });
-  dispatch({ type: "switchTask", botId: bot.id, threadId });
+  dispatch({ type: "switchTask", botId: bot.id, threadId, ...(cardId ? { cardId } : {}) });
   // A thread opened by name is shown, never a fresh topic over it.
   dispatch({ type: "freshTopic", botId: bot.id, threadId: null });
 }

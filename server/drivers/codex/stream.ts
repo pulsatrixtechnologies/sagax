@@ -17,6 +17,7 @@ import { forgetCodexVolatile } from "../codex-instructions.ts";
 import { CodexRpcError } from "./rpc.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openAsyncQuestion } from "./questions.ts";
+import { codexContextReading } from "./context-reading.ts";
 
 export function attachCodexStream(s: CodexSession): void {
   const turn = s.input;
@@ -255,8 +256,7 @@ s.handleNotification = (msg: any) => {
           input: t.inputTokens ?? 0,
           output: t.outputTokens ?? 0,
           ...(typeof t.cachedInputTokens === "number" ? { cachedInput: t.cachedInputTokens } : {}),
-          // the last call's prompt is what fills the window
-          ...(last && typeof last.inputTokens === "number" ? { contextTokens: last.inputTokens } : {}),
+          ...codexContextReading(last),
           ...(typeof window === "number" && window > 0 ? { contextWindow: window } : {}),
         });
       }

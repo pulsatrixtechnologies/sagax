@@ -759,8 +759,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       input: 7,
       output: 3,
       cachedInput: 4,
-      // the last call's prompt and the window it sat in
-      contextTokens: 7,
+      // The last call's answer fills the window too: 7 of prompt plus 3 of answer is 10.
+      contextTokens: 10,
       contextWindow: 272000,
     });
     expect(recorder.events.filter((event) => event.itemId === "w1")).toMatchObject([

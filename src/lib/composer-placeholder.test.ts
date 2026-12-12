@@ -37,10 +37,11 @@ describe("composerPlaceholder", () => {
     expect(composerPlaceholder({ ...base, busy: true, groupName: "Launch" })).toBe("Écris un message…");
   });
 
+  // D-20261206-088: the waiting-question line is the short form from the mockup.
   it("invites an answer to the pinned question (#3214)", () => {
-    expect(composerPlaceholder({ ...base, question: true })).toBe("Type your answer to the pinned question, or pick an option above");
+    expect(composerPlaceholder({ ...base, question: true })).toBe("Type your answer, or talk about something else");
     setLocale("fr");
-    expect(composerPlaceholder({ ...base, question: true, busy: true })).toBe("Écris ta réponse à la question épinglée, ou choisis une option ci-dessus");
+    expect(composerPlaceholder({ ...base, question: true, busy: true })).toBe("Tape ta réponse, ou parle d'autre chose");
     // an approval still wins: it takes the composer over
     expect(composerPlaceholder({ ...base, question: true, approval: true })).toBe(t("composer.placeholder.approval"));
   });

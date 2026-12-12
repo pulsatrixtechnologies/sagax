@@ -179,6 +179,9 @@ export const USER_PREFERENCE_KEYS = [
   // the first-run step "connect your own engine" on an organization server
   // was seen (an ISO date; src/lib/org-engine-readiness.ts)
   "sagax.orgEngineSetupSeen.v1",
+  // Share this bot: the "Bring your team in" card was closed (an ISO date;
+  // src/lib/share-team-intro.ts). Once per person.
+  "sagax.shareTeamIntroSeen.v1",
   // Tools > Memory > Map > Graph: its settings panel, per person
   // (src/lib/memory-graph-settings.ts)
   "sagax.memoryGraph.v1",

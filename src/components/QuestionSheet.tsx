@@ -11,7 +11,7 @@
 // (ask_person and the bots' flat asks, in a chat, a room or a bot-to-bot
 // thread) and the Approvals screen through QuestionCard. iOS draws the same
 // card in ios/App/Cards/QuestionSheet.swift.
-import { Fragment, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, type KeyboardEvent, type Ref, type ReactNode } from "react";
 import { ArrowUp, Box, Check, FileText, LayoutDashboard, Sparkles, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CardCloseButton, moveChoiceFocus } from "./AskCard";
@@ -52,6 +52,7 @@ export function sheetKeyHandler(count: number, pick: (index: number) => void) {
 }
 
 export function QuestionSheet({
+  ref,
   ariaLabel,
   title,
   meta,
@@ -63,6 +64,7 @@ export function QuestionSheet({
   embedded = false,
   children,
 }: {
+  ref?: Ref<HTMLDivElement>;
   ariaLabel: string;
   title?: ReactNode;
   /** small trailing text on the title line ("1 of 2 answered") */
@@ -79,6 +81,7 @@ export function QuestionSheet({
 }) {
   return (
     <div
+      ref={ref}
       role="group"
       aria-label={ariaLabel}
       data-ask-card={settled ? "settled" : "pending"}
@@ -113,6 +116,10 @@ export interface SheetChoice {
   icon?: string;
   /** Greyed row the person cannot pick. */
   disabled?: boolean;
+  /** The label only is quiet (Something else). The key stays a normal letter. */
+  muted?: boolean;
+  /** Replaces the row's accessible name. */
+  name?: string;
 }
 
 /**
@@ -188,6 +195,7 @@ export function SheetChoices({
             aria-checked={on}
             aria-disabled={choice.disabled === true || undefined}
             aria-keyshortcuts={settled || choice.disabled || !keyOf(index) ? undefined : keyOf(index)}
+            {...(choice.name ? { "aria-label": choice.name } : {})}
             disabled={rowOff}
             onClick={() => onPick(id)}
             className={cn(
@@ -202,7 +210,7 @@ export function SheetChoices({
             {Icon && <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
             <span className="min-w-0 flex-1">
               {/* plaintext bidi: each label orders its own script */}
-              <span className="block break-words text-[14px] leading-5 text-ink [unicode-bidi:plaintext]">{choice.label}</span>
+              <span className={`block break-words text-[14px] leading-5 ${choice.muted ? "text-ink/45" : "text-ink"} [unicode-bidi:plaintext]`}>{choice.label}</span>
               {/* M-20261119-045: an option's detail is the bot's words, drawn as
                   in its bubble; inert in the row's button (a record link reads as
                   its label, a chip being a control of its own) */}

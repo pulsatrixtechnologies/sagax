@@ -201,10 +201,30 @@ describe("ApprovalsPage", () => {
     expect(host.querySelector("[data-destination=computer]")).not.toBeNull();
     await key("j");
     const choices = [...host.querySelectorAll("[data-inbox-question] [data-ask-choice]")].map((node) => node.textContent);
-    expect(choices).toEqual(["AStaging", "BProduction", "COther"]);
+    // #7297: Approvals uses the shared question row, renamed from Other to Something else.
+    expect(choices).toEqual(["AStaging", "BProduction", "CSomething else"]);
     // Y on a question does nothing: its letters are its own
     await key("y");
     expect(fixture.dispatch.some((action) => (action as { type: string }).type === "decideRequest")).toBe(false);
+  });
+
+  it("answers in the card from Something else when Approvals has no message box", async () => {
+    await render();
+    await key("j");
+    const last = [...host.querySelectorAll("[data-inbox-question] [data-ask-choice]")].at(-1)!;
+    await click(last);
+    const field = host.querySelector<HTMLTextAreaElement>("[data-inbox-question] textarea[data-question-field]");
+    expect(field).not.toBeNull();
+    expect(last.getAttribute("aria-label")).toBe("Something else");
+    expect(document.activeElement).toBe(field);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Sandbox");
+      field!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await key("Enter", field!);
+    expect(fixture.dispatch).toContainEqual(expect.objectContaining({
+      type: "decideRequest", threadId: "t-q", requestId: "req-q", behavior: "answer", message: expect.stringContaining("Sandbox"),
+    }));
   });
 
   it("answers several at once, once only, and names what it leaves", async () => {

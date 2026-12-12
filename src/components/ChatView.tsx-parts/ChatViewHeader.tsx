@@ -23,6 +23,7 @@ import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
 import { ChatHeaderBar } from "@/components/ChatHeaderBar";
+import { ChatSharePill } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
@@ -266,6 +267,9 @@ export function ChatViewHeader({
         >
           {onThisCall ? <CallReducedPill bot={bot} /> : null}
           {barInHeader ? <CallHeaderLock bot={bot} /> : null}
+          {/* M-20261211-006: during a call the call bar owns the header, so
+              the share pill waits until the call ends. */}
+          {onThisCall ? null : <ChatSharePill bot={bot} config={state.config} />}
           {watchScreen}
           {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
         </div>

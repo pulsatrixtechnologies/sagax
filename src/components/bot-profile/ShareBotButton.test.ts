@@ -123,16 +123,26 @@ describe("ShareBotButton", () => {
     fixture.editor = null;
   });
 
-  // the owner 2026-11-19: the Shared with row left General; Who can see it moved here
-  it("holds Who can see it under the people when this viewer may set it, and alone where nobody can be shared with", () => {
+  // D-20261206-088: the access row replaces the Who can see it card. With
+  // grants, the people field stays. Without grants, only that row remains.
+  it("holds who has access on one row when this viewer may set it, and alone where nobody can be shared with", () => {
     fixture.sharing = { directory, rows, administer: ownerRights, isOwner: true, mayShare: true };
     const withBoth = renderToStaticMarkup(createElement(ShareBotButton, { bot, open: true, onOpenChange: () => {}, visibility: true }));
     expect(withBoth).toContain("data-bot-share-access");
-    expect(withBoth).toContain("data-bot-share-visibility");
-    expect(render(true)).not.toContain("data-bot-share-visibility");
+    expect(withBoth).toContain('data-bot-share-access-mode="people"');
+    expect(withBoth).not.toContain("data-bot-share-visibility");
+    // Visibility is not offered here, so the access row is text. Grant levels
+    // keep their own selects.
+    const quiet = render(true);
+    expect(quiet).not.toContain("data-bot-share-visibility");
+    const mode = quiet.slice(quiet.indexOf("data-bot-share-access-mode"), quiet.indexOf("data-bot-share-owner"));
+    expect(mode).not.toContain("data-pill-select");
+    expect(mode).toContain("These people");
     const alone = renderToStaticMarkup(createElement(ShareBotButton, { bot, open: true, onOpenChange: () => {}, grants: false, visibility: true }));
-    expect(alone).toContain("data-bot-share-visibility");
-    expect(alone).not.toContain("data-bot-share-access");
+    expect(alone).toContain("data-bot-share-access");
+    expect(alone).toContain("data-bot-share-access-mode");
+    expect(alone).not.toContain("data-bot-share-search");
+    expect(alone).not.toContain("data-bot-share-visibility");
   });
 
   it("draws the round Share icon button, closed", () => {
@@ -182,16 +192,47 @@ describe("ShareBotButton", () => {
     expect(markup).toContain("Not shared with anyone yet.");
   });
 
-  it("shows the organization row only when the access is organization-wide", () => {
+  // D-20261206-088: one access row replaces the organization row. The
+  // label is the mode, not the organization's name.
+  it("shows the access mode on one row, organization-wide only for everyone or admins", () => {
     const open = (visibility: unknown, org: unknown = fixture.org) => {
       fixture.org = org;
       fixture.sharing = { directory, rows, administer: ownerRights, isOwner: true, mayShare: true };
       return renderToStaticMarkup(createElement(ShareBotButton, { bot: { ...bot, visibility } as Bot, open: true, onOpenChange: () => {} }));
     };
-    expect(open("everyone")).toMatch(/data-bot-share-org[^>]*>.*>EO<.*Example Org.*>Everyone who can sign in</);
-    expect(open("admins")).toMatch(/data-bot-share-org[^>]*>.*Example Org.*>Admins only</);
-    expect(open("everyone", null)).toMatch(/data-bot-share-org[^>]*>.*Your organization/);
-    expect(open({ users: [BOB] })).not.toContain("data-bot-share-org");
+    expect(open("everyone")).toContain('data-bot-share-access-mode="everyone"');
+    expect(open("everyone")).toContain("Anyone who can sign in");
+    expect(open("admins")).toContain('data-bot-share-access-mode="admins"');
+    expect(open("admins")).toContain("Admins only");
+    expect(open({ users: [BOB] })).toContain('data-bot-share-access-mode="people"');
+    expect(open("everyone")).not.toContain("data-bot-share-org");
+  });
+
+  // Without an organization the people field starts from the stored list:
+  // saving adds to it instead of replacing it with one new address.
+  it("starts the people field from the stored list, without an organization", () => {
+    fixture.org = null;
+    const markup = renderToStaticMarkup(createElement(ShareBotButton, {
+      bot: { ...bot, visibility: { people: ["ada@example.test", "bob@example.test"] } } as Bot,
+      open: true,
+      onOpenChange: () => {},
+      visibility: true,
+    }));
+    const field = markup.slice(markup.indexOf("data-bot-share-people"));
+    expect(markup).toContain("data-bot-share-access-mode=\"people\"");
+    expect(field.slice(0, field.indexOf("</textarea>"))).toContain("ada@example.test");
+    expect(field.slice(0, field.indexOf("</textarea>"))).toContain("bob@example.test");
+  });
+
+  it("draws the chat header pill instead of the round icon when asked", () => {
+    const markup = renderToStaticMarkup(createElement(ShareBotButton, { bot, open: false, onOpenChange: () => {}, variant: "pill" }));
+    expect(markup).toContain("data-chat-share-pill");
+    expect(markup).toContain('data-share-pill="shared"');
+    expect(markup).toContain('aria-label="Share this bot, Shared"');
+    expect(markup).not.toContain("data-bot-profile-share");
+    const alone = renderToStaticMarkup(createElement(ShareBotButton, { bot: { ...bot, grants: [], visibility: undefined } as Bot, open: false, onOpenChange: () => {}, variant: "pill" }));
+    expect(alone).toContain('data-share-pill="private"');
+    expect(alone).toContain(">Private<");
   });
 
   it("lists matches with a level select and an Add pill, never a primary button", () => {

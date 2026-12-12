@@ -20,7 +20,7 @@ import { endCall, startCall } from "@/lib/call";
 import { resetCallBarFolded, setCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { publishLiveCall, type CallControls } from "@/lib/voice-mode/live-call-store";
 import type { CallState } from "@/lib/voice-mode/call-machine";
-import { BotEditorStore, initialState, useStore, type Action, type Bot } from "@/state/store";
+import { BotEditorStore, initialState, useStore, type Action, type Bot, type ConfigStatus } from "@/state/store";
 import { BotChatHeader } from "../BotHeaderPill";
 import { ChatViewHeader } from "./ChatViewHeader";
 
@@ -56,7 +56,7 @@ function publish(): void {
   });
 }
 
-function markup(): string {
+function markup(config: ConfigStatus | null = null): string {
   const state = { ...initialState, connected: true, selectedId: bot.id, bots: [bot] };
   const dispatch = (() => {}) as Dispatch<Action>;
   const pill = createElement(BotChatHeader, {
@@ -77,7 +77,7 @@ function markup(): string {
     value: store,
     children: createElement(ChatViewHeader, {
       bot,
-      state: { config: null, inspectorOpen: false },
+      state: { config, inspectorOpen: false },
       dispatch,
       botPill: pill,
       chatHeader: pill,
@@ -142,5 +142,27 @@ describe("the conversation header during a call", () => {
     expect(ended).toContain("data-bot-header-pill");
     expect(ended).not.toContain("data-voice-bar");
     expect(ended).not.toContain("data-call-reduced");
+  });
+
+  // M-20261211-006: during a call the call bar is all the header shows.
+  // The share pill waits until the call ends (#7296).
+  it("hides the share pill during the call, and shows it once the call ends", () => {
+    const config: ConfigStatus = {
+      box: { configured: true },
+      vps: { configured: false, sshAlias: "" },
+      rooms: { turnTimeoutMinutes: 30 },
+      localVm: { mode: "shared", maxInstances: 2 },
+      viewer: { operator: true, principalId: "local-owner", email: "owner@example.test", name: "Owner Example", role: "admin", canCreateBots: true },
+    };
+    publish();
+    const during = markup(config);
+    expect(during).toContain("data-voice-bar");
+    expect(during).not.toContain("data-chat-share-pill");
+
+    endCall(bot.id);
+    publishLiveCall(null);
+    const after = markup(config);
+    expect(after).toContain("data-chat-share-pill");
+    expect(after).not.toContain("data-voice-bar");
   });
 });

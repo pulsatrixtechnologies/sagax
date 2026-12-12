@@ -102,8 +102,9 @@ describe("OptionCard", () => {
     const card = msg({ id: "quiz", kind: "options", card: { title: "Pick one", subtitle: "", options: ["A thing"] } });
     const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(OptionCard, { botId: "atlas", message: card })));
     expect(markup).toContain(`aria-label="${t("onboarding.card.dismiss")}"`);
-    // the field opens from the "Other" row, after the card's own rows
-    expect(markup).toContain(">Other<");
+    // D-20261206-088: the shared label is "Something else". ask_choice still
+    // opens its field from that row, after the card's own rows.
+    expect(markup).toContain(">Something else<");
     expect(markup).toContain('aria-keyshortcuts="B"');
   });
 
@@ -125,6 +126,8 @@ describe("OptionCard", () => {
   it("shows one Other row when the bot's last option already is one (#2804)", () => {
     const markup = render({ title: "Pick a region", subtitle: "Where?", options: ["us-east-1", "eu-west-1", "Autre"], requestId: "r1" });
     expect(markup).toContain(">Autre<");
+    // #7297: guard against an extra row under the new label as well.
+    expect(markup).not.toContain(">Something else<");
     expect(markup).not.toContain(">Other<");
     expect(markup.match(/aria-keyshortcuts="[A-Z]"/g)).toHaveLength(3);
   });
@@ -135,6 +138,8 @@ describe("OptionCard", () => {
     expect(markup).toMatch(/aria-checked="true"[^]*eu-west-1/);
     expect(markup).toMatch(/opacity-45[^]*us-east-1/);
     expect(markup).not.toContain("<textarea");
+    // #7297: guard against an extra row under the new label as well.
+    expect(markup).not.toContain(">Something else<");
     expect(markup).not.toContain(">Other<");
   });
 

@@ -3,8 +3,8 @@ import { providerOfModel } from "../../shared/model-provider.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { isEngineExhaustedRefusal } from "../drivers/openai-chat.ts";
 import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
-import type { LimitDispatch, LimitFailoverHostDeps } from "./limit-failover-host.ts";
-import { creditRefusal, personOwnAccount, type LimitCandidate, type LimitEngine } from "./limit-failover.ts";
+import type { LimitFailoverHostDeps } from "./limit-host-types.ts";
+import { creditRefusal, personOwnAccount, type LimitDispatch, type LimitCandidate, type LimitEngine } from "./limit-failover.ts";
 import { limitKindOf, type LimitKind } from "./limit-reset-time.ts";
 
 type Refusal = { message: string; resetsAt?: number; scope?: "model" };

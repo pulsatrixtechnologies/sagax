@@ -873,6 +873,25 @@ describe("engine config files that hold a provider key", () => {
     expect(privateMode(path)).toBe(true);
   });
 
+  it("scopes Hermes updates to providers across matching sibling sections", () => {
+    const home = mkdtempSync(join(tmpdir(), "provider-scope-"));
+    scratchDirs.push(home);
+    const path = join(home, "config.yaml");
+    const before = "aliases:\r\n  ollama:\r\n    label: pine\r\nproviders:\r\n";
+    const after = "  # keep this note\r\n  lake:\r\n    label: blue\r\nroutes:\r\n  ollama:\r\n    label: fern\r\n";
+    for (const current of ["", "  ollama:  \r\n    base_url: stale\r\n"]) {
+      writeFileSync(path, before + current + after);
+      const register = () => ensureHermesInjectProvider("ollama::fir-chat", { HERMES_HOME: home });
+      register();
+      const result = readFileSync(path, "utf8");
+      expect(result.startsWith(before + "  ollama:\r\n    base_url: ")).toBe(true);
+      expect(result.endsWith(after)).toBe(true);
+      expect(result).not.toContain("stale");
+      register();
+      expect(readFileSync(path, "utf8") === result).toBe(true);
+    }
+  });
+
   it("writes the Hermes provider config 0600 on a fresh file", () => {
     const home = mkdtempSync(join(tmpdir(), "local-inject-hermes-mode-"));
     scratchDirs.push(home);

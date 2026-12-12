@@ -50,6 +50,18 @@ describe("background usage (D-20261210-017)", () => {
     expect(new Set(rows.map(({ row }) => row.threadId)).size).toBe(2);
   });
 
+  it("keeps the fast model on the same engine and never borrows another engine's model", async () => {
+    const { bookedOneShot } = harness();
+    const generateText = vi.fn(async (_prompt: string, _options?: TextGenerationOptions) => "summary");
+    const instance = { instanceId: "grove", driverKind: "local", generateText };
+    const fast = { instanceId: "grove", model: "sprout" };
+    for (const instanceId of ["grove", "ocean"]) {
+      const modelSelection = { instanceId, model: "leaf", fast };
+      await bookedOneShot({ ...bot, modelSelection }, instance, "digest")("Summarize");
+    }
+    expect(generateText.mock.calls.map(([, options]) => options?.botModel)).toEqual(["sprout", undefined]);
+  });
+
   it("keeps unreported tokens unknown, never an invented zero-cost call", () => {
     const { host, rows } = harness();
     host.backgroundUsage(bot, { instanceId: "claude", driverKind: "claudeAgent" }, "digest")({ model: "small-model" });

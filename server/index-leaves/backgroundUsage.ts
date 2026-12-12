@@ -7,6 +7,7 @@
 // books the same row through server/side-jobs.ts.
 import { randomUUID } from "node:crypto";
 
+import { backgroundTextModel, type ModelSelection } from "../../shared/model-selection.ts";
 import type { TextGenerationOptions } from "../contracts.ts";
 
 export type Host = Record<string, any>;
@@ -37,9 +38,10 @@ export function createBackgroundUsage(getHost: () => Host) {
  * with its usage booked under `purpose`: titles and topic digests, which
  * wrote no usage row before. */
 export function createBookedOneShot(getHost: () => Host) {
-  return function bookedOneShot(bot: { id: string; name: string }, instance: { instanceId: string; driverKind: string; generateText?: (prompt: string, options?: TextGenerationOptions) => Promise<string> }, purpose: string) {
+  return function bookedOneShot(bot: { id: string; name: string; modelSelection?: ModelSelection }, instance: { instanceId: string; driverKind: string; generateText?: (prompt: string, options?: TextGenerationOptions) => Promise<string> }, purpose: string) {
     const host = getHost();
     const call = host.botOneShotText(bot, instance, instance.generateText!.bind(instance));
-    return (prompt: string, options?: TextGenerationOptions) => call(prompt, { ...options, onUsage: host.backgroundUsage(bot, instance, purpose) });
+    const botModel = bot.modelSelection?.instanceId === instance.instanceId ? backgroundTextModel(bot.modelSelection) : undefined;
+    return (prompt: string, options?: TextGenerationOptions) => call(prompt, { botModel, ...options, onUsage: host.backgroundUsage(bot, instance, purpose) });
   };
 }

@@ -9,6 +9,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { SkillRequestOldBuildNotice, SkillRequestPreview } from "@/components/SkillRequestPreview";
 import type { SkillRequestCardData } from "../../shared/skill-request";
+import { withoutRecordLinks } from "../../shared/record-cards";
+import { CardRecordText } from "./CardRecordText";
 
 const collapse = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -42,8 +44,8 @@ export function ProposalBody({
   return (
     <div data-proposal-body="">
       {summary && (
-        <p data-proposal-summary="" className="mt-1 line-clamp-2 break-words text-[13px] leading-snug text-ink-secondary" title={summary}>
-          {summary}
+        <p data-proposal-summary="" className="mt-1 line-clamp-2 break-words text-[13px] leading-snug text-ink-secondary" title={withoutRecordLinks(summary)}>
+          <CardRecordText text={summary} />
         </p>
       )}
       {warnings.length > 0 && (

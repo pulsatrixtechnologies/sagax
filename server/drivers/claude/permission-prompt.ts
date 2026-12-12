@@ -4,8 +4,7 @@
 // can_use_tool handler (can-use-tool.ts, #4525) both use this.
 import { parseAskQuestions, QUESTION_UNANSWERED_NOTE, questionAnswersByQuestion, type AskQuestion } from "../../../shared/ask-question.ts";
 import { permissionRoute } from "../../../shared/searched-tool-call.ts";
-import { withoutRecordLinksIn } from "../../../shared/record-cards.ts";
-import { harnessToolWordsLeave } from "../../../shared/record-link-tools.ts";
+import { harnessToolArguments } from "../../../shared/record-link-tools.ts";
 
 export const ASK_USER_QUESTION = "AskUserQuestion";
 
@@ -30,7 +29,7 @@ export function permissionSuggestions(value: unknown): object[] | null {
 
 /** #4507: a record link keeps only its label when the tool's words leave the app. */
 export function recordSafeInput(tool: unknown, input: unknown): unknown {
-  return typeof tool === "string" && harnessToolWordsLeave(tool, input) ? withoutRecordLinksIn(input) : input;
+  return typeof tool === "string" ? harnessToolArguments(tool, input) : input;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

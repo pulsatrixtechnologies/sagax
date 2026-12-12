@@ -26,17 +26,19 @@ function harness(list: typeof products | null = products) {
   return { seen, links, reads };
 }
 
+// M-20261210-001: the relay now invites links on question cards too.
+// Keep the wording exact so the outbound restriction stays in the prompt.
 describe("records in a tool result", () => {
   it("gives the bot one line with the ready-made link, read with the person's own list", async () => {
     const h = harness();
-    expect(await h.links.onRecords(turn(), [ticket("481516")])).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
+    expect(await h.links.onRecords(turn(), [ticket("481516")])).toBe("In your chat reply or question card (never in a text, mail or message you send), link each record you name. Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
     expect(h.reads).toEqual(["p-ada"]);
     expect(h.seen.of("p-ada", "t1")).toEqual([{ product: "nimbus_desk", kind: "ticket", id: "481516", label: "#481516" }]);
   });
 
   it("gives the several-records line once per kind and turn", async () => {
     const h = harness();
-    expect(await h.links.onRecords(turn("g1"), [ticket("1", "2")])).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [#<id>](sagax://record/nimbus_desk/ticket/<id>)");
+    expect(await h.links.onRecords(turn("g1"), [ticket("1", "2")])).toBe("In your chat reply or question card (never in a text, mail or message you send), link each record you name. Link: [#<id>](sagax://record/nimbus_desk/ticket/<id>)");
     expect(await h.links.onRecords(turn("g1"), [ticket("3", "4")])).toBeNull();
     expect(await h.links.onRecords(turn("g2"), [ticket("5", "6")])).not.toBeNull();
     expect(h.seen.of("p-ada", "t1").map((item) => item.id)).toEqual(["1", "2", "3", "4", "5", "6"]);
@@ -44,11 +46,11 @@ describe("records in a tool result", () => {
 
   it("says the sentence once per turn; a later line is the link form alone", async () => {
     const h = harness();
-    expect(await h.links.onRecords(turn("g1"), [ticket("481516")])).toMatch(/^In your chat reply only/);
+    expect(await h.links.onRecords(turn("g1"), [ticket("481516")])).toMatch(/^In your chat reply or question card/);
     expect(await h.links.onRecords(turn("g1"), [ticket("481517")])).toBe("Link: [#481517](sagax://record/nimbus_desk/ticket/481517)");
     const project: RecordsMetaGroup = { product: "nimbus_desk", kind: "project", records: [{ id: "9", label: "Migration" }], more: 0 };
     expect(await h.links.onRecords(turn("g1"), [ticket("1", "2"), project])).toBe("Link: [#<id>](sagax://record/nimbus_desk/ticket/<id>) Link: [Migration](sagax://record/nimbus_desk/project/9)");
-    expect(await h.links.onRecords(turn("g2"), [ticket("481518")])).toMatch(/^In your chat reply only/);
+    expect(await h.links.onRecords(turn("g2"), [ticket("481518")])).toMatch(/^In your chat reply or question card/);
   });
 
   it("adds nothing for a kind or a product the person's list does not describe, or when the list cannot be read", async () => {

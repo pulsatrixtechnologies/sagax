@@ -217,6 +217,17 @@ describe("a stable key (#4205)", () => {
     expect(card!.card!.questionRequest!.questions[0]).toMatchObject({ question: "Ticket 1: now 3 h logged. Approve this time entry?" });
   });
 
+  it("keeps the card within 64 copies when the closing reason adds a new reference", () => {
+    const w = world();
+    w.ask("run-1", { ...ITEM(1), key: "ticket-1", wait: false });
+    const row = w.open("run-1")[0]!;
+    const full = Array.from({ length: 64 }, (_, i) => `[${i}](sagax://record/nimbus_desk/ticket/${i})`);
+    w.store.patchMessage("run-1", row.id, { card: { ...row.card!, recordTexts: full } });
+    const close = { key: "ticket-1", retire: true, reason: "See 48151", recordTexts: ["See [48151](sagax://record/nimbus_desk/ticket/48151)"] };
+    expect(w.ask("run-2", close)).toMatchObject({ ok: true, retired: 1 });
+    expect(w.rows("run-1")[0]!.card?.recordTexts).toEqual(full);
+  });
+
   it("retire closes the keyed card at once, and only that one", () => {
     const w = world();
     w.ask("run-1", { ...ITEM(1), key: "ticket-1", wait: false });

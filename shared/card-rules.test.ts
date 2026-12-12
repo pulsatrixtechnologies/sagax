@@ -32,6 +32,16 @@ describe("cardRuleBreak (#4490)", () => {
     expect(cardRuleBreak({ context: "Uncheck any you do not want. Post selected sends them.", questions: [{ question: "Drafts", multiSelect: true, options: [{ label: "A" }, { label: "B" }], actions: ["Post selected", "Skip tonight"] }] })).toBeNull();
   });
 
+  it("counts a record link as the label a person reads, never its address (M-20261210-001)", () => {
+    const link = "[#48151](sagax://record/nimbus_desk/ticket/48151)";
+    // 240 characters to read, more with the address: a row the card draws whole
+    const row = `Close ${link}? `.padEnd(CARD_LIMITS.row + link.length - "#48151".length, "x");
+    expect(row.length).toBeGreaterThan(CARD_LIMITS.row);
+    expect(cardRuleBreak({ context: "Rows", questions: [{ question: row, options: [], kind: "text" }, { question: "B", options: [], kind: "text" }] })).toBeNull();
+    // one character more to read is still a wall
+    expect(cardRuleBreak({ context: "Rows", questions: [{ question: `${row}x`, options: [], kind: "text" }, { question: "B", options: [], kind: "text" }] })?.rule).toBe("wall-of-text");
+  });
+
   it("refuses a text over a sensible length", () => {
     expect(cardRuleBreak(single("Go on with the import? ".padEnd(CARD_LIMITS.single + 1, "x"), ["Import", "Wait"]))?.rule).toBe("wall-of-text");
     expect(cardRuleBreak({ context: "x".repeat(CARD_LIMITS.context + 1), questions: [{ question: "A", options: [], kind: "text" }] })?.rule).toBe("wall-of-text");

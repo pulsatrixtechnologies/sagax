@@ -11,6 +11,7 @@
 // a sentence, list lines with words that ask to pick among them, and answers
 // the text names (a quoted reply, "X sends ...") that are not on the card.
 import type { AskQuestion } from "./ask-question.ts";
+import { withoutRecordLinks } from "./record-cards.ts";
 
 /** Exact length checks. A single question is the card's whole context; a
  * form's or a checklist's context is one line; a row is a label. */
@@ -169,7 +170,9 @@ export function cardRuleBreak(card: CardShape): CardRuleBreak | null {
     // a single question's long context in paragraphs is structured: the
     // card folds it (#4205); one unbroken block over the limit is a wall
     const structured = !row && !rowsOfForm && /\n\s*\n/.test(text.trim());
-    if (text.length > limit && !structured) return { rule: "wall-of-text", reason: `${row ? "a row" : rowsOfForm ? "the context line" : "the question"} is ${text.length} characters (at most ${limit})` };
+    // M-20261210-001: a record link counts as the label a person reads, never its address
+    const shown = withoutRecordLinks(text).length;
+    if (shown > limit && !structured) return { rule: "wall-of-text", reason: `${row ? "a row" : rowsOfForm ? "the context line" : "the question"} is ${shown} characters (at most ${limit})` };
   }
   return null;
 }

@@ -3,6 +3,7 @@
 // above the card's sentence. A long value (a ticket's request) wraps; a value
 // that carries a record (a ticket number) stays the clickable record chip.
 // Only drawn for facts the bot sent as such: no other text becomes a table.
+import { CardRecordText } from "@/components/CardRecordText";
 import { RecordLink } from "@/components/RecordLink";
 import { cn } from "@/lib/cn";
 import type { AskFact } from "../../shared/ask-question";
@@ -18,7 +19,7 @@ export function AskFactsTable({ facts, className }: { facts: readonly AskFact[] 
         <div key={`${index}-${fact.label}`} className="contents">
           <dt dir="auto" className="max-w-[9rem] break-words text-[12px] leading-[18px] text-ink-tertiary" title={fact.label}>{fact.label}</dt>
           <dd dir="auto" className="m-0 min-w-0 break-words text-ink">
-            {fact.record ? <RecordLink record={fact.record}>{fact.value}</RecordLink> : fact.value}
+            {fact.record ? <RecordLink record={fact.record}>{fact.value}</RecordLink> : <CardRecordText text={fact.value} />}
           </dd>
         </div>
       ))}

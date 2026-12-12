@@ -339,6 +339,8 @@ export interface VoiceKeyState extends VoiceKeyInfo {
 }
 
 export interface VoiceModeStatus {
+  /** An eligible speech provider can synthesize reply clips independently of calls. */
+  readAloud?: true;
   provider: "xai";
   available: boolean;
   /** Available statuses explicitly say whether the person can start an xAI

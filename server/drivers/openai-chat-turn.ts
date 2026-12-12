@@ -58,6 +58,7 @@ export type OpenAIChatActiveTurn = {
 };
 
 export type OpenAIChatSendTurnDeps<Config> = {
+  forTurn: (turn: SendTurnInput) => SendTurnInput;
   resolveKey: (turn?: SendTurnInput) => string;
   options: RuntimeOptions<Config>;
   pingModels: (turn?: SendTurnInput) => Promise<boolean>;
@@ -118,6 +119,7 @@ function askPrefixRead<Config>(deps: OpenAIChatSendTurnDeps<Config>, turn: SendT
 type OpenAIChatTurnCtx = {
   deps: OpenAIChatSendTurnDeps<any>;
   turn: SendTurnInput;
+  originalCompact: SendTurnInput["compactPrompt"];
   turnId: string;
   apiKey: string;
   abort: AbortController;
@@ -162,6 +164,13 @@ type OpenAIChatTurnState = {
   model: string;
 };
 
+function chatWindow<Config>(options: RuntimeOptions<Config>, turn: SendTurnInput, model?: string) {
+  if (!options.localModel) return undefined;
+  if (turn.contextWindow != null) return turn.contextWindow;
+  const models = options.models();
+  return models.options.find((option) => option.id === (model || turn.model || models.default))?.contextWindow;
+}
+
 async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
   tools: ChatToolSession;
   mountIntegrations: SendTurnInput["integrations"] | undefined;
@@ -200,9 +209,12 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
   // #5927: a model server of this network gets the compact list a local
   // model gets on pi (start-turn-prompt.ts usesCompactPrompt).
   // #6574: a thread whose window already could not hold that list mounts the chat-turn core directly.
-  const window = options.localModel ? turn.contextWindow ?? options.models().options.find((option) => option.id === ctx.model)?.contextWindow : undefined;
+  const window = chatWindow(options, turn, ctx.model);
   let compact = options.tools === false ? undefined : turn.compactPrompt;
-  if (compact && tightChatWindow(turn.threadId, window)) compact = chatTurnCore(compact);
+  // A short list already uses the chat-turn core but can carry extra guide and prompt pins.
+  const original = ctx.originalCompact;
+  const tight = tightChatWindow(turn.threadId, window);
+  if (compact && original && tight) compact = chatTurnCore(original);
   let toolsFp = chatToolsFingerprint(mountIntegrations, {
     computerUse: Boolean(options.computerUse),
     toolScope: turn.toolScope,
@@ -242,13 +254,15 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
   addAskUser();
   // #6574: servers other than agents are part of the fixed part too. When that part is past the fold, mount the
   // chat-turn core once; the next turn of this window mounts it directly.
-  if (compact?.agents.core === "default" && turn.integrations?.agents && window
-    && narrowCompactForWindow(compact, fixedPartBytes(ctx.messages, ctx.request, Buffer.byteLength(JSON.stringify(tools.definitions))), window) !== compact) {
+  const fallback = !tight && compact && original?.agents.core === "default" && turn.integrations?.agents && window
+    ? narrowCompactForWindow(original, fixedPartBytes(ctx.messages, ctx.request, Buffer.byteLength(JSON.stringify(tools.definitions))), window)
+    : undefined;
+  if (fallback && fallback !== original && window) {
     const before = tools.definitions.length;
     rememberTightChatWindow(turn.threadId, window);
     if (toolsReused) await warmToolSessions.release(turn.threadId);
     else await tools.close();
-    compact = chatTurnCore(compact);
+    compact = fallback;
     toolsFp = chatToolsFingerprint(mountIntegrations, {
       computerUse: Boolean(options.computerUse),
       toolScope: turn.toolScope,
@@ -403,7 +417,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       // under "Stopped after N steps".
       turnEntry.ending = round === MAX_CHAT_ROUNDS - 1;
       // #6574: the window a local server announces sizes the request before it leaves, by the steps of a refused one.
-      const window = options.localModel ? turn.contextWindow ?? options.models().options.find((option) => option.id === model)?.contextWindow : undefined;
+      const window = chatWindow(options, turn, model);
       const fitted = fittedToWindow(messages, request, Buffer.byteLength(JSON.stringify(tools.definitions)), window);
       if (fitted) {
         native("out", { fitted: "context_window", window, before: fitted.before, after: fitted.after });
@@ -788,7 +802,8 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   }
 }
 
-export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Config>, turn: SendTurnInput) {
+export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Config>, input: SendTurnInput) {
+  const turn = deps.forTurn(input);
   const { resolveKey, options, pingModels, rememberWarm, releaseWarm, active, warmThreads, warmToolSessions, messagesFor, unsupportedModels, nextModel, sessionGrants, emit, base } = deps;
     const apiKey = resolveKey(turn);
     if (!apiKey && !options.allowNoKey) throw new Error(options.missingKeyError);
@@ -799,7 +814,10 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
         // first real turn (same fingerprint / warmCommsEnv as #1953).
         if (options.tools !== false && turn.integrations) {
           turnTrace(turn.threadId, "tools-prewarm-start");
-          const outcome = await warmToolSessions.prewarm(turn, {
+          // Match the next mount even when a warm would otherwise restore extra pins.
+          const warm = input.compactPrompt && tightChatWindow(turn.threadId, chatWindow(options, turn))
+            ? { ...turn, compactPrompt: chatTurnCore(input.compactPrompt) } : turn;
+          const outcome = await warmToolSessions.prewarm(warm, {
             computerUse: Boolean(options.computerUse),
             toolLimit: options.toolLimit,
             driverKind: options.driverKind,
@@ -906,7 +924,7 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
     if (model !== requested) emit({ ...base(turn.threadId, turnId), type: "session.model-fallback", requested, actual: model });
 
     void executeOpenAIChatTurn({
-      deps, turn, turnId, apiKey: apiKey!, abort, approval, turnEntry, resolveDone,
+      deps, turn, originalCompact: input.compactPrompt, turnId, apiKey: apiKey!, abort, approval, turnEntry, resolveDone,
       model, requested, messages, secrets, triedModels, request, retainImages, preview, native, safeText,
     }).catch(reportBackgroundError);
     return { turnId, ...(reused ? { reused: true } : {}) };

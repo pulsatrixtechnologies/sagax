@@ -6,6 +6,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Rows3 } from "lucide-react";
 import { StatCard } from "@/components/code/StatCard";
+import { RollingNumber } from "@/components/RollingNumber";
 import { PAGE_HEADER_BUTTON, PAGE_POPOVER, PageHeading, PageSearch, PageSegment } from "@/components/content-page";
 import { EmptyState } from "@/components/EmptyState";
 import { PillSelect } from "@/components/SettingsPrimitives";
@@ -65,7 +66,7 @@ function RunsSection({ runs, now, period, onPeriod, loadingFigures, onFailedRuns
           {!loadingFigures && figures.failed > 0 && <button type="button" data-routines-failed-runs title={t("routineCalendar.openProblemLogs")} onClick={() => onFailedRuns(period)} className="-my-1 shrink-0 rounded-full bg-ink/[0.06] px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-ink/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{t("routinesOverview.viewFailed")}</button>}
         </span>
         <span className="flex items-baseline gap-1.5 text-ink">
-          <span className="text-[20px] font-semibold leading-7 tabular-nums">{loadingFigures ? <span role="status" data-routines-figures-loading="">{t("routines.loading")}</span> : figures.total ? (figures.succeeded === 1 ? t("routinesOverview.succeededOne") : t("routinesOverview.succeeded", { count: figures.succeeded })) : t("routinesOverview.noRuns")}</span>
+          <span className="text-[20px] font-semibold leading-7 tabular-nums">{loadingFigures ? <span role="status" data-routines-figures-loading="">{t("routines.loading")}</span> : <RollingNumber value={figures.total ? (figures.succeeded === 1 ? t("routinesOverview.succeededOne") : t("routinesOverview.succeeded", { count: figures.succeeded })) : t("routinesOverview.noRuns")} />}</span>
           {!loadingFigures && figures.total > 0 && <span className="text-[11.5px] text-ink-tertiary">{figures.total === 1 ? t("routinesOverview.ofRun") : t("routinesOverview.ofRuns", { count: figures.total })}</span>}
         </span>
         <span role="img" aria-label={t("routinesOverview.barLabel", { succeeded: figures.succeeded, failed: figures.failed })} data-routines-bar className="mt-2 flex h-1 w-full gap-0.5 overflow-hidden rounded-full bg-control">

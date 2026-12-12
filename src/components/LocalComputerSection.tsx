@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { t } from "@/lib/i18n";
 import { waitForLocalVmReady } from "@/lib/local-vm-readiness";
+import { openLocalVmViewer, withoutViewerUrl } from "@/lib/local-vm-workspace";
 import type { LocaleKey } from "@/locales";
 import {
   AlertTriangle,
@@ -33,6 +34,7 @@ import { SubPageEntry } from "./settings/sub-page-entry";
 import { YourComputerCard } from "./settings/YourComputerCard";
 // Messages lives in Connect apps > Mac > Messages (MessagesSetupView).
 import { readableError } from "@/lib/plain-error";
+import { reserveConnectionPage } from "./mcpServersModel";
 import {
   computerInventoryRequest,
   confirmComputerAction,
@@ -908,14 +910,14 @@ export function LocalComputerSection({ part = "main" }: {
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(...computerInventoryRequest("status", signal));
-    const body = await response.json().catch(() => ({}));
+    const body = withoutViewerUrl<Status & { error?: string }>(await response.json().catch(() => ({})));
     // The poll loop can be cleaned up mid-flight; a resolved-but-stale read
     // must never overwrite the state of whoever unmounted us.
     if (signal?.aborted) return;
     if (!response.ok) throw new Error(body.error ?? t("vm.err.status", { code: response.status }));
-    setStatus(body as Status);
+    setStatus(body);
     setError(null);
-    return body as Status;
+    return body;
   }, []);
 
   useEffect(() => {
@@ -954,7 +956,7 @@ export function LocalComputerSection({ part = "main" }: {
       body: "{}",
       signal,
     });
-    const body = await response.json().catch(() => ({}));
+    const body = withoutViewerUrl<Status & { error?: string }>(await response.json().catch(() => ({})));
     const errorKeys: Record<Exclude<Action, "recreate">, LocaleKey> = {
       pull: "vm.err.prepare",
       run: "vm.err.create",
@@ -964,8 +966,8 @@ export function LocalComputerSection({ part = "main" }: {
     };
     if (!response.ok) throw new Error(body.error ?? t(errorKeys[action]));
     signal.throwIfAborted();
-    setStatus(body as Status);
-    return body as Status;
+    setStatus(body);
+    return body;
   };
 
   const act = async (action: Action) => {
@@ -1089,7 +1091,7 @@ export function LocalComputerSection({ part = "main" }: {
       const response = await fetch(...request);
       const body = await response.json().catch(() => ({})) as { error?: string; code?: string };
       if (!response.ok) throw new Error(body.code === "in_use" ? t("vm.reset.inUse") : (body.error ?? t("vm.reset.error")));
-      setStatus(body as Status);
+      setStatus(withoutViewerUrl<Status>(body));
       if (perBotNow) inventories.bumpInventoryRefresh();
       setAnnouncement(t("vm.reset.announce"));
     } catch (e) {
@@ -1158,6 +1160,7 @@ export function LocalComputerSection({ part = "main" }: {
         inventories.bumpInventoryRefresh();
       }}
       onAct={(action) => void act(action)}
+      onWatch={() => void openLocalVmViewer(() => fetch(...computerInventoryRequest("status")), reserveConnectionPage()).then((opened) => { if (!opened) setError(t("notice.openFailed")); })}
       onEnsure={() => void ensureVm()}
       onReset={() => void resetVm()}
       onSavePolicy={(mode, max) => void savePolicy(mode, max)}
@@ -1197,6 +1200,7 @@ function LocalComputerSectionView({
   statusText,
   inventories,
   onRecheck,
+  onWatch,
   onAct,
   onEnsure,
   onReset,
@@ -1229,6 +1233,7 @@ function LocalComputerSectionView({
   statusText: string;
   inventories: ReturnType<typeof useComputerInventories>;
   onRecheck: () => void;
+  onWatch: () => void;
   onAct: (action: Action) => void;
   onEnsure: () => void;
   onReset: () => void;
@@ -1355,14 +1360,9 @@ function LocalComputerSectionView({
               <RefreshCw size={12} aria-hidden="true" /> {t(unavailable ? "computer.vm.action.recheck" : "vm.main.recheck")}
             </button>
             {ready && !perBot && (
-              <a
-                href={status?.viewer_url ?? c?.view}
-                target="_blank"
-                rel="noreferrer"
-                className="ui-button gap-1.5"
-              >
+              <button type="button" onClick={onWatch} className="ui-button gap-1.5">
                 <ExternalLink size={12} aria-hidden="true" /> {t("vm.main.watch")}
-              </a>
+              </button>
             )}
           </DescribedRow>
         </div>

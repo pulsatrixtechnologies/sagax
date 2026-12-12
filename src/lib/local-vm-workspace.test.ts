@@ -1,14 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   initialLocalVmWorkspaceSlots,
   nativeViewOverlayIntersects,
+  openLocalVmViewer,
   readyLocalVmViewerUrl,
   reconcileLocalVmWorkspaceSlots,
   releaseLocalVmWorkspaceControl,
   sanitizeLocalVmWorkspaceStatus,
   selectLocalVmWorkspaceSlot,
   switchLocalVmWorkspaceControl,
+  withoutViewerUrl,
 } from "./local-vm-workspace";
+
+afterEach(() => vi.unstubAllGlobals());
 
 const rect = (left: number, top: number, width: number, height: number) => ({
   left,
@@ -208,5 +212,69 @@ describe("Local VM workspace status", () => {
 
   it("returns a ready URL only for the immediate native-view handoff", () => {
     expect(readyLocalVmViewerUrl(ready)).toBe(ready.viewer_url);
+  });
+});
+
+describe("Local VM viewer address (Settings: Watch screen)", () => {
+  const ready = {
+    mode: "shared",
+    max_instances: 1,
+    container: "running",
+    network: "loopback",
+    security: "hardened",
+    persistence: "durable",
+    desktopReady: true,
+    ready: true,
+    viewer_url: "http://127.0.0.1:6080/vnc.html#autoconnect=true&password=demo-invented-password",
+  };
+  const answer = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
+  const reserved = () => ({ open: vi.fn(async (_url: string) => true), cancel: vi.fn() });
+
+  it("keeps the viewer address, and the password in it, out of what a component stores", () => {
+    const status = withoutViewerUrl<Record<string, unknown>>(ready);
+    expect(status).not.toHaveProperty("viewer_url");
+    expect(JSON.stringify(status)).not.toContain("demo-invented-password");
+    expect(status).toMatchObject({ ready: true, mode: "shared", max_instances: 1 });
+    expect(withoutViewerUrl(null)).toEqual({});
+  });
+
+  it("hands the address of a ready VM to the page reserved at the click", async () => {
+    vi.stubGlobal("window", { location: { href: "http://127.0.0.1:4100/" } });
+    const page = reserved();
+    await expect(openLocalVmViewer(answer(ready), page)).resolves.toBe(true);
+    expect(page.open).toHaveBeenCalledExactlyOnceWith(ready.viewer_url);
+    expect(page.cancel).not.toHaveBeenCalled();
+  });
+
+  it("makes a full address of the path a server reached from elsewhere answers with", async () => {
+    vi.stubGlobal("window", { location: { href: "https://sagax.example.com/settings" } });
+    const page = reserved();
+    await expect(openLocalVmViewer(answer({ ...ready, viewer_url: "/desktop-viewer#target=local%2Fshared" }), page)).resolves.toBe(true);
+    expect(page.open).toHaveBeenCalledExactlyOnceWith("https://sagax.example.com/desktop-viewer#target=local%2Fshared");
+  });
+
+  it("opens nothing and gives the reserved page back when the VM is not ready or the read fails", async () => {
+    vi.stubGlobal("window", { location: { href: "http://127.0.0.1:4100/" } });
+    const reads = [
+      answer({ ...ready, ready: false }),
+      answer({ ...ready, security: "unsafe" }),
+      answer({ ...ready, viewer_url: undefined }),
+      answer({ error: "refused" }, 403),
+      async () => { throw new Error("offline"); },
+    ];
+    for (const read of reads) {
+      const page = reserved();
+      await expect(openLocalVmViewer(read, page)).resolves.toBe(false);
+      expect(page.open).not.toHaveBeenCalled();
+      expect(page.cancel).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("falls back to the window's own link path when the bridge refuses this page", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("window", { location: { href: "http://127.0.0.1:4100/" }, open });
+    const page = { open: vi.fn(async () => { throw new Error("refused for this page"); }), cancel: vi.fn() };
+    await expect(openLocalVmViewer(answer(ready), page)).resolves.toBe(true);
+    expect(open).toHaveBeenCalledExactlyOnceWith(ready.viewer_url, "_blank", "noopener,noreferrer");
   });
 });

@@ -216,3 +216,39 @@ export function readyLocalVmViewerUrl(raw: JsonValue): string | null {
   if (!value || !sanitizeLocalVmWorkspaceStatus(raw).ready) return null;
   return value.viewer_url ?? null;
 }
+
+/** A status answer without its viewer address, which on the person's own computer carries the Local VM's VNC password
+ * in its fragment: what a component may keep in state. */
+export function withoutViewerUrl<T>(raw: unknown): T {
+  const { viewer_url: _viewerUrl, ...rest } = (raw ?? {}) as { viewer_url?: unknown };
+  return rest as T;
+}
+
+/** Opens the Local VM's screen with an address asked for at that moment (`read` is the status request). `page` is
+ * reserved during the click (reserveConnectionPage): the default browser from the desktop app, a new tab on the web.
+ * The address goes from the answer to the opener and is kept nowhere. False when nothing opened. */
+export async function openLocalVmViewer(
+  read: () => Promise<Response>,
+  page: { open(url: string): Promise<boolean>; cancel(): void },
+): Promise<boolean> {
+  let target: string | null = null;
+  try {
+    const response = await read();
+    const url = response.ok ? readyLocalVmViewerUrl(await response.json().catch(() => null)) : null;
+    // A server reached from elsewhere answers with a path of its own; the opener wants a full address.
+    target = url ? new URL(url, window.location.href).href : null;
+  } catch {
+    target = null;
+  }
+  if (!target) {
+    page.cancel();
+    return false;
+  }
+  try {
+    return await page.open(target);
+  } catch {
+    // A page the main process does not trust for its bridge: the window's own link path, as the former link did.
+    window.open(target, "_blank", "noopener,noreferrer");
+    return true;
+  }
+}

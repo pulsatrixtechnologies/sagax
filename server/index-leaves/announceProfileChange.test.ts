@@ -6,15 +6,14 @@
 // every room it is in, and that nothing re-announces when neither changes.
 import { describe, expect, it } from "vitest";
 
-import { createAnnounceProfileChange } from "./announceProfileChange.ts";
+import { announcedProfileKey, createAnnounceProfileChange } from "./announceProfileChange.ts";
 
 /** A bot of one room, on `instanceId`, with a public profile of its own. */
 function host(instanceId: string | undefined) {
   const broadcasts: unknown[] = [];
   const bot = { id: "scout", name: "Scout", modelSelection: instanceId ? { instanceId, model: "fake" } : undefined };
   const state = {
-    announcedProfiles: new Map<string, string>([["scout", JSON.stringify({ id: "scout", name: "Scout" })]]),
-    announcedEngines: new Map<string, string | null>([["scout", instanceId ?? null]]),
+    announcedProfiles: new Map<string, string>([["scout", announcedProfileKey({ id: "scout", name: "Scout" }, instanceId)]]),
     store: { bot: (id: string) => (id === "scout" ? bot : undefined), groups: [{ id: "room", memberIds: ["scout"] }] },
     botPublicProfile: (b: { id: string; name: string }) => ({ id: b.id, name: b.name }),
     publicGroupState: (group: { id: string }) => ({ kind: "group", group }),

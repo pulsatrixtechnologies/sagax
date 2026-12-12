@@ -10,20 +10,19 @@ function project(record: Record<string, unknown>) {
     groupUsageReader: { forThread: () => null },
     coordinator: { active: () => [] },
     ENDED: new Set<string>(),
-    store: { groupTasks: () => [] },
+    store: {
+      groupTasks: () => [],
+      bot: (id: string) => id === "unassigned" ? {} : { modelSelection: { instanceId: `engine-${id}` } },
+    },
+    registry: {
+      get: (id: string) => ({ adapter: { capabilities: { images: id === "engine-scout" } } }),
+    },
     groupThreadIsWorking: () => false,
     groupSpeakers: new Map(),
     IDENTITY: { kind: "local" },
     roomMemberContexts: { forThread: () => null },
     groupIsWorking: () => false,
     groupMemberProfiles: () => [],
-    memberEngineId: (id: string) => `engine-${id}`,
-    groupMemberImageSupport: (
-      group: { memberIds: readonly string[] },
-      engineOf: (id: string) => string | undefined,
-      imagesOf: (id: string) => boolean,
-    ) => Object.fromEntries(group.memberIds.map((id) => [id, imagesOf(engineOf(id) ?? "")])),
-    engineOpensImages: (id: string) => id.startsWith("engine-"),
   };
   const publicGroupState = createPublicGroupState(() => host) as (group: Record<string, unknown>) => Record<string, unknown>;
   return publicGroupState({ id: "crew", threadId: "t-crew", name: "Crew", memberIds: [], ...record });
@@ -55,27 +54,11 @@ describe("publicGroupState: the group's picture", () => {
   // #7048: a member whose engine cannot open pictures gets false, so the
   // composer refuses her paste with the same reason the + menu and a drop give.
   it("sends false for a member whose engine cannot open pictures (#7048)", () => {
-    const host: Record<string, unknown> = {
-      groupUsageReader: { forThread: () => null },
-      coordinator: { active: () => [] },
-      ENDED: new Set<string>(),
-      store: { groupTasks: () => [] },
-      groupThreadIsWorking: () => false,
-      groupSpeakers: new Map(),
-      IDENTITY: { kind: "local" },
-      roomMemberContexts: { forThread: () => null },
-      groupIsWorking: () => false,
-      groupMemberProfiles: () => [],
-      memberEngineId: (id: string) => `engine-${id}`,
-      groupMemberImageSupport: (
-        group: { memberIds: readonly string[] },
-        engineOf: (id: string) => string | undefined,
-        imagesOf: (id: string) => boolean,
-      ) => Object.fromEntries(group.memberIds.map((id) => [id, imagesOf(engineOf(id) ?? "")])),
-      engineOpensImages: (id: string) => id === "engine-other",
-    };
-    const publicGroupState = createPublicGroupState(() => host) as (group: Record<string, unknown>) => Record<string, unknown>;
-    const wire = publicGroupState({ id: "crew", threadId: "t-crew", name: "Crew", memberIds: ["scout"] });
-    expect(wire.memberImageSupport).toEqual({ scout: false });
+    const wire = project({ memberIds: ["other"] });
+    expect(wire.memberImageSupport).toEqual({ other: false });
+  });
+
+  it("omits members without an engine (#7048)", () => {
+    expect(project({ memberIds: ["unassigned"] }).memberImageSupport).toEqual({});
   });
 });

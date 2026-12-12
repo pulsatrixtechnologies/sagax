@@ -50,7 +50,6 @@ import { settledChipLabel } from "./waits/waiting-chip.ts";
 import { legacyWaitStillHeld } from "./waits/legacy-wait.ts";
 import { groupOwnerId, ownsGroup, unlistedOwnRooms, type GroupActor } from "./groups/group-ownership.ts";
 import { groupLeftFrameAllowed } from "./groups/group-leave.ts";
-import { groupMemberImageSupport } from "./groups/group-member-engines.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -2081,7 +2080,7 @@ import { createDrainDelegationWakes } from "./index-leaves/drainDelegationWakes.
 import { createCoordinatorValidate } from "./index-leaves/coordinatorValidate.ts";
 import { createConfigForAccess } from "./index-leaves/configForAccess.ts";
 import { createCommandAllowlistResponse } from "./index-leaves/commandAllowlistResponse.ts";
-import { createAnnounceProfileChange } from "./index-leaves/announceProfileChange.ts";
+import { announcedProfileKey, createAnnounceProfileChange } from "./index-leaves/announceProfileChange.ts";
 import { createAgentSummary } from "./index-leaves/agentSummary.ts";
 import { createWorkplaceNoteText } from "./index-leaves/workplaceNoteText.ts";
 import { createWakeDelegationSource } from "./index-leaves/wakeDelegationSource.ts";
@@ -2701,9 +2700,6 @@ bindLeafHost({
   get newestQuestionCard() { return newestQuestionCard; },
   get readCursor() { return readCursor; },
   get groupMemberProfiles() { return groupMemberProfiles; },
-  get memberEngineId() { return (id: string) => store.bot(id)?.modelSelection?.instanceId; },
-  get groupMemberImageSupport() { return (group: { memberIds: readonly string[] }, engineOf: (id: string) => string | undefined, imagesOf: (id: string) => boolean) => groupMemberImageSupport(group, engineOf, imagesOf); },
-  get engineOpensImages() { return (instanceId: string) => registry.get(instanceId)?.adapter.capabilities.images === true; },
   get groupMemberBotAvailability() { return groupMemberBotAvailability; },
   get groupProviderHandshakeStarted() { return groupProviderHandshakeStarted; },
   get groupProviderHandshakeSettled() { return groupProviderHandshakeSettled; },
@@ -6606,7 +6602,6 @@ bindLeafHost({
   get groupUsageReader() { return groupUsageReader; },
   get publicGroupState() { return publicGroupState; },
   get announcedProfiles() { return announcedProfiles; },
-  get announcedEngines() { return announcedEngines; },
   get announceProfileChange() { return announceProfileChange; },
   get beginGroupTurnOperation() { return beginGroupTurnOperation; },
   get finishGroupTurnOperation() { return finishGroupTurnOperation; },
@@ -14838,11 +14833,9 @@ function groupMemberProfiles(group: { memberIds: readonly string[] }): BotPublic
     return bot ? [botPublicProfile(bot)] : [];
   });
 }
-/** The public identity last announced per bot: a change (a rename, a new
+/** The public identity and engine last announced per bot: a change (a rename, a new
  * look) re-announces every room it is in, so each person there sees it. */
-const announcedProfiles = new Map<string, string>(store.bots.map((bot) => [bot.id, JSON.stringify(botPublicProfile(bot))]));
-/** #7048: the engine each bot last announced on; an engine switch alone leaves the public profile unchanged, so the room is re-announced whenever the engine changes, not only when the profile does (server/index-leaves/announceProfileChange.ts). */
-const announcedEngines = new Map<string, string | null>(store.bots.map((bot) => [bot.id, bot.modelSelection?.instanceId ?? null]));
+const announcedProfiles = new Map<string, string>(store.bots.map((bot) => [bot.id, announcedProfileKey(botPublicProfile(bot), bot.modelSelection?.instanceId)]));
 
 
 

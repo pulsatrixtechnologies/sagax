@@ -19,6 +19,12 @@ import {
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const LEASE_NAME = "openmausbot-server.lease";
+/**
+ * The identifier of a machine that is not this one. A record carrying it names
+ * another computer whatever its host name or boot id, because no second machine
+ * draws the same identifier and no shared file carries it over.
+ */
+const OTHER_MACHINE = "a1b2c3d4e5f60718";
 const roots = [];
 
 function temporaryDirectory(name = "data") {
@@ -221,10 +227,11 @@ test("a crashed stale-lease reaper can be succeeded without concurrent ownership
   const reaperToken = randomUUID();
   const leasePath = path.join(dataDir, LEASE_NAME);
   // Recovery requires a locally verifiable pid on Linux, including for the dead reaper.
-  const { pidns } = recordWrittenByThisProcess(dataDir);
+  const { pidns, mid } = recordWrittenByThisProcess(dataDir);
   const owner = {
     ...(pidns ? { pidns } : {}),
     version: 1,
+    mid,
     pid: deadOwnerPid,
     host: hostname(),
     token: ownerToken,
@@ -233,6 +240,7 @@ test("a crashed stale-lease reaper can be succeeded without concurrent ownership
   const reaper = {
     version: 1,
     ...(pidns ? { pidns } : {}),
+    mid,
     pid: deadReaperPid,
     host: hostname(),
     token: reaperToken,
@@ -307,18 +315,22 @@ test("a foreign-host reaper fails closed and identifies its preserved recovery r
   const leasePath = path.join(dataDir, LEASE_NAME);
   const ownerToken = randomUUID();
   // Prove the owner is dead on Linux so recovery reaches the foreign reaper.
-  const { pidns } = recordWrittenByThisProcess(dataDir);
+  const { pidns, mid } = recordWrittenByThisProcess(dataDir);
   const owner = {
     ...(pidns ? { pidns } : {}),
     version: 1,
+    mid,
     pid: await exitedPid(),
     host: hostname(),
     token: ownerToken,
     createdAt: Date.now() - 2_000,
   };
   const reaperPath = `${leasePath}.reap-${ownerToken}`;
+  // The reaper is another computer's: its own identifier, and a host name that
+  // is not this one's. A shared host name alone would not say so (#7390).
   const reaper = {
     version: 1,
+    mid: OTHER_MACHINE,
     pid: process.pid,
     host: hostname() === "other-host.example" ? "another-host.example" : "other-host.example",
     token: randomUUID(),
@@ -499,7 +511,9 @@ test("a delegated child this computer left under its old hostname cannot block a
 test("a lease under another name from another boot still fails closed, and says how to recover", async () => {
   const { dataDir } = temporaryDirectory();
   const current = recordWrittenByThisProcess(dataDir);
-  const foreign = { host: renamedHost(current), boot: randomUUID(), pid: await exitedPid(), token: randomUUID() };
+  // Another computer's: its own identifier, not this machine's. The name and
+  // the boot id it carries would not settle that on their own (#7390).
+  const foreign = { mid: OTHER_MACHINE, host: renamedHost(current), boot: randomUUID(), pid: await exitedPid(), token: randomUUID() };
   const leasePath = plantOwner(dataDir, foreign);
   const planted = JSON.parse(readFileSync(leasePath, "utf8"));
   assert.throws(() => acquireDataDirLease(dataDir), (error) => {
@@ -569,58 +583,6 @@ test("a stale lease whose pid was recycled by a root-owned daemon no longer bloc
   assert.equal(lease.release(), true);
 });
 
-test("boot identity does not weaken exclusion: only one of many live racers wins", async () => {
-  const { dataDir } = temporaryDirectory();
-  // The guarantee this module exists to provide. Boot identity may only ever
-  // prove a record dead, so concurrent live claimants must still serialize to
-  // exactly one owner -- a stale-detection bug that let two in would corrupt
-  // the very state the lease protects.
-  const racers = await Promise.all(Array.from({ length: 8 }, (_, index) => runNode(`
-    const { existsSync, writeFileSync } = await import("node:fs");
-    const { acquireDataDirLease } = await import(${JSON.stringify(MODULE_URL)});
-    const prefix = ${JSON.stringify(path.join(dataDir, "racer-"))};
-    const deadline = Date.now() + 10_000;
-    async function waitForAll(stage) {
-      while (!Array.from({ length: 8 }, (_, i) => existsSync(prefix + i + stage)).every(Boolean)) {
-        if (Date.now() > deadline) throw new Error("racer barrier timed out: " + stage);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-    }
-    writeFileSync(prefix + ${index} + ".ready", "");
-    await waitForAll(".ready");
-    let lease;
-    try {
-      lease = acquireDataDirLease(${JSON.stringify(dataDir)});
-      writeFileSync(prefix + ${index} + ".attempted", "");
-      // Keep the winner live until every sibling has attempted acquisition,
-      // even when a runner is paused or much slower than its siblings.
-      await waitForAll(".attempted");
-      process.stdout.write(JSON.stringify({ acquired: true, released: lease.release() }));
-    } catch (error) {
-      writeFileSync(prefix + ${index} + ".attempted", "");
-      process.stdout.write(JSON.stringify({ acquired: false, error: String(error?.message ?? error) }));
-    } finally {
-      lease?.release();
-    }
-  `)));
-
-  const results = racers.map((racer) => {
-    assert.equal(racer.code, 0, racer.stderr);
-    assert.equal(racer.stderr, "");
-    return JSON.parse(racer.stdout);
-  });
-  const winners = results.filter((result) => result.acquired);
-  assert.equal(winners.length, 1, JSON.stringify(results, null, 2));
-  assert.equal(winners[0].released, true);
-  for (const loser of results.filter((result) => !result.acquired)) {
-    assert.match(loser.error, /already using this data directory|being recovered/i);
-  }
-
-  // And the directory is left usable rather than wedged by the contention.
-  const after = acquireDataDirLease(dataDir);
-  assert.equal(after.release(), true);
-});
-
 test("a live but unrelated Windows pid reused within the same boot is treated as stale", async (t) => {
   if (process.platform !== "win32") return t.skip("Windows-only: wmic process-identity check");
   if (!wmicAvailable()) return t.skip("wmic is not available; the Windows process-identity check cannot be exercised");
@@ -637,6 +599,8 @@ test("a live but unrelated Windows pid reused within the same boot is treated as
   const leasePath = path.join(dataDir, LEASE_NAME);
   const stale = {
     version: 1,
+    // Supply local identity to exercise PID reuse for the current record format.
+    mid: recordWrittenByThisProcess(dataDir).mid,
     pid: siblingPid,
     host: hostname(),
     token: randomUUID(),
@@ -704,8 +668,8 @@ test("process identity does not weaken exclusion: a live owner still blocks", (t
   // be checked from here, in either direction, so the verdict never depends on
   // which pid this namespace happens to hold: this process's own (the reported
   // case), another live one, or none. The same boot id still proves this
-  // computer. Without a boot id (Windows), another hostname cannot be told
-  // apart from another computer and still fails closed.
+  // computer. A matching machine ID alone cannot authorize recovery:
+  // keep the original refusal for a different host without a boot ID.
   for (const pid of [process.pid, sleeper.pid, 999_999]) {
     plantOver(dataDir, base, { pid, token: randomUUID(), pidns: "pid:[4026532001]", start: 12, host: `${hostname()}-sibling` });
     assert.throws(

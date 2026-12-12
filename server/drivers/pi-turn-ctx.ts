@@ -183,6 +183,9 @@ export type PiPrepared = {
   compactionObserved: boolean;
   responseWaiters: Map<string, PiResponseWaiter>;
   steerSeq: number;
+  /** Upstream #8104: set once pi accepted this turn's own prompt. Until then a steer is refused: pi would start a
+   * run for it and reject the prompt as already processing. */
+  promptAccepted: boolean;
   sessionFile: string | null;
   sessionReady: boolean;
   stderr: string;

@@ -68,8 +68,9 @@ import { api } from "@/state/store";
 import { accountChoices, businessAccount, SAGAX_MOBILE_URL, switchAccount, switchTargets as listSwitchTargets, usageSummary, type AccountChoice, type SwitchTarget } from "@/lib/account-menu";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
 import { usePlanRows } from "./ChatUsageNotices";
+import { usePlanUsageReader } from "./usePlanUsageReader";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";
-import { connectedPlanRows, listedPlanRows, oneRowPerAccount, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
+import { connectedPlanRows, listedPlanRows, oneRowPerAccount, type PlanRow } from "@/lib/plan-usage";
 import { useEngineLimits } from "@/lib/limit-resets";
 import { accountDetails } from "@/lib/usage-pill";
 import { useAccountIdentity } from "@/lib/use-account-identity";
@@ -499,6 +500,7 @@ export function AccountMenuUsage({ rows, favorite }: { rows: PlanRow[]; favorite
  * open. The plain read, never the forced one: the server's own cache of the
  * providers' answers (45 seconds) is what answers it. */
 function useAccountMenuData(enabled: boolean, refresh = 0, open = false): AccountMenuData {
+  const readPlans = usePlanUsageReader();
   const config = useStoreSelector((current) => current.config);
   const favorite = useUsageFavorite();
   const org = usePerspicaxOrg();
@@ -519,9 +521,9 @@ function useAccountMenuData(enabled: boolean, refresh = 0, open = false): Accoun
   useEffect(() => {
     if (!plans || figuresTick === 0) return;
     let alive = true;
-    void api<PlanUsageReport>("/api/plan-usage").then((report) => { if (alive) { setRows(connectedPlanRows(report)); setListed(listedPlanRows(report)); } }, () => {});
+    void readPlans().then((report) => { if (alive) { setRows(connectedPlanRows(report)); setListed(listedPlanRows(report)); } }, () => {});
     return () => { alive = false; };
-  }, [plans, figuresTick]);
+  }, [plans, figuresTick, readPlans]);
   useEffect(() => {
     if (!enabled || figuresTick === 0) return;
     let alive = true;

@@ -80,13 +80,16 @@ export interface ChatToolListServer {
  * and every tool `named` by the conversation's own prompt or by a guide it
  * can be served (prompt-named-tools.ts) that the wide list of this turn
  * lists, so a bot is never told to call a tool it is not shown. A tool the
- * wide list itself leaves to a search stays there. */
-export function shortToolList<T extends CompactPromptInput>(compact: T, agentsEnv?: Record<string, string | undefined>, named: Iterable<string> = []): T {
+ * wide list itself leaves to a search stays there. The list `pins` go on is
+ * that of the turn as it arrived: a caller that already pinned tools of its
+ * own (a tight window's fallback, openai-chat-turn.ts) names them here, and
+ * they stay listed through the short list's own core. */
+export function shortToolList<T extends CompactPromptInput>(compact: T, agentsEnv?: Record<string, string | undefined>, named: Iterable<string> = [], pins: Iterable<string> = compact.agents.pinned): T {
   const coordinating = agentsEnv ? catalogProfileFromEnv(agentsEnv).coordinating : false;
   const kept = [...new Set([...guideNamedTools(), ...named])].filter((name) =>
     compactListed(name, { core: "default", pinned: NO_PINS, coordinating }) && !compactListed(name, { core: "used", pinned: NO_PINS, coordinating }));
   const core = chatTurnCore(compact);
-  return { ...core, agents: { ...core.agents, pinned: [...new Set([...core.agents.pinned, ...kept])].sort() } };
+  return { ...core, agents: { ...core.agents, pinned: [...new Set([...pins, ...kept])].sort() } };
 }
 
 export function createChatToolList(server: ChatToolListServer = {}) {

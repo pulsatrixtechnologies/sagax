@@ -214,9 +214,12 @@ describe("the tools the turn's own prompt names", () => {
     expect(short.pinned.includes("start_thread")).toBe(!coordinating);
   });
 
+  // Changed with its reason (D-20261206-089): run_with_engine is named by a guide since the card presentations
+  // gained the comparison card (#7117, merged after this PR was written), so it is a guide's own now and stays
+  // listed. connect_github is still named by no text.
   it("still leaves to a search the tools no prompt names", () => {
     const short = shortToolList(wide).agents;
-    for (const name of ["task_list", "send_status", "run_with_engine", "connect_github"]) {
+    for (const name of ["task_list", "send_status", "connect_github"]) {
       expect(compactListed(name, { core: "default", pinned: new Set(), coordinating: true })).toBe(true);
       expect(compactListed(name, { core: short.core, pinned: new Set(short.pinned), coordinating: true })).toBe(false);
     }
@@ -237,7 +240,10 @@ describe("the tools the turn's own prompt names", () => {
   });
 
   it("keeps a tool named by a text no list of sources knows: a new section, the person's own lines, the turn's own words", () => {
-    for (const name of ["send_status", "task_list", "run_with_engine", "connect_github"]) expect(GUIDES).not.toContain(name);
+    // Changed with its reason (D-20261206-089): run_with_engine left this list, a guide names it since the card
+    // presentations gained the comparison card (#7117); it is checked as a guide's own in the test above.
+    for (const name of ["send_status", "task_list", "connect_github"]) expect(GUIDES).not.toContain(name);
+    expect(GUIDES).toContain("run_with_engine");
     const sections = pins({
       systemStable: "You are Testy.\n\nMy rules: start every job with task_list.",
       systemVolatile: "\n\nA section written tomorrow:\nBefore a long step, call send_status.",
@@ -245,7 +251,7 @@ describe("the tools the turn's own prompt names", () => {
     });
     expect(sections.pinned).toEqual([...GUIDES, "connect_github", "send_status", "task_list"].sort());
     // A prompt that comes whole, with no halves.
-    expect(pins({ system: "A section written tomorrow: hand the job over with run_with_engine." }).pinned).toEqual([...GUIDES, "run_with_engine"].sort());
+    expect(pins({ system: "A section written tomorrow: hand the job over with start_thread." }).pinned).toEqual([...new Set([...GUIDES, "start_thread"])].sort());
     // The naming rule is the one a session's kept tools use: a one-word name counts only when written as code.
     expect(pins({ system: "Stake your claim on the ticket." }).pinned).toEqual(GUIDES);
     expect(pins({ system: "Call `claim` before you touch the ticket." }).pinned).toEqual([...GUIDES, "claim"].sort());
@@ -451,6 +457,49 @@ describe("the chat runtime on an OpenAI-compatible server", () => {
       expect.stringContaining(`announces a ${window}-token window`),
     ]);
     forgetTightChatWindow("t-window");
+    info.mockRestore();
+    await chat.done();
+  }, 30_000);
+
+  it("keeps the turn's own pins when a small window falls back from the short list it exceeds (#6574)", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const dir = mkdtempSync(join(tmpdir(), "sagax-tool-list-pins-"));
+    dirs.push(dir);
+    const script = join(dir, "agents.mjs");
+    // The chat-turn core (list_bots) and the tools the compact list pins, each about 1 kB.
+    const catalog = ["list_bots", "send_status", "task_list"].map((name) => ({
+      name, description: "d".repeat(1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    }));
+    writeFileSync(script, `const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+      const catalog = ${JSON.stringify(catalog)};
+      let buffer = "";
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk) => {
+        buffer += chunk;
+        let nl;
+        while ((nl = buffer.indexOf("\\n")) !== -1) {
+          const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+          const m = JSON.parse(line);
+          if (m.method === "initialize") send({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2024-11-05",capabilities:{tools:{}}}});
+          else if (m.method === "tools/list") {
+            const compact = JSON.parse(process.env.SAGAX_COMPACT_TOOLS || "{}");
+            const pinned = compact.pinned || [];
+            send({jsonrpc:"2.0",id:m.id,result:{tools:catalog.filter((tool) => tool.name === "list_bots" || pinned.includes(tool.name))}});
+          }
+        }
+      });
+    `);
+    const agents = { command: process.execPath, args: [script], env: {} };
+    // A model server of this network: the short list goes out from the first turn, with the turn's own pins.
+    const chat = await fixture(1_000_000, { url: LOCAL });
+    const window = 4_000;
+    const listed = names(await chat.say({ threadId: "t-pins", contextWindow: window, compactPrompt: { agents: { core: "default", pinned: ["send_status", "task_list"] }, pinned: {} }, integrations: { agents } }));
+    expect(listed).toContain("agents_send_status");
+    expect(listed).toContain("agents_task_list");
+    expect(listed).toContain("agents_list_bots");
+    // The short list is already on the chat-turn core, so the window's fallback leaves it as it is: the pins stay.
+    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("listing the chat-turn core"))).toEqual([]);
+    forgetTightChatWindow("t-pins");
     info.mockRestore();
     await chat.done();
   }, 30_000);

@@ -363,6 +363,84 @@ process.stdin.on("data", (chunk) => {
     forgetTightChatWindow("window-core");
   });
 
+  // The tight-window fallback measures the list the turn arrives with: a short list (openai-chat-tool-list.ts) can be
+  // wider than that list, the prompts and the guides naming tools it leaves to a search. A window that fits the
+  // original pins must not lose them.
+  it("keeps the original pins when the tight window falls back from a short list wider than the fold", async () => {
+    forgetTightChatWindow("window-pins");
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dir = mkdtempSync(join(tmpdir(), "window-pins-"));
+    cleanups.push(async () => { await removeTempDir(dir); });
+    const seen = join(dir, "seen.txt");
+    writeFileSync(seen, "");
+    const script = join(dir, "agents.mjs");
+    // One tool per name, each about 1 kB, so a handful of tools fills the window's fold.
+    const catalog = (names: string[]) => names.map((name) => ({
+      name, description: "d".repeat(1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    }));
+    const slim = catalog(["list_bots"]);
+    const fat = catalog(["send_status", "task_list", "connect_github", "run_with_engine"]);
+    writeFileSync(script, `import { appendFileSync } from "node:fs";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const slim = ${JSON.stringify(slim)};
+const fat = ${JSON.stringify(fat)};
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let newline;
+  while ((newline = buffer.indexOf("\\n")) !== -1) {
+    const line = buffer.slice(0, newline);
+    buffer = buffer.slice(newline + 1);
+    if (!line.trim()) continue;
+    const message = JSON.parse(line);
+    if (message.method === "initialize") send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "agents-fixture", version: "0" } } });
+    else if (message.method === "tools/list") {
+      appendFileSync(process.env.SEEN, (process.env.SAGAX_COMPACT_TOOLS || "") + "\\n");
+      const compact = JSON.parse(process.env.SAGAX_COMPACT_TOOLS || "{}");
+      send({ jsonrpc: "2.0", id: message.id, result: { tools: compact.core === "used" ? [...slim, ...fat.filter((tool) => (compact.pinned || []).includes(tool.name))] : [...slim, ...fat] } });
+    } else if (message.id !== undefined && message.method === "tools/call") {
+      send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "ok" }] } });
+    }
+  }
+});
+`);
+    // A window that cannot hold the short list (the guides alone push it past the fold) but holds the original pins.
+    const announced = 6_000;
+    const f = await provider(
+      (bytes) => bytes > announced * 4 ? { status: 400, body: '{"error":{"code":"context_length_exceeded","message":"past the window"}}' } : null,
+      { row: { max_model_len: announced } },
+    );
+    const done = await f.run({
+      threadId: "window-pins",
+      text: "Reply with one word.",
+      images: [],
+      system: "Fixture system prompt.",
+      contextWindow: announced,
+      compactPrompt: { agents: { core: "default", pinned: ["send_status", "task_list"] }, pinned: {} },
+      integrations: { agents: { command: process.execPath, args: [script], env: { SEEN: seen, SAGAX_BOT_ID: "bot-fresh" } } },
+    });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(1);
+    const names = (f.requests[0]!.tools ?? []).map((tool) => tool.function?.name ?? "");
+    // The turn's own pins stay listed through the short list, with the chat-turn core.
+    expect(names).toContain("agents_send_status");
+    expect(names).toContain("agents_task_list");
+    expect(names).toContain("agents_list_bots");
+    expect(f.retries()).toEqual([]);
+    // The short list is what a model server of this network gets from the first turn (D-20261209-059): the chat-turn
+    // core, the turn's own pins, and every tool the guides name (run_with_engine, start_thread ...). It is past the
+    // fold of this window, and the request goes whole at its size: no second, narrower mount follows, and the pins
+    // the turn arrived with are the ones listed.
+    const recorded = readFileSync(seen, "utf8").trim().split("\n").filter(Boolean);
+    expect(recorded).toHaveLength(1);
+    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used" });
+    expect(JSON.parse(recorded[0]!).pinned).toEqual(expect.arrayContaining(["send_status", "task_list", "run_with_engine", "start_thread"]));
+    expect(info.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("listing the chat-turn core"))).toEqual([]);
+    forgetTightChatWindow("window-pins");
+  });
+
   it.each([[4, 1_000], [10, 3_300]])("sends a request that fits the announced window whole (%i messages of %i bytes)", async (count, bytes) => {
     const f = await provider(pastWindow, { row: { max_model_len: windowTokens } });
     const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(count, bytes) });

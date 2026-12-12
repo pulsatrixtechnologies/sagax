@@ -17,6 +17,7 @@ import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { chatTurnCore, fittedToWindow, fixedPartBytes, narrowCompactForWindow, rememberTightChatWindow, RequestTooLargeError, sizeChange, smallerResend, tightChatWindow } from "./chat-size-limit.ts";
+import { shortToolList } from "./openai-chat-tool-list.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/provider-reply-cut.ts";
 import { classifyContinuable, writeTurnHandoff } from "../turns/turn-continuation.ts";
@@ -248,7 +249,10 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     rememberTightChatWindow(turn.threadId, window);
     if (toolsReused) await warmToolSessions.release(turn.threadId);
     else await tools.close();
-    compact = chatTurnCore(compact);
+    // A short list (openai-chat-tool-list.ts) can be wider than the list it came from: it adds every tool the
+    // prompts and guides name. The tight window is measured against that list, so the fallback keeps the pins the
+    // turn arrived with; every tool the prompts name stays listed through them.
+    compact = shortToolList(compact, turn.integrations.agents.env);
     toolsFp = chatToolsFingerprint(mountIntegrations, {
       computerUse: Boolean(options.computerUse),
       toolScope: turn.toolScope,

@@ -30,7 +30,7 @@ goes in, what comes out), `server/routes/bot-zip.ts` (HTTP),
 | `routines.json` | the bot's routines (not room goals) |
 | `webhooks.json` | its webhooks: name, prompt, delivery, event types, limits |
 | `sharing.json` | optional: grants by email (or team id) and visibility |
-| `conversations/tasks.json`, `conversations/threads/<id>.json` | optional: every thread with its messages, branches and summaries |
+| `conversations/tasks.json`, `conversations/threads/<id>.json` | optional: the threads of the person who exports (on a server with one person, every thread), each with its messages, branches and summaries; never another person's conversation with a shared bot, nor a confidential thread (`server/bots/bot-zip-reader.ts`) |
 | `conversations/files/<id>/**`, `attachments/<file>` | optional: each thread's work folder and the messages' attachments |
 
 `BOT_FIELD_POLICY` in `server/bots/bot-zip.ts` classifies every `BotRecord`

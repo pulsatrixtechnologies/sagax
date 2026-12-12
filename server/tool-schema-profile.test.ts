@@ -149,8 +149,15 @@ describe("which turns carry a schema profile", () => {
     expect(toolSchemaProfileFor({ url: "https://openrouter.ai/api/v1", model: "moonshotai/kimi-k2.6" })).toBe(MOONSHOT);
   });
 
+  // Gemini now needs its own normalization, even when an array fits unchanged in other engines.
+  it("routes both Gemini clients to their schema profile", () => {
+    for (const engine of ["geminiAgent", "antigravityAgent"]) {
+      expect(toolSchemaProfileFor({ engine })?.id).toBe("gemini");
+    }
+  });
+
   it("is no other engine or endpoint, so their tool lists are unchanged", () => {
-    for (const engine of ["claudeAgent", "codex", "geminiAgent", "grokAgent", "opencodeGo", "qwenAgent", "cursorAgent", "hermesAgent"]) {
+    for (const engine of ["claudeAgent", "codex", "grokAgent", "opencodeGo", "qwenAgent", "cursorAgent", "hermesAgent"]) {
       expect(toolSchemaProfileFor({ engine, model: "kimi-k2.6" })).toBeUndefined();
     }
     expect(toolSchemaProfileFor({ url: "https://api.groq.com/openai/v1", model: "moonshotai/kimi-k2-instruct-0905" })).toBeUndefined();

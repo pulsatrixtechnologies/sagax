@@ -1,7 +1,9 @@
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
-import { isLoopback } from "../engines/provider-key-check.ts";
+import { localHost } from "./local-inject.ts";
+import { fetchLocalModel } from "./local-model-fetch.ts";
+import { hostOnThisNetwork, localServerAlias, normalizeEndpointBase } from "../../shared/desktop-local-models.ts";
 import { publishedContextWindow, serverPropsContextWindow } from "../pages/published-context-window.ts";
 import { refusedModelsStore } from "../models/refused-models.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -47,8 +49,8 @@ const firstByteTimeoutMs = () => envTimeoutMs(process.env.SAGAX_OPENAI_COMPAT_FI
 /** Ollama, LM Studio or llama.cpp on this machine or a home or office network. */
 export function onThisNetwork(url: string): boolean {
   let host: string;
-  try { host = new URL(url).hostname.replace(/^\[|\]$/g, ""); } catch { return false; }
-  return isLoopback(host) || host.endsWith(".local") || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || /^f[cd][0-9a-f]{2}:/i.test(host);
+  try { host = new URL(url).hostname; } catch { return false; }
+  return hostOnThisNetwork(host);
 }
 const DEFAULT_MODELS: ModelCatalog = {
   default: "meta-llama/llama-3.3-70b-instruct",
@@ -121,6 +123,7 @@ export interface OpenAICompatConfig {
   /** "openai": seed and filter the catalog for OpenAI's own API. */
   catalog?: "openai";
   key?: string;
+  localEndpoint?: string;
   model?: string;
   provider?: string;
   managedModels?: string[];
@@ -141,6 +144,7 @@ function isOpenRouterUrl(url: string): boolean {
 
 function decodeConfig(raw: unknown): OpenAICompatConfig {
   const config = { ...((raw ?? {}) as Record<string, unknown>) };
+  const localEndpoint = localServerAlias(config);
   // A variable saved under its old name (OMB_OPENAI_API_KEY) reads as the new one.
   if (typeof config.apiKeyEnv === "string") config.apiKeyEnv = currentEnvName(config.apiKeyEnv);
   if (config.tools !== undefined && typeof config.tools !== "boolean") throw new Error("tools must be a boolean");
@@ -168,6 +172,7 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
       ? config.apiKeyEnv
       : DEFAULT_KEY_ENV,
     ...(config.catalog === "openai" ? { catalog: "openai" as const } : {}),
+    ...(localEndpoint ? { localEndpoint } : {}),
     key: typeof config.key === "string" && config.key ? config.key : undefined,
     model: typeof config.model === "string" && config.model
       ? config.model
@@ -206,7 +211,12 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     // workspace key (OPENAI_COMPAT_API_KEY) belongs to the workspace's
     // endpoint and must not reach this instance's host.
     const ownKeyVariable = config.apiKeyEnv !== DEFAULT_KEY_ENV;
-    const apiKey =
+    const aliasKey = () => {
+      const host = config.localEndpoint && localHost(config.localEndpoint);
+      if (!host || host.baseUrl !== normalizeEndpointBase(config.url, true)?.replace("http://localhost:", "http://127.0.0.1:")) return "";
+      return host.apiKey || "local";
+    };
+    const apiKey = config.localEndpoint ? "" :
       config.key ??
       readEnvName(config.apiKeyEnv, input.environment) ??
       (ownKeyVariable ? undefined : input.environment[DEFAULT_KEY_ENV]) ??
@@ -317,10 +327,14 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       }
     };
 
-    const modelsHeaders = (): Record<string, string> =>
-      config.protocol === "anthropic"
+    const currentKey = config.localEndpoint ? aliasKey : () => apiKey;
+    const getModels = (url: string, init: RequestInit) => config.localEndpoint ? fetchLocalModel(url, init) : fetch(url, init);
+    const modelsHeaders = (): Record<string, string> => {
+      const apiKey = currentKey();
+      return config.protocol === "anthropic"
         ? { ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" }
         : apiKey ? { authorization: `Bearer ${apiKey}` } : {};
+    };
     /** #5935: a server on this network with a typed model list still probes
      * /models so Providers can say Not responding; the typed list stays.
      * A server that answers at all answers: most local servers serve no
@@ -329,7 +343,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
      * fetch that never reached the host (below) is Not responding. */
     const probeReachability = async () => {
       try {
-        const response = await fetch(`${config.url}/models`, {
+        const response = await getModels(`${config.url}/models`, {
           headers: modelsHeaders(),
           redirect: "error",
           signal: AbortSignal.timeout(8_000),
@@ -341,14 +355,14 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     };
     const fetchModels = async () => {
       if (config.managedModels) {
-        if (onThisNetwork(config.url) && (apiKey || config.allowNoKey)) await probeReachability();
+        if (onThisNetwork(config.url) && (currentKey() || config.allowNoKey)) await probeReachability();
         return;
       }
-      if (!apiKey && !config.allowNoKey) return;
+      if (!currentKey() && !config.allowNoKey) return;
       if (azureWrongUrl) return;
       if (azure) return fetchDeployments();
       try {
-        const response = await fetch(`${config.url}/models`, {
+        const response = await getModels(`${config.url}/models`, {
           headers: modelsHeaders(),
           redirect: "error",
           signal: AbortSignal.timeout(8_000),
@@ -407,7 +421,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           }));
         }
         // #6574: a llama.cpp build that lists no window for its one model says it in its properties.
-        if (localNetwork && options.length === 1 && !options[0]!.contextWindow) {
+        if (!config.localEndpoint && localNetwork && options.length === 1 && !options[0]!.contextWindow) {
           const window = await serverPropsContextWindow(config.url, modelsHeaders());
           if (window) options[0] = { ...options[0]!, contextWindow: window };
         }
@@ -424,7 +438,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         issue = issueForError(error, false);
       }
     };
-    if (apiKey || config.allowNoKey) void fetchModels().catch(reportBackgroundError);
+    if (currentKey() || config.allowNoKey) void fetchModels().catch(reportBackgroundError);
     const listed = (): ModelCatalog => {
       if (!refused.size) return catalog;
       // Empty is fine: Auto and the host move to another engine (#1696).
@@ -450,7 +464,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const runtime = createOpenAIChatRuntime({
       input,
       driverKind: DRIVER_KIND,
-      apiKey,
+      apiKey: config.localEndpoint ? aliasKey : apiKey,
       apiUrl,
       allowNoKey: config.allowNoKey,
       ...(config.allowNoKey ? { authHeaders: (key: string): Record<string, string> => key ? (azure ? azureHeaders(key) : { authorization: `Bearer ${key}` }) : {} } : {}),
@@ -535,7 +549,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       else if (readsAnnouncedEfforts) delete runtime.adapter.capabilities.effortLevels;
     };
     syncEffortLevels();
-    if (!openai && !azure && config.protocol !== "anthropic") {
+    if (!config.localEndpoint && !openai && !azure && config.protocol !== "anthropic") {
       runtime.mediaEndpoint = (use) => {
         const model = announced[use]?.[0];
         if (!model || issue) return undefined;

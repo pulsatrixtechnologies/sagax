@@ -1,6 +1,6 @@
 // Loopback base URLs for models that run on the signed-in person's own
 // computer. The organization server stores these only so that desktop can
-// probe them. The server never fetches them. A matching copy lives in
+// probe them. A solo server can also probe LAN addresses. A matching copy lives in
 // electron/local-models.mjs because the desktop process cannot import this
 // TypeScript module. Keep the two checks in step.
 
@@ -62,4 +62,63 @@ export function normalizeLoopbackBase(input: unknown): string | null {
 
 export function isDesktopHostId(id: string): boolean {
   return DESKTOP_HOST_ID.test(id);
+}
+
+/** A host id for an address this server probes itself (a solo server). */
+export const OWN_HOST_ID = /^own[a-z0-9]{3,24}$/;
+
+export function isOwnHostId(id: string): boolean {
+  return OWN_HOST_ID.test(id);
+}
+
+/** A saved selection may still address a moved server by its former
+ * instance id. Only the local endpoint appears in new choices. */
+export function localServerAlias(config: unknown): string | undefined {
+  const id = (config as { localEndpoint?: unknown } | null)?.localEndpoint;
+  return typeof id === "string" && isOwnHostId(id) ? id : undefined;
+}
+
+/** Four decimal octets, no leading zero. The same shape a literal IPv4 has. */
+function isIPv4Literal(host: string): boolean {
+  const parts = host.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((part) => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
+}
+
+/**
+ * A hostname on this machine or on this network. Browser-safe: no node:net.
+ * A name such as 127.example.test is not loopback. RFC1918, a .local name
+ * and an IPv6 local prefix match the chat rule for a server on this network.
+ */
+export function hostOnThisNetwork(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host === "::1") return true;
+  if (isIPv4Literal(host) && host.startsWith("127.")) return true;
+  if (host.endsWith(".local")) return true;
+  if (isIPv4Literal(host) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return true;
+  if (/^f[cd][0-9a-f]{2}:/i.test(host)) return true;
+  return false;
+}
+
+/**
+ * http, an explicit port, path exactly /v1.
+ * Loopback (127.0.0.1, localhost, ::1) always. An address on this network
+ * only when `lan` is set (a solo server). https and any other host are refused.
+ */
+export function normalizeEndpointBase(input: unknown, lan = false): string | null {
+  if (typeof input !== "string" || input.length === 0 || input.length > 200) return null;
+  let url: URL;
+  try { url = new URL(input); } catch { return null; }
+  if (url.protocol !== "http:") return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (path !== "/v1") return null;
+  if (!url.port || !/^[0-9]+$/.test(url.port)) return null;
+  const port = Number(url.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  const bare = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const loopback = bare === "127.0.0.1" || bare === "localhost" || bare === "::1";
+  if (!loopback && !(lan && hostOnThisNetwork(bare))) return null;
+  const shown = bare.includes(":") ? `[${bare}]` : bare;
+  return `http://${shown}:${port}/v1`;
 }

@@ -3,12 +3,14 @@
 //
 // POST /api/instances/openai-compat-servers           { displayName, url, key?, model? }
 // PATCH /api/instances/openai-compat-servers/:id      { displayName?, url?, key? } ("" removes the key)
+// PATCH /api/instances/openai-compat-servers/:id      { takeOver: true } on a solo server
 // DELETE /api/instances/openai-compat-servers/:id
 //
 // #2054: on an organization server a member adds, edits and removes their
 // own server (ownerPrincipalId). A server with no owner is org-wide: only
 // an organization admin changes it. Person isolation: another member's
 // server answers 404.
+import { localServerAlias } from "../../shared/desktop-local-models.ts";
 import type { AppConfig } from "../config.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import {
@@ -38,6 +40,7 @@ export interface OpenAiCompatServerRouteDeps {
   keys(): AppConfig["openaiCompatServers"];
   /** Saves the keys, then the instance map, and applies the one instance. */
   persist(instanceId: string, instances: Instances, keys: Keys): Promise<void>;
+  takeOver?(auth: RequestAuth, url: string, name: string, key: string | undefined, persist: (host: string) => Promise<void>): Promise<unknown>;
   /** A bot, a thread, the default model or a turn uses this engine. */
   inUse(instanceId: string): boolean;
   /** Every provider instance, as GET /api/instances describes them for this caller. */
@@ -62,6 +65,7 @@ function refuseManage(
   }
   const entry = deps.instances()[instanceId];
   if (!entry) return null; // edit/remove answer 404 themselves
+  if (localServerAlias(entry.config)) return { status: 404, body: { error: "unknown server" } };
   const owner = compatServerOwner(deps.keys(), instanceId);
   if (canManageCompatServer({ admin, principalId, owner })) return null;
   if (owner && owner !== principalId) return { status: 404, body: { error: "unknown server" } };
@@ -93,6 +97,29 @@ export function createOpenAiCompatServerRoutes(deps: OpenAiCompatServerRouteDeps
     const answered = deps.exclusive(async () => {
       const again = refuseManage(deps, auth, targetId);
       if (again) return json(res, again.status, again.body);
+      if (method === "PATCH" && targetId && deps.takeOver && body && typeof body === "object"
+        && "takeOver" in body && body.takeOver === true && Object.keys(body).length === 1) {
+        const instances = deps.instances();
+        const keys = deps.keys() ?? {};
+        const removed = removeCompatServer(instances, keys, targetId);
+        const row = instances[targetId];
+        if (!removed || !row) return json(res, 404, { error: "unknown server" });
+        const url = (row.config as { url?: string } | undefined)?.url;
+        if (!url) return json(res, 400, { error: "Invalid server address" });
+        const value = await deps.takeOver(auth, url, row.displayName || targetId, keys[targetId]?.key, async (localEndpoint) => {
+          // Retain the instance id only for existing selections. Its credential
+          // now comes from the endpoint, even after a key change or restart.
+          if (deps.inUse(targetId)) {
+            removed.instances[targetId] = { ...row, config: { ...row.config as Record<string, unknown>, localEndpoint } };
+          }
+          try { await deps.persist(targetId, removed.instances, removed.keys); }
+          catch (error) {
+            await deps.persist(targetId, instances, keys);
+            throw error;
+          }
+        });
+        return value ? json(res, 200, value) : json(res, 400, { error: "Could not move this server." });
+      }
       let next: { instanceId: string; instances: Instances; keys: Keys } | null;
       if (method === "POST") {
         const parsed = newCompatServerSchema.safeParse(body);

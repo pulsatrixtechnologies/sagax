@@ -16,6 +16,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { localServerAlias } from "../shared/desktop-local-models.ts";
 import { stripOpenAiEndpointSuffix } from "../shared/openai-compat-url.ts";
 import { COMPAT_SERVER_KEY_ENV, COMPAT_SERVER_PREFIX, isCompatServerId, type AppConfig } from "./config.ts";
 
@@ -100,7 +101,7 @@ export function compatServers(
   viewer?: CompatServerViewer,
 ): CompatServerView[] {
   return Object.entries(cfg.instances ?? {})
-    .filter(([id, entry]) => isCompatServerId(id) && entry.driver === "openai-compat")
+    .filter(([id, entry]) => isCompatServerId(id) && entry.driver === "openai-compat" && !localServerAlias(entry.config))
     .filter(([id]) => !viewer || compatServerVisible(compatServerOwner(cfg.openaiCompatServers, id), viewer))
     .map(([id, entry]) => ({
       instanceId: id,

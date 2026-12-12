@@ -4,10 +4,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Eye, EyeOff, Key, Server, Trash2 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
-import { loadLocalModels, localModelKeyBridge, normalizeLoopbackBase, saveLocalModels, type LocalModelRecipients, type LocalModelSettings } from "@/lib/desktop-local-models";
+import { loadLocalModels, localModelKeyBridge, normalizeEndpointBase, normalizeLoopbackBase, saveLocalModels, type LocalModelRecipients, type LocalModelSettings } from "@/lib/desktop-local-models";
 import { cn } from "@/lib/cn";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
-import { useStoreOptional } from "@/state/store";
+import { api, useStoreOptional } from "@/state/store";
 import { useOrgDirectory } from "../GroupPeoplePicker";
 import { DescribedRow, FIELD, FoldRow, PILL, SettingsGroup, SettingsTextRow, Switch, cardCount } from "../SettingsPrimitives";
 import { LocalModelSharing } from "./LocalModelSharing";
@@ -67,37 +67,38 @@ export function endpointsSummary(endpoints: Endpoint[]): string {
   return `${count} · ${names}${endpoints.length > 3 ? ", …" : ""}`;
 }
 
-/**
- * The per-endpoint API key editor, shown only on this person's own desktop
- * app (where window.ogb.localModels exists). The key is kept encrypted on
- * this computer and never crosses back over the bridge: this control only
- * ever learns whether a key is set, and sends a new one or clears it. A key
- * is optional: anonymous servers (Ollama, LM Studio) need none; a server that
- * reads "needs an API key" becomes selectable once a valid key is set.
- */
-export function EndpointKeyEditor({ endpoint, hasKey, onChange }: { endpoint: Endpoint; hasKey: boolean; onChange: () => void }) {
-  const bridge = localModelKeyBridge();
+/** The probe transport owns its credential, including when a solo server
+ * is opened inside the desktop app. Both stores are write-only here. */
+export function EndpointKeyEditor({ endpoint, hasKey, onChange, onSave, onError }: {
+  endpoint: Endpoint; hasKey: boolean; onChange?: () => void;
+  onSave?: (value: string | null) => Promise<void>; onError?: () => void;
+}) {
+  const bridge = onSave ? null : localModelKeyBridge();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [reveal, setReveal] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  if (!bridge) return null;
+  if (!bridge && !onSave) return null;
 
   const close = () => { setEditing(false); setDraft(""); setReveal(false); };
 
-  const commit = () => {
-    const key = draft.trim();
-    if (!key || busy) return;
-    setBusy(true);
-    void bridge.setKey(endpoint.baseUrl, key).then(() => { close(); onChange(); }).finally(() => setBusy(false));
-  };
-
-  const remove = () => {
+  const write = async (value: string | null) => {
     if (busy) return;
     setBusy(true);
-    void bridge.clearKey(endpoint.baseUrl).then(() => { close(); onChange(); }).finally(() => setBusy(false));
+    try {
+      if (onSave) await onSave(value);
+      else if (bridge) {
+        const saved = await (value === null ? bridge.clearKey(endpoint.baseUrl) : bridge.setKey(endpoint.baseUrl, value));
+        if (saved === false) throw new Error("Key change refused");
+        onChange?.();
+      }
+      close();
+    } catch { onError?.(); }
+    finally { setBusy(false); }
   };
+  const commit = () => { if (draft.trim()) void write(draft.trim()); };
+  const remove = () => { void write(null); };
 
   const paste = () => {
     void navigator.clipboard?.readText?.().then((value) => { if (typeof value === "string") setDraft(value.trim()); }).catch(() => {});
@@ -105,7 +106,7 @@ export function EndpointKeyEditor({ endpoint, hasKey, onChange }: { endpoint: En
 
   if (!editing) {
     return (
-      <div className="flex items-center gap-2 pl-[26px]" data-loopback-key={hasKey ? "set" : "none"}>
+      <div className="flex items-center gap-2 pl-[26px]" data-loopback-endpoint={endpoint.id} data-loopback-key={hasKey ? "set" : "none"}>
         <Key size={12} aria-hidden="true" className="shrink-0 text-ink-secondary" />
         <span className="min-w-0 flex-1 truncate text-[12px] leading-4 text-ink-secondary">
           {hasKey ? t("localModels.key.saved") : t("localModels.key.none")}
@@ -123,7 +124,7 @@ export function EndpointKeyEditor({ endpoint, hasKey, onChange }: { endpoint: En
   }
 
   return (
-    <div className="flex flex-col gap-1.5 pl-[26px]" data-loopback-key-editing="true">
+    <div className="flex flex-col gap-1.5 pl-[26px]" data-loopback-key-editing="true" data-loopback-endpoint={endpoint.id}>
       <div className="flex items-center gap-2">
         <input value={draft} type={reveal ? "text" : "password"} autoComplete="off" spellCheck={false}
           onChange={(event) => setDraft(event.target.value)}
@@ -141,7 +142,7 @@ export function EndpointKeyEditor({ endpoint, hasKey, onChange }: { endpoint: En
         <button type="button" className="shrink-0 text-[12px] leading-4 text-accent hover:underline" onClick={paste}>{t("localModels.key.paste")}</button>
         <button type="button" className="shrink-0 text-[12px] leading-4 text-ink-secondary hover:underline" onClick={close}>{t("localModels.key.cancel")}</button>
       </div>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("localModels.key.help")}</p>
+      <p className="text-[12px] leading-4 text-ink-secondary">{t(onSave ? "localModels.key.helpSolo" : "localModels.key.help")}</p>
     </div>
   );
 }
@@ -162,13 +163,31 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
   const [keyedBases, setKeyedBases] = useState<string[]>([]);
 
   // D-20261123-023: people and teams exist on an organization server only
-  const organization = usePerspicaxOrg() !== null;
+  const org = usePerspicaxOrg();
+  const organization = settings.transport ? settings.transport === "desktop" : org !== null;
+  const serverKeys = settings.transport === "server";
   const directory = useOrgDirectory(organization);
   const viewerId = useStoreOptional()?.state.config?.viewer?.principalId ?? null;
   const recipients = settings.shareWith ?? NOBODY;
+  const compatServers = useStoreOptional()?.state.config?.openaiCompatServers ?? [];
+  const [moving, setMoving] = useState(false);
+  const [moved, setMoved] = useState<string[]>([]);
+  const takeOverServers = !serverKeys ? [] : compatServers.filter((server) =>
+    normalizeEndpointBase(server.url, true) && !moved.includes(server.instanceId));
+  const moveServer = ({ instanceId }: { instanceId: string }) => {
+    if (!loaded || moving) return;
+    setMoving(true);
+    setError(false);
+    void api<LocalModelSettings>(`/api/instances/openai-compat-servers/${encodeURIComponent(instanceId)}`, {
+      method: "PATCH", body: JSON.stringify({ takeOver: true }),
+    }).then((value) => {
+      setSettings(value);
+      setMoved((ids) => [...ids, instanceId]);
+    }).catch(() => setError(true)).finally(() => setMoving(false));
+  };
 
   const refreshKeyBases = () => {
-    const bridge = localModelKeyBridge();
+    const bridge = organization ? localModelKeyBridge() : null;
     if (!bridge) return;
     void bridge.keyBases().then((bases) => setKeyedBases(Array.isArray(bases) ? bases : [])).catch(() => {});
   };
@@ -180,12 +199,12 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
       setSettings(value);
       setLoaded(true);
     }).catch(() => { if (!cancelled) setError(true); });
-    const bridge = localModelKeyBridge();
+    const bridge = organization ? localModelKeyBridge() : null;
     if (bridge) void bridge.keyBases().then((bases) => { if (!cancelled) setKeyedBases(Array.isArray(bases) ? bases : []); }).catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [organization]);
 
-  const save = (patch: { expose?: boolean; share?: boolean; shareWith?: LocalModelRecipients; endpoints?: LocalModelSettings["endpoints"] }) => {
+  const save = (patch: { expose?: boolean; share?: boolean; shareWith?: LocalModelRecipients; endpoints?: LocalModelSettings["endpoints"]; keys?: Record<string, string | null> }) => {
     setError(false);
     void saveLocalModels(patch).then((value) => {
       setSettings(value);
@@ -195,11 +214,13 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
 
   const add = () => {
     if (!loaded) return;
-    const baseUrl = normalizeLoopbackBase(draft.trim());
+    const baseUrl = normalizeEndpointBase(draft.trim(), !organization);
     if (!baseUrl) { setInvalid(true); return; }
     setInvalid(false);
     setDraft("");
-    save({ endpoints: [...settings.endpoints.filter((row) => row.baseUrl !== baseUrl), { id: "", label: "", baseUrl }] });
+    // Re-adding an address must keep its id, saved key and bot selections.
+    if (settings.endpoints.some((row) => row.baseUrl === baseUrl)) return;
+    save({ endpoints: [...settings.endpoints, { id: "", label: "", baseUrl }] });
   };
 
   // 2026-10-18 : a group of rows, as the other pages draw them
@@ -208,7 +229,7 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
     <div data-settings-card={bare ? "providers.localModels" : "computer.localModels"} data-local-models={settings.expose ? "on" : "off"} data-local-models-share={settings.share ? "on" : "off"} className={bare ? "-mx-3.5 flex flex-col" : undefined}>
       <Card bare={bare}>
         {!bare && <SettingsTextRow>{t("localModels.help")}</SettingsTextRow>}
-        <DescribedRow label={t("localModels.expose")} description={t("localModels.exposeHelp")} rowId="localModels.expose">
+        <DescribedRow label={t("localModels.expose")} description={t(serverKeys ? "localModels.exposeHelpSolo" : "localModels.exposeHelp")} rowId="localModels.expose">
           <Switch checked={settings.expose} aria-label={t("localModels.expose")} onClick={() => save({ expose: !settings.expose })} />
         </DescribedRow>
         <DescribedRow label={t("localModels.share")} description={sharingStateText(settings.share, recipients)} rowId="localModels.share">
@@ -223,10 +244,21 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
             </div>
           </FoldRow>
         )}
-        <FoldRow cardId="computer.localModels.endpoints" label={t("localModels.endpoints")}
+        {!organization && loaded && takeOverServers.length > 0 && (
+          <div className="flex flex-col gap-1 px-3.5 py-1">
+            {takeOverServers.map((server) => (
+              <button key={server.instanceId} type="button" data-local-models-takeover={server.instanceId}
+                className="text-left text-[12px] leading-4 text-accent hover:underline"
+                disabled={moving} onClick={() => moveServer(server)}>
+                {t("localModels.takeOver", { name: server.name })}
+              </button>
+            ))}
+          </div>
+        )}
+        <FoldRow cardId="computer.localModels.endpoints" label={t(serverKeys ? "settings.section.servers" : "localModels.endpoints")}
           description={loaded ? endpointsSummary(settings.endpoints) : undefined} count={loaded ? settings.endpoints.length : undefined}>
           <div className="flex flex-col gap-2" data-loopback-servers={settings.endpoints.length}>
-            <p className="text-[12px] leading-4 text-ink-secondary">{t("localModels.endpointsHelp")} {t("localModels.suggestions")}</p>
+            <p className="text-[12px] leading-4 text-ink-secondary">{t(organization ? "localModels.endpointsHelp" : "localModels.endpointsHelpSolo")} {t("localModels.suggestions")}</p>
             {loaded && settings.endpoints.length > 0 && (
               <ul className="flex flex-col">
                 {settings.endpoints.map((endpoint) => {
@@ -252,7 +284,13 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
                           <Trash2 size={14} aria-hidden="true" />
                         </button>
                       </div>
-                      <EndpointKeyEditor endpoint={endpoint} hasKey={keyedBases.includes(normalizeLoopbackBase(endpoint.baseUrl) ?? endpoint.baseUrl)} onChange={refreshKeyBases} />
+                      <EndpointKeyEditor endpoint={endpoint} onError={() => setError(true)}
+                        hasKey={!serverKeys ? keyedBases.includes(normalizeLoopbackBase(endpoint.baseUrl) ?? endpoint.baseUrl) : (settings.keyed ?? []).includes(endpoint.id)}
+                        onChange={refreshKeyBases}
+                        onSave={!serverKeys ? undefined : async (value) => {
+                          setError(false);
+                          setSettings(await saveLocalModels({ keys: { [endpoint.id]: value } }));
+                        }} />
                     </li>
                   );
                 })}
@@ -260,14 +298,14 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
             )}
             <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); add(); }}>
               <input value={draft} onChange={(event) => { setDraft(event.target.value); setInvalid(false); }}
-                placeholder={t("localModels.placeholder")} aria-label={t("localModels.endpoints")}
+                placeholder={t("localModels.placeholder")} aria-label={t(serverKeys ? "settings.section.servers" : "localModels.endpoints")}
                 className={cn(FIELD, "flex-1 font-mono text-[12px]/[18px]")} />
               <button type="submit" disabled={!loaded} className={cn(PILL, "shrink-0")}>{t("localModels.add")}</button>
             </form>
-            {invalid && <p role="alert" className="text-[12px] text-danger">{t("localModels.invalid")}</p>}
+            {invalid && <p role="alert" className="text-[12px] text-danger">{t(organization ? "localModels.invalid" : "localModels.invalidSolo")}</p>}
           </div>
         </FoldRow>
-        {loaded && settings.expose && !settings.connected && <SettingsTextRow live>{t("localModels.offline")}</SettingsTextRow>}
+        {loaded && settings.expose && !settings.connected && organization && <SettingsTextRow live>{t("localModels.offline")}</SettingsTextRow>}
         {loaded && settings.expose && settings.connected && settings.published.length === 0 && <SettingsTextRow live>{t("localModels.none")}</SettingsTextRow>}
         {error && <SettingsTextRow tone="danger">{t("localModels.error")}</SettingsTextRow>}
       </Card>

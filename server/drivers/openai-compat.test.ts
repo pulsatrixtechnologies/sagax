@@ -1574,3 +1574,29 @@ it("openai-compat preserves an explicit tools-off connection and rejects ambiguo
   expect(OpenAICompatDriver.decodeConfig({ tools: true })).toMatchObject({ tools: true });
   expect(() => OpenAICompatDriver.decodeConfig({ tools: "false" })).toThrow("tools must be a boolean");
 });
+
+it("resolves a moved server's current key for its old instance id only at the original endpoint", async () => {
+  const { upsertOwnInjectHost, removeOwnInjectHost } = await import("./local-inject.ts");
+  const url = "http://127.0.0.1:9001/v1";
+  const localEndpoint = "ownfixture";
+  const calls: Array<string | null> = [];
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    calls.push(new Headers(init?.headers).get("authorization"));
+    return Response.json({ data: [{ id: "demo-chat" }] });
+  });
+  try {
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "compat-demo", enabled: true, displayName: "Demo", environment: {},
+      config: OpenAICompatDriver.decodeConfig({ url, localEndpoint, apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY" }),
+    });
+    try {
+      for (const apiKey of ["fixture", "updated"]) {
+        upsertOwnInjectHost({ id: localEndpoint, label: "Demo", baseUrl: url, apiKey });
+        await inst.refreshModels?.();
+        expect(calls.at(-1)).toBe("Bearer " + apiKey);
+      }
+      upsertOwnInjectHost({ id: localEndpoint, label: "Demo", baseUrl: url.replace("9001", "9002"), apiKey: "other" });
+      expect((await inst.snapshot()).state).toBe("unavailable");
+    } finally { await inst.dispose(); }
+  } finally { removeOwnInjectHost(localEndpoint); vi.unstubAllGlobals(); }
+});

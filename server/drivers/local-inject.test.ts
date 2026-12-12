@@ -11,6 +11,9 @@ import { applyKimiLocalModelEnv, ensureKimiInjectAlias, KimiAgentDriver } from "
 import { ensureOpenCodeInjectModel } from "./acp/opencode-go.ts";
 
 const FAKE_ACP = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-acp-cli.ts");
+import { SEED_ENDPOINTS } from "../../shared/desktop-local-models.ts";
+import { SEED_ENDPOINTS as ELECTRON_SEED } from "../../electron/local-models.mjs";
+import { localModelFailureKind } from "./engine-errors.ts";
 import { recordEvents } from "../testing/events.ts";
 import { ensureHermesInjectProvider } from "./acp/hermes.ts";
 import { isOwnerOnlyProtected, setOwnerOnlyAclTestHooks } from "../owner-only-acl.ts";
@@ -18,6 +21,7 @@ import { ensureQwenInjectModel } from "./acp/qwen.ts";
 import {
   applyClaudeInject,
   applyOpenAIInject,
+  clearOwnInjectHosts,
   codexLocalProviderArgs,
   decodeInjectId,
   encodeInjectId,
@@ -27,6 +31,7 @@ import {
   isLocalModelId,
   LOCAL_HOSTS,
   mergeLocalInject,
+  upsertOwnInjectHost,
   modelFactsFromPayload,
   resolveInjectId,
 } from "./local-inject.ts";
@@ -34,6 +39,7 @@ import {
 const scratchDirs: string[] = [];
 
 afterEach(() => {
+  clearOwnInjectHosts();
   for (const dir of scratchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -208,7 +214,8 @@ describe("mergeLocalInject", () => {
       { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
       async (url) => {
         const href = String(url);
-        if (href.includes("/v1/models/status")) {
+        // Keep the fixture on the original omlx host so the seed cannot duplicate its models.
+        if (href.includes(":8080/v1/models/status")) {
           return new Response(
             JSON.stringify({
               default_model: "Qwen3.8-27B-Abliterated-MLX-BF16",
@@ -1214,4 +1221,82 @@ describe("live Custom lists on every local CLI harness", () => {
       for (const instance of instances) await instance.dispose();
     }
   });
+});
+
+describe("oMLX seed port", () => {
+  it("keeps saved omlx selections on 8080 and adds the desktop seed separately", () => {
+    // Existing bots store the host id, so changing its port would redirect their requests.
+    const omlx = LOCAL_HOSTS.find((host) => host.id === "omlx8000");
+    const legacy = LOCAL_HOSTS.find((host) => host.id === "omlx");
+    expect(omlx?.baseUrl).toBe("http://127.0.0.1:8000/v1");
+    expect(legacy?.baseUrl).toBe("http://127.0.0.1:8080/v1");
+    expect(legacy?.label).toBe(omlx?.label);
+    expect(ELECTRON_SEED).toEqual(SEED_ENDPOINTS);
+    const ports = new Set(LOCAL_HOSTS.map((host) => new URL(host.baseUrl).port));
+    for (const row of SEED_ENDPOINTS) expect(ports.has(new URL(row.baseUrl).port)).toBe(true);
+  });
+});
+
+describe("an address this server probes itself", () => {
+  it("lists an unlisted port as a local row and still treats the id as local before it is registered", async () => {
+    // A solo server adds a loopback port that is not in the fixed table.
+    // The id is local even while the host is unregistered, so a 429 stays a busy local server.
+    expect(isLocalModelId("ownabc123::demo-chat")).toBe(true);
+    expect(decodeInjectId("ownabc123::demo-chat")).toBeNull();
+    expect(localModelFailureKind("429 too many requests")).toBe("busy");
+    upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1", apiKey: "sk-demo" });
+    expect(decodeInjectId("ownabc123::demo-chat")).toEqual({ host: "ownabc123", model: "demo-chat" });
+    const catalog = await mergeLocalInject(
+      { default: "keep", options: [{ id: "keep", label: "Keep" }] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        if (String(url) === "http://127.0.0.1:9001/v1/models") {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat" }] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    expect(catalog.options.find((option) => option.id === "ownabc123::demo-chat")).toMatchObject({ local: true, custom: true });
+    const env: Record<string, string | undefined> = {};
+    expect(applyOpenAIInject(env, "ownabc123::demo-chat")).toEqual({ model: "demo-chat", injected: true });
+    expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:9001/v1");
+    expect(env.OPENAI_API_KEY).toBe("sk-demo");
+    const claude: Record<string, string | undefined> = {};
+    expect(applyClaudeInject(claude, "ownabc123::demo-chat").injected).toBe(true);
+    expect(claude.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:9001");
+  });
+
+  it("refuses https and a public host, and does not double a fixed host", async () => {
+    expect(() => upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "https://127.0.0.1:9001/v1" })).toThrow(/refused/);
+    expect(() => upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "http://exemple.com:8081/v1" })).toThrow(/refused/);
+    upsertOwnInjectHost({ id: "ownabc123", label: "Again", baseUrl: "http://127.0.0.1:11434/v1" });
+    const catalog = await mergeLocalInject(
+      { default: "keep", options: [{ id: "keep", label: "Keep" }] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        if (String(url).includes(":11434/v1/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat" }] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    expect(catalog.options.some((option) => option.id === "ollama::demo-chat")).toBe(true);
+    expect(catalog.options.some((option) => option.id.startsWith("ownabc123::"))).toBe(false);
+  });
+});
+
+it("uses the saved credential on the fixed host for discovery and saved selections", async () => {
+  // Both aliases target the same address. Keep their saved ids when a key is added.
+  upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "http://localhost:11434/v1", apiKey: "fixture" });
+  const catalog = await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async (url, init) => {
+    const valid = String(url).includes(":11434/v1/models") && init?.redirect === "error"
+      && new Headers(init.headers).get("authorization") === "Bearer fixture";
+    return Response.json(valid ? { data: [{ id: "demo-chat" }] } : {});
+  });
+  expect(catalog.options.map((row) => row.id)).toEqual(["ollama::demo-chat"]);
+  for (const alias of ["ollama", "local_ollama"]) {
+    const env: Record<string, string> = {};
+    applyOpenAIInject(env, alias + "::demo-chat");
+    expect(env.OPENAI_API_KEY).toBe("fixture");
+  }
 });

@@ -2,14 +2,16 @@
 // Probe oMLX / Ollama / EXO / LM Studio / Unsloth, list whatever they
 // serve under Custom on every agent, and decode a pick back into a host
 // + API id the selected driver can inject.
+import { createHash } from "node:crypto";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { fetchLocalModel } from "./local-model-fetch.ts";
 import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
-import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
+import { isDesktopHostId, isOwnHostId, normalizeEndpointBase, OWN_HOST_ID } from "../../shared/desktop-local-models.ts";
 import { chatCapable, isComputerRowId, localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
 import { LOCAL_HOSTS, type LocalHost } from "../../shared/local-model-hosts.ts";
 
@@ -20,12 +22,14 @@ export const INJECT_SEP = "::";
 const HOST_BY_ID = new Map(LOCAL_HOSTS.map((host) => [host.id, host]));
 /** Desktop hosts. The base URL is always this server's loopback proxy. */
 const DESKTOP_HOSTS = new Map<string, LocalHost>();
+/** Addresses a solo server probes itself. Distinct from the desktop proxy ids. */
+const OWN_HOSTS = new Map<string, LocalHost>();
 const MODEL_ID = /^[\w][\w./:+-]*$/;
 
 let desktopInjectModels: () => InjectedModel[] = () => [];
 
 function hostById(id: string): LocalHost | undefined {
-  return HOST_BY_ID.get(id) ?? DESKTOP_HOSTS.get(id);
+  return HOST_BY_ID.get(id) ?? DESKTOP_HOSTS.get(id) ?? OWN_HOSTS.get(id);
 }
 
 /** Rows the organization server adds for connected desktops. Empty unless that server set a loader. */
@@ -56,6 +60,43 @@ export function removeDesktopInjectHost(id: string): void {
 
 export function clearDesktopInjectHosts(): void {
   DESKTOP_HOSTS.clear();
+}
+
+/** Stable inject host id for one person and one endpoint this server probes. */
+export function ownInjectHostId(person: string, endpointId: string): string {
+  const hash = createHash("sha256").update(`own\0${person.trim().toLowerCase()}`).digest("hex").slice(0, 6);
+  const suffix = endpointId.toLowerCase().replace(/^desk/, "").replace(/[^a-z0-9]/g, "").slice(0, 15);
+  const id = `own${hash}${suffix}`;
+  return OWN_HOST_ID.test(id) ? id : "";
+}
+
+/**
+ * Register an address this server probes itself. http only, explicit port,
+ * path /v1, loopback or an address on this network. A public host is refused.
+ */
+export function upsertOwnInjectHost(host: LocalHost): void {
+  if (!isOwnHostId(host.id)) throw new Error("own host id refused");
+  const baseUrl = normalizeEndpointBase(host.baseUrl, true);
+  if (!baseUrl) throw new Error("own host url refused");
+  OWN_HOSTS.set(host.id, {
+    id: host.id,
+    label: host.label,
+    baseUrl: baseUrl.replace("http://localhost:", "http://127.0.0.1:"),
+    ...(host.apiKey ? { apiKey: host.apiKey } : {}),
+    ...(host.apiKeyEnv ? { apiKeyEnv: host.apiKeyEnv } : {}),
+  });
+}
+
+export function removeOwnInjectHost(id: string): void {
+  OWN_HOSTS.delete(id);
+}
+
+export function clearOwnInjectHosts(): void {
+  OWN_HOSTS.clear();
+}
+
+export function ownInjectHostIds(): string[] {
+  return [...OWN_HOSTS.keys()];
 }
 
 /** True for a desktop inject id even when that host is not registered right now. */
@@ -162,6 +203,13 @@ export function anthropicBaseUrl(host: LocalHost): string {
 
 export function hostApiKey(host: LocalHost, env: Record<string, string | undefined> = process.env): string {
   if (isDesktopHostId(host.id)) return desktopModelApiKey();
+  // A saved key applies to all fixed aliases for this address, including
+  // selections persisted before the endpoint was added in Settings.
+  if (HOST_BY_ID.has(host.id)) {
+    for (const saved of OWN_HOSTS.values()) {
+      if (saved.apiKey && saved.baseUrl === host.baseUrl) return saved.apiKey;
+    }
+  }
   if (host.apiKeyEnv && env[host.apiKeyEnv]) return env[host.apiKeyEnv]!;
   if (host.apiKey) return host.apiKey;
   if (host.id === "unsloth" || host.id === "unsloth_api") {
@@ -323,10 +371,10 @@ async function timedJson(
   const timer = setTimeout(() => controller.abort(), 1200);
   timer.unref?.();
   try {
-    const response = await fetchImpl(url, {
+    const response = await fetchLocalModel(url, {
       signal: controller.signal,
       headers: { Authorization: `Bearer ${hostApiKey(host, env)}` },
-    });
+    }, fetchImpl);
     if (!response.ok) return null;
     return await response.json();
   } catch {
@@ -405,7 +453,7 @@ export function loadedIdsFromPayloads(_host: LocalHost, catalog: unknown, extra:
 
 function loadedProbeUrl(host: LocalHost): string | null {
   const origin = anthropicBaseUrl(host);
-  if (host.id === "omlx") return `${origin}/v1/models/status`;
+  if (host.id === "omlx" || host.id === "omlx8000") return `${origin}/v1/models/status`;
   if (host.id === "ollama" || host.id === "local_ollama") return `${origin}/api/ps`;
   if (host.id === "lmstudio") return `${origin}/api/v0/models`;
   return null;
@@ -417,7 +465,8 @@ export async function probeLocalInjects(
   fetchImpl: typeof fetch = fetch,
 ): Promise<InjectedModel[]> {
   const seenHosts = new Set<string>();
-  const hosts = LOCAL_HOSTS.filter((host) => {
+  // Fixed hosts first, so an added address that repeats one of them is not a second row.
+  const hosts = [...LOCAL_HOSTS, ...OWN_HOSTS.values()].filter((host) => {
     const key = host.baseUrl.replace(/\/$/, "");
     if (seenHosts.has(key)) return false;
     seenHosts.add(key);

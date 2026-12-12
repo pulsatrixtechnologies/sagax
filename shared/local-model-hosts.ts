@@ -13,6 +13,7 @@ export const LOCAL_HOSTS: LocalHost[] = [
   { id: "llamaserver", label: "llama-server", baseUrl: "http://127.0.0.1:9337/v1" },
   { id: "bonsai", label: "Bonsai", baseUrl: "http://127.0.0.1:9338/v1" },
   { id: "omlx", label: "oMLX", baseUrl: "http://127.0.0.1:8080/v1", apiKey: "omlx" },
+  { id: "omlx8000", label: "oMLX", baseUrl: "http://127.0.0.1:8000/v1", apiKey: "omlx" },
   { id: "ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", apiKey: "ollama" },
   { id: "local_ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", apiKey: "ollama" },
   { id: "exo", label: "EXO", baseUrl: "http://127.0.0.1:52415/v1", apiKey: "exo" },

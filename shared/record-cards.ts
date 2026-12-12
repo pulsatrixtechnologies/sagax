@@ -345,7 +345,11 @@ function segments(text: string): Segment[] {
   return out;
 }
 
-const LINK_PARTS = /^\[((?:\\.|[^\]\\])*)\]\(\s*([^)\s]*)[\s\S]*\)$/;
+/** A record link, whole: its label, its address and the rest of the segment
+ * (a title, or the characters a command held: the review of #7171 kept
+ * those). Its label is the segment's words with the link's own characters
+ * dropped. */
+const RECORD_LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s*(sagax:\/\/record\/[^)\s]*)[\s\S]*\)$/;
 
 /** A record link whose product, kind or id is not known for the person
  * (`known` false, or a link that does not parse) becomes its text. */
@@ -353,16 +357,25 @@ export function unlinkUnknownRecords(text: string, known: (ref: RecordRef) => bo
   if (!mentionsRecordScheme(text)) return text;
   return segments(text).map((segment) => {
     if (segment.kind !== "link") return segment.text;
-    const parts = LINK_PARTS.exec(segment.text);
-    if (!parts || !looksLikeRecordLink(parts[2])) return segment.text;
-    const ref = parseRecordLink(parts[2]);
-    return ref && known(ref) ? segment.text : parts[1]!;
+    // the whole link, not the part before a space in its destination: a link
+    // without words would leave `[]` and the rest of the destination
+    const whole = RECORD_LINK.exec(segment.text);
+    if (!whole || !looksLikeRecordLink(whole[2]!)) return segment.text;
+    const ref = parseRecordLink(whole[2]!);
+    return ref && known(ref) ? segment.text : whole[1]!;
   }).join("");
 }
 
 /** A record address written outside a Markdown link (bare, in an
  * autolink, in an HTML attribute). */
 const BARE_RECORD = /<?sagax:\/\/record\/[^\s"'<>)\]]*>?/gi;
+
+/** A record link reduced to its words, its address and a title dropped, its
+ * closing parenthesis kept (a record address written outside a Markdown
+ * link). The address ends at a space or a closing parenthesis; every
+ * character after the link stays as it is (the review of #7171: a title's
+ * characters and a command's after the address were dropped). */
+const RECORD_LINK_WHOLE = new RegExp(String.raw`\[((?:\\.|[^\]\\\n])*)\]\(\s*sagax:\/\/record\/[^\s)]*(?:[^\n)]*?)\)`, "g");
 
 /**
  * The text with no record address left: each record link reduced to its
@@ -373,7 +386,7 @@ const BARE_RECORD = /<?sagax:\/\/record\/[^\s"'<>)\]]*>?/gi;
  */
 export function withoutRecordLinks(text: string): string {
   if (!mentionsRecordScheme(text)) return text;
-  return unlinkUnknownRecords(text, () => false).replace(BARE_RECORD, "");
+  return unlinkUnknownRecords(text, () => false).replace(RECORD_LINK_WHOLE, "$1").replace(BARE_RECORD, "");
 }
 
 /** Every string of a tool's arguments without a record address (depth and
@@ -540,7 +553,7 @@ function linkSeenLabels(text: string, seen: readonly SeenRecord[], linkedNames: 
   if (namedKeys.size) {
     for (const part of parts) {
       if (part.kind !== "link") continue;
-      const ref = parseRecordLink(LINK_PARTS.exec(part.text)?.[2]);
+      const ref = parseRecordLink(RECORD_LINK.exec(part.text)?.[2]);
       if (ref && namedKeys.has(recordKey(ref))) linkedNames.add(recordKey(ref));
     }
   }

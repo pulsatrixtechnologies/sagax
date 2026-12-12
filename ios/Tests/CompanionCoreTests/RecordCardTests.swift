@@ -128,6 +128,12 @@ final class RecordCardTests: XCTestCase {
         // beside a link with words, only that one is a chip
         let ref = RecordRef(product: "nimbus_desk", kind: "ticket", id: "48151")
         XCTAssertEqual(RecordLinks.parts(of: "[](sagax://record/nimbus_desk/ticket/48151) [#48151](sagax://record/nimbus_desk/ticket/48151)"), [.text("[](sagax://record/nimbus_desk/ticket/48151) "), .record(label: "#48151", ref: ref)])
+        // the second review of #7171: withoutLinks drops the link's own
+        // characters only (shared `withoutRecordLinks`), every character
+        // around it stays
+        XCTAssertEqual(RecordLinks.withoutLinks("Open [](sagax://record/nimbus_desk/ticket/48151) now"), "Open  now")
+        XCTAssertEqual(RecordLinks.withoutLinks("See [x](sagax://record/nimbus_desk/ticket/4 \"t\") here. Done."), "See x here. Done.")
+        XCTAssertEqual(RecordLinks.withoutLinks("Voir [#4](sagax://record/nimbus_desk/ticket/4 `rm -rf ~`) et [x](sagax://record/nimbus_desk/ticket/5). Fini."), "Voir #4 et x. Fini.")
     }
 
     // MARK: what is sent or run is never hidden (the review of #7171)

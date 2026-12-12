@@ -107,6 +107,10 @@ describe("a record link without words (the review of #7171)", () => {
     expect(unbracketedRecords(`[${empty}] x`)).toBe(`[${empty}] x`);
     // beside a link with words, only that one is a chip
     expect(cardRecordParts(`[](sagax://record/nimbus_desk/ticket/48151) ${LINK}`)).toEqual(["[](sagax://record/nimbus_desk/ticket/48151) ", { label: "#48151", record: TICKET }]);
+    // withoutRecordLinks keeps the characters around it (the second review of
+    // #7171): a link without words used to take the rest of its line with it
+    expect(withoutRecordLinksIn(`Open [](sagax://record/nimbus_desk/ticket/48151) now`)).toBe("Open  now");
+    expect(withoutRecordLinksIn(`[x](sagax://record/nimbus_desk/ticket/4 "t") and \`tail\` done`)).toBe(`x and \`tail\` done`);
   });
 });
 

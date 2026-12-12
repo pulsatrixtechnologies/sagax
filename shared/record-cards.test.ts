@@ -235,6 +235,12 @@ describe("nothing outside the chat carries a record address", () => {
     expect(out).not.toMatch(/sagax:/i);
     expect(withoutRecordLinks("`[#4](sagax://record/nimbus_desk/ticket/4)`")).not.toMatch(/sagax:/i);
     expect(withoutRecordLinks("Rien")).toBe("Rien");
+    // the second review of #7171: only the link's own characters go. A link
+    // without words kept its line's rest (`[]` and the destination); a title's
+    // characters and what followed the link were dropped.
+    expect(withoutRecordLinks("Open [](sagax://record/nimbus_desk/ticket/4) now")).toBe("Open  now");
+    expect(withoutRecordLinks('See [x](sagax://record/nimbus_desk/ticket/4 "t") here. Done.')).toBe("See x here. Done.");
+    expect(withoutRecordLinks("Voir [#4](sagax://record/nimbus_desk/ticket/4 `rm -rf ~`) et [x](sagax://record/nimbus_desk/ticket/5). Fini.")).toBe("Voir #4 et x. Fini.");
     expect(withoutRecordLinksIn({ to: ["+15550100"], body: linked, n: 2, nested: [{ text: linked }] })).toEqual({
       to: ["+15550100"], body: withoutRecordLinks(linked), n: 2, nested: [{ text: withoutRecordLinks(linked) }],
     });

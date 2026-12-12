@@ -99,6 +99,12 @@ public enum RecordLinks {
     }
 
     private static let link = try! NSRegularExpression(pattern: #"\[((?:\\.|[^\]\\\n])*)\]\(\s*(sagax://record/[^)\s]*)[^)]*\)"#, options: [.caseInsensitive])
+    /// A record link reduced to its words, its address and a title dropped,
+    /// its closing parenthesis kept (a record address written outside a
+    /// Markdown link, shared `RECORD_LINK_WHOLE`): the address ends at a
+    /// space or a closing parenthesis, and every character after the link
+    /// stays as it is (the review of #7171).
+    private static let labelled = try! NSRegularExpression(pattern: #"\[((?:\\.|[^\]\\\n])*)\]\(\s*sagax://record/[^\s)]*(?:[^\n)]*?)\)"#, options: [.caseInsensitive])
     private static let bare = try! NSRegularExpression(pattern: #"<?sagax://record/[^\s"'<>)\]]*>?"#, options: [.caseInsensitive])
 
     /// The words with no record address left: each record link reduced to its
@@ -107,7 +113,7 @@ public enum RecordLinks {
         guard text.contains("://"), text.range(of: prefix, options: .caseInsensitive) != nil else { return text }
         var out = text
         let whole = NSRange(out.startIndex..., in: out)
-        out = link.stringByReplacingMatches(in: out, options: [], range: whole, withTemplate: "$1")
+        out = labelled.stringByReplacingMatches(in: out, options: [], range: whole, withTemplate: "$1")
         return bare.stringByReplacingMatches(in: out, options: [], range: NSRange(out.startIndex..., in: out), withTemplate: "")
     }
 

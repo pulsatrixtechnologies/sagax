@@ -157,6 +157,8 @@ describe("skills prompt index budget", () => {
     expect(prompt).toContain("30-skill cap");
     expect(prompt).not.toContain("skill-31");
     expect(prompt).not.toContain("- skill-30:");
+    // Even beyond the detailed index, name the extra skill so the bot can look it up.
+    expect(prompt).toContain("skills_list: skill-30");
     for (let i = 0; i < INDEX_MAX_SKILLS; i++) {
       expect(prompt).toContain(`- skill-${String(i).padStart(2, "0")}:`);
     }

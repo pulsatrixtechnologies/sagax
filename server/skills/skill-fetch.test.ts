@@ -410,3 +410,11 @@ describe("owner/repo/<folder>", () => {
     expect(parseSkillSource(source)).toEqual({ error: expect.stringContaining("does not look like") });
   });
 });
+
+it("reserves the tree reads of discovered skills during a wide walk", async () => {
+  const files: Record<string, string> = { "skills/loom/SKILL.md": SKILL("loom") };
+  for (let i = 0; i < 171; i++) files[`shelf-${i % 3}/box-${i}/note.md`] = "note";
+  const github = fakeGitHub({ "studio/weave": files });
+  const skills = ok(await fetchSkillFromSource("studio/weave", github.fetch));
+  expect(skills.map((skill) => skill.github?.path)).toEqual(["skills/loom"]);
+});

@@ -1,9 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GROK_CONNECTORS_URL } from "../../shared/grok-cloud-connectors";
-import { openExternalLink } from "./app-links";
+import { openExternalLink, safeHttpUrl } from "./app-links";
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("safeHttpUrl", () => {
+  it("answers only a web address, so a link the server hands the page cannot start anything else", () => {
+    expect(safeHttpUrl("https://example.com/key")).toBe("https://example.com/key");
+    expect(safeHttpUrl("http://127.0.0.1:4100/pages/demo/")).toBe("http://127.0.0.1:4100/pages/demo/");
+    for (const refused of ["javascript:alert(1)", "data:text/html,<p>demo</p>", "mailto:ada@example.com", "demo-app://run", "file:///tmp/demo", "//example.com", "not a url", "", null, undefined]) {
+      expect(safeHttpUrl(refused), String(refused)).toBeNull();
+    }
+  });
+});
 
 describe("openExternalLink (Manage on Grok, Connect cards)", () => {
   it("desktop: hands the link to the default browser through the bridge", async () => {

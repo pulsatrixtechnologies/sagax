@@ -13,7 +13,7 @@ const fs = await import("node:fs");
 const { DATA_DIR } = await import("./config.ts");
 const { batchSaves } = await import("./save-batch.ts");
 const { Store } = await import("./store.ts");
-const { flushOwnedFiles } = await import("./atomic.ts");
+const { DEFERRED_GAP_MS, flushOwnedFiles } = await import("./atomic.ts");
 const { RoutineManager } = await import("./routines/routines.ts");
 type RuntimeEvent = import("./contracts.ts").RuntimeEvent;
 
@@ -102,7 +102,7 @@ describe("routines.json saves", () => {
   const event = (threadId: string, rest: Record<string, unknown>) =>
     ({ eventId: `e-${Math.random()}`, provider: "claudeAgent", threadId, turnId: "turn-1", createdAt: new Date().toISOString(), ...rest }) as unknown as RuntimeEvent;
 
-  it("write a manual run through its turn, and a restart after any step reads what that step saved", async () => {
+  it("write a manual run through its turn, and a restart after it settles reads the steps", async () => {
     const file = join(dir, "routines.json");
     const options = {
       file,
@@ -123,13 +123,111 @@ describe("routines.json saves", () => {
     const deliver = (rest: Record<string, unknown>) => batchSaves(() => manager.handleRuntimeEvent(event("thread-1", rest)));
     deliver({ type: "turn.started" });
     deliver({ type: "item.completed", itemType: "assistant_text", text: "Calendar clear." });
-    expect(JSON.parse(readFileSync(file, "utf8")).runs[0]).toMatchObject({ status: "running", output: "Calendar clear." });
+    // #6069: a step of a run that stays at work is not on disk when the call returns. It rides the file's bookkeeping
+    // write, so a crash here reads the last durable point (the start), while the live run already holds the step.
+    // Reason for the change (D-20261206-088): this used to assert the step on disk at once, the write per step that
+    // #6069 removes. The file is read as a crash leaves it: a second manager on the same file in this process would
+    // take the waiting write over and land it.
+    expect(manager.listRuns()[0]).toMatchObject({ status: "running", output: "Calendar clear." });
+    expect(JSON.parse(readFileSync(file, "utf8")).runs[0]).toMatchObject({ status: "running" });
+    expect(JSON.parse(readFileSync(file, "utf8")).runs[0].output).toBeUndefined();
     batchSaves(() => {
       manager.handleRuntimeEvent(event("thread-1", { type: "turn.completed", ok: true }));
     });
+    // Settling the run writes before the call returns, and that write carries the steps that were waiting.
     expect(JSON.parse(readFileSync(file, "utf8")).runs[0]).toMatchObject({ status: "completed", output: "Calendar clear." });
+    expect(restart()).toMatchObject({ status: "completed", output: "Calendar clear." });
     expect(writesOf("routines.json")).toBeGreaterThanOrEqual(3);
     expect(readFileSync(file, "utf8")).not.toContain("\n");
+  });
+
+  const workingRun = async (file: string) => {
+    const options = {
+      file,
+      botState: () => "ready" as const,
+      createTask: () => ({ threadId: "thread-1" }),
+      startTurn: async () => {},
+    };
+    const manager = new RoutineManager(options);
+    const routine = manager.create({ name: "Morning", prompt: "Summarise.", botId: "bot-1", enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
+    manager.runNow(routine.id);
+    await manager.tick();
+    vi.mocked(fs.renameSync).mockClear();
+    const deliver = (rest: Record<string, unknown>) => batchSaves(() => manager.handleRuntimeEvent(event("thread-1", rest)));
+    const step = (text: string) => deliver({ type: "item.completed", itemType: "assistant_text", text });
+    const onDisk = () => JSON.parse(readFileSync(file, "utf8")).runs[0] as Record<string, unknown>;
+    return { manager, options, deliver, step, onDisk };
+  };
+
+  it("saves a long turn's steps once per gap, off the event loop, not once per step", async () => {
+    const { manager, deliver, step, onDisk } = await workingRun(join(dir, "routines.json"));
+    const syncWrites = vi.mocked(fs.writeFileSync).mock.calls.length;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // Reason for the counts below: each of these steps used to rewrite the whole file before the call returned.
+      // They share the file's bookkeeping write now: twenty of them are one write, and it is not on the event loop.
+      for (let line = 1; line <= 20; line += 1) step(`Line ${line}`);
+      expect(writesOf("routines.json")).toBe(0);
+      expect(manager.listRuns()[0]?.output).toBe("Line 20");
+      await vi.advanceTimersByTimeAsync(0);
+      await flushOwnedFiles();
+      expect(writesOf("routines.json")).toBe(1);
+      expect(vi.mocked(fs.writeFileSync).mock.calls.length).toBe(syncWrites);
+      expect(onDisk()).toMatchObject({ status: "running", output: "Line 20" });
+      // Inside the gap a further step does not write on its own.
+      step("Line 21");
+      await vi.advanceTimersByTimeAsync(DEFERRED_GAP_MS / 2);
+      expect(writesOf("routines.json")).toBe(1);
+      await vi.advanceTimersByTimeAsync(DEFERRED_GAP_MS);
+      await flushOwnedFiles();
+      expect(writesOf("routines.json")).toBe(2);
+      expect(onDisk()).toMatchObject({ status: "running", output: "Line 21" });
+      // A settled run is on disk before the call returns and carries the step that was waiting: the waiting write
+      // then finds the file already holds it.
+      step("Line 22");
+      deliver({ type: "turn.completed", ok: true });
+      expect(writesOf("routines.json")).toBe(3);
+      expect(onDisk()).toMatchObject({ status: "completed", output: "Line 22" });
+      await vi.advanceTimersByTimeAsync(DEFERRED_GAP_MS);
+      await flushOwnedFiles();
+      expect(writesOf("routines.json")).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+    manager.stop();
+  });
+
+  // A card the person answers starts the run's next turn with no request.resolved: that turn.started is the end of
+  // the wait. Left to the bookkeeping write, a crash kept "waiting" on disk for a card already answered, and the
+  // restart failed the run.
+  it("writes the end of a wait before the call returns, whatever event ends it", async () => {
+    const { manager, options, deliver, onDisk } = await workingRun(join(dir, "routines.json"));
+    deliver({ type: "request.opened", requestId: "ask-1", requestType: "question", summary: "Continue?" });
+    expect(onDisk()).toMatchObject({ status: "waiting" });
+    const writes = writesOf("routines.json");
+    deliver({ type: "turn.started" });
+    expect(writesOf("routines.json")).toBe(writes + 1);
+    expect(onDisk()).toMatchObject({ status: "running" });
+    expect(new RoutineManager(options).listRuns()[0]).toMatchObject({ status: "running" });
+    manager.stop();
+  });
+
+  it("writes the steps still waiting when it stops, and no late write follows", async () => {
+    const { manager, step, onDisk } = await workingRun(join(dir, "routines.json"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      step("Line 1");
+      expect(writesOf("routines.json")).toBe(0);
+      manager.stop();
+      expect(writesOf("routines.json")).toBe(1);
+      expect(onDisk()).toMatchObject({ status: "running", output: "Line 1" });
+      // The same manager can start again (maintenance): nothing of the stopped window fires into the next one.
+      await vi.advanceTimersByTimeAsync(DEFERRED_GAP_MS);
+      await flushOwnedFiles();
+      expect(writesOf("routines.json")).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // upstream #4260: a scheduler pass opens a save batch, so what it stamps without showing rides one write. What it

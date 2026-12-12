@@ -897,7 +897,7 @@ import { installLibrarySkill, installLibrarySkills, removeLibrarySkillFrom, repl
 import { InstallationPlugins } from "./plugins/installation-plugins.ts";
 import { PersonalSkills, createPersonalSkillRoutes, libraryInputFromFetched } from "./skills/personal-skills.ts";
 import { createSkillShareRoutes } from "./routes/skill-share.ts";
-import { runSkillsLibraryBootSweep } from "./skills/skills-library-migration.ts";
+import { runSkillsLibraryBootSweep, startSkillsLibraryMigration } from "./skills/skills-library-migration.ts";
 import { installedPlaybookInstructions } from "./installed-playbooks.ts";
 import { createLibraryPackageExport,
   createTeamPackageExport,
@@ -12743,8 +12743,7 @@ const installationCapabilityStore = new InstallationCapabilityStore(DATA_DIR, va
 migrateCapabilitiesConfigStores();
 // Skills library boot sweep (features.skillsLibrary): migrate the per-bot
 // copies that predate the library into it and apply assignments, once per
-// installation. Flag-off boots never enter this block, keeping per-bot
-// behavior byte-identical.
+// installation. Restore archived originals on a flag-off boot or a live switch.
 // It runs after the capabilities migration: since lot 5 the library index
 // lives in the sealed installation store, reachable only through the bridge
 // that migration sets. Swept before it, a moved copy got its entry in the
@@ -12756,26 +12755,7 @@ migrateCapabilitiesConfigStores();
 // sealed installation store, which a restore keeps in place. While that
 // store cannot be read (vault not ready), the sweep waits for a later boot
 // and the per-bot copies stay readable where they are.
-const SKILLS_LIBRARY_BOT_SWEEP = "skills-library-bot-sweep";
-if (skillsLibraryEnabled(cfg) && installationCapabilityBridge()) {
-  try {
-    if (!installationCapabilityStore.hasMigrated(SKILLS_LIBRARY_BOT_SWEEP)) {
-      const sweep = runSkillsLibraryBootSweep({
-        bots: store.bots,
-        patch: (botId, assignedSkills) => {
-          store.patchBot(botId, { assignedSkills });
-        }
-      });
-      const applied = sweep.outcomes.filter((outcome) => outcome.outcome !== "skipped").length;
-      if (sweep.outcomes.length) {
-        console.log(`[skills-library] boot sweep: ${applied} skill(s) migrated or deduplicated, ${sweep.outcomes.length - applied} skipped`);
-      }
-      installationCapabilityStore.markMigrated(SKILLS_LIBRARY_BOT_SWEEP);
-    }
-  } catch (error) {
-    console.error(`[skills-library] boot sweep failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+startSkillsLibraryMigration(cfg, store, installationCapabilityStore);
 // The installation's one marketplace list (server/plugins/plugin-marketplaces.ts):
 // Capabilities installs a plugin from it for everyone (MCP servers and
 // skills) or for one bot (the whole plugin, server/bots/bot-plugins.ts). Added

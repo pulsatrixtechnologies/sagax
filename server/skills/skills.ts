@@ -2017,3 +2017,20 @@ export function restoreSkillManifest(botId: string, value: unknown): string[] {
   writeManifest(botId, manifest);
   return Object.keys(manifest).sort();
 }
+
+/** Migration archives contain only SKILL.md. Use the private install transaction and keep any newer copy. */
+export function restoreArchivedSkill(botId: string, name: string, content: string, entry: SkillManifestEntry): void {
+  const manifest = readManifest(botId);
+  const current = manifest[name];
+  const parsed = skillManifestEntrySchema.parse(current ?? entry);
+  if (!isSkillName(name) || parsed.files?.length || createHash("sha256").update(content).digest("hex") !== parsed.sha256) {
+    throw new Error("Archived skill does not match the reviewed entry");
+  }
+  if (current && skillDirectory(botId, name, current)) return;
+  delete parsed.storageRevision;
+  commitNewSkillFiles(botId, name, [{ path: "SKILL.md", content }], () => {
+    manifest[name] = parsed;
+    writeManifest(botId, manifest);
+  });
+  syncSkillLinks(botId);
+}

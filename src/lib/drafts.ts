@@ -189,6 +189,26 @@ function saveDrafts(): void {
   }
 }
 
+/** A reload can restore durable drafts only. Leave the manual action in
+ * charge while a reply target, upload or failed write still needs this tab. */
+export function saveDraftsForReload(): boolean {
+  saveDrafts();
+  const store = getStore();
+  if (!store || unsavedDrafts.size || attachmentPendingCounts.size || replyDrafts.size) return false;
+  const texts = read(store, KEY);
+  for (const [id, text] of textDraftsByStore.get(store) ?? []) {
+    if (text && texts[id] !== text) return false;
+  }
+  const files = read(store, ATTACHMENTS_KEY);
+  for (const [id, attachments] of attachmentDraftsByStore.get(store) ?? []) {
+    if (!attachments.length) continue;
+    const saved = files[id];
+    if (!Array.isArray(saved) || saved.length !== attachments.length ||
+      attachments.some((item, i) => saved[i]?.id !== item.id)) return false;
+  }
+  return true;
+}
+
 export function getDraftChannelMode(store: Store, id: string): ChannelMode {
   const memory = memoryFor(store, channelModesByStore, fallbackChannelModes);
   if (memory.has(id)) return memory.get(id)!;

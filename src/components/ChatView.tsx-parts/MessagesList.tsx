@@ -30,6 +30,7 @@ import type { SeenFace } from "../SeenBy";
 import { useChatRows, type ListedItem } from "./types";
 import { DRAWN_TAIL_ROWS, TranscriptRow, TRANSCRIPT_ROW_ESTIMATE, transcriptRowKey } from "./MessagesListItem";
 import { listedItemMessages, transcriptRowNeighbours } from "./transcript-row-neighbours";
+import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 import { LiveTurnsContext } from "@/hooks/use-live-tool-ids";
 import { foldsLiveTurn } from "@/lib/tool-liveness";
 import { shownCwWidget } from "../cw/CwWidgetView";
@@ -245,6 +246,8 @@ export const MessagesList = memo(function MessagesList({
   const eagerFrom = eagerTailStart(items.map(transcriptRowKey), (typeof window === "undefined" ? 900 : window.innerHeight) * 1.5, TRANSCRIPT_ROW_ESTIMATE);
   const divider = useMemo(() => <NewMessagesDivider fading={unreadDividerFading} />, [unreadDividerFading]);
   const neighbours = useMemo(() => transcriptRowNeighbours(items, windowIds, showToolCalls, botId), [items, windowIds, showToolCalls, botId]);
+  // A send keeps one row from its optimistic stand-in to the server's copy (lib/transcript-row-keys).
+  const rowKeys = useMemo(() => transcriptRowKeys(items.flatMap(listedItemMessages)), [items]);
   // "Cloud agents (N)" under the row that launched them (code/CloudAgentsCard.tsx).
   const cloudAgents = useThreadCloudAgents(botId, threadId);
   const cloudAnchors = useMemo(
@@ -295,7 +298,7 @@ export const MessagesList = memo(function MessagesList({
           || (message.kind === "options" && isOnboardingCard(message))
           || (message.kind === "activity" && message.tool?.name === SANDBOX_WAKE_NOTICE && !message.tool.sandboxWake));
         return (
-          <Fragment key={`row:${item.kind}:${rowMessages[0]?.id ?? i}`}>
+          <Fragment key={`row:${item.kind}:${(rowMessages[0] && rowKeys.get(rowMessages[0].id)) ?? rowMessages[0]?.id ?? i}`}>
             {conversationLines(conversationAt.before.get(i))}
             <TranscriptRow
               {...neighbours[i]!}

@@ -26,6 +26,12 @@ export function showWorkingDots(
   return speakerBotId !== undefined && lastMessage.from?.botId !== speakerBotId;
 }
 
+/** Whether the newest row is the person's send the server has not taken yet: its optimistic stand-in. A send the
+ * server refuses is taken back. (hooks/use-awaiting-turn carries the wait on to the frame that says the bot is busy.) */
+export function awaitingTurn(lastMessage: Message | undefined): boolean {
+  return lastMessage?.role === "user" && lastMessage.sendId !== undefined && lastMessage.id.startsWith("optimistic-");
+}
+
 /** rooms: the member the room is waiting on before anyone has the floor.
  *
  * A responder busy in another conversation takes its turn when it frees.

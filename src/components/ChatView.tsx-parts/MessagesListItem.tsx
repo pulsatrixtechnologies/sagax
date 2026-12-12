@@ -591,9 +591,9 @@ function MessagesListItem({
       }
     }
   })();
-  if (!row) return divider && <div key={m.id} className="contents">{divider}</div>;
+  if (!row) return divider && <div key={m.sendId ?? m.id} className="contents">{divider}</div>;
   return (
-    <VirtualRow key={m.id} rowKey={rowKey} eager={eager || (m.kind === "options" && pendingApprovals([m]).length > 0)} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
+    <VirtualRow key={m.sendId ?? m.id} rowKey={rowKey} eager={eager || (m.kind === "options" && pendingApprovals([m]).length > 0)} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
       {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
       {divider}
       <div className="contents" data-mid={m.id}>

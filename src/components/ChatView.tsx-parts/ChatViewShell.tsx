@@ -353,7 +353,8 @@ export function ChatViewShell(m: Record<string, any>) {
             since={busySince}
             answering={popping !== null}
             // D-20261204-015: the conversation's Stop, where the bar is
-            onStop={canWrite === false ? undefined : stopTurn}
+            // no turn to stop yet while the line only waits for the send's turn to start
+            onStop={canWrite === false || !bot.busy ? undefined : stopTurn}
           />
         </div>
       </div>

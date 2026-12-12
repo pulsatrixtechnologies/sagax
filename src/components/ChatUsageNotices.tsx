@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { connectedPlanRows, PLAN_USAGE_REFRESH_MS, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
 import { rowsForEngine, weeklyLimitNotice } from "@/lib/usage-notices";
-import { api } from "@/state/store";
+import { usePlanUsageReader } from "./usePlanUsageReader";
 
 /** D-20261125-014: while a usage detail is open its figures are read again every minute. */
 export const OPEN_REFRESH_MS = 60_000;
@@ -14,14 +14,15 @@ export const OPEN_REFRESH_MS = 60_000;
  * until the first read answers. `keep`: which rows of the report (the usage
  * table keeps the ones whose read failed too: listedPlanRows). */
 export function usePlanRows(detailOpen = false, initial: PlanRow[] = [], keep: (report: PlanUsageReport | null) => PlanRow[] = connectedPlanRows): PlanRow[] {
+  const readPlans = usePlanUsageReader();
   const [rows, setRows] = useState<PlanRow[]>(initial);
   useEffect(() => {
     let alive = true;
-    const load = () => { void api<PlanUsageReport>("/api/plan-usage").then((report) => { if (alive) setRows(keep(report)); }, () => {}); };
+    const load = () => { void readPlans().then((report) => { if (alive) setRows(keep(report)); }, () => {}); };
     load();
     const timer = window.setInterval(load, detailOpen ? OPEN_REFRESH_MS : PLAN_USAGE_REFRESH_MS);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [detailOpen, keep]);
+  }, [detailOpen, keep, readPlans]);
   return rows;
 }
 

@@ -5,7 +5,7 @@ import { carryKey, type MediaProviderSource } from "../media/provider-sources.ts
 import { createOpenAiStt } from "../tts/openai-stt.ts";
 import { createOpenAiVoice } from "../tts/openai-voice.ts";
 import { candidateProvider, type VoiceKeyCandidate, type VoiceKeys } from "./voice-keys.ts";
-import type { VoiceModeDeps, VoiceProviderAdapter, VoiceSpeaker } from "./voice-mode.ts";
+import type { VoiceModeDeps, VoiceProviderAdapter, VoiceSpeaker } from "./voice-mode-types.ts";
 
 export interface VoiceCandidate extends VoiceKeyCandidate {
   adapter?: VoiceProviderAdapter;

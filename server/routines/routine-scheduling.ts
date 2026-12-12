@@ -8,7 +8,6 @@ import { isTriggerSchedule } from "../../shared/routines.ts";
 import type { LimitResetSchedule, LimitResetScheduleInput } from "../../shared/limit-reset.ts";
 import { zonedParts, zonedTimeToUtc } from "../../shared/zoned-time.ts";
 import type { RoutineFailureFacts } from "./routine-recovery.ts";
-import type { Routine } from "./routines.ts";
 
 export interface RoutineIntervalWindow {
   start: string;
@@ -320,7 +319,7 @@ export function scheduleRunsOnDay(schedule: RoutineSchedule, at: number, zone?: 
 
 /** Next scheduled occurrence and one interval of its schedule, for a run that schedule started.
  * None for any other trigger (manual, startup, webhook, proactive), and none for a one-time, trigger, or limit-reset routine. */
-export function nextScheduledRun(run: Pick<RoutineRun, "routineId" | "triggerSource" | "manual">, routines: readonly Pick<Routine, "id" | "enabled" | "nextRunAt" | "schedule">[]): RoutineFailureFacts["nextScheduled"] {
+export function nextScheduledRun(run: Pick<RoutineRun, "routineId" | "triggerSource" | "manual">, routines: readonly { id: string; enabled: boolean; nextRunAt: number | null; schedule: RoutineSchedule }[]): RoutineFailureFacts["nextScheduled"] {
   if ((run.triggerSource ?? (run.manual ? "manual" : "schedule")) !== "schedule") return undefined;
   const routine = routines.find((candidate) => candidate.id === run.routineId);
   if (!routine?.enabled || routine.nextRunAt == null) return undefined;

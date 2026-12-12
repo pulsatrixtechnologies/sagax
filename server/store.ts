@@ -42,8 +42,8 @@ import { withoutRunMarkersIn } from "../shared/routine-result.ts";
 import { splitRecordText } from "../shared/record-cards.ts";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, botAvatarUrlSchema, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
 import { bannerEffectsActive, botBannerPresetSchema, normalizeBannerEffects } from "../shared/bot-banner.ts";
-import { approvalModeFor, isApprovalException, isApprovalMode, modelSwitchNeedsAsk, type ApprovalException, type ApprovalMode, type PersonApprovalMode } from "../shared/approval-mode.ts";
-import { initialBotApprovalFields, keepsDelegatedApproval, projectTaskApproval } from "./approvals/store-approval-fields.ts";
+import { approvalModeFor, isApprovalException, isApprovalMode, modelSwitchNeedsAsk, type ApprovalException, type ApprovalMode } from "../shared/approval-mode.ts";
+import { initialBotApprovalFields, keepsDelegatedApproval, projectTaskApproval, type StoredApproval } from "./approvals/store-approval-fields.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer/computer-engine-removal.ts";
 import type { ProfileRequestChanges } from "../shared/profile-request.ts";
@@ -489,32 +489,13 @@ export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titl
 /** A bot record. Extends the shared wire shape; the extras below are
  * server-private (stripped by wireBot). avatarUrl is optional in the record
  * but always present (string | null) on the wire, so the record widens it. */
-export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
-  /** Creation default used until the current owner chooses a personal mode. */
-  approvalModeFallback?: PersonApprovalMode;
+export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks">, StoredApproval {
   /** every task this bot has, newest first */
   tasks?: TaskRecord[];
   /** App-owned attachment served as this bot's custom profile image. */
   avatarUrl?: string;
   /** provider-native continuation per instance (e.g. claude session id) */
   resumeCursors: Record<string, unknown>;
-  /** Server-private elevation journal. Full/Custom executes as Ask until
-   * Electron confirms the exact prepared reply and then activates it over
-   * the utility-process channel. Any marker surviving a restart is revoked
-   * during Store load. */
-  approvalGrant?: {
-    requestId: string;
-    mode: "full" | "custom";
-    phase: "prepared" | "confirmed" | "activated" | "committed";
-    /** Optional existing thread receiving this already-approved bot default. */
-    threadId?: string;
-    /** Composer grant: leave the bot default and other threads unchanged. */
-    threadOnly?: true;
-    /** Copy the saved bot default onto threadId, including standing approvals. */
-    refreshPermissions?: true;
-    /** Explicit bot-wide grant, including existing threads. */
-    allThreads?: true;
-  };
   /** Receipt committed with a confirmed profile, for retrying card settlement. */
   lastProfileRequestId?: string;
   /** Receipt committed with a reviewed team batch; prevents replay after a lost response. */

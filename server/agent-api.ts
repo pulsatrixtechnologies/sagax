@@ -1,3 +1,5 @@
+import type { StoredMessage } from "./stored-message.ts";
+export type { StoredMessage } from "./stored-message.ts";
 import { ENGINE_EXITED_SENTENCE, isEngineExitedBeforeReply } from "../shared/engine-exit-words.ts";
 import type { ModelHealth } from "./agent-model-health.ts";
 import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
@@ -5,16 +7,14 @@ import { sendPromptAuditDetail, withSpokenReply } from "./agent-api-send-prompt.
 import { failedTurnCause, failedTurnRepeatsReply, failedTurnTool } from "../shared/failed-turn.ts";
 import { isStoppedTurnName } from "../shared/client-cancel.ts";
 import { TURN_NOT_RESUMED } from "../shared/restart-words.ts";
-import { isTurnPrompt, legacyDelegationAnchor, turnAnchorIndex } from "./turns/turn-anchor.ts";
+import { isTurnPrompt, legacyDelegationAnchor, turnAnchorIndex, type TurnAnchorDeps } from "./turns/turn-anchor.ts";
 import { b64, HANDLE_TTL_MS, handleLifetime, signHandle, unb64, verifyHandle, type HandleBody } from "./turns/turn-handle.ts";
 export { HANDLE_TTL_MS, signHandle, signTurnHandle, verifyHandle } from "./turns/turn-handle.ts";
 import { restartCauseNotResumed, restartPendingRow } from "./turns/restart-line-words.ts";
 import { botTextIn, readerLanguage, serverLineIn } from "./people/person-words.ts";
 import { TURN_SAID_NOTHING_NOTE, TURN_STOPPED_ERROR } from "../shared/turn-cause-words.ts";
-import type { RunStatusNote } from "../shared/person-attention.ts";
 import { clipReadable, withoutRoutineMarkers, withoutRunMarkers } from "../shared/routine-result.ts";
 import { routineRunFallbackText } from "./routines/routine-run-card.ts";
-import type { RoutineRunCardData } from "../shared/routine-run.ts";
 import { AFTER_RESET_MS, limitLinePlainWords, limitLineUnanswered, type LimitFailoverLine } from "../shared/limit-failover.ts";
 import { limitLineText } from "./usage/limit-line.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
@@ -436,46 +436,6 @@ export interface TranscriptThread {
   hidden: boolean;
 }
 
-/** One stored message, as the dependencies hand it over. */
-export interface StoredMessage {
-  id: string;
-  role: string;
-  kind?: string;
-  text?: string;
-  at: number;
-  sender?: string | null;
-  /** `limitFailover`: the usage-limit line this row is (#3530). */
-  tool?: { name?: string; ok?: boolean; output?: string; limitFailover?: LimitFailoverLine } | null;
-  /** false: the row ended a failed turn (a limit's words an engine said too). */
-  turnSucceeded?: boolean;
-  /** #6089: the cause of a sign-in refusal the composer reported for this
-   * prompt (the chat holds no row for it, #2013). */
-  requestSignInFailure?: string;
-  /** A handed-over request (phase request): a delegation's anchor. */
-  roomRequest?: { id: string; phase: "request" | "result" };
-  /** image: an attached image the agent API can hand over
-   * (read_transcript_attachment, #3203); inline: carried by a tag in the
-   * text, so it is not listed again in files. */
-  attachments?: Array<{ name?: string; path?: string; image?: boolean; inline?: boolean }> | null;
-  /** A send that waited in the server queue: the id its 202 answered
-   * (the handle's anchor), stored on the line when its own turn starts. */
-  queueId?: string;
-  /** The bot that sent this prompt (send_prompt or a delegation). */
-  peerBotId?: string;
-  /** #2922: a person's line that answers a card (the card message's id):
-   * part of the turn it unblocked, not a new prompt. */
-  replyToId?: string;
-  /** #3007: a question card. `answered` once the person answered it;
-   * `late` when no engine holds the question (a harness ask_choice): the
-   * answer then comes back as the person's next line, a turn of its own. */
-  question?: { answered: boolean; late: boolean };
-  /** #3515: a routine run's card: its line is said again from it in the
-   * reader's language (routineRunFallbackText). */
-  routineRun?: RoutineRunCardData;
-  /** #3515: the failed or partial status line the row ended on, as data. */
-  runStatus?: RunStatusNote;
-}
-
 /** #2922: the cards a conversation (and the threads it handed work to)
  * waits on, as the caller may see them. approvals: open cards for a person,
  * newest first, each with its own threadId (answer it there). reviewing:
@@ -599,7 +559,7 @@ export interface AuditEntry {
   detail?: Record<string, unknown>;
 }
 
-export interface AgentApiDeps {
+export interface AgentApiDeps extends TurnAnchorDeps {
   /** Every agent the caller may reach (tenant/org isolation is applied here);
    * archived true adds the archived ones, each marked archived (list_agents
    * keeps only those); a bot reaches the archived temporary agents it created. */
@@ -650,8 +610,6 @@ export interface AgentApiDeps {
   };
   /** The conversations with this agent the caller may read. */
   threads(caller: AgentCaller, agentId: string): TranscriptThread[];
-  /** A conversation's stored messages, oldest first. Never wakes anything. */
-  messages(threadId: string): StoredMessage[];
   /** #3217: the language to word server lines in for this caller (a
    * person's own, else the server's). Absent: they stay in English. */
   language?(caller: AgentCaller): string | undefined;
@@ -667,8 +625,6 @@ export interface AgentApiDeps {
   saveAttachment?(caller: AgentCaller, name: string): string | Refusal;
   turnState(agentId: string, threadId: string): TurnState;
   turnTakeoverPending?(threadId: string, promptAt: number, answeredAt: number | null): boolean;
-  /** #6089: the bot that opened the conversation, and its delegation. */
-  threadOpener?(agentId: string, threadId: string): { delegationId?: string; botId: string } | undefined;
   /** #2922: the cards the turn waits on (child threads included), filtered
    * for this caller. Absent: await_turn reads turnState only. */
   pendingApproval?(caller: AgentCaller, agentId: string, threadId: string, since?: number, anchorId?: string): PendingApproval | null;
@@ -684,16 +640,6 @@ export interface AgentApiDeps {
    * Absent: bridge_thread_id is refused.
    */
   bridgeConversation?(caller: AgentCaller, agentId: string, bridgeThreadId: string, prompt: string): Promise<{ threadId: string; prompt: string } | Refusal>;
-  /** #2858: the prompts still waiting in this conversation's queue
-   * (chat_followups rows not yet settled), with the id a queued send's handle
-   * is anchored on. They survive a restart; a pending send_prompt receipt
-   * checks them as well as the transcript. queuedAt is when the item was
-   * queued (payload.queuedAt): only an item queued at or after the receipt's
-   * issued_at can be that send. peerBotId: the bot that sent it. */
-  queuedPrompts?(threadId: string): Array<{ id: string; text: string; queuedAt: number; peerBotId?: string }>;
-  /** #6089: a bot's queued prompt with no send id was cancelled here (its
-   * sender is no longer known). */
-  hasCancelledUnidentifiedPrompt?(agentId: string, threadId: string): boolean;
   /** Put the prompt (and the staged files) into the conversation and start or
    * queue its turn. messageId is the stored prompt's id, when known. */
   post(caller: AgentCaller, agentId: string, threadId: string, prompt: string, files: FileInput[], wake?: PriorityDelivery): Promise<{ messageId: string | null } | Refusal>;

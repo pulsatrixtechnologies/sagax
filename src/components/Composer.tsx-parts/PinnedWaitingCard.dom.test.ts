@@ -573,7 +573,13 @@ describe("the pinned card sends an answer of their own (#4468)", () => {
   });
 
   it("a set: the composer answer moves on, and the last answer sends", async () => {
+    // #7297: the send belongs to a real composer in the card's pane.
     const { takeQuestionOtherText } = await import("@/lib/question-other-take");
+    const wrap = document.createElement("div");
+    wrap.dataset.tour = "composer";
+    const input = document.createElement("textarea");
+    wrap.append(input);
+    document.body.append(wrap);
     const questions = [
       { question: "Which plan?", header: "Plan", options: [{ label: "Free" }, { label: "Pro" }] },
       { question: "Which region?", header: "Region", options: [{ label: "East" }, { label: "West" }] },
@@ -581,14 +587,15 @@ describe("the pinned card sends an answer of their own (#4468)", () => {
     await render([], [ask("q2", 1, "Which plan?", [], { questionRequest: { version: 1, questions } })]);
     await act(async () => { other().click(); });
     expect(host.querySelector("[data-pinned-body=question] textarea")).toBeNull();
-    await act(async () => { expect(takeQuestionOtherText("Enterprise")).toBe(true); });
+    await act(async () => { expect(takeQuestionOtherText(input, "main", undefined, "Enterprise")).toBe(true); });
     expect(decided()).toHaveLength(0);
     expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Region");
     await act(async () => { other().click(); });
-    await act(async () => { expect(takeQuestionOtherText("North")).toBe(true); });
+    await act(async () => { expect(takeQuestionOtherText(input, "main", undefined, "North")).toBe(true); });
     expect(decided()).toHaveLength(1);
     expect(decided()[0]!.message).toContain("Enterprise");
     expect(decided()[0]!.message).toContain("North");
+    wrap.remove();
   });
 });
 

@@ -11,7 +11,7 @@
 // (ask_person and the bots' flat asks, in a chat, a room or a bot-to-bot
 // thread) and the Approvals screen through QuestionCard. iOS draws the same
 // card in ios/App/Cards/QuestionSheet.swift.
-import { Fragment, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, type KeyboardEvent, type Ref, type ReactNode } from "react";
 import { ArrowUp, Box, Check, FileText, LayoutDashboard, Sparkles, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CardCloseButton, moveChoiceFocus } from "./AskCard";
@@ -52,6 +52,7 @@ export function sheetKeyHandler(count: number, pick: (index: number) => void) {
 }
 
 export function QuestionSheet({
+  ref,
   ariaLabel,
   title,
   meta,
@@ -63,6 +64,7 @@ export function QuestionSheet({
   embedded = false,
   children,
 }: {
+  ref?: Ref<HTMLDivElement>;
   ariaLabel: string;
   title?: ReactNode;
   /** small trailing text on the title line ("1 of 2 answered") */
@@ -79,6 +81,7 @@ export function QuestionSheet({
 }) {
   return (
     <div
+      ref={ref}
       role="group"
       aria-label={ariaLabel}
       data-ask-card={settled ? "settled" : "pending"}

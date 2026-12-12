@@ -5,11 +5,7 @@ import { t } from "@/lib/i18n";
  * visibility (everyone / admins / listed people). Absent visibility is
  * private. Does not compare translated strings. */
 export function botIsPrivate(bot: Pick<Bot, "visibility" | "grants" | "directGrants">): boolean {
-  const grants = bot.grants?.length ?? bot.directGrants?.length ?? 0;
-  if (grants > 0) return false;
-  if (bot.visibility === "everyone" || bot.visibility === "admins") return false;
-  if (bot.visibility && typeof bot.visibility === "object") return false;
-  return true;
+  return accessModeOf(bot) === "onlyYou";
 }
 
 /** "Sharing" in the summary: the grants when there are any, else who may

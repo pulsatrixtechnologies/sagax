@@ -1,30 +1,37 @@
-/** One composer send fills the question card's "Something else" answer.
- * Two cards can be mounted (the transcript and the pinned card). The click
- * that moves the caret arms a token; only that token's unmount clears it,
- * and the next send consumes it once. A single question is not armed: the
- * composer already answers it (pinnedQuestionAnswer). */
+import type { PinnedItem } from "./pending-question";
 
-type Apply = (text: string) => void;
+type Capture = { threadId: string; requestId: string; apply: (text: string) => void };
 
-let current: { id: number; apply: Apply } | null = null;
-let seq = 0;
+// A transcript and its pinned copy can share an editor. Only the card that
+// armed it may cancel it, and another pane has its own independent editor.
+const captures = new WeakMap<HTMLTextAreaElement, Capture>();
 
-export function setQuestionOtherTaker(apply: Apply): number {
-  const id = ++seq;
-  current = { id, apply };
-  return id;
+export function setQuestionOtherTaker(input: HTMLTextAreaElement, capture: Capture): () => void {
+  captures.set(input, capture);
+  return () => {
+    if (captures.get(input) === capture) captures.delete(input);
+  };
 }
 
-export function clearQuestionOtherTaker(id: number): void {
-  if (id !== 0 && current?.id === id) current = null;
-}
-
-/** True when a waiting multi-question "Something else" took the text. */
-export function takeQuestionOtherText(text: string): boolean {
-  const taker = current;
+export function takeQuestionOtherText(
+  input: HTMLTextAreaElement | null,
+  threadId: string,
+  pinned: PinnedItem | undefined,
+  text: string,
+): boolean {
+  if (!input) return false;
+  const capture = captures.get(input);
+  if (!capture) return false;
+  // A pinned question can belong to an earlier topic. An inline card
+  // without a pin may answer only in the current thread.
+  if (capture.threadId !== (pinned?.threadId ?? threadId)
+    || (pinned && (pinned.kind !== "question" || pinned.message.card?.requestId !== capture.requestId))) {
+    captures.delete(input);
+    return false;
+  }
   const typed = text.trim();
-  if (!taker || !typed) return false;
-  current = null;
-  taker.apply(typed);
+  if (!typed) return false;
+  captures.delete(input);
+  capture.apply(typed);
   return true;
 }

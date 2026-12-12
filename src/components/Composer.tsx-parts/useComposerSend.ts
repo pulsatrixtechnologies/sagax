@@ -290,9 +290,8 @@ export function useComposerSend({
       refocusInput();
       return;
     }
-    // A set's "Something else" armed this send. One question is not armed:
-    // the pinned question below already takes the text.
-    if (attachments.length === 0 && takeQuestionOtherText(text)) {
+    // Explicit card drafts take precedence over the generic pinned answer.
+    if (attachments.length === 0 && takeQuestionOtherText(inputRef.current, threadId, pinned.current, text)) {
       setText("");
       refocusInput();
       return;

@@ -11,6 +11,7 @@ import { Building2, Check, Link2, Loader2, Lock, Share2, UserPlus, Users, X } fr
 import { AnchoredPopover } from "../AnchoredPopover";
 import { PILL, PillSelect, PLAIN_FIELD } from "../SettingsPrimitives";
 import { grantEditable, levelLabel, useGrantEditor } from "../bot-settings/GrantEditor";
+import { visibilityFromForm } from "../bot-settings/VisibilitySection";
 import { useBotSharing } from "../bot-settings/SharingSection";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
@@ -189,38 +190,52 @@ function TeamIntro({ viewerName, botName, onClose }: { viewerName: string; botNa
 /** Who has access, on one row. Everyone and admins save at once. A people
  * list is saved only when it names someone: an empty list would become
  * admins on the server. "Only you" is not sent. */
-function AccessModeRow({ bot, editable }: { bot: Bot; editable: boolean }) {
-  const org = usePerspicaxOrg();
-  const stored = accessModeOf(bot);
+function AccessModeRow({ bot, editable, search }: {
+  bot: Bot;
+  editable: boolean;
+  search?: RefObject<HTMLInputElement | null>;
+}) {
+  const mode = accessModeOf(bot);
   const storedPeople = storedAddresses(bot.visibility);
-  const [picked, setPicked] = useState<AccessMode | null>(null);
-  // The field starts from the stored list: saving a new address replaces the
-  // whole list (VisibilitySection did the same).
+  const [editing, setEditing] = useState(false);
   const [people, setPeople] = useState(storedPeople);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const mode = picked ?? stored;
-  // The stored value changed (another person, or this save echoed back by
-  // the live stream): the field follows it, the way VisibilitySection did.
-  const storedKey = JSON.stringify(bot.visibility ?? "");
   useEffect(() => {
-    setPeople(storedAddresses(JSON.parse(storedKey) as Bot["visibility"]));
-  }, [bot.id, storedKey]);
-  const Icon = ACCESS_ICON[mode];
-  const showPeople = editable && mode === "people" && org === null;
-  const choose = (next: AccessMode) => {
-    setPicked(next);
+    setPeople(storedPeople);
+    setEditing(false);
     setError(null);
-    if (next !== "everyone" && next !== "admins") return;
-    void api(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify({ visibility: next }) }).catch((cause) => {
+  }, [bot.id, mode, storedPeople]);
+  const Icon = ACCESS_ICON[mode];
+  // Grants add access. Narrowing an organization audience requires a
+  // visibility list, even when the directory is available.
+  const showPeople = editable && (editing || (mode === "people" && (!search || !!storedPeople)));
+  const save = async (next: Exclude<AccessMode, "onlyYou">) => {
+    const value = visibilityFromForm(next, people);
+    if (!value.ok) {
+      setError(t("botSettings.visibility.needPeople"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify({ visibility: value.visibility }) });
+      setEditing(false);
+    } catch (cause) {
       setError(readableError(cause));
-    });
+      setPeople(storedPeople);
+      setEditing(false);
+    } finally {
+      setBusy(false);
+    }
   };
-  const savePeople = () => {
-    const entries = [...new Set(people.split(/[\s,;]+/).map((entry) => entry.trim()).filter(Boolean))];
-    if (!entries.length) return;
-    void api(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify({ visibility: { people: entries } }) }).catch((cause) => {
-      setError(readableError(cause));
-    });
+  const choose = (next: AccessMode) => {
+    setError(null);
+    setEditing(false);
+    if (next === "people") {
+      if (!bot.visibility && search?.current) search.current.focus();
+      else setEditing(true);
+    } else if (next !== "onlyYou" && next !== mode) void save(next);
   };
   return (
     <li className={ROW} data-bot-share-access-mode={mode}>
@@ -231,10 +246,11 @@ function AccessModeRow({ bot, editable }: { bot: Bot; editable: boolean }) {
         {editable ? (
           <PillSelect<AccessMode>
             value={mode}
+            disabled={busy}
             ariaLabel={t("botProfile.share.whoHasAccess")}
             onChange={choose}
             leading={<Icon size={14} aria-hidden="true" />}
-            options={accessChoices(stored).map((option) => ({
+            options={accessChoices(mode).map((option) => ({
               value: option,
               label: t(ACCESS_LABEL[option]),
               hint: t(ACCESS_DETAIL[option]),
@@ -245,16 +261,21 @@ function AccessModeRow({ bot, editable }: { bot: Bot; editable: boolean }) {
         )}
         <div className="truncate text-[12px] leading-4 text-ink-secondary">{t(ACCESS_DETAIL[mode])}</div>
         {showPeople && (
-          <textarea
-            value={people}
-            onChange={(event) => setPeople(event.target.value)}
-            onBlur={savePeople}
-            rows={3}
-            placeholder={t("botSettings.visibility.peoplePlaceholder")}
-            aria-label={t("botSettings.visibility.peopleLabel")}
-            data-bot-share-people=""
-            className={cn(PLAIN_FIELD, "mt-2")}
-          />
+          <>
+            <textarea
+              value={people}
+              disabled={busy}
+              onChange={(event) => { setPeople(event.target.value); setError(null); }}
+              rows={3}
+              placeholder={t("botSettings.visibility.peoplePlaceholder")}
+              aria-label={t("botSettings.visibility.peopleLabel")}
+              data-bot-share-people=""
+              className={cn(PLAIN_FIELD, "mt-2")}
+            />
+            <button type="button" className={PILL} disabled={busy || people === storedPeople} onClick={() => void save("people")}>
+              {t("botSettings.visibility.save")}
+            </button>
+          </>
         )}
         {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       </div>
@@ -378,7 +399,7 @@ function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, title
       <div className="flex flex-col gap-1">
         <div className="px-1 text-[13px] font-normal leading-[18px] text-ink-secondary">{t("botProfile.share.whoHasAccess")}</div>
         <ul className="flex flex-col" aria-label={t("botProfile.share.whoHasAccess")} data-bot-share-access>
-          <AccessModeRow bot={bot} editable={visibility} />
+          <AccessModeRow bot={{ ...bot, grants }} editable={visibility} {...(showSearch ? { search: searchRef } : {})} />
           <Row
             {...(ownerId ? { "data-grant": `user:${ownerId}` } : {})}
             data-bot-share-owner

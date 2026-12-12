@@ -21,7 +21,7 @@ export const DESKTOP_WINDOW_FOCUS_EVENT = "sagax:window-focus";
 const FOCUS_OVERLAYS = "dialog[open], [role=alertdialog], [aria-modal=true], [data-anchored-popover], .popover-surface";
 const CONVERSATION_PANE = "[data-side-chat], [data-split-leaf]";
 
-function focusDraftEnd(input: HTMLTextAreaElement, options?: FocusOptions): void {
+export function focusDraftEnd(input: HTMLTextAreaElement, options?: FocusOptions): void {
   input.focus(options);
   const end = input.value.length;
   input.setSelectionRange?.(end, end);
@@ -34,6 +34,14 @@ function isVisible(element: Element): boolean {
 
 function canTypeIn(input: HTMLTextAreaElement): boolean {
   return !input.disabled && !input.readOnly && isVisible(input);
+}
+
+/** A card in the main conversation must never fall through to a side chat. */
+export function composerForCard(card: HTMLElement | null): HTMLTextAreaElement | undefined {
+  if (!card) return;
+  const pane = card.closest(CONVERSATION_PANE);
+  return Array.from((pane ?? card.ownerDocument).querySelectorAll<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR))
+    .find((input) => input.closest(CONVERSATION_PANE) === pane && canTypeIn(input));
 }
 
 /** Prefer the pane the person was using, or the main conversation if focus

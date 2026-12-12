@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, type Message, type useStore } from "@/state/store";
 import type { AskQuestion } from "../../shared/ask-question";
 import { takeQuestionOtherText } from "@/lib/question-other-take";
+import type { PinnedItem } from "@/lib/pending-question";
 import { QuestionCard } from "./QuestionCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,10 +28,13 @@ let composer: HTMLTextAreaElement;
 const dispatch = vi.fn();
 const decides = () => dispatch.mock.calls.map((call) => call[0]).filter((action) => action.type === "decideRequest");
 
-function mount(questions: AskQuestion[]) {
+// #7297: Send now has to identify its own composer, even without a pin.
+const take = (text: string) => takeQuestionOtherText(composer, "t1", undefined, text);
+
+function mount(questions: AskQuestion[], requestId = "req-1") {
   const message = {
     id: "m1", role: "bot", kind: "options", at: 1,
-    card: { title: "Your bot has a question", subtitle: questions[0]!.question, options: [], requestId: "req-1", questionRequest: { version: 1, questions } },
+    card: { title: "Your bot has a question", subtitle: questions[0]!.question, options: [], requestId, questionRequest: { version: 1, questions } },
   } as unknown as Message;
   const store = { state: {}, dispatch } as unknown as ReturnType<typeof useStore>;
   act(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(QuestionCard, { threadId: "t1", bot: { name: "Dev" }, message }) })));
@@ -89,18 +93,64 @@ describe("an answer of their own sends from its field (#4468)", () => {
     expect(decides()).toHaveLength(0);
   });
 
+  it("keeps focus and Send in the originating split even with identical thread ids", () => {
+    const left = document.createElement("div");
+    const right = document.createElement("div");
+    left.dataset.splitLeaf = "left";
+    right.dataset.splitLeaf = "right";
+    const other = composer.parentElement!.cloneNode(true) as HTMLElement;
+    left.append(other);
+    right.append(host, composer.parentElement!);
+    document.body.append(left, right);
+    try {
+      mount([plan, region]);
+      act(() => row("Something else").click());
+      expect(document.activeElement).toBe(composer);
+      expect(takeQuestionOtherText(other.querySelector("textarea"), "t1", undefined, "Wrong")).toBe(false);
+      act(() => { expect(take("Enterprise")).toBe(true); });
+      expect(selectedTab()).toBe("Region");
+      act(() => row("Something else").click());
+      expect(takeQuestionOtherText(composer, "another", undefined, "Wrong")).toBe(false);
+      expect(take("Stale")).toBe(false);
+    } finally {
+      left.remove();
+      right.remove();
+    }
+  });
+
+  it("drops a capture on replacement before the previous request settles", () => {
+    mount([plan, region]);
+    act(() => row("Something else").click());
+    mount([plan, region], "req-2");
+    expect(take("Not an answer")).toBe(false);
+    expect(selectedTab()).toBe("Plan");
+  });
+
+  it("rejects a different pinned request in the same thread and accepts a matching earlier topic", () => {
+    mount([plan, region]);
+    const pin = (requestId: string) => ({
+      kind: "question", threadId: "t1", message: { card: { requestId } },
+    }) as PinnedItem;
+    act(() => row("Something else").click());
+    expect(takeQuestionOtherText(composer, "t1", pin("req-2"), "Wrong")).toBe(false);
+    expect(take("Stale")).toBe(false);
+    act(() => row("Something else").click());
+    act(() => { expect(takeQuestionOtherText(composer, "main", pin("req-1"), "Enterprise")).toBe(true); });
+    expect(selectedTab()).toBe("Region");
+  });
+
   it("a set: Something else focuses the composer, and the next send answers that question then the last", () => {
     mount([plan, region]);
     expect(host.querySelector("[role=tablist]")).not.toBeNull();
     act(() => row("Something else").click());
     expect(host.querySelector("textarea")).toBeNull();
     expect(document.activeElement).toBe(composer);
-    act(() => { expect(takeQuestionOtherText("Enterprise")).toBe(true); });
+    act(() => { expect(take("Enterprise")).toBe(true); });
     expect(decides()).toHaveLength(0);
     expect(selectedTab()).toBe("Region");
     expect(host.textContent).toContain("1 of 2 answered");
     act(() => row("Something else").click());
-    act(() => { expect(takeQuestionOtherText("North")).toBe(true); });
+    act(() => { expect(take("North")).toBe(true); });
     expect(decides()).toHaveLength(1);
     expect(decides()[0]!.message).toContain("Enterprise");
     expect(decides()[0]!.message).toContain("North");
@@ -109,7 +159,7 @@ describe("an answer of their own sends from its field (#4468)", () => {
   it("a set: a composer answer on the first question moves on, then a pick sends", () => {
     mount([plan, region]);
     act(() => row("Something else").click());
-    act(() => { takeQuestionOtherText("Enterprise"); });
+    act(() => { take("Enterprise"); });
     expect(decides()).toHaveLength(0);
     expect(selectedTab()).toBe("Region");
     act(() => row("East").click());
@@ -125,9 +175,9 @@ describe("an answer of their own sends from its field (#4468)", () => {
     // back to a preset answer: the card moves on, the armed send goes with it
     act(() => row("Pro").click());
     expect(selectedTab()).toBe("Region");
-    expect(takeQuestionOtherText("Enterprise")).toBe(false);
+    expect(take("Enterprise")).toBe(false);
     // the next composer send is not eaten by the settled card
-    expect(takeQuestionOtherText("hello there")).toBe(false);
+    expect(take("hello there")).toBe(false);
   });
 
   it("a settled card never eats the composer: the card answered elsewhere disarms it", () => {
@@ -140,7 +190,7 @@ describe("an answer of their own sends from its field (#4468)", () => {
     const store = { state: {}, dispatch } as unknown as ReturnType<typeof useStore>;
     act(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(QuestionCard, { threadId: "t1", bot: { name: "Dev" }, message }) })));
     expect(host.querySelector("textarea")).toBeNull();
-    expect(takeQuestionOtherText("hello there")).toBe(false);
+    expect(take("hello there")).toBe(false);
   });
 
   it("a set answered elsewhere first: the composer answer on the last question owed sends at once", () => {
@@ -149,7 +199,7 @@ describe("an answer of their own sends from its field (#4468)", () => {
     act(() => row("West").click());
     expect(selectedTab()).toBe("Plan");
     act(() => row("Something else").click());
-    act(() => { takeQuestionOtherText("Enterprise"); });
+    act(() => { take("Enterprise"); });
     expect(decides()).toHaveLength(1);
   });
 

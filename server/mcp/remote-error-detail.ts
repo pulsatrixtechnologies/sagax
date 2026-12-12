@@ -23,9 +23,16 @@ export function jsonErrorDetail(parsed: unknown): string | undefined {
   return supported.length ? `${said} (supported: ${supported.join(", ")})` : said;
 }
 
-/** Reads the refusal's JSON body and returns its words, or nothing when it is not JSON, too big, late or cancelled.
- * Always lets go of the body. */
-export async function readHttpErrorDetail(response: Response, signal?: AbortSignal): Promise<string | undefined> {
+/** The JSON-RPC code in that same body, when it is a whole number. Kept beside the words so a caller can act on the
+ * code without reading the language of the message. */
+function jsonErrorCode(parsed: unknown): number | undefined {
+  if (!isRecord(parsed) || !isRecord(parsed.error) || !Number.isSafeInteger(parsed.error.code)) return undefined;
+  return parsed.error.code as number;
+}
+
+/** Reads the refusal's JSON body and returns its words and its JSON-RPC code, or nothing when it is not JSON, too big,
+ * late or cancelled. Always lets go of the body. */
+export async function readHttpErrorDetail(response: Response, signal?: AbortSignal): Promise<{ detail?: string; code?: number } | undefined> {
   const mime = (response.headers.get("content-type") ?? "").split(";", 1)[0]!.trim().toLowerCase();
   if ((mime !== "application/json" && !mime.endsWith("+json")) || signal?.aborted || !response.body) {
     void response.body?.cancel().catch(reportBackgroundError);
@@ -47,7 +54,10 @@ export async function readHttpErrorDetail(response: Response, signal?: AbortSign
       if (bytes > ERROR_BODY_MAX_BYTES) return undefined;
       text += decoder.decode(next.value, { stream: true });
     }
-    return jsonErrorDetail(JSON.parse(text + decoder.decode()));
+    const parsed: unknown = JSON.parse(text + decoder.decode());
+    const detail = jsonErrorDetail(parsed);
+    const code = jsonErrorCode(parsed);
+    return detail === undefined && code === undefined ? undefined : { detail, code };
   } catch {
     return undefined; // not JSON after all, or the connection dropped: the status still stands
   } finally {

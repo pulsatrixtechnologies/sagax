@@ -26,8 +26,10 @@ export class McpHttpError extends Error {
   readonly retryAfterMs: number | undefined;
   /** What the server said in the JSON body of a refused request, as sent: hide what is configured before showing it. */
   readonly responseDetail: string | undefined;
+  /** JSON-RPC code from that same body, when the server sent a whole number. */
+  readonly responseCode: number | undefined;
 
-  constructor(kind: McpHttpFailure, message: string, status?: number, wwwAuthenticate?: string, retryAfterMs?: number, responseDetail?: string) {
+  constructor(kind: McpHttpFailure, message: string, status?: number, wwwAuthenticate?: string, retryAfterMs?: number, responseDetail?: string, responseCode?: number) {
     super(message);
     this.name = "McpHttpError";
     this.kind = kind;
@@ -35,6 +37,7 @@ export class McpHttpError extends Error {
     this.wwwAuthenticate = wwwAuthenticate;
     this.retryAfterMs = retryAfterMs;
     this.responseDetail = responseDetail;
+    this.responseCode = responseCode;
   }
 }
 
@@ -92,11 +95,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** The server named the protocol revision as what it refused (HTTP 400, or a JSON-RPC error). Any other refusal stands. */
+/** JSON-RPC code a server sends when the protocol revision it was offered is one it refuses. */
+const REVISION_REFUSED = -32022;
+
+/** The offered revision was refused: that code, whatever language the words use, or words that name the protocol
+ * revision. Any other refusal stands. A later call is not asked again; only initialize uses this. */
 function explicitVersionRefusal(error: unknown): boolean {
   const named = (text: string) => /protocol[\s_-]?version/i.test(text);
-  if (error instanceof McpRpcError) return error.code === -32022 || named(error.detail);
-  return error instanceof McpHttpError && error.kind === "status" && error.status === 400 && named(error.responseDetail ?? "");
+  if (error instanceof McpRpcError) return error.code === REVISION_REFUSED || named(error.detail);
+  return error instanceof McpHttpError && error.kind === "status" && error.status === 400 && (error.responseCode === REVISION_REFUSED || named(error.responseDetail ?? ""));
 }
 
 /** Validate private proxy configuration without including secrets in errors. */
@@ -238,8 +245,8 @@ function drain(response: Response): void {
 /** The failure for a request the server refused: its status, its sign-in challenge, how long it asks to wait, and what
  * it said in a JSON body. */
 async function refused(response: Response, signal: AbortSignal): Promise<McpHttpError> {
-  const detail = await readHttpErrorDetail(response, signal);
-  return new McpHttpError("status", `HTTP ${response.status}`, response.status, response.headers.get("www-authenticate") ?? undefined, parseRetryAfter(response.headers.get("retry-after")), detail);
+  const body = await readHttpErrorDetail(response, signal);
+  return new McpHttpError("status", `HTTP ${response.status}`, response.status, response.headers.get("www-authenticate") ?? undefined, parseRetryAfter(response.headers.get("retry-after")), body?.detail, body?.code);
 }
 
 export class RemoteMcpClient {

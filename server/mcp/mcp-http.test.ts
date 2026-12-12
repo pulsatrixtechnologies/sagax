@@ -188,6 +188,47 @@ describe("the protocol revision", () => {
     expect(offered).toEqual(["2025-11-25", "2025-06-18"]);
   });
 
+  it("retries initialize once on the revision error code, in any language, and does not replay a later call", async () => {
+    // The code in the bounded HTTP body is the signal. Words that do not name "protocol version" must still get one retry.
+    for (const message of ["Unsupported MCP revision", "Révision MCP refusée"]) {
+      const seen: string[] = [];
+      client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, { fetch: async (_url, init) => {
+        const frame = JSON.parse(String(init?.body)) as { id?: number; method?: string; params?: { protocolVersion?: string } };
+        const headers = new Headers(init?.headers);
+        const revision = frame.params?.protocolVersion ?? headers.get("mcp-protocol-version") ?? "-";
+        seen.push(`${frame.method}:${revision}:${headers.get("mcp-session-id") ?? "-"}`);
+        const laterList = frame.method === "tools/list" && seen.filter((line) => line.startsWith("tools/list:")).length > 1;
+        if ((frame.method === "initialize" && frame.params?.protocolVersion === "2025-11-25") || laterList) {
+          return new Response(JSON.stringify({
+            jsonrpc: "2.0", id: frame.id,
+            error: { code: -32022, message, data: { supported: ["2025-06-18"] } },
+          }), { status: 400, headers: { "content-type": "application/json" } });
+        }
+        if (frame.id === undefined) return new Response(null, { status: 202 });
+        const result = frame.method === "initialize"
+          ? { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "lab", version: "1" } }
+          : { tools: [{ name: "notes" }] };
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }), {
+          headers: { "content-type": "application/json", ...(frame.method === "initialize" ? { "mcp-session-id": "sess-kept" } : {}) },
+        });
+      } });
+      await client.initialize("fixture", AbortSignal.timeout(5_000));
+      await expect(client.request("tools/list", {}, AbortSignal.timeout(5_000))).resolves.toEqual({ tools: [{ name: "notes" }] });
+      const before = seen.length;
+      const later = await client.request("tools/list", {}, AbortSignal.timeout(5_000)).catch((error: unknown) => error);
+      expect(later, message).toMatchObject({ kind: "status", status: 400, responseCode: -32022 });
+      expect(seen.slice(0, before), message).toEqual([
+        "initialize:2025-11-25:-",
+        "initialize:2025-06-18:-",
+        "notifications/initialized:2025-06-18:sess-kept",
+        "tools/list:2025-06-18:sess-kept",
+      ]);
+      expect(seen.slice(before).some((line) => line.startsWith("initialize:")), "a later refusal does not open the handshake again").toBe(false);
+      await client.close();
+      client = undefined;
+    }
+  });
+
   it("does not ask again when the refusal is not about the revision", async () => {
     let initializes = 0;
     client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, { fetch: async (_url, init) => {

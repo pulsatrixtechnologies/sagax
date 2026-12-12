@@ -18,7 +18,7 @@
 // the feature.
 
 import { newId } from "../contracts.ts";
-import { chatFollowups, saveChatFollowup, settleChatFollowups } from "../messages/message-db.ts";
+import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "../messages/message-db.ts";
 import { drainCoalesceHead, WAITING_LINES_COALESCE_WINDOW_MS } from "../admission.ts";
 import { SAFE_POINT_NOTE } from "../safe-point-preempt.ts";
 import { spokenLineFields } from "../voice/live-call-record.ts";
@@ -124,6 +124,26 @@ export interface HeldSteerQueue {
   items: QueueEntry["items"];
 }
 
+/** What a waiting line's durable row keeps beside its payload: `front`, the
+ * send was queued ahead of the line (a priority prompt). A row written before
+ * this was kept has none and takes its place in the order it was written. */
+type PlacedPayload = FollowupPayload & { front?: boolean };
+
+/** Puts a waiting line in its thread's queue: at the end, or with `front`
+ * ahead of the thread's other lines, the thread itself ahead of the same
+ * bot's other waiting threads. A live send and a restart both place a line
+ * here, in the order the rows were written, so the two orders cannot drift
+ * (upstream #8031). */
+function placeQueuedItem(threadId: string, entry: QueueEntry, item: QueueEntry["items"][number], front: boolean): void {
+  if (front) {
+    entry.items.unshift(item);
+    promoteSteerQueue(threadId, entry);
+  } else {
+    entry.items.push(item);
+    queues.set(threadId, entry);
+  }
+}
+
 export function restoreSteeredMessages(): void {
   queues.clear();
   for (const row of chatFollowups("bot")) {
@@ -132,9 +152,9 @@ export function restoreSteeredMessages(): void {
     if (entry.botId !== row.ownerId) throw new Error("queued task belongs to another bot");
     // A 1:1 line is only ever stamped "call" ("api" belongs to channel
     // rows), and only a spoken line keeps the call's id.
-    const { via, callId, origin: storedOrigin, ...payload } = row.payload;
+    const { via, callId, origin: storedOrigin, front, ...payload } = row.payload as PlacedPayload;
     const origin = workOriginSchema.safeParse(storedOrigin);
-    entry.items.push({
+    placeQueuedItem(row.threadId, entry, {
       ...payload,
       ...spokenLineFields(via, callId),
       ...(origin.success ? { origin: origin.data } : {}),
@@ -143,8 +163,7 @@ export function restoreSteeredMessages(): void {
       // rows queued before timestamps were kept read as queued at restore
       // time: the burst was still live when the restart interrupted it
       queuedAt: row.payload.queuedAt ?? Date.now(),
-    });
-    queues.set(row.threadId, entry);
+    }, front === true);
   }
 }
 const listeners = new Set<() => void>();
@@ -207,14 +226,9 @@ export function queueSteeredMessage(
     ...(options.existingMessageId ? { existingMessageId: options.existingMessageId } : {}),
     ...(options.aiClient ? { aiClient: true } : {}),
   };
-  saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: item });
-  if (options.front) {
-    entry.items.unshift(item);
-    promoteSteerQueue(threadId, entry);
-  } else {
-    entry.items.push(item);
-    queues.set(threadId, entry);
-  }
+  const placed: PlacedPayload = options.front ? { ...item, front: true } : item;
+  saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: placed });
+  placeQueuedItem(threadId, entry, item, options.front === true);
   changed();
   return { id };
 }

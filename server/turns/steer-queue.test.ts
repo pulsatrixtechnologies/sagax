@@ -186,6 +186,43 @@ describe("steer-queue module", () => {
     expect(String(run.mock.calls[0][2]).startsWith("first")).toBe(true);
   });
 
+  // Upstream #8031: the place of a send queued ahead of the line was kept
+  // in memory only. A restart read the rows back in the order they were
+  // written, so the send meant to go first went last.
+  it("keeps a front-queued send first after a restart", () => {
+    const bot = fakeBot("bot-front-restart", "thread-front-restart", false);
+    const store = fakeStore([bot]);
+    queueSteeredMessage(bot.id, bot.threadId, "later", { reason: "capacity" });
+    queueSteeredMessage(bot.id, bot.threadId, "first", { reason: "capacity", front: true });
+    queueSteeredMessage(bot.id, bot.threadId, "last", { reason: "capacity" });
+    restoreSteeredMessages(); // a restart reads the order back from the durable rows
+    expect(queuedSteerSnapshot((botId) => botId === bot.id)[bot.threadId]?.map((line) => line.text)).toEqual(["first", "later", "last"]);
+    const run = vi.fn();
+    drainSteeredMessages(store, run);
+    expect(String(run.mock.calls[0][2]).startsWith("first")).toBe(true);
+  });
+
+  it("keeps a priority send's thread ahead of the same bot's waiting line after a restart", () => {
+    queueSteeredMessage("bot-restart-other", "thread-restart-other", "other", { reason: "capacity" });
+    queueSteeredMessage("bot-restart-front", "thread-restart-later", "later", { reason: "capacity" });
+    queueSteeredMessage("bot-restart-front", "thread-restart-first", "first", { reason: "capacity", front: true });
+    restoreSteeredMessages();
+    expect(queuedThreadPosition("bot-restart-other", "thread-restart-other")).toBe(1);
+    expect(queuedThreadPosition("bot-restart-front", "thread-restart-first")).toBe(1);
+    expect(queuedThreadPosition("bot-restart-front", "thread-restart-later")).toBe(2);
+  });
+
+  it("keeps the newest of two front-queued sends first after a restart, as before it", () => {
+    const bot = fakeBot("bot-front-twice", "thread-front-twice", false);
+    queueSteeredMessage(bot.id, bot.threadId, "waiting", { reason: "capacity" });
+    queueSteeredMessage(bot.id, bot.threadId, "urgent", { reason: "capacity", front: true });
+    queueSteeredMessage(bot.id, bot.threadId, "more urgent", { reason: "capacity", front: true });
+    const live = queuedSteerSnapshot((botId) => botId === bot.id)[bot.threadId]?.map((line) => line.text);
+    expect(live).toEqual(["more urgent", "urgent", "waiting"]);
+    restoreSteeredMessages();
+    expect(queuedSteerSnapshot((botId) => botId === bot.id)[bot.threadId]?.map((line) => line.text)).toEqual(live);
+  });
+
   it("preserves self-opened request provenance through persistence and a capacity wait", () => {
     const bot = fakeBot("bot-self-provenance", "thread-self-provenance", true);
     const store = fakeStore([bot]);

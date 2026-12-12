@@ -96,6 +96,17 @@ describe("ops", () => {
     expect(reader.body.items).toMatchObject([{ threadId: "t-room", title: "Moon harbor" }]);
   });
 
+  it("an administrator who reads the room still needs to be a recipient", async () => {
+    const { console } = setup({
+      problems: () => ["pr_beck", "pr_admin"].map(person => ({
+        ...problem(person, "failed", "rate_limited"), roomAudience: [person], threadId: "t-room",
+      })),
+      roomReadable: () => true,
+    });
+    const response = await console.call("GET", "incidents", { principalId: "pr_admin", ownOnly: false });
+    expect(response.body.items.map((item: { id: string }) => item.id)).toEqual(["pr_admin"]);
+  });
+
   it("incidents of a shared bot: a member reads only the rows of their own conversations, an administrator reads all (D-20261210-003)", async () => {
     // One bot of pr_ada's shared with pr_beck, one bot of pr_beck's own. Each row records whose conversation it is;
     // the last row of the shared bot was written before that, and names no one.

@@ -1179,7 +1179,9 @@ cause the person reads in the thread (redacted, at most 300 characters),
 never a message; a routine failure carries `routineId`.
 
 Room incidents recorded under D-20261212-007 are visible only to the
-report recipients, including when an administrator opens the console.
+report recipients who can still read the room. An administrator needs
+both conditions too. The role alone grants no room membership or access
+to another person's report. Overview still counts failures by reason.
 For other incidents each row records the person whose conversation the
 thread is (the bot's owner for a thread that records no one). A member
 under the `own-bot` grant reads the rows of their own bots whose person is

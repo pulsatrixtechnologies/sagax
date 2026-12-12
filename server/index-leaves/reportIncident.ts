@@ -1,6 +1,6 @@
 // @ts-nocheck
 /** reportIncident (#1388). Pure move from server/index.ts. */
-import type { GroupRecord } from "../store.ts";
+import { roomIncidentAudience, roomTurnNode } from "./roomIncidentAudience.ts";
 import { isRoom } from "../rooms/room-ask-cards.ts";
 import { admit } from "../admission.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -16,37 +16,30 @@ import { CONFIDENTIAL_INCIDENT_TEXT } from "../threads/confidential-threads.ts";
 import { queueSteeredMessage } from "../turns/steer-queue.ts";
 export type Host = Record<string, any>;
 
-// D-20261212-007. The admitted request survives later messages in a busy
-// room. The sandbox principal can be the room creator, even for a wake.
-function roomInitiator(host: Host, threadId: string): string | undefined {
-  const request = host.groupApprovalRequests.get(threadId);
-  const trigger = host.turnTriggers.get(threadId);
-  if (request) {
-    const line = host.store.messagesFor(threadId).find((row) => row.id === request.messageId);
-    return line?.sender?.id ?? (trigger?.kind === "owner" ? host.localPrincipalId() : trigger?.principalId);
-  }
+// A card resume may have no live admission. The runtime root keeps the
+// original message id even if the access speaker now reflects a later line.
+function roomInitiator(host: Host, threadId: string, botId: string): string | undefined {
+  const admitted = host.groupApprovalRequests.get(threadId);
+  const node = admitted ? undefined : roomTurnNode(host, threadId, botId);
+  const root = node?.parentId ? host.coordinator.node(node.rootId) : node;
+  const messageId = admitted?.messageId ?? (root?.threadId === threadId ? root.request : undefined);
   const speaker = host.turnSpeakers.get(threadId);
+  if (messageId) {
+    const line = host.store.messagesFor(threadId).find((row) => row.id === messageId);
+    if (line?.sender?.id) return line.sender.id;
+  }
+  // Triggers can survive a previous turn on this thread.
+  if (speaker?.origin === "person") return speaker.principalId;
+  const trigger = host.turnTriggers.get(threadId);
+  if (admitted) return trigger?.kind === "owner" ? host.localPrincipalId() : trigger?.principalId;
   if (speaker?.origin === "peer") return speaker.principalId || host.peerOwnerPrincipal(speaker);
   if (speaker?.origin === "owner-routine") return speaker.principalId;
   if (trigger?.kind === "routine") return trigger.runAsPrincipalId;
-  const generation = host.activeInternalGenerationByThread.get(threadId);
-  const node = host.directCoordinationSettlers.get(generation)?.nodeId ?? generation;
-  const parent = node && host.coordinator.node(node)?.parentId;
-  const botId = parent ? host.coordinator.node(parent)?.botId : trigger?.botId;
-  if (botId) {
-    const source = host.store.bot(botId);
+  const sourceBotId = node?.parentId ? host.coordinator.node(node.parentId)?.botId : trigger?.botId;
+  if (sourceBotId) {
+    const source = host.store.bot(sourceBotId);
     if (source) return host.effectiveBotOwner(source);
   }
-}
-
-// Use the same read verdict as the room thread, including team membership.
-// An unknown or departed automation principal gives no rights outside it.
-export function roomIncidentAudience(host: Host, group: GroupRecord, principal?: string, fallback = true): string[] {
-  const person = principal?.trim().toLowerCase();
-  const readers = host.principals.list()
-    .filter((entry) => !entry.disabledAt && !entry.erasedAt && host.groupVisible(group, entry.id))
-    .map((entry) => entry.id.trim().toLowerCase());
-  return person && readers.includes(person) ? [person] : fallback ? readers : [];
 }
 
 export function createReportIncident(getHost: () => Host): any {
@@ -59,9 +52,10 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
   const botOwner = String(host.effectiveBotOwner(bot) ?? "").trim().toLowerCase();
   let roomAudience: string[] | undefined;
   if (org && isRoom(group)) {
-    const writer = !input.routine && host.groupApprovalRequests.has(threadId);
-    const principal = input.routine ? input.routine.runAs : roomInitiator(host, threadId);
-    roomAudience = roomIncidentAudience(host, group, principal, !writer);
+    const principal = input.routine
+      ? host.effectiveRunAs({ botId: bot.id, runAs: input.routine.runAs })
+      : roomInitiator(host, threadId, bot.id);
+    roomAudience = roomIncidentAudience(host, group, principal);
   }
   const recipients = roomAudience ?? [org && task ? host.privateThreadOwner(task, botOwner) : botOwner];
   const attribution = {

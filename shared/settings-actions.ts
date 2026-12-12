@@ -30,8 +30,7 @@ import { contextUsagePercent } from "./context-usage.ts";
 import { vaultListing } from "./settings-vault-listing.ts";
 import { addBotOrgAccountSettings } from "./bot-org-account-settings.ts";
 
-// The row's shape and its parts live in shared/settings-spec.ts, so the files
-// that add rows here do not import this table back.
+// Row types live in settings-spec.ts so contributors need no import back to this table.
 export { SETTING_FAMILIES } from "./settings-spec.ts";
 export type { SettingCard, SettingClassContext, SettingDevice, SettingFamily, SettingIds, SettingRead, SettingRoute, SettingSpec, SettingTarget, SettingValue } from "./settings-spec.ts";
 import type { SettingClassContext, SettingFamily, SettingIds, SettingRead, SettingSpec, SettingTarget, SettingValue } from "./settings-spec.ts";
@@ -333,7 +332,7 @@ add({
 add({
   key: "bot.toolsLeftOut", family: "bot", target: "bot", value: "object",
   label: "Tools the bot stopped listing up front because it never uses them (each one is still found by search when needed): get lists them and the ones kept listed always; set {bringAllBack: true} brings every one back, {tool: <server>/<tool>, alwaysListed: true|false} keeps one listed always or gives it back to the rule. Takes effect at the bot's next conversation",
-  where: "Settings > Developer > Per bot > Tool selection",
+  where: "Settings > General > Advanced > Per bot > Tool selection",
   read: (ids) => ({ path: `/api/bots/${enc(ids.target!)}/capabilities`, shape: (v) => (v as { toolKeep?: unknown } | null)?.toolKeep ?? { leftOut: [], alwaysListed: [] } }),
   write: (ids, v) => {
     const r = (v ?? {}) as { bringAllBack?: unknown; tool?: unknown; alwaysListed?: unknown };
@@ -1285,8 +1284,8 @@ addRemoteAccessSettings(add); addComputerOrderSettings(add);
   device("device.microphone", "string", "Microphone used for voice on this device (get lists them; set an id, a name, or default)", "Settings > General > Input");
   device("device.keepAwake", "boolean", "Keep this computer awake for scheduled routines (desktop app)", "Settings > Routines > Keep awake");
   device("device.remoteAccess", "boolean", "Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices)", "Settings > Permissions > Devices > Remote access");
-  device("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
-  device("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));
+  device("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Permissions > Devices > Add a device");
+  device("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Permissions > My devices > Remove", always("own", "delete"));
   device("device.computerSharing", "object", "Share this computer with a saved organization server ({server, terminal?, computer?, folders?: [{path, write}]}, or {server, revoke: true}; get lists each server's sharing). A new folder is chosen by the person; the desktop app confirms the change on its own screen", "Settings > Servers > server > Computer access");
   device("device.serverMode", "enum:leave", "Server mode of the desktop app (get: the server it is locked to; leave signs out of it and returns to the launch screen)", "Settings > General > Server > Change");
   device("device.haptics", "boolean", "Haptic feedback (iPhone app)", "iPhone: Settings > General > Appearance > More appearance > Haptics");

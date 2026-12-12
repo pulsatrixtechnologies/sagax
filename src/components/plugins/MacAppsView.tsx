@@ -79,7 +79,7 @@ export function MacAppsInstalledSection({
   status: MacAppsSetupStatus | null;
   onOpen: (app: MacAppSetupId) => void;
   variant?: "catalog" | "manage";
-  /** the Mac chip's footer: "Your other devices are in Settings › Manage devices" */
+  /** the Mac chip's footer: "Your other devices are in Settings › Permissions › Manage devices" */
   onDevices?: () => void;
 }) {
   return (

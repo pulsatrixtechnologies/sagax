@@ -39789,6 +39789,16 @@
         }
       }
     },
+    "Idle Claude threads with a big context get one cache read every 50 minutes for the window set in Settings → Account → Advanced.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les fils Claude inactifs avec un gros contexte reçoivent une lecture de cache toutes les 50 minutes pour la fenêtre réglée dans Réglages → Compte → Avancé."
+          }
+        }
+      }
+    },
     "Idle Claude threads with a big context get one cache read every 50 minutes for the window set in Settings → Models.": {
       "localizations": {
         "fr": {

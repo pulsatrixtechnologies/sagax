@@ -214,7 +214,7 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 - Suggestions de suite : jusqu'à trois pastilles sous la dernière bulle écrite
   d'un tour terminé, après les actions de la réponse. Un appui remplit le
   compositeur et place le curseur à la fin. Un nouvel envoi retire les
-  pastilles. Réglages > Apparence > Conversation donne le choix de les afficher.
+  pastilles. Réglages > Général > Apparence > Plus d'apparence > Conversation donne le choix de les afficher.
 - Compositeur : une capsule flottante, détachée du bas, largeur de la colonne. À gauche
   un bouton +, au centre « Message » suivi du nom du bot, à droite le micro (dictée)
   puis un bouton rond plein à la couleur du bot (mode voix). Le + ouvre un petit menu
@@ -776,7 +776,7 @@ page de contenu avec une bannière d'annonce ; JC a corrigé : modal.
 
 - Après une mise à jour (une fois par version, jamais à la première installation, jamais
   en build de développement) : la fenêtre « What's new » s'ouvre seule.
-- Depuis Réglages > Mises à jour > À propos > Notes de version, le menu du compte et la
+- Depuis Réglages > Général > Mises à jour > À propos > Notes de version, le menu du compte et la
   palette : même fenêtre en mode parcours (sélecteur de version, « depuis ma dernière
   version »).
 - La boîte « Mise à jour prête » garde son propre dépli « What's new » avec les notes de
@@ -838,10 +838,10 @@ dessous (« écran de » suivi du nom du bot).
   distant occupe toute la largeur ou toute la hauteur libre à ses propres proportions,
   collé sous la rangée du haut comme la page du navigateur, sans bande vide au-dessus, et
   suit chaque redimensionnement du panneau et de la fenêtre.
-- Réglages de l'ordinateur (Réglages > Ordinateur) : exécution sur cet ordinateur
+- Réglages de l'ordinateur (Réglages > Autorisations > Cet ordinateur) : exécution sur cet ordinateur
   (demander, toujours, jamais), routage du trafic par cet ordinateur avec une phrase
   qui dit l'état actuel, liste des appareils (icône, nom, point vert « en ligne
-  maintenant » ou « ouvert il y a 4 h »), puis Mettre à jour (pilule grise) et
+  maintenant » ou « ouvert il y a 4 h »), puis, dans Réglages > Bot > Ordinateur des bots, Mettre à jour (pilule grise) et
   Réinitialiser (pilule rouge) avec leur conséquence écrite. iPhone : Réinitialiser en
   texte rouge dans sa carte, la note « un seul ordinateur partagé par tes bots »,
   l'espace disque en valeur.
@@ -966,8 +966,7 @@ mascottes restent ceux de Sagax. Jamais de texte juridique ou d'assets tiers rec
 
 **Placement.** Connecter des apps > Installés : section « Ce Mac » avec la rangée
 Messages (sous-titre On / Off / À configurer sur le Mac). « Tout voir » ouvre le hub
-Mac. La fiche Messages est aussi joignable depuis Réglages > Ordinateur (raccourci
-qui ouvre Connecter des apps sur Mac > Messages). Sur un serveur d'organisation ou
+Mac. La fiche Messages se trouve dans Connexions > Ce Mac > Messages. Sur un serveur d'organisation ou
 hors Mac, la fiche dit que Messages reste dans l'app Mac de la personne.
 
 **Bureau (Electron solo sur darwin).**
@@ -1230,7 +1229,7 @@ les deux diffèrent.**
   couleur et son nom, puis les chiffres dessous (coût, part, tours) ; puis le graphique
   de la période en aire (`UsageChartCard`, `shape="area"`) sur la même grille légère,
   avec une étiquette de jour à intervalles réguliers.
-- Réglages > Fournisseurs n'affiche plus « Ce qui sert quoi » ni la carte Modèles.
+- Réglages > Compte > Comptes connectés n'affiche plus « Ce qui sert quoi » ni la carte Modèles.
   « Modèles et taille du contexte » est une rangée d'Avancé ; les défauts des nouveaux
   bots ouvrent cette page ; « Titres de conversation générés » est un interrupteur de
   Général > Avancé > Fonctions expérimentales.
@@ -3673,7 +3672,7 @@ Read on the installed reference app's bundle (2026-11-13), values only.
   columns and the borderless rows above. Settings and Window stay out (the
   iPad has neither chord).
 
-### 8.10 Settings > Providers: the list, Add and a provider's page (#4329 lot 1, #4376)
+### 8.10 Settings > Account > Connected accounts: the list, Add and a provider's page (#4329 lot 1, #4376)
 
 The reference app has no provider list of its own; its pattern for "pick
 one, connect, done" is the Connections row of 8.9, and Providers follows it.

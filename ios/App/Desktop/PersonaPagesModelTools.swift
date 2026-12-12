@@ -164,7 +164,7 @@ struct PersonaModelPage: View {
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 DesktopText(Text("Keep prompt cache warm"), size: 15, weight: .medium, line: 22)
-                DesktopText(Text("Idle Claude threads with a big context get one cache read every 50 minutes for the window set in Settings → Models."),
+                DesktopText(Text("Idle Claude threads with a big context get one cache read every 50 minutes for the window set in Settings → Account → Advanced."),
                             color: \.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

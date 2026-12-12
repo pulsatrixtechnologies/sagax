@@ -54,7 +54,7 @@ const CONDITIONS: Array<{ when: string; profile: Partial<CatalogProfile> }> = [
   { when: "when a Perspicax profile is mounted for the person speaking", profile: { claims: true } },
   { when: "when the bot has a voice configured", profile: { voiceNotes: true } },
   { when: "during a live phone call", profile: { voiceCall: true } },
-  { when: "when Settings > Developer > Experimental > Meeting notetaker is on", profile: { meetings: true } },
+  { when: "when Settings > General > Advanced > Experimental > Meeting notetaker is on", profile: { meetings: true } },
   { when: "when computer sharing is on", profile: { sharedComputers: true } },
   { when: "when skill authoring is on", profile: { skillAuthoring: true } },
   { when: "with the agent-to-agent API (direct turns)", profile: { agentApi: true } },
@@ -342,12 +342,12 @@ function engineSections(root: string): KnowledgeSection[] {
     id: `engine:${engine.id}`,
     kind: "engine" as const,
     title: `Engine ${engine.name}`,
-    where: "Settings > Models; a bot's model picker",
-    text: `${engine.name} (${engine.id}) ${engine.version} is preinstalled in the Sagax server image${engine.redistributable === false ? " built for your own servers (its licence is not open source)" : ""}. On the desktop the person signs in or installs it from Settings > Models.`,
+    where: "Settings > Account > Advanced; a bot's model picker",
+    text: `${engine.name} (${engine.id}) ${engine.version} is preinstalled in the Sagax server image${engine.redistributable === false ? " built for your own servers (its licence is not open source)" : ""}. On the desktop the person signs in or installs it from Settings > Account > Advanced.`,
     source: "engines.lock.json",
   }));
   for (const engine of lock.notPreinstalled ?? []) {
-    out.push({ id: `engine:${engine.id}`, kind: "engine", title: `Engine ${engine.name}`, where: "Settings > Models", text: `${engine.name} is not preinstalled on the server image: ${engine.reason}`, source: "engines.lock.json" });
+    out.push({ id: `engine:${engine.id}`, kind: "engine", title: `Engine ${engine.name}`, where: "Settings > Account > Advanced", text: `${engine.name} is not preinstalled on the server image: ${engine.reason}`, source: "engines.lock.json" });
   }
   return out;
 }

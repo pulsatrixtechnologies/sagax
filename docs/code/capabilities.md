@@ -1544,7 +1544,7 @@ search row that stays on top when the page scrolls (the search with its sort, Bo
 sections: Recommended for you, **This Mac** (`MacAppsInstalledSection variant="catalog"`), the engines'
 connectors, the console's, the categories, and "Add a custom connector". The featured banner is gone: its
 picks are Recommended's rows, its vendors the console's rows. The Mac chip shows This Mac alone with
-"Your other devices are in Settings › Manage devices". "+ Add" lost "From the catalog" and "From a
+"Your other devices are in Settings › Permissions › Manage devices". "+ Add" lost "From the catalog" and "From a
 marketplace" (they led to the catalog itself); a server's form opens on the manage page.
 
 The **manage page** (tab `installed`): "‹ Connections", "Manage plugins and skills", "Connected only" (the

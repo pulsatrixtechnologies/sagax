@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DATA_DIR } from "../../config.ts";
+import { enginesBinDir } from "../../engines/engine-install.ts";
+import { ProviderRegistry } from "../../harness/registry.ts";
 import * as procs from "../../procs.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { KimiAgentDriver } from "./kimi.ts";
@@ -51,26 +54,47 @@ it("detects a newly installed and then signed-in fake Kimi without recreating th
 });
 
 // #7546: an engine CLI a person installed somewhere of their own inside the
-// data folder (outside the folders Sagax installs engines into) must still be
-// found and run: Sagax has no bot box, every engine process is a child of this
-// server, and it reads the data folder as it is on disk. The check answers with
-// the version, never "isn't installed".
+// data folder the product reads (SAGAX_DATA_DIR, server/config.ts) but outside
+// the folders Sagax installs engines into (DATA_DIR/tools/npm/bin, the
+// engines bin dir) is found and run by the real discovery path: the registry
+// loads the saved instance configs, and the version check answers with the
+// CLI's version, never "isn't installed". The negative control moves the same
+// file out of the data folder and into the run's temp folder: it must then
+// read missing, so the pass above cannot rest on a copy the machine carries
+// elsewhere.
 it("runs an installed CLI of the data folder outside the engine install folders (#7546)", async () => {
   const data = mkdtempSync(join(tmpdir(), "sagax-probe-data-"));
-  const own = join(data, "my-bin");
-  mkdirSync(own);
+  // The configured data root is the one server/config.ts reads at load time
+  // (server/testing/setup.ts gives every run a throwaway home first); the
+  // instance's folder is a fresh directory under it, outside the engines bin
+  // dir under it.
+  const own = join(DATA_DIR, `own-bin-${process.pid.toString(36)}-${Date.now().toString(36)}`);
+  mkdirSync(own, { recursive: true });
+  expect(join(own, "custom-engine.cjs")).not.toBe(join(enginesBinDir(DATA_DIR), "custom-engine.cjs"));
   const cli = join(own, "custom-engine.cjs");
   writeFileSync(cli, "console.log('custom-engine 1.0.0');\n");
   chmodSync(cli, 0o755);
-  const instance = await KimiAgentDriver.create({
-    instanceId: "fixture", displayName: undefined, enabled: true,
-    environment: {},
-    config: { cli: `${JSON.stringify(process.execPath)} ${JSON.stringify(cli)}`, fullAuto: false },
-  });
+  const configuredCli = { cli: `${JSON.stringify(process.execPath)} ${JSON.stringify(cli)}`, fullAuto: false };
+  const registry = new ProviderRegistry([KimiAgentDriver]);
+  const readOwn = async () => {
+    await registry.load({ own: { driver: "kimiAgent", config: configuredCli } });
+    return (await registry.describe()).find((entry) => entry.instanceId === "own")?.snapshot;
+  };
   try {
-    expect(await instance.snapshot()).toMatchObject({ state: "available", version: "custom-engine 1.0.0" });
+    expect(await readOwn()).toMatchObject({ state: "available", version: "custom-engine 1.0.0" });
+
+    // Negative control: the same file moved out of the data folder reads
+    // missing, and moving it back reads available again. Discovery under the
+    // configured data root is what found the CLI; nothing outside it did.
+    registry.forgetSnapshots();
+    renameSync(cli, join(data, "custom-engine.cjs"));
+    expect(await readOwn()).toMatchObject({ state: "unavailable" });
+    renameSync(join(data, "custom-engine.cjs"), cli);
+    registry.forgetSnapshots();
+    expect(await readOwn()).toMatchObject({ state: "available", version: "custom-engine 1.0.0" });
   } finally {
-    await instance.dispose();
+    await registry.disposeAll();
+    await removeTempDir(own);
     await removeTempDir(data);
   }
 });

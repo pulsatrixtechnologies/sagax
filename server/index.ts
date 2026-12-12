@@ -1650,7 +1650,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
-import { createReportIncident } from "./index-leaves/reportIncident.ts";
+import { createReportIncident, roomIncidentAudience } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
 import { createBotActs } from "./index-leaves/botActs.ts";
@@ -21562,10 +21562,15 @@ routines = new RoutineManager({
     const blocked = run.status === "blocked";
     const title = blocked ? routineRunTitle(notificationBot.name, run, "blocked") ?? "Routine blocked" : routineRunTitle(notificationBot.name, run, "failed");
     // #4250: told once per run and status, a restart included
-    tellPerson(routineRunPerson(run, notificationBot), {
-      key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
-      notification: { notification: deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {}) },
-    });
+    const room = IDENTITY.kind === "perspicax" && run.threadId ? store.groupByThread(run.threadId) : undefined;
+    const audience = isRoom(room) ? roomIncidentAudience(getLeafHost(), room, run.runAs) : undefined;
+    const notice = deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
+    for (const person of audience ?? [routineRunPerson(run, notificationBot)]) {
+      tellPerson(person, {
+        key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
+        notification: { notification: audience && notice ? { ...notice, audience: [person] } : notice },
+      });
+    }
     // 2026-10-30: the bot may look into its own failed run (never a failed wake of its own)
     // 2026-11-01: nor a restart's cut or a missed occurrence (runFailureWakesBot)
     if (runFailureWakesBot(run)) offerProactive({
@@ -33584,6 +33589,10 @@ const orgOpsDeps: OpsDeps = {
   },
   logs: (input) => serverLog.read(input),
   problems: (from) => readProblems(DATA_DIR, { from }),
+  roomReadable: (threadId, person) => {
+    const group = store.groupByThread(threadId);
+    return !!group && groupVisible(group, person);
+  },
   botsOwnedBy: (principalId) => store.bots.filter((bot) => effectiveBotOwner(bot) === principalId).map((bot) => bot.id),
   settings: () => {
     const selection = cfg.newBotDefaults?.profile.modelSelection ?? cfg.defaultModelSelection;

@@ -64,6 +64,7 @@ export interface OpsDeps {
   test(kind: TestKind, id: string, principalId: string | null): Promise<TestResult | null>;
   logs(input: { level: LogLevel | null; limit: number; before: number | null }): { lines: LogLine[]; next: number | null };
   problems(from: number): ProblemRow[];
+  roomReadable?(threadId: string, person: string): boolean;
   /** The ids of the bots a person owns: under the `own-bot` grant, the log
    * lines and incidents of those bots only. Absent: nothing is answered
    * under the grant. */
@@ -215,8 +216,13 @@ function settingsChanges(body: Record<string, unknown>): SettingsChanges | strin
  * the conversation of a person a bot is shared with is that person's, its
  * title and thread id with it (D-20261210-003). A row that records no person
  * (written before 2026-12-10) is left out for a member. An administrator
- * reads every row. */
-function memberReadsIncident(row: ProblemRow, mine: ReadonlySet<string>, viewerId: string): boolean {
+ * reads every private row. Room reports keep their own audience even for admins. */
+function readsIncident(row: ProblemRow, mine: ReadonlySet<string> | null, viewerId: string, deps: OpsDeps): boolean {
+  if (row.roomAudience) {
+    return !!row.threadId && row.roomAudience.includes(viewerId.trim().toLowerCase())
+      && deps.roomReadable?.(row.threadId, viewerId) === true;
+  }
+  if (!mine) return true;
   return !!row.botId && mine.has(row.botId) && typeof row.personPrincipalId === "string" && row.personPrincipalId.trim().toLowerCase() === viewerId.trim().toLowerCase();
 }
 
@@ -405,7 +411,7 @@ export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
         const kind = enumParam(ctx.url.searchParams, "kind", INCIDENT_KINDS as readonly ProblemKind[]);
         if (isAnswer(kind)) return kind;
         const rows = deps.problems(ctx.now() - 90 * 24 * 60 * 60_000)
-          .filter((row) => (INCIDENT_KINDS as readonly string[]).includes(row.kind) && (!kind || row.kind === kind) && (!mine || memberReadsIncident(row, mine, ctx.viewer.principalId)))
+          .filter((row) => (INCIDENT_KINDS as readonly string[]).includes(row.kind) && (!kind || row.kind === kind) && readsIncident(row, mine, ctx.viewer.principalId, deps))
           .filter((row) => !page.q || [row.botName, row.title, row.detail].some((text) => text?.toLocaleLowerCase().includes(page.q)))
           .map((row) => ({
             id: row.id, at: row.at, kind: row.kind, bot: { id: row.botId, name: row.botName }, threadId: row.threadId, title: row.title,

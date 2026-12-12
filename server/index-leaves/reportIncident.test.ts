@@ -8,6 +8,8 @@ vi.mock("../org/org-problem-log.ts", () => ({
 
 import { setSameOwner } from "../peers/peer-roster.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
+import { createIncidentRefused } from "./incidentRefused.ts";
+import { deliverableNotification } from "../notify.ts";
 import { createReportIncident } from "./reportIncident.ts";
 
 /** #3581: who hears of a failed turn depends on whose the thread is. */
@@ -124,7 +126,7 @@ function orgWorld(options: { memberHasPrimary?: boolean; sharedIsPrimary?: boole
   setSameOwner((a, b) => ownerOf(a as { ownerUserId?: string }) === ownerOf(b as { ownerUserId?: string }));
   const reportIncident = createReportIncident(() => host);
   const fail = (threadId: string, kind: "failed" | "could-not-start" = "failed") => reportIncident({ kind, bot: shared, threadId, detail: "the run ended without a result" });
-  return { fail, turns, appended, notified };
+  return { fail, turns, appended, notified, host, shared, reportIncident };
 }
 
 describe("reportIncident: a shared bot's failure is reported to the person whose conversation it is (D-20261210-003)", () => {
@@ -198,5 +200,90 @@ describe("reportIncident: a shared bot's failure is reported to the person whose
     fail("t-unowned");
     expect(turns.map((turn) => turn.botId)).toEqual(["chief-ada"]);
     expect(notified).toEqual([]);
+  });
+});
+
+// The admitted message and the last line differ. Billing and the bot's
+// owner cannot stand in for the writer, even when both are room members.
+describe("room incident isolation (D-20261212-007)", () => {
+  afterEach(() => setSameOwner(null));
+
+  function room(readers: string[], writer?: string, primary = true) {
+    problems.length = 0;
+    const w = orgWorld({ memberHasPrimary: primary });
+    const group = { id: "g", name: "Moon harbor", threadId: "t-room" };
+    const lines = [{ id: "first", sender: { id: writer } }, { id: "later", sender: { id: "pr_ada" } }];
+    Object.assign(w.host.store, {
+      groupByThread: () => group, messagesFor: () => lines,
+      bot: (id: string) => w.host.store.bots.find((bot) => bot.id === id),
+    });
+    const state = {
+      groupApprovalRequests: new Map(writer ? [["t-room", { messageId: "first" }]] : []),
+      turnTriggers: new Map(), turnSpeakers: new Map(), activeInternalGenerationByThread: new Map(), directCoordinationSettlers: new Map(),
+      principals: { list: () => ["pr_ada", "pr_beck", "pr_cove", "pr_outside"].map((id) => ({ id })) },
+      groupVisible: (_room: unknown, id: string) => readers.includes(id),
+      deliverableNotification, failedTurnTool: vi.fn(),
+    };
+    Object.assign(w.host, state);
+    return { ...w, ...state, run: (runAs?: string) => w.reportIncident({
+      kind: "routine-failed", bot: w.shared, threadId: "t-room", detail: "failed", routine: { routineId: "r", runAs },
+    }) };
+  }
+
+  it.each([
+    ["the owner wrote", "pr_ada", ["pr_ada", "pr_beck"], "ada"],
+    ["a member wrote and the owner is outside", "PR_Beck", ["pr_beck"], "beck"],
+    ["a member wrote and the owner is inside", "pr_beck", ["pr_beck", "pr_ada"], "beck"],
+  ] as const)("%s", (_, writer, readers, target) => {
+    const w = room([...readers], writer);
+    w.fail("t-room");
+    expect(w.turns.map((turn) => turn.botId)).toEqual([`chief-${target}`]);
+    expect(w.turns[0]!.text).toContain("Moon harbor");
+    expect(w.appended.map((entry) => entry.threadId)).toEqual([`chief-${target}-incidents`]);
+    expect(w.notified).toEqual([]);
+    expect(problems).toMatchObject([{ personPrincipalId: `pr_${target}`, roomAudience: [`pr_${target}`] }]);
+  });
+
+  it("only the writer gets the fallback notification, including after a refused Primary Bot turn", () => {
+    const w = room(["pr_ada", "pr_beck"], "pr_beck", false);
+    w.fail("t-room");
+    expect(w.turns).toEqual([]);
+    expect(w.appended).toEqual([]);
+    expect(w.notified).toMatchObject([{ audience: ["pr_beck"] }]);
+    const refuse = createIncidentRefused(() => w.host);
+    refuse({ ownerUserId: "pr_beck" }, "chief-beck-incidents", [{ botId: "shared", incident: { threadId: "t-room" } }], "busy");
+    expect(w.notified.map((note) => note.audience)).toEqual([["pr_beck"], ["pr_beck"]]);
+  });
+
+  it.each(["routine", "peer", "wake"])("%s follows the represented reader only", (kind) => {
+    const w = room(["pr_beck", "pr_cove"]);
+    if (kind === "routine") w.run("pr_beck");
+    else {
+      if (kind === "peer") w.turnSpeakers.set("t-room", { origin: "peer", principalId: "pr_beck" });
+      else w.turnTriggers.set("t-room", { kind: "routine", runAsPrincipalId: "pr_beck" });
+      w.fail("t-room");
+    }
+    expect(w.turns.map((turn) => turn.botId)).toEqual(["chief-beck"]);
+    expect(w.appended.map((line) => line.threadId)).toEqual(["chief-beck-incidents"]);
+    expect(problems).toMatchObject([{ roomAudience: ["pr_beck"] }]);
+    expect(w.notified).toEqual([]);
+  });
+
+  it.each([undefined, "pr_ada"])("automation without an eligible principal (%s) reaches only readers, once", (principal) => {
+    const w = room(["pr_beck", "pr_cove"]);
+    w.turnTriggers.set("t-room", { kind: "routine", runAsPrincipalId: principal });
+    w.fail("t-room");
+    expect(w.turns.map((turn) => turn.botId)).toEqual(["chief-beck"]);
+    expect(w.appended.map((line) => line.threadId)).toEqual(["chief-beck-incidents"]);
+    expect(w.notified.map((note) => note.audience)).toEqual([["pr_cove"]]);
+    expect(problems).toMatchObject([{ roomAudience: ["pr_beck", "pr_cove"], personPrincipalId: null }]);
+  });
+
+  it("no reader or a departed writer never redirects the report to the owner", () => {
+    for (const w of [room([]), room(["pr_ada"], "pr_beck")]) {
+      w.fail("t-room");
+      expect([w.turns, w.appended, w.notified]).toEqual([[], [], []]);
+      expect(problems.at(-1)?.roomAudience).toEqual([]);
+    }
   });
 });

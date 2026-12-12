@@ -1178,13 +1178,15 @@ reports to a Primary Bot, written before its delivery rules. `detail` is the
 cause the person reads in the thread (redacted, at most 300 characters),
 never a message; a routine failure carries `routineId`.
 
-Each row records the person whose conversation the thread is (the bot's
-owner for their own thread, a room or a thread that records no one). A member
+Room incidents recorded under D-20261212-007 are visible only to the
+report recipients, including when an administrator opens the console.
+For other incidents each row records the person whose conversation the
+thread is (the bot's owner for a thread that records no one). A member
 under the `own-bot` grant reads the rows of their own bots whose person is
 them: a run that failed in the conversation of a person the bot is shared
 with is not listed, title and thread id included (D-20261210-003). A row
 written before 2026-12-10 records no person and is listed to administrators
-only. An administrator reads every row.
+only. An administrator reads every non-room row.
 
 ## Settings
 

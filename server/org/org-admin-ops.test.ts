@@ -77,6 +77,25 @@ describe("ops", () => {
     expect((await console.call("GET", "incidents?kind=refused")).status).toBe(400);
   });
 
+  it("room reports stay with their audience even when the outside owner is an administrator", async () => {
+    const { console } = setup({
+      problems: () => [{
+        ...problem("room", "failed", "rate_limited"), ownerPrincipalId: "pr_ada", botId: "shared",
+        roomAudience: ["pr_beck", "pr_former"], title: "Moon harbor", threadId: "t-room", detail: "room excerpt",
+      }],
+      roomReadable: (thread, person) => thread === "t-room" && person === "pr_beck",
+      botsOwnedBy: (id) => id === "pr_ada" ? ["shared"] : [],
+    });
+    for (const ownOnly of [true, false]) {
+      const response = await console.call("GET", "incidents", { principalId: "pr_ada", ownOnly });
+      expect(response.body.items).toEqual([]);
+      expect(JSON.stringify(response.body)).not.toMatch(/Moon harbor|t-room|room excerpt/);
+    }
+    expect((await console.call("GET", "incidents", { principalId: "pr_former" })).body.items).toEqual([]);
+    const reader = await console.call("GET", "incidents", { principalId: "pr_beck", ownOnly: true, role: "employee" });
+    expect(reader.body.items).toMatchObject([{ threadId: "t-room", title: "Moon harbor" }]);
+  });
+
   it("incidents of a shared bot: a member reads only the rows of their own conversations, an administrator reads all (D-20261210-003)", async () => {
     // One bot of pr_ada's shared with pr_beck, one bot of pr_beck's own. Each row records whose conversation it is;
     // the last row of the shared bot was written before that, and names no one.

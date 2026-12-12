@@ -2,6 +2,15 @@
 const SAID: Record<string, string> = {
   "Europe/London": "UK time", "Europe/Belfast": "UK time", "America/Phoenix": "Arizona time", "Asia/Dubai": "UAE time",
 };
+// Keep the Quebec wording stable across ICU releases (notably London in ICU 78 and 79).
+const QUEBEC_NAMES = new Map([
+  ["America/Toronto", "heure de l’Est"],
+  ["America/New_York", "heure de l’Est"],
+  ["America/Los_Angeles", "heure du Pacifique (États-Unis)"],
+  ["Europe/Paris", "heure de l’Europe centrale"],
+  ["Europe/London", "heure britannique"],
+  ["Europe/Belfast", "heure britannique"],
+]);
 const UNIVERSAL = /^(?:Etc\/)?(?:UTC|UCT|GMT|Universal|Zulu|Greenwich)(?:[+-]0)?$/i;
 const ABBREVIATION = /^(?:[A-Z]{1,5}|GMT.*|UTC.*)$/;
 
@@ -34,10 +43,15 @@ export function plainTimeZone(zone: string, locale = "en"): string {
 function frenchTimeZone(zone: string, locale: string): string {
   // Plain "fr" says "heure de l’Est nord-américain"; Quebec French is the default.
   const french = locale.toLowerCase() === "fr" ? "fr-CA" : locale;
-  const name = zoneName(zone, french, "longGeneric") ?? zoneName(zone, french, "shortGeneric");
-  if (name) return name.replace(/^heure\s*:\s*(.+)$/i, "heure ($1)");
+  if (french.toLowerCase() === "fr-ca") {
+    const fixed = QUEBEC_NAMES.get(zone);
+    if (fixed) return fixed;
+  }
+  // Limited ICU builds can silently fall back to English. Only use French long names.
+  const name = zoneName(zone, french, "longGeneric");
+  if (name && /^heures?\b/i.test(name)) return name.replace(/^heure\s*:\s*(.+)$/i, "heure ($1)");
   const city = zone.split("/").at(-1)?.replaceAll("_", " ").trim();
-  return city ? `heure (${city})` : zone;
+  return city && !ABBREVIATION.test(city) ? `heure (${city})` : "heure du fuseau sélectionné";
 }
 
 /** "09:00" as people write it: "9:00". */

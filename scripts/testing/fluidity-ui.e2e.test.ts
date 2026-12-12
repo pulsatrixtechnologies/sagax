@@ -192,4 +192,65 @@ suite("composer and record window fluidity in Chrome", () => {
     if (reduced) expect(exit && exit.inert).toBe(true);
     await page.locator("[data-record-window]").waitFor({ state: "detached" });
   }, 30_000);
+
+  // The map unmounts while the profile is open. Check the browser's actual
+  // destination after the chart fits, including a card clipped by its canvas.
+  it.each(["visible", "clipped", "missing", "reduced"])("closes a map profile with a %s card", async (mode) => {
+    await page.goto(`${base}/src/gallery/team-map.html?morph=bot&lang=en&skin=pulsatrix`);
+    const card = page.locator("[data-org-card]").first();
+    await card.click();
+    await page.locator("[data-team-map-popover]").getByRole("button", { name: "Open page", exact: true }).click();
+    const profile = page.locator("[data-bot-profile-page]");
+    await profile.waitFor();
+    await page.waitForFunction(() => !document.documentElement.dataset.morph);
+    expect(await card.count()).toBe(0);
+    if (mode === "clipped") await page.addStyleTag({ content: "[data-team-canvas] { max-height: 1px !important }" });
+    if (mode === "missing") await page.addStyleTag({ content: "[data-org-card] { display: none !important }" });
+    const exit = await profile.evaluate(async (root, scenario) => {
+      if (scenario === "reduced") document.documentElement.dataset.reducedMotion = "true";
+      const start = document.startViewTransition.bind(document);
+      let transition: ViewTransition | undefined;
+      document.startViewTransition = (update) => (transition = start(update));
+      const button = root.querySelector("button")!;
+      button.focus();
+      button.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      button.focus();
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      const inert = root.inert && root.getAttribute("aria-hidden") === "true" &&
+        !root.contains(document.activeElement) && !root.contains(hit);
+      if (!transition) {
+        const effect = root.getAnimations().find(a => (a.effect as KeyframeEffect).getKeyframes().some(f => f.opacity === "0"));
+        return { inert, duration: effect?.effect?.getComputedTiming().duration, box: null };
+      }
+      await transition.ready;
+      const animations = document.getAnimations();
+      const group = animations.find(a => (a.effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition-group(morph-surface-bot"));
+      const old = animations.find(a => (a.effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition-old(morph-surface-bot"));
+      const duration = (group ?? old)?.effect?.getComputedTiming().duration;
+      if (!group) return { inert, duration, box: null };
+      group.finish();
+      const style = getComputedStyle(document.documentElement, (group.effect as KeyframeEffect).pseudoElement);
+      const matrix = new DOMMatrix(style.transform);
+      // The canvas zoom scales the group around its CSS transform origin.
+      const [ox, oy] = style.transformOrigin.split(" ").map(parseFloat);
+      const corner = matrix.transformPoint({ x: -ox!, y: -oy! });
+      return { inert, duration, box: {
+        x: corner.x + ox!, y: corner.y + oy!,
+        width: parseFloat(style.width) * matrix.a, height: parseFloat(style.height) * matrix.d,
+      } };
+    }, mode);
+    expect(exit.inert).toBe(true);
+    expect(exit.duration).toBe(mode === "visible" ? MOTION_MS.ui : MOTION_MS.micro);
+    await profile.waitFor({ state: "detached" });
+    await page.waitForFunction(() => !document.documentElement.dataset.morph);
+    if (mode !== "visible") expect(exit.box).toBeNull();
+    else {
+      const target = await card.boundingBox();
+      for (const edge of ["x", "y", "width", "height"] as const) {
+        expect(Math.abs(exit.box![edge] - target![edge])).toBeLessThan(1);
+      }
+      expect(await card.evaluate(el => el === document.activeElement)).toBe(true);
+    }
+  }, 30_000);
 });

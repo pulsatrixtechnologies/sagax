@@ -2,6 +2,7 @@
 // thread→instance binding and per-instance resume cursors — upstream's
 // ProviderSessionDirectory, recipe step 6: persist the binding from day
 // one). messages-<threadId>.json holds the folded transcript.
+import { taskIn, firstTaskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -2546,11 +2547,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * whose record carries `confidential: true`. Rooms never are. */
   isConfidentialThread(threadId: string): boolean {
     if (!threadId) return false;
-    for (const bot of this.bots) {
-      const task = bot.tasks?.find((t) => t.threadId === threadId);
-      if (task) return task.confidential === true;
-    }
-    return false;
+    return firstTaskIn(this.bots, threadId)?.confidential === true;
   }
 
   /** Make a thread confidential. One way only: nothing turns it back (the
@@ -3905,11 +3902,11 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
 
   activeTask(botId: string): TaskRecord | undefined {
     const bot = this.bot(botId);
-    return bot?.tasks?.find((t) => t.threadId === bot.threadId);
+    return bot ? taskIn(bot.tasks, bot.threadId) : undefined;
   }
 
   taskByThread(botId: string, threadId: string): TaskRecord | undefined {
-    return this.bot(botId)?.tasks?.find((t) => t.threadId === threadId);
+    return taskIn(this.bot(botId)?.tasks, threadId);
   }
 
   /** The thread `fromBotId` opened on this bot from its conversation

@@ -1,5 +1,5 @@
 // What the Devices page says about remote access to this computer
-// (Settings > Permissions > My devices, #6086): the rules read alone, with the host
+// (Settings > Computer > Devices, #6086): the rules read alone, with the host
 // refresh and account rules of the phone flow they sit on.
 import { describe, expect, it } from "vitest";
 

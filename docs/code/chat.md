@@ -192,7 +192,7 @@ physical limits: `docs/plans/grok-convergence-media-evidence.md` (iOS section).
 
 ## A reply shows as it is written (2026-10-29)
 
-Settings > General > Appearance > More appearance > Conversation > "Show replies as they are written"
+Settings > Appearance > Conversation > "Show replies as they are written"
 (`sagax.streamReplies.v1`, "on" | "off", absent is on; a person's preference
 for all their bots, synced through `shared/user-preferences.ts`; a bot sets
 it with `sagax_settings` `appearance.streamReplies`, no new tool). The
@@ -838,7 +838,7 @@ and `ios/App/Session+FreshTopic.swift`; shared cases in
 
 - Only with threads hidden and only over a stream segment. A fresh topic
   when the topic the bot opens to has been quiet longer than the threshold
-  (Settings > General > Appearance > More appearance > Conversation "New topic on return", synced key
+  (Settings > Appearance > Conversation "New topic on return", synced key
   `sagax.freshTopicAfter.v1`, default 4 h, 0 never), or the person comes
   back after leaving the bot or the app (window hidden or blurred, app in
   the background, app closed) for longer than that. A person who left less
@@ -882,7 +882,7 @@ and `ios/App/Session+FreshTopic.swift`; shared cases in
 
 ## Single stream is the default (thread mode off, 2026-10-17)
 
-Thread mode (Settings > General > Appearance > More appearance > Conversation threads: One conversation,
+Thread mode (Settings > Appearance > Conversation threads: One conversation,
 in the header, or in the sidebar) is OFF for a person who never set it (the maintainer,
 2026-10-17: "this will be the default mode"; before that it was on). Off is
 the single stream: one conversation per bot (section "Single stream when
@@ -1085,13 +1085,13 @@ The final text of a bot reply is cleaned in `pushAssistantText`
 (`shared/voice-dashes.ts`): a range word between two times, dates or tight
 numbers, a colon after a list label, a comma elsewhere; code, inline code and
 links stay as they are; tool calls and reasoning never go through it. The
-setting is the person's own (`sagax.voiceDashes.v1`, Settings > Account > Advanced and
+setting is the person's own (`sagax.voiceDashes.v1`, Settings > Models and
 voice > Voice), on by default for French. A solo server cannot read the
 browser's choice, so it follows the server language there.
 
 ## How a bot's reply bubble is drawn (2026-11-17, #4485, #4486)
 
-Two personal toggles in Settings > General > Appearance > More appearance > Conversation, both leaving the
+Two personal toggles in Settings > Appearance > Conversation, both leaving the
 reference look for a person who touches nothing (`src/lib/bot-reply-bubbles.ts`,
 the one class a bot's reply asks for in `Bubble`, `RoomTextMessage` and
 `LiveReply`):

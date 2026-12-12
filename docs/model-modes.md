@@ -81,7 +81,7 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   detail opens and every minute while it is open. The account menu's Usage
   draws the same detail for every connected account, including one with no
   figure and no limit, and its row says the same sum unless an account is
-  starred. Settings > General > Appearance > More appearance > Conversation holds the person's choices
+  starred. Settings > Appearance > Conversation holds the person's choices
   (`src/lib/usage-pill-preferences.ts`): the pill in the message bar
   (`sagax.usagePillInBar.v1`, on), its shape (`sagax.usagePillShape.v1`: bars,
   circles, battery, dots, text; circles) and the context indicator
@@ -105,7 +105,7 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   (`sagax.composerVoiceMode.v1`, `sagax.dictationLanguage.v1`), so they follow
   the person. Dictation is the mode before any use (an agent's choice), and a
   dictation in a group, where no conversation can start, changes nothing kept.
-- Settings > Account > Advanced > Modes (`settings/ModesSettings.tsx`): the
+- Settings > Providers > Models > Modes (`settings/ModesSettings.tsx`): the
   person chooses the model and the reasoning of Fast and Expert, and Heavy's
   experts; favorites first; one button puts the defaults back. Per person, no
   admin (`modeModels` of GET/PUT `/api/me/models`, `shared/mode-models.ts`).
@@ -228,7 +228,7 @@ hand (Account, Runs with, Fast, Context size) sit over Manage models, in the
 same list (one component, `src/components/ModelPanel.tsx` with `modes`).
 Auto's "Optimize for" is no row of the mode menu (owner, D-20261124-002); it
 is set where it already was, under Auto in the Manage models window and in a
-bot's Model cell (Settings > Account > Connected accounts, Models and context size). The menu no
+bot's Model cell (Settings, Providers, Models and context size). The menu no
 longer counts the models turned off: turning one back on is done in Manage
 models. The other places the model menu opens (the bot's Model row, the
 wizard, team settings) keep the panel's own short view, footer included.
@@ -351,7 +351,7 @@ window the person's usage report shows used up with no extra usage left
   (`server/routes/bots-mutate-small.ts`), so Auto's chip names no model either.
   The route takes that verdict from the turn's answer (`modes.auto.limited`,
   never a second test): its `chain` is empty and each account is in
-  `excluded` with `limit`. Settings > Account > Advanced, "What Auto would choose now",
+  `excluded` with `limit`. Settings > Models, "What Auto would choose now",
   shows no order of choice, only the tooltip's line read from
   `modes.auto.limited` (`limitedLine`), and lists each account under "Left out".
 - A report at 100 % is read again by the server, with no app asking: while a

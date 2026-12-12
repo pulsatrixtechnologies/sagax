@@ -1,4 +1,4 @@
-// Settings > General > Advanced (#2636, the owner 2026-11-07: « move every item that is
+// Settings > Developer (#2636, the owner 2026-11-07: « move every item that is
 // technical into the developer section »). One page of the App group, open
 // to every member in Simple and Advanced mode, holds the technical options
 // that were spread over Appearance, General, Usage, Experimental, About and
@@ -61,7 +61,7 @@ afterEach(() => {
   setLocale("en");
 });
 
-describe("Settings > General > Advanced (#2636)", () => {
+describe("Settings > Developer (#2636)", () => {
   it("is General > Advanced (M-20261127-068), with no admin gate", () => {
     expect(SECTIONS.find((section) => section.id === "developer")).toBeUndefined();
     expect(currentSettingsSection("developer")).toBe("general");

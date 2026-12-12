@@ -87,7 +87,7 @@ export function ModelPickerMenu({
   bot: Bot;
   favoriteKeys: readonly string[];
   viewerLocal: boolean;
-  /** One place for connections: Settings > Account > Connected accounts (lot 7, no model window). */
+  /** One place for connections: Settings > Providers (lot 7, no model window). */
   openProviders: () => void;
   advanced: boolean;
   threadId?: string;
@@ -99,11 +99,11 @@ export function ModelPickerMenu({
   setAutoOptimize?: (value: AutoOptimize) => void;
   pick: (instance: InstanceInfo, model: string, keepOpen?: boolean) => void;
   effortTitle: string;
-  /** Hang the menu off this chip (Settings > Account > Advanced list): under it or over
+  /** Hang the menu off this chip (Settings > Models list): under it or over
    * it, inside the window that holds it, above that window's layer. */
   anchorRef?: RefObject<HTMLElement | null>;
   /** Models this person or the organization turned off; the footer's
-   * "n turned off · Active models" row opens Settings > Account > Advanced
+   * "n turned off · Active models" row opens Settings > Models > Advanced
    * (kept from the retired two-pane menu, #2050: one menu everywhere). */
   turnedOff?: number;
   openActiveModels?: () => void;

@@ -1,4 +1,4 @@
-// Settings > Account > Other services > Memes (#2121): the person's own
+// Settings > Providers > Other services > Memes (#2121): the person's own
 // Tenor or GIPHY key for the Memes picker and send_meme. The key is sent once
 // and never comes back: the row shows only that one is saved and its last four
 // characters.

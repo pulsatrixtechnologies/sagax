@@ -3,9 +3,9 @@
 // serve under Custom on every agent, and decode a pick back into a host
 // + API id the selected driver can inject.
 import { createHash } from "node:crypto";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, fchmodSync, fstatSync, ftruncateSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { fetchLocalModel } from "./local-model-fetch.ts";
 import type { ModelCatalog } from "../contracts.ts";
@@ -219,36 +219,69 @@ export function hostApiKey(host: LocalHost, env: Record<string, string | undefin
   return "local";
 }
 
+const failureCode = (error: unknown): string =>
+  typeof error === "object" && error !== null && "code" in error && (error as { code: unknown }).code != null
+    ? String((error as { code: unknown }).code)
+    : "failed";
+
+/** Windows reports 0666 for every writable file, so the owner-only ACL is the protection there (#5258); the call
+ *  is a no-op on POSIX. An icacls the host refuses (a network share) is no failure: log it and continue. */
+function applyOwnerOnlyAcl(path: string): void {
+  try {
+    ensureOwnerOnlyAcl(path);
+  } catch (error) {
+    console.error(`[local-inject] owner-only ACL was not applied (${failureCode(error)}); the engine still starts`);
+  }
+}
+
 /** Take an engine config file that holds a provider key back to the server
  *  user's alone, without touching its content. Drivers rewrite only what
  *  changed, so a file this release found already written with a looser mode
  *  needs this on its own. A chmod that a platform without modes cannot do is
  *  no failure, and so is an icacls the host refuses (a network share): log
- *  it and continue. Windows reports 0666 for every writable file, so the
- *  owner-only ACL is the protection there (#5258). That call is a no-op
- *  on POSIX. */
+ *  it and continue. Nothing is written here: the key is in the file either
+ *  way. */
 export function makeEngineConfigPrivate(path: string): void {
   try {
     chmodSync(path, 0o600);
   } catch { /* no modes here (Windows) */ }
-  try {
-    ensureOwnerOnlyAcl(path);
-  } catch (error) {
-    const code = typeof error === "object" && error !== null && "code" in error && (error as { code: unknown }).code != null
-      ? String((error as { code: unknown }).code)
-      : "failed";
-    console.error(`[local-inject] owner-only ACL was not applied (${code}); the engine still starts`);
-  }
+  applyOwnerOnlyAcl(path);
 }
 
 /** Write an engine config file that now holds a provider key.
- *  A custom model row carries its `apiKey`, so the file the driver writes is
- *  the server user's alone: mode 0600 on create, and a chmod for a file that
- *  already existed with a looser mode. A platform without modes fails the
- *  chmod, not the write. */
+ *  A custom model row carries its `apiKey`, so the file is the server user's
+ *  alone BEFORE the key reaches it. An older run, or the person, may have left
+ *  it readable by others, and a chmod after the write would leave the key
+ *  readable for that instant. So the file is opened without being emptied
+ *  (through a link, which stays a link), taken to 0600 on that same descriptor,
+ *  read back, and only then written. A file that cannot be taken back (it
+ *  belongs to another account, or its disk keeps no modes and shows it to
+ *  others) gets no key and stays as it was: the error says which file and why.
+ *  Windows has no modes: its owner-only ACL is set before the write. */
 export function writePrivateEngineConfig(path: string, text: string): void {
-  writeFileSync(path, text, { mode: 0o600 });
-  makeEngineConfigPrivate(path);
+  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT, 0o600);
+  try {
+    if (process.platform !== "win32") {
+      let refusal = "";
+      try {
+        fchmodSync(fd, 0o600);
+      } catch (error) {
+        refusal = ` (${failureCode(error)})`;
+      }
+      // The descriptor's own answer, not the path's: nothing can swap the file between this check and the write.
+      if ((fstatSync(fd).mode & 0o077) !== 0) {
+        throw new Error(
+          `${basename(path)} could not be made readable by its owner only${refusal}, so the model's key was not written to it. ` +
+            "Give that file to the account Sagax runs as, or keep the engine's folder on a disk that keeps file permissions.",
+        );
+      }
+    }
+    applyOwnerOnlyAcl(path);
+    ftruncateSync(fd, 0);
+    writeFileSync(fd, text);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 const CODEX_RESERVED_PROVIDERS = new Set(["openai", "ollama", "lmstudio"]);

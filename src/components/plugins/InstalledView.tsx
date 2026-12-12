@@ -414,10 +414,10 @@ export function InstalledView({ entries, skills, sourceLabel, onOpenEntry, onOpe
       {kind !== undefined && ownEmpty && !sectionMode && <FirstBanner kind={kind} onDiscover={onDiscover} />}
       {resolved !== undefined && kind === undefined && capabilityList(resolved)}
       {consoleShown && (
-        <section data-plugins-organization-group="" data-plugins-console-section="" className="mb-[30px] [&>ul+*]:mt-3">
+        <section data-plugins-organization-group="" data-plugins-console-section="" className="mb-[30px] [&>[data-plugins-console-products]+*]:mt-3">
           <SectionTitle title={consoleTitle ?? t("connectApps.group.organization")} count={shownProducts.length + consoleCount || undefined} />
           {shownProducts.length > 0 && (
-            <ul className={YOURS_LIST}>
+            <ul data-plugins-console-products="" className={YOURS_LIST}>
               {shownProductRows.map((row) => <li key={row.key}>{row.node}</li>)}
             </ul>
           )}

@@ -187,7 +187,7 @@ export function RoutineStatusRows({ routine, runs, now = Date.now(), editable = 
   return <>
     <PanelRows data-routine-summary="" className={profile ? cn(PROFILE_CARD_ROWS,
       "grid grid-cols-2 gap-x-4 gap-y-2 p-4 @min-[560px]/profile:grid-cols-3",
-      "divide-y-0 [&>*+*]:border-t-0 [&>[data-routine-active]]:order-last",
+      "divide-y-0 [&>:where(:not(:first-child))]:border-t-0 [&>[data-routine-active]]:order-last",
       "[&>[data-panel-row]>div:first-child]:flex-col [&>[data-panel-row]>div:first-child]:items-start [&>[data-panel-row]>div:first-child]:gap-1",
       "[&>[data-panel-row]>div:first-child>span]:max-w-full [&_[data-panel-value]]:whitespace-normal [&_[data-panel-value]]:text-left") : undefined}>
       {leading}

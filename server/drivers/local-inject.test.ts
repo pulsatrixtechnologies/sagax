@@ -264,6 +264,34 @@ describe("mergeLocalInject", () => {
     expect(old.options.find((option) => option.id === "lmstudio::other")?.loaded).toBeUndefined();
   });
 
+  it("copies a native catalog window onto a compatible local list and keeps that list's ids", async () => {
+    upsertOwnInjectHost({ id: "ownfixture", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1", apiKey: "local" });
+    const seen: string[] = [];
+    const catalog = await mergeLocalInject(
+      { default: "", options: [] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        const href = String(url);
+        seen.push(href);
+        if (href === "http://127.0.0.1:9001/v1/models") {
+          return new Response(JSON.stringify({ data: [{ id: "harbor-chat" }, { id: "harbor-custom" }] }), { status: 200 });
+        }
+        if (href === "http://127.0.0.1:9001/api/v1/models") {
+          return new Response(JSON.stringify({ models: [
+            { type: "llm", key: "harbor-chat", loaded_instances: [{ config: { context_length: 6000 } }] },
+            { type: "llm", key: "harbor-internal", id: "harbor-custom", max_context_length: 16000 },
+          ] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    expect(seen).toContain("http://127.0.0.1:9001/api/v1/models");
+    expect(catalog.options.filter((option) => option.id.startsWith("ownfixture::"))).toEqual([
+      { id: "ownfixture::harbor-chat", label: "harbor-chat", custom: true, local: true, loaded: true, contextWindow: 6000 },
+      { id: "ownfixture::harbor-custom", label: "harbor-custom", custom: true, local: true, contextWindow: 16000 },
+    ]);
+  });
+
   it("marks oMLX /v1/models/status loaded rows, not the default_model", async () => {
     const catalog = await mergeLocalInject(
       { default: "keep", options: [{ id: "keep", label: "Keep" }] },

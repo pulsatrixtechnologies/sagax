@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import type { AppConfig } from "../config.ts";
+import { AFTER_TIMEOUT_START_MS } from "../mcp/mcp-health.ts";
 import { claimedNotice, createMcpServersHost } from "./mcp-servers-host.ts";
 
 const dirs: string[] = [];
@@ -155,6 +156,27 @@ it("restart reloads an enabled command server, keeps what is saved, and tests it
   expect(await host.restart("off", PAUL.id), "an off server has no process").toBeNull();
   expect(await host.restart("linear", PAUL.id), "nor one reached by its address").toBeNull();
   expect(await host.restart("missing", PAUL.id)).toBeNull();
+});
+
+it("a start check that ran out of time is told apart, and the check after it gets the longer wait", async () => {
+  const data = mkdtempSync(join(tmpdir(), "sagax-mcp-host-"));
+  dirs.push(data);
+  const cfg = { mcpServers: { mail: { command: "mail-mcp", args: [], enabled: true } } } as unknown as AppConfig;
+  const waits: Array<number | undefined> = [];
+  const host = createMcpServersHost({
+    dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [PAUL], startsServers: () => true,
+    boxed: () => false, policy: (servers) => servers, tell: () => undefined,
+    probe: async (_server, _asBot, timeoutMs) => {
+      waits.push(timeoutMs);
+      return waits.length === 1 ? { ok: false, error: "The server did not answer in time.", reason: "timeout" } : { ok: true, tools: [] };
+    },
+  });
+  await host.health.prepare(PAUL.id, ["mail"]);
+  expect(Object.keys(host.mounted(PAUL)), "left out after its check ran out of time").toEqual([]);
+  host.health.engineFailed(PAUL.id, ["mail"]);
+  await host.health.settled();
+  expect(waits, "the usual short wait first, then the longer one").toEqual([undefined, AFTER_TIMEOUT_START_MS]);
+  expect(Object.keys(host.mounted(PAUL))).toEqual(["mail"]);
 });
 
 it("leaves servers reached by URL alone", async () => {

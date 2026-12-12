@@ -185,7 +185,8 @@ export function ModelSearchList({ sections: allSections, onPick, variant, autoFo
   const menuLike = nested || stepping;
   const shown = filterModelSections(sections, query);
   const favoriteKeys = favorites?.keys ?? [];
-  const view = stepping ? modelMenuStepView(allSections, path, favoriteKeys) : null;
+  const unavailableLabel = t("acceptedChoices.unavailable");
+  const view = stepping ? modelMenuStepView(allSections, path, favoriteKeys, unavailableLabel) : null;
   const previewSection = (section: ModelMenuSection): { section: ModelMenuSection; hidden: number } => {
     if (showAll || searching || !section.label) return { section, hidden: 0 };
     const preview = previewProviderRows(section.rows, {
@@ -195,7 +196,7 @@ export function ModelSearchList({ sections: allSections, onPick, variant, autoFo
     return { section: { ...section, rows: preview.rows }, hidden: preview.hidden };
   };
   const displaySections = shown.map((section) => previewSection(section).section);
-  const root = nested ? modelMenuRoot(shown, favoriteKeys) : null;
+  const root = nested ? modelMenuRoot(shown, favoriteKeys, unavailableLabel) : null;
   const grouped = Boolean(root) && groupProviders;
   const showingAll = grouped && allOpen;
   const entries: Array<ModelMenuEntry | ModelStepEntry> | null = view

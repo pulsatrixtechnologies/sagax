@@ -6,7 +6,9 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { effortLabel } from "@/lib/effort-label";
 import { isUltracodeEffort, ULTRACODE_EFFORT } from "../../../shared/ultracode-effort";
+import { savedChoiceState } from "../../../shared/accepted-choices";
 import { modelDefaultEffort, modelEffortLevels } from "../../../shared/model-capabilities";
+import { AcceptedChoiceNote } from "../ModelMenuSettings";
 import type { EffortLevel } from "../../../shared/wire";
 import { DescribedRow, PillSelect } from "../SettingsPrimitives";
 import { saveViewerChoice } from "./helpers";
@@ -56,8 +58,11 @@ export function EffortRow({
   const levels = modelEffortLevels(option, instance?.capabilities?.effortLevels);
   if (!levels.length) return null;
   const modelDefault = modelDefaultEffort(option, instance?.capabilities?.effortLevels);
-  // A level stored before the model changed reads as Default, which is what runs.
-  const current = selection.effort && levels.includes(selection.effort) ? selection.effort : undefined;
+  // A saved level this model no longer takes stays listed and is not applied. Default is current only while nothing is saved.
+  const decision = savedChoiceState(levels, selection.effort);
+  const refused = decision.unavailableId as EffortLevel | undefined;
+  const current = decision.applied as EffortLevel | undefined;
+  const defaultOn = !refused && !selection.effort;
   const chooseEffort = (effort: EffortLevel | undefined) => {
     if (viewerLocal) {
       saveViewerChoice(dispatch, bot.id, { effort: effort ?? null });
@@ -69,36 +74,46 @@ export function EffortRow({
   const effortOptions = [
     { value: "", label: modelDefault ? t("model.effort.defaultWith", { level: effortLabel(modelDefault) }) : t("model.defaultTag") },
     ...levels.map((level) => ({ value: level, label: effortLabel(level) })),
+    ...(refused ? [{ value: refused, label: effortLabel(refused), disabled: true, hint: t("acceptedChoices.unavailable") }] : []),
   ];
+  const refusedNote = refused ? <AcceptedChoiceNote /> : null;
 
   if (pill) return (
     <DescribedRow label={pill.label} help={pill.help} rowId="effort">
+      <span className="flex min-w-0 flex-col items-end gap-1">
+      {refusedNote}
       <PillSelect
-        value={current ?? ""}
+        value={refused ? undefined : (current ?? "")}
+        placeholder={refused ? effortLabel(refused) : undefined}
         ariaLabel={t("model.effort.aria")}
-        onChange={(next) => chooseEffort(levels.find((level) => level === next))}
+        onChange={(next) => { if (refused && next === refused) return; chooseEffort(levels.find((level) => level === next)); }}
         options={effortOptions}
       />
+      </span>
     </DescribedRow>
   );
 
   if (menu) return (
     <div className={cn("min-w-0", className)} data-effort-menu="">
+      {refusedNote}
       <PillSelect
         fill
-        value={current ?? ""}
+        value={refused ? undefined : (current ?? "")}
+        placeholder={refused ? effortLabel(refused) : undefined}
         ariaLabel={t("model.effort.aria")}
-        onChange={(next) => chooseEffort(levels.find((level) => level === next))}
+        onChange={(next) => { if (refused && next === refused) return; chooseEffort(levels.find((level) => level === next)); }}
         options={effortOptions}
       />
     </div>
   );
 
   if (compact) return (
-    <label className={cn("flex items-center justify-between gap-3", className)}>
+    <div className={cn("flex flex-col gap-1", className)}>
+    <label className="flex items-center justify-between gap-3">
       {label}
-      <select aria-label={t("model.effort.aria")} value={current ?? ""}
+      <select aria-label={t("model.effort.aria")} value={refused ? refused : (current ?? "")}
         onChange={(event) => {
+          if (refused && event.target.value === refused) return;
           const effort = levels.find((level) => level === event.target.value);
           if (viewerLocal) {
             saveViewerChoice(dispatch, bot.id, { effort: effort ?? null });
@@ -110,8 +125,11 @@ export function EffortRow({
         className="min-w-0 max-w-[65%] rounded-lg border border-hairline/40 bg-inset px-2 py-1.5 text-[12px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
         <option value="">{modelDefault ? t("model.effort.defaultWith", { level: effortLabel(modelDefault) }) : t("model.defaultTag")}</option>
         {levels.map((level) => <option key={level} value={level}>{effortLabel(level)}</option>)}
+        {refused && <option value={refused} disabled>{effortLabel(refused)}</option>}
       </select>
     </label>
+    {refusedNote}
+    </div>
   );
 
   return (
@@ -119,20 +137,28 @@ export function EffortRow({
       {label}
       {/* wraps rather than dividing a fixed width: pi offers Default plus six
           levels, which a segmented control would squeeze in the popover */}
+      {refusedNote}
       <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={t("model.effort.aria")}>
-        {[undefined, ...levels].map((level) => (
+        {[undefined, ...levels, ...(refused && !levels.includes(refused) ? [refused] : [])].map((level) => {
+          const pressed = level === undefined ? defaultOn : current === level;
+          const blocked = level !== undefined && level === refused;
+          return (
           <button
             key={level ?? "default"}
             type="button"
-            aria-pressed={current === level}
+            aria-pressed={pressed}
+            disabled={blocked}
             title={
-              level === undefined
+              blocked
+                ? t("acceptedChoices.unavailable")
+                : level === undefined
                 ? t("model.effort.defaultTitle")
                 : isUltracodeEffort(level)
                   ? t("model.effort.ultracodeHint")
                   : t("model.effort.levelTitle", { level: effortLabel(level) })
             }
             onClick={() => {
+              if (blocked) return;
               if (viewerLocal) {
                 saveViewerChoice(dispatch, bot.id, { effort: level ?? null });
                 return;
@@ -141,9 +167,9 @@ export function EffortRow({
             }}
             className={cn(
               "rounded-full border px-2.5 py-1 text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
-              current === level && isUltracodeEffort(level)
+              pressed && isUltracodeEffort(level)
                 ? "ultracode-effort-chip ultracode-effort-chip-active"
-                : current === level
+                : pressed
                   ? "border-accent/60 bg-control text-ink"
                   : level === ULTRACODE_EFFORT
                     ? "ultracode-effort-option border-hairline/40 text-ink-secondary"
@@ -154,7 +180,8 @@ export function EffortRow({
               ? modelDefault ? t("model.effort.defaultWith", { level: effortLabel(modelDefault) }) : t("model.defaultTag")
               : effortLabel(level)}
           </button>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

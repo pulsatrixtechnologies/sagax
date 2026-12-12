@@ -280,7 +280,7 @@ export interface ModelMenuRoot {
   top: ModelMenuRow[];
   /** The model in effect when no top row is checked and it is no favorite. */
   current?: ModelMenuRow;
-  /** The starred models still offered, in the order they were starred. */
+  /** The starred models, in the order they were starred. One the list no longer offers stays, marked unavailable, and is not applied. */
   favorites: ModelMenuRow[];
   providers: ModelMenuProvider[];
 }
@@ -290,13 +290,20 @@ export const PROVIDER_KEY_PREFIX = "provider:";
 export const FAVORITE_KEY_PREFIX = "favorite:";
 export const CURRENT_KEY_PREFIX = "current:";
 
+/** Shown on a favourite the current list no longer offers. */
+export const UNAVAILABLE_CHOICE = "This choice is no longer accepted for this model.";
+
 /** The root of the composer's menu. The top section is the one without a
  * heading; every other section is a provider. */
-export function modelMenuRoot(sections: readonly ModelMenuSection[], favoriteKeys: readonly string[]): ModelMenuRoot {
+export function modelMenuRoot(sections: readonly ModelMenuSection[], favoriteKeys: readonly string[], unavailableLabel = UNAVAILABLE_CHOICE): ModelMenuRoot {
   const top = sections.filter((section) => !section.label).flatMap((section) => section.rows);
   const engines = sections.filter((section) => section.label && section.rows.length > 0);
   const models = engines.flatMap((section) => section.rows.filter((row) => row.kind === "model"));
-  const favorites = favoriteKeys.flatMap((key) => models.filter((row) => row.key === key).slice(0, 1));
+  const favorites = favoriteKeys.map((key) => {
+    const found = models.find((row) => row.key === key);
+    if (found) return found;
+    return { key, kind: "model" as const, label: key, detail: unavailableLabel, current: false, unavailable: unavailableLabel };
+  });
   const currentRow = top.some((row) => row.current) ? undefined : models.find((row) => row.current);
   return {
     top,

@@ -12,6 +12,7 @@ import type { ContextSizeChoice, RunsWithChoice } from "../ModelMenuSettings";
 import { ModelNoEngineNotice } from "../ModelNoEngineNotice";
 import { EffortRow } from "./EffortControls";
 import { toggleModelFavorite } from "@/lib/model-favorites";
+import { speedControl } from "../../../shared/accepted-choices";
 import { fastBaseOf, fastTwinOf, modelDefaultEffort, modelEffortLevels } from "../../../shared/model-capabilities";
 import type { EffortLevel } from "../../../shared/wire";
 import { MENU_MAX_HEIGHT, MENU_WIDTH } from "./helpers";
@@ -177,15 +178,23 @@ export function ModelPickerMenu({
         mark={(key) => engineMark?.(key) ?? null}
         autoOn={autoOn}
         optimize={setAutoOptimize && !viewerLocal ? { value: currentOptimize, onPick: setAutoOptimize } : undefined}
-        effort={menuEfforts.length ? {
+        effort={!active?.capabilities?.modelVariants && (menuEfforts.length > 0 || selection.effort) ? {
           title: effortTitle,
           levels: menuEfforts,
-          value: selection.effort && menuEfforts.includes(selection.effort) ? selection.effort : undefined,
+          value: selection.effort,
           modelDefault: modelDefaultEffort(activeOption, engineEfforts),
           onPick: setEffort,
         } : undefined}
         variantRow={variantRow}
-        fast={active && (fastBase || fastTwin) ? { on: Boolean(fastBase), onToggle: () => pick(active, (fastBase ?? fastTwin)!, true) } : undefined}
+        fast={(() => {
+          const speed = active ? speedControl({ accepted: Boolean(fastBase || fastTwin), savedFast: selection.fast?.model ?? null }) : { show: false, unavailable: false };
+          if (!active || !speed.show) return undefined;
+          return {
+            on: speed.unavailable ? false : Boolean(fastBase),
+            unavailable: speed.unavailable,
+            onToggle: () => { if (!speed.unavailable) pick(active, (fastBase ?? fastTwin)!, true); },
+          };
+        })()}
         contextSize={contextSize}
         runsWith={runsWith}
         manage={{ onManage, turnedOff, openActiveModels, openProviders }}

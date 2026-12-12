@@ -14,13 +14,14 @@ import { t } from "@/lib/i18n";
 import { filterModelSections, type ModelMenuRow, type ModelMenuSection } from "@/lib/model-menu";
 import { favoriteKey, toggleModelFavorite } from "@/lib/model-favorites";
 import { modelKey, modelOffer, type ModelSwitches } from "../../../shared/offered-models";
+import { speedControl } from "../../../shared/accepted-choices";
 import { fastBaseOf, fastTwinOf, modelDefaultEffort, modelEffortLevels } from "../../../shared/model-capabilities";
 import { AUTO_OPTIMIZE_VALUES, autoOptimizeOf, type AutoOptimize } from "../../../shared/model-auto-optimize";
 import type { EffortLevel } from "../../../shared/wire";
 import { ActivityWindow, activityChip } from "../bot-settings/ActivityWindow";
 import { FIELD, Switch } from "../SettingsPrimitives";
 import { ShowMoreFold } from "../ShowMoreFold";
-import { EffortSegments } from "../ModelMenuSettings";
+import { AcceptedChoiceNote, EffortSegments } from "../ModelMenuSettings";
 import { SegmentedChoice } from "../SegmentedChoice";
 import { engineSections } from "../ModelMenu";
 import { MODELS_SHOWN, switchableModels, toggledList } from "../settings/ModelSwitchesSettings";
@@ -238,26 +239,32 @@ export function ModelManager({
           {error && <p role="alert" className="px-1 text-[12px] text-danger">{error}</p>}
         </div>
 
-        {advanced && active && (fastBase || fastTwin || efforts.length > 0 || active.capabilities?.modelVariants) && (
+        {advanced && active && (fastBase || fastTwin || Boolean(selection.fast?.model) || efforts.length > 0 || selection.effort || active.capabilities?.modelVariants) && (
           <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-border px-5 py-3" data-model-manager-settings="">
             {active.capabilities?.modelVariants ? (
               <EffortRow bot={bot} threadId={threadId} updateBotDefault={Boolean(threadId)} compact
                 label={<span className="shrink-0 text-[12.5px] text-ink-secondary">{effortTitle}</span>} />
-            ) : efforts.length > 0 && (
+            ) : (efforts.length > 0 || selection.effort) && (
               <div className="flex flex-wrap items-center gap-2" data-model-settings-effort="">
                 <span className="text-[12.5px] text-ink-secondary">{effortTitle}</span>
                 <EffortSegments title={effortTitle} levels={efforts} disabled={busy}
-                  value={selection.effort && efforts.includes(selection.effort) ? selection.effort : undefined}
+                  value={selection.effort}
                   modelDefault={modelDefaultEffort(activeOption, engineEfforts)} onPick={setEffort} />
               </div>
             )}
-            {(fastBase || fastTwin) && (
-              <label className="flex items-center gap-2 text-[12.5px] text-ink-secondary">
-                <span>{t("model.fastTag")}</span>
-                <Switch checked={Boolean(fastBase)} disabled={busy} data-model-settings-fast=""
-                  onClick={() => pick(active, (fastBase ?? fastTwin)!, true)} />
-              </label>
-            )}
+            {(() => {
+              const speed = speedControl({ accepted: Boolean(fastBase || fastTwin), savedFast: selection.fast?.model ?? null });
+              if (!speed.show) return null;
+              return (
+                <label className="flex items-center gap-2 text-[12.5px] text-ink-secondary">
+                  <span>{t("model.fastTag")}</span>
+                  <Switch checked={!speed.unavailable && Boolean(fastBase)} disabled={busy || speed.unavailable} data-model-settings-fast=""
+                    data-choice-unavailable={speed.unavailable ? "" : undefined}
+                    onClick={() => { if (!speed.unavailable) pick(active, (fastBase ?? fastTwin)!, true); }} />
+                  {speed.unavailable && !(selection.effort && !efforts.includes(selection.effort)) && <AcceptedChoiceNote />}
+                </label>
+              );
+            })()}
           </div>
         )}
       </section>

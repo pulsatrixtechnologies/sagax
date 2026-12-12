@@ -11,13 +11,9 @@
  * send, Back to chat. window.__pageChatReal reports what it saw;
  * window.__pageChatReal.publish() lands the bot's next version and ends its
  * turn, as the server's frames would (the in-place ask, #4099). */
-import { StrictMode, useCallback, useMemo, useReducer, useRef, useState } from "react";
+import { StrictMode, useCallback, useMemo, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { useLibraryNavigation } from "../App.tsx-parts/useLibraryNavigation";
-import { LibraryBody } from "../components/bot-settings/LibraryTab";
-import { setWebPanels } from "../lib/web-panel-preferences";
-import type { PublishedPageSummary } from "../../shared/published-pages";
 import { ChatView } from "../components/ChatView";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -35,7 +31,6 @@ const fr = lang === "fr";
 // the page preview frame sends no referrer: tell the gallery's preview stub
 // (vite.gallery.config.ts) the language through a cookie
 document.cookie = `sagax-gallery-lang=${fr ? "fr" : "en"}; path=/; SameSite=Lax`;
-const morph = params.get("morph");
 const title = fr ? "Rapport mensuel synthétique" : "Synthetic monthly report";
 const at = Date.UTC(2026, 9, 31, 13, 0);
 let versions = Number(params.get("versions") ?? "2");
@@ -48,10 +43,7 @@ declare global {
 window.__pageChatReal = { sends: [] };
 
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-if (morph === "pinned-page") {
-  setWebPanels([{ id: "report", name: title, page: { pageId, botId: "scout", threadId: "scout-thread" } }]);
-}
-const summary = (): PublishedPageSummary => ({
+const summary = () => ({
   id: pageId, title, status: "draft", access: "private", expiresAt: null, currentVersion: null,
   botId: "scout", threadId: "scout-thread", createdAt: at, updatedAt: at + versions, expired: false, comments: 0,
   versions: Array.from({ length: versions }, (_, i) => ({ n: i + 1, kind: "html", title, createdAt: at + i + 1, state: "proposed", bytes: 1200, botId: "scout" })),
@@ -134,22 +126,6 @@ function galleryReducer(state: AppState, action: Action): AppState {
   }
 }
 
-const noArtifacts = { artifacts: [], error: false, reload: () => {}, patch: () => {} };
-
-function LibraryScene({ state, dispatch, bot }: { state: AppState; dispatch: (action: Action) => void; bot: Bot }) {
-  const shell = useRef<HTMLDivElement>(null);
-  const getState = useCallback(() => state, [state]);
-  useLibraryNavigation({ state, dispatch, getState, bot, group: undefined, noEngines: false, org: null, showThreads: false, localVmWorkspaceBotId: null }, shell);
-  return (
-    <div ref={shell} className="flex h-dvh w-full bg-app">
-      <div data-split-workspace="" className="relative min-w-0 flex-1"><ChatView bot={bot} /></div>
-      <aside className="w-64 shrink-0 overflow-auto bg-panel">
-        <LibraryBody threadId={bot.threadId} files={[]} list={noArtifacts} pages={[summary()]} />
-      </aside>
-    </div>
-  );
-}
-
 function Gallery() {
   const [state, apply] = useReducer(galleryReducer, start);
   const [, setTick] = useState(0);
@@ -171,9 +147,9 @@ function Gallery() {
   };
   return (
     <BotEditorStore value={value as never}>
-      {morph === "library" ? <LibraryScene state={state} dispatch={dispatch} bot={bot} /> : <div data-gallery-page-chat-real="" className="flex h-dvh w-full overflow-hidden bg-app">
+      <div data-gallery-page-chat-real="" className="flex h-dvh w-full overflow-hidden bg-app">
         <ChatView bot={bot} />
-      </div>}
+      </div>
     </BotEditorStore>
   );
 }

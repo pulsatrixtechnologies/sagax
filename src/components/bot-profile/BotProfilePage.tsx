@@ -94,7 +94,6 @@ import { mascotColorGroup } from "../../../shared/mascot-colors";
 import { botAvatarProfile } from "../../../shared/bot-avatar";
 import { mascotDominantColor } from "@/lib/mascot-dominant";
 import { profileBannerColors } from "@/lib/profile-banner";
-import { botMorphOpener } from "@/lib/morph-transition";
 import { useOpenMotion } from "@/lib/open-motion";
 import { DescribedRow, SettingsSurfaceProvider, Switch } from "../SettingsPrimitives";
 import { useReducedMotion } from "../skin-fx/skin-fx";
@@ -715,12 +714,11 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
     // and holds the focus, and the opener is whatever it took it from.
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const inModal = Boolean(active?.closest("[data-bot-page-modal]"));
-    const morphOpener = botMorphOpener(bot.id);
-    const opener = morphOpener ?? (active && !inModal && !root.contains(active) ? active : null);
+    const opener = active && !inModal && !root.contains(active) ? active : null;
     if (!root.contains(active) && !inModal) root.focus({ preventScroll: true });
     const onBodyKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-      if (event.target !== document.body || root.inert) return;
+      if (event.target !== document.body) return;
       // Connect apps' window takes its own Escape
       if (connectAppsOpenRef.current) return;
       event.preventDefault();
@@ -774,7 +772,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       data-bot-profile-subpage-current={page ?? undefined}
       data-bot-profile-modal-open={page || knowledgeModal || channel ? "" : undefined}
       data-bot-profile-picker-open={appearanceOpen ? "" : undefined}
-      {...(typeof document !== "undefined" && document.documentElement.dataset.morph ? {} : openMotion)}
+      {...openMotion}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
         // Connect apps' window takes its own Escape.

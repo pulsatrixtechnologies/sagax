@@ -163,3 +163,8 @@ image: images/0.9.0/tools.svg`;
     expect(releaseHighlightProblems("<!-- date: 2026-12-10\nBonjour\n\n## English\n\nHello\n", () => false)).toEqual([]);
   });
 });
+
+it.each(["🪁", "🧑‍🎨", "a\u0308"])("does not split %s at the highlight limit", (symbol) => {
+  const prefix = "q".repeat(106);
+  expect(releaseHighlights(`- ${prefix}${symbol} drifts away`)).toEqual([prefix + "…"]);
+});

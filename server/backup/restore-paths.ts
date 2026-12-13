@@ -11,7 +11,7 @@ const homeKinds = [/^\/home\/[^/]+$/, /^\/Users\/[^/]+$/, /^[a-z]:\/Users\/[^/]+
 
 // Only default data directories identify the user's home reliably.
 function movedHome(source: string, destination: string): [string, string] | undefined {
-  const from = source.match(/^(.+)\/\.sagax$/)?.[1];
+  const from = source.replaceAll("\\", "/").match(/^(.+)\/\.sagax$/)?.[1];
   const to = destination.replaceAll("\\", "/").match(/^(.+)\/\.sagax$/)?.[1];
   if (!from || !to || !homeKinds.some(kind => kind.test(from) && kind.test(to))) return;
   const same = from.startsWith("/home/") ? from === to : from.toLowerCase() === to.toLowerCase();

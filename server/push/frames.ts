@@ -63,7 +63,6 @@ export interface FramePushDeps {
   achievementName(id: string, person: string): string | undefined;
   /** A bot's look (colour, character, skin, crop), so the phone draws its
    * mascot on the banner. Absent: the phone shows the picture or the icon. */
-  routineLine?(runId: string): string | undefined;
   botLook?(botId: string): PushSenderLook | undefined;
   now(): number;
 }
@@ -113,7 +112,7 @@ export function pushesForFrame(payload: Record<string, unknown>, deps: FramePush
       kind,
       personId,
       title: note.title,
-      body: (note.kind === "done" && note.routineRunId ? deps.routineLine?.(note.routineRunId) : undefined) || note.body,
+      body: note.body,
       ...(note.threadId ? { threadId: note.threadId } : {}),
       ...(note.botId ? { botId: note.botId } : {}),
       ...(note.groupId ? { groupId: note.groupId } : {}),

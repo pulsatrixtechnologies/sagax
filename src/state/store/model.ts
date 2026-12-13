@@ -79,7 +79,7 @@ export type { OptionCardData, SecretRequestCardData } from "./model-cards";
 export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import type { OptionCardData, SecretRequestCardData } from "./model-cards";
 
-export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "followUpSuggestions" | "turnSucceeded"> {
+export interface Message extends Pick<import("../../../shared/wire").WireMessage, "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "followUpSuggestions" | "turnSucceeded"> {
   id: string;
   role: "bot" | "user";
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
@@ -610,7 +610,6 @@ export interface Bot {
   voice?: string;
   /** #2125: voice chat speed; absent = 1x */
   voiceSpeed?: number;
-  callHistoryMessages?: number;
   /** #2125: voice chat language code or "auto"; absent = auto-detect */
   voiceLanguage?: string;
   /** whether this bot may send voice notes (on unless switched off) */

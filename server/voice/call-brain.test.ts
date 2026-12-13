@@ -125,13 +125,6 @@ describe("callBrainRequest", () => {
   const bot = { name: "Ada", title: "Helper", description: "" };
   const row = (role: "user" | "bot", text: string, kind: "text" | "options" = "text") => ({ role, kind, text });
 
-  it("keeps the current request when the person starts without previous messages", () => {
-    const rows = [row("user", "Past"), row("bot", "Earlier"), row("user", "Now")];
-    const request = (callHistoryMessages: number) => callBrainRequest({ bot: { ...bot, callHistoryMessages }, rows }).messages.slice(1);
-    expect(request(0)).toEqual([{ role: "user", content: "Now" }]);
-    expect(request(1).map(item => item.content)).toEqual(["Earlier", "Now"]);
-  });
-
   it("sends the last eight text lines, the newest line last, under 8 KB", () => {
     const rows = Array.from({ length: 30 }, (_, index) => row(index % 2 ? "bot" : "user", `line ${index} ${"y".repeat(900)}`));
     rows.push(row("bot", "a card", "options"), row("user", "what about tomorrow"));

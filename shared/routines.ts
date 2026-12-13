@@ -171,7 +171,6 @@ export interface Routine {
   /** Optional wall-clock safety limit. Missing means the run is unlimited. */
   timeoutMinutes?: number;
   overlap?: "skip" | "queue";
-  phoneLine?: string;
   /** Each run starts with the previous run's report. */
   continuity?: boolean;
   /** Each run continues this routine's previous run conversation instead of
@@ -430,7 +429,6 @@ export interface RoutineInput {
   /** `null` explicitly removes the limit; omission preserves it on updates. */
   timeoutMinutes?: number | null;
   overlap?: "skip" | "queue";
-  phoneLine?: string;
   /** Each run starts with the previous run's report. */
   continuity?: boolean;
   /** Each run continues this routine's previous run conversation. */

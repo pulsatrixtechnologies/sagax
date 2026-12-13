@@ -68,7 +68,6 @@ export const profilePatchSchema = z.object({
     .max(BOT_PROFILE_LIMITS.voice, { error: "voice must be at most 200 characters" })
     .optional(),
   // #2125: the bot's voice chat speed and language, applied to its spoken replies.
-  callHistoryMessages: z.number().int().min(0).max(128).optional(),
   voiceSpeed: z
     .number({ error: `voiceSpeed must be a number from ${VOICE_MODE_MIN_SPEED} to ${VOICE_MODE_MAX_SPEED}` })
     .finite()
@@ -125,7 +124,7 @@ export type BotProfilePatch = Partial<
       | "mascotSkin"
       | "mascotLook"
       | "voice"
-      | "callHistoryMessages" | "voiceSpeed"
+      | "voiceSpeed"
       | "voiceLanguage"
       | "speakReplies"
       | "finishUntil"

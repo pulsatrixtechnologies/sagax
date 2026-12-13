@@ -67,7 +67,6 @@ export type EventEditorSaveCtx = {
   onlyWhenPresent: boolean;
   postResults: boolean;
   deleteWhenFinished: boolean;
-  phoneLine?: string;
   mailAlias: string;
   routineModel: string;
   routineSubagentModel: string;
@@ -110,7 +109,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
     weekdays, selectedIntervalWeekdays, selectedIntervalWindow, triggered, timingMode, earlyMinutes,
     lateMinutes, name, description, routineTarget, groupId, runOn, durationMinutes, timeoutMinutes,
     overlap, autoPauseAfter, requiredSkills, requiredMcp, requiresComputer, repeatsOnClock, continuity,
-    onlyWhenPresent, postResults, deleteWhenFinished, phoneLine, mailAlias, routineModel, routineSubagentModel,
+    onlyWhenPresent, postResults, deleteWhenFinished, mailAlias, routineModel, routineSubagentModel,
     actAs, roleCoverageAnswer, routineEffort, goalDraft, watchAllowed, watchBuilt, existingWatch, attachments,
     runAs, runAsOptions, seed, editorRequest, dispatch, onSavedRoutine, existingCall, onSavedCall, onClose,
   } = ctx;
@@ -175,7 +174,6 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
         onlyWhenPresent,
         postResults: routineTarget === "bot" ? postResults : undefined,
         deleteWhenFinished: (recurrence === "none" || (recurrence === "interval" && intervalEndsAt != null)) && deleteWhenFinished,
-        ...(phoneLine !== undefined ? { phoneLine: phoneLine.trim() } : {}),
         mailAlias: routineTarget === "bot" ? (mailAlias.trim() || null) : null,
         model: routineTarget === "bot" ? (routineModel || null) : null,
         subagentModel: routineTarget === "bot" ? (routineSubagentModel || null) : null,

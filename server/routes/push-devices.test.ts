@@ -50,18 +50,6 @@ describe("/api/push/devices", () => {
     return { store, android, call };
   }
 
-  it("mutes only the signed-in person's phones and restores their alerts", async () => {
-    const { call, store, android } = await serve(true);
-    await call("POST", "pr_fern", { token: TOKEN, platform: "ios" });
-    await call("POST", "pr_fern", { token: "p".repeat(50), platform: "android" });
-    await call("POST", "pr_river", { token: "a".repeat(64), platform: "ios" });
-    for (const muted of [true, false]) {
-      expect((await call("POST", "pr_fern", { botId: "lark", muted })).status).toBe(200);
-      for (const devices of [store, android]) expect(devices.list("pr_fern")[0]?.mutedBots).toEqual(muted ? ["lark"] : []);
-      expect(store.list("pr_river")[0]?.mutedBots).toBeUndefined();
-    }
-  });
-
   it("registers the signed-in person's phone, answers it masked, and removes it", async () => {
     const { store, call } = await serve();
     const posted = await call("POST", "pr_bob", { token: TOKEN.toUpperCase(), platform: "ios", environment: "sandbox", appVersion: "0.4.15 (15)", deviceName: "Bob", settings: { sound: false } });

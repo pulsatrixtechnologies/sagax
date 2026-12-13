@@ -45,7 +45,6 @@ const publicDevice = (device: PushDevice) => ({
   deviceName: device.deviceName,
   ...(device.deviceModel ? { deviceModel: device.deviceModel } : {}),
   settings: device.settings,
-  ...(device.mutedBots ? { mutedBots: device.mutedBots } : {}),
   updatedAt: device.updatedAt,
 });
 
@@ -54,7 +53,6 @@ const publicAndroidDevice = (device: AndroidPushDevice) => ({
   platform: device.platform,
   appVersion: device.appVersion,
   deviceName: device.deviceName,
-  ...(device.mutedBots ? { mutedBots: device.mutedBots } : {}),
   updatedAt: device.updatedAt,
 });
 
@@ -70,15 +68,6 @@ export function createPushDeviceRoutes(deps: PushDeviceRouteDeps): RouteHandler 
     }
     if (method === "POST") {
       const body = await readBody(req);
-      if (body && typeof body === "object" && "muted" in body) {
-        const patch = z.object({ botId: z.string().regex(/^[\w-]+$/), muted: z.boolean() }).strict().safeParse(body);
-        if (!patch.success) return json(res, 400, { error: "Expected a bot and a mute choice" });
-        const { botId, muted } = patch.data;
-        const update = (ids: string[] = []) => muted ? [...new Set([...ids, botId])] : ids.filter(id => id !== botId);
-        for (const phone of deps.store.list(person)) deps.store.register(person, { ...phone, mutedBots: update(phone.mutedBots) });
-        if (deps.android) for (const phone of deps.android.store.list(person)) deps.android.store.register(person, { ...phone, mutedBots: update(phone.mutedBots) });
-        return json(res, 200, { muted });
-      }
       if (body && typeof body === "object" && (body as { platform?: unknown }).platform === "android") {
         if (!deps.android) return json(res, 400, { error: "Android notifications are not available on this server." });
         const parsed = androidRegistrationSchema.safeParse(body);

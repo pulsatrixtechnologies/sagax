@@ -520,26 +520,3 @@ describe("POST /compare-engines: one request on several models, side by side", (
     expect(await decideComparison({ store, threadId: "t-1", message: rows[0] as never, ref: refs[0]!.ref, sendId: "s2", stopRun })).toMatchObject({ ok: false, status: 409 });
   });
 });
-
-it("marks only clock reports and still counts them against the room's unanswered limit", async () => {
-  const deps = baseDeps();
-  const posts: unknown[] = [];
-  deps.store.appendMessage = (thread, row) => {
-    if (thread === ROOM.threadId) posts.push(row.peerPost);
-    return { id: "row" };
-  };
-  let triggerSource = "schedule";
-  deps.activeRoutineRunForThread = () => ({ id: "brief", triggerSource });
-  const route = createInternalRoomsRoutes(deps);
-  async function post(message: string) {
-    const { sent, run } = call(route, { path: "/api/internal/post-to-room", body: { groupId: ROOM.id, message, scheduled: true } });
-    await run();
-    return sent[0]?.status;
-  }
-  expect(await post("Morning")).toBe(201);
-  triggerSource = "manual";
-  expect(await post("Follow up")).toBe(201);
-  triggerSource = "schedule";
-  expect(await post("Evening")).toBe(429);
-  expect(posts).toEqual([{ scheduled: true }, {}]);
-});

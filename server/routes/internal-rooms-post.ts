@@ -204,15 +204,12 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
       );
   }
   // A current thread the person archived is hidden: the post opens a fresh current thread instead (room-post-thread.ts).
-  // Classify only after room admission. The sender cannot declare a report.
-  const run = call.activeRoutineRunForThread(fromThreadId);
-  const scheduled = run?.triggerSource === "schedule" && !run.manual;
   const posted = store.appendMessage(roomPostThread(store, room, message), {
     role: "bot",
     kind: "text",
     text: message,
     from: { botId: poster.id, name: poster.name, color: poster.color },
-    peerPost: { ...(unattended ? { unattended: true } : {}), ...(scheduled ? { scheduled: true } : {}) },
+    peerPost: unattended ? { unattended: true } : {},
     ...(attachedVoiceNote ? { attachments: stagedAttachments } : {}),
   });
   internalCapability.roomPosts = (internalCapability.roomPosts ?? 0) + 1;

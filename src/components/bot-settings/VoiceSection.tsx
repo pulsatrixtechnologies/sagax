@@ -10,7 +10,6 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { saveViewerBotOverride, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { DescribedRow, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { VoiceProviderSettings } from "../settings/VoiceProviderSettings";
-import { PhoneAlerts } from "./PhoneAlerts";
 import { VoiceSettings } from "../VoiceSettings";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { useBotEditor } from "./BotEditorContext";
@@ -35,7 +34,6 @@ export function NotifyMeRow({ bot, derived, icon, keywords }: {
   const notifications = viewerLocal && override?.notifications !== undefined ? override.notifications : bot.notifications !== false;
   const notificationsMixed = Boolean(bulk && mixedFields?.has("notifications"));
   return (
-    <>
     <DescribedRow
       rowId="botNotifyMe"
       icon={icon}
@@ -60,8 +58,6 @@ export function NotifyMeRow({ bot, derived, icon, keywords }: {
       }}
       />
     </DescribedRow>
-    {!draft && !bulk && <PhoneAlerts key={bot.id} botId={bot.id} />}
-    </>
   );
 }
 

@@ -44,7 +44,6 @@ export interface RoutineRun {
   id: string;
   routineId: string;
   routineName: string;
-  phoneLine?: string;
   /** Failed run whose investigation requested this verification. */
   verifiesRunId?: string;
   verifiedByRunId?: string;

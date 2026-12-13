@@ -170,11 +170,3 @@ describe("frames to pushes", () => {
     expect(pushesForFrame({ kind: "notify", notification: { ...note, notify: false, level: "fyi" } }, deps())).toHaveLength(1);
   });
 });
-
-it("uses a personal alert line only for completed runs, keeping questions intact", () => {
-  const send = (kind: string) => pushesForFrame({ kind: "notify", notification: {
-    kind, botId: "finch", routineRunId: "brief", title: "Finch", body: "Original",
-  } }, deps({ routineLine: id => id === "brief" ? "Brief ready" : undefined }))[0]?.body;
-  expect(send("done")).toBe("Brief ready");
-  expect(send("question")).toBe("Original");
-});

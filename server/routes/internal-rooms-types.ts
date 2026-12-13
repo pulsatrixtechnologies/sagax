@@ -154,7 +154,7 @@ export interface InternalRoomsDeps {
   ): Promise<{ status: string; text?: string }>;
   mcpCallTimeoutMinutes(): number;
   externalCompletion(capability: InternalCapabilityView): { completionOwner?: "external" };
-  activeRoutineRunForThread(threadId: string): { id: string; triggerSource?: string; manual?: boolean } | null;
+  activeRoutineRunForThread(threadId: string): { id: string } | null;
   delegatedThisTurn(taskId: string): void;
   parentThreadModel(botId: string, parentThreadId: string): { modelSelection?: ModelSelection; approvalMode?: "ask" };
   privateThreads(): boolean;

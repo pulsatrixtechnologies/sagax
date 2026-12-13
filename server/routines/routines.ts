@@ -167,8 +167,6 @@ export interface Routine {
   /** Optional safety cap for active work. Missing means no timeout. */
   timeoutMinutes?: number;
   attachments?: RoutineContextAttachment[];
-  /** Personal text for a successful run's phone alert. */
-  phoneLine?: string;
   /** Carry the previous run's report into the next run's prompt, so recurring
    * work builds on itself instead of restarting cold. Optional so existing
    * files migrate in place. */
@@ -474,7 +472,6 @@ export interface RoutineInput {
   /** `null` deliberately removes an existing safety cap. */
   timeoutMinutes?: number | null;
   attachments?: RoutineContextAttachment[];
-  phoneLine?: string;
   continuity?: boolean;
   sameConversation?: boolean;
   /** Webhook schedule only: optional payload field filter for the owned webhook. */
@@ -842,7 +839,7 @@ const WORK_FIELDS = ["prompt", "botId", "groupId", "target", "attachments", "pre
  * (everything the editor exposes but the bare enabled flip). */
 const ROUTINE_DEFINITION_FIELDS = [
   "name", "prompt", "target", "botId", "groupId", "runOn", "schedule",
-  "durationMinutes", "timeoutMinutes", "attachments", "phoneLine", "continuity", "sameConversation", "overlap",
+  "durationMinutes", "timeoutMinutes", "attachments", "continuity", "sameConversation", "overlap",
   "onlyWhenPresent", "precheck", "requires", "autoPauseAfter", "mailAlias", "deleteWhenFinished", "model", "subagentModel", "actAs", "effort", "goal",
 ] as const;
 
@@ -1194,7 +1191,6 @@ function sanitizeInput(input: RoutineInput, after: number): Omit<Routine, "id" |
   if (runOn === "cloud" && attachments.length > 0) {
     throw new Error("Attachments can only run on this computer until cloud file staging is available");
   }
-  const phoneLine = typeof input.phoneLine === "string" ? input.phoneLine.replace(/\s+/g, " ").trim() : "";
   const continuity = input.continuity === true;
   const sameConversation = input.sameConversation === true;
   if (input.overlap !== undefined && input.overlap !== "skip" && input.overlap !== "queue") {
@@ -1262,7 +1258,6 @@ function sanitizeInput(input: RoutineInput, after: number): Omit<Routine, "id" |
     durationMinutes: Math.min(240, Math.max(5, Math.round(Number(input.durationMinutes) || 30))),
     ...(timeoutMinutes === undefined ? {} : { timeoutMinutes }),
     attachments,
-    ...(phoneLine ? { phoneLine } : {}),
     ...(continuity ? { continuity: true } : {}),
     ...(sameConversation ? { sameConversation: true } : {}),
     ...(payloadFilter ? { payloadFilter } : {}),
@@ -2270,12 +2265,6 @@ export class RoutineManager {
       .map(cloneRun);
   }
 
-  phoneLineForRun(id: string): string | undefined {
-    const run = this.runs.find(candidate => candidate.id === id);
-    if (!run || run.status !== "completed" || run.problems || run.quiet) return undefined;
-    return run.phoneLine;
-  }
-
   /** 2026-11-01: where a run stands, for the receipt of a start: queued
    * runs dispatch oldest first, so its place is its rank among the queued
    * runs of the same bot; the reason is why it has not started yet. */
@@ -2497,7 +2486,6 @@ export class RoutineManager {
       durationMinutes: patch.durationMinutes ?? routine.durationMinutes,
       timeoutMinutes: Object.hasOwn(patch, "timeoutMinutes") ? patch.timeoutMinutes : routine.timeoutMinutes,
       attachments: patch.attachments ?? routine.attachments,
-      phoneLine: patch.phoneLine ?? routine.phoneLine,
       continuity: patch.continuity ?? routine.continuity,
       sameConversation: patch.sameConversation ?? routine.sameConversation,
       payloadFilter: Object.hasOwn(patch, "payloadFilter") ? patch.payloadFilter : routine.payloadFilter,
@@ -2599,7 +2587,6 @@ export class RoutineManager {
       });
       // `Object.assign` cannot remove a key, and a cleared flag is absent
       // rather than false, so switching continuity off has to delete it.
-      if (!clean.phoneLine) delete routine.phoneLine;
       if (!clean.continuity) delete routine.continuity;
       if (!clean.sameConversation) delete routine.sameConversation;
       if (!clean.payloadFilter) delete routine.payloadFilter;
@@ -5351,7 +5338,6 @@ export class RoutineManager {
       id: randomUUID(),
       routineId: routine.id,
       routineName: routine.name,
-      ...(routine.phoneLine ? { phoneLine: routine.phoneLine } : {}),
       prompt: routine.prompt,
       ...(routine.requires ? { requires: structuredClone(routine.requires) } : {}),
       durationMinutes: routine.durationMinutes,

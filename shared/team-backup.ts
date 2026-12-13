@@ -19,7 +19,7 @@ const message = z.object({
   parentId: key.nullable(),
   replyToId: key.optional(),
   from: z.object({ botId: key, name, color: z.string().max(40) }).optional(),
-  peerPost: z.object({ scheduled: z.boolean().optional(), unattended: z.boolean().optional() }).optional(),
+  peerPost: z.object({ unattended: z.boolean().optional() }).optional(),
 });
 const task = z.object({
   key,

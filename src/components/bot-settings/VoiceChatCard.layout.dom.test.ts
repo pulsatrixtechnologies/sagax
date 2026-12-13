@@ -121,22 +121,3 @@ it.each([
   key("End");
   check(max);
 });
-
-it("previews a listed voice without selecting it or moving the default", async () => {
-  const preview = vi.fn();
-  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
-    if (url.includes("/status")) return Response.json({ available: true, tts: "elevenlabs", providers: { tts: ["elevenlabs"], stt: [] } });
-    if (url.includes("/voices")) return Response.json({ voices: [{ id: "luma", label: "Luma" }] });
-    preview(options.body);
-    return new Promise<Response>(() => {});
-  });
-  const card = render();
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-  act(() => card.querySelector<HTMLButtonElement>('[data-voice-chat="voice"] button')!.click());
-  const choices = document.querySelectorAll("[data-voice-card]");
-  expect(choices[0]?.getAttribute("data-voice-card")).toBe("");
-  const other = document.querySelector('[data-voice-card="luma"]')!;
-  await act(async () => other.querySelector<HTMLButtonElement>("button")!.click());
-  expect(preview).toHaveBeenCalledWith(expect.stringContaining("luma"));
-  expect(other.querySelector("[aria-pressed]")?.getAttribute("aria-pressed")).toBe("false");
-});

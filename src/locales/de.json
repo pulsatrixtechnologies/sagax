@@ -1847,9 +1847,6 @@
   "skills.scanWarning.base64Blob": "Enthält einen langen Base64-Block, der Anweisungen oder Code verbergen kann.",
   "skills.scanWarning.curlPipeSh": "Leitet einen Download direkt an die Shell weiter (curl|sh). Prüfe vor dem Aktivieren den Grund.",
   "skills.scanWarning.invisibleUnicode": "Enthält unsichtbare Unicode-Zeichen (Nullbreite oder bidirektionale Steuerzeichen).",
-  "voiceMode.callHistory": "Nachrichten bei Anrufbeginn",
-  "routines.phoneLine": "Text der Handybenachrichtigung",
-  "routines.shareRuns": "Eingeladene können Ausführungen sehen und diese Routine starten.",
   "providers.account.remaining": "{percent} % übrig",
   "providers.account.noBalance": "Restkontingent unbekannt",
   "chat.step.noProgress": "Verbunden, aber keine neue Ausgabe"

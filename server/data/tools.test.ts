@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_LIMITS, DATA_TOOL_NAMES, type DataColumn } from "../../shared/data-surface.ts";
 import { FakeDataDatabase } from "../testing/fake-data-database.ts";
@@ -340,11 +340,11 @@ describe("data_load", () => {
     const { ctx, database, sheet } = context();
     const out = await loadData(ctx, { source: "postgres://bob:hunter2@db/shop" });
     const sqls = database.calls.filter((call) => call.method === "run").map((call) => call.sql!);
-    expect(sqls[0]).toMatch(/^ATTACH 'postgres:\/\/bob:hunter2@db\/shop' AS "omb_src_\w+" \(TYPE postgres, READ_ONLY\)$/);
+    expect(sqls[0]).toMatch(/^ATTACH 'postgres:\/\/bob:hunter2@db\/shop' AS "db_src_\w+" \(TYPE postgres, READ_ONLY\)$/);
     expect(sqls[1]).toContain("duckdb_tables()");
-    expect(sqls[2]).toMatch(/^CREATE OR REPLACE TABLE "orders" AS SELECT \* FROM "omb_src_\w+"\."public"\."orders"$/);
+    expect(sqls[2]).toMatch(/^CREATE OR REPLACE TABLE "orders" AS SELECT \* FROM "db_src_\w+"\."public"\."orders"$/);
     expect(sqls[3]).toMatch(/^CREATE OR REPLACE TABLE "people" AS/);
-    expect(sqls[4]).toMatch(/^DETACH "omb_src_\w+"$/);
+    expect(sqls[4]).toMatch(/^DETACH "db_src_\w+"$/);
     expect(out.tables.map((table) => table.name)).toEqual(["orders", "people"]);
     expect(JSON.stringify(sheet.sheet().sources)).not.toContain("hunter2");
     expect(sheet.sheet().sources[0]).toMatchObject({ kind: "postgres", source: "postgres://bob@db/shop", options: { table: "public.orders" } });
@@ -355,7 +355,25 @@ describe("data_load", () => {
     expect(refused.code).toBe("sql_error");
     const after = database.calls.filter((call) => call.method === "run").map((call) => call.sql!);
     expect(after.map((sql) => sql.split(" ")[0])).toEqual(["ATTACH", "CREATE", "DETACH"]);
-    expect(after[1]).toMatch(/^CREATE OR REPLACE TABLE "n" AS SELECT \* FROM "omb_src_\w+"\."public"\."nope"$/);
+    expect(after[1]).toMatch(/^CREATE OR REPLACE TABLE "n" AS SELECT \* FROM "db_src_\w+"\."public"\."nope"$/);
+  });
+
+  it("gives two database loads that start in the same millisecond different attach names", async () => {
+    const { ctx, database } = context();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_735_000_000_000);
+    try {
+      await loadData(ctx, { source: "postgres://ada:secret@db/shop", sheet: "public.orders" });
+      await loadData(ctx, { source: "mysql://ada:secret@db/shop", sheet: "public.people" });
+    } finally {
+      clock.mockRestore();
+    }
+    const aliases = database.calls
+      .filter((call) => call.method === "run" && call.sql?.startsWith("ATTACH "))
+      .map((call) => /AS "([^"]+)"/.exec(call.sql ?? "")?.[1]);
+    expect(aliases).toHaveLength(2);
+    expect(aliases[0]).toMatch(/^db_src_[0-9a-z]+$/);
+    expect(aliases[1]).toMatch(/^db_src_[0-9a-z]+$/);
+    expect(aliases[0]).not.toBe(aliases[1]);
   });
 });
 

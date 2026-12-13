@@ -1,4 +1,4 @@
-import { Clock, MessageCircle, Pencil, Sparkles, Terminal, Trash2 } from "lucide-react";
+import { Clock, MessageCircle, Pencil, Plus, Sparkles, Terminal, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { offersSkillCommand } from "../../../../shared/skill-command";
 import { appendComposerDraft } from "@/lib/drafts";
@@ -10,7 +10,6 @@ import { useBotEditor } from "../../bot-settings/BotEditorContext";
 import type { useManagedSkills } from "../../bot-settings/SkillsSection";
 import { skillActions } from "../../bot-settings/SkillsSection.tsx-parts/actions";
 import type { ManagedSkill, SkillRowActions } from "../../bot-settings/SkillsSection.tsx-parts/types";
-import { SkillUpload } from "../../bot-settings/SkillUpload";
 import { PILL, PLAIN_CARD, PRIMARY_PILL, Switch } from "../../SettingsPrimitives";
 import { BotPageModal } from "../BotPageModal";
 
@@ -21,7 +20,7 @@ export function InstructionSkills({ bot, managed, actions, children, onAdd }: {
   children: ReactNode;
   onAdd: () => void;
 }) {
-  const { skills, loading, working, error, toggle, refresh } = managed;
+  const { skills, loading, working, error, toggle } = managed;
   const [selected, setSelected] = useState<string | null>(null);
   const current = skills.find(skill => skill.name === selected);
   return (
@@ -43,7 +42,12 @@ export function InstructionSkills({ bot, managed, actions, children, onAdd }: {
         ))}
       </div>
       {!loading && !error && !skills.length && (
-        <SkillUpload botId={bot.id} hideButton onAdded={() => void refresh()} onAdd={onAdd} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] text-ink-secondary">{t("botPanel.skills.empty")}</span>
+          <button type="button" className={PRIMARY_PILL} onClick={onAdd}>
+            <Plus size={14} aria-hidden />{t("common.add")}
+          </button>
+        </div>
       )}
       {current && <SkillWindow key={skillEditorApiPath(bot.id, current.name, current.origin)} bot={bot} skill={current} actions={actions} close={() => setSelected(null)} />}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}

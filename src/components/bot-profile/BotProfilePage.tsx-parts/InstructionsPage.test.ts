@@ -241,6 +241,27 @@ describe("Knowledge detail windows", () => {
     expect(markdownText(await markdownEditorIn(container, "soul"))).toBe(bot.soul);
   });
 
+  it.each(["Escape", "backdrop", "X"])("keeps unsaved instructions on %s and closes when clean", async (gesture) => {
+    render();
+    await flush();
+    await press(q("[data-expand-soul]"), "Expand");
+    const dialog = modal("instructions")!;
+    const field = await markdownEditorIn(dialog, "expanded-soul");
+    const dismiss = () => act(() => {
+      if (gesture === "Escape") field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      else if (gesture === "backdrop") dialog.closest("[data-dialog-layer]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      else dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    });
+    act(() => typeMarkdown(field, "First\nLast"));
+    await dismiss();
+    expect(modal("instructions")).not.toBeNull();
+    expect(markdownText(field)).toBe("First\nLast");
+    act(() => typeMarkdown(field, bot.soul!));
+    await dismiss();
+    expect(modal("instructions")).toBeNull();
+    expect(fixture.patch).not.toHaveBeenCalled();
+  });
+
   it("uses the same byte limit and patches only on Save, then settles", async () => {
     render();
     await flush();
@@ -294,14 +315,14 @@ describe("Knowledge detail windows", () => {
     expect(request).toHaveBeenCalledWith("/api/bots/pepper/skills/weekly-report", { method: "DELETE" });
   });
 
-  it("shows a drop target and opens Add for a bot with no skills", async () => {
+  it("opens the shared Skills section from Add for a bot with no skills", async () => {
     const onOpenSection = vi.fn();
     request.mockResolvedValueOnce({ ...SKILLS, skills: [] });
     render({ initialPill: "skills", onOpenSection });
     await flush();
     expect(q('[data-instructions-pill="skills"]')!.textContent).toBe("Skills0");
-    expect(q("[data-skill-upload]")!.textContent).toContain("Drop an extension or folder here.");
-    await press(q("[data-skill-upload] button"), "Add");
+    expect(q("[data-instructions-skills]")!.textContent).toContain("No installed skills yet.");
+    await press(q("[data-instructions-skills] button"), "Add");
     expect(onOpenSection).toHaveBeenCalledWith("skills");
   });
 
@@ -324,19 +345,26 @@ describe("Knowledge detail windows", () => {
     expect(modal("skill")!.querySelector('[role="alert"]')).not.toBeNull();
   });
 
-  it("sends a dropped file for preview only", async () => {
+  // The shared extension reader owns traversal and preview. The empty state
+  // must leave both kinds of drop available to that enclosing surface.
+  it.each(["file", "folder"])("leaves a dropped %s to the shared Skills surface", async (kind) => {
     request.mockResolvedValueOnce({ ...SKILLS, skills: [] });
     render({ initialPill: "skills" });
     await flush();
+    const receive = vi.fn();
+    const pane = q("[data-instructions-skills]")!;
+    pane.parentElement!.addEventListener("drop", receive, { once: true });
     const drop = new Event("drop", { bubbles: true, cancelable: true });
-    Object.defineProperty(drop, "dataTransfer", { value: { items: [], files: [new File([skillText], "SKILL.md")] } });
-    request.mockResolvedValueOnce({ items: [] });
-    await act(async () => { q("[data-skill-upload] button")!.dispatchEvent(drop); });
-    await flush();
-    expect(drop.defaultPrevented).toBe(true);
-    expect(request).toHaveBeenCalledWith("/api/bots/pepper/skill-upload", expect.objectContaining({
-      method: "POST", body: expect.stringContaining('"mode":"preview"'),
-    }));
+    const entry = { isDirectory: kind === "folder", createReader: vi.fn(() => ({ readEntries: (done: (batch: never[]) => void) => done([]) })) };
+    Object.defineProperty(drop, "dataTransfer", { value: {
+      items: [{ kind: "file", webkitGetAsEntry: () => entry }], files: [new File([skillText], "SKILL.md")],
+    } });
+    request.mockClear();
+    await act(async () => { pane.querySelector("button")!.dispatchEvent(drop); });
+    expect(receive).toHaveBeenCalledOnce();
+    expect(drop.defaultPrevented).toBe(false);
+    expect(entry.createReader).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("counts a replacement once and ignores lines shifted by an insertion", async () => {
@@ -348,17 +376,5 @@ describe("Knowledge detail windows", () => {
     expect(changedLines("", "a")).toBe(1);
     const long = "line\n".repeat(600);
     expect(changedLines("A" + long + "one", "B" + long + "two")).toBe(2);
-  });
-
-  it("reads every folder batch and keeps nested paths for preview", async () => {
-    const { droppedFolder } = await import("../../bot-settings/SkillDrop");
-    const entry = (path: string) => ({
-      isFile: true, fullPath: path,
-      file: (resolve: (file: File) => void) => resolve(new File(["body"], "note.md")),
-    });
-    const batches = [[entry("/docs/SKILL.md")], [entry("/docs/notes/note.md")], []];
-    const folder = { createReader: () => ({ readEntries: (done: (batch: unknown) => void) => done(batches.shift()) }) };
-    const files = await droppedFolder(folder as unknown as FileSystemEntry);
-    expect(files.map(file => file.webkitRelativePath)).toEqual(["docs/SKILL.md", "docs/notes/note.md"]);
   });
 });

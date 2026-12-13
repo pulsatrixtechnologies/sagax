@@ -17162,7 +17162,6 @@
   "botProfile.instructions.written": "What is written",
   "botProfile.instructions.try": "Try with {name}",
   "botProfile.instructions.prompt": "Use the skill {name} for this request.",
-  "botProfile.instructions.drop": "Drop an extension or folder here.",
   "botProfile.instructions.learned": "Learned from use",
   "botProfile.instructions.fromChat": "From your conversations with {name}.",
   "botProfile.instructions.help": "Soul, rules, docs, skills and memory for this bot. Pick a pill to open the file.",

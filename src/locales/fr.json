@@ -17146,7 +17146,6 @@
   "botProfile.instructions.written": "Ce qui est écrit",
   "botProfile.instructions.try": "Essayer avec {name}",
   "botProfile.instructions.prompt": "Utilise la compétence {name} pour cette demande.",
-  "botProfile.instructions.drop": "Dépose une extension ou un dossier ici.",
   "botProfile.instructions.learned": "Apprise à l’usage",
   "botProfile.instructions.fromChat": "À partir de tes conversations avec {name}.",
   "botProfile.instructions.help": "Âme, règles, docs, compétences et mémoire de ce bot. Une pilule ouvre le fichier.",

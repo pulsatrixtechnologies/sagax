@@ -6,7 +6,6 @@
 // the skills arrive switched off, to be read and switched on in the list.
 import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { cn } from "@/lib/cn";
-import { SkillDrop, droppedFolder } from "./SkillDrop";
 import { Upload, X } from "lucide-react";
 import { useRef, useState, type MutableRefObject } from "react";
 
@@ -137,60 +136,10 @@ export function SkillUploadPreview({ items, onRemove, disabled }: { items: Uploa
   );
 }
 
-// Folder drops use the same ZIP preview and confirmation as picked archives.
-// Store entries without compression so the size limit applies before reading.
-async function packSkillFolder(files: File[]): Promise<File> {
-  const name = (files[0]?.webkitRelativePath.split("/")[0] || "folder") + ".zip";
-  if (files.length > 500) throw new Error(t("botPanel.skills.upload.tooManyFiles", { count: 500 }));
-  const encoder = new TextEncoder();
-  const parts: BlobPart[] = [];
-  const directory: BlobPart[] = [];
-  let offset = 0;
-  let directorySize = 0;
-  for (const file of files) {
-    const path = encoder.encode(file.webkitRelativePath.split("/").slice(1).join("/") || file.name);
-    directorySize += 46 + path.length;
-    if (path.length > 65535 || offset + 30 + path.length + file.size + directorySize + 22 > SKILL_ZIP_MAX_BYTES) {
-      throw new Error(t("botPanel.skills.upload.tooBig", { file: name }));
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let crc = 0xffffffff;
-    for (const byte of bytes) {
-      crc ^= byte;
-      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-    }
-    const local = new DataView(new ArrayBuffer(30));
-    local.setUint32(0, 0x04034b50, true);
-    local.setUint16(4, 20, true);
-    local.setUint16(6, 0x0800, true); // UTF-8
-    local.setUint16(12, 33, true); // 1980-01-01
-    local.setUint32(14, ~crc, true);
-    local.setUint32(18, bytes.length, true);
-    local.setUint32(22, bytes.length, true);
-    local.setUint16(26, path.length, true);
-    parts.push(local.buffer, path, bytes);
-    const central = new DataView(new ArrayBuffer(46));
-    central.setUint32(0, 0x02014b50, true);
-    central.setUint16(4, 20, true);
-    new Uint8Array(central.buffer).set(new Uint8Array(local.buffer, 4), 6);
-    central.setUint32(42, offset, true);
-    directory.push(central.buffer, path);
-    offset += 30 + path.length + bytes.length;
-  }
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true);
-  end.setUint16(8, files.length, true);
-  end.setUint16(10, files.length, true);
-  end.setUint32(12, directorySize, true);
-  end.setUint32(16, offset, true);
-  return new File([...parts, ...directory, end.buffer], name, { type: "application/zip" });
-}
-
-export function SkillUpload({ botId, disabled, onAdded, onAdd, pickRef, hideButton = false, className }: {
+export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = false, className }: {
   botId: string;
   disabled?: boolean;
   onAdded: () => void;
-  onAdd?: () => void;
   /** #3400: opens the file picker from elsewhere (the Skills card's "+ Add"). */
   pickRef?: MutableRefObject<(() => void) | null>;
   /** #3400: no Upload pill and no help line here; only what the upload shows once files are picked. */
@@ -228,7 +177,7 @@ export function SkillUpload({ botId, disabled, onAdded, onAdd, pickRef, hideButt
     }
   };
 
-  const choose = async (list: FileList | File[] | null) => {
+  const choose = async (list: FileList | null) => {
     setError("");
     setMessage("");
     const files = [...(list ?? [])];
@@ -281,20 +230,8 @@ export function SkillUpload({ botId, disabled, onAdded, onAdd, pickRef, hideButt
     <div
       className={cn("flex flex-col gap-2", className)}
       data-skill-upload=""
-      hidden={!onAdd && hideButton && !items && !message && !error && phase === "idle"}
+      hidden={hideButton && !items && !message && !error && phase === "idle"}
     >
-      {onAdd && !items && phase === "idle" && <SkillDrop onAdd={onAdd} onDrop={data => {
-        const entry = data.items[0]?.webkitGetAsEntry?.();
-        if (!entry?.isDirectory) return void choose(data.files);
-        setPhase("reading");
-        void droppedFolder(entry).then(packSkillFolder).then(archive => {
-          setPhase("idle");
-          return choose([archive]);
-        }).catch(cause => {
-          setPhase("idle");
-          setError(t("botPanel.skills.upload.error", { detail: readableError(cause) }));
-        });
-      }} />}
       <div className="flex items-center gap-2">
         <input
           ref={input}

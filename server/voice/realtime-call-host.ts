@@ -2,6 +2,10 @@
 // (server/voice/realtime-call.ts): the request becomes an ordinary turn on the
 // bot's thread, and the turn's answer, a card it opened, or its failure
 // comes back. Pure over its deps, so it is tested without a server.
+import en from "../../src/locales/en.json" with { type: "json" };
+import fr from "../../src/locales/fr.json" with { type: "json" };
+import { productsIn, rawProductWidget, spokenProducts } from "../../shared/spoken-products.ts";
+import { turnLanguage } from "../turns/turn-language.ts";
 import { liveCardKind, spokenApprovalPrompt, spokenQuestionText } from "../../shared/live-approval.ts";
 import type { RealtimeSocket, RealtimeWorkResult } from "./realtime-call.ts";
 import type { Message, StoreChange } from "../store.ts";
@@ -16,12 +20,15 @@ export interface RealtimeVoiceMode<Target, Auth> {
   };
 }
 
+type Receipt = { messageId: string } | { queued: true; sendId?: string };
+
 export interface RealtimeWorkDeps {
   onChange(listener: (change: StoreChange) => void): () => void;
   threadId: string;
+  language?(): string | undefined;
   /** Sends the request as the person's words on the call; the user
-   * message's id, or null when it waits in the thread's queue. */
-  send(text: string): Promise<{ messageId: string } | { queued: true }>;
+   * message id or the send id to follow through the thread's queue. */
+  send(text: string): Promise<Receipt>;
   /** Answers a question card with the person's words. */
   answer(requestId: string, text: string): Promise<boolean>;
   /** The bot's turn on the thread is still running. */
@@ -40,10 +47,18 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
   /** a question the bot asked on this call: the person's next request answers it */
   let question: string | null = null;
 
-  const wait = (since: number, receipt: Promise<string | null>, signal: AbortSignal): Promise<RealtimeWorkResult> => new Promise((resolve) => {
+  const wait = (request: string, since: number, receipt: Promise<Receipt | null>, signal: AbortSignal): Promise<RealtimeWorkResult> => new Promise((resolve) => {
     let settled = false;
     let messageId: string | null | undefined;
+    let queuedSendId: string | undefined;
     const early: Message[] = [];
+    const cards = new Map<string, NonNullable<Message["widget"]>>();
+    const answer = (fallback?: string) => {
+      const products = [...cards.values()].flatMap(widget => productsIn(widget.root));
+      const language = deps.language?.() ?? turnLanguage(request, undefined);
+      const text = spokenProducts(products, language === "fr" ? fr : en) || (fallback && !rawProductWidget(fallback) ? fallback : undefined);
+      finish(text ? { kind: "answer", text } : { kind: "failed", reason: "no answer" });
+    };
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     const finish = (result: RealtimeWorkResult) => {
       if (settled) return;
@@ -56,14 +71,23 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
     };
     // the call's thread: what the bot writes after the request is its answer
     // (a reply that names another request is not ours)
-    const ours = (message: Message) => message.at >= since && !(messageId && message.requestMessageId && message.requestMessageId !== messageId && message.kind === "text");
+    const ours = (message: Message) => !(messageId && message.requestMessageId && message.requestMessageId !== messageId && message.kind === "text");
     const onMessage = (message: Message) => {
-      if (settled || message.role === "user" || message.at < since) return;
+      if (settled || message.at < since) return;
       if (messageId === undefined) {
         early.push(message);
         return;
       }
-      if (!ours(message)) return;
+      if (queuedSendId) {
+        if (message.role !== "user" || message.sendId !== queuedSendId) return;
+        messageId = message.id;
+        queuedSendId = undefined;
+      }
+      if (message.role === "user" || !ours(message)) return;
+      if (message.kind === "widget" && message.widget && messageId && message.requestMessageId === messageId) {
+        cards.set(message.id, message.widget);
+        return;
+      }
       if (message.kind === "options") {
         const kind = liveCardKind(message.card);
         if (!kind || !message.card?.requestId) return;
@@ -78,10 +102,10 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
           return;
         }
         const at = message.at;
-        finish({ kind: "card", card: { requestId, prompt: spokenApprovalPrompt(message.card) }, next: () => wait(at, receipt, signal) });
+        finish({ kind: "card", card: { requestId, prompt: spokenApprovalPrompt(message.card) }, next: () => wait(request, at, Promise.resolve(messageId ? { messageId } : null), signal) });
         return;
       }
-      if (message.kind === "text" && (message.turnTerminal || (messageId && message.parallelTask?.role === "result" && message.parallelTask.requestMessageId === messageId)) && message.text?.trim()) finish({ kind: "answer", text: message.text.trim() });
+      if (message.kind === "text" && (message.turnTerminal || (messageId && message.parallelTask?.role === "result" && message.parallelTask.requestMessageId === messageId)) && message.text?.trim()) answer(message.text.trim());
     };
     const unsubscribe = deps.onChange((change) => {
       if ((change.type === "message" || change.type === "message.patch") && change.threadId === deps.threadId) {
@@ -91,7 +115,10 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
       } else if (change.type === "bot") {
         queueMicrotask(() => {
           if (settled || deps.busy()) return;
-          idleTimer ??= setTimeout(() => finish({ kind: "failed", reason: "no answer" }), deps.idleGraceMs ?? IDLE_GRACE_MS);
+          idleTimer ??= setTimeout(() => {
+            idleTimer = null;
+            if (!queuedSendId && !deps.busy()) answer();
+          }, deps.idleGraceMs ?? IDLE_GRACE_MS);
         });
       } else if (change.type === "thread.deleted" && change.threadId === deps.threadId) {
         finish({ kind: "failed", reason: "deleted" });
@@ -102,8 +129,9 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
     const aborted = () => finish({ kind: "failed", reason: "hung up" });
     signal.addEventListener("abort", aborted, { once: true });
     if (signal.aborted) aborted();
-    void receipt.then((id) => {
-      messageId = id;
+    void receipt.then((sent) => {
+      messageId = sent && "messageId" in sent ? sent.messageId : null;
+      queuedSendId = sent && "queued" in sent ? sent.sendId : undefined;
       for (const message of early) onMessage(message);
       early.length = 0;
     }, () => finish({ kind: "failed", reason: "send failed" }));
@@ -118,9 +146,8 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
         question = null;
         if (await deps.answer(requestId, request)) return null;
       }
-      const sent = await deps.send(request);
-      return "messageId" in sent ? sent.messageId : null;
+      return deps.send(request);
     });
-    return wait(since, receipt, signal);
+    return wait(request, since, receipt, signal);
   };
 }

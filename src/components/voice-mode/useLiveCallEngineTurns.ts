@@ -48,6 +48,7 @@ type AskedQuestion = { requestId: string; messageId: string };
 
 export function useLiveCallEngineTurns(args: {
   bot: Bot;
+  callId: string;
   call: VoiceCall | null;
   state: CallState | null;
   messages: Message[];
@@ -71,7 +72,7 @@ export function useLiveCallEngineTurns(args: {
   setUnheard: Dispatch<SetStateAction<Map<string, string>>>;
 }) {
   const {
-    bot, call, state, messages, approval, question, live, fence, openerOwner,
+    bot, callId, call, state, messages, approval, question, live, fence, openerOwner,
     progress, askedApproval, askedQuestion, spokenIds, lastCut, pendingSpeak, failure,
     messagesRef, botRef, restSaidFor, callLineLocale, setInterrupted, setUnheard,
   } = args;
@@ -147,7 +148,11 @@ export function useLiveCallEngineTurns(args: {
     const fresh = messages.filter((m) => !spokenIds.current.has(m.id));
     if (!fresh.length) return;
     for (const m of fresh) spokenIds.current.add(m.id);
-    const settled = settleReplies(fence.current, messages, fresh.map((m) => m.id));
+    const locale = localeForCallLines();
+    const settled = settleReplies(fence.current, messages, fresh.map((m) => m.id), {
+      "widget.product.inStock": tIn(locale, "widget.product.inStock") ?? t("widget.product.inStock"),
+      "widget.product.outOfStock": tIn(locale, "widget.product.outOfStock") ?? t("widget.product.outOfStock"),
+    }, callId);
     fence.current = settled.fence;
     for (const id of settled.skip) {
       setInterrupted((previous) => new Set(previous).add(id));
@@ -197,7 +202,7 @@ export function useLiveCallEngineTurns(args: {
     // No canned filler and no tool-chip narration here: while the bot works
     // in silence, the progress tick below says a short line built from this
     // turn's real tool events, rate-limited (progress.ts).
-  }, [call, messages, approval, question, bot.name, drainSpeak, localeForCallLines, askedApproval, askedQuestion, spokenIds, fence, lastCut, pendingSpeak, setInterrupted, setUnheard]);
+  }, [call, callId, messages, approval, question, bot.name, drainSpeak, localeForCallLines, askedApproval, askedQuestion, spokenIds, fence, lastCut, pendingSpeak, setInterrupted, setUnheard]);
 
   // ── progress while the bot works in silence (progress.ts) ─────────────
   useEffect(() => {

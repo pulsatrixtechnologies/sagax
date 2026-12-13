@@ -194,10 +194,11 @@ extension ChatView {
             subtitle: LocalizedStringKey(String(localized: "Or touch and hold the microphone")),
             disabled: !canAddAttachment || voiceNote.isActive
         ) { startVoiceNote(mode: .toggle) })
-        if session.surfaceGate.allows(.pasteAttachment), UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings {
+        if session.surfaceGate.allows(.pasteAttachment),
+            UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings || AttachmentSource.hasFiles(.general) {
             out.append(PlusAction(
                 id: "paste", systemImage: "doc.on.clipboard", title: "Paste",
-                subtitle: "Add the copied image or text", disabled: !canAddAttachment
+                subtitle: "Add the copied file, image or text", disabled: !canAddAttachment
             ) { pasteFromClipboard() })
         }
         out.append(PlusAction(

@@ -216,7 +216,8 @@ describe("extension review in Skills", () => {
     path.endsWith("/skill-upload") ? [JSON.parse(String(init?.body))] : []);
 
   // Include dependencies to reproduce the oversized review without weakening the small-folder checks.
-  async function drop(extra = 0) {
+  // Vary the document count separately so both pagination and the install limit stay covered.
+  async function drop(extra = 0, additionalSkills = 0) {
     render({ initialPill: "skills" });
     await flush();
     const file = (name: string) => ({ name, file: (done: (value: File) => void) => done(new File(["notes"], name)) });
@@ -227,6 +228,7 @@ describe("extension review in Skills", () => {
       } };
     }
     const entry = folder("writing", folder("skills", folder("draft", file("SKILL.md")), folder("edit", file("SKILL.md"))),
+      ...Array.from({ length: additionalSkills }, (_, i) => folder("extra-" + i, file("SKILL.md"))),
       folder("commands", file("outline.md")), file("index.txt"), ...Array.from({ length: extra }, (_, i) => file("dep-" + i + ".js")));
     request.mockResolvedValueOnce({ items: ["draft", "edit"].map(name => ({
       errors: [], skills: [{ name, description: name, text: "---\nlicense: example\n---\nInstructions for " + name, warnings: [] }],
@@ -236,6 +238,19 @@ describe("extension review in Skills", () => {
     await act(async () => { q("[data-instructions-skills]")!.dispatchEvent(event); });
     await flush();
   }
+
+  it("keeps an oversized folder readable without offering a partial install", async () => {
+    await drop(0, 199);
+    await act(async () => { await vi.waitFor(() => expect(uploads()).toHaveLength(1), { timeout: 3000 }); });
+    expect(uploads()[0].files[0].files).toHaveLength(200);
+    expect(modal()?.textContent).toContain("Instructions for draft");
+    expect(modal()?.textContent).toContain("extra-198/SKILL.md");
+    expect(modal()?.querySelector('[role="alert"]')?.textContent).toContain("200");
+    const add = modal()!.querySelector<HTMLButtonElement>("[data-bot-page-modal-footer] button:last-child")!;
+    expect(add.disabled).toBe(true);
+    add.click();
+    expect(uploads()).toHaveLength(1);
+  });
 
   it("pages only files left aside and keeps the pending row inside the list", async () => {
     await drop(1500);

@@ -45,11 +45,15 @@ export function ExtensionDrop({ botId, refresh, children, card = false, pickRef,
 }) {
   const { request } = useBotEditor();
   const readOnly = viewerBotsReadOnly(useStoreFields("config").config);
+  const localPicker = useRef<(() => void) | null>(null);
+  const picker = pickRef ?? localPicker;
   const dropRef = useRef<((files: File[]) => void) | null>(null);
   const local = usePendingExtension();
   const { review, setReview, busy, setBusy } = useContext(PendingExtension) ?? local;
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+
+  const blocked = readOnly || disabled || busy;
 
   async function preview(entry: FileSystemEntry | null) {
     setBusy(true);
@@ -75,6 +79,7 @@ export function ExtensionDrop({ botId, refresh, children, card = false, pickRef,
   }
 
   async function add(folder: Review) {
+    if (folder.limitError) return;
     setBusy(true);
     setError("");
     try {
@@ -97,36 +102,36 @@ export function ExtensionDrop({ botId, refresh, children, card = false, pickRef,
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
         event.stopPropagation();
-        event.dataTransfer.dropEffect = readOnly || busy ? "none" : "copy";
+        event.dataTransfer.dropEffect = blocked ? "none" : "copy";
       }}
       onDrop={event => {
         event.preventDefault();
         event.stopPropagation();
-        if (readOnly || busy) return;
-        if (review) {
-          setOpen(true);
-          return;
-        }
-        const entries = Array.from(event.dataTransfer.items).filter(item => item.kind === "file");
+        if (blocked) return;
+        const entries = Array.from(event.dataTransfer.items ?? []).filter(item => item.kind === "file");
         const roots = entries.map(item => item.webkitGetAsEntry?.());
-        if (roots.some(root => root?.isDirectory)) {
-          void preview(roots.length === 1 ? roots[0]! : null);
+        if (!roots.some(root => root?.isDirectory)) {
+          const files = Array.from(event.dataTransfer.files ?? []);
+          const loose = files.length ? files : entries.map(item => item.getAsFile?.()).filter((file): file is File => !!file);
+          if (loose.length && (!entries.length || loose.length === entries.length)) {
+            setError("");
+            dropRef.current?.(loose);
+            return;
+          }
+          if (entries.length || event.dataTransfer.types?.includes("Files")) picker.current?.();
           return;
         }
-        const files = entries.map(item => item.getAsFile()).filter((file): file is File => !!file);
-        if (files.length && files.length === entries.length) {
-          setError("");
-          dropRef.current?.(files);
-        } else void preview(null);
+        if (review) setOpen(true);
+        else void preview(roots.length === 1 ? roots[0]! : null);
       }}
     >
-      {busy && !review && <span role="status">{t("botPanel.skills.upload.reading")}</span>}
-      {!readOnly && <SkillUpload botId={botId} pickRef={pickRef} dropRef={dropRef} hideButton
+      {!readOnly && busy && !review && <span role="status">{t("botPanel.skills.upload.reading")}</span>}
+      {!readOnly && <SkillUpload botId={botId} pickRef={picker} dropRef={dropRef} hideButton
         className={card ? "px-4 py-2.5" : ""} disabled={disabled || busy} onAdded={() => void refresh()} />}
-      {open && review && <ExtensionModal review={review} busy={busy} error={error}
+      {!readOnly && open && review && <ExtensionModal review={review} busy={busy} disabled={disabled} error={error}
         close={() => { if (!busy) setOpen(false); }} decline={clear} add={() => void add(review)} />}
-      {!open && error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-      <PendingRow.Provider value={review && (
+      {!readOnly && !open && error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      <PendingRow.Provider value={!readOnly && review && (
         <button type="button" data-extension-pending="" onClick={() => setOpen(true)}
           className="flex items-center gap-3 rounded-xl bg-accent/10 px-3 py-2 text-left ring-1 ring-inset ring-accent/30">
           <Puzzle size={18} className="shrink-0 text-accent" />
@@ -143,15 +148,15 @@ export function ExtensionDrop({ botId, refresh, children, card = false, pickRef,
   );
 }
 
-function ExtensionModal({ review, busy, error, close, decline, add }: {
+function ExtensionModal({ review, busy, disabled, error, close, decline, add }: {
   review: Review;
   busy: boolean;
+  disabled?: boolean;
   error: string;
   close: () => void;
   decline: () => void;
   add: () => void;
 }) {
-  const readOnly = viewerBotsReadOnly(useStoreFields("config").config);
   const { items, commands, skipped } = review;
   const [page, setPage] = useState(0);
   const pageSize = 50;
@@ -159,6 +164,7 @@ function ExtensionModal({ review, busy, error, close, decline, add }: {
   const remaining = skipped.length - start - pageSize;
   const skills = items.flatMap(item => item.skills);
   const errors = items.flatMap(item => item.errors.map(issue => uploadErrorText(item, issue)));
+  if (review.limitError) errors.push(review.limitError);
   if (!items.length) errors.push(t("extension.empty"));
   const counts = [
     [skills.length, t(skills.length === 1 ? "extension.skill" : "extension.skills")],
@@ -172,7 +178,7 @@ function ExtensionModal({ review, busy, error, close, decline, add }: {
       footer={<>
         <span className="mr-auto hidden text-[12px] text-ink-secondary sm:block">{t("extension.choice")}</span>
         <button type="button" className={PILL} disabled={busy} onClick={decline}><X size={14} />{t("botProfile.review.decline")}</button>
-        <button type="button" className={PRIMARY_PILL} disabled={readOnly || busy || !!errors.length || !skills.length || skills.some(skill => !skill.text)} onClick={add}>
+        <button type="button" className={PRIMARY_PILL} disabled={disabled || busy || !!errors.length || !skills.length || skills.some(skill => !skill.text)} onClick={add}>
           <Plus size={14} />{busy ? t("botPanel.skills.upload.adding") : skills.length === 1 ? t("extension.addOne") : t("extension.add", { count: skills.length })}
         </button>
       </>}

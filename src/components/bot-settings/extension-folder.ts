@@ -8,9 +8,10 @@ export interface ExtensionFolder {
   commands: Array<{ name: string; text: string }>;
   skipped: string[];
   upload: Picked;
+  limitError?: string;
 }
 
-// Count directories too, including empty trees. Never preview a partial inventory.
+// Count directories too, including empty trees. Keep counting skipped paths after the document limit.
 const MAX_ENTRIES = 50_000;
 
 export async function readExtension(root: FileSystemEntry | null): Promise<ExtensionFolder> {
@@ -21,6 +22,7 @@ export async function readExtension(root: FileSystemEntry | null): Promise<Exten
   const skipped: string[] = [];
   const info: string[] = [];
   let name = root.name;
+  let limitError: string | undefined;
   let total = 0;
   let remaining = MAX_ENTRIES;
   let hasManifest = false;
@@ -54,7 +56,11 @@ export async function readExtension(root: FileSystemEntry | null): Promise<Exten
           continue;
         }
         if (/^SKILL\.md$/i.test(entry.name)) {
-          if (files.length >= EXTENSION_MAX_SKILLS) throw new Error(t("extension.skillsLimit", { count: EXTENSION_MAX_SKILLS }));
+          if (files.length >= EXTENSION_MAX_SKILLS) {
+            limitError ??= t("extension.skillsLimit", { count: EXTENSION_MAX_SKILLS });
+            skipped.push(path);
+            continue;
+          }
           files.push({ path, data: await base64(await read(entry)) });
           continue;
         }
@@ -75,5 +81,5 @@ export async function readExtension(root: FileSystemEntry | null): Promise<Exten
     }
   }
   await visit(root as FileSystemDirectoryEntry, "", 0);
-  return { name, info, commands, skipped, upload: { name: root.name, files } };
+  return { name, info, commands, skipped, limitError, upload: { name: root.name, files } };
 }

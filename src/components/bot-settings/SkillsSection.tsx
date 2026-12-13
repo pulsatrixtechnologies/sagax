@@ -450,7 +450,7 @@ export function SkillsSection({ bot, focus }: {
     return (
       <>
         <PaneSection title={t("botSettings.nav.skills")} help={help} action={empty ? undefined : add("")} plain data-skills-section="">
-          <ExtensionDrop key={bot.id} botId={bot.id} refresh={refresh} card pickRef={pickFiles} disabled={Boolean(working)}>
+          <ExtensionDrop key={bot.id} botId={bot.id} refresh={refresh} card pickRef={pickFiles} disabled={!skillWrites || Boolean(working)}>
             {learning && <div data-skill-learning="">{learning}</div>}
             {adding === "library" && skillWrites && libraryPool.length > 0 && (
               <div data-skills-library="" className="flex flex-col">
@@ -504,7 +504,7 @@ export function SkillsSection({ bot, focus }: {
                 {importMessage && <div className="text-[12px] text-ink-secondary">{importMessage}</div>}
               </div>
             )}
-            <ExtensionPendingRow />
+            {skillWrites && <ExtensionPendingRow />}
             {loading ? (
               <p className="px-4 py-2.5 text-[12px] leading-4 text-ink-secondary">{t("botPanel.loading")}</p>
             ) : skills.length === 0 ? (

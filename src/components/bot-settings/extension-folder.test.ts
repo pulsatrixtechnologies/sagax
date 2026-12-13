@@ -33,11 +33,15 @@ it("counts directories and ignored files against the traversal budget", async ()
   expect(last.file).not.toHaveBeenCalled();
 });
 
-it("stops at 200 documents with a specific message before the next read", async () => {
+// Preserve the specific limit and the no-read assertion while keeping the review available.
+it("stops reading at 200 documents and lists the remaining paths with a specific message", async () => {
   setLocale("en");
   const last = file("SKILL.md");
   const entries = Array.from({ length: 200 }, (_, i) => folder(String(i), file("SKILL.md")));
-  await expect(readExtension(folder("demo", ...entries, last))).rejects.toThrow(/200/);
+  const review = await readExtension(folder("demo", ...entries, last, file("later.txt")));
+  expect(review.limitError).toMatch(/200/);
+  expect(review.upload.files).toHaveLength(200);
+  expect(review.skipped).toEqual(["SKILL.md", "later.txt"]);
   expect(last.file).not.toHaveBeenCalled();
 });
 

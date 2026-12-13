@@ -7,9 +7,5 @@ export function extensionDocuments(files: SkillUploadFile[], existing: string[])
     !safeExtensionDocument(name) ||
     (data.length >= 4 && data.readUInt32LE(0) === 0x04034b50))) return null;
 
-  const items = readSkillUpload(files, existing);
-  for (const [index, item] of items.entries()) {
-    for (const skill of item.skills) skill.path = files[index]!.name;
-  }
-  return items;
+  return readSkillUpload(files.map(file => ({ ...file, extensionPath: file.name })), existing);
 }

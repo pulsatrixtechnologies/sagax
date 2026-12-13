@@ -103,11 +103,7 @@ export function createBotSkillUploadRoutes(deps: BotSkillUploadDeps): RouteHandl
       const folder = uploadFileName(parsed.data.files[0]!.name);
       for (const item of items) item.file = folder;
     }
-    const preview = items.map(item => {
-      const summary = previewItem(item);
-      if (!extension) return summary;
-      return { ...summary, skills: summary.skills.map((skill, i) => ({ ...skill, text: item.skills[i]!.files[0]!.content })) };
-    });
+    const preview = items.map(item => previewItem(item, extension));
     const refusedAny = items.some((item) => item.errors.length > 0);
     const count = items.reduce((sum, item) => sum + item.skills.length, 0);
     if (parsed.data.mode === "preview") return json(res, 200, { items: preview, ok: !refusedAny && count > 0 });

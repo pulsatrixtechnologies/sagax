@@ -128,6 +128,28 @@ describe("the upload route", () => {
   };
   const file = (name: string, data: Buffer | string) => ({ name, data: Buffer.from(data).toString("base64") });
 
+  it("refuses a read-only viewer's extension install without writing or auditing", async () => {
+    const refusal = { status: 403, body: { error: "Read only" } };
+    const { post, audits } = setup(refusal);
+    const files = [{ path: "notes/SKILL.md", data: file("notes", skillMd("notes")).data }];
+    expect(await post({ mode: "install", extension: true, files: [{ name: "demo", files }] })).toMatchObject(refusal);
+    expect(listSkills(BOT)).toEqual([]);
+    expect(audits).toEqual([]);
+  });
+
+  it("keeps the document path on a rejected extension skill with the same basename as its sibling", async () => {
+    const { post } = setup();
+    const files = [
+      { path: "draft/SKILL.md", data: file("draft", "missing metadata").data },
+      { path: "edit/SKILL.md", data: file("edit", skillMd("edit")).data },
+    ];
+    const result = await post({ mode: "preview", extension: true, files: [{ name: "demo", files }] });
+    expect(result.body.items).toMatchObject([
+      { errors: [{ subject: "draft/SKILL.md" }] },
+      { skills: [{ path: "edit/SKILL.md", text: skillMd("edit") }] },
+    ]);
+  });
+
   it("previews exact extension text without writes and activates only the confirmed documents", async () => {
     const { post, audits } = setup();
     const documents = ["outline", "summary"].map(name => ({

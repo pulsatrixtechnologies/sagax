@@ -25,7 +25,7 @@ import { cleanHarnessDefaults } from "../../shared/harness-matrix.ts";
 import { cleanContextDefaults } from "../../shared/context-size.ts";
 import { cleanAccountSwitchDefaults, type AccountSwitchSetting } from "../../shared/account-switch.ts";
 import { savedToolTests, type ToolTestResult } from "../../shared/model-tool-test.ts";
-import { cleanModeModels, modeModelsEmpty, type ModeModels } from "../../shared/mode-models.ts";
+import { cleanModeModels, modeModelsEmpty, readSummaryModel, type SummaryChoice, type ModeModels } from "../../shared/mode-models.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
@@ -59,6 +59,7 @@ export interface PersonSettings {
   accountSwitchByProvider?: Record<string, AccountSwitchSetting>;
   /** M-20261125-074: the person's own modes (shared/mode-models.ts). */
   modeModels?: ModeModels;
+  summaryModel?: SummaryChoice | null;
   /** #1940: days before a pending approval in this person's inbox expires
    * (0 = never). Absent follows the organization setting, then the env /
    * default (7). */
@@ -148,6 +149,7 @@ function parse(value: unknown): PersonSettings {
     ...(Object.keys(harnessByProvider).length ? { harnessByProvider } : {}),
     ...(Object.keys(contextByProvider).length ? { contextByProvider } : {}),
     ...(Object.keys(accountSwitchByProvider).length ? { accountSwitchByProvider } : {}),
+    ...(raw.summaryModel !== undefined ? { summaryModel: readSummaryModel(raw.summaryModel) } : {}),
     ...(modeModelsEmpty(modeModels) ? {} : { modeModels }),
     ...(pendingApprovalExpireDays !== undefined ? { pendingApprovalExpireDays } : {}),
     ...(ignoredApprovals.length ? { ignoredApprovals } : {}),
@@ -275,6 +277,10 @@ export class PersonSettingsStore {
     const { accountSwitchByProvider: _, ...rest } = current;
     const next = cleanAccountSwitchDefaults(map);
     return this.save(principalId, { ...rest, ...(Object.keys(next).length ? { accountSwitchByProvider: next } : {}) });
+  }
+
+  setSummaryModel(principalId: string, summaryModel: SummaryChoice | null): PersonSettings {
+    return this.save(principalId, { ...this.get(principalId), summaryModel });
   }
 
   /** M-20261125-074: the person's own modes, the whole setting (empty: the defaults). */

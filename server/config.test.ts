@@ -854,6 +854,19 @@ describe("loadConfig between changes", () => {
 });
 
 describe("saving the newer sections", () => {
+  it("saves, validates and clears the conversation title model", () => {
+    const summaryModel = { instanceId: "demo", model: "mini" };
+    try {
+      saveConfig({ summaryModel });
+      expect(loadConfig().summaryModel).toEqual(summaryModel);
+      expect(() => parseConfigPatch({ summaryModel: { model: "mini" } })).toThrow();
+      saveConfig({ summaryModel: null });
+      expect(loadConfig().summaryModel).toBeNull();
+    } finally {
+      rmSync(join(DATA_DIR, "config.json"), { force: true });
+    }
+  });
+
   it("persists routines.newPaused across later saves", () => {
     const path = join(DATA_DIR, "config.json");
     mkdirSync(DATA_DIR, { recursive: true });

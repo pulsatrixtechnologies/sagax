@@ -14,11 +14,12 @@ const EXCERPT_MAX_MESSAGES = 12;
 const EXCERPT_LINE_MAX_CHARS = 300;
 const ATTACHMENT_TAG = /<attached-(?:image|file)\b[^>]*\/>/g;
 
-export type ThreadTitleSource = "first-message" | "conversation" | "call";
+export type ThreadTitleSource = "first-message" | "first-reply" | "conversation" | "call";
 
 /** What each source asks for, and how it labels the text that follows. */
 const TITLE_PROMPT: Record<ThreadTitleSource, { ask: string; label: string }> = {
   "first-message": { ask: "Name the conversation that begins with the message below.", label: "Message:" },
+  "first-reply": { ask: "Name the conversation that begins with the exchange below.", label: "Exchange:" },
   conversation: { ask: "Name the conversation below by what it is about now.", label: "Conversation:" },
   call: { ask: "Name the voice call below by what was asked on it.", label: "Requests:" },
 };

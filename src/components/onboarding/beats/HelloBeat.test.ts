@@ -80,6 +80,7 @@ describe("the greeting on an organization server", () => {
     const { html } = render(false, Owner);
     expect(html).toContain("Pulsatrix Perspicax");
     expect(html).not.toContain("<input");
+    expect(html).toContain("Langue");
   });
 });
 

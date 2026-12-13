@@ -9,6 +9,7 @@ import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetLivePace } from "@/lib/stream-pacer";
 import { setStreamReplies, STREAM_REPLIES_KEY } from "@/lib/stream-replies-preference";
 import { createStreamDeltaBuffer, StreamingPreview } from "@/state/store";
 import { LiveReply } from "./LiveReply";
@@ -92,14 +93,33 @@ describe("LiveReply", () => {
   });
 
   it("keeps local citations as text in a streaming room and keeps web links usable", () => {
+    // A reply longer than one steady chunk is revealed in pieces. This case
+    // waits until the piece that holds the citation, then checks the link.
     const path = "/work/reports/weekly.pdf";
     const picture = "/work/reports/weekly.png";
     const reveal = vi.fn(async () => "shown");
+    const frames: FrameRequestCallback[] = [];
+    let stamp = 0;
     vi.stubGlobal("ogb", { platform: "darwin", revealInFolder: reveal });
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal("performance", { now: () => stamp });
     try {
+      resetLivePace();
       streaming = { [THREAD]: "Read " + path + ", `" + path + "`, [report](file://" + path + "), "
         + "![chart](" + picture + ") and [website](https://example.test/report)." };
       draw({ room: true });
+      let guard = 0;
+      while (!bubble()?.querySelector("a[href='https://example.test/report']") && guard < 80) {
+        const pending = frames.splice(0);
+        stamp += 16;
+        act(() => {
+          for (const cb of pending) cb(stamp);
+        });
+        guard += 1;
+      }
       const room = bubble()!;
       expect(room.textContent).toContain(path);
       expect(room.textContent).toContain("report");

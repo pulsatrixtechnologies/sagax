@@ -56,6 +56,7 @@ function Stage({ skin, beat, run, scale = 1, entrance }: { skin: SkinId; beat: B
           key={`${skin}-${beat}-${run}`}
           embedded
           dictation
+          reel
           entrance={entrance}
           initialBeat={beat}
           bot={PREVIEW_BOT}

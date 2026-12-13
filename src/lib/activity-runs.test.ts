@@ -603,3 +603,78 @@ describe("one burst stays one group when Asked by receipts sit between its steps
   });
 });
 
+describe("files from one reply", () => {
+  const fileLine = (name: string, extra: Partial<Message> = {}): Message => ({
+    id: `f${++seq}`,
+    at: seq,
+    role: "bot",
+    kind: "text",
+    text: "",
+    turnId: "turn-files",
+    attachments: [{ kind: "file", path: `/files/${name}`, name, mime: "application/octet-stream" }],
+    ...extra,
+  });
+
+  it("keeps one card when a progress sentence sits between two files of the same reply", () => {
+    const speaker = { botId: "reviewer", name: "Reviewer", color: "violet" as const };
+    const first = fileLine("map.pdf", { from: speaker });
+    const progress = text("Saving the map and the notes.");
+    progress.turnId = "turn-files";
+    progress.from = speaker;
+    const second = fileLine("notes.pdf", { from: speaker });
+    const items = groupTranscript([first, progress, second]);
+    expect(items.map((item) => item.kind)).toEqual(["message", "files"]);
+    expect(items[0]).toEqual({ kind: "message", message: progress });
+    const card = items[1];
+    expect(card && card.kind === "files" && card.messages).toEqual([first, second]);
+    const closing = text("Both files are in.");
+    closing.turnId = "turn-files";
+    closing.from = speaker;
+    const trailed = groupTranscript([first, second, closing]);
+    expect(trailed.map((item) => item.kind)).toEqual(["files", "message"]);
+    expect(trailed[1]).toEqual({ kind: "message", message: closing });
+  });
+
+  it("does not infer a shared turn from two missing turn ids", () => {
+    const lines = ["first.pdf", "second.pdf"].map((name) => fileLine(name, { turnId: undefined }));
+    expect(groupTranscript(lines).map((item) => item.kind)).toEqual(["message", "message"]);
+  });
+
+  it("lands separate file messages of one reply in one gallery card", () => {
+    const first = fileLine("map.png");
+    const second = fileLine("notes.pdf");
+    const third = fileLine("plan.txt");
+    const items = groupTranscript([text("Here are the files."), first, second, third]);
+    const card = items.find((item) => item.kind === "files");
+    expect(card && card.kind === "files" && card.messages.map((message) => message.id)).toEqual([first.id, second.id, third.id]);
+    expect(groupActivityRuns([first, second, third]).map((item) => item.kind)).toEqual(["message", "message", "message"]);
+  });
+
+  it("keeps a single file, a caption, another turn, another day, audio, and a user's files apart", () => {
+    const only = fileLine("only.pdf");
+    expect(groupTranscript([only])).toEqual([{ kind: "message", message: only }]);
+    const caption = { ...fileLine("shot.png"), text: "The shot." };
+    expect(groupTranscript([caption, fileLine("other.pdf")]).every((item) => item.kind === "message")).toBe(true);
+    const otherTurn = fileLine("later.pdf", { turnId: "turn-other" });
+    expect(groupTranscript([fileLine("now.pdf"), otherTurn]).every((item) => item.kind === "message")).toBe(true);
+    const nextDay = fileLine("tomorrow.pdf", { at: seq + 86_400_000 });
+    expect(groupTranscript([fileLine("today.pdf"), nextDay]).every((item) => item.kind === "message")).toBe(true);
+    const audio = fileLine("voice.mp3", { attachments: [{ kind: "audio", path: "/files/voice.mp3", mime: "audio/mpeg" }] });
+    expect(groupTranscript([fileLine("sheet.csv"), audio]).every((item) => item.kind === "message")).toBe(true);
+    const person: Message = { id: `u${++seq}`, at: seq, role: "user", kind: "text", text: "", attachments: [{ kind: "file", path: "/files/mine.pdf", name: "mine.pdf", mime: "application/pdf" }] };
+    expect(groupTranscript([person, fileLine("theirs.pdf")]).every((item) => item.kind === "message")).toBe(true);
+  });
+
+  it("lets a reaction lead the next card and leaves a delivery that is not ready on its own", () => {
+    const plain = [fileLine("a.pdf"), fileLine("b.pdf")];
+    const reacted = fileLine("c.pdf", { reactions: [{ emoji: "📌", actors: [{ id: "ada", kind: "person", name: "Ada" }], at: 1 }] });
+    const after = fileLine("d.pdf");
+    const items = groupTranscript([...plain, reacted, after]);
+    expect(items.map((item) => item.kind)).toEqual(["files", "files"]);
+    expect(items[0]).toMatchObject({ messages: plain });
+    expect(items[1]).toMatchObject({ messages: [reacted, after] });
+    const pending = fileLine("wait.pdf", { attachmentDelivery: { name: "wait.pdf", status: "copying" } });
+    expect(groupTranscript([fileLine("ready.pdf"), pending]).every((item) => item.kind === "message")).toBe(true);
+  });
+});
+

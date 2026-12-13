@@ -46,6 +46,9 @@ it("attributes each automatic receipt and decision to its own skill, source and 
     path: "/api/internal/skills/stage", method: "POST", json: vi.fn(),
     capability: { threadId: "thread", skillAuthoring: true }, readBody: async () => ({ items }),
   } as unknown as Args[1], { id: "bot" } as Args[2]);
+  // A batch must not also audit the same installs as a second aggregate decision.
+  expect(appendDecision).toHaveBeenCalledTimes(items.length);
+  expect(appendMessage).toHaveBeenCalledTimes(items.length);
   for (const [i, { skill_md, source }] of items.entries()) {
     const card = appendMessage.mock.calls[i]![1].card;
     expect(card.title).toContain(skill_md);

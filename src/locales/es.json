@@ -959,7 +959,7 @@
   "room.plan.title": "Plan de la sala",
   "room.plan.handoff": "Notas de traspaso",
   "room.plan.versions": "Versiones",
-  "room.plan.readOnly": "Esta sala es de solo lectura. El plan se queda como está.",
+  "room.plan.readOnly": "Puedes ver este plan, pero no editarlo.",
   "room.plan.empty": "Todavía no hay un plan.",
   "room.plan.save": "Guardar plan",
   "room.plan.saved": "Guardado como versión {revision}.",

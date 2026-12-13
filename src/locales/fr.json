@@ -3284,7 +3284,7 @@
   "room.plan.title": "Plan de la salle",
   "room.plan.handoff": "Notes de relève",
   "room.plan.versions": "Versions",
-  "room.plan.readOnly": "Cette salle est en lecture seule. Le plan reste tel quel.",
+  "room.plan.readOnly": "Tu peux consulter ce plan, mais tu ne peux pas le modifier.",
   "room.plan.empty": "Aucun plan pour l'instant.",
   "room.plan.save": "Enregistrer le plan",
   "room.plan.saved": "Enregistré comme version {revision}.",

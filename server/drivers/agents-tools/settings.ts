@@ -201,7 +201,7 @@ export const DEF_SKILL_MANAGE = {
         skill_md: {
           type: "string",
           description:
-            "The full SKILL.md including YAML frontmatter. Example: ---\\nname: file-expense\\ndescription: Files an expense in the company portal.\\n---\\n\\n# File expense\\n",
+            "Full SKILL.md with YAML frontmatter (name and description).",
         },
         gist: {
           type: "string",

@@ -1312,7 +1312,7 @@
   "room.plan.title": "План кімнати",
   "room.plan.handoff": "Нотатки для передачі справ",
   "room.plan.versions": "Версії",
-  "room.plan.readOnly": "Ця кімната лише для читання. План лишається як є.",
+  "room.plan.readOnly": "Ви можете переглядати цей план, але не можете його редагувати.",
   "room.plan.empty": "Плану ще немає.",
   "room.plan.save": "Зберегти план",
   "room.plan.saved": "Збережено як версію {revision}.",

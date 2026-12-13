@@ -4,6 +4,7 @@ import { runSkillBatch } from "../skills/skill-batch-stage.ts";
 import { learnSource } from "../skills/skill-learn.ts";
 import { skillDiscoveryPage } from "../skills/skill-discovery.ts";
 import {
+  type StagedSkillWrite,
   applySkillWriteWithReceipt,
   listSkills,
   listStagedSkillWrites,
@@ -65,6 +66,17 @@ export async function handleInternalSessionsSkills(
       }
       return staged;
     };
+    // Each covered skill gets exactly one receipt and one decision, even in a mixed batch.
+    const applyKept = (staged: StagedSkillWrite, ruleId: string) => {
+      const previousSkillMd = staged.action === "update" ? readSkillFile(from.id, staged.name) : null;
+      const previousSource = listSkills(from.id).find((skill) => skill.name === staged.name)?.source;
+      const previous = previousSkillMd !== null && previousSource ? { preview: previousSkillMd, source: previousSource } : undefined;
+      return applySkillWriteWithReceipt(from.id, staged, () => {
+        const receipt = deps.appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, staged, applied: true, previous });
+        deps.appendDecision({ threadId: fromThreadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
+          tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: "owner-rule", rule: ruleId });
+      });
+    };
     if (Array.isArray(body.items)) {
       const rules = new Map<string, string>();
       const out = runSkillBatch({
@@ -83,14 +95,7 @@ export async function handleInternalSessionsSkills(
             const applied = deps.applyOwnStagedSkill(from, fromThreadId, staged, direct);
             return "error" in applied ? { ok: false as const, error: String(applied.error) } : { ok: true as const };
           }
-          const previousSkillMd = staged.action === "update" ? readSkillFile(from.id, staged.name) : null;
-          const previousSource = listSkills(from.id).find((skill) => skill.name === staged.name)?.source;
-          const previous = previousSkillMd !== null && previousSource ? { preview: previousSkillMd, source: previousSource } : undefined;
-          const applied = applySkillWriteWithReceipt(from.id, staged, () => {
-            const receipt = deps.appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, staged, applied: true, previous });
-            deps.appendDecision({ threadId: fromThreadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
-              tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: "owner-rule", rule: rules.get(staged.id) });
-          });
+          const applied = applyKept(staged, rules.get(staged.id)!);
           return "error" in applied ? { ok: false as const, error: String(applied.error) } : { ok: true as const };
         },
         reject: (staged) => { if (!("error" in staged)) rejectStagedSkillWrite(from.id, staged.id); },
@@ -161,14 +166,7 @@ export async function handleInternalSessionsSkills(
     }
     if (skillKept) {
       // Always allow on this skill: apply with a receipt, tagged as owner-rule.
-      const previousSkillMd = staged.action === "update" ? readSkillFile(from.id, staged.name) : null;
-      const previousSource = listSkills(from.id).find((skill) => skill.name === staged.name)?.source;
-      const previous = previousSkillMd !== null && previousSource ? { preview: previousSkillMd, source: previousSource } : undefined;
-      const applied = applySkillWriteWithReceipt(from.id, staged, () => {
-        const receipt = deps.appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, staged, applied: true, previous });
-        deps.appendDecision({ threadId: fromThreadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
-          tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: "owner-rule", rule: skillKept.id });
-      });
+      const applied = applyKept(staged, skillKept.id);
       if ("error" in applied) {
         rejectStagedSkillWrite(from.id, staged.id);
         return json(res, 422, { state: "failed", error: applied.error });

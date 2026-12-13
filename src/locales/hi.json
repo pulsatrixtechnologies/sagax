@@ -959,7 +959,7 @@
   "room.plan.title": "कक्ष योजना",
   "room.plan.handoff": "हस्तांतरण नोट्स",
   "room.plan.versions": "संस्करण",
-  "room.plan.readOnly": "यह कक्ष केवल पढ़ने के लिए है. योजना ज्यों की त्यों रहती है.",
+  "room.plan.readOnly": "आप यह योजना देख सकते हैं, लेकिन इसे बदल नहीं सकते।",
   "room.plan.empty": "अभी कोई योजना नहीं.",
   "room.plan.save": "योजना सहेजो",
   "room.plan.saved": "संस्करण {revision} के रूप में सहेजा.",

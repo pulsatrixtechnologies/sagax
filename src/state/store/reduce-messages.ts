@@ -123,6 +123,17 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
       return bot ? updateBot(state, bot.id, (b) => ({ ...b, messages: settle(b.messages) })) : state;
     }
     case "messagePatched": {
+      const replace = (current: Message) => {
+        if (current.id !== action.message.id) return current;
+        // An older waiting frame can arrive after the HTTP receipt. Settlement
+        // is final for this request, but dismissal and later receipts still win.
+        const card = current.card;
+        const incoming = action.message.card;
+        if (card?.answered && (card.skillRequest?.batch?.length ?? 0) > 1 &&
+            incoming?.skillRequest && incoming.requestId === card.requestId &&
+            !incoming.answered && !incoming.dismissed) return current;
+        return action.message;
+      };
       const bot = state.bots.find((b) => b.threadId === action.threadId);
       if (!bot) {
         const group = state.groups.find((g) => g.threadId === action.threadId);
@@ -131,7 +142,7 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
           ...state,
           groups: state.groups.map((g) =>
             g.id === group.id
-              ? { ...g, messages: g.messages.map((m) => (m.id === action.message.id ? action.message : m)) }
+              ? { ...g, messages: g.messages.map(replace) }
               : g,
           ),
         };
@@ -147,7 +158,7 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
       const next = motion ? withMascotMotion(state, bot.id, motion) : state;
       return updateBot(next, bot.id, (b) => ({
         ...b,
-        messages: b.messages.map((m) => (m.id === action.message.id ? action.message : m)),
+        messages: b.messages.map(replace),
       }));
     }
   }

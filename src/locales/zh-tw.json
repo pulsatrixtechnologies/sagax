@@ -1286,7 +1286,7 @@
   "room.plan.title": "房間計畫",
   "room.plan.handoff": "交接備註",
   "room.plan.versions": "版本",
-  "room.plan.readOnly": "此房間為唯讀。計畫維持原樣。",
+  "room.plan.readOnly": "你可以查看此計畫，但無法編輯。",
   "room.plan.empty": "還沒有計畫。",
   "room.plan.save": "儲存計畫",
   "room.plan.saved": "已儲存為版本 {revision}。",

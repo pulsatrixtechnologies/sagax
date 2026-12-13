@@ -4086,7 +4086,7 @@
   "room.plan.title": "Room plan",
   "room.plan.handoff": "Handoff notes",
   "room.plan.versions": "Versions",
-  "room.plan.readOnly": "This room is read-only. The plan stays as it is.",
+  "room.plan.readOnly": "You can view this plan but cannot edit it.",
   "room.plan.empty": "No plan yet.",
   "room.plan.save": "Save plan",
   "room.plan.saved": "Saved as version {revision}.",

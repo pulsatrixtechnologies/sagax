@@ -968,7 +968,7 @@
   "room.plan.title": "Raumplan",
   "room.plan.handoff": "Übergabenotizen",
   "room.plan.versions": "Versionen",
-  "room.plan.readOnly": "Dieser Raum ist nur zum Lesen. Der Plan bleibt, wie er ist.",
+  "room.plan.readOnly": "Du kannst diesen Plan ansehen, aber nicht bearbeiten.",
   "room.plan.empty": "Noch kein Plan.",
   "room.plan.save": "Plan speichern",
   "room.plan.saved": "Als Version {revision} gespeichert.",

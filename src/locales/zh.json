@@ -958,7 +958,7 @@
   "room.plan.title": "房间计划",
   "room.plan.handoff": "交接备注",
   "room.plan.versions": "版本",
-  "room.plan.readOnly": "此房间为只读。计划保持原样。",
+  "room.plan.readOnly": "你可以查看此计划，但无法编辑。",
   "room.plan.empty": "还没有计划。",
   "room.plan.save": "保存计划",
   "room.plan.saved": "已保存为版本 {revision}。",

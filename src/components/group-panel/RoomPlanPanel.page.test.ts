@@ -95,3 +95,17 @@ it("removes the plan if access to the room is lost during a save", async () => {
   await act(async () => { host!.querySelector("button")!.click(); });
   expect(host!.querySelector("[data-room-plan]")).toBeNull();
 });
+
+// Posting rights can change for one participant while the room stays writable.
+it("keeps a readable plan and explains the viewer's rights on a refused save", async () => {
+  const { ApiError } = await import("@/state/store");
+  const current = { revision: 1, text: "Notes" };
+  api.mockResolvedValueOnce({ canEdit: true, current, versions: [current] })
+    .mockRejectedValueOnce(new ApiError("cannot post", 403, { code: "read_only" }));
+  await act(async () => { root!.render(createElement(RoomPlanPanel, { groupId: "shared" })); });
+  await act(async () => { host!.querySelector("button")!.click(); });
+  expect(host!.querySelector("textarea")!.readOnly).toBe(true);
+  expect(host!.querySelector("textarea")!.value).toBe("Notes");
+  expect(host!.querySelector("button")).toBeNull();
+  expect(host!.textContent).toContain("You can view this plan but cannot edit it.");
+});

@@ -961,7 +961,7 @@
   "room.plan.title": "ルームの計画",
   "room.plan.handoff": "引き継ぎメモ",
   "room.plan.versions": "版",
-  "room.plan.readOnly": "このルームは読み取り専用です。計画はそのままです。",
+  "room.plan.readOnly": "このプランは閲覧できますが、編集はできません。",
   "room.plan.empty": "まだ計画はありません。",
   "room.plan.save": "計画を保存",
   "room.plan.saved": "版 {revision} として保存しました。",

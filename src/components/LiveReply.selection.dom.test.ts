@@ -2,12 +2,14 @@
 // A selection inside the live reply used to vanish when that reply was
 // replaced by the settled message: the two are different nodes, so the
 // browser drops the range on unmount.
-import { act, createElement, useRef } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { StreamingPreview } from "@/state/store";
-import { useKeptReplySelection } from "@/lib/kept-reply-selection";
+import { foldLiveFrame } from "@/state/store/fold-live-frame";
+import { initialState } from "@/state/store/model";
+import type { ServerFrame } from "../../shared/wire";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { LiveReply } from "./LiveReply";
 
@@ -20,10 +22,22 @@ const WORD = "Reloaded";
 let host: HTMLDivElement;
 let root: Root;
 
-function SettledReply({ text }: { text: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useKeptReplySelection(ref, text);
-  return createElement("div", { ref, "data-settled-reply": "" }, createElement(ChatMarkdown, { text }));
+// Exercise the actual message frame so the test cannot restore by words alone.
+function settle(text: string, threadId = OPEN, id = "answer") {
+  foldLiveFrame({
+    kind: "message", threadId, message: { id, role: "bot", kind: "text", text, at: 1 },
+  } as ServerFrame, {
+    rawDispatch: () => {}, dispatch: () => {}, stateRef: { current: initialState },
+    clearStream: () => {}, flushDeltas: () => {}, deltaBuffer: { push: () => {} },
+    withTaskWrites: (bot) => bot, botPatchQueue: { overlayFor: () => ({}), cancel: () => {} },
+    showThreadsRef: { current: false }, refreshInstancesPeripheral: () => {},
+  });
+}
+
+function settledReply(text: string, threadId = OPEN, id = "answer") {
+  return createElement("div", {
+    "data-settled-reply": "", "data-citation-thread": threadId, "data-citation-source": id,
+  }, createElement(ChatMarkdown, { text }));
 }
 
 beforeEach(() => {
@@ -38,7 +52,7 @@ afterEach(() => {
   document.getSelection()?.removeAllRanges();
 });
 
-function scene(text: string, settled: string | null) {
+function scene(text: string, settled: string | null, id = "answer") {
   return createElement(
     StreamingPreview,
     { streaming: text ? { [OPEN]: text } : {} },
@@ -46,7 +60,7 @@ function scene(text: string, settled: string | null) {
       "div",
       null,
       createElement(LiveReply, { threadId: OPEN, botId: "b1" }),
-      settled ? createElement(SettledReply, { text: settled }) : null,
+      settled ? settledReply(settled, OPEN, id) : null,
     ),
   );
 }
@@ -121,7 +135,7 @@ it("keeps a selection made in the live reply when that reply settles", () => {
   if (!live) throw new Error("missing live reply");
   selectWord(live, WORD);
   expect(document.getSelection()?.toString()).toBe(WORD);
-  act(() => { root.render(scene("", WORDS)); });
+  act(() => { settle(WORDS); root.render(scene("", WORDS)); });
   expect(host.querySelector("[data-live-reply]")).toBeNull();
   const settled = host.querySelector("[data-settled-reply]");
   expect(settled?.textContent).toContain(WORDS);
@@ -149,7 +163,7 @@ it("keeps a selection that crosses bold text when the reply settles", () => {
   expect(liveRange.toString()).toBe(PHRASE);
   expect(bold.contains(liveRange.startContainer)).toBe(false);
   expect(liveRange.intersectsNode(bold)).toBe(true);
-  act(() => { root.render(scene("", MARKED)); });
+  act(() => { settle(MARKED); root.render(scene("", MARKED)); });
   expect(host.querySelector("[data-live-reply]")).toBeNull();
   const settled = host.querySelector<HTMLElement>("[data-settled-reply]");
   expect(settled?.textContent).toContain("Read this now");
@@ -166,7 +180,38 @@ it("keeps a selection that crosses bold text when the reply settles", () => {
   // The range was for that settlement only. A later reply that shows the
   // same words does not receive it.
   selection.removeAllRanges();
-  act(() => { root.render(scene("", "Read this later")); });
+  act(() => { root.render(scene("", "Read this later", "later")); });
   expect(document.getSelection()?.toString() ?? "").toBe("");
   expect(document.getSelection()?.rangeCount ?? 0).toBe(0);
+});
+
+// The final wording can omit the selected phrase. A later message or a
+// revision of the original must never revive that abandoned selection.
+it("expires a selection even when the final wording omits it", () => {
+  act(() => { root.render(scene(MARKED, null)); });
+  selectPhrase(host.querySelector<HTMLElement>("[data-live-reply]")!, PHRASE);
+  act(() => { settle("Final wording"); root.render(scene("", "Final wording")); });
+  document.getSelection()?.removeAllRanges();
+  act(() => { root.render(scene("", "Read this later", "later")); });
+  expect(document.getSelection()?.rangeCount).toBe(0);
+});
+
+
+// A batch can mount multiple bubbles containing the same phrase before paint.
+it("restores only in the originating thread and the first settling reply", () => {
+  act(() => { root.render(scene(MARKED, null)); });
+  selectPhrase(host.querySelector<HTMLElement>("[data-live-reply]")!, PHRASE);
+  act(() => {
+    settle(MARKED, "other");
+    settle(MARKED);
+    settle(MARKED, OPEN, "later");
+    root.render(createElement(StreamingPreview, { streaming: {} }, createElement(
+      "div", null, createElement(LiveReply, { threadId: OPEN, botId: "b1" }),
+      settledReply(MARKED, "other"), settledReply(MARKED, OPEN, "later"), settledReply(MARKED),
+    )));
+  });
+  const selection = document.getSelection();
+  expect(selection?.toString()).toBe(PHRASE);
+  expect(host.querySelector('[data-citation-thread="th_open"][data-citation-source="answer"]')
+    ?.contains(selection?.anchorNode ?? null)).toBe(true);
 });

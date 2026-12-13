@@ -1,12 +1,19 @@
-// The live reply and the settled message are different nodes. A selection
-// inside the live reply is dropped when that node unmounts. The render that
-// clears the live text still has the old nodes, so it records character
-// offsets; the settled bubble puts the same range back before paint.
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 type KeptSelection = { start: number; end: number; slice: string };
 
-let kept: KeptSelection | null = null;
+// Only the message frame knows which reply replaces the live node. Bind
+// the first such frame to that node, even if several arrive in one batch.
+const replacements = new WeakMap<Element, string>();
+
+export function settleReplySelection(threadId: string, messageId: string): void {
+  if (typeof document === "undefined") return;
+  const anchor = document.getSelection()?.anchorNode;
+  const live = (anchor?.nodeType === 1 ? anchor as Element : anchor?.parentElement)?.closest("[data-live-reply]");
+  if (live?.getAttribute("data-live-thread") === threadId && !replacements.has(live)) {
+    replacements.set(live, messageId);
+  }
+}
 
 function pointOffset(root: HTMLElement, node: Node, offset: number): number | null {
   try {
@@ -21,8 +28,7 @@ function pointOffset(root: HTMLElement, node: Node, offset: number): number | nu
 
 /** Record a selection that still sits inside the live reply. A selection
  * elsewhere, or a caret, is left alone. */
-export function noteReplySelection(root: HTMLElement | null): void {
-  if (!root) return;
+function readSelection(root: HTMLElement): KeptSelection | undefined {
   const selection = document.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
@@ -34,10 +40,10 @@ export function noteReplySelection(root: HTMLElement | null): void {
   const to = Math.max(start, end);
   const slice = range.toString();
   if (!slice) return;
-  kept = { start: from, end: to, slice };
+  return { start: from, end: to, slice };
 }
 
-function placeRange(root: HTMLElement, start: number, end: number): boolean {
+function placeRange(root: HTMLElement, start: number, end: number, slice: string): boolean {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let seen = 0;
   let startNode: Text | null = null;
@@ -68,33 +74,37 @@ function placeRange(root: HTMLElement, start: number, end: number): boolean {
   if (!selection) return false;
   selection.removeAllRanges();
   selection.addRange(range);
-  return selection.toString() === kept?.slice;
+  return selection.toString() === slice;
 }
 
-function restoreKeptSelection(root: HTMLElement): void {
-  const saved = kept;
-  if (!saved) return;
-  // The saved words are what the reader saw. Markdown markers in the source
-  // can sit between those words, so the source is not the string to search.
+function restoreKeptSelection(root: HTMLElement, saved: KeptSelection): void {
+  // Markdown markers can split the selected words in the source.
   const rendered = root.textContent ?? "";
-  if (!rendered.includes(saved.slice)) return;
   const at = rendered.indexOf(saved.slice);
-  const placed =
-    placeRange(root, saved.start, saved.end) ||
-    (at >= 0 && placeRange(root, at, at + saved.slice.length));
-  // This reply shows the selected words, so it is the one that settled.
-  // The range is used up, placed or not, and a later message must not inherit it.
-  kept = null;
-  if (!placed) document.getSelection()?.removeAllRanges();
+  if (at < 0) return;
+  const start = rendered.slice(saved.start, saved.end) === saved.slice ? saved.start : at;
+  if (!placeRange(root, start, start + saved.slice.length, saved.slice)) {
+    document.getSelection()?.removeAllRanges();
+  }
 }
 
-/** Put a selection recorded from the live reply back onto this settled text.
- * Another message whose rendered words do not contain the selection leaves it
- * for the reply that does. Once that reply has settled, the saved range expires. */
-export function useKeptReplySelection(rootRef: RefObject<HTMLElement | null>, text: string): void {
+// Read the old DOM before React removes it. The range lives only in this
+// render's layout effect, even if the replacement is absent or reworded.
+export function useReplySelection(threadId: string | null | undefined, streaming: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const live = !streaming && threadId && ref.current?.dataset.liveThread === threadId ? ref.current : null;
+  const messageId = live && replacements.get(live);
+  const parent = live?.parentElement;
+  const saved = live && messageId && readSelection(live);
   useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root || !text) return;
-    restoreKeptSelection(root);
-  }, [rootRef, text]);
+    if (live) replacements.delete(live);
+    if (!saved || !parent) return;
+    for (const reply of parent.querySelectorAll<HTMLElement>("[data-citation-source]")) {
+      if (reply.dataset.citationThread === threadId && reply.dataset.citationSource === messageId) {
+        restoreKeptSelection(reply, saved);
+        break;
+      }
+    }
+  }, [live, parent, saved, threadId, messageId]);
+  return ref;
 }

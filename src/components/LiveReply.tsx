@@ -16,7 +16,7 @@ import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 // working line, and the settled message keeps the bubble. A bot writing a
 // piece in phases it declared (show_widget presentation writing) adds those
 // phases at the top of the bubble (LiveWritingPhases); they go with the turn.
-import { useContext, useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
+import { useContext, useLayoutEffect, useMemo, type MutableRefObject } from "react";
 import { cn } from "@/lib/cn";
 import { useChatBubbleWidthClasses, useChatRoomFitClass } from "@/lib/chat-bubble-width";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
@@ -28,7 +28,7 @@ import type { AppState } from "@/state/store";
 import { useSourceSelector, useStreamSelector } from "@/state/store-selector";
 import { StoreSourceContext, type StoreSource } from "@/state/store-source";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
-import { noteReplySelection } from "@/lib/kept-reply-selection";
+import { useReplySelection } from "@/lib/kept-reply-selection";
 import { clearWritingLive, useWritingLive } from "@/lib/writing-live";
 import { ChatMarkdown, CODE_BUBBLE_COLLAPSE_LINES } from "./ChatMarkdown";
 import { countWords, LiveWritingPhases } from "./LiveWritingPhases";
@@ -117,15 +117,10 @@ export function LiveReply({
   const words = useMemo(() => (writing && visible ? countWords(text) : 0), [writing, visible, text]);
   const bubbleWidths = useChatBubbleWidthClasses();
   const roomFit = useChatRoomFitClass();
-  const replyRoot = useRef<HTMLDivElement>(null);
-  const previousText = useRef("");
-  // The settled bubble mounts in this same commit and removes these nodes.
-  // The selection has to be read now, while they are still in the document.
-  if (replyRoot.current && previousText.current && !text) noteReplySelection(replyRoot.current);
-  previousText.current = text;
+  const replyRoot = useReplySelection(threadId, Boolean(raw));
   if (!shown) return null;
   return (
-    <div ref={replyRoot} data-live-reply="" className="flex w-full flex-col items-start">
+    <div ref={replyRoot} data-live-reply="" data-live-thread={threadId} className="flex w-full flex-col items-start">
       {label && <div className="mb-1 ps-1 text-[12px] font-medium text-ink-secondary">{label}</div>}
       <div
         data-chat-bubble

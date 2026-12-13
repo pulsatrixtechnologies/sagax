@@ -251,14 +251,14 @@ const PICTURE_GATES = [
   { file: "server/bots/photo-model.ts", calls: ["engineTakesPictures(engine)", "engineModelReadsPictures(engine, model, deps.catalog)"] },
   { file: "server/routes/bots-mutate-patch-build-profile.ts", calls: ["checkedPhotoModel(", "env.autoPickForTurn.pictures.engine(instanceId,"] },
   { file: "server/index-leaves/instancesForViewer.ts", calls: ["withCatalogPictures("] },
-  { file: "server/models/picture-engines.ts", calls: ["conversationAcceptsPicture((instanceId) => ownerPictureEngine(source, instanceId, owner),", "mainModelReadsPictures(ownerPictureEngine(source, selection.instanceId, owner),"] },
+  { file: "server/models/picture-engines.ts", calls: ["conversationAcceptsPicture((instanceId) => ownerPictureEngine(source, instanceId, owner, needed(instanceId)),", "mainModelReadsPictures(ownerPictureEngine(source, selection.instanceId, owner, ["] },
   { file: "server/index-leaves/publicGroupState.ts", calls: ["host.autoPickForTurn.pictures.member("] },
   { file: "server/index-leaves/botWireViews.ts", calls: ["picturesAccepted("] },
   { file: "server/index.ts", calls: ["picturesAccepted: (bot) => autoPickForTurn.pictures.conversation(bot),"] },
   // the host's one entry for the server's answers: the owner's model list, and the turn's own rows under Auto
   { file: "server/index-leaves/autoPickForTurn.ts", calls: [
-    "ownerPictureEngine(pictureSource(getHost()), instanceId, person)", "botPictureAnswers(pictureSource(getHost()), bot)", "roomMemberReadsPictures(pictureSource(getHost()), bot)",
-    "ownerModels: (engine, person) => host.instanceModelsForViewer(engine, person)", "options: autoRows(host, instance, switches)", "return autoReadsPictures({",
+    "ownerPictureEngine(pictureSource(getHost()), instanceId, person)", "botPictureAnswers(pictureSource(getHost(), ownerList), bot)", "roomMemberReadsPictures(pictureSource(getHost(), ownerList), bot)",
+    "(engine, person) => host.instanceModelsForViewer(engine, person)", "ownerModels: (engine, person) => ownerList(engine, person)", "options: autoRows(host, instance, switches)", "return autoReadsPictures({",
     "engines: withOwnerPhotoRow(host, bot, engines), photos: bot.imageModelSelection }, worker",
     "engines: withOwnerPhotoRow(host, bot, engines), catalog: host.autoCatalogLookup",
   ] },

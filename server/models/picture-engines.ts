@@ -67,10 +67,19 @@ export interface PictureSource {
   autoReads?(bot: PictureBot & { modelSelection: PicturePick }, owner: string | null): boolean | undefined;
 }
 
-/** One engine as the bot's owner is authorized to see it. */
-export function ownerPictureEngine(source: PictureSource, instanceId: string | undefined, owner: string | null): PictureEngine | undefined {
+/** One engine as the bot's owner is authorized to see it. `needed` names
+ * the models the caller will look up on it: the owner's list is read only
+ * when the engine's own list does not hold one of them (a model of the
+ * owner's computer, a row of their model server), so a conversation on rows
+ * its engine lists costs no more than before. Without `needed` (a save) the
+ * owner's list is always read. */
+export function ownerPictureEngine(source: PictureSource, instanceId: string | undefined, owner: string | null, needed?: ReadonlyArray<string | undefined>): PictureEngine | undefined {
   const { ownerModels } = source;
-  return pictureEngineOf(source.registry, instanceId, ownerModels ? (engine) => ownerModels(engine, owner) : undefined);
+  if (!ownerModels) return pictureEngineOf(source.registry, instanceId);
+  return pictureEngineOf(source.registry, instanceId, (engine) => {
+    const listed = (id: string | undefined) => !id || Boolean(engine.models?.options?.some((row) => row.id === id));
+    return needed?.every(listed) ? undefined : ownerModels(engine, owner);
+  });
 }
 
 /** What the server publishes for one conversation. `picturesAccepted`: a
@@ -84,7 +93,13 @@ export function botPictureAnswers(source: PictureSource, bot: PictureBot): { pic
   if (!modelSelection) return { picturesAccepted: false };
   const owner = source.ownerOf?.(bot) ?? null;
   const auto = modelSelection.auto === true ? source.autoReads?.({ ...bot, modelSelection }, owner) : undefined;
-  const picturesAccepted = conversationAcceptsPicture((instanceId) => ownerPictureEngine(source, instanceId, owner), { ...bot, modelSelection }, source.catalog, auto);
+  // the rows this conversation looks up: its own pinned model, and its photo model
+  const photo = bot.imageModelSelection ?? undefined;
+  const needed = (instanceId: string | undefined) => [
+    instanceId === modelSelection.instanceId && modelSelection.auto !== true ? modelSelection.model : undefined,
+    instanceId === photo?.instanceId ? photo?.model : undefined,
+  ];
+  const picturesAccepted = conversationAcceptsPicture((instanceId) => ownerPictureEngine(source, instanceId, owner, needed(instanceId)), { ...bot, modelSelection }, source.catalog, auto);
   return { picturesAccepted, ...(auto === undefined ? {} : { autoPictures: auto }) };
 }
 
@@ -100,5 +115,5 @@ export function roomMemberReadsPictures(source: PictureSource, bot: PictureBot |
   if (!bot || !selection?.instanceId) return undefined;
   const owner = source.ownerOf?.(bot) ?? null;
   const auto = selection.auto === true ? source.autoReads?.({ ...bot, modelSelection: selection }, owner) : undefined;
-  return mainModelReadsPictures(ownerPictureEngine(source, selection.instanceId, owner), selection, source.catalog, auto);
+  return mainModelReadsPictures(ownerPictureEngine(source, selection.instanceId, owner, [selection.auto === true ? undefined : selection.model]), selection, source.catalog, auto);
 }

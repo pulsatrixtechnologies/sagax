@@ -21,12 +21,12 @@ function pictureOwner(host: Host, bot: Host): string | null {
  * its engines, the catalogue, each bot's owner and the model list that owner
  * is authorized to see, and under Auto the turn's own chain on the rows that
  * turn may take on the bot's engine (autoRows, autoReadsPictures). */
-function pictureSource(host: Host): PictureSource {
+function pictureSource(host: Host, ownerList: (engine: Host, person: string | null) => unknown = (engine, person) => host.instanceModelsForViewer(engine, person)): PictureSource {
   return {
     registry: host.registry,
     ...(typeof host.autoCatalogLookup === "function" ? { catalog: host.autoCatalogLookup } : {}),
     ownerOf: (bot) => pictureOwner(host, bot),
-    ...(typeof host.instanceModelsForViewer === "function" ? { ownerModels: (engine, person) => host.instanceModelsForViewer(engine, person) } : {}),
+    ...(typeof host.instanceModelsForViewer === "function" ? { ownerModels: (engine, person) => ownerList(engine, person) } : {}),
     autoReads: (bot) => {
       const instanceId = bot.modelSelection.instanceId;
       const known = instanceId ? host.registry.get(instanceId) : undefined;
@@ -35,7 +35,7 @@ function pictureSource(host: Host): PictureSource {
       // no catalogue to rank with: no answer, the rows decide (mainModelReadsPictures)
       if (typeof host.autoCatalogLookup !== "function") return undefined;
       // an engine that has listed no model yet has no row: the engine's answer stands for the bot's own model
-      const instance = { ...known, instanceId, models: { default: known.models?.default ?? "", options: known.models?.options ?? [] } };
+      const instance = { instanceId, driverKind: known.driverKind, models: { default: known.models?.default ?? "", options: known.models?.options ?? [] } };
       // the bot's own engine as its turn lists it: the rows Auto may pick, and the rest for the bot's own model
       const switches = host.modelSwitchesFor?.(host.effectiveBotOwner?.(bot));
       const unranked = autoUnranked(host, instance, switches);
@@ -68,6 +68,21 @@ function withOwnerPhotoRow(host: Host, bot: Host, engines: Host[]): Host[] {
 }
 
 export function createAutoPickForTurn(getHost: () => Host): any {
+// One read of an owner's list per engine serves every thread wired in the
+// same synchronous run (a frame of bots): it is forgotten as soon as that
+// run ends, so nothing is ever held across a change.
+let ownerLists: Map<string, unknown> | null = null;
+const ownerList = (engine: Host, person: string | null) => {
+  const host = getHost();
+  if (typeof engine?.instanceId !== "string") return host.instanceModelsForViewer(engine, person);
+  if (!ownerLists) {
+    ownerLists = new Map();
+    queueMicrotask(() => { ownerLists = null; });
+  }
+  const key = `${person ?? ""}\n${engine.instanceId}`;
+  if (!ownerLists.has(key)) ownerLists.set(key, host.instanceModelsForViewer(engine, person));
+  return ownerLists.get(key);
+};
 function autoPickForTurn(input: {
   bot: BotRecord;
   threadId: string;
@@ -209,8 +224,8 @@ autoPickForTurn.photoDetour = function photoDetour(bot: BotRecord, base: ModelSe
  * beside the turn's own picks, so the host has one entry for them. */
 autoPickForTurn.pictures = {
   engine: (instanceId: string, person: string | null) => ownerPictureEngine(pictureSource(getHost()), instanceId, person),
-  conversation: (bot: Host) => botPictureAnswers(pictureSource(getHost()), bot),
-  member: (bot: Host | null | undefined) => roomMemberReadsPictures(pictureSource(getHost()), bot),
+  conversation: (bot: Host) => botPictureAnswers(pictureSource(getHost(), ownerList), bot),
+  member: (bot: Host | null | undefined) => roomMemberReadsPictures(pictureSource(getHost(), ownerList), bot),
 };
   return autoPickForTurn;
 }

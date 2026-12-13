@@ -60,14 +60,18 @@ function registryOver(engines: readonly ListedEngine[]): PictureRegistry {
  * `off` is what the owner switched off. The bot's owner is "ada" unless the
  * bot names one. */
 function hostOver(engines: readonly ListedEngine[], catalog: CatalogLookup, over: { ownRows?: Record<string, Record<string, Row[]>>; off?: string[]; turn?: AutoEngine[] } = {}) {
+  /** How many times an owner's list was read. */
+  const reads = { count: 0 };
   const host: Record<string, unknown> = {
     registry: registryOver(engines),
     autoCatalogLookup: catalog,
     effectiveBotOwner: (bot: { ownerUserId?: string | null }) => bot.ownerUserId ?? "Ada",
     modelSwitchesFor: () => ({ mine: over.off ?? [] }),
     // the list one person is authorized to see on an engine: its own rows, then that person's own
-    instanceModelsForViewer: (instance: { instanceId: string; models: { default: string; options: Row[] } }, person: string | null) =>
-      ({ ...instance.models, options: [...instance.models.options, ...(over.ownRows?.[person ?? ""]?.[instance.instanceId] ?? [])] }),
+    instanceModelsForViewer: (instance: { instanceId: string; models: { default: string; options: Row[] } }, person: string | null) => {
+      reads.count += 1;
+      return { ...instance.models, options: [...instance.models.options, ...(over.ownRows?.[person ?? ""]?.[instance.instanceId] ?? [])] };
+    },
     // what a turn reads
     autoPayerKey: () => "ada",
     autoRefusalsFor: () => [],
@@ -82,7 +86,7 @@ function hostOver(engines: readonly ListedEngine[], catalog: CatalogLookup, over
     autoRecordUsable: () => false,
   };
   const leaf = createAutoPickForTurn(() => host);
-  return { host, leaf, pictures: leaf.pictures as {
+  return { host, leaf, reads, pictures: leaf.pictures as {
     engine(instanceId: string, person: string | null): ReturnType<typeof import("./picture-engines.ts").pictureEngineOf>;
     conversation(bot: object): { picturesAccepted: boolean; autoPictures?: boolean };
     member(bot: object | null | undefined): boolean | undefined;
@@ -326,6 +330,23 @@ describe("a model only its owner's list holds gets one answer at the save, on th
   it("the owner's switch still applies to the row at the turn", () => {
     const w = world(true, [modelKey(PRIVATE.instanceId, PRIVATE.model)]);
     expect(w.leaf.photoDetour(bot("ada"), bot("ada").modelSelection, { origin: "person" }, false)).toBeNull();
+  });
+
+  it("reads the owner's list only for a row the engine's own list does not hold, and once for every thread wired in the same run", async () => {
+    // rows the engine lists: the published answers cost no read of the owner's list
+    const listed = hostOf(cases.find((c) => !c.main.auto && c.main.row === "announced-yes" && c.photo?.row === "announced-yes")!);
+    for (let thread = 0; thread < 50; thread += 1) listed.pictures.conversation({ modelSelection: { ...MAIN }, imageModelSelection: { ...PHOTO } });
+    expect(listed.reads.count).toBe(0);
+    // the private row: one read serves the fifty threads of this run
+    const rows: Row[] = [{ id: PRIVATE.model, label: "Eye", custom: true, local: true, images: true }];
+    const w = hostOver([writer, desk], catalog, { ownRows: { ada: { desk: rows } }, turn });
+    for (let thread = 0; thread < 50; thread += 1) expect(w.pictures.conversation(bot("ada")).picturesAccepted).toBe(true);
+    expect(w.reads.count).toBe(1);
+    // nothing is kept past the run: a list that changed is read again
+    await Promise.resolve();
+    rows[0] = { ...rows[0]!, images: false };
+    expect(w.pictures.conversation(bot("ada")).picturesAccepted).toBe(false);
+    expect(w.reads.count).toBe(2);
   });
 
   it("the room's answer reads the member's own model on its owner's list too", () => {

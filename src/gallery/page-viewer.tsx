@@ -13,7 +13,11 @@
  * window.__writes, so a headless run can check what one click did.
  * &live=1 (D-20261210-026): window.__pageChanged(n) adds version n and sends
  * the page.changed frame the app's live stream would carry; &updated=1 draws
- * the quiet line a person typing in the page sees instead. */
+ * the quiet line a person typing in the page sees instead.
+ * &rich=1 four versions (one declined, one the person's own); &empty=1 no
+ * comment yet and readers' comments off; &load=slow|fail the side panel's
+ * own reads (comments, source, design systems) never answer, or fail. In
+ * annotation mode a click on a line of the page adds a numbered note. */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -41,6 +45,17 @@ const declares = params.get("caps") === "1";
 const ownWindow = params.get("window") === "1";
 const openMenu = params.get("menu") === "1";
 let onTop = params.get("ontop") === "1";
+const rich = params.get("rich") === "1";
+const empty = params.get("empty") === "1";
+const load = params.get("load");
+/** A side panel's own read, as &load asks: never answered, or refused. */
+const panelRead = (): Promise<Response> | null => load === "slow" ? new Promise(() => {}) : load === "fail" ? Promise.resolve(new Response("{}", { status: 500 })) : null;
+const designSystems = [
+  { id: "sagax", name: "Sagax", summary: "The app's own look", tokens: { "--bg": "#f7f6f3", "--surface": "#ffffff", "--fg": "#1c1c1c", "--accent": "#3b6cf6" }, own: false },
+  { id: "ledger", name: "Ledger", summary: "Dense tables and figures", tokens: { "--bg": "#0f1115", "--surface": "#191c22", "--fg": "#eef0f4", "--accent": "#35c28b" }, own: false },
+  { id: "almanac", name: "Almanac", summary: "Warm paper and serif titles", tokens: { "--bg": "#fbf5ea", "--surface": "#fffaf0", "--fg": "#2b2118", "--accent": "#c2552d" }, own: false },
+  { id: "nimbus-kit", name: "Nimbus kit", summary: "Taken from your code", tokens: { "--bg": "#f2f6fb", "--surface": "#ffffff", "--fg": "#14213d", "--accent": "#7a5af8" }, own: true },
+];
 
 declare global {
   interface Window { __sent: unknown[]; __writes: unknown[]; __alwaysOnTop?: boolean }
@@ -77,11 +92,15 @@ let page: PublishedPageSummary = {
   versions: [
     { n: 1, kind, title: "Rapport mensuel", createdAt: now - 86_400_000, state: "proposed", bytes: 1200, botId: "bot-gallery" },
     { n: 2, kind, title: "Rapport mensuel", createdAt: now - 3_600_000, state: published ? "published" : "proposed", bytes: 1400, botId: "bot-gallery" },
+    ...(rich ? [
+      { n: 3, kind, title: "Rapport mensuel", createdAt: now - 1_800_000, state: "declined" as const, bytes: 1500, botId: "bot-gallery" },
+      { n: 4, kind, title: "Rapport mensuel", createdAt: now - 600_000, state: "proposed" as const, bytes: 1600, botId: "bot-gallery", author: "person" as const },
+    ] : []),
   ],
-  comments: 1,
+  comments: empty ? 0 : 1,
   ...(published ? { url: `https://sagax.example.com/pages/view/${"x".repeat(22)}.${"y".repeat(32)}`, path: "/pages/view/x", reachable: true } : {}),
 };
-let comments: PageComment[] = [
+let comments: PageComment[] = empty ? [] : [
   { id: "c1", at: now - 1_800_000, text: "Ajouter les chiffres de septembre.", version: 2, anchor: { tag: "h2", text: "Ventes", path: "body > h2" } },
 ];
 
@@ -94,15 +113,18 @@ window.fetch = async (input, init) => {
   const base = `/api/pages/${pageId}`;
   if (url.pathname === "/api/auth/session") return reply({});
   if (url.pathname === "/api/pages/policy") return reply({ linkSharing });
+  if (url.pathname === "/api/pages/design-systems") return panelRead() ?? reply({ systems: designSystems });
   if (!url.pathname.startsWith(base)) return realFetch(input, init);
   if (deleted) return reply({ error: "This page does not exist.", code: "not_found" }, 404);
   if (method !== "GET") window.__writes.push({ method, path: url.pathname, body });
   const rest = url.pathname.slice(base.length);
   const source = /^\/versions\/(\d+)\/source$/.exec(rest);
   if (source) {
+    const held = panelRead();
+    if (held) return held;
     const content = kind === "presentation"
       ? "# Bilan du trimestre\n\nOctobre 2026\n\n---\n\n## Ventes\n\n- Septembre : en hausse\n- Octobre : stable\n\n---\n\n## Prochaines étapes\n\n1. Relancer les clients\n2. Préparer le budget"
-      : `<!doctype html><html><body>${declares ? '<script type="application/sagax-capabilities+json">{"data":["team-board"],"viewer":true,"open":true,"files":["download"]}</script>' : ""}<h1>Rapport mensuel</h1><h2>Ventes</h2><p>Les ventes de septembre sont en hausse.</p></body></html>`;
+      : `<!doctype html><html><body${kind === "design" ? ' data-sagax-design-system="ledger"' : ""}>${declares ? '<script type="application/sagax-capabilities+json">{"data":["team-board"],"viewer":true,"open":true,"files":["download"]}</script>' : ""}<h1>Rapport mensuel</h1><h2>Ventes</h2><p>Les ventes de septembre sont en hausse.</p></body></html>`;
     return reply({ version: { n: Number(source[1]), kind, title: page.title }, content });
   }
   const version = /^\/versions\/(\d+)$/.exec(rest);
@@ -115,6 +137,8 @@ window.fetch = async (input, init) => {
   if (rest === "/capabilities") return reply(declares
     ? { capabilities: { data: ["team-board"], viewer: true, open: true, files: ["download"] }, reads: [{ name: "team-board", label: "The work of your coding teams" }] }
     : { capabilities: { data: [], viewer: false, open: false }, reads: [] });
+  if (rest === "/reader-comments" && empty) return reply({ enabled: false, allowed: true, comments: [] });
+  if ((rest === "/reader-comments" || rest === "/comments") && method === "GET" && load) return panelRead()!;
   if (rest === "/reader-comments") return reply({ enabled: true, allowed: true, comments: [
     { id: "r1", at: now - 600_000, name: "Marie", text: "Très clair, merci!", status: "pending" },
     { id: "r2", at: now - 7_200_000, name: "Luc", text: "Les chiffres d'août manquent.", status: "approved" },

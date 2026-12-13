@@ -65,7 +65,7 @@ public struct SkillRequestCardData: Codable, Hashable, Sendable {
     public var sha256: String?
     public var warnings: [String]
     public var createdAt: Int64
-
+    public var batch: [SkillBatchItem]? = nil
     /// A current client echoes this only after it can show the complete
     /// proposal. Legacy cards remain visible but deny-only.
     public var reviewedSha256: String? {

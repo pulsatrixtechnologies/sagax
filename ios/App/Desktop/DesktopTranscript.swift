@@ -663,7 +663,7 @@ enum DesktopApprovalText {
         case .updateSkill: return wants(name, .updateSkill)
         case .confirmProfileChange: return wants(name, .updateProfile)
         case .confirmRuleChange: return String(localized: "\(name) wants to change an approval rule")
-        case let .teamSetup(title): return title
+        case let .teamSetup(title), let .skillBatch(title): return title
         }
     }
 

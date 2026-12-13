@@ -1282,6 +1282,7 @@ import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefr
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
+import { bindPageSessionUpgrade, isPageSessionPath } from "./routes/page-session.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
 import { pageActVerdict } from "./pages/page-act-verdict.ts";
 import { createBotSource } from "./pages/sources/bot.ts";
@@ -13006,7 +13007,7 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles } =
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
   attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
@@ -13136,7 +13137,7 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   },
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  live: pageLive,
+  live: pageLive, sessions: pageSessions,
   // someone else commented: the page's person hears it (Annotate)
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);
@@ -15215,7 +15216,7 @@ const desktopViewer = createDesktopViewer({
   acceptsUpgrade: (path) =>
     isVoiceSocketPath(path)
     || isTerminalSessionWsPath(path)
-    || isRemoteControlPath(path),
+    || isRemoteControlPath(path) || isPageSessionPath(path),
   target: (id, auth) => {
     if (id === SANDBOX_VIEWER_TARGET) {
       // The caller's own server environment desktop, never anyone else's.
@@ -15260,6 +15261,7 @@ const desktopViewer = createDesktopViewer({
     return holds() ? holds : undefined;
   }
 });
+bindPageSessionUpgrade((req) => desktopViewer.upgradeOf(req));
 function terminalPrincipalId(auth: RequestAuth): string | undefined {
   const id = actorPrincipalId(auth).trim().toLowerCase();
   return id || undefined;

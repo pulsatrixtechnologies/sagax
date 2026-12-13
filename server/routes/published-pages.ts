@@ -46,7 +46,10 @@
 //   GET    /api/pages/:id/versions/:n/export?theme=light|dark   { filename, html }
 //          a self-contained file of that version (Export, #2717)
 //   POST   /api/pages/:id/versions          { kind, content, title? } the person's
-//          own edit: a new proposed version, published only by Publish
+//          own edit: a new proposed version, published only by Publish.
+//          While a writing session is open this returns 409 live_session.
+//   GET    /api/pages/:id/session          who may edit: the live writing socket
+//   DELETE /api/pages/:id/session          the page's person drops the live files
 //   GET    /api/pages/:id/comments          { comments }
 //   POST   /api/pages/:id/comments          { text, version?, anchor? }
 //   DELETE /api/pages/:id/comments/:cid
@@ -105,6 +108,7 @@ import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
 import { servePageThumbnail } from "./published-page-thumbnail.ts";
 import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
+import { handlePageSession, isPageSessionPath } from "./page-session.ts";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -844,6 +848,10 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     if (path !== "/api/pages" && !path.startsWith("/api/pages/")) return PASS;
     res.setHeader("cache-control", "no-store");
     if (!deps.isPerson(auth)) return json(res, 403, { error: "Only a signed-in person manages published pages.", code: "person_only" });
+    if (isPageSessionPath(path)) {
+      const session = await handlePageSession(deps, { req, res, method, auth, json }, path);
+      if (session !== PASS) return session;
+    }
     if (path === "/api/pages" && method === "GET") {
       return json(res, 200, { pages: publishedPageList(deps, auth, url.searchParams.get("include") === "shared", (page) => wire(page, req)) });
     }

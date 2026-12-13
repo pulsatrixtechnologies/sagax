@@ -2634,6 +2634,31 @@ describe("Store task working folder", () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
+  it("follows the bot folder when the pinned folder is gone, and leaves a private conversation on its pin", () => {
+    const root = mkdtempSync(join(tmpdir(), "task-pin-"));
+    const first = join(root, "first");
+    const next = join(root, "next");
+    const own = join(root, "own");
+    mkdirSync(first);
+    mkdirSync(next);
+    mkdirSync(own);
+    try {
+      const store = new Store(selection);
+      const bot = store.createBot();
+      store.patchBot(bot.id, { cwd: first });
+      expect(store.pinTaskCwd(bot.id, bot.threadId)).toBe(first);
+      rmSync(first, { recursive: true });
+      store.patchBot(bot.id, { cwd: next });
+      expect(store.pinTaskCwd(bot.id, bot.threadId)).toBe(next);
+      const guest = store.createTask(bot.id, "guest")!;
+      expect(store.pinTaskCwd(bot.id, guest.threadId, own, { privateOnly: true })).toBe(own);
+      rmSync(own, { recursive: true });
+      expect(store.pinTaskCwd(bot.id, guest.threadId, own, { privateOnly: true })).toBe(own);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("pins the bot's folder onto a task on its first turn, and never again", () => {
     const store = new Store(selection);
     const bot = store.createBot();

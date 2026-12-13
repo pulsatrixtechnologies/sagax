@@ -225,15 +225,6 @@ describe("#4304: the live call card's End call and its ended card", () => {
     expect(rows[0]!.outbound?.status).toBe("done");
   });
 
-  it("resolves completed calls only on the placing account, bot and thread", async () => {
-    const { wiring, id } = await placedLive();
-    const scope = { principalId: "jean", botId: "bot-a", threadId: "t-1" };
-    expect(wiring.ownsCall(id, scope)).toBe(false);
-    wiring.callResult({ sub: "sub-jean", result: { ref: id, callSid: SID, outcome: "completed", durationSec: 12, points: ["Done"], commitments: [] } });
-    expect(wiring.ownsCall(id, scope)).toBe(true);
-    for (const key of Object.keys(scope)) expect(wiring.ownsCall(id, { ...scope, [key]: "other" })).toBe(false);
-  });
-
   it("the timer starts at the pickup, resent lines show once, and the final result replaces the streamed lines", async () => {
     let clock = 1_000;
     const { wiring, rows, id } = await placedLive({ now: () => clock });

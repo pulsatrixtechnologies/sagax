@@ -196,12 +196,6 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     language: input.voiceCall?.language ?? host.voiceCalls.settledLanguage(threadId),
     meta: input.voiceCall,
     rows: host.store.activePath(threadId),
-    scope: {
-      threadId, botId, principalId: (input.auth ? host.credentialVaultPrincipal?.(input.auth) : input.principalId) ?? "",
-      senderId: userMessage.sender?.id ?? (input.auth ? host.callHistorySender(input.auth) : input.principalId),
-      oneAccount: host.IDENTITY.kind !== "perspicax",
-      ownsCall: (id, scope) => host.outbound?.ownsCall(id, scope) ?? false,
-    },
   });
   host.noteBotRead(botId, threadId, [userMessage.id]);
   host.voiceLatency.mark(threadId, "dispatch", { run: { model: `${hold.label} (local, ${endpoint.via})`, contextBytes: request.bytes } });

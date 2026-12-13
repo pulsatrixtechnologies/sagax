@@ -45,7 +45,6 @@ export function registerOutboundFeatures(hooks: OutboundLayerHooks): OutboundFea
     callProgress: (input) => wiring.callProgress(input),
     primaryPending: (principalId, needsKey) => wiring.primaryPending(principalId, needsKey),
     primaryPurchaseCard: (purchase, botName, needsKey) => primaryPurchaseCard(purchase, botName, needsKey),
-    ownsCall: wiring.ownsCall,
     callNumber: (requestId) => wiring.calls.get(requestId)?.request.to,
     primaryDecision: (kind, body, number) => primaryOutboundDecision(kind, body, number),
     purchaseCard: (listing) => wiring.purchaseCard(listing),

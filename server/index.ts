@@ -6180,7 +6180,6 @@ bindLeafHost({
   get turnRoutinePayers() { return turnRoutinePayers; },
   get turnRoutineTriggers() { return turnRoutineTriggers; },
   get routineConsents() { return routineConsents; },
-  get callHistorySender() { return callHistorySender; },
   get messageSender() { return messageSender; },
   get reactionPersonFor() { return reactionPersonFor; },
   get REACTION_ROUTE() { return REACTION_ROUTE; },
@@ -35631,14 +35630,9 @@ function liveBotFor(botId: string): LiveBot {
   if (!bot) throw new LiveSessionError("That bot no longer exists.", 404);
   return { name: bot.name, title: bot.title, description: bot.description, callHistoryMessages: bot.callHistoryMessages };
 }
-// An organization matches the key its chat lines store, even with no display
-// name to put on the message. A personal server is one account (oneAccount).
-function callHistorySender(auth: RequestAuth): string | undefined {
-  if (auth.kind !== "session") return groupReaderId(auth);
-  return IDENTITY.kind === "perspicax" ? personKey(auth.session) : actorKey(auth);
-}
-function liveHistoryFor(threadId: string, botId: string, principalId = "", senderId?: string): LiveHistoryMessage[] {
-  return liveHistoryFrom(store.activePath(threadId), { threadId, botId, principalId, senderId, oneAccount: IDENTITY.kind !== "perspicax", ownsCall: outbound.ownsCall });
+/** The chat's text so far, so the voice can follow "and the other one?". */
+function liveHistoryFor(threadId: string): LiveHistoryMessage[] {
+  return liveHistoryFrom(store.activePath(threadId));
 }
 /** A call outlives the request that started it: a signed-out or removed
  * person's call must not keep reaching the bot (or spending the key). */
@@ -35693,7 +35687,6 @@ const liveCalls = new LiveCallController({
   signedIn: liveSignedIn,
   // the caller's own typed lines carry this sender (none for the owner)
   personKey: (auth) => messageSender(auth)?.id,
-  historySender: callHistorySender,
   activity: (botId, threadId) => {
     const task = store.taskByThread(botId, threadId);
     if (!task?.busy) return "idle";
@@ -35707,11 +35700,10 @@ const liveCalls = new LiveCallController({
   },
   broadcast: (frame) => broadcast(frame),
   settings: () => ({ key: liveCallKey(cfg), ...liveSettingsFor(cfg) }),
-  principal: credentialVaultPrincipal,
-  createSession: ({ key, sdp, botId, threadId, voice, principalId, senderId }) => {
+  createSession: ({ key, sdp, botId, threadId, voice }) => {
     // Defense in depth: no OpenAI session while Live calls are off (the routes already 404).
     if (!liveCallsEnabled()) throw new Error("Live calls are not available on this server.");
-    return createLiveSession({ key, sdp, voice, bot: liveBotFor(botId), history: liveHistoryFor(threadId, botId, principalId, senderId), cloudHome: false });
+    return createLiveSession({ key, sdp, voice, bot: liveBotFor(botId), history: liveHistoryFor(threadId), cloudHome: false });
   },
   // Node's WebSocket (undici) accepts headers in its second argument.
   openSocket: (url, key) => new WebSocket(url, { headers: { authorization: `Bearer ${key}` } } as unknown as string[]) as unknown as LiveSocket,

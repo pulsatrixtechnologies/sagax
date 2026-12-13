@@ -54,8 +54,6 @@ export interface OutboundFeatures {
   primaryPending(principalId: string, needsKey: boolean): PrimaryCard[];
   /** A purchase waiting on the person, in the Primary Bot's list. */
   primaryPurchaseCard(purchase: PurchaseListing, botName: string, needsKey: boolean): PrimaryCard;
-  /** Whether a finished call belongs to this conversation and account. */
-  ownsCall(id: string, scope: { principalId: string; botId: string; threadId: string }): boolean;
   /** The number a call card asked for (the card's own). */
   callNumber(requestId: string): string | undefined;
   /** What a Primary Bot's answer means on a call or a purchase card. */
@@ -155,7 +153,6 @@ function unavailable(): OutboundFeatures {
       always: "rule",
       alwaysScope: `purchases at ${purchase.domain} by this bot`,
     }),
-    ownsCall: () => false,
     callNumber: () => undefined,
     // a purchase is not a call: its answer stands even when the calls are not
     // available (business/ absent); a call answer waits for its number.
@@ -188,7 +185,6 @@ export function forwardOutbound(current: () => OutboundFeatures): OutboundFeatur
     callResult: call("callResult") as OutboundFeatures["callResult"],
     callProgress: call("callProgress") as OutboundFeatures["callProgress"],
     primaryPending: call("primaryPending") as OutboundFeatures["primaryPending"],
-    ownsCall: call("ownsCall") as OutboundFeatures["ownsCall"],
     callNumber: call("callNumber") as OutboundFeatures["callNumber"],
     primaryDecision: call("primaryDecision") as OutboundFeatures["primaryDecision"],
     purchaseCard: call("purchaseCard") as OutboundFeatures["purchaseCard"],

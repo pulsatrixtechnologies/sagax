@@ -29,7 +29,6 @@ export interface LiveCallState {
 
 /** One finished Live call, written once when a call that went live ends. Never carries speech. */
 export interface LiveCallRecord {
-  principalId?: string;
   callId: string;
   botId: string;
   client: LiveClient;

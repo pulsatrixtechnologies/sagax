@@ -4,10 +4,10 @@ const shortcut = "Alt+Space";
 
 // One panel per visible account. Only its page has the store and can send.
 export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
-  page, focusMain, url, preload, session, quit, usage, log }) {
+  nativeImage, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
   const mac = platform === "darwin";
   let panel, owner, roster;
-  const key = createCaptureHotkey({ globalShortcut, onPress: () => toggle(), log });
+  const key = createCaptureHotkey({ name: "quick bar", globalShortcut, onPress: () => toggle(), log });
   function close() {
     panel?.destroy();
   }
@@ -79,12 +79,27 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       }
     });
   }
+  let commandLabel;
+  function syncKey(enabled) {
+    const wanted = Boolean(roster && enabled);
+    const held = key.sync(shortcut, wanted);
+    const label = roster && roster.labels.bar + "…" + (wanted && !held ? " (" + roster.labels.unavailable + ")" : "");
+    if (label === commandLabel) return;
+    commandLabel = label;
+    menuChanged?.();
+  }
+  function entry() {
+    if (!roster) return;
+    return { label: commandLabel, click: () => toggle() };
+  }
   return {
-    sync(data) {
+    entry,
+    syncKey,
+    sync(data, enabled) {
       const previous = roster;
       roster = mac && Array.isArray(data?.bots) && data.bots.length && data.labels ? data : null;
       if (!roster || owner !== page() || roster.scope !== previous?.scope) close();
-      key.sync(shortcut, Boolean(roster));
+      syncKey(enabled);
     },
     click(tray) {
       if (!roster) return usage();
@@ -92,9 +107,15 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       const target = page();
       const here = fn => () => { if (target === page() && roster?.scope === scope) fn(); };
       tray.popUpContextMenu(Menu.buildFromTemplate([
-        { label: labels.bar + "…", accelerator: key.accelerator || undefined, registerAccelerator: false, click: here(() => toggle()) },
+        { ...entry(), accelerator: key.accelerator || undefined, registerAccelerator: false, click: here(() => toggle()) },
         { type: "separator" },
-        ...bots.map(bot => ({ label: String(bot.name).replace(/\s+/g, " ").trim().slice(0, 60), click: here(() => toggle(bot.id)) })),
+        { label: labels.heading, enabled: false },
+        ...bots.map(bot => ({
+          label: String(bot.name).replace(/\s+/g, " ").trim().slice(0, 60) + (bot.unread ? " ●" : ""),
+          icon: typeof bot.icon === "string" && bot.icon.startsWith("data:image/png;base64,")
+            ? nativeImage.createFromDataURL(bot.icon).resize({ width: 18, height: 18 }) : undefined,
+          click: here(() => toggle(bot.id)),
+        })),
         { type: "separator" },
         { label: labels.app, click: here(focusMain) },
         { label: labels.usage, click: here(usage) },

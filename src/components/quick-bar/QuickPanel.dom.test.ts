@@ -16,8 +16,14 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
     selected: "a", locale: "en", app: "Sagax",
   };
   const draw = () => flushSync(() => root.render(createElement(QuickBar, { input, view })));
+  const hints = () => {
+    expect([...host.querySelectorAll("kbd")].map(key => key.textContent)).toEqual(["Tab", "Esc"]);
+    expect(host.textContent).toContain("Switch bot");
+    expect(host.textContent).toContain("Close");
+  };
   try {
     draw();
+    hints();
     const field = host.querySelector("input")!;
     expect(document.activeElement).toBe(field);
     const key = (key: string) => field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
@@ -30,12 +36,14 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Hello");
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    hints();
     flushSync(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(input.mock.calls.filter(([a]) => a.kind === "send")).toEqual([[{ kind: "send", botId: "b", text: "Hello" }]]);
     view.answer = { busy: false, error: false, waiting: false, lines: [
       { id: "1", text: "Hello", user: true }, { id: "2", text: "Welcome", user: false },
     ] };
     draw();
+    hints();
     expect(host.querySelector('[role="log"]')?.textContent).toContain("Welcome");
     host.querySelector<HTMLButtonElement>("header button")!.click();
     expect(input).toHaveBeenCalledWith({ kind: "open", botId: "b" });

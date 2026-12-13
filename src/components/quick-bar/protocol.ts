@@ -4,8 +4,8 @@ import type { FloatingTheme } from "../floating-bots/theme";
 export type Choice = Pick<Bot, "id" | "name" | "title" | "color" | "mascotLook">;
 export type QuickMenu = {
   scope: string;
-  bots: { id: string; name: string }[];
-  labels: { bar: string; app: string; usage: string; settings: string; quit: string };
+  bots: { id: string; name: string; unread: boolean; icon?: string }[];
+  labels: { heading: string; unavailable: string; bar: string; app: string; usage: string; settings: string; quit: string };
 };
 export type QuickView = {
   bots: Choice[];

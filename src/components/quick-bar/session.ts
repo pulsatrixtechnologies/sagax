@@ -26,7 +26,6 @@ export function handleQuickAction(
     try { id ??= localStorage.getItem(key) ?? undefined; } catch { /* storage unavailable */ }
     const bot = mine.find(b => b.id === id) ?? mine.find(b => isViewersPrimaryBot(b, viewer)) ?? mine[0];
     if (!bot) return null;
-    try { localStorage.setItem(key, bot.id); } catch { /* remember in this panel only */ }
     if (current?.viewer === viewer && current.botId === bot.id) return current;
     return { viewer, botId: bot.id, threadId: botOpensTo(bot, showThreads) };
   }
@@ -45,6 +44,7 @@ export function handleQuickAction(
     const busy = bot.tasks?.find(t => t.threadId === threadId)?.busy ?? bot.busy;
     dispatch({ type: "send", busyMode: busy ? "auto" : undefined, botId: bot.id, threadId, text: action.text.trim(), sendId,
       onError: () => failed(first, sendId) });
+    try { localStorage.setItem(key, bot.id); } catch { /* remember in this panel only */ }
     return { ...current, first, error: undefined };
   }
   return current;

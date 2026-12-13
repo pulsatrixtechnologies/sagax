@@ -2858,6 +2858,7 @@ let artifactWindowsMenu = { entries: () => [], show: () => false };
 function refreshApplicationMenu() {
   Menu.setApplicationMenu(
     buildApplicationMenu({
+      quickBarItem: usageTray.isShown() ? undefined : quickBar.entry(),
       artifactWindows: artifactWindowsMenu.entries(),
       onShowArtifactWindow: (artifactId) => artifactWindowsMenu.show(artifactId),
       environments: environmentsState.environments,
@@ -4550,6 +4551,7 @@ function applyUsageTray() {
     on = true;
   }
   usageTray.setEnabled(on);
+  if (process.platform === "darwin") refreshApplicationMenu();
 }
 /** The icon's click: the window comes forward on the pill's accounts detail
  * (M-20261126-104), never Settings > Usage. */
@@ -4804,15 +4806,13 @@ const mascotHotkey = createMascotHotkey({
   },
   log: (line) => slog(line),
 });
-// The Cmd+Shift+N bot shortcuts (electron/bot-roster.mjs,
-// createBotHotkeys in mascot-hotkey.mjs). The main page is the brain: it sends
-// the roster; a shortcut brings the window up and tells it which
-// bot to open.
+// The main page supplies the roster and opens the bot selected by shortcut.
 let botRoster = [];
 function focusShell() {
   if (mainWindow && !mainWindow.isDestroyed()) bringMainWindowForward(mainWindow);
 }
 const quickBar = createQuickBar({
+  nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
   platform: process.platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
   page: mainPage, focusMain: focusShell, session: detachedUiSessionIfNeeded,
   url: () => `${detachedPageOrigin()}/?quick-bar=1`, preload: path.join(__dirname, "quick-bar-preload.cjs"),
@@ -4830,7 +4830,8 @@ function applyBotHotkeyConfig() {
   const config = botHotkeyConfig();
   botHotkeys.dispose();
   if (process.platform === "darwin") botHotkeys.sync(botRoster.length, config.enabled);
-  applyCaptureHotkey();
+  quickBar.syncKey(config.enabled);
+  applyCaptureHotkey(config);
 }
 // The bots' chord with 0: one picture of the screen under the pointer, put
 // in the open bot's composer by the page, never sent by itself
@@ -4841,8 +4842,7 @@ const captureHotkey = createCaptureHotkey({
   onPress: () => captureScreenToBot(),
   log: (line) => slog(line),
 });
-function applyCaptureHotkey() {
-  const config = botHotkeyConfig();
+function applyCaptureHotkey(config = botHotkeyConfig()) {
   captureHotkey.sync(captureAccelerator(process.platform, config.modifier), config.enabled);
 }
 const captureScreenToBot = createScreenCaptureToBot({
@@ -4882,10 +4882,11 @@ function fromOwnUiPage(event) {
 // Each account's page keeps its own bot list; the shortcuts follow the one on screen.
 const pageRosters = new WeakMap();
 function applyBotRoster(value, quick) {
-  quickBar.sync(quick);
   botRoster = normalizeRoster(value);
-  // the shortcuts exist on macOS only
-  if (process.platform === "darwin") botHotkeys.sync(botRoster.length, botHotkeyConfig().enabled);
+  if (process.platform !== "darwin") return;
+  const { enabled } = botHotkeyConfig();
+  quickBar.sync(quick, enabled);
+  botHotkeys.sync(botRoster.length, enabled);
 }
 function showPageRoster(page) {
   const kept = page ? pageRosters.get(page) : null;

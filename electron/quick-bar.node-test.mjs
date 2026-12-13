@@ -3,7 +3,8 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { createQuickBar } from "./quick-bar.mjs";
 
-function setup(platform = "darwin", conflict = false) {
+function setup(platform = "darwin", conflict = false, enabled = true) {
+  const logs = [];
   const keys = new Map();
   const ipcMain = new EventEmitter();
   const calls = [];
@@ -28,6 +29,7 @@ function setup(platform = "darwin", conflict = false) {
     async loadURL() { this.webContents.emit("did-finish-load"); this.emit("ready-to-show"); }
   }
   const bar = createQuickBar({
+    log: line => logs.push(line), nativeImage: { createFromDataURL: () => ({ resize: () => "image" }) },
     platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
     Menu: { buildFromTemplate: items => items }, focusMain: () => calls.push("focus"), usage: () => calls.push("usage"),
     screen: { getCursorScreenPoint() {}, getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }) },
@@ -37,11 +39,11 @@ function setup(platform = "darwin", conflict = false) {
     },
   });
   const roster = { scope: "one", bots: [{ id: "a", name: "Wren" }], labels: { bar: "Quick bar" } };
-  bar.sync(roster);
+  bar.sync(roster, enabled);
   let items = [];
   const menu = () => { bar.click({ popUpContextMenu: entries => { items = entries; } }); return items; };
   const emit = (channel, sender, action) => ipcMain.emit(channel, { sender, senderFrame: sender.mainFrame }, action);
-  return { bar, keys, menu, calls, windows, emit, source, roster };
+  return { logs, bar, keys, menu, calls, windows, emit, source, roster };
 }
 
 test("the existing shortcut and tray toggle one focused panel, with a menu fallback on conflict", () => {
@@ -64,7 +66,7 @@ test("the existing shortcut and tray toggle one focused panel, with a menu fallb
 
 test("only the current panel talks to its page, opening the conversation dismisses it", () => {
   const { menu, calls, windows, emit, source, bar, roster } = setup();
-  menu()[2].click();
+  menu().find(item => item.label === "Wren").click();
   assert.deepEqual(calls.shift(), ["quick:action", { kind: "start", botId: "a" }]);
   const sender = windows[0].webContents;
   const action = { kind: "send", botId: "a", text: "Hello" };
@@ -90,4 +92,42 @@ test("no other platform gets the shortcut or the entry", () => {
     assert.equal(keys.size, 0);
     assert.deepEqual(calls, ["usage"]);
   }
+});
+
+test("global shortcuts govern startup, preference changes and roster updates, independently of the tray", () => {
+  const { bar, keys, roster, menu, windows } = setup("darwin", false, false);
+  assert.equal(keys.size, 0);
+  assert.equal(menu()[0].accelerator, undefined);
+  bar.syncKey(true);
+  assert.ok(keys.has("Alt+Space"));
+  bar.syncKey(false);
+  assert.equal(keys.size, 0);
+  bar.sync(roster, false);
+  assert.equal(keys.size, 0);
+  bar.entry().click();
+  assert.equal(windows.length, 1);
+  bar.sync(null, true);
+  bar.syncKey(true);
+  assert.equal(keys.size, 0);
+  assert.equal(bar.entry(), undefined);
+});
+
+test("a refused key is identified in the menu and log, and the app command still opens the bar", () => {
+  const { bar, logs, roster, windows } = setup("darwin", true);
+  bar.sync({ ...roster, labels: { ...roster.labels, unavailable: "Option Space unavailable" } }, true);
+  assert.match(logs[0], /quick bar hotkey/i);
+  assert.match(bar.entry().label, /Option Space unavailable/);
+  bar.entry().click();
+  assert.equal(windows.length, 1);
+});
+
+test("the tray explains bot selection and shows the mascot and unread state", () => {
+  const { bar, roster, menu } = setup();
+  bar.sync({ ...roster, labels: { ...roster.labels, heading: "Open with" },
+    bots: [{ ...roster.bots[0], unread: true, icon: "data:image/png;base64,AAAA" }] }, true);
+  const items = menu();
+  assert.equal(items[2].label, "Open with");
+  assert.equal(items[2].enabled, false);
+  assert.equal(items[3].icon, "image");
+  assert.equal(items[3].label, "Wren ●");
 });

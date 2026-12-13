@@ -12,16 +12,23 @@ const dispatch = vi.fn<(action: Action) => void>();
 const start = (viewer = "local-owner") => handleQuickAction({ kind: "start" }, null, bots, viewer, false, dispatch, vi.fn())!;
 beforeEach(() => { localStorage.clear(); dispatch.mockClear(); });
 
-it("remembers a visible choice per viewer, falling back to the viewer's primary bot", () => {
+it("remembers only a messaged bot per viewer, falling back to the viewer's primary bot", () => {
   const first = start();
   expect(first.botId).toBe("finch");
-  handleQuickAction({ kind: "choose", botId: "wren" }, first, bots, first.viewer, false, dispatch, vi.fn());
+  const choice = handleQuickAction({ kind: "choose", botId: "wren" }, first, bots, first.viewer, false, dispatch, vi.fn());
+  expect(choice?.botId).toBe("wren");
+  handleQuickAction({ kind: "close" }, choice, bots, first.viewer, false, dispatch, vi.fn());
+  expect(start().botId).toBe("finch");
+  const menu = handleQuickAction({ kind: "start", botId: "wren" }, null, bots, first.viewer, false, dispatch, vi.fn());
+  expect(start().botId).toBe("finch");
+  handleQuickAction({ kind: "send", botId: "wren", text: "Hi" }, menu, bots, first.viewer, false, dispatch, vi.fn());
   expect(start().botId).toBe("wren");
   expect(start("another").botId).toBe("finch");
   for (const botId of ["hidden", "other"]) {
     handleQuickAction({ kind: "send", botId, text: "Test" }, { ...first, botId }, bots, first.viewer, false, dispatch, vi.fn());
   }
-  expect(dispatch).not.toHaveBeenCalled();
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(start().botId).toBe("wren");
 });
 
 it("sends once through the store, follows the same reconciled messages and opens their thread", () => {

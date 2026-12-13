@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStoreDispatch, useStoreGetter, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 import { activeLocale, t } from "@/lib/i18n";
 import { viewerActorId } from "@/lib/viewer";
+import { botShowsUnread } from "@/lib/bot-unread";
 import { brand } from "@/lib/brand";
 import { useAppTheme } from "../floating-bots/theme";
 import { handleQuickAction, ownBots, quickAnswer, type Session } from "./session";
@@ -55,11 +56,45 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
 export function useQuickMenu(): QuickMenu | undefined {
   const bridge = window.ogb?.quickBar;
   const viewer = useStoreSelector(s => viewerActorId(s.config));
+  const icons = useMenuIcons(Boolean(bridge));
   const roster = useStoreSelector(s => bridge ? JSON.stringify(ownBots(s.bots, viewerActorId(s.config))
-    .map(({ id, name }) => ({ id, name }))) : "");
+    .map(bot => ({ id: bot.id, name: bot.name, unread: botShowsUnread(bot) }))) : "");
   if (!bridge) return;
-  return { scope: viewer, bots: JSON.parse(roster), labels: {
+  const bots: QuickMenu["bots"] = JSON.parse(roster);
+  return { scope: viewer, bots: bots.map(bot => ({ ...bot, icon: icons.get(bot.id) })), labels: {
+    heading: t("quickBar.heading"), unavailable: t("quickBar.unavailable"),
     bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
-    usage: t("settings.section.usage"), settings: t("settings.title"), quit: t("quickBar.quit"),
+    usage: t("settings.section.usage"), settings: t("settings.title"), quit: t("quickBar.quit", { app: brand().name }),
   } };
+}
+
+// Reuse the app icon picker’s offscreen avatar. Unread changes need no redraw.
+function useMenuIcons(enabled: boolean) {
+  const art = useStoreSelector(s => enabled ? JSON.stringify(ownBots(s.bots, viewerActorId(s.config))
+    .map(({ id, name, color, mascotSkin, mascotLook }) => ({ id, name, color, mascotSkin, mascotLook }))) : "");
+  const [icons, setIcons] = useState(new Map<string, string>());
+  useEffect(() => {
+    if (!art) return;
+    let cancelled = false;
+    async function draw() {
+      const { stagedArt } = await import("@/lib/app-icon-apply");
+      const result = new Map<string, string>();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 36;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      for (const bot of JSON.parse(art)) {
+        if (cancelled) return;
+        const avatar = await stagedArt(bot, 36).catch(() => null);
+        if (!avatar) continue;
+        context.clearRect(0, 0, 36, 36);
+        context.drawImage(avatar.image, 0, 0, 36, 36);
+        result.set(bot.id, canvas.toDataURL());
+      }
+      if (!cancelled) setIcons(result);
+    }
+    void draw().catch(() => { /* Keep the menu usable by name. */ });
+    return () => { cancelled = true; };
+  }, [art]);
+  return icons;
 }

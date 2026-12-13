@@ -3,6 +3,7 @@ import { ArrowUp, Check, Expand, X } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
+import { KeyCap } from "../KeyCap";
 import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
@@ -109,6 +110,15 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           </div>
         </section>
       )}
+      <div className="menu-edge mx-auto mt-2 flex h-9 w-fit items-center gap-2 rounded-full bg-composer px-1.5 text-[12.5px] whitespace-nowrap text-ink-secondary shadow-xl">
+        <span className="inline-flex items-center gap-1.5 px-2">
+          <KeyCap>{t("desktopViewer.keyTab")}</KeyCap>{t("floatingBots.menu.switch")}
+        </span>
+        <button type="button" className="inline-flex h-6.5 items-center gap-1.5 rounded-full px-2 hover:bg-ink/5 hover:text-ink"
+          onClick={() => input({ kind: "close" })}>
+          <KeyCap>{t("desktopViewer.keyEscape")}</KeyCap>{t("common.close")}
+        </button>
+      </div>
     </div>
   );
 }

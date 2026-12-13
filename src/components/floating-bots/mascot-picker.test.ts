@@ -97,7 +97,7 @@ describe("the colour row", () => {
 
 describe("what a character gets under the grid", () => {
   it("a shape: the three materials, the skins segment, the mood and the gear", () => {
-    expect(pickerControls("shape", { materials: true })).toEqual({ materials: ["flat", "fluffy", "glass"], skins: true, mood: true, gear: true, colors: true });
+    expect(pickerControls("shape", { materials: true })).toEqual({ materials: ["flat", "fluffy", "glass", "metal"], skins: true, mood: true, gear: true, colors: true });
   });
 
   it("a shape where this device cannot paint a material: no material segment at all, never a greyed one", () => {

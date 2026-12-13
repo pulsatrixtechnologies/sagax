@@ -12,7 +12,8 @@
 // offer for an answer. The OpenAI key never leaves the harness; the renderer
 // only ever holds the SDP answer and the media connection it describes.
 import { CLOUD_HOME_PLACE } from "../system-prompt.ts";
-import { callContext, type HistoryRow, type HistoryScope } from "./call-context.ts";
+import { callContext, type HistoryRow, type HistoryScope, type LiveHistoryMessage } from "./call-context.ts";
+export type { LiveHistoryMessage } from "./call-context.ts";
 
 export const LIVE_MODEL = "gpt-live-1";
 const OPENAI_BASE = "https://api.openai.com";
@@ -63,11 +64,6 @@ export interface LiveBot {
   name: string;
   title?: string;
   description?: string;
-}
-
-export interface LiveHistoryMessage {
-  role: "user" | "assistant";
-  text: string;
 }
 
 /** Without an authorized scope, only the chat's text lines, oldest first, as the voice's startup history:

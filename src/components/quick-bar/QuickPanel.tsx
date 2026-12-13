@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Expand, X } from "lucide-react";
+import { ArrowUp, Check, Expand, Scan, X } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
@@ -8,9 +8,10 @@ import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
+import { PermissionCard } from "./PermissionCard";
 import { QuickCall } from "./QuickCall";
 import { QuickMic } from "./QuickMic";
-import type { QuickView, VoiceHelp } from "./protocol";
+import type { PermissionAction, QuickView, VoiceHelp } from "./protocol";
 
 const helpLabels = {
   microphone: "osPermission.action.openSystemSettings",
@@ -33,8 +34,12 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const [, refresh] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLButtonElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
-  const { bots, answer, selected, app, locale, theme, voice } = view;
+  const { bots, answer, selected, app, locale, theme, voice, permission } = view;
+  // A call takes the whole panel: the guide waits behind it and returns when the call ends.
+  const card = Boolean(permission?.list) && !voice?.call;
+  const act = (action: PermissionAction) => input({ kind: "permission", action });
   const active = Boolean(voice && voice.dictation.phase !== "idle");
   useLayoutEffect(() => {
     if (voice?.dictation.text !== undefined) setDraft(voice.dictation.text);
@@ -47,15 +52,16 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   }, [locale, theme]);
   useLayoutEffect(() => {
     const element = root.current!;
-    const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight }));
+    const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight, card }));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [input, voice?.folded]);
+  }, [input, card, voice?.folded]);
   const inCall = Boolean(voice?.call);
   useLayoutEffect(() => {
-    if (inCall && !voice?.folded) root.current?.focus();
+    if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
+    else if (inCall && !voice?.folded) root.current?.focus();
     else field.current?.focus();
-  }, [selected, menu, inCall, voice?.folded, active]);
+  }, [selected, menu, card, inCall, voice?.folded, active]);
   useLayoutEffect(() => {
     const box = transcript.current;
     if (box) box.scrollTop = box.scrollHeight;
@@ -81,13 +87,20 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   return (
     <div ref={root} className="mx-auto w-full max-w-[728px] p-6 text-ink" onKeyDown={event => {
       if (event.nativeEvent.isComposing) return;
-      if (event.key === "Escape") input({ kind: "close" });
-      if (!active && event.key === "Tab" && !event.shiftKey && event.target === field.current) {
+      if (event.key === "Escape") {
+        if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
+        else input({ kind: "close" });
+      }
+      const onField = event.target === field.current;
+      if (!active && event.key === "Tab" && !event.shiftKey && (onField || event.target === picker.current)) {
         event.preventDefault();
+        if (onField && picker.current && index === bots.length - 1) return picker.current.focus();
+        // From the pick entry, Tab goes on to the next bot, so the ring never ends on the last one.
         choose(bots[(index + 1) % bots.length]!.id);
+        field.current?.focus();
       }
     }}>
-      <form className="menu-edge flex h-16 items-center gap-2 rounded-full bg-composer px-2.5 shadow-xl"
+      <form hidden={card} className="menu-edge flex h-16 items-center gap-2 rounded-full bg-composer px-2.5 shadow-xl"
         onSubmit={event => {
           event.preventDefault();
           if (!active) send(draft);
@@ -106,6 +119,8 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           <ArrowUp size={19} />
         </button>}
       </form>
+      {permission && <PermissionCard view={permission} app={app} act={act} />}
+      <div hidden={card}>
       {voice?.error && <div role="alert" className="menu-edge mt-2 rounded-2xl bg-panel p-4 text-sm shadow-xl">
         {voice.error}
         {voice.actions?.map(action => <button key={action} type="button" data-voice-action={action}
@@ -141,7 +156,11 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           </div>
         </section>
       )}
-      <div className="menu-edge mx-auto mt-2 flex h-9 w-fit items-center gap-2 rounded-full bg-composer px-1.5 text-[12.5px] whitespace-nowrap text-ink-secondary shadow-xl">
+      <div className="menu-edge mx-auto mt-2 flex min-h-9 w-fit flex-wrap items-center justify-center gap-2 rounded-full bg-composer px-1.5 text-[12.5px] whitespace-nowrap text-ink-secondary shadow-xl">
+        {permission?.canPick && <button ref={picker} type="button" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-ink/5 hover:text-ink"
+          onClick={() => act("pick")}>
+          <Scan size={14} />{t("quickBar.pick")}{permission.needs && <span>{t("quickBar.needs")}</span>}
+        </button>}
         {!active && <span className="inline-flex items-center gap-1.5 px-2">
           <KeyCap>{t("desktopViewer.keyTab")}</KeyCap>{t("floatingBots.menu.switch")}
         </span>}
@@ -149,6 +168,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           onClick={() => input({ kind: "close" })}>
           <KeyCap>{t("desktopViewer.keyEscape")}</KeyCap>{t("common.close")}
         </button>
+      </div>
       </div>
     </div>
   );

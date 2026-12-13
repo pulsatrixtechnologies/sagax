@@ -58,6 +58,11 @@ export function isWorkspaceBackupRoute(path: string): boolean {
   return path.startsWith(`${PREFIX}/`);
 }
 
+/** An export delegate cannot upload, preview or restore a backup. */
+export function isWorkspaceRestoreRoute(path: string): boolean {
+  return /^\/api\/workspace-backup\/(?:uploads?|preview(?:-jobs)?|restore)(?:\/|$)/.test(path);
+}
+
 /** All routes remain admin-only in request-auth. Passwords and raw credential
  * metadata never appear in URLs, responses, logs, or event broadcasts. */
 export function createWorkspaceBackupRoutes(options: {

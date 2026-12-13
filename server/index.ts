@@ -544,6 +544,7 @@ import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./us
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
 import { billsEachUse, LimitFailoverStore, personOwnAccount, staysOnComputerModel } from "./usage/limit-failover.ts";
+import { createLimitFailoverStore, limitAfterResetMs } from "./usage/limit-failover-store.ts";
 import { createLimitFailoverHost, limitBackupRefusedText, type AccountRetry } from "./usage/limit-failover-host.ts";
 import { sendBlockFor } from "../shared/send-state.ts";
 import { repeatsShownFailure } from "../shared/failure-dedup.ts";
@@ -940,7 +941,7 @@ import { environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
 import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
-import { createWorkspaceBackupRoutes, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
+import { createWorkspaceBackupRoutes, isWorkspaceRestoreRoute, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
 import { forgetThreadLogs } from "./threads/forgotten-threads.ts";
 import { ENGINE_PURGE_DONE, eventLogSessionIds, readPendingPurges, taskEngineKeys, threadKeys } from "./engines/engine-transcripts.ts";
@@ -16285,15 +16286,7 @@ function turnFailureCause(event: { threadId: string; turnId?: string; ok: boolea
 // An engine whose usage limit refuses a turn hands the same message to
 // another engine this speaker really has, at once, with one line in the
 // thread; the thread goes back after the reset. Off with SAGAX_LIMIT_FAILOVER=0.
-/** The test clock (#3120): a fixture that isolated HOME may shorten the
- * wait after a reset; nothing else may. */
-function limitAfterResetMs(): number | undefined {
-  const raw = process.env.SAGAX_TEST_LIMIT_AFTER_RESET_MS;
-  if (!raw || !process.env.SAGAX_DATA_DIR || process.env.SAGAX_DATA_DIR !== process.env.HOME) return undefined;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-const limitFailoverStore = new LimitFailoverStore({ file: join(DATA_DIR, "limit-failovers.json"), now: () => Date.now(), afterResetMs: limitAfterResetMs() });
+const limitFailoverStore = createLimitFailoverStore(DATA_DIR, coordinator);
 /** A usage-limit row. A switch to another engine and the return after the
  * reset are transparent (the maintainer, 2026-10-29): a hidden `notice:` row the server
  * still reads back, and a line in the Events lens. A wait the person must
@@ -23903,7 +23896,7 @@ const workspaceBackupAccess = {
     // 2026-10-19: a person an admin gave backup.workspace exports, never
     // restores (upload, preview, restore stay an admin's).
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    const restoring = /^\/api\/workspace-backup\/(?:uploads?|preview(?:-jobs)?|restore)(?:\/|$)/.test(path);
+    const restoring = isWorkspaceRestoreRoute(path);
     const delegate = !restoring && current?.kind === "session" && !current.scopes.includes("admin")
       && IDENTITY.kind === "perspicax" && sessionPermits(current.session, "backup.workspace");
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&
@@ -26056,7 +26049,7 @@ ROUTES.push(createBotSkillUploadRoutes({
     if (!bot) return [];
     return [...new Set([...listSkills(botId).map((skill) => skill.name), ...(bot.assignedSkills ?? [])])];
   },
-  install: (botId, source, files) => installSkill(botId, source, files),
+  install: (botId, source, files, enabled) => installSkill(botId, source, files, undefined, enabled),
   audit: (auth, req, row) => {
     if (DESKTOP_MANAGED || !adminActivityRecording()) return;
     appendAdminAction(DATA_DIR, {
@@ -26064,7 +26057,7 @@ ROUTES.push(createBotSkillUploadRoutes({
       action: "bot.skill-upload",
       target: { kind: "bot", id: row.botId, ...(store.bot(row.botId)?.name ? { name: store.bot(row.botId)!.name } : {}) },
       changed: row.names.map((name) => `skills.${name}`),
-      after: { skills: row.names, files: row.files, enabled: false },
+      after: { skills: row.names, files: row.files, enabled: row.enabled },
       actor: adminActorFor(auth, req)
     });
   }

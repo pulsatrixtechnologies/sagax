@@ -39,7 +39,7 @@ import { ChatViewBanners } from "./ChatViewBanners";
 import { ChatViewHeader } from "./ChatViewHeader";
 import { ChatViewPagePanel } from "./ChatViewPagePanel";
 import { ChatViewSheets } from "./ChatViewSheets";
-import { ChatEdgeFade } from "@/components/ChatEdgeFade";
+import { CHAT_EDGE_FADE_PX, ChatEdgeFade } from "@/components/ChatEdgeFade";
 import { ThoughtsPanelHost } from "../ThoughtsPanel";
 import { HeavyLeaderContext } from "../HeavyTeamRow";
 import { useState } from "react";
@@ -185,6 +185,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <div
         ref={scrollRef}
         data-transcript-viewport=""
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: composerDock.pad }}
         data-virtual-root=""
         className={cn("h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]", backgroundEffect && "relative")}
         {...scrollHandlers}

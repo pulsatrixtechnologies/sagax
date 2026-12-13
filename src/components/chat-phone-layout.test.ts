@@ -16,3 +16,13 @@ it("gives phone replies the row and keeps both kinds of action bar below the tex
   expect(phone).toContain("flex-direction: column");
   expect(phone).toContain("order: 1");
 });
+
+it.each([
+  ["./ChatView.tsx-parts/ChatViewShell.tsx", "composerDock.pad"],
+  ["./GroupView.tsx-parts/GroupRoomTranscriptPane.tsx", "composerDockPad"],
+])("keeps scroll targets clear of the floating controls in %s", (path, pad) => {
+  // Content padding alone cannot keep a focused message above the composer.
+  const viewport = read(path).split('data-transcript-viewport=""')[1]?.split(">")[0];
+  expect(viewport).toContain("scrollPaddingTop:");
+  expect(viewport).toContain(`scrollPaddingBottom: ${pad}`);
+});

@@ -194,17 +194,21 @@ export function resolveWorkspaceFile(botId: string, input: unknown, opts: { read
 export interface ReadablePlugin { name: string; dir: string }
 export interface ReadableLibrarySkill { name: string; file: string }
 
-/** The file a bot's own read names: its workspace first (hidden revision
- * and manifest folders included), else `plugins/<name>/<file>` inside one of
- * its installed plugins, with the same proofs (no traversal, no link out,
- * a regular file). */
-export function resolveOwnReadable(botId: string, input: unknown, plugins: readonly ReadablePlugin[] = [], personalSkillsRoot?: string, librarySkills: readonly ReadableLibrarySkill[] = []): { path: string; absolute: string; stat: Stats } {
+export function workspaceReadPath(input: unknown): string {
   // Only these server-environment mounts have absolute aliases. Their
   // authority is the current turn's selected folders, never caller input.
   const aliased = typeof input === "string"
     ? input.replace(/^\/workspace\/sagax-plugins\//, "plugins/").replace(/^\/workspace\/sagax-capability-skills\/me\//, "capability-skills/me/")
     : input;
-  const shown = normaliseWorkspacePath(aliased, { readHidden: true });
+  return normaliseWorkspacePath(aliased, { readHidden: true });
+}
+
+/** The file a bot's own read names: its workspace first (hidden revision
+ * and manifest folders included), else `plugins/<name>/<file>` inside one of
+ * its installed plugins, with the same proofs (no traversal, no link out,
+ * a regular file). */
+export function resolveOwnReadable(botId: string, input: unknown, plugins: readonly ReadablePlugin[] = [], personalSkillsRoot?: string, librarySkills: readonly ReadableLibrarySkill[] = []): { path: string; absolute: string; stat: Stats } {
+  const shown = workspaceReadPath(input);
   if (shown.startsWith("skill-library/")) {
     const skill = librarySkills.find((candidate) => shown === `skill-library/${candidate.name}/SKILL.md`);
     if (!skill) throw new WorkspacePathError(`no such file: ${shown}`, 404);

@@ -1,10 +1,9 @@
-// A person’s bots share one library. A skill can also be linked to a subset.
+// A person's skills are one library, referenced by every one of their bots.
 // Only reviewed SKILL.md files leave it for that person's environment.
 import { join, posix } from "node:path";
 import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-md.ts";
 import { principalDir, type PersonCapabilities } from "../people/person-connections.ts";
-import { linked } from "./skill-links.ts";
-import { readSkillLibraryIndex, deleteLibrarySkill, installLibrarySkill, listLibrarySkills, readLibrarySkillFile, setLibrarySkillReviewState, settleLibrarySkillRenames, updateLibrarySkill } from "./skill-library.ts";
+import { deleteLibrarySkill, installLibrarySkill, listLibrarySkills, readLibrarySkillFile, setLibrarySkillReviewState, settleLibrarySkillRenames, updateLibrarySkill } from "./skill-library.ts";
 import type { FetchedSkill } from "./skill-fetch.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
 import { prepareSkillFolder } from "./skill-folder.ts";
@@ -42,16 +41,15 @@ export class PersonalSkills {
     }, this.root(person));
   }
 
-  list(person: string, bot?: string) {
+  list(person: string) {
     this.settleRenames(person);
     const references = new Set(this.capabilities.assignedSkills(person));
-    const index = bot ? readSkillLibraryIndex(this.root(person)) : {};
-    return listLibrarySkills(this.root(person)).filter(skill => !bot || linked(index[skill.name], bot)).map((skill) => ({ ...skill, enabled: skill.enabled && references.has(skill.name) }));
+    return listLibrarySkills(this.root(person)).map((skill) => ({ ...skill, enabled: skill.enabled && references.has(skill.name) }));
   }
 
-  enabled(person: string, bot?: string) {
+  enabled(person: string) {
     // The list first: it settles a rename, which moves a reference.
-    const listed = this.list(person, bot);
+    const listed = this.list(person);
     const references = new Set(this.capabilities.assignedSkills(person));
     return listed.filter((skill) => skill.enabled && references.has(skill.name));
   }
@@ -63,8 +61,8 @@ export class PersonalSkills {
   }
 
   /** Verified references for explicit /name turns, read from the same file. */
-  commands(person: string, excludeNames?: ReadonlySet<string>, bot?: string) {
-    return this.enabled(person, bot).flatMap((skill) => {
+  commands(person: string, excludeNames?: ReadonlySet<string>) {
+    return this.enabled(person).flatMap((skill) => {
       if (excludeNames?.has(skill.name)) return [];
       const text = readLibrarySkillFile(skill.name, this.root(person));
       return text === null ? [] : [{ name: skill.name, file: join(this.root(person), "skills", skill.name, "SKILL.md"), text }];
@@ -130,13 +128,13 @@ export function createPersonalSkillRoutes(deps: {
     try {
       if (!name && method === "GET") {
         const bots = deps.bots(person);
-        const index = readSkillLibraryIndex(root);
         return json(res, 200, { skills: deps.skills.list(person).map((skill) => ({
           ...skill,
           ...deps.updateFields?.(skill),
           version: null,
-          // A detached bot and a bot with a private shadow no longer use this copy.
-          assignedBots: botsUsingSharedSkill({ name: skill.name, scope: "me", bots: bots.filter(bot => linked(index[skill.name], bot.id)), personId: person }),
+          // Links, not copies: every bot of this person that has not
+          // unshared into a private shadow still reads this Me skill.
+          assignedBots: botsUsingSharedSkill({ name: skill.name, scope: "me", bots, personId: person }),
         })) });
       }
       if (!name && method === "POST") {

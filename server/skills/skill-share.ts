@@ -11,7 +11,6 @@
 // A person's private skill never reaches another person unless its owner
 // shares it into Organisation. Unshare materializes a private copy for
 // that bot so it can diverge; other linked bots keep the shared bytes.
-import { linked } from "./skill-links.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import type { AnonymizeNames } from "../feedback/anonymize.ts";
@@ -26,7 +25,6 @@ import {
   listLibrarySkills,
   readLibrarySkillFile,
   readSkillLibraryIndex,
-  setPersonalLink,
   skillLibraryEvents,
   skillsLibraryRoot,
   updateLibrarySkill,
@@ -95,7 +93,6 @@ function readPrivateSkillMd(botId: string, name: string):
 }
 
 function installSharedCopy(args: {
-  scope: SharedSkillScope;
   name: string;
   description: string;
   instructions: string;
@@ -121,10 +118,6 @@ function installSharedCopy(args: {
     });
     if ("error" in installed) return installed;
     return { library: "installed", sha256 };
-  }
-  if (args.scope === "me" && existing.links) {
-    const result = setPersonalLink(args.root, args.name, "all");
-    if ("error" in result) return result;
   }
   return { library: "deduplicated", sha256 };
 }
@@ -182,7 +175,6 @@ export function sharePrivateSkillToMe(args: {
   const copy = learned ? sharedLesson(args.name, privateCopy.instructions, args.privateNames?.() ?? { bots: args.bots.map(bot => bot.name) }) : privateCopy;
   if ("error" in copy) return copy;
   const installed = installSharedCopy({
-    scope: "me",
     name: copy.name,
     description: copy.description,
     instructions: copy.instructions,
@@ -241,7 +233,6 @@ export function sharePrivateSkillToOrganization(args: {
   const copy = learned ? sharedLesson(args.name, privateCopy.instructions, args.privateNames?.() ?? { bots: args.bots.map(bot => bot.name) }) : privateCopy;
   if ("error" in copy) return copy;
   const installed = installSharedCopy({
-    scope: "organization",
     name: copy.name,
     description: copy.description,
     instructions: copy.instructions,
@@ -361,10 +352,9 @@ export function listSharedMeSkills(
   bots: readonly ShareBotRef[],
   personId?: string | null,
 ): Array<LibrarySkillListing & { scope: "me"; assignedBots: Array<{ id: string; name: string }> }> {
-  const index = readSkillLibraryIndex(meRoot);
   return listLibrarySkills(meRoot).map((skill) => ({
     ...skill,
     scope: "me" as const,
-    assignedBots: botsUsingSharedSkill({ name: skill.name, scope: "me", bots: bots.filter(bot => linked(index[skill.name], bot.id)), personId }),
+    assignedBots: botsUsingSharedSkill({ name: skill.name, scope: "me", bots, personId }),
   }));
 }

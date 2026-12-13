@@ -433,42 +433,6 @@ describe("createInternalMemoryRoutes", () => {
     expect(sent[0]?.status).toBe(403);
   });
 
-  it("keeps detached personal skills out of workspace reads by either alias", async () => {
-    const route = createInternalMemoryRoutes(deps({ skillsLibraryEnabled: () => true, personalSkillsRoot: () => "fixture" }));
-    for (const prefix of ["capability-skills/me", "/workspace/sagax-capability-skills/me"]) {
-      const { sent, run } = call(route, {
-        path: "/api/internal/workspace/read", method: "GET",
-        url: new URL(`http://local/api/internal/workspace/read?path=${prefix}/skills/notes/SKILL.md`),
-      });
-      await run();
-      // A missing workspace file has the normal empty read response.
-      expect(sent[0]).toMatchObject({ status: 200, body: { exists: false, text: "" } });
-    }
-  });
-
-  it("reads supporting notes only while the personal skill is linked and keeps ordinary bot notes readable", async () => {
-    let attached = true;
-    const route = createInternalMemoryRoutes(deps({
-      skillsLibraryEnabled: () => true,
-      personalSkillsRoot: () => "fixture",
-      // Only declared companions belong to the reviewed package, even while linked.
-      personalSkillInputs: () => attached ? [{ name: "notes", enabled: true, files: ["reference.md"] }] : [],
-    }));
-    const read = async (path: string) => {
-      const { sent, run } = call(route, {
-        path: "/api/internal/workspace/read", method: "GET",
-        url: new URL("http://local/api/internal/workspace/read?path=" + path),
-      });
-      await run();
-      return sent[0]?.body;
-    };
-    const file = "capability-skills/me/skills/notes/reference.md";
-    expect(await read(file)).toMatchObject({ text: "hi" });
-    attached = false;
-    expect(await read(file)).toMatchObject({ exists: false, text: "" });
-    expect(await read("notes/reference.md")).toMatchObject({ text: "hi" });
-  });
-
   it("GET /api/internal/workspace/read happy path", async () => {
     const readWorkspaceText = vi.fn(() => ({ path: "RULES.md", text: "ok", bytes: 2, offset: 0, nextOffset: null }));
     const markWorkspaceUse = vi.fn();

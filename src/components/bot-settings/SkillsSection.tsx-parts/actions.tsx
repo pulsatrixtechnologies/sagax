@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Eye, FileDiff, Unlink, Pencil, Power, Share2, Trash2 } from "lucide-react";
+import { Eye, FileDiff, Pencil, Power, Share2, Trash2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { changedAfterReview } from "./helpers";
 import type { ManagedSkill, SkillRowActions } from "./types";
 
 export interface SkillAction {
-  id: "open" | "edit" | "review" | "toggle" | "share" | "unshare" | "detach" | "remove";
+  id: "open" | "edit" | "review" | "toggle" | "share" | "unshare" | "remove";
   icon: ReactNode;
   label: string;
   disabled?: boolean;
@@ -50,9 +50,6 @@ export function skillActions(a: SkillRowActions, skill: ManagedSkill): SkillActi
   }
   if (libraryOn && (skill.origin === "me" || skill.origin === "library")) {
     items.push({ id: "unshare", icon: <Share2 size={14} />, label: t("botPanel.skills.unshare"), disabled: busy, run: () => void unshare(skill) });
-  }
-  if (libraryOn && skill.origin === "private" && !skill.source.startsWith("org:")) {
-    items.push({ id: "detach", icon: <Unlink size={14} />, label: t("botPanel.skills.detach"), disabled: busy, run: () => void remove(skill, true) });
   }
   items.push({ id: "remove", icon: <Trash2 size={14} />, label: t("botPanel.skills.removeTitle"), disabled: busy, run: () => void remove(skill) });
   return items;

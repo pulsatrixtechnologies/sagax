@@ -296,7 +296,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
       { inline: inlineSkill,
         overrides: (() => {
           state.person = IDENTITY.kind === "perspicax" ? orgSpeakerPrincipal(state.bot, state.speaker) : localPrincipalId();
-          return skillsLibraryEnabled(cfg) && state.person ? personalSkills.commands(state.person, new Set(personalSkillInputs(state.bot, state.person).filter((skill: any) => skill.shadowed).map((skill: any) => skill.name)), state.bot.id) : [];
+          return skillsLibraryEnabled(cfg) && state.person ? personalSkills.commands(state.person, new Set(personalSkillInputs(state.bot, state.person).filter((skill: any) => skill.shadowed).map((skill: any) => skill.name))) : [];
         })()
       },
     );
@@ -307,7 +307,6 @@ export function createSetupStartTurn(host: StartTurnHost) {
         state.providerText,
         listNativeSkillsForTurn(state.bot, state.threadId, state.instance).filter((skill: { name: string }) =>
           !resolveBotSkills(state.bot.id, assignedForTurn).some((entry: { name: string; enabled: boolean }) => entry.name === skill.name && !entry.enabled)),
-        state.bot.id,
       );
     const repliedText = promptWithReply(
       state.skillAuthoring ? expandLearnTurnText(state.resolvedImages.text, skillCommandText) : skillCommandText,

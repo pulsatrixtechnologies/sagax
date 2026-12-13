@@ -15,7 +15,6 @@ import {
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-import { recordUses } from "./skill-usage.ts";
 import { parseSkillCommand } from "../../shared/skill-command.ts";
 import {
   DESCRIPTION_MAX,
@@ -157,16 +156,6 @@ export function nativeSkills(
 }
 
 /** Bot Settings → Skills and the `/` menu. `enabled` is this bot's switch. */
-/** Keep the first native source for each name not already managed by the bot. */
-export function unshadowedNativeSkills<T extends { name: string }>(managed: readonly { name: string }[], native: readonly T[]): T[] {
-  const names = new Set(managed.map(skill => skill.name));
-  return native.filter(skill => {
-    if (names.has(skill.name)) return false;
-    names.add(skill.name);
-    return true;
-  });
-}
-
 export function nativeSkillListing(skill: NativeSkill): SkillListing & { origin: "native" };
 export function nativeSkillListing(skill: NativeSkill, options: { enabled?: boolean }): SkillListing & { origin: "native" };
 export function nativeSkillListing(skill: NativeSkill, options?: { enabled?: boolean }): SkillListing & { origin: "native" } {
@@ -189,12 +178,11 @@ export function readNativeSkillFile(skill: NativeSkill): string | null {
 }
 
 /** `/name` for a skill the engine loads by itself. */
-export function expandNativeSkillCommand(text: string, skills: readonly NativeSkill[], botId?: string): string {
+export function expandNativeSkillCommand(text: string, skills: readonly NativeSkill[]): string {
   if (!text.trimStart().startsWith("/")) return text;
   const command = parseSkillCommand(text, skills.map((skill) => skill.name));
   const skill = command && skills.find((candidate) => candidate.name === command.name);
-  if (!command || !skill?.file.trim()) return text;
-  if (botId) recordUses(botId, [command.name], () => "native");
+  if (!command || !skill) return text;
   const lead = `The user ran your ${command.name} skill with /${command.name}. Read ${JSON.stringify(skill.file)} with your file tools and follow it for this turn.`;
   return command.request
     ? `${lead} Where the skill says {input}, use the request.\n\nRequest: ${command.request}`

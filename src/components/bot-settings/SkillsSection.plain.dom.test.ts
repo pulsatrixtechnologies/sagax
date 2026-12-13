@@ -28,7 +28,7 @@ const { BotEditorContext } = await import("./BotEditorContext");
 
 const bot = { id: "pepper", name: "Pepper", description: "" } as unknown as Bot;
 
-type SkillsAnswer = { remaining?: number; skills: unknown[]; staged: unknown[]; library: unknown[]; assignedSkills: string[] };
+type SkillsAnswer = { skills: unknown[]; staged: unknown[]; library: unknown[]; assignedSkills: string[] };
 let skillsAnswer: SkillsAnswer | null = null;
 const request = vi.fn(async (path: string, _init?: RequestInit) => {
   if (path.endsWith("/skill-upload")) return { items: [] };
@@ -94,23 +94,6 @@ describe("Skills on the profile page (plain)", () => {
     await flush();
     await flush();
   };
-
-  it("shows index places and template origin, then searches the person's skills without changing capacity", async () => {
-    skillsAnswer = {
-      skills: [skill("report", { template: true }), skill("notes", { origin: "me" })],
-      remaining: 12, library: [], assignedSkills: [], staged: [],
-    };
-    await render();
-    expect(container.textContent).toContain("12 more skills");
-    expect(container.querySelector('[data-skill-row="report"]')?.textContent).toContain("Template");
-    const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "NOTES");
-      search.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(shownSkills()).toEqual(["notes"]);
-    expect(container.textContent).toContain("12 more skills");
-  });
 
   it("reloads the open conversation's counts when switching threads on the same bot", async () => {
     for (const [threadId, uses] of [["side/one", 3], ["side&two", 7]] as const) {
@@ -302,13 +285,6 @@ describe("Skills on the profile page (plain)", () => {
     await flush();
     const offered = container.querySelector('[data-skills-library-item="invoice-check"]');
     expect(offered?.querySelector("[data-skills-add]")).not.toBeNull();
-  });
-
-  it("shows available places without a search box when both lists are empty", async () => {
-    skillsAnswer = { remaining: 30, skills: [], staged: [], library: [], assignedSkills: [] };
-    await render();
-    expect(container.textContent).toContain("30 more skills");
-    expect(container.querySelector('input[type="search"]')).toBeNull();
   });
 
   it("#3400: no skill is one row with a title, a grey line and + Add; 'already assigned' only when the library has skills", async () => {

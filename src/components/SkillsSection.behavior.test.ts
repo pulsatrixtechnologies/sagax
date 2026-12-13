@@ -60,9 +60,10 @@ beforeEach(() => {
 
 describe("A bot's library skills: review before enabling", () => {
   it("requires the same source review before enabling a per-bot library skill", async () => {
-    // Seed the remaining count beside assignments so this hook fixture still
-    // exercises the shared review dialog before enabling a library skill.
-    fixture.values = [[{ ...skill(), origin: "library" }], ["order-audit"], 29, [], "", [], false, "", "", null, { current: false }];
+    // Hook call order: useManagedSkills (shared with the Simple bot panel) owns
+    // skills…reviewing (0-8) and the assignment guard ref (9); the section then
+    // owns editing, source, importing and importMessage (10-13).
+    fixture.values = [[{ ...skill(), origin: "library" }], ["order-audit"], [], "", [], false, "", "", null, { current: false }, null, "", false, ""];
     fixture.request.mockImplementation(async (_url, options) => options?.method ? {} : { text: source, name: "order-audit" });
     named(render(), "Enable order-audit").props.onClick!();
     await flush();

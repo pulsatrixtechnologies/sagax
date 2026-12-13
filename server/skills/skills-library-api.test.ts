@@ -54,28 +54,6 @@ describe("skills library routes through an isolated HTTP fixture", () => {
     expect(Object.keys(legacy.body).sort()).toEqual(["skills", "staged"]);
   });
 
-  it("detaches and reuses one exact personal copy without changing destructive delete", async () => {
-    await api("PATCH", "/api/config", { features: { skillsLibrary: true } });
-    const second = (await api("POST", "/api/bots", { name: "Second fixture" })).body.bot.id;
-    const text = SKILL_MD.replace("order-audit", "daily-report");
-    const base = (id: string) => `/api/bots/${id}/skills`;
-    const add = () => api("POST", `/api/bots/${botId}/skill-template`, {
-      name: "daily-report", description: "Daily report", source: "template", enabled: true, text,
-    });
-    expect((await add()).status).toBe(201);
-    expect((await api("PATCH", base(botId) + "/daily-report", { personalLink: "private" })).status).toBe(200);
-    expect((await api("GET", base(botId))).body.skills).toEqual([]);
-    expect((await api("GET", base(second))).body.library).toContainEqual(expect.objectContaining({ name: "daily-report", personal: true }));
-    expect((await api("PATCH", base(second) + "/daily-report", { personalLink: "attach" })).status).toBe(200);
-    expect((await api("GET", base(second))).body.skills).toContainEqual(expect.objectContaining({ name: "daily-report", origin: "me" }));
-    expect((await api("GET", "/api/me/skills-library/daily-report")).body.text).toBe(text);
-    expect((await api("GET", "/api/me/skills-library")).body.skills).toHaveLength(1);
-    expect((await api("DELETE", "/api/me/skills-library/daily-report")).status).toBe(200);
-    expect((await add()).status).toBe(201);
-    expect((await api("DELETE", base(botId) + "/daily-report")).status).toBe(200);
-    expect((await api("GET", "/api/me/skills-library")).body.skills).toEqual([]);
-  });
-
   it("lists, imports, assigns, and reviews pasted skills once the flag is on", async () => {
     expect((await api("PATCH", "/api/config", { features: { skillsLibrary: true } })).status).toBe(200);
 

@@ -1,5 +1,4 @@
 export interface ManagedSkill {
-  template?: boolean;
   name: string;
   uses?: number;
   description: string;
@@ -23,7 +22,7 @@ export interface SkillRowActions {
   toggle: (skill: ManagedSkill) => unknown;
   share: (skill: ManagedSkill, target: "me") => unknown;
   unshare: (skill: ManagedSkill) => unknown;
-  remove: (skill: ManagedSkill, keep?: boolean) => unknown;
+  remove: (skill: ManagedSkill) => unknown;
   /** Open the skill on its Review changes view (changed after its review). */
   reviewSkill: (skill: ManagedSkill) => void;
 }

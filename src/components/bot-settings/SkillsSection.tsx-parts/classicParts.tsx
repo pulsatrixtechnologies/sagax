@@ -8,7 +8,6 @@ import type { useStore } from "@/state/store";
 import { InlineFold, PillSelect, PRIMARY_PILL, Switch } from "../../SettingsPrimitives";
 import { inputCls } from "../field";
 import { changedAfterReview, originLabel } from "./helpers";
-import { poolKey, poolLabel } from "./pool";
 import { renderRowMenu } from "./rowMenu";
 import type { ManagedSkill, SkillRowActions } from "./types";
 
@@ -42,7 +41,7 @@ export function renderClassicTop(p: ClassicTopProps): ReactNode {
                   onChange={setAddFromLibrary}
                   options={[
                     { value: "", label: t("botPanel.skills.addPlaceholder") },
-                    ...libraryPool.map((skill) => ({ value: poolKey(skill), label: poolLabel(skill) })),
+                    ...libraryPool.map((skill) => ({ value: skill.name, label: skill.name })),
                   ]}
                 />
                 <button
@@ -116,7 +115,7 @@ export function renderClassicSkillRow(a: SkillRowActions, skill: ManagedSkill) {
               <div className="flex min-w-0 items-center gap-1.5">
                 <div className="truncate font-mono text-[12.5px] text-ink">{skill.name}</div>
                 {skill.uses !== undefined && <span className="shrink-0 text-[11.5px] text-ink-secondary">{t("botPanel.skills.uses", { count: skill.uses })}</span>}
-                {(libraryOn || skill.template || skill.origin === "native") && (
+                {(libraryOn || skill.origin === "native") && (
                   <span
                     className="shrink-0 rounded bg-control px-1 py-px font-mono text-[9.5px] uppercase tracking-wide text-ink-secondary"
                     title={skill.origin === "native" ? t("skills.origin.nativeHint") : undefined}

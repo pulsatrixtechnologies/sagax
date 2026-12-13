@@ -51,9 +51,6 @@ import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic, writeFileAtomicIfChanged } from "../atomic.ts";
-import type { MigratableSkillCopy } from "./migratable-skill.ts";
-import { unshadowedNativeSkills } from "./native-skills.ts";
-import { recordUses } from "./skill-usage.ts";
 import { DATA_DIR } from "../config.ts";
 import { redactSecretsInText } from "../redact.ts";
 import {
@@ -93,7 +90,6 @@ export const STAGED_GIST_MAX = 240;
 export const STAGED_SKILL_FILE_MAX_BYTES = 32 * 1024;
 
 interface SkillManifestEntry {
-  template?: boolean;
   description: string;
   enabled: boolean;
   source: string;
@@ -123,7 +119,6 @@ interface SkillManifest {
 }
 
 const skillManifestEntrySchema = z.object({
-  template: z.boolean().optional(),
   description: z.string(),
   enabled: z.boolean(),
   source: z.string(),
@@ -564,7 +559,6 @@ export function syncSkillLinks(
 
 export interface SkillListing {
   disableModelInvocation?: true;
-  template?: boolean;
   name: string;
   description: string;
   enabled: boolean;
@@ -605,7 +599,6 @@ function skillListing(botId: string, name: string, entry: SkillManifestEntry): S
   return {
     name,
     ...visible, ...flags,
-    ...(_package?.via === "preset" ? { template: true } : {}),
     enabled: entry.enabled && intact,
     editable: entry.source.startsWith(LEARN_SOURCE_PREFIX) && Boolean(appliedStageId),
     warnings: intact
@@ -659,7 +652,6 @@ export function installSkill(
   source: string,
   files: readonly SkillFolderFile[],
   github?: GitHubSkillOrigin, enabled = false,
-  addition?: { authorName?: string; template?: boolean },
 ): SkillListing | { error: string } {
   const folder = prepareSkillFolder(files);
   if ("error" in folder) return folder;
@@ -671,11 +663,7 @@ export function installSkill(
     skippedFiles: skipped.map((file) => file.path),
     folder: folder.files,
   };
-  const added = installPreparedSkill(botId, source, prepared, { enabled, github, template: addition?.template });
-  if (addition && !("error" in added)) recordSkillVersion(skillHistoryDir(botId), added.name, {
-    by: "person", authorName: addition.authorName, before: null, after: content,
-  });
-  return added;
+  return installPreparedSkill(botId, source, prepared, { enabled, github });
 }
 
 /** The organization library's path: a skill the organization's Admin
@@ -748,7 +736,7 @@ export function resignBotSkill(
 export function updateBotSkillByPerson(
   botId: string,
   name: string,
-  input: { text: string; authorName?: string; by?: SkillChangeAuthor; gist?: string },
+  input: { text: string; by?: SkillChangeAuthor; gist?: string },
 ): { skill: SkillListing; renamedFrom?: string } | { error: string; status: number } {
   if (!isSkillName(name)) return { error: "invalid skill name", status: 400 };
   if (Buffer.byteLength(input.text, "utf8") > SKILL_FILE_MAX_BYTES) {
@@ -770,7 +758,7 @@ export function updateBotSkillByPerson(
   if (!directory) return { error: "the skill folder is missing", status: 404 };
   const previousText = readSkillFile(botId, name);
   const remember = (skillName: string) => recordSkillVersion(skillHistoryDir(botId), skillName, {
-    by: input.by ?? "person", authorName: input.authorName,
+    by: input.by ?? "person",
     gist: input.gist ?? (renamed ? `Renamed from ${name}` : "Edited by the person"),
     before: previousText,
     after: input.text,
@@ -1230,7 +1218,7 @@ function installPreparedSkill(
   botId: string,
   source: string,
   prepared: PreparedSkillFiles,
-  options: { enabled: boolean; template?: boolean; appliedStageId?: string; package?: SkillPackageStamp; github?: GitHubSkillOrigin },
+  options: { enabled: boolean; appliedStageId?: string; package?: SkillPackageStamp; github?: GitHubSkillOrigin },
 ): SkillListing | { error: string } {
   const name = prepared.parsed.name;
   const manifest = readManifest(botId);
@@ -1250,7 +1238,6 @@ function installPreparedSkill(
   const entry: SkillManifestEntry = {
     description: prepared.parsed.description,
     enabled: options.enabled,
-    ...(options.template ? { template: true } : {}),
     source,
     sha256,
     importedAt: new Date().toISOString(),
@@ -1856,22 +1843,22 @@ export function expandSkillCommandTurnText(
   const mentioned = skillMentions(text);
   if (!mentioned.length) return text;
   const overrideByName = new Map((options.overrides ?? []).map((skill) => [skill.name, skill]));
-  const manifest = readManifest(botId);
-  const origin = (name: string) => overrideByName.has(name) ? "me" : manifest[name] ? "private" : "library";
+  const files = enabledSkillFiles(botId, mentioned, assignedLibrary);
+  for (const [name, skill] of overrideByName) {
+    if (mentioned.includes(name)) files.set(name, skill.file);
+  }
+  const names = mentioned.filter((name) => files.has(name) || (options.inline && (overrideByName.has(name) || enabledSkillText(botId, name, assignedLibrary) !== null)));
+  if (!names.length) return text;
   if (options.inline) {
-    const names: string[] = [];
     const bodies: string[] = [];
-    for (const name of mentioned) {
+    for (const name of names) {
       const raw = overrideByName.get(name)?.text ?? enabledSkillText(botId, name, assignedLibrary);
-      if (!raw) continue;
+      if (raw === null) continue;
       const parsed = parseSkillMd(raw);
       const body = ("error" in parsed ? raw : parsed.body).trim();
-      if (!body) continue;
-      names.push(name);
       bodies.push(`Skill instructions (${name}):\n<skill>\n${body}\n</skill>`);
     }
-    if (!names.length) return text;
-    recordUses(botId, names, origin);
+    if (!bodies.length) return text;
     const lead = names.length === 1
       ? `The user ran your ${names[0]} skill with /${names[0]}. Follow its instructions below for this turn.`
       : `The user ran ${names.length} of your skills with ${names.map((name) => `/${name}`).join(", ")}. Follow each skill's instructions below for this turn.`;
@@ -1882,14 +1869,6 @@ export function expandSkillCommandTurnText(
       : " There is no further request, so run it as the skill describes.";
     return `${lead}${request}\n\n${bodies.join("\n\n")}`;
   }
-  const files = enabledSkillFiles(botId, mentioned, assignedLibrary);
-  for (const name of mentioned) {
-    const skill = overrideByName.get(name);
-    if (!skill) continue;
-    if (skill.file.trim()) files.set(name, skill.file);
-    else files.delete(name);
-  }
-  recordUses(botId, [...files.keys()], origin);
   return skillCommandTurnText(text, files);
 }
 
@@ -1951,7 +1930,12 @@ export function listBotSkillsWithOrigin(
       ...(assignedBotsFor ? { assignedBots: assignedBotsFor(skill.name, "me") } : {}),
     });
   }
-  skills.push(...unshadowedNativeSkills(skills, native));
+  const listedNames = new Set(skills.map((skill) => skill.name));
+  for (const skill of native) {
+    if (listedNames.has(skill.name)) continue;
+    skills.push(skill);
+    listedNames.add(skill.name);
+  }
   skills.sort((a, b) => a.name.localeCompare(b.name));
   const library = listLibrarySkills().filter((entry) => !ownNames.has(entry.name) && !assigned.has(entry.name) && !meNames.has(entry.name));
   return { skills, library };
@@ -1960,7 +1944,21 @@ export function listBotSkillsWithOrigin(
 /** Read-only view of a bot's per-bot skill copies for the library
  * migration: manifest entries, their resolved directories, and whether the
  * stored SKILL.md still matches the reviewed sha256. */
-export type { MigratableSkillCopy } from "./migratable-skill.ts";
+export interface MigratableSkillCopy {
+  name: string;
+  directory: string | null;
+  sha256: string;
+  enabled: boolean;
+  source: string;
+  description: string;
+  license?: string;
+  compatibility?: string;
+  package?: SkillPackageStamp;
+  files?: string[];
+  filesSha256?: string;
+  github?: GitHubSkillOrigin;
+  intact: boolean;
+}
 
 export function listMigratableSkills(botId: string): MigratableSkillCopy[] {
   return Object.entries(readManifest(botId))
@@ -1970,7 +1968,6 @@ export function listMigratableSkills(botId: string): MigratableSkillCopy[] {
       sha256: entry.sha256,
       enabled: entry.enabled,
       source: entry.source,
-      warnings: entry.warnings, skippedFiles: entry.skippedFiles, template: entry.template,
       description: entry.description,
       ...(entry.license ? { license: entry.license } : {}),
       ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),

@@ -88,7 +88,7 @@ public struct WaitingItem: Decodable, Hashable, Sendable, Identifiable {
         workThreadId = try? box.decode(String.self, forKey: .workThreadId)
         workBotId = try? box.decode(String.self, forKey: .workBotId)
         routineName = try? box.decode(String.self, forKey: .routineName)
-        let head = (try? box.decode(String.self, forKey: .groupHead))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let head = try? box.decode(String.self, forKey: .groupHead)
         groupHead = (head?.isEmpty == false) ? head : nil
     }
 
@@ -236,11 +236,12 @@ public enum PinnedWaiting {
     /// Apply the shared group mark before the list is shown. A folded card sits under its head.
     /// A mark that names a card not in this list leaves the card on its own, so nothing disappears.
     static func grouped(_ flat: [PinnedWaitingEntry]) -> [PinnedWaitingEntry] {
-        let ids = Set(flat.map(\.item.id))
+        let ids = Set(flat.filter { $0.item.groupHead == nil }.map(\.id))
         var foldedByHead: [String: [PinnedWaitingEntry]] = [:]
         var heads: [PinnedWaitingEntry] = []
         for entry in flat {
-            if let head = entry.item.groupHead, head != entry.item.id, ids.contains(head) {
+            if let target = entry.item.groupHead, ids.contains("\(entry.item.threadId):\(target)") {
+                let head = "\(entry.item.threadId):\(target)"
                 foldedByHead[head, default: []].append(entry)
             } else {
                 heads.append(entry)
@@ -249,7 +250,7 @@ public enum PinnedWaiting {
         return heads.map { head in
             var copy = head
             // The scan is oldest first. Under the head, the newer folded card comes first.
-            copy.folded = Array((foldedByHead[head.item.id] ?? []).reversed())
+            copy.folded = Array((foldedByHead[head.id] ?? []).reversed())
             return copy
         }
     }
@@ -264,10 +265,10 @@ public enum PinnedWaiting {
         entries.flatMap { [$0] + $0.folded }
     }
 
-    /// Cards whose message is not in `shown`. A folded card whose newer card is already
+    /// Cards whose thread and request key is not in `shown`. A folded card whose newer card is already
     /// on screen stays listed on its own. Folding never drops a card from the dock.
     public static func stillWaiting(_ entries: [PinnedWaitingEntry], shown: Set<String>) -> [PinnedWaitingEntry] {
-        let kept = reachable(entries).filter { !shown.contains($0.message.id) }.map { entry in
+        let kept = reachable(entries).filter { !shown.contains($0.id) }.map { entry in
             var copy = entry
             copy.folded = []
             return copy
@@ -309,13 +310,14 @@ public enum PinnedWaiting {
     static func unlisted(
         _ payload: WaitingPayload, live: [PendingApproval], conversation: String, transcript: (String) -> [Message]?
     ) -> [PinnedWaitingEntry] {
-        func listed(_ messageId: String, _ requestId: String?) -> Bool {
-            payload.waiting.contains { $0.messageId == messageId || ($0.threadId == conversation && requestId != nil && $0.id == requestId) }
+        func listed(_ messageId: String, _ requestId: String?, in thread: String) -> Bool {
+            payload.waiting.contains { $0.threadId == thread && ($0.messageId == messageId || (requestId != nil && $0.id == requestId)) }
         }
         var seen = Set<String>()
         var out: [PinnedWaitingEntry] = []
-        for pending in live where !listed(pending.message.id, pending.requestId) {
+        for pending in live {
             let threadId = pending.answerThread(conversation: conversation)
+            if listed(pending.message.id, pending.requestId, in: threadId) { continue }
             let item = WaitingItem(
                 id: pending.requestId, kind: "approval", botId: pending.message.from?.botId ?? "", botName: pending.message.from?.name ?? "",
                 threadId: threadId, messageId: pending.message.id, at: pending.message.at, title: pending.card.subtitle,
@@ -324,7 +326,7 @@ public enum PinnedWaiting {
             guard seen.insert(item.key).inserted else { continue }
             out.append(PinnedWaitingEntry(item: item, message: pending.message))
         }
-        for message in ApprovalDockRules.pendingQuestions(transcript(conversation) ?? []) where !listed(message.id, message.card?.requestId) {
+        for message in ApprovalDockRules.pendingQuestions(transcript(conversation) ?? []) where !listed(message.id, message.card?.requestId, in: conversation) {
             let first = message.card?.questionRequest?.questions.first
             let title = first?.question ?? message.card?.title ?? ""
             let item = WaitingItem(

@@ -87,6 +87,13 @@ afterEach(() => {
 });
 
 describe("WaitingOnYou groups", () => {
+  it("never hides another thread's question behind a reused id", () => {
+    mount([question("new", 2), question("old", 1), { ...question("old", 3), threadId: "other" }]);
+    expect(choice("North")).toHaveLength(2);
+    act(() => toggles()[0]!.click());
+    expect(choice("North")).toHaveLength(3);
+  });
+
   it("draws a structured question's choices on the visible row and on the folded row", () => {
     // Reason: a question list was drawn with the flat options, which were
     // empty, so both rows offered only "Something else" and lost the site

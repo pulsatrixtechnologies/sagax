@@ -402,7 +402,7 @@ describe("the pinned card holds every kind and every topic (#3438)", () => {
     await flush();
     const calls = (globalThis.fetch as unknown as { mock: { calls: Array<[string, RequestInit]> } }).mock.calls;
     const sent = calls.find(([url]) => String(url).includes("/api/bots/kiro/messages"));
-    expect(JSON.parse(String(sent![1].body))).toMatchObject({ text: "North first", threadId: "work-kiro" });
+    expect(JSON.parse(String(sent![1].body))).toMatchObject({ text: "North first", threadId: "work-kiro", sendId: expect.stringMatching(/^card-reply-/) });
     const handled = calls.find(([url]) => String(url).includes("/api/approvals/handled"));
     // #3543: settled as answered, so the work that got the words hears nothing more
     expect(JSON.parse(String(handled![1].body))).toEqual({ botId: "orla", threadId: "main", messageId: "handoff", answered: true, answer: "North first" });

@@ -4,8 +4,7 @@
 // the card carries, character for character, at every depth. Only the
 // card's own envelope is left out. A rewording, another letter case or one
 // more space is a different card. A strict repeat folds, and each original
-// stays answerable. This file does not change the server rule that closes
-// a repeated subject.
+// stays answerable.
 import { describe, expect, it } from "vitest";
 
 import type { InboxApproval } from "./approvals-inbox.ts";
@@ -70,6 +69,14 @@ function expectApart(older: ServedWaitingItem, newer: ServedWaitingItem, why: st
 }
 
 describe("waiting cards that ask the same thing", () => {
+  it("marks only the folded request in its thread even when another thread reuses both ids", () => {
+    const items = [ask("1", 10, "Read report"), ask("2", 11, "Read report"),
+      ask("1", 12, "Send invoice", {}, { threadId: "B" }), ask("2", 13, "Other", {}, { threadId: "B" })];
+    const marked = withWaitingGroups(items);
+    expect(marked.map((item) => item.groupHead)).toEqual(["2", undefined, undefined, undefined]);
+    expect(withWaitingGroups(marked.filter((item) => item !== marked[1])).every((item) => !item.groupHead)).toBe(true);
+  });
+
   it("leaves a rewording apart and folds a strict repeat (D-20261212-104)", () => {
     // Reason: a bag of words folded "Replace Alpha with Beta" under its
     // reverse. Only a strict repeat is the same question. A rewording stays

@@ -21,7 +21,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
-  const items = new Map(pinned.approvalItems.map((item) => [approvalSurfaceKey(item.pending.message), item]));
+  const items = new Map(pinned.approvalItems.map((item) => [approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId), item]));
   useApprovalSurface(ref, [...items.keys()], true);
   const { locations, destinations, jumps } = useApprovalLocations();
   const dispatch = useStoreDispatch();

@@ -2,7 +2,7 @@ import type { Message } from "@/state/store";
 import type { Pending } from "@/components/PendingApproval";
 import { formatQuestionAnswers } from "../../shared/ask-question";
 import { isFirstRunQuizCard, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card";
-import type { PersonAttentionCard } from "../../shared/person-attention";
+import { sameInputQuestion, type PersonAttentionCard } from "../../shared/person-attention";
 import type { ServedWaitingItem } from "../../shared/waiting-items";
 
 /** Open structured requests in transcript order. The pinned card can also
@@ -77,7 +77,7 @@ function askOf(messages: readonly Message[]): Ask[] {
   const pairs: Array<{ card: Message; row: Message; gap: number }> = [];
   for (const card of cards) {
     for (const row of rows) {
-      if (row.inputRequest!.threadId !== card.attention!.threadId) continue;
+      if (!sameInputQuestion(card.attention!, row.inputRequest!)) continue;
       const gap = Math.abs(row.at - card.at);
       if (gap <= SAME_ASK_MS) pairs.push({ card, row, gap });
     }

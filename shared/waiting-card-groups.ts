@@ -252,6 +252,8 @@ function askedOf(message: unknown): Pick<WaitingCardFace, "questions" | "asked">
   const asked = exactly({
     kind: body.kind,
     text: body.text,
+    recordText: body.recordText,
+    recordTexts: body.recordTexts,
     from: loose(body.from)?.botId,
     card: withoutEnvelope(card, ENVELOPE),
     attention: withoutEnvelope(attention, OWN),
@@ -344,18 +346,20 @@ export function listedWaitingCards<T>(groups: readonly WaitingCardGroup<T>[], op
 
 /** The face of a served waiting item. */
 export function servedWaitingFace(item: ServedWaitingItem): WaitingCardFace {
-  return waitingCardFace({ key: item.id, at: item.at, botId: item.botId, threadId: item.threadId, kind: item.kind, message: item.message });
+  return waitingCardFace({ key: JSON.stringify([item.threadId, item.id]), at: item.at, botId: item.botId, threadId: item.threadId, kind: item.kind, message: item.message });
 }
 
 /** Group marks for a client that cannot run this module. A folded card names the newer card's id. Nothing is removed. */
 export function withWaitingGroups(items: readonly ServedWaitingItem[]): ServedWaitingItem[] {
-  const headOf = new Map<string, string>();
+  const headOf = new Map<ServedWaitingItem, string>();
   for (const group of groupWaitingCards(items, servedWaitingFace)) {
-    for (const folded of group.folded) headOf.set(folded.id, group.visible.id);
+    for (const folded of group.folded) headOf.set(folded, group.visible.id);
   }
   return items.map((item) => {
-    const head = headOf.get(item.id);
-    return head ? { ...item, groupHead: head } : item;
+    const head = headOf.get(item);
+    if (head === item.groupHead) return item;
+    const { groupHead: _previous, ...flat } = item;
+    return head ? { ...flat, groupHead: head } : flat;
   });
 }
 

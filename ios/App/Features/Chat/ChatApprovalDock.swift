@@ -11,25 +11,27 @@ extension ChatView {
 
     var earlierApprovals: [PendingApproval] {
         guard streamReadBackKey, case let .bot(bot) = current, let stored = session.state.bot(bot.id) else { return [] }
-        let transcript = earlierTopics.prefix(earlierTopicsShown).flatMap { topic in
-            guard stored.projected(forThread: topic.threadId) != nil else { return [Message]() }
-            return session.visibleTranscript(forThread: topic.threadId)
+        return earlierTopics.prefix(earlierTopicsShown).flatMap { topic -> [PendingApproval] in
+            guard stored.projected(forThread: topic.threadId) != nil else { return [] }
+            return ApprovalDockRules.pendingApprovals(session.visibleTranscript(forThread: topic.threadId)).map { pending in
+                var copy = pending
+                copy.threadId = topic.threadId
+                return copy
+            }
         }
-        return ApprovalDockRules.pendingApprovals(transcript)
     }
 
     @ViewBuilder
     var approvalDock: some View {
         let entries = pinnedEntries
         let approvals = session.pinnedEntries(for: current).filter { $0.approval != nil }
-        let currentTargets = Set(ApprovalDockRules.pendingApprovals(messages).map { $0.message.id })
-        let targets = currentTargets.union(earlierApprovals.map { $0.message.id })
+        let currentTargets = Set(ApprovalDockRules.pendingApprovals(messages).map { "\(threadId):\($0.requestId)" })
+        let targets = currentTargets.union(earlierApprovals.map(\.id))
         let pending = PinnedWaiting.reachable(approvals)
-        if let next = pending.first(where: { targets.contains($0.message.id) && !visibleApprovalIds.contains($0.message.id) }) {
+        if let next = pending.first(where: { targets.contains($0.id) && !visibleApprovalIds.contains($0.id) }) {
             Button {
                 Task {
-                    let targetThread = currentTargets.contains(next.message.id) ? threadId : next.threadId
-                    await session.jump(to: next.message.id, inThread: targetThread)
+                    await session.jump(to: next.message.id, inThread: next.threadId)
                 }
             } label: {
                 Label("Review pending approval", systemImage: "arrow.turn.left.up")

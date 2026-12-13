@@ -42,7 +42,7 @@ export function useWaitingNotPinned<T extends WaitingItem | WaitingNote>(items: 
   const { locations, answered, modal } = useApprovalLocations();
   if (held.size === 0 && locations.size === 0 && answered.size === 0 && !modal) return items;
   return items.filter((item) => item.kind === "approval"
-    ? !modal && !held.has(item.pending.message.id) && !locations.has(approvalSurfaceKey(item.pending.message)) && !answered.has(approvalSurfaceKey(item.pending.message))
+    ? !modal && !held.has(item.pending.message.id) && !locations.has(approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.threadId)) && !answered.has(approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.threadId))
     : item.kind !== "question" || !held.has(item.message.id));
 }
 
@@ -67,8 +67,7 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
     shown.filter((item): item is Extract<WaitingItem, { kind: "question" }> => item.kind === "question"),
     taskWaitingFace,
   );
-  const questionById = new Map(questionGroups.map((group) => [group.visible.message.id, group]));
-  const foldedQuestion = new Set(questionGroups.flatMap((group) => group.folded.map((item) => item.message.id)));
+  const questionByHead = new Map(questionGroups.map((group) => [group.visible, group]));
   const toggle = (key: string) => {
     setOpen((was) => {
       const next = new Set(was);
@@ -84,6 +83,7 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
   // the others belong to heads the stepper is not showing. Both start at
   // the first head, and a click moves them together.
   const activeGroup = approvalGroups[stepperIndex(visibleApprovals, activeRequestId)];
+  const activeKey = activeGroup ? JSON.stringify([activeGroup.visible.threadId, activeGroup.visible.pending.requestId]) : "";
   return (
     <section data-task-waiting={shown.length} aria-labelledby="task-waiting-title" className={cn("flex flex-col gap-2 rounded-2xl border border-warning/50 bg-warning/[0.07] px-4 pb-3 pt-3", className)}>
       <h3 id="task-waiting-title" className="flex items-center gap-1.5 text-[13px] font-semibold leading-[18px] text-ink">
@@ -101,10 +101,10 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
           />
           {activeGroup && (
             <WaitingCardFold
-              key={activeGroup.visible.pending.message.id}
+              key={activeKey}
               count={activeGroup.folded.length}
-              open={open.has(activeGroup.visible.pending.message.id)}
-              onToggle={() => toggle(activeGroup.visible.pending.message.id)}
+              open={open.has(activeKey)}
+              onToggle={() => toggle(activeKey)}
             >
               <div data-waiting-folded="">
                 <PendingApprovalBox
@@ -120,13 +120,13 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
       )}
       {shown.filter((item) => item.kind !== "approval").map((item) => {
         if (item.kind === "question") {
-          if (foldedQuestion.has(item.message.id)) return null;
-          const group = questionById.get(item.message.id);
+          const group = questionByHead.get(item);
+          const key = JSON.stringify([item.threadId, item.message.card?.requestId ?? item.message.id]);
           if (!group) return null;
           return (
-            <div key={item.message.id} data-waiting-group={item.message.id}>
+            <div key={key} data-waiting-group={item.message.id}>
               <TaskQuestion item={group.visible} bot={botFor(group.visible.botId)} />
-              <WaitingCardFold count={group.folded.length} open={open.has(item.message.id)} onToggle={() => toggle(item.message.id)}>
+              <WaitingCardFold count={group.folded.length} open={open.has(key)} onToggle={() => toggle(key)}>
                 {group.folded.map((folded) => (
                   <div key={folded.message.id} data-waiting-folded="">
                     <TaskQuestion item={folded} bot={botFor(folded.botId)} />

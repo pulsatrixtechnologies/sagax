@@ -133,7 +133,7 @@ struct ApprovalDock: View {
                         text: ApprovalHeading.detail(pending.card), accent: accent,
                         fullRequest: { Haptics.selection(); detail = pending }
                     )
-                    .id(pending.requestId)
+                    .id(pending.id)
                 }
 
                 // issue #426: the held note is one quiet line; the
@@ -310,7 +310,7 @@ struct ApprovalDock: View {
                     // a tool request: one line of what runs, the rest folded
                     // under it (PendingApproval.tsx, 2026-10-20)
                     DesktopApprovalFold(text: Self.desktopDetail(card), card: card, theme: theme)
-                        .id(pending.requestId)
+                        .id(pending.id)
                     // M-20261210-001: what runs is shown whole; a record it names is a chip beside it
                     CardRecordRefs(text: Self.desktopDetail(card)).padding(.top, 6)
                 }
@@ -505,7 +505,7 @@ struct ApprovalDock: View {
             PinnedStepper(pager: pager, ink: Theme.attentionSecondary)
         } else {
             PinnedStepper(pager: PinnedPager(index: index, count: approvals.count) { to in
-                requestId = approvals[to].requestId
+                requestId = approvals[to].id
             }, ink: Theme.attentionSecondary)
         }
     }

@@ -91,7 +91,7 @@ describe("todayRows (#2689)", () => {
 
 /** The host's one close (waiting-card-skip.ts) on in-memory rows: what was
  * patched, and the line the waiting work heard. */
-function settleDeps(messages: Record<string, TodayMessage[]>, over: Partial<TodayDeps> = {}) {
+function settleDeps(messages: Record<string, TodayMessage[]>, over: Partial<TodayDeps> = {}, kind: "handled" | "answered" = "handled") {
   const patched: Array<{ id: string; patch: Partial<TodayMessage> }> = [];
   const told: Array<{ work: string; text: string }> = [];
   const base = deps(messages, over);
@@ -107,12 +107,29 @@ function settleDeps(messages: Record<string, TodayMessage[]>, over: Partial<Toda
         answerWork: (work, text) => { if (!quiet) told.push({ work, text }); return true; },
         noteWork: () => {},
         now: () => 500,
-      }, threadId, message as unknown as Message, { kind: "handled" }),
+      }, threadId, message as unknown as Message, { kind }),
     },
   };
 }
 
 describe("settlePersonRequestCard: marked handled (#2689, #3543)", () => {
+  it.each(["answered", "handled"] as const)("keeps the other request served after the head is %s", (kind) => {
+    const conv: TodayMessage[] = [1, 2, 3].map((n) => ({
+      id: `a${n}`, at: 490 + n, role: "bot", kind: "text", text: "Approve the invoice?",
+      attention: card({ kind: "human", sourceMessageId: `s${n}` }),
+    }));
+    const work: TodayMessage[] = [];
+    const host = settleDeps({ conv, work }, {}, kind).deps;
+    const served = () => withWaitingGroups(servedWaitingItems(waitingEntriesFrom(todayRows(host), 510)))
+      .map((item) => [item.id, item.groupHead]);
+    expect(served()).toEqual([["attention:a1", "attention:a3"], ["attention:a2", "attention:a3"], ["attention:a3", undefined]]);
+    if (kind === "answered") work.push({ id: "reply", role: "user", kind: "text", text: "Yes", at: 499, sendId: "card-reply-123456789" });
+    expect(settlePersonRequestCard(host, "b1", "conv", "a3")).toBe(true);
+    expect(served()).toEqual([["attention:a1", "attention:a2"], ["attention:a2", undefined]]);
+    expect(settlePersonRequestCard(host, "b1", "conv", "a1")).toBe(true);
+    expect(served()).toEqual([["attention:a2", undefined]]);
+  });
+
   it("stamps handledAt once, on the viewer's own card only, and tells the waiting work", () => {
     const rows: Record<string, TodayMessage[]> = { conv: [{ id: "m1", at: 100, attention: card() }] };
     const { deps: base, patched, told } = settleDeps(rows);
@@ -142,8 +159,22 @@ describe("#3512: an input request row is a question in words of Today too", () =
     }
   });
 
+  // D-20261213-013: the previous paired fixture used another bot and
+  // unrelated words. Only matching representations share settlement.
+  const handoff = () => card({ kind: "question", botId: "b2", botName: "Ada", items: [{ text: "Which host?" }] });
+
+  it("never pairs another bot, choice or changed detail just because it arrived nearby", () => {
+    for (const change of [{ botId: "b3" }, { choices: ["Host A"] }, { items: [{ text: "Which host? " }] }, { items: [{ text: "Which host?", ticketId: 9 }] }]) {
+      const rows = { conv: [{ id: "c1", at: 100, attention: { ...handoff(), ...change } }, { id: "r1", at: 105, inputRequest: request() }] };
+      const host = settleDeps(rows).deps;
+      expect(todayRows(host)).toHaveLength(2);
+      expect(settlePersonRequestCard(host, "b1", "conv", "r1")).toBe(true);
+      expect(todayRows(host).map((row) => row.messageId)).toEqual(["c1"]);
+    }
+  });
+
   it("the hand-off's card and the input request of the same ask are one item, and leave together", () => {
-    const ask = card({ kind: "question", threadId: "work" });
+    const ask = handoff();
     const both: TodayMessage[] = [{ id: "c1", at: 100, attention: ask }, { id: "r1", at: 105, inputRequest: request() }];
     const rows = todayRows(deps({ conv: both }));
     expect(rows.map((row) => row.requestId)).toEqual(["attention:c1"]);
@@ -154,7 +185,7 @@ describe("#3512: an input request row is a question in words of Today too", () =
   });
 
   it("marking an input request handled closes it, tells the work once, and closes the card of the same ask", () => {
-    const fresh = (): Record<string, TodayMessage[]> => ({ conv: [{ id: "c1", at: 100, attention: card({ kind: "question", threadId: "work" }) }, { id: "r1", at: 105, inputRequest: request() }] });
+    const fresh = (): Record<string, TodayMessage[]> => ({ conv: [{ id: "c1", at: 100, attention: handoff() }, { id: "r1", at: 105, inputRequest: request() }] });
     const first = settleDeps(fresh());
     expect(settlePersonRequestCard(first.deps, "b1", "conv", "r1")).toBe(true);
     expect(first.patched.map((row) => row.id)).toEqual(["r1", "c1"]);
@@ -227,7 +258,9 @@ describe("a routine run's form (#4234)", () => {
   });
 });
 
-describe("M-20261211-008: one question is one row", () => {
+// D-20261213-013 supersedes the old one-row expectation. Separate
+// conversations can have independent answers even with identical words.
+describe("questions stay in their own conversation", () => {
   const bots = [{ id: "kiro", name: "Kiro" }, { id: "orla", name: "Orla" }, { id: "lead", name: "Lead" }];
   const ask = (id: string, at: number, question = "Which account should I bill?") => ({
     id, at, role: "bot", kind: "activity",
@@ -241,18 +274,18 @@ describe("M-20261211-008: one question is one row", () => {
     ...over,
   });
 
-  it("the same ask in the asking bot's conversation and its sender's is one row, on the asking bot", () => {
+  it("keeps both conversations in either traversal order", () => {
     const messages = { "kiro-main": [ask("in-kiro", 100)], "orla-main": [ask("in-orla", 100)] };
     for (const order of [bots, [...bots].reverse()]) {
       const rows = todayRows(world(messages, {}, order));
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ botId: "orla", messageId: "in-orla", threadTitle: "@Kiro · work" });
+      expect(rows.map((row) => row.messageId).sort()).toEqual(["in-kiro", "in-orla"]);
+      expect(rows.find((row) => row.botId === "orla")).toMatchObject({ botId: "orla", messageId: "in-orla", threadTitle: "@Kiro · work" });
     }
   });
 
-  it("copies in two other conversations (a requester's and the one the work started in) keep the newest", () => {
+  it("keeps the older question in another conversation", () => {
     const rows = todayRows(world({ "kiro-main": [ask("parent", 100)], "lead-main": [ask("root", 101)] }));
-    expect(rows.map((row) => row.messageId)).toEqual(["root"]);
+    expect(rows.map((row) => row.messageId)).toEqual(["parent", "root"]);
   });
 
   it("two different questions of the same work stay two rows", () => {

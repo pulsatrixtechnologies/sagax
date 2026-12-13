@@ -40,6 +40,16 @@ function todayRowsOfEveryKind(): InboxApproval[] {
 
 const servedList = (): ServedWaitingItem[] => servedWaitingItems(waitingEntriesFrom(todayRowsOfEveryKind(), NOW));
 
+it("keeps live approvals when a different thread lists the same request and message ids", () => {
+  const item = servedList()[0]!;
+  const pending = { message: item.message as Message, requestId: item.id, tool: "Bash", detail: "uptime", threadId: "other" };
+  for (const messageId of [item.messageId, undefined]) {
+    const pinned = pinnedItemsFrom([{ ...item, messageId }], "conv", [], [pending]);
+    expect(pinned.map((entry) => entry.key)).toEqual(["conv:req_perm", "other:req_perm"]);
+    expect(pinned[0]?.kind === "approval" && pinned[0].pending.threadId).toBeUndefined();
+  }
+});
+
 describe("the pinned row draws the server's items (#3543)", () => {
   it("draws every server item, item for item, in the server's order, each with the card of its kind", () => {
     const served = servedList();

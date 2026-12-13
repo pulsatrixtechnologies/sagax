@@ -4613,6 +4613,8 @@
   "mcp.env.invalidName": "“{key}” is not a valid environment variable.",
   "mcp.env.useKeyValue": "Use KEY=value for “{line}”.",
   "mcp.envHint": "Leave an existing value blank to keep it saved. Remove the line to delete it.",
+  "mcp.field.callTimeout": "Tool timeout · minutes",
+  "mcp.field.defaultWait": "Use the global timeout",
   "mcp.field.resultBudget": "Result size limit · characters",
   "mcp.resultBudgetHint": "Leave blank for the default: 8,000 characters (about 2k tokens). Raise it for tools that return big structured documents; 0 never trims. Each result is re-read on every later model call, so a higher limit costs more.",
   "mcp.err.resultBudget": "Use a whole number of characters from 0 to 2,000,000 for the result size limit.",

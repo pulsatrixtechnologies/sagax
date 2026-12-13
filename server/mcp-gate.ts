@@ -666,9 +666,9 @@ async function searchRoute(line: string, message: Json): Promise<void> {
     if (!id) return;
     if (name === SEARCH_TOOL) return reply(message.id, await directory.search(params!.arguments));
     if (name === DESCRIBE_TOOL) return reply(message.id, directory.describe(params!.arguments));
-    const call = directory.call(params!.arguments);
+    const call = directory.call(params!.arguments, message.sagaxBackground === true);
     if ("answer" in call) return reply(message.id, call.answer);
-    const upstream = { ...message, params: { ...(isRecord(params!._meta) ? { _meta: params!._meta } : {}), name: call.name, arguments: call.arguments } };
+    const upstream = { ...message, params: { ...(isRecord(params!._meta) ? { _meta: params!._meta } : {}), ...call } };
     return routeLine(JSON.stringify(upstream));
   } catch (error) {
     process.stderr.write(`mcp-gate(${NAME}): tool search failed: ${String(error)}\n`);

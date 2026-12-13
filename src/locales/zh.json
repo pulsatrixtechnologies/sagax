@@ -1036,6 +1036,8 @@
   "mcp.fixKeys.hint": "请重新粘贴每个值。已保存的值不会显示，留空的项会保留已保存的值。",
   "mcp.fixKeys.placeholder": "粘贴新的值",
   "mcp.editorEdit": "编辑 {name}",
+  "mcp.field.callTimeout": "工具超时时间 · 分钟",
+  "mcp.field.defaultWait": "使用全局超时时间",
   "mcp.field.name": "服务器名称",
   "mcp.field.command": "可执行命令",
   "mcp.field.args": "参数 · 每行一个",

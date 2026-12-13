@@ -20,7 +20,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import { capabilityPluginStateSchema, capabilityPluginValuesSchema, type CapabilityPluginState, type CapabilityPluginValues } from "../capabilities/capability-plugin-state.ts";
 import { isPublicDomainAddress } from "../custom-domain.ts";
-import { isReservedMcpEnvEntry, mcpServerNameError } from "../mcp/mcp-registry.ts";
+import { returnAddressSchema, isReservedMcpEnvEntry, mcpServerNameError } from "../mcp/mcp-registry.ts";
 import { isTailnetHostname, personalMcpRoute, urlHost, urlOnOwnComputer, urlOnTailnet, type PersonalMcpRoute } from "./personal-mcp-path.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
 
@@ -38,7 +38,9 @@ export const PERSONAL_MCP_AUTH = ["none", "token", "oauth", "github"] as const;
 export type PersonalMcpAuth = (typeof PERSONAL_MCP_AUTH)[number];
 
 const remoteSchema = z.object({
+  callTimeoutMinutes: z.number().int().min(1).max(60).optional(),
   kind: z.literal("remote"),
+  redirectUri: returnAddressSchema.optional(),
   type: z.enum(["http", "sse"]),
   url: z.string().min(1).max(2_048),
   auth: z.enum(PERSONAL_MCP_AUTH),
@@ -52,6 +54,7 @@ const remoteSchema = z.object({
 }).strict();
 
 const stdioSchema = z.object({
+  callTimeoutMinutes: z.number().int().min(1).max(60).optional(),
   kind: z.literal("stdio"),
   command: z.string().min(1).max(1_024),
   args: z.array(z.string().max(4_096)).max(64),
@@ -114,8 +117,8 @@ const emptyDocument = (): PersonCapabilitiesDocument => ({ version: 2, mcpServer
  * their own node and nobody else's), `ownComputer: true` for a port on their
  * own computer (reached through their own desktop tunnel). */
 export type PersonalMcpListing =
-  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; ownComputer: boolean; auth: PersonalMcpAuth; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number }
-  | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number };
+  | { callTimeoutMinutes?: number; name: string; kind: "remote"; redirectUri?: string; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; ownComputer: boolean; auth: PersonalMcpAuth; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number }
+  | { callTimeoutMinutes?: number; name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number };
 
 export class PersonConnectionsError extends Error {
   readonly code: string;
@@ -368,7 +371,9 @@ export function personalMcpOwnComputer(url: string): boolean {
 export const personalMcpInputSchema = z.union([
   z.object({
     name: z.string(),
+    callTimeoutMinutes: z.number().int().min(1).max(60).optional(),
     url: z.string().trim().min(1).max(2_048),
+    redirectUri: returnAddressSchema.optional(),
     type: z.enum(["http", "sse"]).optional(),
     auth: z.enum(PERSONAL_MCP_AUTH).optional(),
     headerName: z.string().trim().max(128).optional(),
@@ -376,6 +381,7 @@ export const personalMcpInputSchema = z.union([
   }).strict(),
   z.object({
     name: z.string(),
+    callTimeoutMinutes: z.number().int().min(1).max(60).optional(),
     command: z.string().trim().min(1).max(1_024),
     args: z.array(z.string().max(4_096)).max(64).optional(),
     env: z.record(z.string(), z.string().max(16_384)).optional(),
@@ -426,6 +432,7 @@ export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPri
   const parsed = personalMcpInputSchema.safeParse(input);
   if (!parsed.success) throw new PersonConnectionsError("Send { name, url, auth } for a remote server or { name, command, args } for a command.", "invalid_server");
   const value = parsed.data;
+  const wait = value.callTimeoutMinutes ? { callTimeoutMinutes: value.callTimeoutMinutes } : {};
   const nameError = mcpServerNameError(value.name);
   if (nameError) throw new PersonConnectionsError(nameError, "invalid_name");
   if ("url" in value) {
@@ -439,6 +446,8 @@ export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPri
     return {
       name: value.name,
       server: {
+        ...wait,
+        ...(auth === "oauth" && value.redirectUri ? { redirectUri: value.redirectUri } : {}),
         kind: "remote", type: value.type ?? "http", url: value.url, auth,
         ...(auth === "token" && headerName ? { headerName } : {}),
         ...(auth === "token" ? { token: value.token } : {}),
@@ -452,14 +461,17 @@ export function parsePersonalMcpInput(input: unknown, now = Date.now(), allowPri
     if (!ENV_NAME.test(key)) throw new PersonConnectionsError(`Environment variable “${key}” is not valid.`, "invalid_env");
     if (isReservedMcpEnvEntry(key, String(val))) throw new PersonConnectionsError(`Environment variable “${key}” is reserved by Sagax.`, "invalid_env");
   }
-  return { name: value.name, server: { kind: "stdio", command: value.command, args: value.args ?? [], env, runsIn: "environment", enabled: true, addedAt: now } };
+  return { name: value.name, server: { ...wait, kind: "stdio", command: value.command, args: value.args ?? [], env, runsIn: "environment", enabled: true, addedAt: now } };
 }
 
 export function listingOf(name: string, server: PersonalMcpServer): PersonalMcpListing {
+  const wait = server.callTimeoutMinutes ? { callTimeoutMinutes: server.callTimeoutMinutes } : {};
   if (server.kind === "stdio") {
-    return { name, kind: "stdio", command: server.command, args: server.args, envKeys: Object.keys(server.env).sort(), runsIn: "environment", enabled: server.enabled, addedAt: server.addedAt };
+    return { ...wait, name, kind: "stdio", command: server.command, args: server.args, envKeys: Object.keys(server.env).sort(), runsIn: "environment", enabled: server.enabled, addedAt: server.addedAt };
   }
   return {
+    ...wait,
+    ...(server.redirectUri ? { redirectUri: server.redirectUri } : {}),
     name, kind: "remote", type: server.type, url: server.url, domain: new URL(server.url).hostname,
     tailnet: urlOnTailnet(server.url), ownComputer: urlOnOwnComputer(server.url), auth: server.auth,
     ...(server.headerName ? { headerName: server.headerName } : {}),
@@ -595,6 +607,15 @@ export class PersonConnections {
     if (Object.keys(document.mcpServers).length >= MAX_PERSONAL_MCP_SERVERS) throw new PersonConnectionsError(`You can add at most ${MAX_PERSONAL_MCP_SERVERS} servers.`, "too_many", 400);
     document.mcpServers[name] = server;
     this.write(principalId, document);
+  }
+
+  clearRedirect(principalId: string, name: string): boolean {
+    const document = this.read(principalId);
+    const server = document.mcpServers[name];
+    if (server?.kind !== "remote") return false;
+    delete server.redirectUri;
+    this.write(principalId, document);
+    return true;
   }
 
   setEnabled(principalId: string, name: string, enabled: boolean): void {

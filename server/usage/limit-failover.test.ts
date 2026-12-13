@@ -350,6 +350,22 @@ describe("LimitFailoverStore", () => {
 
   // 2026-11-02 (review of the final pass): what held the engine the thread started on stays that engine's, whatever
   // moved the thread on since: a limit bound only to its model still holds until its reset, whoever refused after.
+  // A second move keeps the clock of the engine the thread started on. The
+  // stand-in's payer and scope are the clock that refused this turn, and
+  // storing them would send the return to the wrong plan.
+  it("keeps the clock of the engine a thread started on across a second move", () => {
+    at.now = 1_000_000;
+    const store = make();
+    const a = { instanceId: "claude", model: "opus" }, b = { instanceId: "codex", model: "gpt" }, c = { instanceId: "grok", model: "grok-4.5" };
+    store.record({ botId: "bot", threadId: "t", from: a, to: b, resetsAt: at.now + 2_000, at: at.now, payer: "ada", scope: "server" });
+    const kept = store.record({ botId: "bot", threadId: "t", from: b, to: c, resetsAt: at.now + 500, at: at.now, payer: "nimbus", scope: "person:ada" });
+    expect(kept).toMatchObject({ from: a, to: c, resetsAt: at.now + 2_000, payer: "ada", scope: "server" });
+    store.forget("t");
+    store.record({ botId: "bot", threadId: "t", from: a, to: b, resetsAt: at.now + 2_000, at: at.now, payer: "ada", scope: "server" });
+    const omitted = store.record({ botId: "bot", threadId: "t", from: b, to: c, resetsAt: at.now + 500, at: at.now });
+    expect(omitted).toMatchObject({ from: a, payer: "ada", scope: "server" });
+  });
+
   it("keeps whether the thread's own limit bound only its model across a second move, and only from the first", () => {
     at.now = 1_000_000;
     const store = make();

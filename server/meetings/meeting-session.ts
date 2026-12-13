@@ -6,24 +6,15 @@
 // The rule it exists for: nothing is recorded before the consent
 // announcement is visible in the meeting chat. When the announcement cannot
 // be posted and seen, the session leaves without recording (fail closed).
+import { meetingAdapter } from "./meeting-adapter.ts";
 import type { MeetingRequestCardData, MeetingStatus } from "../../shared/meeting-request.ts";
 import {
-  CAPTURE_HOOK_SCRIPT,
-  MEETING_CHAT_OPEN_SCRIPT,
-  MEETING_CHAT_READ_SCRIPT,
   MEETING_DISCARD_SCRIPT,
   MEETING_DRAIN_SCRIPT,
   MEETING_LEAVING_TEXT,
-  MEETING_LEAVE_MARK_SCRIPT,
-  MEETING_START_SCRIPT,
-  MEETING_STATE_SCRIPT,
   MEETING_STOP_SCRIPT,
-  chatPostedScript,
-  chatTypeScript,
   chatObjects,
-  classifyMeetPage,
   newChatLines,
-  prepareJoinScript,
 } from "./meet-scripts.ts";
 
 export interface MeetingBrowser {
@@ -116,7 +107,13 @@ export class MeetingSession {
   private readonly posted = new Set<string>();
   private transcriptionErrors = 0;
 
+  private readonly adapter: ReturnType<typeof meetingAdapter>;
+  // The final drain still belongs in the notes, but the live feed ends at Leave.
+  private get liveFeedClosed() { return this.adapter?.provider === "zoom" && this.leaveRequested; }
+  private get scripts() { return this.adapter!.scripts; }
+
   constructor(options: MeetingSessionOptions) {
+    this.adapter = meetingAdapter(options.url);
     this.opts = { maxMs: MEETING_MAX_MS, admissionMs: ADMISSION_MS, pollMs: 3_000, drainMs: 10_000, announceEveryMs: ANNOUNCE_EVERY_MS, ...options };
   }
 
@@ -142,16 +139,19 @@ export class MeetingSession {
 
   private async attend(started: number): Promise<MeetingOutcome> {
     const { browser } = this.opts;
+    if (!this.adapter) return this.finish({ status: "failed" });
     this.opts.update({ status: "joining", startedAt: started });
-    await browser.open(this.opts.url);
-    const hook = await browser.eval(CAPTURE_HOOK_SCRIPT);
+    await browser.open(this.adapter.url);
+    const hook = await browser.eval(this.scripts.hook);
     if (hook?.installed !== true) return this.finish({ status: "failed", detail: "The meeting page did not load in the bot's browser." });
 
     let ready = false;
     for (let attempt = 0; attempt < 8 && !this.leaveRequested; attempt++) {
-      const prepared = await browser.eval(prepareJoinScript(this.opts.displayName));
+      const prepared = await browser.eval(this.scripts.prepare(this.opts.displayName));
       if (prepared?.joinReady === true && prepared.nameFilled === true) { ready = true; break; }
-      const page = classifyMeetPage((await browser.eval(MEETING_STATE_SCRIPT)) ?? {});
+      const page = this.scripts.classify((await browser.eval(this.scripts.state)) ?? {});
+      if (page === "expired") return this.finish({ status: "failed" });
+      if (page === "refused" && this.adapter.provider === "zoom") return this.finish({ status: "declined" });
       if (page === "refused") return this.finish({ status: "failed", detail: "Google Meet refused this browser as a guest." });
       await this.sleep(2_000);
     }
@@ -165,15 +165,19 @@ export class MeetingSession {
     let unknown = 0;
     for (;;) {
       if (this.leaveRequested) return this.leave({ status: "ended", detail: "Left before being let in." });
-      const signals = await browser.eval(MEETING_STATE_SCRIPT);
+      const signals = await browser.eval(this.scripts.state);
       if (!signals) {
         if (++unknown >= MEETING_UNKNOWN_POLLS) return this.leave({ status: "failed", detail: "The meeting page stopped answering." });
         await this.sleep(this.opts.pollMs);
         continue;
       }
       unknown = 0;
-      const page = classifyMeetPage(signals);
-      if (page === "in-meeting") break;
+      const page = this.scripts.classify(signals);
+      if (page === "expired") return this.finish({ status: "failed" });
+      if (page === "in-meeting") {
+        if (signals.audio === true && !await browser.click("[data-sagax-audio]")) return this.leave({ status: "failed" });
+        break;
+      }
       if (page === "refused") return this.finish({ status: "declined", detail: "The meeting host did not let the bot in." });
       if (page === "ended") return this.finish({ status: "ended", detail: "The meeting ended before the bot was let in." });
       if (page === "waiting" && !waitingShown) { waitingShown = true; this.opts.update({ status: "waiting" }); }
@@ -182,24 +186,28 @@ export class MeetingSession {
     }
 
     // Consent first: the announcement must be visible in the meeting chat.
+    if (this.leaveRequested) return this.leave({ status: "ended" });
     this.opts.update({ status: "announcing" });
     // The chat before the announcement: anything said from here on, even
     // while the bot announces itself, can object.
-    const before = readLines(await browser.eval(MEETING_CHAT_READ_SCRIPT));
+    if (this.adapter.provider === "zoom" && !await this.openChat()) return this.leave({ status: "failed" });
+    const before = readLines(await browser.eval(this.scripts.read));
     if (!before) return this.leave({ status: "failed", detail: "The meeting chat could not be read, so nothing was recorded." });
     if (!await this.announce()) {
+      if (this.leaveRequested) return this.leave({ status: "ended" });
       return this.leave({ status: "failed", detail: "The consent announcement could not be posted in the meeting chat, so nothing was recorded." });
     }
-    const baseline = readLines(await browser.eval(MEETING_CHAT_READ_SCRIPT));
+    const baseline = readLines(await browser.eval(this.scripts.read));
     if (!baseline) {
       return this.leave({ status: "failed", detail: "The meeting chat could not be read, so nothing was recorded." });
     }
     if (this.objects(newChatLines(before, baseline))) return this.leaveOnObjection();
     let chatSeen = baseline;
-    const start = await browser.eval(MEETING_START_SCRIPT);
+    if (this.leaveRequested) return this.leave({ status: "ended" });
+    const start = await browser.eval(this.scripts.start);
     if (start?.started !== true) return this.leave({ status: "failed", detail: "The audio of the meeting could not be captured." });
     this.recorded = true;
-    this.opts.update({ status: "recording", recordingAt: this.now() });
+    if (!this.liveFeedClosed) this.opts.update({ status: "recording", recordingAt: this.now() });
 
     let lastDrain = this.now();
     let lastAnnounce = this.now();
@@ -209,8 +217,15 @@ export class MeetingSession {
     for (;;) {
       if (this.leaveRequested) { reason = "Left at the person's request."; break; }
       if (this.now() - started >= this.opts.maxMs) { reason = "Left after the 3 hour limit."; break; }
-      const signals = await browser.eval(MEETING_STATE_SCRIPT);
-      const chat = await browser.eval(MEETING_CHAT_READ_SCRIPT);
+      const signals = await browser.eval(this.scripts.state);
+      if (signals && this.adapter.provider === "zoom") {
+        const state = this.scripts.classify(signals);
+        if (state !== "in-meeting") {
+          reason = state === "refused" ? "The bot was removed from the meeting." : "The meeting ended.";
+          break;
+        }
+      }
+      const chat = await browser.eval(this.scripts.read);
       const chatLines = readLines(chat);
       if (!signals || !chatLines) {
         // Unknown: neither the page nor its chat can be trusted this poll.
@@ -222,12 +237,12 @@ export class MeetingSession {
       const fresh = newChatLines(chatSeen, chatLines);
       chatSeen = chatLines;
       if (this.objects(fresh)) return this.leaveOnObjection();
-      const page = classifyMeetPage(signals);
+      const page = this.scripts.classify(signals);
       if (page === "ended" || page === "refused") { reason = page === "refused" ? "The bot was removed from the meeting." : "The meeting ended."; break; }
       const count = typeof signals.people === "number" ? signals.people : 0;
       const joined = count > people && people > 0;
       people = Math.max(people, count);
-      if (joined || this.now() - lastAnnounce >= this.opts.announceEveryMs) {
+      if (this.adapter.provider === "google-meet" && (joined || this.now() - lastAnnounce >= this.opts.announceEveryMs)) {
         lastAnnounce = this.now();
         if (!await this.announce()) {
           // Consent can no longer be shown: stop, keep what was said under it.
@@ -235,7 +250,7 @@ export class MeetingSession {
           break;
         }
         // What was said while the bot announced itself again still counts.
-        const after = readLines(await browser.eval(MEETING_CHAT_READ_SCRIPT));
+        const after = readLines(await browser.eval(this.scripts.read));
         if (after) {
           const during = newChatLines(chatSeen, after);
           chatSeen = after;
@@ -264,29 +279,35 @@ export class MeetingSession {
     const { browser } = this.opts;
     await browser.eval(MEETING_DISCARD_SCRIPT).catch(() => null);
     this.posted.add(MEETING_LEAVING_TEXT);
-    const typed = await browser.eval(chatTypeScript(MEETING_LEAVING_TEXT)).catch(() => null);
+    const typed = await browser.eval(this.scripts.type(MEETING_LEAVING_TEXT)).catch(() => null);
     if (typed?.typed === true && typed.send === true) await browser.click("[data-sagax-send]").catch(() => false);
     return this.leave({ status: "ended", detail: "Left at a participant's request.", endReason: "participant" });
   }
 
-  /** Open the chat, type the announcement, send it, and see it posted. */
-  private async announce(): Promise<boolean> {
+  private async openChat(): Promise<boolean> {
     const { browser } = this.opts;
-    let opened = await browser.eval(MEETING_CHAT_OPEN_SCRIPT);
+    let opened = await browser.eval(this.scripts.open);
     if (opened?.box !== true) {
       await this.sleep(1_500);
-      opened = await browser.eval(MEETING_CHAT_OPEN_SCRIPT);
+      opened = await browser.eval(this.scripts.open);
     }
-    if (opened?.box !== true || this.leaveRequested) return false;
-    const before = await browser.eval(chatPostedScript(this.opts.announcement));
+    return opened?.box === true && !this.leaveRequested;
+  }
+
+  private async announce(): Promise<boolean> {
+    const { browser } = this.opts;
+    if (!await this.openChat()) return false;
+    const before = await browser.eval(this.scripts.posted(this.opts.announcement));
+    if (this.leaveRequested || (this.adapter?.provider === "zoom" && typeof before?.count !== "number")) return false;
     const already = typeof before?.count === "number" ? before.count : 0;
     this.posted.add(this.opts.announcement);
-    const typed = await browser.eval(chatTypeScript(this.opts.announcement));
-    if (typed?.typed !== true || typed.send !== true) return false;
+    const typed = await browser.eval(this.scripts.type(this.opts.announcement));
+    if (this.leaveRequested || typed?.typed !== true || typed.send !== true) return false;
     if (!await browser.click("[data-sagax-send]")) return false;
     for (let check = 0; check < 3; check++) {
       await this.sleep(1_000);
-      const posted = await browser.eval(chatPostedScript(this.opts.announcement));
+      if (this.leaveRequested) return false;
+      const posted = await browser.eval(this.scripts.posted(this.opts.announcement));
       if (posted?.posted === true && typeof posted.count === "number" && posted.count > already) return true;
     }
     return false;
@@ -305,13 +326,13 @@ export class MeetingSession {
         if (!text) continue;
         const line = { at: chunk.at, text: text.slice(0, 4_000) };
         this.lines.push(line);
-        this.opts.onLine?.(line);
+        if (!this.liveFeedClosed) this.opts.onLine?.(line);
         added = true;
       } catch {
         this.transcriptionErrors++;
       }
     }
-    if (added) {
+    if (added && !this.liveFeedClosed) {
       this.opts.update({
         segments: this.lines.length,
         transcriptTail: this.lines.slice(-TAIL_LINES).map((line) => line.text.length > 240 ? `${line.text.slice(0, 239)}...` : line.text),
@@ -322,8 +343,14 @@ export class MeetingSession {
 
   /** Press Leave in the meeting, then finish. */
   private async leave(outcome: { status: MeetingOutcome["status"]; detail?: string; endReason?: "participant" }): Promise<MeetingOutcome> {
-    const marked = await this.opts.browser.eval(MEETING_LEAVE_MARK_SCRIPT).catch(() => null);
-    if (marked?.leave === true) await this.opts.browser.click("[data-sagax-leave]").catch(() => false);
+    const marked = await this.opts.browser.eval(this.scripts.leave).catch(() => null);
+    if (marked?.leave === true) {
+      await this.opts.browser.click("[data-sagax-leave]").catch(() => false);
+      if (this.adapter?.provider === "zoom") {
+        const dialog = await this.opts.browser.eval(this.adapter.scripts.confirm).catch(() => null);
+        if (dialog?.confirm) await this.opts.browser.click("[data-sagax-confirm]").catch(() => false);
+      }
+    }
     return this.finish(outcome);
   }
 

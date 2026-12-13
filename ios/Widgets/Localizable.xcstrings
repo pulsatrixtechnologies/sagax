@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Timer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuterie"
+          }
+        }
+      }
+    },
     "%@ is done" : {
       "extractionState" : "manual",
       "localizations" : {

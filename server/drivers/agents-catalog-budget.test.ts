@@ -254,9 +254,11 @@ describe("agents catalog budget strategy (#1703)", () => {
       const props = (tools: string) => Object.keys(tool(availableTools(catalogProfileFromEnv({ ...EVERYTHING, SAGAX_PHONE_TOOLS: tools })), "phone_tool").inputSchema.properties!).sort();
       expect(props("location,status")).toEqual(["precise", "reason", "request_id", "tool"]);
       expect(props("contacts")).toEqual(["fields", "limit", "query", "reason", "request_id", "tool"]);
+      // Alarms also carry the duration to start a timer and the ID to cancel it.
+      expect(props("alarms")).toEqual(["action", "durationSeconds", "hour", "label", "limit", "minute", "reason", "request_id", "timerId", "tool"]);
       expect(props("location,contacts,reminders,calendar,home,alarms,photos,shortcut,clipboard,status")).toEqual([
-        "action", "due", "end", "fields", "from", "home", "hour", "input", "label", "limit", "list", "location", "max", "minute", "name", "notes",
-        "precise", "query", "reason", "request_id", "scene", "start", "title", "to", "tool",
+        "action", "due", "durationSeconds", "end", "fields", "from", "home", "hour", "input", "label", "limit", "list", "location", "max", "minute", "name", "notes",
+        "precise", "query", "reason", "request_id", "scene", "start", "timerId", "title", "to", "tool",
       ]);
     });
 

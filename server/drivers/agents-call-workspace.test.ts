@@ -3,6 +3,7 @@
 // shape, sends the internal route exactly what it needs, and words the
 // reply; the routes and their guard rails are in server/workspace/workspace-files.test.ts.
 import { describe, expect, it } from "vitest";
+import { DEF_WORKSPACE_READ } from "./agents-tools/transcripts.ts";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 
 type Call = { path: string; init?: RequestInit };
@@ -62,6 +63,11 @@ describe("docs_update", () => {
 });
 
 describe("workspace_read", () => {
+  it("distinguishes reading a server guide from doing a computer-only step", () => {
+    expect(DEF_WORKSPACE_READ.description).toContain("private skills from the server");
+    expect(DEF_WORKSPACE_READ.description).toContain("steps still need the computer");
+  });
+
   it("reads by path and says how to continue a long file", async () => {
     const calls: Call[] = [];
     const result = await callTool("workspace_read", { path: "docs/long.md" }, context({ path: "docs/long.md", text: "# Long", bytes: 90_000, offset: 0, nextOffset: 64_000 }, calls));

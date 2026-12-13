@@ -368,7 +368,9 @@ export async function syncPluginRootsToSandbox(
     const digest = paths ? environmentDigest(result.value, paths) : result.value;
     const held = failures?.pending(scope, plugin.name, digest);
     if (held) { (out.deferred ??= []).push({ name: plugin.name, ...held }); return; }
-    const known = presence?.memory.confirmed(presence.environment, root, plugin.name);
+    // A reconnected computer can present an older personal library under
+    // the same environment id. Check its marker in the existing sync batch.
+    const known = root === SANDBOX_CAPABILITY_SKILLS_DIR ? undefined : presence?.memory.confirmed(presence.environment, root, plugin.name);
     if (known === digest) {
       out.unchanged.push(plugin.name);
       return;

@@ -18,7 +18,7 @@ import { t } from "@/lib/i18n";
 import { inputRequestCard } from "@/lib/pending-question";
 import { servedItemPlace, servedWordsCard } from "@/lib/pinned-waiting";
 import type { PersonAttentionCard } from "../../shared/person-attention";
-import type { ServedWaitingItem } from "../../shared/waiting-items";
+import { CARD_REPLY_PREFIX, type ServedWaitingItem } from "../../shared/waiting-items";
 
 /** Where a card sits: the conversation's thread, the bot that owns that
  * conversation (the server checks the thread against it, as Today does,
@@ -33,10 +33,10 @@ export interface CardPlace {
  * thread the bot asked in, then the card it came on marked handled, so every
  * place that draws it (the chat, the pinned card, Today) settles. */
 export async function answerPersonRequest(card: PersonAttentionCard, text: string, where?: CardPlace): Promise<void> {
-  await api(`/api/bots/${card.botId}/messages`, { method: "POST", body: JSON.stringify({ text, threadId: card.threadId, sendId: crypto.randomUUID() }) });
+  await api(`/api/bots/${card.botId}/messages`, { method: "POST", body: JSON.stringify({ text, threadId: card.threadId, sendId: (where ? CARD_REPLY_PREFIX : "") + crypto.randomUUID() }) });
   if (where) {
     // #4440: with the words, which a routine run's form is drawn answered with
-    void api("/api/approvals/handled", { method: "POST", body: JSON.stringify({ botId: where.botId, threadId: where.threadId, messageId: where.messageId, answered: true, answer: text }) }).catch(() => undefined);
+    await api("/api/approvals/handled", { method: "POST", body: JSON.stringify({ botId: where.botId, threadId: where.threadId, messageId: where.messageId, answered: true, answer: text }) });
   }
 }
 

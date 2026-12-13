@@ -73,7 +73,7 @@ import { mask, redactSecretsInText } from "../../shared/redact.ts";
 import { redactSecretsInText as redactNumbered, restoredInstructions } from "../redact.ts";
 import { reviewedSkillSha256, skillRequestBehavior } from "../../shared/skill-request.ts";
 import { terminalRequestBehavior } from "../../shared/terminal-request.ts";
-import { FORM_ID_PREFIX, OFFER_ID_PREFIX, REQUEST_ID_PREFIX, type WaitingItem } from "../../shared/waiting-items.ts";
+import { CARD_REPLY_PREFIX, FORM_ID_PREFIX, OFFER_ID_PREFIX, REQUEST_ID_PREFIX, type WaitingItem } from "../../shared/waiting-items.ts";
 import { parseMemoryPath } from "../memory/memory-store.ts";
 import type { ConsoleAssertion } from "../auth/oidc-rp.ts";
 import { AssertionReplayCache } from "./org-admin-routes.ts";
@@ -1678,7 +1678,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
     }
     const words = input.text?.trim() || picked?.label || "";
     if (!words) return fail(409, "text_required", choices.length ? `Send text with the person's own words, or option, one of ${optionList(choices)}.` : "Send text with the person's own words.", { options: choices, freeText: true });
-    const reply = await deps.perform(person, { method: "POST", path: `/api/bots/${encodeURIComponent(item.workBotId ?? item.botId)}/messages`, body: { text: words, threadId: item.workThreadId ?? item.threadId } });
+    const reply = await deps.perform(person, { method: "POST", path: `/api/bots/${encodeURIComponent(item.workBotId ?? item.botId)}/messages`, body: { text: words, threadId: item.workThreadId ?? item.threadId, sendId: CARD_REPLY_PREFIX + crypto.randomUUID() } });
     if (!okStatus(reply)) return passThrough(reply, "The answer could not be sent.");
     // #4234: a routine run's form is drawn answered with the person's words
     deps.settleRequest?.(person, item.kind === "form" ? { ...where, answer: words } : where, "answered");

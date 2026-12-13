@@ -201,7 +201,7 @@ public struct PendingApproval: Hashable, Sendable, Identifiable {
     public var threadId: String? = nil
     public var parallelTitle: String? = nil
 
-    public var id: String { requestId }
+    public var id: String { threadId.map { "\($0):\(requestId)" } ?? requestId }
 
     public init(message: Message, card: OptionCard, requestId: String, tool: String, threadId: String? = nil, parallelTitle: String? = nil) {
         self.message = message
@@ -332,7 +332,7 @@ public enum ApprovalDockRules {
     /// Following the id keeps the same request in view when another one is
     /// answered and leaves the list.
     public static func stepperIndex(_ approvals: [PendingApproval], requestId: String?) -> Int {
-        guard let requestId, let index = approvals.firstIndex(where: { $0.requestId == requestId }) else { return 0 }
+        guard let requestId, let index = approvals.firstIndex(where: { $0.id == requestId }) else { return 0 }
         return index
     }
 

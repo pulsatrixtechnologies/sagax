@@ -745,6 +745,11 @@ export class LiveCallController {
       return;
     }
     if (message.kind === "activity") {
+      if (message.roomRequest?.phase === "result") {
+        const output = call.requests.takeResult(message, this.deps.settings().readTypedReplies);
+        if (output) this.speakResult(call, this.deps.speakable(output));
+        return;
+      }
       if (type !== "message" || !message.tool) return;
       if (call.workStartedAt !== null) {
         call.workSteps += 1;
@@ -774,10 +779,15 @@ export class LiveCallController {
     const title = call.parallelRequests.get(request);
     if (title === undefined) return;
     const utterances = this.deps.speakable(message.text ?? "");
-    const chunks = commentaryChunks([LIVE_COPY.parallelAnswerLead(title), ...utterances]);
+
     call.parallelRequests.delete(request);
     call.spokenAnswers.add(message.id);
-    if (!utterances.length || !chunks.length) return;
+    if (utterances.length) this.speakResult(call, [LIVE_COPY.parallelAnswerLead(title), ...utterances]);
+  }
+
+  private speakResult(call: Call, utterances: string[]): void {
+    const chunks = commentaryChunks(utterances);
+    if (!chunks.length) return;
     call.stats.replies += 1;
     for (const chunk of chunks) this.append(call, "commentary", chunk, null);
   }

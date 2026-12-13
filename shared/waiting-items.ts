@@ -22,6 +22,10 @@
 import type { InboxApproval } from "./approvals-inbox.ts";
 import type { ServedWaitingItem, WaitingItem } from "./waiting-item.ts";
 
+/** A reply sent through a waiting card is settled by its address, never
+ * by the time of the user message. Kept on queued and sealed messages. */
+export const CARD_REPLY_PREFIX = "card-reply-";
+
 /** The id prefix of a question in words (a "needs you" card or an input
  * request row): `attention:<messageId>`, as Today addresses it. */
 export const REQUEST_ID_PREFIX = "attention:";
@@ -31,6 +35,25 @@ export const OFFER_ID_PREFIX = "proactive:";
 export const FORM_ID_PREFIX = "form:";
 
 export type { ServedWaitingItem, WaitingAnswerWith, WaitingItem, WaitingKind } from "./waiting-item.ts";
+
+// Cards with one key fold under the newest. Nothing is closed. The served
+// list stays flat: a count and a hold still see every open card. Every
+// surface that lists cards goes through these.
+export {
+  groupMembers,
+  groupWaitingCards,
+  inboxWaitingFace,
+  listedWaitingCards,
+  servedWaitingFace,
+  waitingCardFace,
+  waitingCardKey,
+  waitingCardsAlike,
+  withWaitingGroups,
+  type WaitingCardFace,
+  type WaitingCardGroup,
+  type WaitingCardQuestion,
+  type WaitingCardSource,
+} from "./waiting-card-groups.ts";
 
 /** The served items: each with the message of the Today row it was read
  * from, when the viewer may decide it. */

@@ -1,6 +1,7 @@
 // @ts-nocheck
 // #1383: room-member launch, system prompt. Never imports server/index.ts.
 import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
+import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { picturesNotAttached } from "../media/office-media.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { IMAGE_PROMPT, mcpPromptParts } from "../system-prompt.ts";
@@ -58,6 +59,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     mcpStartingPrompt,
     groupMemorySystemPrompt,
     followUpPreference,
+    summaryModelFor,
     groupMemoryWritable,
     groupTurnCwd,
     holdBotMemoryPlain,
@@ -275,6 +277,8 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   const roomServerFiles = !withholdHostToolsFor(instance);
   const roomEnvironmentFolder = roomServerFiles ? null : sandboxFolderFor?.(bot.id) ?? null;
   const skillsPrompt = scopedSkillsPrompt(bot, instance, roomPrincipal ?? "", { managedTools: skillDiscoveryAvailable(Boolean(integrations.agents), roomToolScope), fileAccess: Boolean(workspace), syncNative: true, nativeWorkspace: workspace ? ensureTaskWorkspace(bot.id, threadId) : undefined, threadId });
+  const carrier = followUpCarrier(summaryModelFor?.(bot) ?? null, !roomRoutineSpeaker(threadId) && !orchestration?.roomHandoffId &&
+    followUpPreference?.enabled(roomSpeakerId) === true);
   const roomParts = [
     { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt(store.bot(bot.id)?.finishUntil ?? bot.finishUntil) },
     { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(botUserProfile(bot)) },
@@ -299,8 +303,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     { id: "browser", label: "Browser", text: integrations.browser ? BUILT_IN_BROWSER_SYSTEM_PROMPT + myChromePromptFor(bot, threadId) : "" },
     { id: "data", label: "Data", text: integrations.data ? BUILT_IN_DATA_SYSTEM_PROMPT : "" },
     { id: "recall", label: "Recall", text: integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" },
-    followUpPromptPart(!roomRoutineSpeaker(threadId) && !orchestration?.roomHandoffId &&
-      followUpPreference?.enabled(roomSpeakerId) === true),
+    followUpPromptPart(carrier === "bot"),
     teamAvailabilityPart(outsideRoom),
     { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
     { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
@@ -368,6 +371,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     ctx.roomAgentsKnownUse = roomAgentsKnownUse;
     ctx.roomToolKeepPerson = roomToolKeepPerson;
     ctx.roomSystem = roomSystem;
+    ctx.summaryFollowUpBotId = carrier === "summary" ? bot.id : undefined;
     ctx.antigravitySkills = roomServerFiles ? skillsPrompt?.antigravitySkills : undefined;
   };
 }

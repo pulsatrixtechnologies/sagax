@@ -64,3 +64,5 @@ artifacts/shape-gen/
 # Generated locally by development, tests and packaging.
 /server/self-knowledge/knowledge.generated.json
 /server/self-knowledge/knowledge.generated.json.*.tmp
+
+/electron/resources/quick-bar.node

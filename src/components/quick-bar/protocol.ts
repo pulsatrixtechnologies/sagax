@@ -1,6 +1,29 @@
 import type { Bot } from "@/state/store";
 import type { FloatingTheme } from "../floating-bots/theme";
 
+import type { FloatingCall, FloatingCallAction } from "../floating-bots/protocol";
+import type { DictationEngine } from "@/lib/composer-dictation";
+import type { DictationPhase } from "../useComposerDictation";
+
+export type VoiceHelp = import("../voice-mode/voice-access-card").VoiceUnavailableAction | "microphone";
+
+export type VoiceAction =
+  | { kind: "voiceHelp"; botId: string; action: VoiceHelp }
+  | { kind: "dictate"; botId: string; action: "start" | "stop" | "cancel"; text?: string }
+  | { kind: "callText"; botId: string; text: string }
+  | { kind: "call"; botId: string; action: FloatingCallAction; patch?: Record<string, unknown>; voice?: string };
+
+export interface QuickVoice {
+  engine: DictationEngine | null;
+  offer: boolean;
+  error?: string;
+  actions?: VoiceHelp[];
+  dictation: { phase: DictationPhase; text?: string; seconds: number; levels: number[] };
+  call?: FloatingCall;
+  dots?: number[];
+  folded?: boolean;
+}
+
 export type Choice = Pick<Bot, "id" | "name" | "title" | "color" | "mascotLook">;
 export type QuickMenu = {
   scope: string;
@@ -8,6 +31,7 @@ export type QuickMenu = {
   labels: { heading: string; unavailable: string; bar: string; app: string; usage: string; settings: string; quit: string };
 };
 export type QuickView = {
+  voice?: QuickVoice;
   bots: Choice[];
   selected: string;
   locale: string;
@@ -21,6 +45,7 @@ export type QuickView = {
   };
 };
 export type QuickAction =
+  | VoiceAction
   | { kind: "start"; botId?: string }
   | { kind: "choose" | "open"; botId: string }
   | { kind: "send"; botId: string; text: string }
@@ -29,7 +54,7 @@ export type QuickAction =
 declare global {
   interface Window {
     quickPanel?: {
-      input(action: Exclude<QuickAction, { kind: "start" }> | { kind: "size"; height: number }): void;
+      input(action: Exclude<QuickAction, { kind: "start" }> | { kind: "fold" | "expand" } | { kind: "size"; height: number }): void;
       subscribe(cb: (view: QuickView) => void): () => void;
     };
   }

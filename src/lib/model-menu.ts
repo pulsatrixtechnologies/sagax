@@ -280,7 +280,7 @@ export interface ModelMenuRoot {
   top: ModelMenuRow[];
   /** The model in effect when no top row is checked and it is no favorite. */
   current?: ModelMenuRow;
-  /** The starred models still offered, in the order they were starred. */
+  /** The starred models, in the order they were starred. One the list no longer offers stays, marked unavailable, and is not applied. */
   favorites: ModelMenuRow[];
   providers: ModelMenuProvider[];
 }
@@ -290,13 +290,20 @@ export const PROVIDER_KEY_PREFIX = "provider:";
 export const FAVORITE_KEY_PREFIX = "favorite:";
 export const CURRENT_KEY_PREFIX = "current:";
 
+/** Shown on a favourite the current list no longer offers. */
+export const UNAVAILABLE_CHOICE = "This choice is no longer accepted for this model.";
+
 /** The root of the composer's menu. The top section is the one without a
  * heading; every other section is a provider. */
-export function modelMenuRoot(sections: readonly ModelMenuSection[], favoriteKeys: readonly string[]): ModelMenuRoot {
+export function modelMenuRoot(sections: readonly ModelMenuSection[], favoriteKeys: readonly string[], unavailableLabel = UNAVAILABLE_CHOICE): ModelMenuRoot {
   const top = sections.filter((section) => !section.label).flatMap((section) => section.rows);
   const engines = sections.filter((section) => section.label && section.rows.length > 0);
   const models = engines.flatMap((section) => section.rows.filter((row) => row.kind === "model"));
-  const favorites = favoriteKeys.flatMap((key) => models.filter((row) => row.key === key).slice(0, 1));
+  const favorites = favoriteKeys.map((key) => {
+    const found = models.find((row) => row.key === key);
+    if (found) return found;
+    return { key, kind: "model" as const, label: key, detail: unavailableLabel, current: false, unavailable: unavailableLabel };
+  });
   const currentRow = top.some((row) => row.current) ? undefined : models.find((row) => row.current);
   return {
     top,
@@ -373,4 +380,41 @@ export function previewProviderRows(
   }
   const visible = rows.filter((row) => picked.has(row.key));
   return { rows: visible, hidden: rows.length - visible.length };
+}
+
+/** The submenu's width, and the gap between it and the menu. */
+export const SUBMENU_WIDTH = 300;
+export const SUBMENU_GAP = 4;
+
+export type SubmenuPlacement = { side: "right" | "left"; top: number } | { side: "stacked" };
+
+/** Beside the menu when the window has room on a side, else in place. */
+export function placeSubmenu(anchor: HTMLElement | null, box: HTMLElement | null): SubmenuPlacement {
+  if (!anchor || !box || typeof window === "undefined") return { side: "stacked" };
+  const menu = box.getBoundingClientRect();
+  const row = anchor.getBoundingClientRect();
+  const need = SUBMENU_WIDTH + SUBMENU_GAP + 8;
+  const top = Math.max(0, row.top - menu.top - 5);
+  if (window.innerWidth - menu.right >= need) return { side: "right", top };
+  if (menu.left >= need) return { side: "left", top };
+  return { side: "stacked" };
+}
+
+export function canHover(): boolean {
+  try {
+    return typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(hover: hover)").matches : true;
+  } catch {
+    return true;
+  }
+}
+
+/** An engine section (not the top rows, not Favorites). */
+export function engineSections(sections: readonly ModelMenuSection[]): ModelMenuSection[] {
+  return sections.filter((section) => section.label && section.key !== "top" && section.key !== "favorites" && section.rows.some((row) => row.kind === "model"));
+}
+
+/** The sections one engine chip keeps (the top rows and that engine). */
+export function sectionsForEngine(sections: ModelMenuSection[], engine: string | null): ModelMenuSection[] {
+  if (!engine || !sections.some((section) => section.key === engine)) return sections;
+  return sections.filter((section) => section.key === "top" || section.key === engine);
 }

@@ -1,0 +1,124 @@
+#import <AppKit/AppKit.h>
+#import <ApplicationServices/ApplicationServices.h>
+#import <Carbon/Carbon.h>
+#include <node_api.h>
+
+static id attribute(id element, CFStringRef key, AXError *status) {
+    CFTypeRef value = NULL;
+    AXError error = AXUIElementCopyAttributeValue((__bridge AXUIElementRef)element, key, &value);
+    if (status) *status = error;
+    return CFBridgingRelease(value);
+}
+
+static NSString *stringValue(id value) {
+    return [value isKindOfClass:NSString.class] ? value : nil;
+}
+
+// A hit can be a child of a secure field. Fail closed on a broken
+// ancestry chain or an unreadable subrole. Never request AXValue.
+static BOOL safeTarget(id element) {
+    for (int depth = 0; element && depth < 64; depth++) {
+        NSString *role = stringValue(attribute(element, kAXRoleAttribute, NULL));
+        AXError error;
+        id sub = attribute(element, kAXSubroleAttribute, &error);
+        if (!role.length || (error != kAXErrorSuccess && error != kAXErrorAttributeUnsupported &&
+                             error != kAXErrorNoValue)) return NO;
+        if (sub && !stringValue(sub)) return NO;
+        for (NSString *name in @[role, sub ?: @""]) {
+            if ([name localizedCaseInsensitiveContainsString:@"secure"] ||
+                [name localizedCaseInsensitiveContainsString:@"password"]) return NO;
+        }
+        if ([role isEqualToString:@"AXApplication"]) return YES;
+        element = attribute(element, kAXParentAttribute, NULL);
+    }
+    return NO;
+}
+
+static NSDictionary *geometry(id element) {
+    NSString *role = stringValue(attribute(element, kAXRoleAttribute, NULL));
+    id position = attribute(element, kAXPositionAttribute, NULL);
+    id size = attribute(element, kAXSizeAttribute, NULL);
+    CGPoint p;
+    CGSize s;
+    if (!role || !position || !size ||
+        CFGetTypeID((__bridge CFTypeRef)position) != AXValueGetTypeID() ||
+        CFGetTypeID((__bridge CFTypeRef)size) != AXValueGetTypeID() ||
+        !AXValueGetValue((__bridge AXValueRef)position, kAXValueCGPointType, &p) ||
+        !AXValueGetValue((__bridge AXValueRef)size, kAXValueCGSizeType, &s)) return nil;
+    return @{@"role":role, @"frame":@{@"x":@(p.x), @"y":@(p.y),
+                                      @"width":@(s.width), @"height":@(s.height)}};
+}
+
+static NSDictionary *inspect(NSString *mode, double x, double y) {
+    if (!AXIsProcessTrusted() || IsSecureEventInputEnabled()) return nil;
+    id system = CFBridgingRelease(AXUIElementCreateSystemWide());
+    if (!system) return nil;
+    id element;
+    if ([mode isEqualToString:@"selection"]) {
+        id front = attribute(system, kAXFocusedApplicationAttribute, NULL);
+        if (!front) return nil;
+        element = attribute(front, kAXFocusedUIElementAttribute, NULL);
+    } else {
+        AXUIElementRef hit = NULL;
+        AXUIElementCopyElementAtPosition((__bridge AXUIElementRef)system, x, y, &hit);
+        element = CFBridgingRelease(hit);
+    }
+    if (!element || !safeTarget(element)) return nil;
+    pid_t pid;
+    if (AXUIElementGetPid((__bridge AXUIElementRef)element, &pid) != kAXErrorSuccess ||
+        pid == NSProcessInfo.processInfo.processIdentifier) return nil;
+    if ([mode isEqualToString:@"hover"]) return geometry(element);
+    NSString *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid].localizedName;
+    if (!app.length) return nil;
+    if ([mode isEqualToString:@"source"]) return @{@"app":app};
+    NSMutableDictionary *result = [geometry(element) mutableCopy];
+    if (!result || IsSecureEventInputEnabled() || !safeTarget(element)) return nil;
+    result[@"app"] = app;
+    result[@"text"] = stringValue(attribute(element, kAXSelectedTextAttribute, NULL)) ?: @"";
+    if (IsSecureEventInputEnabled() || !safeTarget(element)) return nil;
+    result[@"title"] = stringValue(attribute(element, kAXTitleAttribute, NULL)) ?: @"";
+    return result;
+}
+
+static napi_value trusted(napi_env env, napi_callback_info info) {
+    napi_value value;
+    napi_get_boolean(env, AXIsProcessTrusted(), &value);
+    return value;
+}
+
+static napi_value secure(napi_env env, napi_callback_info info) {
+    napi_value value;
+    napi_get_boolean(env, IsSecureEventInputEnabled(), &value);
+    return value;
+}
+
+static napi_value readTarget(napi_env env, napi_callback_info info) {
+    @autoreleasepool {
+        napi_value args[3], value;
+        size_t count = 3;
+        char name[16];
+        double x, y;
+        napi_get_null(env, &value);
+        if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 3 ||
+            napi_get_value_string_utf8(env, args[0], name, sizeof(name), NULL) != napi_ok ||
+            napi_get_value_double(env, args[1], &x) != napi_ok ||
+            napi_get_value_double(env, args[2], &y) != napi_ok) return value;
+        NSString *mode = [NSString stringWithUTF8String:name];
+        if (![@[@"hover", @"source", @"element", @"selection"] containsObject:mode]) return value;
+        NSDictionary *result = inspect(mode, x, y);
+        if (!result || ![NSJSONSerialization isValidJSONObject:result]) return value;
+        NSData *data = [NSJSONSerialization dataWithJSONObject:result options:0 error:NULL];
+        if (data) napi_create_string_utf8(env, data.bytes, data.length, &value);
+        return value;
+    }
+}
+
+NAPI_MODULE_INIT() {
+    napi_property_descriptor methods[] = {
+        {.utf8name = "trusted", .method = trusted},
+        {.utf8name = "secure", .method = secure},
+        {.utf8name = "read", .method = readTarget},
+    };
+    napi_define_properties(env, exports, 3, methods);
+    return exports;
+}

@@ -223,7 +223,7 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     ctx.providerDispatched = true;
     host.clearHeldReplay(group.id, bot.id, ctx.heldReplayIds ?? []);
     if (roomConsumedId) noteBotRead(readyBot.id, threadId, [roomConsumedId]);
-    turnPromptBytes.set(threadId, turnPromptMetadata(roomSystem));
+    turnPromptBytes.set(threadId, turnPromptMetadata(roomSystem, ctx.summaryFollowUpBotId));
     markWorkspaceUse(bot.id, promptSectionPaths(roomSystem.sections));
     runningTurnEngines.set(threadId, instance);
     idleEngines.noteBusy(threadId);

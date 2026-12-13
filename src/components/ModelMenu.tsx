@@ -27,9 +27,9 @@ import { cn } from "@/lib/cn";
 import { MENU_BOX } from "./menu-look";
 import { t } from "@/lib/i18n";
 import {
-  activeRowKey, filterModelSections, groupedModelMenuEntries, modelMenuRoot, modelMenuRootEntries, pickableRows, previewProviderRows, stepRow,
+  activeRowKey, canHover, engineSections, filterModelSections, groupedModelMenuEntries, modelMenuRoot, modelMenuRootEntries, pickableRows, placeSubmenu, previewProviderRows, sectionsForEngine, stepRow, SUBMENU_GAP, SUBMENU_WIDTH,
   ALL_MODELS_KEY, CURRENT_KEY_PREFIX, FAVORITE_KEY_PREFIX,
-  type ModelMenuEntry, type ModelMenuProvider, type ModelMenuRow, type ModelMenuSection,
+  type ModelMenuEntry, type ModelMenuProvider, type ModelMenuRow, type ModelMenuSection, type SubmenuPlacement,
 } from "@/lib/model-menu";
 import { modelMenuStepView, stepCrumbs, stepPathBack, stepPathInto, type ModelStepEntry, type ModelStepPath } from "@/lib/model-menu-steps";
 
@@ -74,49 +74,14 @@ export interface ModelMenuFavorites {
   onToggle: (row: ModelMenuRow) => void;
 }
 
-/** The submenu's width, and the gap between it and the menu. */
-const SUBMENU_WIDTH = 300;
-const SUBMENU_GAP = 4;
 /** Hovering a provider opens it, hovering elsewhere closes it, after this. */
 const HOVER_MS = 140;
 
-type Placement = { side: "right" | "left"; top: number } | { side: "stacked" };
 interface OpenSubmenu {
   key: string;
-  placement: Placement;
+  placement: SubmenuPlacement;
   /** Opened from the keyboard (or in place): the focus goes into it. */
   focus: boolean;
-}
-
-/** Beside the menu when the window has room on a side, else in place. */
-function placeSubmenu(anchor: HTMLElement | null, box: HTMLElement | null): Placement {
-  if (!anchor || !box || typeof window === "undefined") return { side: "stacked" };
-  const menu = box.getBoundingClientRect();
-  const row = anchor.getBoundingClientRect();
-  const need = SUBMENU_WIDTH + SUBMENU_GAP + 8;
-  const top = Math.max(0, row.top - menu.top - 5);
-  if (window.innerWidth - menu.right >= need) return { side: "right", top };
-  if (menu.left >= need) return { side: "left", top };
-  return { side: "stacked" };
-}
-
-function canHover(): boolean {
-  try {
-    return typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(hover: hover)").matches : true;
-  } catch {
-    return true;
-  }
-}
-
-/** #2963: an engine section (not the top rows, not Favorites). */
-export function engineSections(sections: readonly ModelMenuSection[]): ModelMenuSection[] {
-  return sections.filter((section) => section.label && section.key !== "top" && section.key !== "favorites" && section.rows.some((row) => row.kind === "model"));
-}
-
-/** #2963: the sections one engine chip keeps (the top rows and that engine). */
-export function sectionsForEngine(sections: ModelMenuSection[], engine: string | null): ModelMenuSection[] {
-  if (!engine || !sections.some((section) => section.key === engine)) return sections;
-  return sections.filter((section) => section.key === "top" || section.key === engine);
 }
 
 export function ModelSearchList({ sections: allSections, onPick, variant, autoFocus = false, onEscape, disabled = false, label, favorites, submenus = false, groupProviders = false, onPreview, onAutoEdit, after, autoPanel, custom, showAll = false, engineChips, steps, listMinHeight }: {
@@ -185,7 +150,8 @@ export function ModelSearchList({ sections: allSections, onPick, variant, autoFo
   const menuLike = nested || stepping;
   const shown = filterModelSections(sections, query);
   const favoriteKeys = favorites?.keys ?? [];
-  const view = stepping ? modelMenuStepView(allSections, path, favoriteKeys) : null;
+  const unavailableLabel = t("acceptedChoices.unavailable");
+  const view = stepping ? modelMenuStepView(allSections, path, favoriteKeys, unavailableLabel) : null;
   const previewSection = (section: ModelMenuSection): { section: ModelMenuSection; hidden: number } => {
     if (showAll || searching || !section.label) return { section, hidden: 0 };
     const preview = previewProviderRows(section.rows, {
@@ -195,7 +161,7 @@ export function ModelSearchList({ sections: allSections, onPick, variant, autoFo
     return { section: { ...section, rows: preview.rows }, hidden: preview.hidden };
   };
   const displaySections = shown.map((section) => previewSection(section).section);
-  const root = nested ? modelMenuRoot(shown, favoriteKeys) : null;
+  const root = nested ? modelMenuRoot(shown, favoriteKeys, unavailableLabel) : null;
   const grouped = Boolean(root) && groupProviders;
   const showingAll = grouped && allOpen;
   const entries: Array<ModelMenuEntry | ModelStepEntry> | null = view
@@ -786,7 +752,7 @@ function ShowMoreRow({ sectionKey, expanded, hidden, style, onToggle }: {
  * through the rows themselves; the right arrow reaches a row's star. */
 function ModelSubmenu({ provider, placement, focus, style, disabled, favorites, expanded, onToggleExpanded, onPick, onStay, onClose, onType }: {
   provider: ModelMenuProvider;
-  placement: Placement;
+  placement: SubmenuPlacement;
   focus: boolean;
   style: Style;
   disabled: boolean;

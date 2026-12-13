@@ -252,6 +252,18 @@ describe("add_mcp_server", () => {
     }]);
   });
 
+  // A successful route can omit text. Never report a restart for another action.
+  it.each([
+    ["clear_redirect", "Restored the default sign-in address for notes."],
+    ["from_spec", "Installed personal skill notes."],
+    ["restart", "Restarted MCP server notes."],
+  ])("reports %s when the route omits its message", async (action, expected) => {
+    const result = await callTool("add_mcp_server", { action, name: "notes", spec: "{}" }, context({
+      client: { api: async () => ({}), apiResponse: async () => ({ ok: true, status: 200, body: {} }) },
+    }));
+    expect(result.text).toBe(expected);
+  });
+
   it("action restart sends only the name and returns what the route says, keys untouched", async () => {
     const calls: Array<{ path: string; body: unknown }> = [];
     const said = "Restarted MCP server notes. Its saved keys stay. Test: it started, but it has no tools. This turn keeps talking to the old process; your next turn starts the new code.";

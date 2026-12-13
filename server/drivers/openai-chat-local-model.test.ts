@@ -89,6 +89,13 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
       ] }));
       return;
     }
+    // Changed with #7524: the driver also asks the native catalog for context
+    // windows (GET /api/v1/models, no body). This server has none, like any
+    // compatible-only server: 404, so the request is never read as a chat.
+    if (request.method === "GET" && request.url === "/api/v1/models") {
+      response.writeHead(404).end();
+      return;
+    }
     let data = "";
     for await (const part of request) data += part.toString();
     const body = JSON.parse(data) as ChatRequest;

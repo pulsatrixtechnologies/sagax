@@ -4,9 +4,11 @@
 // one). messages-<threadId>.json holds the folded transcript.
 import { advanceActivity, firstTaskIn, forgetOwners, ownerOf, taskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, mkdirSync, statSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { tightenOwnerOnlyFile } from "./owner-only-acl.ts";
+import { botRegistry } from "./bots/bot-registry.ts";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts";
 import { PROACTIVE_MODE_DEFAULT, normalizeProactiveMode } from "../shared/proactive-mode.ts";
 import { commitBotChange, keptRevocation, saveBotsFor, touchesPermissions } from "./bots/bots-save.ts";
@@ -543,19 +545,6 @@ const THREAD_MODEL_COPIES_CLEARED = join(DATA_DIR, "thread-model-copies-cleared"
  * transcripts (Store load); since then each person's line stamps it. */
 const ASKED_AT_FILLED = join(DATA_DIR, "asked-at-filled");
 
-/** The registries carry souls, project paths and per-bot settings, so they are
- * owner-only like the other data-dir stores. A file written by an older
- * release (or loosened by hand) is tightened on load. Best effort: failing to
- * tighten must never stop the fleet from loading, and the next save replaces
- * the file with a 0600 one anyway. Windows has no POSIX mode bits. */
-function tightenRegistryFile(file: string): void {
-  if (process.platform === "win32") return;
-  try {
-    if ((statSync(file).mode & 0o077) !== 0) chmodSync(file, 0o600);
-  } catch {
-    /* absent, or not ours to change */
-  }
-}
 const COLORS: MausColor[] = [
   "green",
   "blue",
@@ -752,7 +741,7 @@ export class Store {
   /** Room turns and old callers have their own activity slot. Clearing
    * that slot must not clear a concurrently running independent task. */
   private legacyActivities = new Map<string, BotActivity>();
-  private readonly botsFile = new OwnedFile(BOTS_FILE, { mode: 0o600 });
+  private readonly botsFile = botRegistry(BOTS_FILE);
   private readonly groupsFile = new OwnedFile(GROUPS_FILE, { mode: 0o600 });
 
   constructor(
@@ -786,13 +775,13 @@ export class Store {
 
   private bootPhaseA(boot: StoreBootState): void {
     mkdirSync(DATA_DIR, { recursive: true });
-    for (const file of [BOTS_FILE, GROUPS_FILE]) tightenRegistryFile(file);
+    for (const file of [BOTS_FILE, GROUPS_FILE]) tightenOwnerOnlyFile(file);
     // Whether the bot list is the real one. Room repair below trusts it to
     // say which members no longer exist; an unreadable file must never read
     // as "every member was deleted".
     boot.botsLoaded = false;
     try {
-      const text = readFileSync(BOTS_FILE, "utf8");
+      const text = this.botsFile.read();
       const raw: unknown = JSON.parse(text);
       if (!Array.isArray(raw)) throw new Error("bots.json must be an array");
       this.bots = raw;
@@ -868,6 +857,10 @@ export class Store {
       }
       if (b.autoStartVps !== undefined && b.autoStartVps !== true && b.autoStartVps !== false) {
         delete b.autoStartVps;
+        boot.botsMigrated = true;
+      }
+      if (b.keepDesktopRunning !== undefined && b.keepDesktopRunning !== true && b.keepDesktopRunning !== false) {
+        delete b.keepDesktopRunning;
         boot.botsMigrated = true;
       }
       if (b.managedSections !== undefined && (!b.chiefOfStaff || !Array.isArray(b.managedSections) ||

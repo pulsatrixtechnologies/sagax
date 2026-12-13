@@ -21,7 +21,7 @@ import { AttachmentPreviewDialog, type PreviewImage } from "../AttachmentPreview
 import { MarkdownEditor } from "../markdown/MarkdownEditor";
 import { InlineFold, PILL, PRIMARY_PILL } from "../SettingsPrimitives";
 import { inputCls } from "./field";
-import { PanelPage } from "./PanelPage";
+import { SkillPageFrame } from "./SkillsSection.tsx-parts/SkillPageFrame";
 import { useBotEditor } from "./BotEditorContext";
 import { SkillHistory } from "./SkillHistory";
 
@@ -41,6 +41,7 @@ const fieldClass = cn(inputCls, "w-full");
 const startMode = (target: SkillEditorTarget): Mode => (target.startReview ? "review" : target.startEditing ? "edit" : "view");
 
 export function SkillEditorPage({
+  modal,
   botId,
   target,
   onClose,
@@ -49,6 +50,7 @@ export function SkillEditorPage({
   details,
   actions,
 }: {
+  modal?: boolean;
   botId: string;
   target: SkillEditorTarget;
   onClose: () => void;
@@ -181,7 +183,7 @@ export function SkillEditorPage({
   const title = openFile ? openFile.path : mode === "review" ? t("botPanel.skills.reviewChangesTitle", { name: target.name }) : target.name;
 
   return (
-    <PanelPage
+    <SkillPageFrame modal={modal}
       name={title}
       onBack={() => {
         void (async () => {
@@ -376,7 +378,7 @@ export function SkillEditorPage({
       )}
 
       {preview && <AttachmentPreviewDialog image={preview} onClose={() => setPreview(null)} />}
-    </PanelPage>
+    </SkillPageFrame>
   );
 }
 

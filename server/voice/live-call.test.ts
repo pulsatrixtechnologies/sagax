@@ -269,3 +269,11 @@ describe("liveErrorMessage", () => {
     expect(liveErrorMessage(429, undefined, "rate_limit_exceeded")).toMatch(/Try again in a moment/);
   });
 });
+
+it("resumes only the chosen number of recent messages, including zero", () => {
+  const lines = Array.from({ length: 12 }, (_, i) => ({ role: "user" as const, text: String(i) }));
+  expect(liveInitialInput(lines, 0)).toEqual([]);
+  expect(liveInitialInput(lines, 2).map(row => row.content[0]!.text)).toEqual(["10", "11"]);
+  expect(liveInitialInput(lines, 10)).toHaveLength(10);
+  expect(liveInitialInput(lines)).toHaveLength(8);
+});

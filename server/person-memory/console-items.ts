@@ -1,18 +1,16 @@
 import { z } from "zod";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import type { ConsoleMemoryMirror, MirrorRemote } from "../memory/console-memory-mirror.ts";
+import type { MirrorRemote } from "../memory/console-memory-mirror.ts";
 import { memoryReadPath } from "../memory/perspicax-memory-notes.ts";
 import { memoryPrincipal } from "../routes/me-memory-notes.ts";
 import type { LegacyItem } from "./legacy-items.ts";
 import type { MemoryOwner } from "./memory-hub.ts";
 import { RECORD_KINDS, type RecordKind } from "./record-format.ts";
-import type { PersonRecords } from "./record-store.ts";
 
 export interface ConsoleAccess {
   issuer: string;
   linked(): boolean;
   client: Pick<MirrorRemote, "call">;
-  mirror: Pick<ConsoleMemoryMirror, "push" | "forget">;
 }
 
 export function consolePerson(access: ConsoleAccess | undefined, auth: RequestAuth, owner: MemoryOwner) {
@@ -77,24 +75,4 @@ export async function consoleItems(client: ConsoleAccess["client"], principal: s
     });
   }
   return out;
-}
-
-// Serialize updates for each person so that a slow save cannot overtake a delete.
-export function consoleWriter(access: ConsoleAccess) {
-  const queues = new Map<string, Promise<void>>();
-  return (principal: string, records: PersonRecords, paths: string[]) => {
-    const next = (queues.get(principal) ?? Promise.resolve()).then(async () => {
-      for (const path of paths) {
-        const record = records.read(path);
-        const key = "record:" + path;
-        if (!record) await access.mirror.forget(principal, key);
-        else await access.mirror.push(principal, key, {
-          scope: "me", topic: "sagax-records", title: record.title.slice(0, 120), body: record.text,
-          tags: ["source:sagax", "kind:" + record.kind, ...record.tags],
-        });
-      }
-    }).catch(() => { /* A console outage must not prevent a local save. */ });
-    queues.set(principal, next);
-    void next.finally(() => { if (queues.get(principal) === next) queues.delete(principal); });
-  };
 }

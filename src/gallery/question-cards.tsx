@@ -2,6 +2,7 @@
 // a flat ask_person card, a widget choice), each under a bot bubble the way a
 // chat shows it. Served by Vite in dev at /src/gallery/question-cards.html;
 // not part of the packaged app. ?lang=fr|en&skin=<id>
+import { ideaKey, mascotIdeas, moreIdeas } from "../../shared/mascot-proposal";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
@@ -138,9 +139,17 @@ function Row({ id, label, children }: { id: string; label: string; children: Rea
 
 function Preview() {
   const bot = { name: "Quasar" };
+  const preview = params.get("look");
+  const ideas = mascotIdeas(preview === "character" ? { character: "shiba", skins: { shiba: "sesame" } } : {});
+  const answered = preview === "take" ? ideaKey(ideas[1]!) : preview === "keep" ? "keep" : undefined;
   return (
     <div className="min-h-screen bg-app text-ink">
       <div className="mx-auto flex max-w-[760px] flex-col">
+        <section className="max-w-[600px] p-4" data-variant="mascot">
+          <OptionCard botId="preview-bot" threadId="t" message={chatAsk("look", "", [], {
+            answered, mascotProposal: { botId: "preview-bot", ideas: preview === "more" ? moreIdeas({ botId: "preview-bot", ideas }).ideas : ideas },
+          })} />
+        </section>
         <Row id="ask-single" label="AskUserQuestion, un choix">
           <QuestionCard threadId="t" bot={bot} message={ask("a", [WEBHOOKS])} />
         </Row>

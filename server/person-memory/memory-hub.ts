@@ -73,7 +73,6 @@ export interface PersonMemoryHubDeps {
   /** Sources outside the records that exist for this person today (the
    * organization console's notes when the server is linked to one). */
   otherSources?(owner: MemoryOwner, auth: RequestAuth): string[];
-  changed?(memory: PersonMemory, auth: RequestAuth, paths: string[]): void;
   now?: () => number;
 }
 

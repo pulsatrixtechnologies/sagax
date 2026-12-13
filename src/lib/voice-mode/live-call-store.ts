@@ -17,6 +17,8 @@ export interface CallControls {
   readonly enrolled: boolean;
   enroll(progress: (share: number) => void): Promise<boolean>;
   forgetVoice(): void;
+  retainForRetry?(): () => void;
+  sendText?(text: string): boolean;
   interrupt(): void;
   hold(): void;
   resume(): void;
@@ -48,6 +50,7 @@ export interface LiveCallMetrics {
 }
 
 export interface LiveCallData {
+  threadId?: string;
   botId: string;
   call: CallControls;
   state: CallState;
@@ -61,6 +64,7 @@ export interface LiveCallData {
   heard: string;
   caption: string;
   note: string | null;
+  noteCode?: string;
   /** the note's "Try again" means something (the microphone); absent: shown */
   noteRetry?: boolean;
   notice: string | null;

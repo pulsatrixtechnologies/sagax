@@ -13,6 +13,7 @@
 import { useState, type ReactNode } from "react";
 
 import type { EffortLevel } from "../../shared/wire";
+import { savedChoiceState } from "../../shared/accepted-choices";
 import { isUltracodeEffort } from "../../shared/ultracode-effort";
 import { cn } from "@/lib/cn";
 import { effortLabel } from "@/lib/effort-label";
@@ -26,8 +27,9 @@ import { SegmentedChoice } from "./SegmentedChoice";
 export type { ContextSizeChoice, RunsWithChoice };
 
 export interface ModelMenuSettingsProps {
-  /** The model has a fast twin: the switch, on while it runs the twin. */
-  fast?: { on: boolean; onToggle: () => void };
+  /** The model has a fast twin: the switch, on while it runs the twin.
+   * `unavailable`: a saved fast model this provider no longer accepts. It stays, off, and is not applied. */
+  fast?: { on: boolean; onToggle: () => void; unavailable?: boolean };
   /** Its reasoning levels; absent when the model has no effort control. */
   effort?: {
     title: string;
@@ -54,6 +56,30 @@ function defaultWord(modelDefault?: EffortLevel): string {
   return modelDefault ? t("model.effort.defaultWith", { level: effortLabel(modelDefault) }) : t("model.defaultTag");
 }
 
+/** What the effort line shows. A saved level the provider no longer accepts
+ * stays visible and is not the current choice. Default is current only when nothing is saved. */
+export function effortMenuView(levels: readonly EffortLevel[], value: EffortLevel | undefined): { applied?: EffortLevel; unavailable?: EffortLevel; defaultCurrent: boolean } {
+  const state = savedChoiceState(levels, value);
+  return {
+    ...(state.applied ? { applied: state.applied as EffortLevel } : {}),
+    ...(state.unavailableId ? { unavailable: state.unavailableId as EffortLevel } : {}),
+    defaultCurrent: value === undefined,
+  };
+}
+
+/** One sentence, on the control that already lists the choice. */
+export function AcceptedChoiceNote({ tone = "panel" }: { tone?: "panel" | "popover" }) {
+  const title = tone === "popover" ? "text-popover-ink" : "text-ink";
+  const body = tone === "popover" ? "text-popover-ink-secondary" : "text-ink-secondary";
+  return (
+    <p data-accepted-choices="" className={cn("text-[12px] leading-4", body)}>
+      <span className={cn("font-medium", title)}>{t("acceptedChoices.title")}</span>
+      {" "}
+      {t("acceptedChoices.unavailable")}
+    </p>
+  );
+}
+
 export function ModelMenuSettings({ fast, effort, variantRow, runsWith, contextSize, disabled = false }: ModelMenuSettingsProps) {
   const [open, setOpen] = useState<"effort" | "runsWith" | "contextSize" | null>(null);
   const shownRunsWith = runsWith && runsWithShown(runsWith) ? runsWith : undefined;
@@ -63,32 +89,41 @@ export function ModelMenuSettings({ fast, effort, variantRow, runsWith, contextS
   return (
     <div data-model-settings role="group" aria-label={t("model.settings.aria")} className="border-t border-popover-hairline px-1.5 py-1">
       {fast && (
-        <button type="button" role="switch" aria-checked={fast.on} data-model-settings-fast disabled={disabled}
-          title={t("model.settings.fastHint")} onClick={fast.onToggle} className={ROW}>
+        <button type="button" role="switch" aria-checked={fast.unavailable ? false : fast.on} data-model-settings-fast
+          data-choice-unavailable={fast.unavailable ? "" : undefined} disabled={disabled || Boolean(fast.unavailable)}
+          title={fast.unavailable ? t("acceptedChoices.unavailable") : t("model.settings.fastHint")}
+          onClick={() => { if (!fast.unavailable) fast.onToggle(); }} className={ROW}>
           <span>{t("model.fastTag")}</span>
-          <span aria-hidden="true" className={cn("relative h-5 w-8 shrink-0 rounded-full transition-colors", fast.on ? SWITCH_ON : SWITCH_OFF)}>
-            <span className={cn("absolute top-[2px] size-4 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition-[left]", fast.on ? "left-[14px]" : "left-[2px]")} />
+          <span aria-hidden="true" className={cn("relative h-5 w-8 shrink-0 rounded-full transition-colors", !fast.unavailable && fast.on ? SWITCH_ON : SWITCH_OFF)}>
+            <span className={cn("absolute top-[2px] size-4 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition-[left]", !fast.unavailable && fast.on ? "left-[14px]" : "left-[2px]")} />
           </span>
         </button>
       )}
-      {variantRow ?? (effort && (
+      {(fast?.unavailable || (effort && effortMenuView(effort.levels, effort.value).unavailable)) && <div className="px-2 pb-1"><AcceptedChoiceNote tone="popover" /></div>}
+      {variantRow ?? (effort && (() => {
+        const view = effortMenuView(effort.levels, effort.value);
+        const shown = view.unavailable && !effort.levels.includes(view.unavailable) ? [...effort.levels, view.unavailable] : [...effort.levels];
+        return (
         <div data-model-settings-effort>
-          <ChoiceLine label={t("model.thinkingEffort")} value={effort.value ? effortLabel(effort.value) : defaultWord(effort.modelDefault)}
+          <ChoiceLine label={t("model.thinkingEffort")} value={view.unavailable ? effortLabel(view.unavailable) : view.applied ? effortLabel(view.applied) : defaultWord(effort.modelDefault)}
             open={open === "effort"} disabled={disabled} onToggle={() => toggle("effort")}
-            choices={[undefined, ...effort.levels].map((level) => ({
+            choices={[undefined, ...shown].map((level) => ({
               key: level ?? "default",
               label: level === undefined ? defaultWord(effort.modelDefault) : effortLabel(level),
-              title: level === undefined ? t("model.effort.defaultTitle") : isUltracodeEffort(level) ? t("model.effort.ultracodeHint") : t("model.effort.levelTitle", { level: effortLabel(level) }),
+              title: level !== undefined && level === view.unavailable ? t("acceptedChoices.unavailable") : level === undefined ? t("model.effort.defaultTitle") : isUltracodeEffort(level) ? t("model.effort.ultracodeHint") : t("model.effort.levelTitle", { level: effortLabel(level) }),
               ultracode: isUltracodeEffort(level),
-              current: level === effort.value || (level === undefined && (effort.value === undefined || !effort.levels.includes(effort.value))),
+              unavailable: level !== undefined && level === view.unavailable,
+              current: !view.unavailable && (level === view.applied || (level === undefined && view.defaultCurrent)),
               onPick: () => {
+                if (level !== undefined && level === view.unavailable) return;
                 effort.onPick(level);
                 setOpen(null);
               },
             }))}
             dataName="effort" />
         </div>
-      ))}
+        );
+      })())}
       {shownContextSize && (
         <ContextSize tone="menu" choices={shownContextSize} disabled={disabled}
           open={open === "contextSize"} onToggle={() => toggle("contextSize")} onPicked={() => setOpen(null)} />
@@ -112,20 +147,26 @@ export function EffortSegments({ title, levels, value, modelDefault, onPick, dis
   onPick: (level: EffortLevel | undefined) => void;
   disabled?: boolean;
 }) {
-  const choices: Array<EffortLevel | undefined> = [undefined, ...levels];
+  const view = effortMenuView(levels, value);
+  const shown = view.unavailable && !levels.includes(view.unavailable) ? [...levels, view.unavailable] : [...levels];
+  const choices: Array<EffortLevel | undefined> = [undefined, ...shown];
   return (
-    <SegmentedChoice<EffortLevel | "default"> data-model-effort-menu="" label={title} disabled={disabled}
-      value={value && levels.includes(value) ? value : "default"}
-      onPick={(key) => onPick(key === "default" ? undefined : key)}
-      options={choices.map((level) => ({
-        value: level ?? "default",
-        title: level === undefined ? t("model.effort.defaultTitle") : isUltracodeEffort(level) ? t("model.effort.ultracodeHint") : t("model.effort.levelTitle", { level: effortLabel(level) }),
-        data: { "data-model-effort-choice": level ?? "default" },
-        label: (
-          <span className={isUltracodeEffort(level) ? "ultracode-effort-option" : undefined}>
-            {level === undefined ? defaultWord(modelDefault) : effortLabel(level)}
-          </span>
-        ),
-      }))} />
+    <div className="flex min-w-0 flex-col gap-1">
+      {view.unavailable && <AcceptedChoiceNote />}
+      <SegmentedChoice<EffortLevel | "default"> data-model-effort-menu="" label={title} disabled={disabled}
+        value={view.unavailable ? undefined : view.applied ?? "default"}
+        onPick={(key) => { if (view.unavailable && key === view.unavailable) return; onPick(key === "default" ? undefined : key); }}
+        options={choices.map((level) => ({
+          value: level ?? "default",
+          disabled: level !== undefined && level === view.unavailable,
+          title: level !== undefined && level === view.unavailable ? t("acceptedChoices.unavailable") : level === undefined ? t("model.effort.defaultTitle") : isUltracodeEffort(level) ? t("model.effort.ultracodeHint") : t("model.effort.levelTitle", { level: effortLabel(level) }),
+          data: { "data-model-effort-choice": level ?? "default", ...(level !== undefined && level === view.unavailable ? { "data-choice-unavailable": "" } : {}) },
+          label: (
+            <span className={isUltracodeEffort(level) ? "ultracode-effort-option" : undefined}>
+              {level === undefined ? defaultWord(modelDefault) : effortLabel(level)}
+            </span>
+          ),
+        }))} />
+    </div>
   );
 }

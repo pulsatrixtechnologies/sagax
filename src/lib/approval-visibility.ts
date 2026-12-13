@@ -234,8 +234,9 @@ export function useApprovalLocations() {
   return useSyncExternalStore(subscribe, () => snapshot, () => serverSnapshot);
 }
 
-export function approvalSurfaceKey(message: Message) {
-  return message.card?.approvalOrigin?.messageId ?? message.id;
+export function approvalSurfaceKey(message: Message, threadId: string) {
+  const origin = message.card?.approvalOrigin;
+  return JSON.stringify([origin?.threadId ?? threadId, origin?.requestId ?? message.card?.requestId, origin?.messageId ?? message.id]);
 }
 
 // Rule saves can start before the response request. Hold the decision

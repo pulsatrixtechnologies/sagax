@@ -64,10 +64,10 @@ export function DigestDetail({ message }: { message: Message }) {
 
 /** A fold the person asked for is visible even when ordinary tool chips are
  * hidden. Sagax's own folds never show (server/context/context-budget.ts). */
-export function CompactionChip({ message }: { message: Message }) {
+export function CompactionChip({ message, open = false }: { message: Message; open?: boolean }) {
   if (!message.compaction || message.compaction.by === "harness") return null;
   return (
-    <details className="max-w-[600px] rounded-xl border border-hairline/40 bg-panel px-3 py-2 text-[12px] text-ink-secondary" data-testid="compaction-chip">
+    <details {...(open ? { open: true } : {})} className="max-w-[600px] rounded-xl border border-hairline/40 bg-panel px-3 py-2 text-[12px] text-ink-secondary" data-testid="compaction-chip">
       <summary className="cursor-pointer font-medium">{t("chat.compactionTitle")}</summary>
       <p className="mt-2">{t("chat.compactionHint")}</p>
       <p className="mt-2 whitespace-pre-wrap break-words">{message.compaction.summary}</p>

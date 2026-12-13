@@ -3,6 +3,8 @@ import { CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { McpWaitField } from "./McpWaitField";
+import { McpReturnAddress } from "./McpReturnAddress";
 import { McpResultBudgetField } from "./McpResultBudgetField";
 import {
   isRemoteMcpListing,
@@ -214,6 +216,7 @@ export function McpServerEditor({ mcp }: { mcp: McpServers }) {
                     />
                     <span className="mt-1.5 block text-[11px] text-ink-secondary">{t("mcp.headersHint")}</span>
                   </label>
+                  <McpReturnAddress value={draft.redirectUri ?? ""} onChange={redirectUri => setDraft(current => ({ ...current, redirectUri }))} />
                 </>
               ) : (
                 <>
@@ -250,6 +253,7 @@ export function McpServerEditor({ mcp }: { mcp: McpServers }) {
               </label>
                 </>
               )}
+              <McpWaitField value={draft.callTimeoutMinutes ?? ""} onChange={callTimeoutMinutes => setDraft(current => ({ ...current, callTimeoutMinutes }))} />
               <McpResultBudgetField value={draft.resultBudget} onChange={(resultBudget) => setDraft((current) => ({ ...current, resultBudget }))} />
             </div>
             <div className="mt-4 flex justify-end gap-2">

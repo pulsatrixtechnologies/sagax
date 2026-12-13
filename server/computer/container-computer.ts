@@ -6,7 +6,7 @@
 // `cua-driver mcp` inside the container; this module never reimplements clicks,
 // typing, screenshots, accessibility, or window discovery.
 import { execChildAsync } from "../process/spawn-helper.ts";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -115,6 +115,8 @@ export interface LocalVmTarget {
    * targets let the runtime allocate a distinct ephemeral loopback port. */
   viewerPort: number | null;
   label: string;
+  /** Set only for one bot's own desk. Shared and pool desks have none. */
+  botId?: string;
 }
 
 export const SHARED_LOCAL_VM_TARGET: LocalVmTarget = {
@@ -125,19 +127,7 @@ export const SHARED_LOCAL_VM_TARGET: LocalVmTarget = {
   label: "shared",
 };
 
-/** Derive filesystem/container identities from a digest, never from a bot's
- * display name or caller-controlled path fragment. */
-export function perBotLocalVmTarget(botId: string): LocalVmTarget {
-  const digest = createHash("sha256").update(botId).digest("hex");
-  const short = digest.slice(0, 16);
-  return {
-    key: `bot:${digest}`,
-    containerName: `${CONTAINER}-${short}`,
-    workspaceDir: join(DATA_DIR, "vm-homes", short),
-    viewerPort: null,
-    label: digest,
-  };
-}
+export { perBotLocalVmTarget } from "./per-bot-local-vm.ts";
 
 /** A pool-mode seat (issue #1654): one of N desktops shared by every
  * conversation, addressed by seat index. Identities stay disjoint from the

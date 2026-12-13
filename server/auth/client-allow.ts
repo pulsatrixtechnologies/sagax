@@ -1,6 +1,6 @@
 // The route table of a `client` session (what it may call), kept apart from the
 // auth resolver in request-auth.ts.
-
+import { CLIENT_MEMORY_ROUTES } from "./client-memory-routes.ts";
 import { CLIENT_APPROVAL_ROUTES } from "./client-approval-routes.ts";
 import type { ClientRoute } from "./client-route-types.ts";
 
@@ -690,18 +690,20 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["DELETE"], path: /^\/api\/me\/credentials\/[a-z0-9]{8,40}\/grants\/[\w-]{1,128}$/ },
   // A bot's login request card: the handler checks the card is the caller's.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:grant|dismiss|onepassword)$/ },
-  // Settings sync and console notes use the session's own identity.
+  // The person's own memory sync token for the desktop's Settings > Memory
+  // (server/memory/perspicax-memory-sync-token.ts): the session's own sub only.
   { methods: ["GET", "POST"], path: /^\/api\/me\/memory-sync-token$/, feature: "orgDirectory" },
+  // Memory manager (2026-11-02): sources catalog for every signed-in person;
+  // Perspicax note proxy is session + own identity only (handler).
   { methods: ["GET"], path: /^\/api\/memory-manager\/sources$/ },
-  // #4460: own team memory on an organization server (admin elsewhere), including moves to a console tier.
+  // #4460: a person's own team memory on an organization server (the
+  // handler answers the caller's own memory there; elsewhere it stays an
+  // admin's), and moving an entry to a tier of the organization console
   { methods: ["GET", "POST"], path: /^\/api\/team-memory$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/team-memory\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/team-memory\/[\w-]+\/publish$/ },
   { methods: ["GET", "POST", "PUT", "DELETE"], path: /^\/api\/me\/memory(?:\/(?:tree|entry|folder|bulk|tags|archived|trash(?:\/(?:undo|empty))?))?$/, feature: "orgDirectory" },
-  // Personal records are resolved exclusively from the caller.
-  { methods: ["GET"], path: /^\/api\/me\/memory-records(?:\/(?:list|search|sources|changes|migration))?$/ },
-  { methods: ["POST"], path: /^\/api\/me\/memory-records\/(?:migration|undo)$/ },
-  { methods: ["GET", "POST", "PUT", "DELETE"], path: /^\/api\/me\/memory-records\/record$/ },
+  ...CLIENT_MEMORY_ROUTES,
   { methods: ["POST"], path: /^\/api\/me\/github\/(?:device|token)$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/github$/, feature: "orgDirectory" },
   // the one list of GitHub credentials (server/routes/github-credentials.ts):

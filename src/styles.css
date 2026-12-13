@@ -137,6 +137,7 @@
   font-weight: inherit;
   text-decoration: underline;
 }
+::highlight(voice-note-word),
 ::highlight(search-result-text) {
   color: var(--color-ink);
   background-color: color-mix(in srgb, var(--color-accent) 35%, transparent);

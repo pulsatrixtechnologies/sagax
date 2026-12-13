@@ -40,10 +40,13 @@ public struct WaitingItem: Decodable, Hashable, Sendable, Identifiable {
     public var workBotId: String?
     /// #4440: a routine run's form: the routine that drew it.
     public var routineName: String?
+    /// The newer card this one folds under (shared/waiting-card-groups.ts `groupHead`). Nil when it is on its own.
+    public var groupHead: String?
 
     public init(id: String, kind: String, botId: String, botName: String, threadId: String, messageId: String? = nil, at: Double,
                 title: String = "", text: String = "", options: [String] = [], threadTitle: String? = nil,
-                freeText: Bool = false, skippable: Bool = true, workThreadId: String? = nil, workBotId: String? = nil, routineName: String? = nil) {
+                freeText: Bool = false, skippable: Bool = true, workThreadId: String? = nil, workBotId: String? = nil, routineName: String? = nil,
+                groupHead: String? = nil) {
         self.id = id
         self.kind = kind
         self.botId = botId
@@ -60,10 +63,11 @@ public struct WaitingItem: Decodable, Hashable, Sendable, Identifiable {
         self.workThreadId = workThreadId
         self.workBotId = workBotId
         self.routineName = routineName
+        self.groupHead = groupHead
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, botId, botName, threadId, messageId, at, title, text, options, threadTitle, freeText, skippable, workThreadId, workBotId, routineName
+        case id, kind, botId, botName, threadId, messageId, at, title, text, options, threadTitle, freeText, skippable, workThreadId, workBotId, routineName, groupHead
     }
 
     public init(from decoder: Decoder) throws {
@@ -84,6 +88,8 @@ public struct WaitingItem: Decodable, Hashable, Sendable, Identifiable {
         workThreadId = try? box.decode(String.self, forKey: .workThreadId)
         workBotId = try? box.decode(String.self, forKey: .workBotId)
         routineName = try? box.decode(String.self, forKey: .routineName)
+        let head = try? box.decode(String.self, forKey: .groupHead)
+        groupHead = (head?.isEmpty == false) ? head : nil
     }
 
     /// The Today row it was read from (`${threadId}:${requestId}`).
@@ -163,10 +169,13 @@ public struct PinnedWaitingEntry: Hashable, Sendable, Identifiable {
 
     public var id: String { item.key }
     public var threadId: String { item.threadId }
+    /// Older cards that ask the same thing, newest first. Empty when this card is on its own or is itself folded.
+    public var folded: [PinnedWaitingEntry]
 
-    public init(item: WaitingItem, message: Message) {
+    public init(item: WaitingItem, message: Message, folded: [PinnedWaitingEntry] = []) {
         self.item = item
         self.message = message
+        self.folded = folded
     }
 
     /// An approval drawn by the approval dock: a permission ask or a
@@ -213,13 +222,58 @@ public enum PinnedWaiting {
     /// or skipped here leaves at once, before the list is read again. An
     /// item whose message the phone cannot read is left out.
     public static func entries(_ payload: WaitingPayload, transcript: (String) -> [Message]?) -> [PinnedWaitingEntry] {
-        payload.waiting
-            .sorted { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }
-            .compactMap { item in
-                guard let listed = payload.messages[item.key] else { return nil }
-                let message = transcript(item.threadId)?.last(where: { $0.id == listed.id }) ?? listed
-                return WaitingCardSkip.waits(message) || formWaits(item, message) ? PinnedWaitingEntry(item: item, message: message) : nil
+        var flat: [PinnedWaitingEntry] = []
+        for item in payload.waiting.sorted(by: { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }) {
+            guard let listed = payload.messages[item.key] else { continue }
+            let message = transcript(item.threadId)?.last(where: { $0.id == listed.id }) ?? listed
+            if WaitingCardSkip.waits(message) || formWaits(item, message) {
+                flat.append(PinnedWaitingEntry(item: item, message: message))
             }
+        }
+        return grouped(flat)
+    }
+
+    /// Apply the shared group mark before the list is shown. A folded card sits under its head.
+    /// A mark that names a card not in this list leaves the card on its own, so nothing disappears.
+    static func grouped(_ flat: [PinnedWaitingEntry]) -> [PinnedWaitingEntry] {
+        let ids = Set(flat.filter { $0.item.groupHead == nil }.map(\.id))
+        var foldedByHead: [String: [PinnedWaitingEntry]] = [:]
+        var heads: [PinnedWaitingEntry] = []
+        for entry in flat {
+            if let target = entry.item.groupHead, ids.contains("\(entry.item.threadId):\(target)") {
+                let head = "\(entry.item.threadId):\(target)"
+                foldedByHead[head, default: []].append(entry)
+            } else {
+                heads.append(entry)
+            }
+        }
+        return heads.map { head in
+            var copy = head
+            // The scan is oldest first. Under the head, the newer folded card comes first.
+            copy.folded = Array((foldedByHead[head.id] ?? []).reversed())
+            return copy
+        }
+    }
+
+    /// Heads, plus the folded cards of a group the person has opened.
+    public static func listed(_ entries: [PinnedWaitingEntry], open: Set<String>) -> [PinnedWaitingEntry] {
+        entries.flatMap { entry in open.contains(entry.id) ? [entry] + entry.folded : [entry] }
+    }
+
+    /// Every card: each head, then the cards folded under it. A count, a hold and a watch use this.
+    public static func reachable(_ entries: [PinnedWaitingEntry]) -> [PinnedWaitingEntry] {
+        entries.flatMap { [$0] + $0.folded }
+    }
+
+    /// Cards whose thread and request key is not in `shown`. A folded card whose newer card is already
+    /// on screen stays listed on its own. Folding never drops a card from the dock.
+    public static func stillWaiting(_ entries: [PinnedWaitingEntry], shown: Set<String>) -> [PinnedWaitingEntry] {
+        let kept = reachable(entries).filter { !shown.contains($0.id) }.map { entry in
+            var copy = entry
+            copy.folded = []
+            return copy
+        }
+        return grouped(kept)
     }
 
     /// What the pinned card holds. The server's list whenever it answers
@@ -256,13 +310,14 @@ public enum PinnedWaiting {
     static func unlisted(
         _ payload: WaitingPayload, live: [PendingApproval], conversation: String, transcript: (String) -> [Message]?
     ) -> [PinnedWaitingEntry] {
-        func listed(_ messageId: String, _ requestId: String?) -> Bool {
-            payload.waiting.contains { $0.messageId == messageId || ($0.threadId == conversation && requestId != nil && $0.id == requestId) }
+        func listed(_ messageId: String, _ requestId: String?, in thread: String) -> Bool {
+            payload.waiting.contains { $0.threadId == thread && ($0.messageId == messageId || (requestId != nil && $0.id == requestId)) }
         }
         var seen = Set<String>()
         var out: [PinnedWaitingEntry] = []
-        for pending in live where !listed(pending.message.id, pending.requestId) {
+        for pending in live {
             let threadId = pending.answerThread(conversation: conversation)
+            if listed(pending.message.id, pending.requestId, in: threadId) { continue }
             let item = WaitingItem(
                 id: pending.requestId, kind: "approval", botId: pending.message.from?.botId ?? "", botName: pending.message.from?.name ?? "",
                 threadId: threadId, messageId: pending.message.id, at: pending.message.at, title: pending.card.subtitle,
@@ -271,7 +326,7 @@ public enum PinnedWaiting {
             guard seen.insert(item.key).inserted else { continue }
             out.append(PinnedWaitingEntry(item: item, message: pending.message))
         }
-        for message in ApprovalDockRules.pendingQuestions(transcript(conversation) ?? []) where !listed(message.id, message.card?.requestId) {
+        for message in ApprovalDockRules.pendingQuestions(transcript(conversation) ?? []) where !listed(message.id, message.card?.requestId, in: conversation) {
             let first = message.card?.questionRequest?.questions.first
             let title = first?.question ?? message.card?.title ?? ""
             let item = WaitingItem(
@@ -306,7 +361,7 @@ public enum PinnedWaiting {
     /// conversation reads this set, never a second rule.
     public static func heldIds(_ entries: [PinnedWaitingEntry], dockShown: Bool = true) -> Set<String> {
         guard dockShown else { return [] }
-        return Set(entries.filter { heldKinds.contains($0.item.kind) }.map(\.message.id))
+        return Set(reachable(entries).filter { heldKinds.contains($0.item.kind) }.map(\.message.id))
     }
 
     /// The conversation's messages without the ones the pinned card holds,

@@ -18,7 +18,32 @@ import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAge
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { peerLimitRetryFor } from "./peer-limit-retry.ts";
 import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
+import { followUpCarrier } from "../../shared/summary-choice.ts";
 import type { TurnState } from "./start-turn-state.ts";
+
+function fitCompactPrompt(state: TurnState): void {
+  // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
+  // prompt and the agents schemas the compact list would send) is past the fold, the list uses the chat-turn core.
+  // The driver measures the mounted tools again, for the servers this estimate cannot see.
+  if (state.compactPrompt) {
+    const fixed = Buffer.byteLength(state.prompt.stable) + Buffer.byteLength(state.prompt.volatile)
+      + compactListedSchemaBytes(state.integrations.agents?.env, state.compactPrompt.agents);
+    state.compactPrompt = narrowCompactForWindow(state.compactPrompt, fixed, state.contextWindow);
+  }
+}
+
+function fillToolPurposes(state: TurnState): void {
+  const listingEnv = agentsListingEnv({
+    env: state.integrations.agents.env ?? {},
+    driverKind: state.instance.driverKind,
+    compact: state.compactPrompt?.agents,
+    knownUse: state.agentsKnownUse,
+    guestConfined: state.guestConfined,
+    tools: state.instance.config?.tools,
+  });
+  const cues = toolPurposeLines(listingEnv);
+  state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);
+}
 
 export function createPromptStartTurn(host: StartTurnHost) {
   const {
@@ -96,6 +121,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     resolveComputerPromptKind,
     richOutputPrompt,
     followUpPreference,
+    summaryModelFor,
     roomHandoffProblem,
     rulesSystemPrompt,
     runningTurnEngines,
@@ -178,6 +204,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
     store.noteCarriedThreads(state.bot.id, state.threadId, [...(state.streamPart?.threadIds ?? []), ...recentLines.map((line: any) => line.threadId)]);
     const skillsPrompt = scopedSkillsPrompt(state.bot, state.instance, orgSpeakerPrincipal(state.bot, state.speaker), { managedTools: skillDiscoveryAvailable(Boolean(state.integrations.agents), state.toolScope), fileAccess: Boolean(state.privateWorkspace), syncNative: true, nativeWorkspace: state.privateWorkspace, indexOnly: state.coldPrompt, threadId: state.threadId });
     state.antigravitySkills = serverFiles ? skillsPrompt?.antigravitySkills : undefined;
+    const carrier = followUpCarrier(summaryModelFor?.(state.liveBot ?? state.bot) ?? null, !state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
+      (state.speaker?.origin === "operator" || (state.speaker?.origin === "person" && Boolean(state.speaker.principalId))) &&
+      followUpPreference?.enabled(state.speaker.principalId) === true);
     state.promptParts = [
       { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt((state.liveBot ?? state.bot).finishUntil) },
       // #1372: a 1:1 goal's instruction, while it works; never the person's message
@@ -244,9 +273,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // Filled once the turn's listing is known. Guessing deferral here named
       // tools the listing loads whole, and dropped the rest.
       { id: "tool-cues", label: "Tool purposes", text: "" },
-      followUpPromptPart(!state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
-        (state.speaker?.origin === "operator" || (state.speaker?.origin === "person" && Boolean(state.speaker.principalId))) &&
-        followUpPreference?.enabled(state.speaker.principalId) === true),
+      followUpPromptPart(carrier === "bot"),
       { id: "dev-pods", label: "Coding view", text: devPodsPrompt(devPodsThreads.isOn(state.threadId)) },
       { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(state.bot.section) },
       { id: "team-memory", label: "Team memory", text: teamMemoryPromptFor(state.bot) + (state.integrations.agents ? teamMemoryToolPrompt() : "") },
@@ -318,14 +345,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     });
     state.compactPrompt = wantsCompact ? compactForBot : undefined;
     state.agentsKnownUse = !state.compactPrompt && needsAgentsUse && compactForBot.agents.core === "used" ? compactForBot.agents : undefined;
-    // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
-    // prompt and the agents schemas the compact list would send) is past the fold, the list uses the chat-turn core.
-    // The driver measures the mounted tools again, for the servers this estimate cannot see.
-    if (state.compactPrompt) {
-      const fixed = Buffer.byteLength(state.prompt.stable) + Buffer.byteLength(state.prompt.volatile)
-        + compactListedSchemaBytes(state.integrations.agents?.env, state.compactPrompt.agents);
-      state.compactPrompt = narrowCompactForWindow(state.compactPrompt, fixed, state.contextWindow);
-    }
+    fitCompactPrompt(state);
     // #4527 lot C: an engine with no tool search of its own lists the agents
     // tools but the ones this session leaves out (server/tools/tool-keep-listing.ts);
     // what the turn offers is recorded in the session
@@ -334,16 +354,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // Purposes follow the listing this turn mounts. The first pass stays
     // empty so those names do not change what is left out or pinned.
     if (state.integrations.agents) {
-      const listingEnv = agentsListingEnv({
-        env: state.integrations.agents.env ?? {},
-        driverKind: state.instance.driverKind,
-        compact: state.compactPrompt?.agents,
-        knownUse: state.agentsKnownUse,
-        guestConfined: state.guestConfined,
-        tools: state.instance.config?.tools,
-      });
-      const cues = toolPurposeLines(listingEnv);
-      state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);
+      fillToolPurposes(state);
       publishPrompt();
     }
     // lot D: each connector's gate lists every tool but the ones this
@@ -353,7 +364,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       offerAgentsCatalog(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.agents);
       offerConnectorCatalogs(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.connectorsKept);
     }
-    turnPromptBytes.set(state.threadId, turnPromptMetadata(state.prompt));
+    turnPromptBytes.set(state.threadId, turnPromptMetadata(state.prompt, carrier === "summary" ? state.bot.id : undefined));
     const catalogBytes = toolDefinitionBytes(state.integrations.agents?.env);
     const buckets = measureContextBuckets({
       sections: state.prompt.sections,

@@ -60,7 +60,7 @@ export function BotFolderCard({ bot, active, lock, memoryEditable, memory, skill
   const patch = (p: BotPatch) => dispatch({ type: "updateBot", botId: bot.id, patch: p });
   const managed = useManagedSkills(bot);
   const { staged, loading, deciding, decideError, decideStaged, refresh } = managed;
-  const { overlays } = useSkillRows(bot, managed, { plain: true });
+  const { rowActions, overlays } = useSkillRows(bot, managed, { plain: true, modal: true });
   const skillWrites = !viewerBotsReadOnly(state.config);
   const learningOffered = skillAuthoringEnabled(state.config);
   const learningOn = bot.skillLearning !== false;
@@ -111,6 +111,8 @@ export function BotFolderCard({ bot, active, lock, memoryEditable, memory, skill
       memory={memory}
       patch={patch}
       folderMenu={folderMenu}
+      managed={managed}
+      rowActions={rowActions}
       skillsShown={skillsShown}
       onOpenSection={onOpenSection}
       refreshKey={optionsTick}

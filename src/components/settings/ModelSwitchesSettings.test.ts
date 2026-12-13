@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { InstanceInfo } from "@/state/store";
-import { activeModelProviders, onCount, switchableModels, toggledList } from "./ModelSwitchesSettings";
+import { summaryMarksOf } from "../../../shared/summary-choice";
+import { activeModelProviders, onCount, providerSummaryChoice, summaryMarkTarget, summaryRowsOf, summaryToggle, switchableModels, toggledList } from "./ModelSwitchesSettings";
 
 type Row = { id: string; label?: string; local?: boolean; custom?: boolean; server?: string };
-const instance = (instanceId: string, driverKind: string, displayName: string, rows: Row[], extra: Partial<InstanceInfo> = {}): InstanceInfo => ({
+const instance = (instanceId: string, driverKind: string, displayName: string, rows: Row[], extra: Partial<InstanceInfo> & { canWrite?: boolean } = {}): InstanceInfo & { canWrite?: boolean; summaryModels?: string[] } => ({
   instanceId, driverKind, displayName,
   snapshot: { state: "available", authenticated: true },
   models: { default: rows[0]?.id ?? "", options: rows.map((row) => ({ label: row.label ?? row.id, ...row })) },
@@ -65,6 +66,73 @@ describe("Settings > Models > Active models", () => {
     ], "solo");
     expect(groups.map((group) => group.label)).toEqual(["OpenAI"]);
     expect(groups[0]!.models[0]!.keys).toEqual(["codex/gpt-6"]);
+  });
+
+  it("puts local models first on the one list and refuses a choice off that list or a second list", () => {
+    const rows = summaryRowsOf([
+      { instanceId: "cloud", models: { options: [{ id: "demo-chat", label: "Demo chat" }, { id: "demo-brief", label: "Demo brief" }] } },
+      { instanceId: "desk", models: { options: [{ id: "nimbus-local", label: "Nimbus", local: true }] } },
+    ]);
+    expect(rows.map((row) => row.model)).toEqual(["nimbus-local", "demo-chat", "demo-brief"]);
+    expect(rows.every((row) => row.list === "providers")).toBe(true);
+    const chosen = providerSummaryChoice(rows, { instanceId: "desk", model: "nimbus-local" });
+    expect(chosen.refused).toBeNull();
+    expect(chosen.choice).toEqual({ instanceId: "desk", model: "nimbus-local" });
+    expect(providerSummaryChoice(rows, { instanceId: "cloud", model: "not-on-the-list" })).toMatchObject({ choice: null, refused: "off-list" });
+    const second = rows.map((row) => ({ ...row, list: "modes" }));
+    expect(providerSummaryChoice(second, { instanceId: "desk", model: "nimbus-local" })).toMatchObject({ choice: null, refused: "second-picker" });
+    expect(summaryToggle({ instanceId: "desk", model: "nimbus-local" }, { instanceId: "desk", model: "nimbus-local" })).toBeNull();
+    expect(summaryToggle(null, { instanceId: "desk", model: "nimbus-local" })).toEqual({ instanceId: "desk", model: "nimbus-local" });
+    const marked = summaryRowsOf([
+      { instanceId: "desk", canWrite: true, models: { options: [{ id: "nimbus-local", label: "Nimbus", local: true }] } },
+      { instanceId: "pictures", canWrite: false, models: { options: [{ id: "nimbus-image", label: "Image" }] } },
+    ]);
+    expect(marked.map((row) => row.model)).toEqual(["nimbus-local"]);
+  });
+
+  // A chat-only engine is not a summary writer. The mark targets the first
+  // engine that can write, and stays hidden when none can.
+  it("targets the first engine that can write a summary and hides the mark when none can", () => {
+    expect(summaryMarkTarget([
+      { instanceId: "chat", model: "demo", canWrite: false },
+      { instanceId: "writer", model: "demo", canWrite: true },
+    ])).toMatchObject({ instanceId: "writer", model: "demo" });
+    expect(summaryMarkTarget([{ instanceId: "chat", model: "demo", canWrite: false }])).toBeNull();
+    const groups = activeModelProviders([
+      instance("codex", "codex", "Codex", [{ id: "gpt-6", label: "GPT-6" }], { access: "subscription", canWrite: false }),
+      instance("opencodeGo", "opencodeGo", "OpenCode", [{ id: "openai/gpt-6", label: "GPT-6" }], { canWrite: true }),
+      instance("grok", "grokAgent", "Grok", [{ id: "only-image", label: "Only image" }], { access: "subscription", canWrite: false }),
+    ], "solo");
+    const gpt = groups.flatMap((group) => group.models).find((model) => model.label === "GPT-6");
+    expect(summaryMarkTarget(gpt?.engines ?? [])?.instanceId).toBe("opencodeGo");
+    const image = groups.flatMap((group) => group.models).find((model) => model.label === "Only image");
+    expect(summaryMarkTarget(image?.engines ?? [])).toBeNull();
+  });
+
+  // The server's list is model by model: one model of an engine may be
+  // left out while its neighbour stays. The rows are marked here by the
+  // function the server marks them with, then read as the app reads them.
+  it("shows the summary mark model by model, as the server's list holds it", () => {
+    const writers = [{ instanceId: "opencodeGo", model: "openai/gpt-6" }, { instanceId: "desk", model: "nimbus-local" }];
+    const catalog = [
+      instance("opencodeGo", "opencodeGo", "OpenCode", [{ id: "openai/gpt-6", label: "GPT-6" }, { id: "openai/gpt-6-mini", label: "GPT-6 mini" }]),
+      instance("codex", "codex", "Codex", [{ id: "gpt-6-mini", label: "GPT-6 mini" }], { access: "subscription" }),
+      instance("desk", "openaiCompat", "This computer", [{ id: "nimbus-local", label: "Nimbus", local: true }]),
+    ];
+    const marked = catalog.map((row) => ({ ...row, ...summaryMarksOf(row, writers) }));
+    expect(marked.map((row) => [row.instanceId, row.canWrite, row.summaryModels])).toEqual([
+      ["opencodeGo", true, ["openai/gpt-6"]],
+      ["codex", false, undefined],
+      ["desk", true, undefined],
+    ]);
+    // the rows offered: exactly the server's list
+    expect(summaryRowsOf(marked).map((row) => `${row.instanceId}/${row.model}`).toSorted()).toEqual(writers.map((row) => `${row.instanceId}/${row.model}`).toSorted());
+    // the mark on each provider row
+    const models = activeModelProviders(marked, "solo").flatMap((group) => group.models);
+    expect(summaryMarkTarget(models.find((model) => model.label === "GPT-6")?.engines ?? [])).toMatchObject({ instanceId: "opencodeGo", model: "openai/gpt-6" });
+    // no engine of the mini model may write: the engine's own mark does not lend it one
+    expect(models.find((model) => model.label === "GPT-6 mini")?.engines.length).toBeGreaterThan(0);
+    expect(summaryMarkTarget(models.find((model) => model.label === "GPT-6 mini")?.engines ?? [])).toBeNull();
   });
 
   it("switches every key of a model at once", () => {

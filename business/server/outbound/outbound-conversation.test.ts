@@ -357,6 +357,12 @@ describe("place_phone_call, mode conversation", () => {
     expect(wakes[0]!.prompt).toContain("Your voicemail message was left.");
   });
 
+  it("returns the owning thread ID on a failed call result", async () => {
+    const call = await placedCall();
+    await postResult("alex", { ...voice.resultFor(call, { kind: "busy" }), outcome: "failed" });
+    expect(cardOf("alex")).toMatchObject({ result: { outcome: "failed" }, conversationId: THREAD.alex });
+  });
+
   it.each(["no-answer", "busy"] as const)("%s: no conversation, the bot does not call again on its own", async (kind) => {
     const call = await placedCall();
     await postResult("alex", voice.resultFor(call, { kind }));
@@ -372,6 +378,8 @@ describe("place_phone_call, mode conversation", () => {
     const retry = await placeAs("alex");
     expect(retry.isError).toBe(true);
     expect(retry.text).toContain("asked not to be called again");
+    // The refusal must reach this thread without changing the earlier result.
+    expect(cardOf("alex")).toMatchObject({ status: "denied", callRefusal: "recipient" });
     // the stop list is this person's own: another person's bot may still ask
     const other = await placeAs("sam");
     expect(other.isError).toBeUndefined();

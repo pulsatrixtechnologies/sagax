@@ -3,8 +3,8 @@
 // A copy, never a move: the old stores are only read here, and their own
 // routes keep answering from them. Each old entry lands once: the table
 // `.state/migration.json` says, for every entry of every store, the record
-// it went to and the fact it became, so a second run copies only what is
-// new and a count can be checked (read = landed + waiting on a card).
+// it went to and the fact it became, so later runs can follow edits
+// and withdrawals and a count can be checked (read = landed + waiting on a card).
 //
 // It runs in the background, one store after the other, and gives the
 // server back between two files. One store is one journal row. A stop in
@@ -15,6 +15,7 @@
 // person has not reworded leaves, a record left with no fact leaves too
 // unless the person changed it by hand, and the copy does not start again
 // on its own afterwards.
+import { memoryDate } from "../workspace/workspace.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { hashMemoryText } from "../memory/memory-store.ts";
 import { foldForMatch } from "../memory/memory-entries.ts";
@@ -28,6 +29,9 @@ import {
   parseRecord,
   recordFacts,
   recordIsEmpty,
+  recordSources,
+  renderFact,
+  type RecordFact,
   removeFactSource,
   serializeRecord,
   type RecordDoc,
@@ -47,6 +51,12 @@ interface TableEntry {
   mark?: string;
   /** The fact's fingerprint as written, to tell a fact the person reworded. */
   fp?: string;
+  written?: string;
+  content?: string;
+  revision?: string;
+  retired?: boolean;
+  /** The old entry still exists, but no longer supplies a live fact. */
+  withdrawn?: "record" | "waiting";
   source?: string;
   item?: string | null;
   alias?: string;
@@ -136,6 +146,70 @@ class RecordNames {
   }
 }
 
+// Read dates can change on every run. Only a change to the source material
+// should replace a fact or its quote.
+function contentHash(fact: NonNullable<LegacyItem["fact"]>): string {
+  return hashMemoryText(JSON.stringify([fact.text, fact.struck, fact.until, fact.from.quote, fact.from.item]));
+}
+
+function untouched(fact: RecordFact, entry: TableEntry): boolean {
+  return entry.written ? hashMemoryText(renderFact(fact)) === entry.written : factFingerprint(fact.text) === entry.fp;
+}
+
+// Plain lines have no permanent ids. Match unchanged occurrences first, then
+// pair corrections between common lines. Inserting a line must not move a
+// person's edit onto the following line.
+function alignLines(store: LegacyStore, items: LegacyItem[], table: MigrationTable): LegacyItem[] {
+  if (store !== "about-me" && store !== "company" && store !== "groups") return items;
+  const prefix = store + "\t";
+  const previous = table.stores[store]?.keys ?? [];
+  const slots = new Map<string, string>();
+  for (const key of Object.keys(table.entries)) {
+    if (key.startsWith(prefix)) slots.set(table.entries[key]!.revision ?? key.slice(prefix.length), key);
+  }
+  const matched = items.map(item => slots.get(item.key));
+  const reserved = new Set(matched);
+  const positions = new Map(previous.map((key, i) => [key, i]));
+  let start = 0;
+  let first = 0;
+  for (let end = 0; end <= items.length; end++) {
+    if (end < items.length && !matched[end]) continue;
+    const last = end === items.length ? previous.length : positions.get(matched[end]!);
+    if (last !== undefined && last >= first) {
+      // Never pair lines from different rooms, bots or learned entries.
+      const old = new Map<string, string[]>();
+      const fresh = new Map<string, number[]>();
+      for (const key of previous.slice(first, last)) {
+        if (reserved.has(key) || !table.entries[key] || (store === "about-me" && !key.startsWith(prefix + "line:"))) continue;
+        const source = table.entries[key]!.item ?? "";
+        if (!old.has(source)) old.set(source, []);
+        old.get(source)!.push(key);
+      }
+      for (let i = start; i < end; i++) {
+        const item = items[i]!;
+        if (store === "about-me" && !item.key.startsWith("line:")) continue;
+        const source = item.fact?.from.item ?? "";
+        if (!fresh.has(source)) fresh.set(source, []);
+        fresh.get(source)!.push(i);
+      }
+      // Ambiguous additions and removals stay separate.
+      for (const [source, indices] of fresh) {
+        const keys = old.get(source);
+        if (keys?.length === indices.length) indices.forEach((index, i) => { matched[index] = keys[i]; });
+      }
+      first = last + 1;
+    }
+    start = end + 1;
+  }
+  return items.map((item, i) => {
+    let key = matched[i]?.slice(prefix.length) ?? item.key;
+    if (!matched[i]) {
+      for (let n = 1; table.entries[prefix + key] || reserved.has(prefix + key); n++) key = item.key + ":new:" + n;
+    }
+    return { ...item, key, revision: item.key };
+  });
+}
+
 export class RecordMigration {
   private readonly records: PersonRecords;
   private readonly now: () => number;
@@ -156,13 +230,13 @@ export class RecordMigration {
   status(): MigrationStatus {
     const table = this.table();
     const stores: MigrationStoreStatus[] = [];
+    const ids = this.records.recordIds();
     for (const store of LEGACY_STORES) {
       const seen = table.stores[store];
       if (!seen) continue;
       const mine = seen.keys ? seen.keys.flatMap((key) => table.entries[key] ?? []) : Object.entries(table.entries).filter(([key]) => key.startsWith(`${store}\t`)).map(([, entry]) => entry);
-      const landed = mine.filter((entry) => entry.to !== null).length;
-      const waiting = mine.length - landed;
-      // an entry that left its old store since stays in its record: at least what is read is there
+      const landed = mine.filter((entry) => entry.to !== null && entry.withdrawn !== "waiting" && !entry.retired && ids.has(entry.to)).length;
+      const waiting = mine.filter((entry) => !entry.retired && (entry.as === "waiting" || entry.withdrawn === "waiting")).length;
       stores.push({ store, read: seen.read, landed, waiting, matches: !seen.failed && landed + waiting === seen.read });
     }
     const sum = (pick: (status: MigrationStoreStatus) => number) => stores.reduce((total, status) => total + pick(status), 0);
@@ -244,10 +318,13 @@ export class RecordMigration {
   private targetId(item: LegacyItem, table: MigrationTable, names: RecordNames): string {
     if (item.target.kind === "me") return OWN_RECORD_ID;
     const kind = item.target.kind;
-    const key = hashMemoryText(JSON.stringify([kind, item.target.uniq ?? null, item.target.uniq ? null : fold(item.target.title)]));
+    const key = hashMemoryText(JSON.stringify(kind === "person"
+      ? [kind, item.store, item.key]
+      : [kind, item.target.uniq ?? null, item.target.uniq ? null : fold(item.target.title)]));
     const known = table.targets[key];
     if (known && parseRecordId(known)) return known;
     let id = item.target.uniq ? undefined : names.find(item.target.title, kind);
+    if (kind === "person" && id && Object.values(table.targets).includes(id)) id = undefined;
     if (!id) {
       const free = `${RECORD_FOLDERS[kind]}/${item.target.prefix ?? ""}${recordSlug(redactSecretsInText(item.target.title))}`;
       id = free;
@@ -259,7 +336,7 @@ export class RecordMigration {
 
   private async copyStore(store: LegacyStore, read: LegacyItem[], table: MigrationTable): Promise<void> {
     const unique = new Map<string, LegacyItem>();
-    for (const item of read) {
+    for (const item of alignLines(store, read, table)) {
       if (unique.has(item.key)) continue;
       const clean = (value: string) => redactSecretsInText(value);
       unique.set(item.key, {
@@ -272,23 +349,32 @@ export class RecordMigration {
     }
     const keys = [...unique.keys()].map((key) => entryKey(store, key));
     table.stores[store] = { read: unique.size, at: this.now(), keys };
+    const current = new Set(keys);
+    const removed = Object.entries(table.entries).filter(([key, entry]) =>
+      key.startsWith(store + "\t") && !current.has(key) && !entry.retired && entry.as !== "waiting");
     const fresh = [...unique.values()].filter((item) => {
       const prior = table.entries[entryKey(store, item.key)];
-      return !prior || (prior.as === "waiting" && item.as !== "waiting");
+      if (!prior || prior.retired) return true;
+      if (prior.withdrawn) return prior.withdrawn !== item.as;
+      if (prior.as === "waiting") return item.as !== "waiting";
+      if (prior.as === "record") return Boolean(item.fact);
+      if (prior.as === "alias") return false;
+      return !item.fact || prior.content !== contentHash(item.fact);
     }).sort((a, b) => Number(a.as === "term") - Number(b.as === "term"));
-    if (!fresh.length) return;
+    if (!fresh.length && !removed.length) return;
     const docs = new Map<string, { doc: RecordDoc; hash: string | undefined; before: string | null }>();
     const names = new RecordNames(this.records.list().map((record) => ({ id: record.id, kind: record.kind, names: [record.title, ...record.aliases] })));
-    const open = (id: string, item: LegacyItem) => {
+    const open = (id: string, item?: LegacyItem) => {
       let entry = docs.get(id);
       if (!entry) {
         const stored = this.records.read(id);
+        if (!stored && !item) return null;
         entry = stored
           ? { doc: parseRecord(stored.text, { kind: stored.kind, title: stored.title }), hash: stored.hash, before: stored.text }
-          : { doc: emptyRecord(item.target.kind, item.target.title), hash: undefined, before: null };
+          : { doc: emptyRecord(item!.target.kind, item!.target.title), hash: undefined, before: null };
         if (stored?.edited) entry.doc.header.edited = true;
         docs.set(id, entry);
-        names.add(id, parseRecordId(id)?.kind ?? item.target.kind, [entry.doc.header.title]);
+        names.add(id, entry.doc.header.kind, [entry.doc.header.title]);
       }
       return entry.doc;
     };
@@ -299,11 +385,60 @@ export class RecordMigration {
       names.add(id, parseRecordId(id)?.kind ?? doc.header.kind, [name]);
       return true;
     };
+    // All copied sources share ownership of a fact created by this import.
+    // Whichever one leaves last must be able to strike it or undo the copy.
+    const owned = new Set<string>();
+    for (const entry of Object.values(table.entries)) {
+      if (entry.added && !entry.unchanged) owned.add(entry.to + "^" + entry.mark);
+    }
     const pending = new Map<string, TableEntry>();
+    // A journal restore can return the files without their import table.
+    // Claim each restored About me occurrence at most once, even for equal text.
+    const claimed = new Set(Object.entries(table.entries)
+      .filter(([key]) => key.startsWith("about-me\t")).map(([, entry]) => entry.mark));
+    const today = memoryDate(new Date(this.now()));
+    const retire = (prior: TableEntry) => {
+      const retired = { ...prior, retired: true };
+      const doc = prior.to && open(prior.to);
+      if (!doc || prior.unchanged) return retired;
+      if (prior.alias) doc.header.aliases = doc.header.aliases.filter(alias => alias !== prior.alias);
+      const fact = recordFacts(doc).find(f => f.mark === prior.mark);
+      if (!fact || !untouched(fact, prior) || fact.struck) return retired;
+      if (!owned.has(prior.to + "^" + fact.mark) || recordSources(doc).filter(s => s.mark === fact.mark).length > 1) {
+        removeFactSource(doc, fact.mark, { source: prior.source ?? "", item: prior.item }, true);
+        return { ...retired, unchanged: true };
+      }
+      fact.struck = true;
+      fact.tail += " · superseded " + today;
+      return { ...retired, added: true, written: hashMemoryText(renderFact(fact)) };
+    };
     let index = 0;
+    for (const [key, prior] of removed) {
+      if (++index % 50 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+      pending.set(key, retire(prior));
+    }
     for (const item of fresh) {
       if (++index % 50 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
       const key = entryKey(store, item.key);
+      const prior = Object.hasOwn(table.entries, key) ? table.entries[key] : undefined;
+      const revision = item.revision;
+      const content = item.fact && contentHash(item.fact);
+      if (prior?.as === "fact" && prior.to && prior.mark) {
+        const doc = open(prior.to);
+        const fact = doc && recordFacts(doc).find(f => f.mark === prior.mark);
+        if (!item.fact) {
+          pending.set(key, { ...retire(prior), retired: false, withdrawn: item.as === "waiting" ? "waiting" : "record" });
+          continue;
+        }
+        if (!doc || !fact || !untouched(fact, prior)) {
+          // An edit (including a deletion) belongs to the person.
+          pending.set(key, { ...prior, retired: false, withdrawn: undefined, revision, content });
+          continue;
+        }
+        if (!prior.unchanged) {
+          removeFactSource(doc, prior.mark, { source: prior.source ?? "", item: prior.item }, prior.added === false);
+        }
+      }
       if (item.as === "waiting") {
         pending.set(key, { to: null, as: "waiting" });
         continue;
@@ -311,13 +446,13 @@ export class RecordMigration {
       // a word that is another name of a record already known goes on that record
       const named = item.as === "term" && item.term?.detail ? names.find(item.term.detail) : undefined;
       if (named && item.term) {
-        const added = addAlias(named, open(named, item), item.term.name);
+        const added = addAlias(named, open(named, item)!, item.term.name);
         pending.set(key, { to: named, as: "alias", ...(added ? { alias: item.term.name } : {}) });
         continue;
       }
-      const id = this.targetId(item, table, names);
-      const doc = open(id, item);
-      const aliases = (item.target.aliases ?? []).filter((alias) => addAlias(id, doc, alias));
+      const id = prior?.to ?? this.targetId(item, table, names);
+      const doc = open(id, item)!;
+      const aliases = [...(prior?.aliases ?? []), ...(item.target.aliases ?? []).filter((alias) => addAlias(id, doc, alias))];
       for (const tag of item.target.tags ?? []) if (!doc.header.tags.includes(tag)) doc.header.tags.push(tag);
       for (const link of item.linkKeys ?? []) {
         const ref = entryKey(store, link);
@@ -328,11 +463,38 @@ export class RecordMigration {
         const added = addAlias(id, doc, item.alias);
         pending.set(key, { to: id, as: "alias", ...(added ? { alias: item.alias } : {}) });
       } else if (item.fact) {
-        const { mark, added, changed } = addFact(doc, item.fact);
-        pending.set(key, { to: id, as: "fact", mark, aliases, unchanged: !changed, fp: factFingerprint(item.fact.text), source: item.fact.from.source, item: item.fact.from.item ?? null, added });
+        const restored = store === "about-me" && !prior && recordFacts(doc).find(fact =>
+          !claimed.has(fact.mark) && !fact.struck && fact.text === item.fact!.text &&
+          recordSources(doc).some(source => source.mark === fact.mark && source.source === item.fact!.from.source && source.item === (item.fact!.from.item ?? null)));
+        const { mark, added, changed } = restored
+          ? { mark: restored.mark, added: false, changed: false }
+          : addFact(doc, item.fact, store === "about-me" ? key : undefined);
+        if (store === "about-me") claimed.add(mark);
+        if (added) owned.add(id + "^" + mark);
+        const fact = recordFacts(doc).find(f => f.mark === mark)!;
+        const written = hashMemoryText(renderFact(fact));
+        pending.set(key, {
+          to: id, as: "fact", mark, aliases, revision, content, written, unchanged: !changed,
+          source: item.fact.from.source, item: item.fact.from.item ?? null, added: owned.has(id + "^" + mark),
+        });
       } else {
         pending.set(key, { to: id, as: "record", aliases });
       }
+    }
+    // Restore the order of headings and lines after an insertion or correction.
+    // Only reorder slots owned by the copy, leaving handwritten lines in place.
+    const own = store === "about-me" && docs.get(OWN_RECORD_ID)?.doc;
+    if (own) {
+      const byMark = new Map(recordFacts(own).map(fact => [fact.mark, fact]));
+      const ordered: RecordFact[] = [];
+      for (const key of keys) {
+        const entry = pending.get(key) ?? table.entries[key];
+        const fact = entry?.mark && byMark.get(entry.mark);
+        if (fact && untouched(fact, entry)) ordered.push(fact);
+      }
+      const copied = new Set(ordered);
+      let next = 0;
+      own.facts = own.facts.map(line => line.kind === "fact" && copied.has(line) ? ordered[next++]! : line);
     }
     const changes = [...docs].map(([id, entry]) => ({ id, text: serializeRecord(entry.doc), expectedHash: entry.hash, before: entry.before }))
       .filter((change) => change.text !== change.before)
@@ -382,7 +544,7 @@ export class RecordMigration {
       } else if (entry.as === "fact" && entry.mark && !entry.unchanged) {
         const fact = recordFacts(opened.doc).find((candidate) => candidate.mark === entry.mark);
         if (!fact) continue;
-        if (factFingerprint(fact.text) !== entry.fp) kept += 1;
+        if (!untouched(fact, entry)) kept += 1;
         else if (removeFactSource(opened.doc, entry.mark, { source: entry.source ?? "", item: entry.item ?? null }, entry.added === false)) removed += 1;
       }
     }

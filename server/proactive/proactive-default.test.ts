@@ -1,10 +1,11 @@
 // 0.8.19 / 2026-11-01: every bot is proactive by default (shared/proactive-mode.ts).
 // A new bot starts on the default; legacy propose / read-auto / follow-rules
 // migrate to proactive; a chosen off stays off.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { registrySnapshot } from "../bots/bot-registry.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { Store } from "../store.ts";
@@ -12,7 +13,7 @@ import { flushOwnedFilesSync } from "../atomic.ts";
 import { PROACTIVE_MODE_DEFAULT, proactiveModeFor } from "../../shared/proactive-mode.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
-const BOTS = () => join(DATA_DIR, "bots.json");
+// D-20261212-068: the registry stores current bots. JSON is still a legacy import source.
 
 describe("proactive by default", () => {
   beforeEach(() => {
@@ -25,7 +26,7 @@ describe("proactive by default", () => {
     expect(PROACTIVE_MODE_DEFAULT).toBe("proactive");
     expect(bot.proactiveMode).toBe("proactive");
     flushOwnedFilesSync();
-    const saved = JSON.parse(readFileSync(BOTS(), "utf8")) as Array<{ id: string; proactiveMode?: string }>;
+    const saved = registrySnapshot(DATA_DIR)!;
     expect(saved.find((row) => row.id === bot.id)?.proactiveMode).toBe("proactive");
   });
 
@@ -37,7 +38,7 @@ describe("proactive by default", () => {
     const follower = seed.createBot({ name: "Follower" });
     const turnedOff = seed.createBot({ name: "Turned off" });
     flushOwnedFilesSync();
-    const rows = JSON.parse(readFileSync(BOTS(), "utf8")) as Array<Record<string, unknown>>;
+    const rows: Record<string, unknown>[] = registrySnapshot(DATA_DIR)!.map((bot) => ({ ...bot }));
     for (const row of rows) {
       if (row.id === untouched.id) delete row.proactiveMode;
       if (row.id === proposer.id) row.proactiveMode = "propose";
@@ -45,7 +46,7 @@ describe("proactive by default", () => {
       if (row.id === follower.id) row.proactiveMode = "follow-rules";
       if (row.id === turnedOff.id) row.proactiveMode = "off";
     }
-    writeFileSync(BOTS(), JSON.stringify(rows));
+    writeFileSync(join(DATA_DIR, "bots.json"), JSON.stringify(rows));
 
     const store = new Store(selection);
     expect(store.bot(untouched.id)?.proactiveMode).toBe("proactive");
@@ -55,7 +56,7 @@ describe("proactive by default", () => {
     expect(store.bot(turnedOff.id)?.proactiveMode).toBe("off");
 
     flushOwnedFilesSync();
-    const disk = JSON.parse(readFileSync(BOTS(), "utf8")) as Array<{ id: string; proactiveMode?: string }>;
+    const disk = registrySnapshot(DATA_DIR)!;
     expect(disk.find((row) => row.id === untouched.id)?.proactiveMode).toBe("proactive");
     expect(disk.find((row) => row.id === proposer.id)?.proactiveMode).toBe("proactive");
     store.patchBot(untouched.id, { proactiveMode: "off" });

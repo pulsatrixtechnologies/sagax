@@ -34,7 +34,8 @@ import { createScreenCaptureToBot } from "./capture-screen-to-bot.mjs";
 import { CREDENTIAL_PATCH } from "./credential-patch.mjs";
 import { createDesktopCrashRecorder } from "./desktop-crash-log.mjs";
 import { buildLogBundle, logBundleFileName, sanitizeRendererLines } from "./log-bundle.mjs";
-import { installOpenAtLogin } from "./open-at-login.mjs";
+import { installOpenAtLogin, quietLoginHidesFirstWindow } from "./open-at-login.mjs";
+import { settingsFileMenuActions } from "./settings-file-menu.mjs";
 import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { flushSessionCookies } from "./session-persistence.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
@@ -2329,7 +2330,6 @@ function desktopWorkspaceForEvent(event, create = false) {
   return ensureDesktopWorkspace(owner);
 }
 
-
 ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event) => {
   event.returnValue = displayMediaGuard.begin(event.senderFrame);
 }));
@@ -2851,7 +2851,6 @@ function activeOrigin() {
   return activeEnvironment(environmentsState)?.origin ?? rendererOrigin();
 }
 
-
 // The artifact windows the Window menu names (set once they exist, below).
 let artifactWindowsMenu = { entries: () => [], show: () => false };
 
@@ -2870,6 +2869,9 @@ function refreshApplicationMenu() {
       onOpenSettings: () => {
         mainPage()?.send("app:open-settings");
       },
+      ...settingsFileMenuActions({ here: () => !desktopRemoteAccess && !activeEnvironment(environmentsState), file: () => path.join(runningDataDir ?? desktopDataDir(), "config.json"),
+        port: SERVER_PORT, token: () => desktopMutationToken, header: DESKTOP_MUTATION_HEADER, shell, fs, dialog, language: () => readDesktopLanguage(app.getPath("userData")) || "",
+      }),
       onOpenAbout: () => {
         mainPage()?.send("app:open-about");
       },
@@ -3869,10 +3871,11 @@ function mainPageWebPreferences() {
  *
  * @returns {void}
  */
-function createWindow({ deferNavigation = false } = {}) {
+function createWindow({ deferNavigation = false, quietLogin = false } = {}) {
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
   mainHiddenForPageLink = false;
+  const stayHidden = hiddenForPageLink || quietLogin;
   const primary = screen.getPrimaryDisplay();
   const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
   const restored = resolveWindowState(readWindowState(), displays.map((display) => display.workArea));
@@ -3941,7 +3944,7 @@ function createWindow({ deferNavigation = false } = {}) {
     // is ready (backgroundColor above avoids a white flash). Some Wayland
     // compositors never paint a hidden window, so a loaded page shows it too.
     const showWindow = () => {
-      if (win.isDestroyed() || win.isVisible() || desktopShutdownStarted || hiddenForPageLink) return;
+      if (win.isDestroyed() || win.isVisible() || desktopShutdownStarted || stayHidden) return;
       win.show();
     };
     win.once("ready-to-show", showWindow);
@@ -3951,7 +3954,7 @@ function createWindow({ deferNavigation = false } = {}) {
     // process. Normal startup shows from desktop:skin almost immediately;
     // this is only the bounded recovery path.
     const skinSyncFallback = setTimeout(() => {
-      if (!win.isDestroyed() && !win.isVisible()) win.show();
+      if (!win.isDestroyed() && !win.isVisible() && !stayHidden) win.show();
     }, 5_000);
     skinSyncFallback.unref?.();
     const clearSkinSyncFallback = () => clearTimeout(skinSyncFallback);
@@ -6076,7 +6079,7 @@ app.whenReady().then(async () => {
   // A cold-start action owns its first navigation. Starting the default load
   // first would let the action abort that unawaited navigation immediately.
   const deliveredOrganizationEntry = await deliverOrganizationEntry();
-  if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
+  if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow({ quietLogin: quietLoginHidesFirstWindow(app, app.getPath("userData")) });
   void upgradeSavedOrganizationServers().catch((error) => slog(`organization server upgrade failed: ${error?.message ?? error}`));
   startupPhase("workspace window created");
   // Reconcile incomplete setup and resume interrupted sign-out only after the

@@ -1,14 +1,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { consoleItems, consolePerson, consoleWriter, type ConsoleAccess } from "./console-items.ts";
+import { consoleItems, consolePerson, type ConsoleAccess } from "./console-items.ts";
 import { recordSources } from "./record-format.ts";
 import { RecordMigration } from "./record-migration.ts";
 import { PersonRecords } from "./record-store.ts";
 
-it("copies only personal notes once, preserves tags, quotes and collection order, and mirrors local writes", async () => {
+it("copies only personal notes once, preserves tags, quotes and collection order", async () => {
   const root = mkdtempSync(join(tmpdir(), "record-console-"));
   try {
     const records = new PersonRecords({ root });
@@ -32,7 +32,6 @@ it("copies only personal notes once, preserves tags, quotes and collection order
         calls.push(name);
         return { ok: true, status: 200, body: responses[name] };
       } },
-      mirror: { push: vi.fn(async () => ({ ok: true as const, scope: "me", id: "copy" })), forget: vi.fn(async () => {}) },
     };
     const auth = { kind: "session", session: { principalId: "pr_ada", idp: { sub: "ada", iss: access.issuer } } } as RequestAuth;
     expect(consolePerson(access, auth, { person: "pr_admin" })).toBeNull();
@@ -46,12 +45,8 @@ it("copies only personal notes once, preserves tags, quotes and collection order
     const manual = records.read("documents/manual")!;
     expect(manual.tags).toEqual(["work"]);
     expect(recordSources(manual.doc)[0]!.quote).toBe(content);
-    const write = consoleWriter(access);
-    write("pr_ada", records, [manual.id]);
-    await vi.waitFor(() => expect(access.mirror.push).toHaveBeenCalledWith("pr_ada", "record:documents/manual", expect.objectContaining({ scope: "me", body: manual.text })));
+    // Whole records stay local. The route wiring test covers the old mirror boundary.
     await migration.undo();
     expect(records.list()).toEqual([]);
-    write("pr_ada", records, [manual.id]);
-    await vi.waitFor(() => expect(access.mirror.forget).toHaveBeenCalledWith("pr_ada", "record:documents/manual"));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

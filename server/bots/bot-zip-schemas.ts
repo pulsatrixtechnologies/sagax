@@ -26,6 +26,7 @@ export const settingsSchema = z.object({
   voice: z.string().max(200).optional(),
   voiceNotes: z.boolean().optional(),
   voiceSpeed: z.number().finite().min(VOICE_MODE_MIN_SPEED).max(VOICE_MODE_MAX_SPEED).optional(),
+  callHistoryMessages: z.number().int().min(0).max(128).optional(),
   voiceLanguage: z.string().refine(isVoiceModeLanguage).optional(),
   emailDrafts: z.boolean().optional(),
   grokAccountConnectors: z.boolean().optional(),
@@ -62,6 +63,7 @@ export const hostSchema = z.object({
   computerOrder: z.array(z.string().max(200)).max(40).optional(),
   cloudBackend: z.enum(["box", "vps"]).optional(),
   autoStartVps: z.boolean().optional(),
+  keepDesktopRunning: z.boolean().optional(),
   cwd: z.string().max(4_096).optional(),
   browser: z.boolean().optional(),
   browserProfile: z.string().max(200).optional(),
@@ -97,3 +99,19 @@ export const sharingSchema = z.object({
 });
 export const tasksSchema = z.object({ active: z.string().max(128).optional(), tasks: z.array(z.record(z.string(), z.unknown())).max(5_000) });
 export const threadSchema = z.object({ activeLeafId: z.string().max(128).nullable().optional(), messages: z.array(z.record(z.string(), z.unknown())).max(200_000) });
+
+export const voiceFieldPolicy = {
+  voiceNotes: "settings",
+  voiceSpeed: "settings",
+  callHistoryMessages: "settings",
+  voiceLanguage: "settings",
+} as const;
+
+export function importedVoiceSettings(settings: z.infer<typeof settingsSchema>) {
+  return {
+    ...(settings.voiceNotes !== undefined ? { voiceNotes: settings.voiceNotes } : {}),
+    ...(settings.voiceSpeed !== undefined ? { voiceSpeed: settings.voiceSpeed } : {}),
+    ...(settings.callHistoryMessages !== undefined ? { callHistoryMessages: settings.callHistoryMessages } : {}),
+    ...(settings.voiceLanguage !== undefined ? { voiceLanguage: settings.voiceLanguage } : {}),
+  };
+}

@@ -263,7 +263,7 @@ function currentCatalog(signal: AbortSignal): Promise<Catalog> {
   return raced(loading, signal);
 }
 
-async function callTool(params: unknown, signal: AbortSignal): Promise<unknown> {
+async function callTool(params: unknown, signal: AbortSignal, background = false): Promise<unknown> {
   if (!isRecord(params) || typeof params.name !== "string" || (params.arguments !== undefined && !isRecord(params.arguments))) {
     throw new Refusal(-32602, "Invalid tool call");
   }
@@ -272,11 +272,12 @@ async function callTool(params: unknown, signal: AbortSignal): Promise<unknown> 
   if (params.name === SEARCH_TOOL) return (await currentCatalog(signal)).tools.search(params.arguments);
   if (params.name === DESCRIBE_TOOL) return (await currentCatalog(signal)).tools.describe(params.arguments);
   if (params.name === CALL_TOOL) {
-    const call = (await currentCatalog(signal)).tools.call(params.arguments);
+    const { tools } = await currentCatalog(signal);
+    const call = tools.call(params.arguments, background);
     if ("answer" in call) return call.answer;
     // The catalog holds only selected tools; checked again all the same.
     if (!allowed(call.name)) return { content: [{ type: "text", text: SELECTION_EXCLUDES }], isError: true };
-    return client.request("tools/call", { ...(isRecord(params._meta) ? { _meta: params._meta } : {}), name: call.name, arguments: call.arguments }, signal);
+    return client.request("tools/call", { ...(isRecord(params._meta) ? { _meta: params._meta } : {}), ...call }, signal);
   }
   // A tool listed while the catalog was small stays callable by its name.
   if (!allowed(params.name)) throw new Refusal(-32602, SELECTION_EXCLUDES);
@@ -331,7 +332,7 @@ async function resolvingCall(message: Json, signal: AbortSignal, run: () => Prom
   }
   const next = wrapped ? { ...params, arguments: { ...wrapped, name: found.name } } : { ...params, name: found.name };
   let again: unknown;
-  try { again = directory ? await callTool(next, signal) : await client.request("tools/call", next, signal); }
+  try { again = directory ? await callTool(next, signal, message.sagaxBackground === true) : await client.request("tools/call", next, signal); }
   catch (failure) {
     if (failure instanceof McpRpcError) throw new Refusal(failure.code ?? -32603, `${remoteErrorText(failure.detail)}${closeNamesSentence(close)}`);
     throw failure;
@@ -367,7 +368,7 @@ async function directed(message: Json, signal: AbortSignal): Promise<unknown> {
     const { tools, searched } = await currentCatalog(signal);
     return { tools: searched ? tools.listed(context) : tools.tools };
   }
-  if (message.method === "tools/call") return callTool(message.params, signal);
+  if (message.method === "tools/call") return callTool(message.params, signal, message.sagaxBackground === true);
   return client.request(message.method as string, message.params, signal);
 }
 
@@ -392,11 +393,11 @@ async function handle(message: Json): Promise<void> {
   if (pending.has(id)) { error(message.id, -32600, "Duplicate request ID"); return; }
   const controller = new AbortController();
   pending.set(id, controller);
-  // A tool call has no deadline of its own here: the engine keeps its own
-  // (Gemini CLI and Qwen Code wait ten minutes) and cancels through this
-  // proxy, which cancels upstream. Only the directory, mounted for engines
-  // that cannot search tools, keeps two minutes.
-  const deadline = message.method !== "tools/call" ? 30_000 : directory ? 120_000 : undefined;
+  // The caller owns the tool deadline and cancellation, including directory calls.
+  // Catalog reads retain their independent timeout.
+  const wait = message.sagaxTimeoutMs;
+  const deadline = message.method !== "tools/call" ? 30_000
+    : typeof wait === "number" && Number.isSafeInteger(wait) && wait > 0 ? wait : undefined;
   const signal = deadline === undefined ? controller.signal : AbortSignal.any([controller.signal, AbortSignal.timeout(deadline)]);
   try {
     const run = () => directory

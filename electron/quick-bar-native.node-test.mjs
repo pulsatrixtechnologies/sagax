@@ -26,6 +26,7 @@ function fixture() {
   };
   const deps = {
     platform: "darwin", version: "27.3", load: () => native,
+    createChannel: () => ({ read: (...args) => native.read(...args), close() {} }),
     screen: { getDisplayNearestPoint: () => display },
     systemPreferences: { getMediaAccessStatus: () => "granted" },
     desktopCapturer: {
@@ -38,7 +39,7 @@ function fixture() {
   return { calls, deps, native, open: (current = () => true) => createQuickBarReader(deps)?.beginPick(current) };
 }
 
-test("no native access before a current personal pick or after cancellation", () => {
+test("no native access before a current personal pick or after cancellation", async () => {
   const { deps, calls, open } = fixture();
   deps.load = () => calls.push("load");
   assert.equal(createQuickBarReader({ ...deps, platform: "linux" }), null);
@@ -47,43 +48,43 @@ test("no native access before a current personal pick or after cancellation", ()
   const f = fixture();
   const pick = f.open();
   pick.close();
-  assert.equal(pick.hover(point), null);
-  assert.equal(pick.element(point), null);
-  assert.equal(pick.selection(), null);
-  assert.equal(pick.startRegion(point), null);
+  assert.equal(await pick.hover(point), null);
+  assert.equal(await pick.element(point), null);
+  assert.equal(await pick.selection(), null);
+  assert.equal(await pick.startRegion(point), null);
   assert.deepEqual(f.calls, []);
 });
 
-test("hover requests geometry only, click and focused selection are separate", () => {
+test("hover requests geometry only, click and focused selection are separate", async () => {
   const { calls, open } = fixture();
   const pick = open();
-  assert.deepEqual(pick.hover(point), { role: item.role, frame });
-  assert.deepEqual(pick.element(point), item);
-  assert.equal(pick.selection().text, "selected");
+  assert.deepEqual(await pick.hover(point), { role: item.role, frame });
+  assert.deepEqual(await pick.element(point), item);
+  assert.equal((await pick.selection()).text, "selected");
   assert.deepEqual(calls, [["hover", -90, 30], ["element", -90, 30], ["selection", 0, 0]]);
 });
 
-test("missing trust, secure input, invalid points and unavailable targets return nothing", () => {
+test("missing trust, secure input, invalid points and unavailable targets return nothing", async () => {
   const { calls, open, native } = fixture();
   const pick = open();
   native.trusted = () => false;
-  assert.equal(pick.element(point), null);
+  assert.equal(await pick.element(point), null);
   native.trusted = () => true;
   native.secure = () => true;
-  assert.equal(pick.selection(), null);
-  assert.equal(pick.startRegion(point), null);
+  assert.equal(await pick.selection(), null);
+  assert.equal(await pick.startRegion(point), null);
   native.secure = () => false;
-  assert.equal(pick.hover({ x: NaN, y: 0 }), null);
+  assert.equal(await pick.hover({ x: NaN, y: 0 }), null);
   assert.deepEqual(calls, []);
   native.read = () => null;
-  assert.equal(pick.element(point), null);
+  assert.equal(await pick.element(point), null);
   native.read = () => JSON.stringify({ ...item, text: "" });
-  assert.equal(pick.selection(), null);
+  assert.equal(await pick.selection(), null);
 });
 
 test("mouse-up crops only the exact display in actual thumbnail pixels, once", async () => {
   const { open, calls } = fixture();
-  const finish = open().startRegion(point);
+  const finish = await open().startRegion(point);
   assert.deepEqual(calls, [["source", -90, 30]]);
   assert.deepEqual(await finish({ x: -50, y: 50 }), { app: item.app, png: Buffer.from("crop") });
   assert.deepEqual(calls.slice(1), [
@@ -96,10 +97,10 @@ test("mouse-up crops only the exact display in actual thumbnail pixels, once", a
 test("tiny or off-display drags and denied capture never request pixels", async () => {
   const { open, deps, calls } = fixture();
   const pick = open();
-  assert.equal(await pick.startRegion(point)({ x: -89, y: 32 }), null);
-  assert.equal(await pick.startRegion(point)({ x: 30, y: 50 }), null);
+  assert.equal(await (await pick.startRegion(point))({ x: -89, y: 32 }), null);
+  assert.equal(await (await pick.startRegion(point))({ x: 30, y: 50 }), null);
   deps.systemPreferences.getMediaAccessStatus = () => "denied";
-  assert.equal(await pick.startRegion(point)({ x: -50, y: 50 }), null);
+  assert.equal(await (await pick.startRegion(point))({ x: -50, y: 50 }), null);
   assert.equal(calls.length, 3);
 });
 
@@ -110,12 +111,12 @@ test("no fallback display or result after a conversation change during capture",
   const end = { x: -50, y: 50 };
   const capture = deps.desktopCapturer.getSources;
   deps.desktopCapturer.getSources = async () => [{ display_id: "1", thumbnail: (await capture())[0].thumbnail }];
-  assert.equal(await pick.startRegion(point)(end), null);
+  assert.equal(await (await pick.startRegion(point))(end), null);
   deps.desktopCapturer.getSources = capture;
-  const pending = pick.startRegion(point)(end);
+  const pending = (await pick.startRegion(point))(end);
   current = false;
   assert.equal(await pending, null);
-  assert.equal(pick.selection(), null);
+  assert.equal(await pick.selection(), null);
   assert.equal(calls.length, 4);
 });
 
@@ -123,12 +124,12 @@ test("a replacement session invalidates the old pick and any pending drag", asyn
   const { deps, calls } = fixture();
   const reader = createQuickBarReader(deps);
   const first = reader.beginPick(() => true);
-  const finish = first.startRegion(point);
+  const finish = await first.startRegion(point);
   const second = reader.beginPick(() => true);
   first.close();
   assert.equal(await finish({ x: -50, y: 50 }), null);
-  assert.equal(first.element(point), null);
-  assert.deepEqual(second.element(point), item);
+  assert.equal(await first.element(point), null);
+  assert.deepEqual(await second.element(point), item);
   assert.equal(calls.length, 2);
 });
 
@@ -137,11 +138,11 @@ test("screen refusal after prompting, secure input and capture errors discard th
   const pick = open();
   const end = { x: -50, y: 50 };
   deps.systemPreferences.getMediaAccessStatus = () => "not-determined";
-  assert.equal(await pick.startRegion(point)(end), null);
+  assert.equal(await (await pick.startRegion(point))(end), null);
   deps.systemPreferences.getMediaAccessStatus = () => "granted";
   deps.desktopCapturer.getSources = async () => { throw new Error(); };
-  assert.equal(await pick.startRegion(point)(end), null);
-  const finish = pick.startRegion(point);
+  assert.equal(await (await pick.startRegion(point))(end), null);
+  const finish = await pick.startRegion(point);
   native.secure = () => true;
   assert.equal(await finish(end), null);
 });

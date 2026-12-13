@@ -425,3 +425,14 @@ describe("a personal server on the person's own computer mounts only on their co
     expect(custom.lab).toMatchObject({ url: LOCAL_URL });
   });
 });
+
+it("mounts only the speaking person's wait and leaves other connectors on the global wait", async () => {
+  const services = { ada: { servers: {
+    nimbus: remote("https://nimbus.example/mcp", { callTimeoutMinutes: 8 }),
+    atlas: remote("https://atlas.example/mcp"),
+  } } };
+  const integrations = {};
+  await createMountPersonalMcp(() => host(services))(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "ada" });
+  expect(integrations).toMatchObject({ customTimeouts: { nimbus: 480000 } });
+  expect(integrations).not.toHaveProperty("customTimeouts.atlas");
+});

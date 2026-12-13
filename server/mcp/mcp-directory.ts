@@ -31,6 +31,7 @@
 // use directoryCallTarget to see which tool a call really runs, for tool
 // selections and approval cards.
 
+import { taskTool } from "./background-task.ts";
 import { closestToolNames, formatActionableToolError } from "../../shared/actionable-tool-error.ts";
 
 type Json = Record<string, unknown>;
@@ -692,7 +693,7 @@ export class ToolDirectory {
 
   /** call_tool: the upstream `tools/call` to send, or the answer to give
    * instead (a miss, arguments that do not fit, or the selection's refusal). */
-  call(args: unknown): { name: string; arguments: Json } | { answer: DirectoryResult } {
+  call(args: unknown, background = false): { name: string; arguments: Json; task?: Json } | { answer: DirectoryResult } {
     const name = isRecord(args) ? args.name : undefined;
     const input = isRecord(args) ? args.arguments : undefined;
     if (typeof name !== "string" || (input !== undefined && !isRecord(input))) {
@@ -710,7 +711,7 @@ export class ToolDirectory {
         next: `Nothing was run. Call ${CALL_TOOL} again with arguments that fit, or ask ${DESCRIBE_TOOL} for the exact schema.`,
       }) };
     }
-    return { name, arguments: input ?? {} };
+    return { name, arguments: input ?? {}, ...(background && taskTool(tool) ? { task: {} } : {}) };
   }
 }
 

@@ -579,6 +579,8 @@ export interface Bot {
   cloudBackend?: CloudBackend;
   /** Allow Auto to prepare/start the managed VPS container. Off by default. */
   autoStartVps?: boolean;
+  /** This bot's own desk stays on. Absent or false: stop after 10 minutes. */
+  keepDesktopRunning?: boolean;
   /** where new tasks run their shell tools; absent = the private bot workspace */
   cwd?: string;
   /** Server-derived: the folder the tools use when cwd is unset, in the
@@ -1236,6 +1238,8 @@ export interface InstanceInfo {
   cli?: string;
   /** Driver's default binary name (e.g. "claude"). */
   cliDefault?: string;
+  /** A newer release of a command-line tool this person installed. A click updates it. */
+  cliToolUpdate?: { state: "offered"; current: string; latest: string };
   /** Absolute paths of every default binary found on PATH, PATH order. */
   cliCandidates?: string[];
   /** Server-owned Claude profile; a saved directory does not prove sign-in. */

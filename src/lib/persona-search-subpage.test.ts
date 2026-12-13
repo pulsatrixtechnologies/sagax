@@ -2,7 +2,7 @@
 // lands on the sub-page that holds the matched option, not on the section's
 // first sub-page.
 import { describe, expect, it } from "vitest";
-import { personaPagesMatching, personaSubPageForQuery, settingsSwitchForQuery } from "./persona-search";
+import { personaPagesMatching, personaSubPageForQuery, profileSwitchMayTakeHit, settingsSwitchForQuery } from "./persona-search";
 import { PERSONA_CATEGORIES, type PersonaCategory } from "./persona-sections";
 
 const label = (page: PersonaCategory) => page;
@@ -77,5 +77,19 @@ describe("search names the switches General holds in place (#3398)", () => {
     expect(settingsSwitchForQuery("collab", ["Collaboration"])).toBeNull();
     expect(settingsSwitchForQuery("collab")).toBe("collaboratorsCreateRoutines");
     expect(settingsSwitchForQuery("notifications", ["Notifications"])).toBe("notifyMe");
+  });
+  // #3398: the row's help text is not the switch's name. "m" is in "managers"
+  // and "create" is in the label, and neither query names the switch.
+  it("does not let a short or generic query mark an in-place switch", () => {
+    expect(profileSwitchMayTakeHit("botCollaboratorsCreateRoutines", "m")).toBe(false);
+    expect(profileSwitchMayTakeHit("botCollaboratorsCreateRoutines", "create")).toBe(false);
+    expect(profileSwitchMayTakeHit("botCollaboratorsCreateRoutines", "rate")).toBe(false);
+    expect(profileSwitchMayTakeHit("botNotifyMe", "m")).toBe(false);
+    expect(profileSwitchMayTakeHit("botDailyBrief", "m")).toBe(false);
+    expect(profileSwitchMayTakeHit("botCollaboratorsCreateRoutines", "collaborators")).toBe(true);
+    expect(profileSwitchMayTakeHit("botNotifyMe", "notifications")).toBe(true);
+    expect(profileSwitchMayTakeHit("botDailyBrief", "brief")).toBe(true);
+    expect(profileSwitchMayTakeHit("botCollaboratorsCreateRoutines", "")).toBe(true);
+    expect(profileSwitchMayTakeHit("theme", "m")).toBe(true);
   });
 });

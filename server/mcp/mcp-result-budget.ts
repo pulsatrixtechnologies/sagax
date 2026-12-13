@@ -24,12 +24,18 @@ export function customMcpResultBudgets(cfg: AppConfig, names: readonly string[])
 /** Give a turn the person's own MCP servers (when there are any) and the
  * result limits those servers set, kept apart from the specs. */
 export function attachCustomMcp(
-  integrations: Pick<NonNullable<SendTurnInput["integrations"]>, "custom" | "customResultBudgets">,
+  integrations: Pick<NonNullable<SendTurnInput["integrations"]>, "custom" | "customResultBudgets" | "customTimeouts">,
   custom: Record<string, McpServerSpec>,
   cfg: AppConfig,
 ): void {
   if (!Object.keys(custom).length) return;
   integrations.custom = custom;
+  const waits: Record<string, number> = {};
+  for (const name of Object.keys(custom)) {
+    const parsed = parseStoredMcpServer(name, cfg.mcpServers?.[name]);
+    if (parsed.ok && parsed.server.callTimeoutMinutes) waits[name] = parsed.server.callTimeoutMinutes * 60_000;
+  }
+  if (Object.keys(waits).length) integrations.customTimeouts = waits;
   const budgets = customMcpResultBudgets(cfg, Object.keys(custom));
   if (Object.keys(budgets).length) integrations.customResultBudgets = budgets;
 }

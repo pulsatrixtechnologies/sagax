@@ -1,0 +1,126 @@
+import { createQuickBarReader } from "./quick-bar-native.mjs";
+
+function privateTarget(target) {
+  return target?.kind === "privateBot" && target.roomId == null &&
+    ["account", "viewer", "botId", "threadId"].every(key =>
+      typeof target[key] === "string" && target[key].trim());
+}
+
+function content(kind, value) {
+  if (!value?.app?.trim()) return null;
+  const { app, text = "", title = "", png } = value;
+  if (kind === "region") return png?.length ? { kind, app, png } : null;
+  if (kind === "selection") return text.trim() ? { kind, app, text } : null;
+  return title.trim() || text.trim() ? { kind, app, title, text } : null;
+}
+
+// Main only. Bind userAction to a trusted local gesture, never to a bot
+// command. currentTarget is the host's live private conversation, including
+// a revision that changes on navigation even if the person comes back.
+export function createPickSession({ currentTarget, onPick, onClose, ...deps }) {
+  const reader = createQuickBarReader(deps);
+  if (!reader) return null;
+  let active;
+  function userAction(event, mode) {
+    if (event?.isTrusted !== true || !["voice", "chat"].includes(mode)) return null;
+    active?.cancel();
+    const origin = currentTarget();
+    if (!privateTarget(origin) || origin.revision == null) return null;
+    const { account, viewer, botId, threadId, revision } = origin;
+    const target = Object.freeze({ account, viewer, botId, threadId, revision });
+    let pick, idle, hovering, drag;
+    let choosing = false;
+    const pending = new Set();
+
+    function close(reason) {
+      if (active !== session) return;
+      active = null;
+      clearTimeout(idle);
+      for (const stop of pending) stop(null);
+      pick?.close();
+      onClose(reason);
+    }
+    function current() {
+      if (active !== session) return false;
+      const live = currentTarget();
+      if (privateTarget(live) && Object.keys(target).every(key => live[key] === target[key])) return true;
+      close("cancelled");
+      return false;
+    }
+    function activity() {
+      if (!current()) return false;
+      clearTimeout(idle);
+      idle = setTimeout(() => close("idle"), 15_000);
+      return true;
+    }
+    async function read(operation) {
+      if (!current()) return null;
+      let stop;
+      const cancelled = new Promise(resolve => { stop = resolve; });
+      pending.add(stop);
+      const timer = setTimeout(() => {
+        if (current()) close("timeout");
+      }, 750);
+      try {
+        return await Promise.race([operation(), cancelled]);
+      } catch {
+        if (current()) close("unavailable");
+        return null;
+      } finally {
+        pending.delete(stop);
+        clearTimeout(timer);
+      }
+    }
+    async function choose(kind, operation) {
+      if (choosing || !activity()) return;
+      choosing = true;
+      if (hovering) await hovering;
+      const value = await read(operation);
+      if (!current()) return;
+      const result = content(kind, value);
+      try {
+        if (result) onPick(target, result);
+      } finally {
+        close(result ? "picked" : "unavailable");
+      }
+    }
+    const session = {
+      cancel: () => close("cancelled"),
+      keyDown(key) { if (key === "Escape") close("cancelled"); },
+      activity,
+      async hover(point) {
+        if (choosing || drag || !activity() || hovering) return null;
+        hovering = read(() => pick.hover(point));
+        const frame = await hovering;
+        hovering = null;
+        return current() && !choosing && !drag ? frame : null;
+      },
+      element(point) {
+        const at = { ...point };
+        if (!drag) return choose("element", () => pick.element(at));
+      },
+      selection() {
+        if (!drag) return choose("selection", () => pick.selection());
+      },
+      // Mouse-up can arrive before AX has identified the drag origin.
+      startRegion(point) {
+        if (choosing || drag || !activity()) return;
+        const start = { ...point };
+        drag = Promise.resolve(hovering).then(() => read(() => pick.startRegion(start)));
+      },
+      finishRegion(point) {
+        if (!drag) return;
+        const end = { ...point };
+        return choose("region", async () => (await drag)?.(end));
+      },
+    };
+    active = session;
+    pick = reader.beginPick(current, () => close("secure"));
+    if (!pick || !activity()) {
+      close("unavailable");
+      return null;
+    }
+    return session;
+  }
+  return { userAction };
+}

@@ -6,7 +6,8 @@ import { botShowsUnread } from "@/lib/bot-unread";
 import { brand } from "@/lib/brand";
 import { useAppTheme } from "../floating-bots/theme";
 import { handleQuickAction, ownBots, quickAnswer, type Session } from "./session";
-import type { QuickMenu } from "./protocol";
+import { useQuickVoice } from "./useQuickVoice";
+import type { QuickAction, QuickMenu } from "./protocol";
 
 export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
   const bridge = window.ogb?.quickBar;
@@ -19,12 +20,25 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
     setSession(next);
   }
   const viewer = useStoreSelector(s => viewerActorId(s.config));
+  const { voice, handle } = useQuickVoice(session?.viewer === viewer ? session : null);
+  const voiceHandler = useRef(handle);
+  voiceHandler.current = handle;
   const bots = useStoreSelector(s => bridge && session ? s.bots : null);
   const stream = useStreamSelector(s => session ? s.streaming[session.threadId] : undefined);
   const theme = useAppTheme();
   const locale = activeLocale();
-  useEffect(() => bridge?.subscribe(action => {
+  useEffect(() => bridge?.subscribe(function receive(action: QuickAction) {
     const state = get();
+    if (action.kind === "voiceHelp" || action.kind === "call" || action.kind === "callText" || action.kind === "dictate") {
+      const current = live.current;
+      if (!current || current.viewer !== viewerActorId(state.config) || current.botId !== action.botId) return;
+      const bot = ownBots(state.bots, current.viewer).find(b => b.id === action.botId);
+      if (!bot) return;
+      if (action.kind === "callText" && bot.threadId !== current.threadId) publish({ ...current, threadId: bot.threadId });
+      voiceHandler.current(action, text => receive({ kind: "send", botId: bot.id, text }),
+        () => dispatch({ type: "toggleAppSettings", open: true, section: "providers" }));
+      return;
+    }
     const next = handleQuickAction(action, live.current, state.bots, viewerActorId(state.config), showThreads, dispatch, (first, sendId) => {
       if (live.current?.first === first) publish({ ...live.current, error: sendId });
     });
@@ -46,10 +60,10 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
     }
     bridge?.snapshot({
       bots: mine.map(({ id, name, color, title, mascotLook }) => ({ id, name, color, title, mascotLook })),
-      selected: bot.id, locale, app: brand().name, theme,
+      voice, selected: bot.id, locale, app: brand().name, theme,
       answer: quickAnswer(bot, session, stream),
     });
-  }, [bridge, bots, viewer, session, locale, stream, theme]);
+  }, [bridge, bots, viewer, session, locale, stream, theme, voice]);
   return null;
 }
 

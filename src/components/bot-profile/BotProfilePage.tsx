@@ -646,10 +646,13 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
     rootRef,
     pages,
     tabOf,
-    view: `${tab}/${page ?? ""}`,
+    view: tab,
+    page,
     onOpenCategory: openCategory,
     // the search filters the General tab (it holds the card) and marks the switch
     rootFor: (query) => (settingsSwitchSelector(query) ? '[data-bot-profile-panel="general"]' : null),
+    bot,
+    defaults: state.config?.newBotDefaults?.profile,
   });
 
   const tabs: readonly BotProfileTab[] = BOT_PROFILE_TABS.filter(tabShown);

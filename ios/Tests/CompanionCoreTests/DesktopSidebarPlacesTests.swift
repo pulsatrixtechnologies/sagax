@@ -82,7 +82,9 @@ final class DesktopSidebarPlacesTests: XCTestCase {
         let names = ["Orion", "Liora", "Aurora", "Sirius", "Vera", "Celeste", "Ciel", "Rigel"]
         let bots = names.map { name -> Bot in var b = bot(name.lowercased()); b.name = name; return b }
         let browse = DesktopComposeTo.rows(mode: .browse, bots: bots, canCreateBots: true)
-        XCTAssertEqual(browse.count, 3 + 6)
+        // two create rows, as on the Mac (Create new Bot, Create group chat): the
+        // third, the wizard, left with #2092 [M-20261209-044]
+        XCTAssertEqual(browse.count, 2 + 6)
         XCTAssertEqual(browse.last, .bot("celeste"))
         let group = DesktopComposeTo.rows(mode: .group, bots: bots, canCreateBots: true)
         XCTAssertEqual(group, [.createGroup] + ["orion", "liora", "aurora", "sirius", "vera", "celeste"].map { .bot($0) })
@@ -99,7 +101,10 @@ final class DesktopSidebarPlacesTests: XCTestCase {
         XCTAssertEqual(DesktopComposeTo.bots(all, viewerId: "local-owner", query: "").map(\.id), ["orion", "lux"])
         XCTAssertEqual(DesktopComposeTo.bots(all, viewerId: "local-owner", query: " analy ").map(\.id), ["orion"])
         let bots = DesktopComposeTo.bots(all, viewerId: "local-owner", query: "")
-        XCTAssertEqual(DesktopComposeTo.rows(mode: .browse, bots: bots, canCreateBots: true), [.createBot, .createBotWizard, .createGroup, .bot("orion"), .bot("lux")])
+        // The Mac lists the quick creation only since 2026-11-06 (ComposeToPicker.tsx
+        // `composeRows`, #2092: "the guided wizard stays in New bot"); the wizard row
+        // this expected was the Mac's of 2026-10-26 [M-20261209-044].
+        XCTAssertEqual(DesktopComposeTo.rows(mode: .browse, bots: bots, canCreateBots: true), [.createBot, .createGroup, .bot("orion"), .bot("lux")])
         XCTAssertEqual(DesktopComposeTo.rows(mode: .browse, bots: bots, canCreateBots: false).first, .createGroup)
         XCTAssertEqual(DesktopComposeTo.rows(mode: .group, bots: bots, canCreateBots: true), [.createGroup, .bot("orion"), .bot("lux")])
         XCTAssertEqual(DesktopComposeTo.move(0, by: -1, count: 4), 3)

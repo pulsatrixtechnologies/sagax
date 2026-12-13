@@ -18,7 +18,7 @@ import { SkillDetailActions, SkillDetails } from "./plainParts";
 import { removeSkill } from "./removeSkill";
 import type { ManagedSkill, ManagedSkills, SkillRowActions } from "./types";
 
-export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plain: boolean }): {
+export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain, modal }: { plain: boolean; modal?: boolean }): {
   rowActions: SkillRowActions;
   /** the open skill and the review before a skill is switched on */
   overlays: ReactNode;
@@ -71,6 +71,7 @@ export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plai
     <>
       {editing && (
         <SkillEditorPage
+          modal={modal}
           botId={bot.id}
           target={editing}
           onClose={() => setEditing(null)}
@@ -86,6 +87,7 @@ export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plai
       {/* after the open skill, so Turn on from it shows its review on top */}
       {skillWrites && reviewing && (
         <SkillReviewDialog
+          modal={modal}
           skill={reviewing.skill}
           text={reviewing.text}
           error={error}

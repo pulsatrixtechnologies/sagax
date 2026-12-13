@@ -8,6 +8,24 @@ import { cleanModeModels, type ModeModels } from "../../shared/mode-models.ts";
 import { cleanSummaryModel, followUpCarrier, type SummaryModel } from "../../shared/summary-choice.ts";
 import { draftFollowUpLines } from "../messages/summary-follow-ups.ts";
 import { summaryChoiceRefusal } from "../messages/summary-use.ts";
+import { visibleProviderInstances, type Host } from "./instancesForViewer.ts";
+
+type ListedInstance = { instanceId: string; models?: { options?: ReadonlyArray<{ id?: string }> } };
+
+/** Models on one owner's visible provider rows. A row that exists only in
+ * the global registry is not on that list. */
+export function modelsOnOwnerRows(host: Host, owner: string | null): SummaryModel[] {
+  const listed: ListedInstance[] = typeof host.registry?.instances === "function" ? host.registry.instances() : [];
+  const visible = visibleProviderInstances(host, owner, listed);
+  const out: SummaryModel[] = [];
+  for (const instance of visible) {
+    for (const option of instance.models?.options ?? []) {
+      if (typeof option?.id !== "string" || !option.id) continue;
+      out.push({ instanceId: instance.instanceId, model: option.id });
+    }
+  }
+  return out;
+}
 
 type InstallationSettings = {
   summaryModel?: unknown;
@@ -43,7 +61,7 @@ export interface SummaryTaskDeps {
   botOwner: (bot: { ownerUserId?: unknown } | null | undefined) => string;
   saveInstallation: (value: SummaryModel | null) => void;
   savePerson: (owner: string, value: SummaryModel | null) => void;
-  offered: () => readonly SummaryModel[];
+  offered: (owner: string | null) => readonly SummaryModel[];
   assigned: (value: SummaryModel) => boolean;
   policyRefusal: (instanceId: string) => string | undefined;
   instance: (instanceId: string) => WriterInstance | undefined;
@@ -66,11 +84,16 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
     const owner = deps.personOwner(deps.botOwner(bot));
     return owner ? cleanSummaryModel(deps.person(owner).summaryModel) : null;
   }
-  function writerRefusal(choice: SummaryModel): string | null {
+  function rowsOwner(who: string | null | "installation" | { ownerUserId?: unknown } | undefined): string | null {
+    if (who == null || who === "installation") return null;
+    if (typeof who === "string") return deps.kind() === "perspicax" ? who : null;
+    return deps.kind() === "perspicax" ? deps.personOwner(deps.botOwner(who)) : null;
+  }
+  function writerRefusal(choice: SummaryModel, who?: string | null | "installation" | { ownerUserId?: unknown }): string | null {
     const live = deps.instance(choice.instanceId);
     return summaryChoiceRefusal({
       choice,
-      offered: deps.offered(),
+      offered: deps.offered(rowsOwner(who)),
       assigned: deps.assigned(choice),
       policyRefusal: deps.policyRefusal(choice.instanceId),
       writer: live ? { enabled: live.enabled !== false, canWrite: typeof live.generateText === "function" } : null,
@@ -105,7 +128,7 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
   function botTitleEngine(bot: TitleBot, instance: WriterInstance): { generateText?: WriterInstance["generateText"] } {
     const summary = summaryModelFor(bot);
     if (summary) {
-      if (writerRefusal(summary)) return { generateText: async () => "" };
+      if (writerRefusal(summary, bot)) return { generateText: async () => "" };
       const target = deps.instance(summary.instanceId);
       if (!target?.generateText) return { generateText: async () => "" };
       const call = deps.book(bot, target, "title");
@@ -120,7 +143,7 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
   async function draftSummaryFollowUps(bot: TitleBot, threadId: string, text: string, turnId?: string): Promise<void> {
     const summary = summaryModelFor(bot);
     if (!summary || followUpCarrier(summary, deps.followUpsEnabled(bot)) !== "summary") return;
-    if (writerRefusal(summary)) return;
+    if (writerRefusal(summary, bot)) return;
     const instance = deps.instance(summary.instanceId);
     if (!instance?.generateText) return;
     const lines = await draftFollowUpLines(text, deps.book(bot, instance, "follow-up"), summary.model);
@@ -143,14 +166,10 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
     draftSummaryFollowUps,
     route: {
       read: summaryModelOf,
-      refusal: (value: SummaryModel) => summaryChoiceRefusal({
-        choice: value,
-        offered: deps.offered(),
-        assigned: deps.assigned(value),
-        policyRefusal: deps.policyRefusal(value.instanceId),
-      }),
+      refusal: (owner: string | "installation", value: SummaryModel) => writerRefusal(value, owner),
       save(owner: string | "installation", value: SummaryModel | null) {
         const next = value === null ? null : cleanSummaryModel(value);
+        if (next && writerRefusal(next, owner)) return;
         if (owner === "installation") deps.saveInstallation(next);
         else if (next) deps.savePerson(owner, next);
         else deps.savePerson(owner, null);

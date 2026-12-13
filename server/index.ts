@@ -1610,7 +1610,7 @@ import { accountPickText, accountSwitchSettingOf, type AccountPick } from "../sh
 import { createAccountMeter } from "./usage/account-meter.ts";
 import { createAccountSwitch } from "./usage/account-switch-host.ts";
 import { type ModeModels } from "../shared/mode-models.ts";
-import { createSummaryTasks } from "./index-leaves/summary-tasks.ts";
+import { createSummaryTasks, modelsOnOwnerRows } from "./index-leaves/summary-tasks.ts";
 import { outcomeOfSettledTurn } from "./usage/learned-routing.ts";
 import { createUsageForecast } from "./usage/usage-forecast.ts";
 import { addedAccount, providerFirstAccount } from "../shared/added-account.ts";
@@ -12396,7 +12396,7 @@ const summaryTasks = createSummaryTasks({
     cfg.summaryModel = next;
   },
   savePerson: (owner, next) => personSettings.setSummaryModel(owner, next),
-  offered: () => registry.instances().flatMap((instance) => (instance.models?.options ?? []).map((option) => ({ instanceId: instance.instanceId, model: option.id }))),
+  offered: (owner) => modelsOnOwnerRows(getLeafHost(), owner),
   assigned: (value) => !hostedModels || hostedModels.allows(value),
   policyRefusal: (instanceId) => {
     const live = registry.get(instanceId);
@@ -18056,7 +18056,7 @@ const sideJobs = createSideJobs({
   // read from the file as it is now, like the sign-in list: a helper removed from config.json stops being used at once
   helper: cacheUntilConfigChanges((config) => helperSelection(config)),
   ...(hostedModels ? { modelAllowed: (selection: ModelSelection) => hostedModels.allows(selection) } : {}),
-  summaryRefusal: (choice) => summaryTasks.writerRefusal(choice),
+  summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot),
   assertWithinBudget: () => assertWithinBudget(cfg, DATA_DIR),
   book: bookTurnUsage,
   log: (line) => console.log(line),

@@ -181,7 +181,7 @@ describe("GET/PUT /api/me/models", () => {
       favorites: () => [], saveFavorites: () => {},
       summaryModel: {
         read: (owner) => kept.get(owner) ?? null,
-        refusal: (value) => value.model === "nimbus-paid" || value.instanceId === "missing" ? "Choose a model from the provider list." : null,
+        refusal: (_owner, value) => value.model === "nimbus-paid" || value.instanceId === "missing" ? "Choose a model from the provider list." : null,
         save: (owner, value) => { kept.set(owner, value); },
       },
     });

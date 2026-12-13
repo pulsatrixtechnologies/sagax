@@ -100,7 +100,7 @@ export interface SideJobsDeps {
   /** The person's summary model, when they have chosen one. Absent: the bot's own. */
   summaryModel?: (bot: SideJobBot) => SummaryModel | null;
   /** Why a chosen summary model must not run, or null. Absent: the checks below. */
-  summaryRefusal?: (choice: SummaryModel) => string | null;
+  summaryRefusal?: (choice: SummaryModel, bot: SideJobBot) => string | null;
 }
 
 export interface SideJobs {
@@ -131,7 +131,7 @@ function chosenCompactionWriter(
 ): { status: "unset" } | { status: "blocked" } | { status: "ready"; call: TextCall; model: string } {
   const summary = deps.summaryModel?.(bot) ?? null;
   if (!summary) return { status: "unset" };
-  if (deps.summaryRefusal?.(summary)) return { status: "blocked" };
+  if (deps.summaryRefusal?.(summary, bot)) return { status: "blocked" };
   const instance = deps.instance(summary.instanceId);
   if (!instance || !instance.enabled || deps.refusal(instance)) return { status: "blocked" };
   if (deps.modelAllowed && !deps.modelAllowed({ instanceId: summary.instanceId, model: summary.model })) return { status: "blocked" };

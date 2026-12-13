@@ -100,8 +100,8 @@ export interface ModelSwitchRouteDeps {
   /** [M-20261211-005] The owner's summary model. Null clears it. */
   summaryModel?: {
     read(owner: string | "installation"): SummaryModel | null;
-    /** Why this choice cannot be saved, or null. Absent: a well-shaped pair is saved. */
-    refusal?(value: SummaryModel): string | null;
+    /** Why this choice cannot be saved for this owner, or null. Absent: a well-shaped pair is saved. */
+    refusal?(owner: string | "installation", value: SummaryModel): string | null;
     save(owner: string | "installation", value: SummaryModel | null): void;
   };
   /** Learned account routing for this person. Off until they turn it on. */
@@ -144,7 +144,7 @@ export function createModelSwitchRoutes(deps: ModelSwitchRouteDeps): RouteHandle
       return json(res, 400, { error: "summaryModel is { instanceId, model }, or null." });
     }
     if (cleanSummary) {
-      const why = deps.summaryModel!.refusal?.(cleanSummary);
+      const why = deps.summaryModel!.refusal?.(owner, cleanSummary);
       if (why) return json(res, 400, { error: why });
     }
     const switches = body && typeof body === "object" && Array.isArray(body.disabledModels);

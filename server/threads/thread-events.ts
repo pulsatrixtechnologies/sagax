@@ -111,7 +111,12 @@ export function readRecentLines<T>(file: string, limit: number, valid: RecordGua
       const start = Math.max(0, position - Math.min(READ_CHUNK, remaining));
       const length = position - start;
       const chunk = Buffer.allocUnsafe(length);
-      const read = readSync(fd, chunk, 0, length, start);
+      let read = 0;
+      while (read < length) {
+        const bytes = readSync(fd, chunk, read, length - read, start + read);
+        if (bytes === 0) break;
+        read += bytes;
+      }
       if (read <= 0) break;
       const got = chunk.subarray(0, read);
       chunks.unshift(got);

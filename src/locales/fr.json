@@ -12367,6 +12367,8 @@
   "outbound.call.event.resume": "De retour sur l'appel",
   "outbound.call.recording": "Enregistrement",
   "outbound.call.downloadRecording": "Télécharger l'enregistrement",
+  "outbound.call.excluded": "Ce numéro figure sur la liste des numéros à ne pas appeler de ton organisation.",
+  "outbound.call.voicemailUnavailable": "Impossible de laisser un message vocal pendant cet appel.",
   "outbound.call.copyTranscript": "Copier la transcription",
   "outbound.call.more": "Options de l'appel",
   "outbound.call.close": "Fermer la carte d'appel",

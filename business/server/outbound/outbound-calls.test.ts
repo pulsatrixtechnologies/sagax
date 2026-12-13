@@ -319,3 +319,56 @@ describe("maskTransferEvents", () => {
     expect(out[1]!.detail).toBe("1234567");
   });
 });
+
+// Keep preflight warnings, policy refusals and diagnostic data separate on the card.
+it("shows an exclusion without dialing, including a new exclusion after approval", async () => {
+  const card = vi.fn(() => "m1");
+  const run = () => placePhoneCall({ ...deps(), card }, CTX, ARGS);
+  calls.updateSettings({ addDoNotCall: ARGS.to });
+  await run();
+  expect(voice).not.toHaveBeenCalled();
+  expect(card).toHaveBeenCalledWith(expect.objectContaining({ status: "denied", callRefusal: "organization" }), undefined);
+  calls.updateSettings({ removeDoNotCall: ARGS.to });
+  await run();
+  const row = calls.pending(CTX.principalId)[0]!;
+  calls.answer(CTX.principalId, row.id, "call", undefined, ARGS.to, true);
+  calls.updateSettings({ addDoNotCall: ARGS.to });
+  await run();
+  expect(card).toHaveBeenLastCalledWith(expect.objectContaining({ id: row.id, status: "denied", callRefusal: "organization" }), "m1");
+  expect(real()).toHaveLength(0);
+});
+
+it.each([["Disable", true], ["DetectMessageEnd", false], [undefined, false]] as const)("reads voicemail availability before dialing (%s)", async (detection, unavailable) => {
+  voice.mockResolvedValueOnce({ ok: true, value: JSON.stringify({ request: { form: { MachineDetection: detection } } }) });
+  await placePhoneCall(deps(), CTX, { ...ARGS, voicemail: "Call back." });
+  const preview = callCard(calls.pending(CTX.principalId)[0]!, "Rocket");
+  expect(Boolean(preview.voicemailUnavailable)).toBe(unavailable);
+  expect(preview.voicemail).toBe(unavailable ? undefined : "Call back.");
+  expect(real()).toHaveLength(0);
+});
+
+it("uses the conversation, never the provider error, for a failed placement", async () => {
+  await placePhoneCall(deps(), CTX, ARGS);
+  const row = calls.pending(CTX.principalId)[0]!;
+  calls.answer(CTX.principalId, row.id, "call", undefined, ARGS.to, true);
+  voice.mockResolvedValueOnce({ ok: false, error: "provider details" });
+  await placePhoneCall(deps(), CTX, ARGS);
+  expect(callCard(calls.get(row.id)!, "Rocket")).toMatchObject({ status: "failed", conversationId: CTX.threadId });
+});
+
+it("publishes a warning before an automatic call with no machine detection", async () => {
+  const order: string[] = [];
+  const preview = { dry_run: true, mode: "conversation", request: { path: "/Calls.json", form: { From: "+15145550143", To: ARGS.to, Url: "preview" } } };
+  await placePhoneCall({ ...deps(), autoPlace: true,
+    voice: async args => {
+      if (args.dry_run) return { ok: true, isError: false, value: { content: [{ type: "text", text: JSON.stringify(preview) }] } };
+      order.push("dial");
+      return { ok: true, isError: false, value: { sid: SID } };
+    },
+    card: row => {
+      if (callCard(row, "Rocket").voicemailUnavailable) order.push("warning");
+      return "m1";
+    },
+  }, CTX, ARGS);
+  expect(order.slice(0, 2)).toEqual(["warning", "dial"]);
+});

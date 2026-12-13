@@ -233,7 +233,9 @@ describe("voice_call becomes place_phone_call by every entry point", () => {
     expect((await relayCall(mcp, ENTRIES.call_tool!(MESSAGE))).text).toContain("Phone calls are off");
     expect(sent).toEqual([]);
     expect(voiceCalls).toEqual([]);
-    expect(card()).toBeUndefined();
+    // A blocked request now explains the exclusion without offering approval or contacting the line.
+    expect(card()).toMatchObject({ status: "denied", callRefusal: "organization" });
+    expect(wiring.calls.pending(PERSON)).toHaveLength(0);
   });
 
   it("a dry run sends nothing and still goes to Perspicax; another tool is untouched; a harness call is not redirected", async () => {

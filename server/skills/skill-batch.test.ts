@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { runSkillBatch } from "./skill-batch-stage.ts";
-import { settleSkillBatch, skillBatchDigest, skillBatchPlan, skillBatchResults, skillBatchUsesOneCard } from "./skill-batch.ts";
+import { redactSkillBatch, settleSkillBatch, skillBatchDigest, skillBatchPlan, skillBatchResults, skillBatchUsesOneCard } from "./skill-batch.ts";
 
 const skill = (name: string) => `---\nname: ${name}\ndescription: Notes for ${name}.\n---\n\n# ${name}\n`;
 
@@ -110,4 +110,19 @@ describe("one approval card for several installs that already need one", () => {
       expect(partial.items[1]?.detail).toBe("disk full");
     }
   });
+});
+
+it("keeps the stored batch intact when one displayed preview changes", () => {
+  const batch = ["alpha", "beta"].map(name => ({
+    name, action: "create" as const, stagedId: name, gist: name, preview: name,
+    sha256: createHash("sha256").update(name).digest("hex"),
+  }));
+  const request = { ...batch[0]!, batch, version: 1 as const, createdAt: 0, warnings: [],
+    botId: "bot", threadId: "thread", requestId: "r", sha256: skillBatchDigest(batch) };
+  const shown = redactSkillBatch(request, text => text === "beta" ? "hidden" : text);
+  expect(shown.sha256).toBeUndefined();
+  expect(shown.batch?.[1]?.sha256).toBeUndefined();
+  expect(shown.batch?.[0]?.sha256).toBe(batch[0]!.sha256);
+  expect(request.batch[1]?.preview).toBe("beta");
+  expect(redactSkillBatch(request, text => text).sha256).toBe(request.sha256);
 });

@@ -31,7 +31,7 @@ function batchOutcomeLabel(outcome: SkillBatchOutcome | undefined): string {
   return t("approval.skillBatch.waiting");
 }
 
-function SkillBatchLines({ items }: { items: readonly SkillBatchCardItem[] }) {
+function SkillBatchLines({ items, settled }: { items: readonly SkillBatchCardItem[]; settled: boolean }) {
   return (
     <ul className="mt-1 flex flex-col gap-1" data-skill-batch="">
       {items.map((item) => (
@@ -40,7 +40,7 @@ function SkillBatchLines({ items }: { items: readonly SkillBatchCardItem[] }) {
             {item.action === "create" ? t("approval.action.enable") : t("approval.action.update")} {item.name}
           </span>{" "}
           <span className="shrink-0 text-ink-secondary">
-            {batchOutcomeLabel(item.outcome)}
+            {settled && (!item.outcome || item.outcome === "waiting") ? t("skillRequest.unknownSource") : batchOutcomeLabel(item.outcome)}
             {item.detail ? ` ${item.detail}` : ""}
           </span>
           <div className="text-ink-secondary">{t("skillRequest.source", { source: item.source || t("skillRequest.unknownSource") })}</div>
@@ -56,11 +56,13 @@ function SkillBatchLines({ items }: { items: readonly SkillBatchCardItem[] }) {
 export function ProposalBody({
   text,
   skillRequest,
+  settled = false,
   ariaLabel,
 }: {
   /** the card's complete text (its subtitle, or the pending detail) */
   text?: string;
   skillRequest?: SkillRequestCardData;
+  settled?: boolean;
   /** aria-label of the complete text once shown */
   ariaLabel: string;
 }) {
@@ -74,7 +76,7 @@ export function ProposalBody({
   const warnings = batch?.every(item => item.warnings) ? [] : skillRequest?.warnings.filter((warning) => warning.trim()) ?? [];
   return (
     <div data-proposal-body="">
-      {batch && <SkillBatchLines items={batch} />}
+      {batch && <SkillBatchLines items={batch} settled={settled} />}
       {summary && (
         <p data-proposal-summary="" className="mt-1 line-clamp-2 break-words text-[13px] leading-snug text-ink-secondary" title={withoutRecordLinks(summary)}>
           <CardRecordText text={summary} />

@@ -42,14 +42,11 @@ function resolveSkillRequest(args: {
     return { claimed: true, status: 403, error: "this skill request belongs to a different bot" };
   }
   if (Array.isArray(request.batch) && request.batch.length > 1) {
-    if (card.answered || card.dismissed) {
-      return {
-        claimed: true, outcome: card.answered === "allow" ? "allowed-once" : "rejected", alreadySettled: true,
-        ...(card.answered ? { skillReceipt: skillReceipt(card) } : {}),
-      };
-    }
+    // A replay may follow a crash between a write and the receipt. Cleanup
+    // reports installed stages from the manifest without applying them again.
+    const replay = Boolean(card.answered || card.dismissed);
     const settled = settleSkillBatch({
-      behavior: args.behavior === "allow" ? "allow" : "deny",
+      behavior: !replay && args.behavior === "allow" ? "allow" : "deny",
       reviewedSha256: args.reviewedSha256,
       items: request.batch,
       apply: (item) => {
@@ -57,21 +54,25 @@ function resolveSkillRequest(args: {
         if (applied && typeof applied === "object" && "error" in applied) return { ok: false, error: String(applied.error) };
         return { ok: true };
       },
-      reject: (item) => { rejectStagedSkillWrite(args.botId, item.stagedId); },
+      reject: (item) => rejectStagedSkillWrite(args.botId, item.stagedId),
     });
     if (!settled.ok) return { claimed: true, status: 409, error: settled.error };
+    const allowed = settled.items.some(item => item.outcome === "installed")
+      || (replay ? card.answered === "allow" && !settled.items.every(item => item.outcome === "refused") : args.behavior === "allow");
+    const outcome = allowed ? "allowed-once" : "rejected";
     const receipt = skillBatchCopy(settled.items, true);
     const patched = host.store.patchMessage(args.threadId, message.id, {
       card: {
         ...card,
         ...receipt,
         skillRequest: { ...request, batch: settled.items },
-        answered: args.behavior === "allow" ? "allow" : "deny",
+        answered: allowed ? "allow" : "deny",
         dismissed: false,
         held: undefined,
       },
     });
     if (!patched) return { claimed: true, status: 409, error: "the learned-skill approval card is no longer available" };
+    if (replay) return { claimed: true, outcome, alreadySettled: true, skillReceipt: skillReceipt(patched.card) };
     appendDecision(DATA_DIR, {
       threadId: args.threadId,
       requestId: args.requestId,
@@ -82,7 +83,7 @@ function resolveSkillRequest(args: {
       decision: args.behavior === "allow" ? "user-approved" : "user-denied",
       source: "user",
     });
-    return { claimed: true, outcome: args.behavior === "allow" ? "allowed-once" : "rejected", skillReceipt: skillReceipt(patched.card) };
+    return { claimed: true, outcome, skillReceipt: skillReceipt(patched.card) };
   }
   if (card.answered || card.dismissed) {
     // Settlement is durable before cleanup. Retry cleanup for either outcome

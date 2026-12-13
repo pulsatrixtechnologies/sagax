@@ -1,7 +1,7 @@
 // One approval card for several skill installs that already need a card.
 // An install that does not need a card stays cardless.
 import { createHash } from "node:crypto";
-import type { SkillBatchCardItem, SkillBatchOutcome } from "../../shared/skill-request.ts";
+import type { SkillBatchCardItem, SkillBatchOutcome, SkillRequestCardData } from "../../shared/skill-request.ts";
 
 export interface SkillBatchPlanItem {
   name: string;
@@ -34,6 +34,41 @@ export function skillBatchDigest(items: readonly { name: string; sha256: string 
   return createHash("sha256").update(items.map((item) => `${item.name}:${item.sha256}`).join("\n")).digest("hex");
 }
 
+/** Keep the review digest only when every displayed preview still matches. */
+export function redactSkillBatch(
+  original: SkillRequestCardData,
+  redact: (text: string) => string,
+): SkillRequestCardData {
+  const sourceBatch = original.batch;
+  if (!sourceBatch?.length) return original;
+  const request = { ...original };
+  request.gist = redact(request.gist);
+  request.source = request.source === undefined ? undefined : redact(request.source);
+  request.warnings = request.warnings.map((warning) => redact(warning));
+  const nextBatch = sourceBatch.map((item) => {
+    const originalPreview = item.preview;
+    const preview = originalPreview === undefined ? undefined : redact(originalPreview);
+    const previewSha256 = preview !== undefined && preview === originalPreview
+      ? createHash("sha256").update(preview).digest("hex")
+      : undefined;
+    return {
+      ...item,
+      gist: redact(item.gist),
+      source: item.source === undefined ? undefined : redact(item.source),
+      preview,
+      sha256: item.sha256 !== undefined && item.sha256 === previewSha256 ? item.sha256 : undefined,
+      detail: item.detail === undefined ? undefined : redact(item.detail),
+    };
+  });
+  request.batch = nextBatch;
+  const hashed = nextBatch.flatMap((item) =>
+    typeof item.sha256 === "string" ? [{ name: item.name, sha256: item.sha256 }] : []);
+  const digest = hashed.length === nextBatch.length ? skillBatchDigest(hashed) : undefined;
+  request.preview = nextBatch.map((item) => item.preview ?? "").join("\n\n");
+  request.sha256 = request.sha256 !== undefined && request.sha256 === digest ? request.sha256 : undefined;
+  return request;
+}
+
 /** Settle every item on one card. A bad review hash writes nothing.
  * A later failure is recorded and does not hide the installs that landed. */
 export function settleSkillBatch(input: {
@@ -41,13 +76,24 @@ export function settleSkillBatch(input: {
   reviewedSha256?: string;
   items: readonly SkillBatchCardItem[];
   apply: (item: SkillBatchCardItem) => { ok: true } | { ok: false; error: string };
-  reject: (item: SkillBatchCardItem) => void;
+  reject: (item: SkillBatchCardItem) => void | { applied: true } | { rejected: true } | { error: string };
 }): { ok: true; items: SkillBatchCardItem[] } | { ok: false; error: string; items: SkillBatchCardItem[] } {
   const items = input.items.map((item) => ({ ...item }));
   if (input.behavior !== "allow") {
     for (const item of items) {
-      input.reject(item);
-      item.outcome = "refused";
+      const cleanup = input.reject(item);
+      // A completed write can outlive its staging record. Preserve durable
+      // results even when a later revision has replaced the manifest entry.
+      if ((cleanup && "applied" in cleanup) || item.outcome === "installed") {
+        item.outcome = "installed";
+      } else if (item.outcome !== "failed") {
+        if (cleanup && "error" in cleanup && cleanup.error !== "no such staged skill") {
+          item.outcome = "failed";
+          item.detail = cleanup.error;
+        } else {
+          item.outcome = "refused";
+        }
+      }
     }
     return { ok: true, items };
   }

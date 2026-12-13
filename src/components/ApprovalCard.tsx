@@ -102,7 +102,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction === "rotate_webhook_key") return t("approval.status.routineUpdated");
   if (routineAction) return t(ROUTINE_SETTLED_LABEL[routineAction]);
-  if (card.skillRequest?.batch?.length) return t("approval.status.allowed");
+  if ((card.skillRequest?.batch?.length ?? 0) > 1) return t("approval.status.allowed");
   const skillAction = card.skillRequest?.action;
   if (skillAction) return t(SKILL_SETTLED_LABEL[skillAction]);
   if (card.profileRequest) return t("approval.status.profileUpdated");
@@ -364,7 +364,7 @@ function AppliedChangeLine({
  * the skill, the routine or the bot by name, else its summary line. */
 function proposalTarget(card: OptionCardData): string | undefined {
   const batch = card.skillRequest?.batch;
-  if (batch && batch.length > 1) return batch.map((item) => item.name).join(", ");
+  if (batch && batch.length > 1 && batch.every(item => item.outcome && item.outcome !== "waiting")) return batch.map((item) => item.name).join(", ");
   if (card.skillRequest?.name) return card.skillRequest.name;
   const routine = card.routineRequest?.operation;
   if (routine?.action === "create" && routine.routine.name) return routine.routine.name;
@@ -507,7 +507,8 @@ export function ApprovalCard({
         : isRuleRequest
           ? t("approval.aria.ruleChange")
           : t("approval.aria.details");
-  const body = <ProposalBody text={card.subtitle} skillRequest={card.skillRequest} ariaLabel={detailsLabel} />;
+  const request = card.skillRequest;
+  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ariaLabel={detailsLabel} />;
   const insets = (
     <>
       {heldNote && <div className="mt-2 text-[12.5px] text-ink-secondary">{heldNote}</div>}
@@ -533,9 +534,7 @@ export function ApprovalCard({
         {() => (
           <div className="flex flex-col text-[12.5px] text-ink-secondary">
             {!batchMany && <div className="text-ink">{proposalTitle}</div>}
-            {settled && batchMany && batch?.some(item => item.outcome === "waiting")
-              ? <span role="status">{t("approvals.loading")}</span>
-              : body}
+            {body}
             {insets}
           </div>
         )}

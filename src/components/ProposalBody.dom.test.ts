@@ -132,3 +132,21 @@ it.each(["allow", "deny"] as const)("shows settled results in the open batch rec
   expect(host.querySelector('[data-skill-batch-item="task-abort"]')?.textContent).toContain(behavior === "allow" ? "Installed" : "Refused");
   expect(host.querySelector('[data-skill-batch-item="beta"]')?.textContent).toContain(behavior === "allow" ? "Failed disk full" : "Refused");
 });
+
+it.each([1, 3])("renders an older settled receipt with %i rows without a permanent loading state", count => {
+  const batch = ["alpha", "beta", "gamma"].slice(0, count).map((name, i) => ({
+    ...skill, name, stagedId: name, outcome: (["waiting", "installed", "failed"] as const)[i],
+  }));
+  const message: Message = { id: "m", role: "bot", kind: "options", at: 1, card: {
+    requestId: "r", tool: "stage_skill", title: "Review", subtitle: "Notes", options: [], answered: "allow", skillRequest: { ...skill, batch },
+  } };
+  flushSync(() => root.render(createElement(ApprovalCard, { threadId: skill.threadId, message })));
+  expect(host.textContent).toContain(skill.name);
+  flushSync(() => host.querySelector<HTMLButtonElement>("[data-proposal-receipt] button")!.click());
+  expect(host.textContent).not.toMatch(/Waiting|Loading/);
+  if (count === 1) expect(host.querySelector("[data-skill-batch]")).toBeNull();
+  else {
+    expect(host.querySelector('[data-skill-batch-item="beta"]')?.textContent).toContain("Installed");
+    expect(host.querySelector('[data-skill-batch-item="gamma"]')?.textContent).toContain("Failed");
+  }
+});

@@ -40,3 +40,22 @@ it("describes every decision in fallback fields before and after denial", () => 
     skillRequest: { sha256: card.skillRequest.sha256, batch: [{ outcome: "refused" }, { outcome: "refused" }] },
   });
 });
+
+it.each([false, true])("reconciles an answered batch on replay without installing again (first applied: %s)", (applied) => {
+  const batch = ["alpha", "beta"].map(stagedId => ({ stagedId, name: stagedId, action: "create", outcome: "waiting" }));
+  const ids = { botId: "bot", threadId: "thread", requestId: "r" };
+  const message = { id: "m", card: { requestId: "r", answered: "allow", skillRequest: { ...ids, batch } } };
+  const rejectStagedSkillWrite = vi.fn((_bot, id) => applied && id === "alpha" ? { applied: true } : { rejected: true });
+  const patchMessage = vi.fn((_thread, _id, patch) => patch);
+  const host = { store: { messagesFor: () => [message], patchMessage }, rejectStagedSkillWrite, appendDecision: vi.fn() };
+  const result = createResolveSkillRequest(() => host)({ ...ids, behavior: "deny" });
+  expect(result).toMatchObject({
+    claimed: true, alreadySettled: true, outcome: applied ? "allowed-once" : "rejected",
+    skillReceipt: { answered: applied ? "allow" : "deny", skillRequest: {
+      batch: [{ outcome: applied ? "installed" : "refused" }, { outcome: "refused" }],
+    } },
+  });
+  expect(rejectStagedSkillWrite.mock.calls).toEqual([["bot", "alpha"], ["bot", "beta"]]);
+  expect(patchMessage).toHaveBeenCalledOnce();
+  expect(host.appendDecision).not.toHaveBeenCalled();
+});

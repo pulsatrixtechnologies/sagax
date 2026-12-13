@@ -62,6 +62,7 @@ function appendSkillRequestCard(args: {
     ...(args.applied && args.previous ? { previous: args.previous } : {}),
     ...(batch ? { batch } : {}),
   };
+  const provenance = args.applied && args.staged.source ? `\nSource: ${args.staged.source}` : "";
   const from = host.store.bot(args.botId);
   // The bot changed its skills here: automatic review starts counting again.
   host.skillReview.noteSkillChange(args.botId, args.threadId);
@@ -72,7 +73,7 @@ function appendSkillRequestCard(args: {
     from: from ? { botId: from.id, name: from.name, color: from.color } : undefined,
     card: {
       title: copy.title,
-      subtitle: copy.subtitle,
+      subtitle: copy.subtitle + provenance,
       options: args.applied ? [] : batch ? ["Allow", "Deny"] : [args.staged.action === "create" ? "Enable" : "Update", "Deny"],
       ...(args.applied ? { answered: "allow", autoApplied: true, title: `Skill "${args.staged.name}" ${args.staged.action === "create" ? "enabled" : "updated"}` } : {}),
       requestId,
@@ -83,7 +84,7 @@ function appendSkillRequestCard(args: {
   });
   return {
     requestId,
-    summary: `${copy.title} ${batch ? copy.subtitle : args.staged.gist}`.trim()
+    summary: `${copy.title} ${batch ? copy.subtitle : args.staged.gist}${provenance}`.trim()
   };
 }
   return appendSkillRequestCard;

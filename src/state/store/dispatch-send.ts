@@ -288,7 +288,13 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                       ? { terminalDestination: action.terminalDestination }
                       : {}),
                   }),
-                }).then((reply) => { openCardAnswer(reply, dispatch); });
+                }).then((reply) => {
+                  if (reply?.skillReceipt) rawDispatch({
+                    type: "cardSettled", threadId: action.threadId ?? host.threadId,
+                    requestId: card.requestId!, patch: reply.skillReceipt,
+                  });
+                  openCardAnswer(reply, dispatch);
+                });
               }
               if (inRoom) return;
               // #4475: the card is settled where it lives (its own thread)

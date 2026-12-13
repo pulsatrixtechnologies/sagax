@@ -77,13 +77,16 @@ export async function handleInternalSessionsSkills(
       return staged;
     };
     if (Array.isArray(body.items)) {
+      const rules = new Map<string, string>();
       const out = runSkillBatch({
         items: body.items,
         stage: item => stage({ ...item, gist: item.gist || undefined }),
         needsCard: (staged) => {
           if ("error" in staged) return false;
           if (direct) return false;
-          return !deps.keptCardRule(from, fromThreadId, skillRuleCandidate(staged), ["always-grant"]);
+          const rule = deps.keptCardRule(from, fromThreadId, skillRuleCandidate(staged), ["always-grant"]);
+          if (rule) rules.set(staged.id, rule.id);
+          return !rule;
         },
         applyNow: (staged) => {
           if ("error" in staged) return { ok: false as const, error: String(staged.error) };
@@ -97,7 +100,7 @@ export async function handleInternalSessionsSkills(
           const applied = applySkillWriteWithReceipt(from.id, staged, () => {
             const receipt = deps.appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, staged, applied: true, previous });
             deps.appendDecision({ threadId: fromThreadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
-              tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: "owner-rule" });
+              tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: "owner-rule", rule: rules.get(staged.id) });
           });
           return "error" in applied ? { ok: false as const, error: String(applied.error) } : { ok: true as const };
         },

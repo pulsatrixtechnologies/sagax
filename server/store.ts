@@ -4,7 +4,7 @@
 // one). messages-<threadId>.json holds the folded transcript.
 import { advanceActivity, firstTaskIn, forgetOwners, ownerOf, taskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
-import { skillBatchDigest } from "./skills/skill-batch.ts";
+import { redactSkillBatch } from "./skills/skill-batch.ts";
 import { chmodSync, existsSync, readFileSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -383,32 +383,7 @@ function redactBotAuthored<T extends Omit<Message, "id" | "at"> & { at?: number 
       };
     }
     if (card.skillRequest?.batch && card.skillRequest.batch.length > 1) {
-      const request = card.skillRequest;
-      const sourceBatch = card.skillRequest.batch;
-      request.gist = redactSecretsInText(request.gist);
-      request.source = request.source === undefined ? undefined : redactSecretsInText(request.source);
-      request.warnings = request.warnings.map((warning) => redactSecretsInText(warning));
-      const nextBatch = sourceBatch.map((item) => {
-        const originalPreview = item.preview;
-        const preview = originalPreview === undefined ? undefined : redactSecretsInText(originalPreview);
-        const previewSha256 = preview !== undefined && preview === originalPreview
-          ? createHash("sha256").update(preview).digest("hex")
-          : undefined;
-        return {
-          ...item,
-          gist: redactSecretsInText(item.gist),
-          source: item.source === undefined ? undefined : redactSecretsInText(item.source),
-          preview,
-          sha256: item.sha256 !== undefined && item.sha256 === previewSha256 ? item.sha256 : undefined,
-          detail: item.detail === undefined ? undefined : redactSecretsInText(item.detail),
-        };
-      });
-      request.batch = nextBatch;
-      const hashed = nextBatch.flatMap((item) =>
-        typeof item.sha256 === "string" ? [{ name: item.name, sha256: item.sha256 }] : []);
-      const digest = hashed.length === nextBatch.length ? skillBatchDigest(hashed) : undefined;
-      request.preview = nextBatch.map((item) => item.preview ?? "").join("\n\n");
-      request.sha256 = request.sha256 !== undefined && request.sha256 === digest ? request.sha256 : undefined;
+      card.skillRequest = redactSkillBatch(card.skillRequest, redactSecretsInText);
     } else if (card.skillRequest) {
       const originalPreview = card.skillRequest.preview;
       const preview = originalPreview === undefined

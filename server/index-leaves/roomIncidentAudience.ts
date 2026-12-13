@@ -6,11 +6,14 @@ import type { Coordinator } from "../runtime/coordinator-types.ts";
 // reportIncident.ts, which imports this file, made an import cycle.
 type Host = Record<string, any>;
 
-export function roomReadable(host: Host, threadId: string, person: string): boolean | "private" {
-  const group = host.store.groupByThread(threadId);
+export function roomReadable(host: Host, threadId: string, person: string, probing = false): boolean | "private" | undefined {
+  // Free-text logs may name the room itself. Incident records always name a thread.
+  const group = host.store.groupByThread(threadId) ?? (probing ? host.store.group(threadId) : undefined);
   if (group) return isRoom(group) ? host.groupVisible(group, person) : "private";
   // A deleted room also has no group. Only a known bot thread is private.
-  return host.store.botByThread(threadId) ? "private" : false;
+  if (host.store.botByThread(threadId)) return "private";
+  // A word in free text may be ordinary prose. An explicit reference must resolve.
+  return probing ? undefined : false;
 }
 
 // A known recipient losing access never widens the audience (D-20261212-007).

@@ -20,6 +20,19 @@ import { peerLimitRetryFor } from "./peer-limit-retry.ts";
 import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
+function fillToolPurposes(state: TurnState): void {
+  const listingEnv = agentsListingEnv({
+    env: state.integrations.agents.env ?? {},
+    driverKind: state.instance.driverKind,
+    compact: state.compactPrompt?.agents,
+    knownUse: state.agentsKnownUse,
+    guestConfined: state.guestConfined,
+    tools: state.instance.config?.tools,
+  });
+  const cues = toolPurposeLines(listingEnv);
+  state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);
+}
+
 export function createPromptStartTurn(host: StartTurnHost) {
   const {
     AUTO_COMPUTER_RULES,
@@ -334,16 +347,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // Purposes follow the listing this turn mounts. The first pass stays
     // empty so those names do not change what is left out or pinned.
     if (state.integrations.agents) {
-      const listingEnv = agentsListingEnv({
-        env: state.integrations.agents.env ?? {},
-        driverKind: state.instance.driverKind,
-        compact: state.compactPrompt?.agents,
-        knownUse: state.agentsKnownUse,
-        guestConfined: state.guestConfined,
-        tools: state.instance.config?.tools,
-      });
-      const cues = toolPurposeLines(listingEnv);
-      state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);
+      fillToolPurposes(state);
       publishPrompt();
     }
     // lot D: each connector's gate lists every tool but the ones this

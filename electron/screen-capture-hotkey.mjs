@@ -76,7 +76,7 @@ export function pickCaptureSource(sources, displayId) {
  * @param {() => unknown} deps.onPress
  * @param {(line: string) => void} [deps.log]
  */
-export function createCaptureHotkey({ globalShortcut, onPress, log = () => {} }) {
+export function createCaptureHotkey({ globalShortcut, onPress, name = "capture", log = () => {} }) {
   let held = null;
   let busy = false;
   let refused = null;
@@ -118,7 +118,7 @@ export function createCaptureHotkey({ globalShortcut, onPress, log = () => {} })
         refused = null;
       } else if (refused !== wanted) {
         refused = wanted;
-        log(`capture hotkey: ${wanted} is taken by another app; not registered`);
+        log(`${name} hotkey: ${wanted} is taken by another app; not registered`);
       }
       return ok;
     },

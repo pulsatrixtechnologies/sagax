@@ -284,6 +284,11 @@ export const Bubble = memo(function Bubble({
       data-read-aloud-row={speak ? "" : undefined}
       {...dwell.handlers}
     >
+      {user && message.sendId?.startsWith("quick-bar-") && (
+        <div className="mb-3 flex w-full items-center gap-3 text-xs text-ink-secondary">
+          <hr className="flex-1 border-hairline" />{t("quickBar.name")}<hr className="flex-1 border-hairline" />
+        </div>
+      )}
       {peer && <PeerLabel peer={peer} autoModel={message.autoModel} />}
       {user && <OtherAuthorLabel message={message} />}
       {/* #2954: the person's photo is a compact rounded thumbnail above their

@@ -4,7 +4,8 @@
 import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, TerminalSquare, X } from "lucide-react";
-import { api, type EngineInstall, type InstanceInfo, useStore } from "@/state/store";
+import { api, type EngineInstall, type InstanceInfo } from "@/state/store";
+import { useStoreFields, useStoreDispatch, useStoreCommands } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { SettingsText } from "./SettingsLink";
@@ -207,7 +208,9 @@ export function CommandRow({
  * server, as the server's own user, into the app's own folder. The terminal
  * command stays behind a disclosure for people who prefer it. */
 function ServerEngineInstall({ instance, mode, command }: { instance: InstanceInfo; mode: "install" | "update"; command: string | null }) {
-  const { state, dispatch, refreshModels } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
+  const { refreshModels } = useStoreCommands();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -314,7 +317,8 @@ export function EngineWarningNotice({
 }
 
 function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; signInOnly: boolean }) {
-  const { state, refreshInstances, refreshModels } = useStore();
+  const state = useStoreFields("config");
+  const { refreshInstances, refreshModels } = useStoreCommands();
   const [busy, setBusy] = useState<"install" | "signin" | "complete" | "check" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flow, setFlow] = useState<{ flowId: string; authorizationUrl: string; expiresAt: string | null } | null>(null);
@@ -497,7 +501,7 @@ function apiKeySetup(instance: InstanceInfo): boolean {
 }
 
 function GrokKeyInstead({ className, unframed }: { className?: string; unframed: boolean }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const remote = window.ogb?.remoteClient?.active === true;
   return (
     <div data-engine-setup-key-instead className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
@@ -534,7 +538,7 @@ function ManualCommand({ command }: { command: string }) {
 /** `configured`: the key is saved, so the card offers to change it instead.
  * A typo'd key still counts as saved, and this is the way back to fix it. */
 function ApiKeyEngineSetup({ instance, className, unframed, configured = false }: { instance: InstanceInfo; className?: string; unframed: boolean; configured?: boolean }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const remote = window.ogb?.remoteClient?.active === true;
   const manual = manualSignInCommand(instance.install?.signInCommand);
   const copy = configured

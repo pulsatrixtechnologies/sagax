@@ -15,6 +15,7 @@ import {
   useStoreCommands,
   useStoreDispatch,
   useStoreGetter,
+  useStoreFields,
   useStoreSelector,
 } from "./store-selector";
 
@@ -50,6 +51,21 @@ describe("useStoreSelector", () => {
     act(() => root.unmount());
     host.remove();
     dispatchOut = null;
+  });
+
+  it("keeps a selection stable across unrelated updates and refreshes a selected field", () => {
+    let renders = 0;
+    function Reader() {
+      const { notice } = useStoreFields("notice", "config");
+      renders++;
+      return createElement("span", null, notice?.botName);
+    }
+    act(() => root.render(createElement(Provider, null, createElement(Reader))));
+    act(() => dispatchOut!({ type: "focus", threadId: "orchard" }));
+    expect(renders).toBe(1);
+    act(() => dispatchOut!({ type: "notice", notice: "Pine" }));
+    expect(host.textContent).toBe("Pine");
+    expect(renders).toBe(2);
   });
 
   it("renders a reader only when its slice changes", () => {

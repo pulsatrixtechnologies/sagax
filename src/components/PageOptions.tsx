@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { viewerActorId } from "@/lib/viewer";
-import { useStore } from "@/state/store";
+import { useStoreSelector } from "@/state/store-selector";
 import { MenuItem, PopoverMenu } from "./bot-settings/FilesSection";
 import { PAGE_ROUND_BUTTON } from "./PageHeader";
 import { PageButton, type PageAction } from "./PageToolbar";
@@ -40,7 +40,7 @@ export function PageOptions({ actions, mode, children }: {
   children: ReactNode;
 }) {
   const { anchor, room } = useButtonRoom(mode);
-  const person = viewerActorId(useStore().state.config);
+  const person = useStoreSelector(state => viewerActorId(state.config));
   const saved = useUiLayout().pageBar;
   const available = actions.filter((item): item is PageAction => !!item);
   const byId = new Map(available.map((item) => [item.id, item]));

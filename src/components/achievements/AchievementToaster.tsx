@@ -17,7 +17,8 @@ import { achievementsState, displayReward, flushAchievementEvents, loadAchieveme
 import { grokAccountLinked, setGrokAccountLinked } from "@/lib/grok-account";
 import { useMyEngines } from "@/lib/perspicax-org";
 import { readRetroUnlocked } from "@/lib/retro98";
-import { useStore, type AchievementsCategory } from "@/state/store";
+import { type AchievementsCategory } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { notificationSoundsEnabled } from "@/lib/notification-preferences";
 import { t } from "@/lib/i18n";
 import { achievementIcon } from "./icons";
@@ -178,7 +179,8 @@ function useAchievementsBoot(person: string): void {
 }
 
 export function AchievementToaster() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "instances");
+  const dispatch = useStoreDispatch();
   const engines = useMyEngines();
   const person = state.config?.viewer?.principalId ?? state.config?.profile?.email ?? "";
   useAchievementsBoot(person);

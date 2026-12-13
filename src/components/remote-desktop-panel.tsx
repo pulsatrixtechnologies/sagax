@@ -8,7 +8,8 @@ import { usePageVisible } from "@/lib/page-visible";
 import { boatCapableEngine, isRemoteScreenshotContention, localVmScreenshotSource, releaseDesktopViewerControl, remoteScreenshotSource } from "@/lib/remote-desktop";
 import type { Routine } from "@/lib/routines";
 import { scheduleLabel } from "@/lib/schedule-label";
-import { api, ApiError, useStore, type Bot } from "@/state/store";
+import { api, ApiError, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { RoutineEditor } from "./lazy-routine-editor";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
 import { SignInBanner } from "./SignInRequestCard";
@@ -79,7 +80,8 @@ function nextRunLabel(at: number | null) {
 }
 
 export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("computerControl", "bots", "signInFocus", "routines", "routineRuns", "config", "instances");
+  const dispatch = useStoreDispatch();
   // Docked flush under the Windows caption corner: drop the header 16px.
   const { padClass, dragProps } = useCaptionChrome();
   const [pending, setPending] = useState(false);

@@ -24,6 +24,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Copy, Cpu, KeyRound, Pencil, Server } from "lucide-react";
 
 import { ApiError, api, useStore, type InstanceInfo } from "@/state/store";
+import { useStoreDispatch, useStoreCommands, useStoreFields } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -199,7 +200,8 @@ export function toolSpeakers(rows: readonly ProviderRow[], list: Pick<ProviderLi
  * server, a saved key) asks to confirm first, as on the server's own page;
  * the others open what they do on the provider's page. */
 export function LineButton({ row, group, list, onOpen, name }: { row: ProviderRow; group: ProviderGroup; list: ProviderList; onOpen: (row: ProviderRow) => void; /** What it acts on, when not the provider ("Sign out · Work plan"). */ name?: string }) {
-  const { dispatch, refreshInstances } = useStore();
+  const dispatch = useStoreDispatch();
+  const { refreshInstances } = useStoreCommands();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const action = lineAction(row, list);
@@ -288,7 +290,8 @@ function KeyForm({ row, group, list, onClose }: { row: ProviderRow; group: Provi
  * organization console, a server's address, the tool by its name with its
  * version, location and updates, the model list problem, the identifier. */
 function ConnectionAdvanced({ row, list, speakers }: { row: ProviderRow; list: ProviderList; speakers: ReturnType<typeof toolSpeakers> }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [editing, setEditing] = useState(false);
   const instances = rowInstances(row, list.instances);
   const server = row.compatServerId ? state.config?.openaiCompatServers?.find((entry) => entry.instanceId === row.compatServerId) : undefined;
@@ -414,7 +417,7 @@ function ProviderContextSizeRow({ group }: { group: ProviderGroup }) {
  * search when the list is long; the same provider, rows and switches as
  * Settings > Models > Active models (ModelSwitchesSettings.tsx). */
 function ModelsSection({ group, catalogId = group.id }: { group: ProviderGroup; catalogId?: string }) {
-  const { state } = useStore();
+  const state = useStoreFields("bots");
   const toolTests = useToolTests();
   const instances = useOfferedInstances("settings");
   const { switches, toggle, busy, error, mayEdit, place } = useModelSwitches();
@@ -491,7 +494,7 @@ function AccountName({ rowId, name, onRename, clearable = false }: { rowId: stri
 
 /** Saves an account's new name where it belongs (AccountName). */
 function useRenameAccount(list: ProviderList) {
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   return (instance: InstanceInfo) => {
     // a company account is managed in desktop Settings (server/routes/instances.ts)
     if (instance.instanceId.startsWith("company.") || !(list.organization || list.manageKeys)) return undefined;
@@ -594,7 +597,8 @@ function accountLead(row: ProviderRow, list: ProviderList): { instanceId: string
 function AccountLine({ row, group, list, index, total, open, show }: {
   row: ProviderRow; group: ProviderGroup; list: ProviderList; index: number; total: number; open: boolean; show: (rowId: string | null) => void;
 }) {
-  const { dispatch, refreshInstances, refreshModels } = useStore();
+  const dispatch = useStoreDispatch();
+  const { refreshInstances, refreshModels } = useStoreCommands();
   const rename = useRenameAccount(list);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -726,7 +730,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
 /** M-20261207-032: a person's second Grok sign-in is added here once the
  * first one is there, in the one sign-in flow; its row comes with it. */
 function AddSecondSignIn({ group, list }: { group: ProviderGroup; list: ProviderList }) {
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   const engine = list.organization ? list.mine?.find((candidate) => candidate.subscription.signedIn
     && candidate.accounts?.some((account) => account.slot === "second" && !account.signedIn)
     && accountRows(group).some((row) => !row.slot && row.instanceIds.includes(candidate.instanceId))) : undefined;
@@ -916,7 +920,7 @@ function ComputerPage({ group }: { group: ProviderGroup }) {
 
 /** A server for pi: its models, Test, Edit, Remove; Advanced as the others. */
 function PiServerPage({ group, list }: { group: ProviderGroup; list: ProviderList }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const id = group.id.slice(PI_SERVER_PREFIX.length);
   const server = list.piServers.servers?.find((entry) => entry.id === id);
   if (!server) return null;

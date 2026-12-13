@@ -21,7 +21,8 @@ export { waitingSources } from "./../../lib/activity-waiting-sources.ts";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, Loader2, Square } from "lucide-react";
 
-import { api, openBotThread, useStore, type Bot } from "@/state/store";
+import { api, openBotThread, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
@@ -299,7 +300,8 @@ export function ActivityDetailPane({ item, wide, onClose, onChanged, onBack }: {
   onChanged: () => void;
   onBack?: () => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "instances", "config");
+  const dispatch = useStoreDispatch();
   // A sub-agent opens in place; Back returns to the task that started it.
   const [current, setCurrent] = useState(item);
   const [parents, setParents] = useState<BotActivityItem[]>([]);
@@ -398,7 +400,7 @@ export function ActivityDetailModal({ item, onClose, onChanged }: {
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [frameRef, width] = useElementWidth<HTMLDivElement>(380);
   const closePanel = () => {
     dispatch({ type: "toggleSettings", open: false });

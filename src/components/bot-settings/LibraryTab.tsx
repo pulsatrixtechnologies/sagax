@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { AppWindow, Columns2, Copy, Download, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Share, Star, Trash2, Users, X } from "lucide-react";
 
 import { api, useStore, useStoreOptional, type Bot, type Group } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { groupThreadIds } from "@/lib/group-panel";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
@@ -168,7 +169,7 @@ export function usePersonLibrary(personId: string) {
  * (GET /api/people/:id/library, server/routes/person-library.ts). Each
  * file carries its conversation; Show in chat opens its room. */
 export function PersonLibraryTab({ personId, emptyText }: { personId: string; emptyText?: string }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const { files, setFiles, error, load } = usePersonLibrary(personId);
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const advanced = useAdvancedMode();
@@ -205,7 +206,7 @@ export function PersonLibraryBody(props: Omit<Parameters<typeof LibraryBody>[0],
 }
 
 function LibraryTabView({ botId, pages, files, cardBot = null }: { botId?: string; pages: CatalogPages; files: ReturnType<typeof useThreadFiles>; cardBot?: LibraryCardBot | null }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const setPinned = (file: ThreadFile, pinned: boolean) => {

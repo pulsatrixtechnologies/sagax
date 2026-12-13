@@ -60,6 +60,37 @@ export function normalizeLoopbackBase(input) {
   return `http://${host}:${port}/v1`;
 }
 
+const SHARED_MODEL_PORT = new URL(SEED_ENDPOINTS.find(row => row.id === "desk8000").baseUrl).port;
+
+// Several services can listen on the same discovery port. A challenge
+// alone does not identify a local model server.
+export function sharedModelPort(base) {
+  return URL.parse(base)?.port === SHARED_MODEL_PORT;
+}
+
+export async function discoverModelCatalog(base, send, init) {
+  const anonymous = { method: "GET", signal: init.signal, redirect: "error" };
+  const response = await send(base + "/models", anonymous);
+  const catalog = { response, authenticated: false };
+  const headers = new Headers(init.headers);
+  if (response.status !== 401 || !(headers.has("authorization") || headers.has("x-api-key"))) return catalog;
+  const health = await send(base.replace(/\/v1$/, "") + "/health", anonymous);
+  if (!health.ok) return catalog;
+  const identity = await health.json().catch(() => null);
+  if (typeof identity?.ready !== "boolean" || typeof identity.model_loaded !== "boolean" ||
+      typeof identity.engine_type !== "string" || !identity.engine_type.trim() ||
+      !Object.hasOwn(identity, "model_lifecycle")) return catalog;
+  return { response: await send(base + "/models", { ...init, redirect: "error" }), authenticated: true };
+}
+
+// A capability catalog identifies its text provider on the records.
+// Other formats keep their usual chat and media classification.
+export function textCatalogOwner(records) {
+  return records.find(row => typeof row?.owned_by === "string" && row.owned_by.trim() &&
+    Array.isArray(row.capabilities) && row.capabilities.some(use =>
+      use === "text" || use === "embedding" || use === "rerank" || use === "vision"))?.owned_by;
+}
+
 export function modelIdsFromPayload(payload) {
   const records = Array.isArray(payload)
     ? payload
@@ -68,10 +99,15 @@ export function modelIdsFromPayload(payload) {
       : payload && typeof payload === "object" && Array.isArray(payload.models)
         ? payload.models
         : [];
+  const owner = textCatalogOwner(records);
   const ids = [];
   for (const record of records) {
     const id = typeof record === "string" ? record : record && typeof record === "object" ? (record.id ?? record.name) : null;
     if (typeof id !== "string" || !MODEL_ID.test(id)) continue;
+    if (owner) {
+      if (record.owned_by === owner && Array.isArray(record.capabilities) && record.capabilities.includes("text")) ids.push(id);
+      continue;
+    }
     const low = id.toLowerCase();
     if (low.includes("embed") || low.includes("bge-") || low.includes("nomic")) continue;
     ids.push(id);
@@ -115,10 +151,20 @@ export function modelDetailsFromPayload(payload) {
     const name = typeof record.name === "string" ? record.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
     const raw = record.context_length ?? record.top_provider?.context_length;
     const contextLength = Number.isSafeInteger(raw) && raw > 0 && raw <= 100_000_000 ? raw : undefined;
-    const capabilities = Array.isArray(record.capabilities)
+    const capabilities = Array.isArray(record.capabilities) && record.capabilities.includes("text") && record.owned_by
+      ? ["chat.completions"]
+      : Array.isArray(record.capabilities)
       ? [...new Set(record.capabilities.filter((item) => typeof item === "string" && LOCAL_MODEL_CAPABILITIES.includes(item)))].slice(0, 8)
       : [];
+    // Send only level names and the default, never the raw server record.
+    const choices = record.reasoning?.efforts ?? record.thinking_levels ?? record.thinkingLevels;
+    const preferred = record.reasoning?.default ?? record.default_thinking_level ?? record.defaultThinkingLevel;
+    const levels = Array.isArray(choices) ? choices.filter(value => typeof value === "string") : [];
     details.push({
+      ...(record.reasoning === false ? { reasoning: false } : levels.length ? {
+        thinking_levels: levels,
+        ...(typeof preferred === "string" ? { default_thinking_level: preferred } : {}),
+      } : {}),
       id,
       ...(name && name !== id ? { name } : {}),
       ...(contextLength ? { contextLength } : {}),
@@ -175,7 +221,10 @@ export async function probeAnthropicMessages(base, fetchImpl = globalThis.fetch,
     const response = await fetchImpl(`${normalized}/messages`, {
       method: "POST",
       redirect: "error",
-      headers: { Authorization: `Bearer ${token}`, "x-api-key": token, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      headers: {
+        ...(!sharedModelPort(normalized) || apiKey ? { Authorization: `Bearer ${token}`, "x-api-key": token } : {}),
+        "anthropic-version": "2023-06-01", "content-type": "application/json",
+      },
       body: ANTHROPIC_PROBE_BODY,
       signal: AbortSignal.timeout(ANTHROPIC_PROBE_TIMEOUT_MS),
     });
@@ -227,12 +276,16 @@ export async function probeLoopbackCatalog(base, fetchImpl = globalThis.fetch, a
   const normalized = normalize(base);
   if (!normalized) return null;
   try {
-    const response = await fetchImpl(`${normalized}/models`, {
+    const shared = sharedModelPort(normalized);
+    const init = {
       method: "GET",
       redirect: "error",
-      headers: { Authorization: `Bearer ${bearerToken(apiKey)}` },
+      headers: shared && !apiKey ? {} : { Authorization: `Bearer ${bearerToken(apiKey)}` },
       signal: AbortSignal.timeout(1200),
-    });
+    };
+    const { response, authenticated } = shared
+      ? await discoverModelCatalog(normalized, fetchImpl, init)
+      : { response: await fetchImpl(`${normalized}/models`, init), authenticated: true };
     if (!response.ok) {
       forgetAnthropic(normalized);
       const status = response.status === 401 || response.status === 403 ? "needs_key" : "offline";
@@ -240,10 +293,13 @@ export async function probeLoopbackCatalog(base, fetchImpl = globalThis.fetch, a
     }
     const payload = await response.json();
     const models = modelIdsFromPayload(payload);
+    // A public list did not authenticate this listener. Do not send the
+    // saved key in a secondary protocol probe.
+    const probeKey = authenticated ? apiKey : undefined;
     return {
       models,
       details: modelDetailsFromPayload(payload),
-      anthropic: models.length ? await probeAnthropicMessages(normalized, fetchImpl, undefined, apiKey, normalize) : false,
+      anthropic: models.length ? await probeAnthropicMessages(normalized, fetchImpl, undefined, probeKey, normalize) : false,
       status: models.length ? "answered" : "empty",
     };
   } catch {

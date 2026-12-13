@@ -11,7 +11,8 @@
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { openRoutineRun, useStore, type Bot, type Group } from "@/state/store";
+import { openRoutineRun, type Bot, type Group } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import { t } from "@/lib/i18n";
 import { RoutineEditor, RoutinePanelPage } from "../lazy-routine-editor";
@@ -32,7 +33,8 @@ export function GroupRoutinesSection({ group, routines, members, ownBots, leadBo
   /** Bumped by the Suggestions row "Give the team a goal": opens a new one. */
   newRequest?: number;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("routineRuns", "bots", "botActivityTarget", "routinesLoadState", "config");
+  const dispatch = useStoreDispatch();
   const [detailId, setDetailId] = useState<string | null>(null);
   const [noted, setNoted] = useState<{ routine: Routine; runs: RoutineRun[] } | null>(null);
   const [editing, setEditing] = useState<"new" | { copyOf: Routine } | null>(null);

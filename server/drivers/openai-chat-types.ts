@@ -59,6 +59,8 @@ export interface RuntimeOptions<Config> {
    * pays for that turn. */
   apiKey: string | ((turn?: SendTurnInput) => string);
   apiUrl: string;
+  /** Keep warm probes on the same identity check as discovery. */
+  fetchCatalog?: (url: string, init: RequestInit) => Promise<Response>;
   allowNoKey?: boolean;
   /** Another wire protocol can reuse the same tool loop and transcript. */
   chatRequest?(payload: string, key: string, signal: AbortSignal): Promise<Response>;

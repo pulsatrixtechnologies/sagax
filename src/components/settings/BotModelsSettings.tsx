@@ -38,7 +38,8 @@ import { engineOfferContext, useOfferedInstances } from "@/lib/offered-instances
 import { useMyEngines, usePerspicaxOrg } from "@/lib/perspicax-org";
 import { usePersonalSections } from "@/lib/personal-sections";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { fallbackWithModel } from "../../../shared/handoff-model";
 import { engineHidden, engineOffer } from "../../../shared/offered-engines";
 import { AnchoredPopover, enclosingWindowBounds, useAnchoredDismissRoot } from "../AnchoredPopover";
@@ -85,7 +86,7 @@ type Backup = NonNullable<Bot["fallback"]>[number];
  * backup on a provider the organization hid is dropped too, unless it is
  * the bot's own engine (D-20261126-018, the server skips it the same way). */
 function useBackupFilter(): (entry: Backup, botEngine: string) => boolean {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const org = usePerspicaxOrg();
   const mine = useMyEngines();
   const offerContext = engineOfferContext(state.config, org !== null, mine);
@@ -169,7 +170,8 @@ function BotRunsWithCell({ bot, choices, mayEdit, words }: { bot: Bot; choices: 
 }
 
 function BotBackupCell({ bot, disabled }: { bot: Bot; disabled: boolean }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "instances");
+  const dispatch = useStoreDispatch();
   const offered = useOfferedInstances();
   const keep = useBackupFilter();
   const [open, setOpen] = useState(false);
@@ -347,7 +349,7 @@ function BulkBackupChoice({
  * current choice), editable solo. #4457: a row of Providers > Models (it was
  * a card of Developer > Models). */
 export function NewBotDefaultsRow() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const org = usePerspicaxOrg();
   return org ? (
     <DescribedRow
@@ -362,7 +364,8 @@ export function NewBotDefaultsRow() {
 }
 
 export function BotModelsSettings() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "config", "instances");
+  const dispatch = useStoreDispatch();
   const org = usePerspicaxOrg();
   const myEngines = useMyEngines();
   const personal = usePersonalSections();

@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { Clock } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { useStore, type Message } from "@/state/store";
+import { type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { RoutineToggleEvent } from "../../shared/wire";
 import { useMenuMotion } from "./MenuMotion";
@@ -172,7 +173,8 @@ export function RoutineToggleLine({ event, canOpen, onOpen }: {
 /** A routines row of the transcript, wired to the person's routines: a
  * routine opens on its page in its bot's panel when it is in their list. */
 export function ConversationRoutineToggle({ message }: { message: Message }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("routines", "bots");
+  const dispatch = useStoreDispatch();
   const event = message.routineToggle;
   if (!event) return null;
   const live = (routineId: string) => state.routines.find((routine) => routine.id === routineId);

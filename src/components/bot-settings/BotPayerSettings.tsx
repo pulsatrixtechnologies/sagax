@@ -16,7 +16,8 @@ import { t } from "@/lib/i18n";
 import { botTurnPayer } from "@/lib/bot-runtime-settings";
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
 import { viewerBotsReadOnly } from "@/lib/viewer";
-import { useStore, type Bot, type ConfigStatus } from "@/state/store";
+import { type Bot, type ConfigStatus } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import type { TurnPayerMode } from "../../../shared/turn-payer";
 import { HelpTip, PillSelect, SettingsGroup, useSettingsSurface } from "../SettingsPrimitives";
 import { useBotRuntimeSettings } from "./useBotRuntimeSettings";
@@ -38,7 +39,7 @@ export function canChooseBotPayer(config: ConfigStatus | null | undefined, bot: 
 /** Who pays for replies: its own card of the Model sub-page, the one
  * place it lives (#2625). */
 export function BotPayerCard({ bot }: { bot: Bot }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const { draft } = useBotEditor();
   if (draft || !canChooseBotPayer(state.config, bot)) return null;
   return (

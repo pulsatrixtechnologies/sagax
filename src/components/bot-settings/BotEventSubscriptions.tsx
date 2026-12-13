@@ -10,7 +10,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { readableError } from "@/lib/plain-error";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 
 import {
   BOT_EVENT_TYPES,
@@ -41,7 +42,7 @@ const EVENT_LABEL: Record<BotEventType, LocaleKey> = {
 type TargetKind = "url" | "routine";
 
 export function BotEventSubscriptions({ bot }: { bot: Bot }) {
-  const { state } = useStore();
+  const state = useStoreFields("routines");
   const rows = usePaneRows();
   const [subs, setSubs] = useState<BotEventSubscription[] | null>(null);
   const [error, setError] = useState<string | null>(null);

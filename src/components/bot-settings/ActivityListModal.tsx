@@ -10,7 +10,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { activityStatusActive, historyItems, loadBotActivity, type BotActivityFilter, type BotActivityItem, type HistoryStatus } from "@/lib/bot-activity";
@@ -39,7 +40,7 @@ export function ActivityListModal({ botId, filter, onFilter, onClose, onChanged,
   onStop: (item: BotActivityItem) => void;
   stopping: ReadonlySet<string>;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [frameRef, width] = useElementWidth<HTMLDivElement>(380);
   const split = width >= WIDE_PX;
   const [chosen, setChosen] = useState<BotActivityItem | null>(null);

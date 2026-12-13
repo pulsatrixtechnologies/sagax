@@ -150,3 +150,9 @@ export function calendarGridColumns(days: number, phone: boolean): { gridTemplat
   const minDayWidth = phone ? (days === 7 ? 40 : days === 3 ? 96 : 280) : days === 7 ? 88 : days === 3 ? 180 : 340;
   return { gridTemplateColumns: `${timeWidth}px repeat(${days}, minmax(${minDayWidth}px, 1fr))`, minWidth: timeWidth + days * minDayWidth, timeWidth, minDayWidth };
 }
+
+export function routineConfigSignature(routine: Routine | undefined): string {
+  if (!routine) return "";
+  const { nextRunAt: _next, updatedAt: _updated, weekRuns: _week, skippedRuns: _skipped, lastSkippedAt: _lastSkipped, awaySkips: _away, autoPaused: _auto, enabled: _enabled, ...config } = routine as Routine & Record<string, unknown>;
+  return JSON.stringify(config);
+}

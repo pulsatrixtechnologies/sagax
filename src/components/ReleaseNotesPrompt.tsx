@@ -19,8 +19,8 @@ import {
   whatsNewDecision,
 } from "@/lib/release-notes";
 import { releaseNotesOpenMode, requestReleaseNotes, subscribeReleaseNotes, type ReleaseNotesMode } from "@/lib/release-notes-ui";
-import { useStoreSelector } from "@/state/store-selector";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+
 import { ReleaseNotesBody, ReleaseNotesMarkdown, ReleaseVersionHeading } from "./ReleaseNotesMarkdown";
 import { ReleaseNotesPagesBody, ReleaseNotesPagesFooter, type WhatsNewPage } from "./ReleaseNotesPages";
 import { DialogFrame, DialogLayer, PILL, PillSelect } from "./SettingsPrimitives";
@@ -164,7 +164,8 @@ export function WhatsNewPagesDialog({
 }
 
 export function ReleaseNotesPrompt() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("appSettingsOpen");
+  const dispatch = useStoreDispatch();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ReleaseNotesMode>("current");
   const [picked, setPicked] = useState(appVersion());

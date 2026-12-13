@@ -3,7 +3,8 @@
 // either way: GET /api/config returns configured flags, never values.
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Check, CircleHelp, ExternalLink, Loader2, TriangleAlert } from "lucide-react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { loadPerspicaxOrg } from "@/lib/perspicax-org";
 import { imeComposing } from "@/lib/send-key";
 import { cn } from "@/lib/cn";
@@ -378,7 +379,8 @@ export function ApiKeyRow({
    * Test button to check the saved key again. */
   testProvider?: TestableProvider;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -516,7 +518,8 @@ export function ApiKeyRow({
  * back names, never keys, and hands the keys to OpenCode alone. Saved in the
  * server's own config, on the desktop and on a Cloud alike. */
 export function OpenCodeProviderKeys() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const names = state.config?.opencodeGo?.providerKeys ?? [];
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
@@ -617,7 +620,8 @@ export function OpenCodeProviderKeys() {
 
 /** Non-secret Docker-over-SSH target. Keys and passwords stay with SSH. */
 export function VpsConnection() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [alias, setAlias] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -695,7 +699,8 @@ export function VpsConnection() {
  * OpenRouter, Groq, Together or OpenAI itself are one field away. Saves when
  * the field is left or Enter is pressed, like the key above it. */
 export function OpenAiCompatUrl({ azure = false }: { azure?: boolean } = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const saved = state.config?.openaiCompat?.url ?? "";
   const [value, setValue] = useState(saved);
   const [saving, setSaving] = useState(false);
@@ -750,7 +755,8 @@ export function OpenAiCompatUrl({ azure = false }: { azure?: boolean } = {}) {
  * hand: on Azure, a deployment name, offered even when the resource's
  * deployments cannot be listed. Saves like the URL above it. */
 export function OpenAiCompatModel({ azure = false, compact = false }: { azure?: boolean; compact?: boolean } = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const saved = state.config?.openaiCompat?.model ?? "";
   const [value, setValue] = useState(saved);
   const [saving, setSaving] = useState(false);

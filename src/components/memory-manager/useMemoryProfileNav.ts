@@ -6,7 +6,7 @@ import { useCallback, useRef, useState, type SetStateAction } from "react";
 
 import type { ProfileViewName } from "@/lib/profile-views";
 import { currentProfileView } from "@/state/store/reduce-profile";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import type { MemoryView } from "./memory-manager-scope";
 import type { MemoryNav, MemoryScreen } from "./useMemoryManagerState";
 
@@ -19,7 +19,8 @@ export function useMemoryProfileNav(): MemoryNav & {
   /** That note's key (a row's key); none when the address named no note. */
   noteKey: string | undefined;
 } {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("profileView", "activeView", "routinesFocus", "achievementsFocus");
+  const dispatch = useStoreDispatch();
   const profileView = currentProfileView(state) ?? "memory";
   const onNote = profileView === "memory-note";
   const noteKey = onNote ? state.profileView.noteId : undefined;

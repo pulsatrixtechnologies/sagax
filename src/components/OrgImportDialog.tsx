@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { MAX_ORG_IMPORT_BYTES, parseOrgImportDocument, type OrgImportDocument } from "../../shared/org-import.ts";
 import { t } from "@/lib/i18n";
-import { api, ApiError, useStore } from "@/state/store";
+import { api, ApiError } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { DialogFrame, DialogLayer, FieldRow, FoldRow, PILL, PRIMARY_PILL, SettingsGroup, GROUP_CARD } from "./SettingsPrimitives";
 
 export interface OrgImportReport {
@@ -47,7 +48,7 @@ export async function readCopyFile(file: { size: number; text(): Promise<string>
 }
 
 export function OrgImportDialog({ staged, onClose }: { staged?: OrgImportDocument | null; onClose: () => void }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<OrgImportDocument | null>(staged ?? null);
   const [busy, setBusy] = useState(false);
@@ -194,7 +195,7 @@ export function OrgImportDialog({ staged, onClose }: { staged?: OrgImportDocumen
 /** On an organization server opened by the desktop with a staged copy for
  * it: take the copy once and open the dialog. Renders nothing itself. */
 export function StagedOrgImport() {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   useEffect(() => {
     const bridge = window.ogb?.orgJoin;
     if (!bridge) return;

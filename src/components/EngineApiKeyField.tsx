@@ -2,11 +2,12 @@
 // only whether one is saved. The value never goes into a data attribute,
 // a log line, or local storage.
 import { useEffect, useState } from "react";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreCommands } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 
 export function EngineApiKeyField({ instanceId }: { instanceId: string }) {
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   const [value, setValue] = useState("");
   const [configured, setConfigured] = useState(false);
   const [busy, setBusy] = useState<"load" | "save" | "clear" | null>("load");

@@ -7,10 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 
-import { StoreProvider, api, type Bot } from "@/state/store";
+import { BotEditorStore, useStore, api, type Bot } from "@/state/store";
 import { BotEditorContext } from "./BotEditorContext";
 
 const fixture = vi.hoisted(() => ({ bots: [] as Bot[], config: undefined as import("@/state/store").ConfigStatus | undefined }));
+function FixtureStore({ children }: { children: React.ReactNode }) {
+  return createElement(BotEditorStore, { value: useStore(), children });
+}
+
+// Publish the same fixture to selector readers as to the existing store mock.
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, bots: fixture.bots, config: fixture.config ?? original.initialState.config }, dispatch: vi.fn() }) };
@@ -82,7 +87,7 @@ function makeDerived(): ReturnType<typeof import("./useBotSettingsDerived").useB
 
 function renderMarker(bot: Bot) {
   return renderToStaticMarkup(
-    createElement(StoreProvider, null, createElement(ProposalStatus, { bot })),
+    createElement(FixtureStore, null, createElement(ProposalStatus, { bot })),
   );
 }
 
@@ -154,7 +159,7 @@ describe("Edit Profile boundary markers in sections", () => {
   it("marks the Access groups: works-on owner-only, no Chief copy", () => {
     fixture.bots = [makeBot(), makeBot({ id: "chief-1", chiefOfStaff: true })];
     const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(AccessSection, { bot: makeBot(), derived: makeDerived() })),
+      createElement(FixtureStore, null, createElement(AccessSection, { bot: makeBot(), derived: makeDerived() })),
     );
     expect(markup).not.toContain(CHIEF_COPY);
     expect(markup).toMatch(/Browser<span role="img" data-proposal-owner=""[^>]*title="Only the owner changes this/);
@@ -164,7 +169,7 @@ describe("Edit Profile boundary markers in sections", () => {
   it("shows no Access markers without a covering Chief", () => {
     fixture.bots = [makeBot()];
     const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(AccessSection, { bot: makeBot(), derived: makeDerived() })),
+      createElement(FixtureStore, null, createElement(AccessSection, { bot: makeBot(), derived: makeDerived() })),
     );
     expect(markup).not.toContain(CHIEF_COPY);
     expect(markup).not.toContain(OWNER_COPY);
@@ -173,7 +178,7 @@ describe("Edit Profile boundary markers in sections", () => {
   it("leaves the visibility section without markers even when a Chief covers it", () => {
     fixture.bots = [makeBot(), makeBot({ id: "chief-1", chiefOfStaff: true })];
     const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(VisibilitySection, { bot: makeBot() })),
+      createElement(FixtureStore, null, createElement(VisibilitySection, { bot: makeBot() })),
     );
     expect(markup).not.toContain(CHIEF_COPY);
     expect(markup).not.toContain(OWNER_COPY);
@@ -182,7 +187,7 @@ describe("Edit Profile boundary markers in sections", () => {
   it("marks the managed-teams group owner-only inside the Chief card", () => {
     fixture.bots = [makeBot({ chiefOfStaff: true }), makeBot({ id: "chief-1", chiefOfStaff: true })];
     const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(PermissionsSection, { bot: makeBot({ chiefOfStaff: true }), derived: makeDerived() })),
+      createElement(FixtureStore, null, createElement(PermissionsSection, { bot: makeBot({ chiefOfStaff: true }), derived: makeDerived() })),
     );
     expect(markup).not.toContain(CHIEF_COPY);
     expect(markup).toContain(OWNER_COPY);
@@ -191,7 +196,7 @@ describe("Edit Profile boundary markers in sections", () => {
   it("shows no Permissions markers without a covering Chief", () => {
     fixture.bots = [makeBot({ chiefOfStaff: true })];
     const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(PermissionsSection, { bot: makeBot({ chiefOfStaff: true }), derived: makeDerived() })),
+      createElement(FixtureStore, null, createElement(PermissionsSection, { bot: makeBot({ chiefOfStaff: true }), derived: makeDerived() })),
     );
     expect(markup).not.toContain(CHIEF_COPY);
     expect(markup).not.toContain(OWNER_COPY);
@@ -202,7 +207,7 @@ describe("Edit Profile boundary markers in sections", () => {
     fixture.config = { viewer: { operator: false, principalId: principal, email: "zara@example.test", name: "zara", role: "member", canCreateBots: true } } as import("@/state/store").ConfigStatus;
     fixture.bots = [makeBot({ ownerUserId: principal, chiefOfStaff: true })];
     const own = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(PermissionsSection, { bot: makeBot({ ownerUserId: principal, chiefOfStaff: true }), derived: makeDerived() })),
+      createElement(FixtureStore, null, createElement(PermissionsSection, { bot: makeBot({ ownerUserId: principal, chiefOfStaff: true }), derived: makeDerived() })),
     );
     expect(own).toContain("Primary Bot");
     // #1107 and the one approval level (2026-10-26): a member sets their own
@@ -211,7 +216,7 @@ describe("Edit Profile boundary markers in sections", () => {
     expect(own).not.toContain("data-level-org-lock");
     expect(own).toContain("Ask me before contacting other bots");
     const other = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(PermissionsSection, { bot: makeBot({ ownerUserId: "pr_other" }), derived: makeDerived() })),
+      createElement(FixtureStore, null, createElement(PermissionsSection, { bot: makeBot({ ownerUserId: "pr_other" }), derived: makeDerived() })),
     );
     expect(other).toBe("");
     fixture.config = undefined;

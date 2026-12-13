@@ -99,3 +99,12 @@ export function useStoreCommands(): StoreCommands {
   const { flushBotPatches, refreshInstances, refreshModels } = useStore();
   return { flushBotPatches, refreshInstances, refreshModels };
 }
+
+/** Subscribe to named state fields. Pick keeps any unlisted read a type error. */
+export function useStoreFields<K extends keyof AppState>(...keys: K[]): Pick<AppState, K> {
+  return useStoreSelector(state => {
+    const picked = {} as Pick<AppState, K>;
+    for (const key of keys) picked[key] = state[key];
+    return picked;
+  }, shallowEqual);
+}

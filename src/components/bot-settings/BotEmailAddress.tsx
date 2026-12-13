@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { tagRoutingRows, type TagRoutingRow } from "../../../shared/routine-mail-alias.ts";
 import { SettingsGroup } from "../SettingsPrimitives";
 
@@ -185,7 +185,8 @@ export function BotEmailAddressCard({ mail, onChange, tags = [], onOpenRoutine }
 
 export function BotEmailAddress({ botId }: { botId: string }) {
   const [mail, setMail] = useBotInboundMailState(botId);
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("routines");
+  const dispatch = useStoreDispatch();
   const tags = useMemo(
     () => tagRoutingRows(
       state.routines.map((routine) => ({

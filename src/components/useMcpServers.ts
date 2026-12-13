@@ -4,7 +4,8 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { updateMcpServers } from "@/lib/mcp-servers";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { readableError } from "@/lib/plain-error";
 import { withResultBudget, type McpMessage } from "./McpResultBudgetField";
 import {
@@ -27,7 +28,8 @@ import { useMcpServerAuth } from "./useMcpServerAuth";
  * server or one of its tools, remove, and Whop's own connect flow. */
 export function useMcpServers() {
   const confirm = useConfirm();
-  const { state: store, dispatch } = useStore();
+  const store = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   // While enrolled with custom servers off, only approved servers can be added.
   const policy = store.config?.managedPolicy;
   const restricted = Boolean(policy && !policy.mcp.allowCustom);

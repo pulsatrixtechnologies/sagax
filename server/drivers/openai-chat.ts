@@ -187,7 +187,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   const pingModels = async (turn?: SendTurnInput) => {
     const apiKey = resolveKey(turn);
     try {
-      const response = await fetch(modelsUrl(), {
+      const response = await (options.fetchCatalog ?? fetch)(modelsUrl(), {
         method: "GET",
         headers: auth(apiKey),
         signal: AbortSignal.timeout(WARM_PING_TIMEOUT_MS),

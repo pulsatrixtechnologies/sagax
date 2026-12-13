@@ -1,3 +1,6 @@
+export function sharedModelPort(base: string): boolean;
+export function discoverModelCatalog(base: string, send: typeof fetch, init: RequestInit): Promise<{ response: Response; authenticated: boolean }>;
+export function textCatalogOwner(records: unknown[]): string | undefined;
 export const LOCAL_MODEL_CAPABILITIES: readonly string[];
 export const LOCAL_MODEL_JSON_BYTES: number;
 export const LOCAL_CHAT_JSON_BYTES: number;

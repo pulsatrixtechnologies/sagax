@@ -62,6 +62,26 @@ const controller = (over: Partial<PhoneSetupController>): PhoneSetupController =
 const render = (over: Partial<PhoneSetupController>) =>
   renderToStaticMarkup(createElement(PhoneSetupFlowView, { controller: controller(over), variant: "settings" }));
 
+describe("the sign-in step after the relay sign-in ended", () => {
+  it("offers the email form again instead of only retry", () => {
+    const html = render({
+      phase: "sign-in",
+      account: { available: true, status: "error", problem: "sign_in", message: "The secure connection request was not allowed. Try signing in again." },
+    });
+    expect(html).toContain("autoComplete=\"email\"");
+    expect(html).not.toContain("Try secure access again");
+  });
+
+  it("keeps retry for another account error", () => {
+    const html = render({
+      phase: "sign-in",
+      account: { available: true, status: "error", message: "Secure access needs attention." },
+    });
+    expect(html).not.toContain("autoComplete=\"email\"");
+    expect(html).toContain("Try secure access again");
+  });
+});
+
 describe("the Wi-Fi pairing panel on a Windows Public network", () => {
   it("says to set that network to Private", () => {
     const html = render({});

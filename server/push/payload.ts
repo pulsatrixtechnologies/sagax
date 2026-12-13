@@ -61,6 +61,7 @@ export interface PushMessage {
   needsKey?: boolean;
   /** A finished routine, so the banner can name it. */
   routineRunId?: string;
+  routineReport?: boolean;
   routineName?: string;
   /** An approval's question in plain words, in the person's language: the
    * first line under the bot's name. */
@@ -153,6 +154,7 @@ export interface DevicePushSettings {
   nudgeSound: boolean;
   /** Distinct sound on an approval banner. On unless the phone said otherwise. */
   approvalChime: boolean;
+  routineReports?: boolean;
 }
 
 export const DEFAULT_DEVICE_SETTINGS: DevicePushSettings = Object.freeze({

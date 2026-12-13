@@ -85,7 +85,7 @@ export function useEventEditorBody({
   const existingRoutine = seed.routine;
   // A copy (Duplicate) starts from another routine's settings and saves as new.
   const template = seed.routine ?? seed.copyOf;
-  const { request: editorRequest } = useBotEditor();
+  const { request: editorRequest, draft: botDraft } = useBotEditor();
   const existingCall = seed.call;
   const [kind, setKind] = useState<EventKind>(routinesOnly ? "routine" : seed.kind);
   const [editorOpenedAt] = useState(() => Date.now());
@@ -336,7 +336,7 @@ export function useEventEditorBody({
       overlap, autoPauseAfter, requiredSkills, requiredMcp, requiresComputer, repeatsOnClock, continuity,
       onlyWhenPresent, postResults, deleteWhenFinished, phoneLine, mailAlias, routineModel, routineSubagentModel,
       actAs, roleCoverageAnswer: roleCoverage.answer, routineEffort, goalDraft, watchAllowed, watchBuilt, existingWatch,
-      attachments, runAs, runAsOptions, seed, editorRequest, dispatch, onSavedRoutine, existingCall,
+      attachments, runAs, runAsOptions, seed, persisted: !botDraft, editorRequest, dispatch, onSavedRoutine, existingCall,
       onSavedCall, onClose,
     });
   };

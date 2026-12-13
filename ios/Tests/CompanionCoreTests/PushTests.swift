@@ -27,13 +27,20 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(json["appVersion"] as? String, "0.4.15 (15)")
         XCTAssertEqual(json["deviceName"] as? String, "Phone")
         XCTAssertEqual(json["deviceModel"] as? String, "iPhone 16 Pro")
-        XCTAssertEqual(json["settings"] as? [String: Bool], ["sound": false, "badge": true, "nudgeSound": false, "approvalChime": true])
+        XCTAssertEqual(json["settings"] as? [String: Bool], ["sound": false, "badge": true, "nudgeSound": false, "approvalChime": true, "routineReports": true])
         XCTAssertEqual(Set(json.keys), ["token", "platform", "environment", "appVersion", "deviceName", "deviceModel", "settings"])
 
         let removal = try client.unregisterPushDeviceRequest(token: "abcd")
         XCTAssertEqual(removal.httpMethod, "DELETE")
         XCTAssertEqual(removal.url?.path, "/api/push/devices")
         XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(removal.httpBody)) as? [String: String], ["token": "abcd"])
+    }
+
+    func testReportsAreOptionalWithoutChangingOtherNotifications() {
+        let settings = PushDeviceSettings(AttentionSettings(routineReports: false))
+        XCTAssertEqual(settings.routineReports, false)
+        XCTAssertTrue(settings.approvalChime)
+        XCTAssertTrue(settings.sound)
     }
 
     func testTheEnvironmentComesFromTheBuild() {

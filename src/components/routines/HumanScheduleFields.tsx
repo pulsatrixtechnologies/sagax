@@ -146,6 +146,15 @@ export function HumanScheduleFields({ draft, value, onChange, paused = false, mo
       {model.times.length < 12 && <button type="button" data-schedule-add-time onClick={addTime} className={PANEL_TEXT_ACTION}><Plus size={13} aria-hidden="true" />{t("scheduleEditor.addTime")}</button>}
     </div>}
 
+    {showShape && (model.frequency === "daily" || model.frequency === "weekdays") && <PanelRow label={t("widget.days.weekends")}>
+      <input type="checkbox" aria-label={t("widget.days.weekends")} checked={Boolean(draft.weekendTime)}
+        onChange={event => onChange({ ...draft, weekendTime: event.target.checked ? firstTime : undefined })} />
+      {draft.weekendTime && <TimeField ariaLabel={t("widget.days.weekends")} value={draft.weekendTime} onChange={weekendTime => onChange({ ...draft, weekendTime })} />}
+    </PanelRow>}
+    {showShape && <PanelRow label={t("scheduleEditor.endDate")}>
+      <input type="date" aria-label={t("scheduleEditor.endDate")} className="min-w-0 rounded-lg bg-inset px-2 py-1 text-ink"
+        value={draft.endDate ?? ""} onChange={event => onChange({ ...draft, endDate: event.target.value || undefined })} />
+    </PanelRow>}
     {showZoneAndPreview && mode === "advanced" && <>
       <TimeZonePicker value={draft.timeZone} onChange={(timeZone) => onChange({ ...draft, timeZone })} />
       {/* Advanced: the sentence and any error already read in When to run. */}

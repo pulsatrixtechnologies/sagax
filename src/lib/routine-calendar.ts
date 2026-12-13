@@ -208,11 +208,11 @@ export function scheduleAt(schedule: RoutineSchedule, occurrenceAt: number, next
 const CRON_DAY_CACHE_LIMIT = 20_000;
 const cronDayCache = new Map<string, { runs: number[]; next: number | null } | null>();
 export function cronDayRuns(
-  schedule: { expression: string; timeZone?: string },
+  schedule: { expression: string; timeZone?: string; endDate?: string },
   day: number,
   preview: () => (after: number, count: number) => number[],
 ): { runs: number[]; next: number | null } | null {
-  const key = `${schedule.timeZone ?? ""}|${schedule.expression}|${day}`;
+  const key = `${schedule.timeZone ?? ""}|${schedule.expression}|${schedule.endDate ?? ""}|${day}`;
   const held = cronDayCache.get(key);
   if (held !== undefined) return held;
   const end = addDays(day, 1);

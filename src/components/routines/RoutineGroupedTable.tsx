@@ -59,8 +59,9 @@ interface DeleteNotice { text: string; undos: RoutineFolderUndo[] }
 
 const settled = (runs: readonly RoutineRun[], routines: readonly Routine[]) => routines.filter((routine) => runs.some((run) => run.routineId === routine.id && run.status === "running")).length;
 
-export function RoutineGroupedTable({ groupBy, rows, allRoutines, runs, bots, ...shared }: Shared & {
+export function RoutineGroupedTable({ groupBy, onCollapseChange, rows, allRoutines, runs, bots, ...shared }: Shared & {
   groupBy: Exclude<RoutineGroupBy, "none">;
+  onCollapseChange?: (collapsed: Set<string>) => void;
   rows: readonly RoutineTableRow[];
   allRoutines: readonly Routine[];
   runs: readonly RoutineRun[];
@@ -75,6 +76,7 @@ export function RoutineGroupedTable({ groupBy, rows, allRoutines, runs, bots, ..
     const next = new Set(collapsed);
     if (next.has(key)) next.delete(key); else next.add(key);
     setCollapsed(next);
+    onCollapseChange?.(next);
     saveCollapsedRoutineGroups(shared.viewerPrincipalId, next);
   };
   const byId = useMemo(() => new Map(rows.map((row) => [row.routine.id, row])), [rows]);

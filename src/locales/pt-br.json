@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "Caixa de correio",
+  "scheduleEditor.endDate": "Data de término",
+  "routines.resumeShown": "Retomar rotinas visíveis",
+  "routines.pauseShown": "Pausar rotinas visíveis",
   "quickBar.quit": "Sair do {app}",
   "quickBar.heading": "Abrir a barra rápida com um bot",
   "quickBar.unavailable": "Option Espaço indisponível",

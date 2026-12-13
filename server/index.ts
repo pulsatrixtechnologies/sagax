@@ -22232,6 +22232,7 @@ if (recoveryOwners.length > 0) {
 // after the user confirms a durable card. Keeping this beside the scheduler
 // makes the card resolvable after an app restart without involving the model.
 const routineRequests = new RoutineRequestService({
+  connections: routine => checkRoutineReadiness(routine, routine, routineReadinessDeps, "check"),
   normalizeWatch: normalizeWatchForSave,
   store,
   routines,

@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "Postfach",
+  "scheduleEditor.endDate": "Enddatum",
+  "routines.resumeShown": "Angezeigte Routinen fortsetzen",
+  "routines.pauseShown": "Angezeigte Routinen pausieren",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` ist nicht installiert oder befindet sich nicht im PATH dieser App. Installiere es für den Benutzer, unter dem {app} läuft, oder nutze „CLI festlegen“ und prüfe dann erneut.",
   "engineCliReason.cliNotFound": "CLI `{cli}` nicht gefunden",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` ist nicht ausführbar. Prüfe die Dateiberechtigungen und prüfe dann erneut.",

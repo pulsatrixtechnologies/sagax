@@ -642,6 +642,22 @@ The reference design parity, chat rows 31 to 34. Covered by
   Present, Edit, Comments, Share. The page is always the preview wrapper and
   its frame, never a srcdoc. Shared controls: `src/components/page-controls.tsx`.
   ChatView is untouched (the card renders the dialog itself).
+- Mode panels (`src/components/page-mode-panels/`): Comments, Annotate,
+  Versions, Edit and Design system open beside the page in one shell
+  (`PageModePanel.tsx`): a header with the mode's icon, its name and its
+  count, a scrolling body, a foot for the actions, one width. The panel has
+  no close of its own (M-20261212-007): the page's bar ends the mode with its
+  Done, Escape and the ways that already exist.
+  `PageModeSide.tsx` is where `PageSurface` mounts it; a change of mode swaps
+  the content in place. The shell takes the focus when it opens and gives it
+  back to Options when it leaves. A leaving panel stays mounted for
+  `PAGE_PANEL_EXIT_MS` as a picture only (`animate-panel-out`, inert, hidden,
+  no longer `data-page-side`). Each read of a panel has a loading shape and a
+  failed state with Try again; a mode with nothing in it says so. The shapes
+  and pure helpers both sides use are in `page-mode-data.ts`. Tests:
+  `src/components/page-mode-panels/PageModePanels.dom.test.ts`; captures:
+  `node scripts/capture/page-mode-panels.mjs` (gallery
+  `src/gallery/page-viewer.html`, `&rich=1`, `&empty=1`, `&load=slow|fail`).
 - Rename: `PATCH /api/pages/:id { title }` in any state (`page.title`, used by
   the summary, the wrapper and the frame `<title>`). Access and expiry still
   need a published page.

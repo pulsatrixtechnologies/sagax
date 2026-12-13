@@ -31,7 +31,7 @@
 FROM node:24-trixie-slim@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66 AS build
 WORKDIR /src
 # pinned to package.json#packageManager; corepack is being removed from Node
-RUN npm install -g pnpm@10.34.6
+RUN npm install -g pnpm@10.34.6 --no-audit --no-fund
 # The image never runs Electron, so skip its ~100MB postinstall download.
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -140,14 +140,15 @@ ENV ENGINE_SET= \
 # not executable).
 COPY scripts/chrome-linux-arch.mjs scripts/install-chrome-for-testing.mjs scripts/chrome-launch-check.mjs /app/engines/
 ARG AGENT_BROWSER_VERSION=0.45.0
-RUN npm install -g agent-browser@${AGENT_BROWSER_VERSION} \
+RUN npm install -g agent-browser@${AGENT_BROWSER_VERSION} --no-audit --no-fund --cache /tmp/browser-npm \
   && HOME=/opt/openmausbot-browser node /app/engines/install-chrome-for-testing.mjs \
   && ln -s /opt/openmausbot-browser/.agent-browser/browsers/chrome-*/chrome /opt/openmausbot-browser/chrome \
   && test ! -e /usr/bin/chromium \
   && test -x /opt/openmausbot-browser/chrome \
   && /opt/openmausbot-browser/chrome --headless --disable-gpu --no-sandbox --version \
   && node /app/engines/chrome-launch-check.mjs /opt/openmausbot-browser/chrome \
-  && agent-browser --version
+  && agent-browser --version \
+  && rm -rf /tmp/browser-npm
 # A pi kit's packages (SAGAX_PI_KIT_DIR, docs/custom-engines.md "A pi kit"),
 # preinstalled while npm is still here: PI_KIT_PACKAGES lists the kit's
 # packages.txt npm sources, space separated ("npm:<name>@<version>" or a bare

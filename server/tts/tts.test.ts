@@ -416,10 +416,13 @@ describe("Fish Audio", () => {
   it("speaks with the saved Fish model and reports it to settings", async () => {
     seen.length = 0;
     const { describeVoice, speak } = await voice();
-    const free = cfg({ ...ready, fishModel: "s2.1-pro-free" });
-    expect(describeVoice(free)).toMatchObject({ provider: "fish", fishModel: "s2.1-pro-free" });
-    await speak(free, "hello there");
-    expect(seen.at(-1)!.headers.model).toBe("s2.1-pro-free");
+    // Both free options must reach the adapter unchanged.
+    for (const fishModel of ["s2.1-pro-free", "s3-pro-free"] as const) {
+      const free = cfg({ ...ready, fishModel });
+      expect(describeVoice(free)).toMatchObject({ provider: "fish", fishModel });
+      await speak(free, "demo");
+      expect(seen.at(-1)!.headers.model).toBe(fishModel);
+    }
     // a Fish model saved earlier is not reported for another engine
     expect(describeVoice(cfg({ ...ready, provider: "elevenlabs", fishModel: "s2.1-pro-free" })))
       .not.toHaveProperty("fishModel");

@@ -1653,6 +1653,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
+import { roomIncidentAudience, roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
@@ -10160,13 +10161,7 @@ const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
 // process. It carries desktop-only messages (owner identity, trusted
 // approvals, browser cleanup, phone secrets) to the embedded server without
 // putting them in the renderer. Plain Node/dev launches have no parentPort.
-type UtilityParentPort = {
-  on(event: "message", listener: (event: { data?: object }) => void): void;
-  postMessage(message: object): void;
-};
-// SAFETY: Electron's utility-process runtime is the only environment that
-// supplies parentPort; plain Node intentionally leaves it absent.
-const utilityParentPort = (process as NodeJS.Process & { parentPort?: UtilityParentPort }).parentPort;
+import { desktopParent as utilityParentPort } from "./parent-port.ts";
 
 // Browser data of a deleted bot or profile: the engine's saved session
 // state, cleared here on every host (the desktop no longer owns a browser).
@@ -14791,7 +14786,7 @@ function newestQuestionCard(threadId: string, aboutThreadId: string): Message | 
 /** The person answered in the waiting thread: its cards say so. Only the
  * person's own line answers (start-turn-prepare-admit.ts); a parked question
  * closed without them says "expired" or "default answer used" (0.8.46). */
-const groupUsageReader = new GroupUsageReader(DATA_DIR);
+const groupUsageReader = new GroupUsageReader(DATA_DIR, () => store.groups.length > 0);
 try { groupUsageReader.refresh(); } catch { /* accounting must not block startup */ }
 /** Where the person stopped reading a conversation: its newest message now.
  * The New divider of the next unread visit goes after it. */
@@ -21526,10 +21521,15 @@ routines = new RoutineManager({
     const blocked = run.status === "blocked";
     const title = blocked ? routineRunTitle(notificationBot.name, run, "blocked") ?? "Routine blocked" : routineRunTitle(notificationBot.name, run, "failed");
     // #4250: told once per run and status, a restart included
-    tellPerson(routineRunPerson(run, notificationBot), {
-      key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
-      notification: { notification: deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {}) },
-    });
+    const room = IDENTITY.kind === "perspicax" && run.threadId ? store.groupByThread(run.threadId) : undefined;
+    const audience = isRoom(room) ? roomIncidentAudience(getLeafHost(), room, effectiveRunAs(run)) : undefined;
+    const notice = deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
+    for (const person of audience ?? [routineRunPerson(run, notificationBot)]) {
+      tellPerson(person, {
+        key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
+        notification: { notification: audience && notice ? { ...notice, audience: [person] } : notice },
+      });
+    }
     // 2026-10-30: the bot may look into its own failed run (never a failed wake of its own)
     // 2026-11-01: nor a restart's cut or a missed occurrence (runFailureWakesBot)
     if (runFailureWakesBot(run)) offerProactive({
@@ -33548,6 +33548,7 @@ const orgOpsDeps: OpsDeps = {
   },
   logs: (input) => serverLog.read(input),
   problems: (from) => readProblems(DATA_DIR, { from }),
+  roomReadable: (threadId, person) => roomReadable(getLeafHost(), threadId, person),
   botsOwnedBy: (principalId) => store.bots.filter((bot) => effectiveBotOwner(bot) === principalId).map((bot) => bot.id),
   settings: () => {
     const selection = cfg.newBotDefaults?.profile.modelSelection ?? cfg.defaultModelSelection;
@@ -39023,5 +39024,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 utilityParentPort?.on("message", (event) => {
   if (isGracefulStopMessage(event?.data)) gracefulShutdown();
 });
+utilityParentPort?.seal();
 
 // #1388: populate shared leaf host after all bindings exist (getHost is lazy).

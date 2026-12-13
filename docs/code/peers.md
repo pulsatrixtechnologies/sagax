@@ -151,12 +151,15 @@ peer threads reached the whole organization. Keep these rules, covered by
   when `roomHandoffProblem` admits it.
 - A failure report goes to a Primary Bot of the person whose conversation
   the run failed in, never the first Primary Bot of the organization: the
-  failing bot's owner for their own thread or a room (`chiefForBot` with
+  failing bot's owner for their own thread (`chiefForBot` with
   `primaryBotSameOwner`), and for a thread of a person the bot is shared
   with, that person's own Primary Bot (`chiefForPerson`), else the incident
   notification to them. The bot's owner hears nothing of another person's
   conversation (D-20261210-003; `server/index-leaves/reportIncident.ts`,
   tests `reportIncident.test.ts` and `server/peers/incidents-shared-bot.e2e.test.ts`).
+  Room reports follow the admitted message's author. Automation follows
+  the person it runs for if they can read the room, otherwise all current
+  readers. A departed author gets no report (D-20261212-007).
   That Primary Bot's `retry_thread` on a bot of another person is still
   refused by the person rule (`canAccessBot`), so its report, read through
   that same rule, asks for no retry: it tells the person that the run failed

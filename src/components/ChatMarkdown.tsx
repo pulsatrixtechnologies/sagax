@@ -676,6 +676,8 @@ function escapeLiteralDollars(text: string): string {
   const display: string[] = [];
   const hidden = text
     .replace(/\$\$[\s\S]*?\$\$/g, (math) => `\u0000OMB_MATH_${display.push(math) - 1}\u0000`)
+    // Paired displays are hidden. A remaining fence would consume all following blocks.
+    .replace(/\$\$/g, () => "\\$\\$")
     .replace(CURRENCY_DOLLAR, (sign) => `${sign.slice(0, -1)}\\$`);
   const literal = new Set<number>();
   const singles: number[] = [];

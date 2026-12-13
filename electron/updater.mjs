@@ -12,7 +12,8 @@
 // signing). In dev it's a no-op so the browser/dev shell is unaffected.
 // electron-updater is vendored (electron/vendor/electron-updater.cjs) because
 // the packaged app ships no node_modules.
-import { app, clipboard, dialog, ipcMain, net, powerMonitor } from "electron";
+import { createKeepAwakeBlocker } from "./companion-keep-awake.mjs";
+import { app, clipboard, dialog, ipcMain, net, powerMonitor, powerSaveBlocker } from "electron";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -84,8 +85,80 @@ export function handOffDownloadedPackage(packageType) {
   };
 }
 
+/** Windows Modern Standby can take seconds to hand the LAN back; resume checks wait rather than failing at once. */
+export const RESUME_UPDATE_CHECK_DELAY_MS = 10_000;
+/** A download still running after this long lets the machine sleep again: a stalled transfer must not keep it awake. */
+export const DOWNLOAD_WAKE_LOCK_MAX_MS = 60 * 60 * 1000;
+let suspensionBlocker = null;
+let suspensionTimer = null;
+let suspensionDeadline = null;
+/** The last error ended a running download (sleep, network loss), so resume retries it in the person's view. */
+let downloadInterrupted = false;
+let watchingPowerResume = false;
+let quitting = false;
+
+function releaseSuspension() {
+  clearTimeout(suspensionTimer);
+  suspensionTimer = null;
+  if (suspensionBlocker === null) return;
+  const id = suspensionBlocker;
+  suspensionBlocker = null;
+  try { downloadBlocker.stop(id); } catch {
+  }
+}
+
+function onBattery() {
+  try { return powerMonitor.isOnBatteryPower() === true; } catch { return false; }
+}
+
+function holdDownloadSuspension(active) {
+  if (!active) suspensionDeadline = null;
+  else suspensionDeadline ??= Date.now() + DOWNLOAD_WAKE_LOCK_MAX_MS;
+  const left = suspensionDeadline === null ? 0 : suspensionDeadline - Date.now();
+  const want = !quitting && active && left > 0 && !onBattery();
+  if (want === (suspensionBlocker !== null)) return;
+  if (!want) {
+    releaseSuspension();
+    return;
+  }
+  try {
+    const id = downloadBlocker.start("prevent-app-suspension");
+    if (typeof id === "number") suspensionBlocker = id;
+  } catch {
+  }
+  if (suspensionBlocker === null) return;
+  suspensionTimer = setTimeout(releaseSuspension, left);
+  suspensionTimer.unref?.();
+}
+
+const downloadBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker });
+
+function watchPowerResume() {
+  if (watchingPowerResume) return;
+  watchingPowerResume = true;
+  let resumeTimer;
+  powerMonitor.on("resume", () => {
+    clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => {
+      if (!quitting) void updaterCoordinator?.check(downloadInterrupted || state.status === "downloading");
+    }, RESUME_UPDATE_CHECK_DELAY_MS);
+    resumeTimer.unref?.();
+  });
+  for (const event of ["on-ac", "on-battery"]) {
+    powerMonitor.on(event, () => holdDownloadSuspension(state.status === "downloading"));
+  }
+  app.on("before-quit", () => {
+    quitting = true;
+    clearTimeout(resumeTimer);
+    holdDownloadSuspension(false);
+  });
+}
+
 function setState(patch) {
+  if (patch.status === "error") downloadInterrupted ||= state.status === "downloading";
+  else if (patch.status) downloadInterrupted = false;
   state = { ...state, ...patch };
+  holdDownloadSuspension(state.status === "downloading");
   // Each page of the window that may read the state: the one on screen and
   // the accounts' pages kept open behind it, so none shows a stale banner.
   const pages = new Set([win?.webContents, ...(windowPages?.() ?? [])]);
@@ -296,6 +369,7 @@ export function startUpdater() {
       fetchSkippedReleaseNotes(from, to, { fetch: (url, init) => net.fetch(url, init), allowPrerelease: autoUpdater?.allowPrerelease === true }),
   });
 
+  watchPowerResume();
   // first check ~15s after launch (let the app settle), then hourly — never
   // the person's own check, hence the arrow: a bare `check` would receive the
   // timer's argument as `manual` and report every passing network failure.

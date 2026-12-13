@@ -11,13 +11,13 @@ describe("the Inbox tray's open state", () => {
   it("is closed until an entry opens it, on Waiting with everything by default", () => {
     expect(inboxTrayOpen()).toBeNull();
     openInboxTray();
-    expect(inboxTrayOpen()).toMatchObject({ filters: DEFAULT_INBOX_FILTERS, key: null, focus: false });
+    expect(inboxTrayOpen()).toMatchObject({ filters: DEFAULT_INBOX_FILTERS, key: null });
   });
 
   it("opens on the tab, the filters and the request an entry names, the rest at their defaults", () => {
-    openInboxTray({ filters: { tab: "history", q: "deploy" }, key: "thread:request", focus: true });
+    openInboxTray({ filters: { tab: "history", q: "deploy" }, key: "thread:request" });
     expect(inboxTrayOpen()).toMatchObject({
-      filters: { ...DEFAULT_INBOX_FILTERS, tab: "history", q: "deploy" }, key: "thread:request", focus: true,
+      filters: { ...DEFAULT_INBOX_FILTERS, tab: "history", q: "deploy" }, key: "thread:request",
     });
   });
 
@@ -31,9 +31,9 @@ describe("the Inbox tray's open state", () => {
   });
 
   it("toggles from the bell: opens when closed, closes when open, never both", () => {
-    toggleInboxTray({ focus: true });
-    expect(inboxTrayOpen()?.focus).toBe(true);
-    toggleInboxTray({ focus: true });
+    toggleInboxTray();
+    expect(inboxTrayOpen()).toMatchObject({ filters: DEFAULT_INBOX_FILTERS, key: null });
+    toggleInboxTray();
     expect(inboxTrayOpen()).toBeNull();
   });
 });

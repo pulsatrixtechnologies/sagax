@@ -205,6 +205,14 @@ export function createOpenSession(deps: OpenSessionDeps) {
         }
         return requested;
       }
+      const sessionId = sessionRef.sessionId;
+      if (reading && sessionId && support.sessionOutputRoot) {
+        const root = await support.sessionOutputRoot(env, sessionId);
+        if (root) {
+          const candidate = inside(root.path, requested) ? resolve(root.canonical, relative(root.path, requested)) : requested;
+          if (inside(root.canonical, candidate) && await realpath(candidate) === candidate) return candidate;
+        }
+      }
       const workspace = await realpath(cwd).catch(() => resolve(cwd));
       const lexical = relative(resolve(cwd), requested);
       if (lexical === ".." || lexical.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(lexical)) {

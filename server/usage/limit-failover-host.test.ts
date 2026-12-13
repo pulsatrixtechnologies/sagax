@@ -1962,7 +1962,7 @@ describe("extra-usage model-scope refusal (D-20261130-040)", () => {
 });
 
 describe("pre-work peer usage failover", () => {
-  it.each(["none", "tool", "reply", "stopped"] as const)("resends only a pristine active request (%s)", async (work) => {
+  it.each(["none", "tool", "reply", "completed", "image", "stopped"] as const)("resends an active request only before side effects (%s)", async (work) => {
     const { host, state, clock } = world({ preferred: [{ instanceId: B.instanceId, model: B.model }] });
     state.request = { turnId: "peer-turn", stopped: work === "stopped", origin: { kind: "outside" } };
     const selections: ModelSelection[] = [];
@@ -1970,16 +1970,20 @@ describe("pre-work peer usage failover", () => {
     host.noteDispatch("chat", { ...dispatch, peerRetry: async (selection) => { selections.push(selection); return true; } });
     const event = { eventId: "fixture", provider: "claudeAgent" as const, threadId: "chat", turnId: "peer-turn", createdAt: new Date(clock.now).toISOString() };
     host.observePeer({ ...event, type: "turn.started" });
+    // Reply prose is safe to repeat. A tool or an image is already delivered work.
+    const retryable = work === "none" || work === "reply" || work === "completed";
+    if (work === "completed") host.observePeer({ ...event, type: "item.completed", itemType: "assistant_text", text: "Checking now" });
+    if (work === "image") host.observePeer({ ...event, type: "item.completed", itemType: "assistant_image", data: "demo" });
     if (work === "tool") host.observePeer({ ...event, type: "item.started", itemType: "tool" });
     if (work === "reply") host.observePeer({ ...event, type: "content.delta", streamKind: "assistant_text", delta: "Already working" });
-    expect(host.turnFailed({ threadId: "chat", turnId: "peer-turn", cause: LIMIT })).toBe(work === "none");
-    if (work === "none") await expect(host.peerResendOf("chat", "peer-turn")).resolves.toBe(true);
+    expect(host.turnFailed({ threadId: "chat", turnId: "peer-turn", cause: LIMIT })).toBe(retryable);
+    if (retryable) await expect(host.peerResendOf("chat", "peer-turn")).resolves.toBe(true);
     await host.idle();
-    expect(selections).toEqual(work === "none" ? [B] : []);
+    expect(selections).toEqual(retryable ? [B] : []);
     expect(state.selection).toEqual(A);
     expect(state.lines).toEqual([]);
     expect(state.resent).toEqual([]);
-    if (work === "none") {
+    if (retryable) {
       host.noteDispatch("chat", { ...dispatch, selection: B, engine: { instanceId: B.instanceId, driverKind: "codex" } });
       expect(host.turnFailed({ threadId: "chat", turnId: "backup-turn", cause: LIMIT })).toBe(false);
     }

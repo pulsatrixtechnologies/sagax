@@ -286,15 +286,14 @@ export function groupMenuLimitPerBot(bots: number): number {
   return Math.max(GROUP_MENU_MIN_PER_BOT, Math.floor(MENU_LIMIT / bots));
 }
 
-/** A group's "/" menu: Sagax's commands, the skills every bot in the room
- * shares, then each bot's engine commands under that bot's name. */
+/** A group's "/" menu: Sagax's commands, then each bot's engine commands
+ * under that bot's name, ranked as in a 1:1 and capped per bot. */
 export function composerGroupCommandMenu(
   sagax: readonly ComposerSlashCommand[],
   sets: readonly GroupEngineCommands[],
   query: string,
-  skills: readonly SlashSkill[] = [],
 ): ComposerMenuItem[] {
-  const items: ComposerMenuItem[] = composerCommandMenu(sagax, [], query, skills);
+  const items: ComposerMenuItem[] = composerCommandMenu(sagax, [], query);
   const perBot = groupMenuLimitPerBot(sets.length);
   for (const set of sets) {
     let shown = 0;

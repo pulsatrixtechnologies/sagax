@@ -3857,7 +3857,7 @@
               "create",
               "update"
             ],
-            "description": "Create a unique skill or update an existing one."
+            "description": "Create a uniquely named skill, or update one existing learned skill."
           },
           "skill_name": {
             "type": "string",
@@ -3869,57 +3869,18 @@
           },
           "gist": {
             "type": "string",
-            "description": "One-line summary for review or receipt."
+            "description": "Optional one-line summary of the skill change, included in its applied result or pending review."
           },
           "source": {
             "type": "string",
-            "description": "Origin URL, folder or 'conversation'."
-          },
-          "items": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 10,
-            "description": "Use instead of single fields.",
-            "items": {
-              "type": "object",
-              "properties": {
-                "action": {
-                  "type": "string",
-                  "enum": [
-                    "create",
-                    "update"
-                  ]
-                },
-                "skill_name": {
-                  "type": "string"
-                },
-                "skill_md": {
-                  "type": "string"
-                },
-                "source": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "action",
-                "skill_md",
-                "source"
-              ]
-            }
+            "description": "Required provenance label: the URL, folder, or 'conversation' used to author the skill."
           }
         },
-        "if": {
-          "required": [
-            "items"
-          ]
-        },
-        "else": {
-          "required": [
-            "action",
-            "skill_md",
-            "source"
-          ]
-        }
+        "required": [
+          "action",
+          "skill_md",
+          "source"
+        ]
       }
     },
     {

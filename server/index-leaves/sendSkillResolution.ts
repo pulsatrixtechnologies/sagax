@@ -14,7 +14,7 @@ function sendSkillResolution(
     json(res, result.status, { error: result.error });
     return true;
   }
-  json(res, 200, { ok: true, outcome: result.outcome, alreadySettled: result.alreadySettled, skillReceipt: result.skillReceipt });
+  json(res, 200, { ok: true, outcome: result.outcome, alreadySettled: result.alreadySettled });
   return true;
 }
   return sendSkillResolution;

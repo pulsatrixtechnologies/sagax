@@ -18,15 +18,6 @@ export function SkillRequestOldBuildNotice({ request }: { request: SkillRequestC
 export function SkillRequestPreview({ request }: { request: SkillRequestCardData }) {
   const reviewedSha256 = reviewedSkillSha256(request);
   if (!reviewedSha256) return null;
-  const batch = request.batch;
-  if (batch?.length && batch.every(item => item.preview && item.sha256)) {
-    return <>{batch.map(item => (
-      <div key={item.stagedId} className="mt-2 break-words text-[13px]">
-        {item.name}
-        <SkillRequestPreview request={{ ...request, ...item, warnings: item.warnings ?? [], batch: undefined }} />
-      </div>
-    ))}</>;
-  }
   return (
     <div className="mt-2 rounded-lg border border-hairline/40 bg-inset p-3" data-skill-md-body="">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">

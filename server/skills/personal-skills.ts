@@ -7,7 +7,6 @@ import { deleteLibrarySkill, installLibrarySkill, listLibrarySkills, readLibrary
 import type { FetchedSkill } from "./skill-fetch.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
 import { prepareSkillFolder } from "./skill-folder.ts";
-import { importPersonalSkillTexts } from "./personal-skill-import.ts";
 import {
   acceptLibrarySkillReview,
   afterLibrarySkillPersonSave,
@@ -139,25 +138,6 @@ export function createPersonalSkillRoutes(deps: {
       }
       if (!name && method === "POST") {
         const input = await body();
-        if (Array.isArray(input?.texts)) {
-          const existing = deps.skills.list(person).map((skill) => skill.name);
-          const outcome = importPersonalSkillTexts(input.texts, existing, (text, skillName) => {
-            const result = installLibrarySkill({
-              name: skillName,
-              instructions: text,
-              source: "local-import",
-              warnings: scanSkillText(text),
-              reviewState: "approved",
-              root,
-            });
-            if ("error" in result) return result;
-            deps.skills.reference(person, null, result.name);
-            afterLibrarySkillPersonSave(result.name, text, root);
-            return { name: result.name };
-          });
-          if (!outcome.installed.length) return json(res, 422, { installed: [], refused: outcome.refused });
-          return json(res, 201, outcome);
-        }
         // #4504: a skill of the person's own from GitHub: it reaches all of their bots
         if (typeof input?.source === "string" && deps.fetchSource) {
           if (!input.source.trim() || input.source.length > 2000) return json(res, 400, { error: "source must be a GitHub or skills.sh link, or owner/repo" });

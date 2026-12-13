@@ -203,20 +203,6 @@ function recoveredCard(anchorCard: any, run: RoutineRun): any {
   return { ...rest, ...(summary ? { summary } : {}), status: "completed", recovered: { ...run.recovered!, streak: true } };
 }
 
-/** Retire only prose questions carried by a previous completed report.
- * Request cards, action items and other routines keep their own lifecycle. */
-function retireReportQuestions(host: Host, threadId: string, run: RoutineRun, rows: readonly any[]): void {
-  if (!run.routineId || run.status !== "completed" || run.problems || run.problemRepeat) return;
-  for (const row of rows) {
-    const prior = row.routineRun;
-    const question = row.attention;
-    if (row.kind !== "routine.run" || row.card || row.inputRequest || prior?.status !== "completed" ||
-        prior.routineId !== run.routineId || prior.runId === run.id || !(prior.scheduledFor < run.scheduledFor) ||
-        question?.kind !== "question" || question.handledAt || question.sourceMessageId !== `run:${prior.runId}`) continue;
-    host.store.patchMessage(threadId, row.id, { attention: { ...question, handledAt: Date.now() } });
-  }
-}
-
 export function createSyncRoutineRunToSource(getHost: () => Host): any {
 function syncRoutineRunToSource(run: RoutineRun): string | null{
   if (run.verifiesRunId) return null;
@@ -297,7 +283,6 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
   }
   const source = target;
   const sourceThreadId = source.threadId;
-  const plainReport = !attentionFound && attentionLevel !== "muted";
   settleQuietNotices(host.store, sourceThreadId, run);
   // #4233: the items only the person can do of a completed run (a routine's
   // or a wake's) are keyed cards in the bot's conversations with the person,
@@ -320,7 +305,7 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
     }
   }
   const rows = host.store.messagesFor(sourceThreadId);
-  if (plainReport && !run.quiet) retireReportQuestions(host, sourceThreadId, run, rows);
+  // A newer report cannot settle a question for the person.
   const existing = rows.find(
     (message) => message.kind === "routine.run" && message.routineRun?.runId === run.id,
   );

@@ -26,6 +26,14 @@ function deps(messages: Record<string, TodayMessage[]>, over: Partial<TodayDeps>
 }
 
 describe("todayRows (#2689)", () => {
+  it("keeps a report request through unrelated messages in either thread until explicitly handled", () => {
+    const report = { id: "report", at: 100, attention: card({ routineRunId: "one", kind: "question", items: [{ text: "Which folder?" }] }) };
+    const line = { id: "other", role: "user" as const, at: 200 };
+    expect(attentionSettled(report, [line], [line])).toBe(false);
+    expect(todayRows(deps({ conv: [report, line], work: [line] }))).toHaveLength(1);
+    expect(todayRows(deps({ conv: [{ ...report, attention: { ...report.attention, handledAt: 300 } }] }))).toHaveLength(0);
+  });
+
   it("lists an open attention card with its age and keeps it out of bulk answers", () => {
     const rows = todayRows(deps({ conv: [{ id: "m1", at: 100, role: "bot", attention: card() }] }));
     expect(rows).toHaveLength(1);

@@ -23,7 +23,8 @@ import { EFFORT_LEVELS } from "../../shared/model-selection.ts";
 import { parseRoutineModel } from "../../shared/routine-model.ts";
 import { parseRoutineActAs } from "../../shared/routine-act-as.ts";
 import { parseRoutineGoal, readRoutineGoalLines, ROUTINE_GOAL_MAX_CHARS, type RoutineGoal } from "../../shared/routine-goal.ts";
-import { withRequiredComputer, type RoutineRequirements } from "../../shared/routine-readiness.ts";
+import type { ReadinessRoutine } from "./routine-readiness.ts";
+import { missingRoutineConnection, withRequiredComputer, type RoutineReadinessResult, type RoutineRequirements } from "../../shared/routine-readiness.ts";
 import { describeCondition } from "./routine-watch.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "../schema.ts";
 import {
@@ -86,7 +87,7 @@ const toolTimingFields = {
 };
 
 const routineToolScheduleSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("cron"), expression: z.string().max(1024), timeZone: z.string().max(128), ...toolTimingFields }).strict(),
+  z.object({ type: z.literal("cron"), expression: z.string().max(1024), timeZone: z.string().max(128), endDate: z.string().optional(), ...toolTimingFields }).strict(),
   z.object({ type: z.literal("once"), at: z.string().max(64) }).strict(),
   z.object({
     type: z.literal("limit_reset"),
@@ -254,7 +255,7 @@ const storedTimingFields = {
 const storedCronScheduleSchema = z.object({
   type: z.literal("cron"),
   expression: z.string().max(1024),
-  timeZone: z.string().max(128),
+  timeZone: z.string().max(128), endDate: z.string().optional(),
   ...storedTimingFields,
 }).strict().superRefine((schedule, context) => {
   try {
@@ -516,6 +517,7 @@ export interface RoutineRequestStore {
 }
 
 export interface RoutineRequestServiceOptions {
+  connections?(routine: ReadinessRoutine): Promise<RoutineReadinessResult>;
   normalizeWatch?(routine: { id: string; botId: string; runAs?: string }, watch: RoutineWatchPrecheck): Promise<RoutineWatchPrecheck>;
   store: RoutineRequestStore;
   routines: RoutineManager;
@@ -799,7 +801,7 @@ function normalizeSchedule(
   const source = flexibleWindowUpdate(schedule, current);
   if (schedule.type === "cron") {
     try {
-      const base = normalizeCronSchedule({ type: "cron", expression: schedule.expression, timeZone: schedule.timeZone }, now);
+      const base = normalizeCronSchedule({ type: "cron", expression: schedule.expression, timeZone: schedule.timeZone, endDate: schedule.endDate }, now);
       return timed(base, source);
     } catch (error) {
       if (error instanceof RoutineRequestError) throw error;
@@ -1806,6 +1808,7 @@ export class RoutineRequestService {
   private readonly timeZone: () => string;
   private readonly language?: RoutineRequestServiceOptions["language"];
   private readonly normalizeWatch?: RoutineRequestServiceOptions["normalizeWatch"];
+  private readonly connections?: RoutineRequestServiceOptions["connections"];
   private readonly cloudReady?: (botId: string) => Promise<{ ready: boolean; reason?: string }>;
   private readonly canPersist?: RoutineRequestServiceOptions["canPersist"];
   private readonly validateTarget?: RoutineRequestServiceOptions["validateTarget"];
@@ -1823,6 +1826,7 @@ export class RoutineRequestService {
     this.timeZone = options.timeZone ?? (() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
     this.language = options.language;
     this.normalizeWatch = options.normalizeWatch;
+    this.connections = options.connections;
     this.cloudReady = options.cloudReady;
     this.canPersist = options.canPersist;
     this.validateTarget = options.validateTarget;
@@ -1870,6 +1874,25 @@ export class RoutineRequestService {
       }
     }
     await this.requireCloudReadiness(operation, botId);
+    // Keep the warning on the proposal itself, including a direct apply.
+    // Never expose another bot owner's account details on the source card.
+    let connectionWarning = "";
+    if (fields && this.connections) {
+      const draft = effectiveDefinition(operation, this.routines);
+      const current = operation.action === "update" ? this.routines.routineById(operation.routineId) : undefined;
+      if (draft) {
+        const result = await this.connections({ id: current?.id, botId: operation.forBot?.botId ?? botId,
+          prompt: draft.instructions, runOn: draft.runOn, runAs: current?.runAs, requires: current?.requires });
+        const missing = result.checks.filter(missingRoutineConnection);
+        if (missing.length) {
+          const labels = operation.forBot ? [] : missing.map(check => check.params?.engine ?? check.params?.server ?? check.params?.profile).filter(Boolean);
+          const suffix = labels.length ? " (" + [...new Set(labels)].join(", ") + ")" : "";
+          connectionWarning = cardLocale(this.language?.(botId, threadId)) === "fr"
+            ? "Reconnecte les comptes requis dans les réglages" + suffix + "."
+            : "Reconnect the required accounts in Settings" + suffix + ".";
+        }
+      }
+    }
     // The readiness probe is asynchronous. Another request can edit or
     // delete the routine while it is in flight, so re-check the captured
     // revision before rendering and persisting the confirmation snapshot.
@@ -1887,6 +1910,7 @@ export class RoutineRequestService {
     const definition = effectiveDefinition(operation, this.routines);
     const timeZone = definition?.schedule.type === "cron" ? definition.schedule.timeZone : this.timeZone();
     const copy = cardCopy(operation, this.routines, timeZone, cardAt, cardLocale(this.language?.(botId, threadId)));
+    if (connectionWarning) copy.detail = connectionWarning + "\n" + copy.detail;
     // applied without a card at Full (index.ts fullAccessForSource); full-access: proposal
     const messageInput: Parameters<RoutineRequestStore["appendMessage"]>[1] = {
       role: "bot",

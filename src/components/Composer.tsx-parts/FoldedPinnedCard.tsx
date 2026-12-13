@@ -1,11 +1,10 @@
 // One older waiting card folded under the newest that asks the same thing.
 // Answering it answers only this card. The likeness rule is shared.
-import { t } from "@/lib/i18n";
 import type { PinnedItem } from "@/lib/pending-question";
 import { servedWidgetMessage, servedWordsCard } from "@/lib/pinned-waiting";
 import type { Bot, useStore } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
-import { CardCloseButton } from "../AskCard";
+import { PinnedCardAction } from "./PinnedCardAction";
 import { CardMarkdown } from "../CardMarkdown";
 import { PersonRequestCard, ServedItemCard } from "../InputRequestCard";
 import { OptionCard } from "../OptionCard";
@@ -42,15 +41,11 @@ export function FoldedPinnedCard({
   const dispatch = useStoreDispatch();
   const askedIn = item.threadId ?? threadId;
   const cardBotId = item.kind === "question" ? bot?.id ?? item.item.botId : item.item.botId;
-  const adminPin = item.kind === "approval" && Boolean(item.pending.message.card?.adminApproval);
-  const skipButton = onSkip
-    ? <CardCloseButton label={t(adminPin ? "common.close" : "waitingCard.skipAria")} onClick={onSkip} className="ms-0" />
-    : null;
   return (
     <div className="px-1 pb-2 pt-1">
       <div className="mb-1 flex min-w-0 items-center gap-2 px-3">
         <span className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">{name}</span>
-        {skipButton}
+        <PinnedCardAction item={item} threadId={askedIn} onAnswered={onAnswered} onSkip={onSkip} />
       </div>
       <FoldedBody
         item={item}

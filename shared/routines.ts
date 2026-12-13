@@ -478,11 +478,12 @@ export interface RoutineInput {
 }
 
 /** True when the schedule has a known last occurrence: a one-time run, or
- * an interval with an endsAt cutoff. Cron, daily, webhook and email triggers
+ * an interval or cron with a cutoff. Daily, webhook and email triggers
  * do not. */
-export function scheduleHasKnownEnd(schedule: { type: string; endsAt?: number | null; repeat?: unknown } | null | undefined): boolean {
+export function scheduleHasKnownEnd(schedule: { type: string; endDate?: string; endsAt?: number | null; repeat?: unknown } | null | undefined): boolean {
   if (!schedule) return false;
   if (schedule.type === "once") return true;
   if (schedule.type === "limit_reset") return schedule.repeat !== "every_reset";
+  if (schedule.type === "cron") return Boolean(schedule.endDate);
   return schedule.type === "interval" && typeof schedule.endsAt === "number";
 }

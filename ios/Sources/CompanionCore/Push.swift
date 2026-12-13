@@ -39,16 +39,18 @@ public struct PushDeviceSettings: Codable, Equatable, Hashable, Sendable {
     public var nudgeSound: Bool
     /// Distinct sound on an approval banner. On unless this phone said otherwise.
     public var approvalChime: Bool
+    public var routineReports: Bool?
 
-    public init(sound: Bool = true, badge: Bool = true, nudgeSound: Bool = true, approvalChime: Bool = true) {
+    public init(sound: Bool = true, badge: Bool = true, nudgeSound: Bool = true, approvalChime: Bool = true, routineReports: Bool = true) {
         self.sound = sound
         self.badge = badge
         self.nudgeSound = nudgeSound
         self.approvalChime = approvalChime
+        self.routineReports = routineReports
     }
 
     public init(_ attention: AttentionSettings) {
-        self.init(sound: attention.sound, badge: attention.badge, nudgeSound: attention.nudgeSound, approvalChime: attention.approvalChime)
+        self.init(sound: attention.sound, badge: attention.badge, nudgeSound: attention.nudgeSound, approvalChime: attention.approvalChime, routineReports: attention.routineReports)
     }
 }
 

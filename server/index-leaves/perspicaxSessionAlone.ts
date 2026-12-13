@@ -37,11 +37,11 @@ async function perspicaxSessionAlone<T>(
       const body = answer.body as { error?: { message?: unknown }; result?: unknown } | undefined;
       if (!body || body.error) return { error: typeof body?.error?.message === "string" ? body.error.message : "Perspicax refused the call." };
       return host.toolResultValue(body.result);
-    }, () => watchCatalog(async params => {
+    }, inspect => watchCatalog(async params => {
       const answer = await relay({ jsonrpc: "2.0", id: `watch-list-${++sequence}`, method: "tools/list", params });
       if (answer.body?.error) throw new Error(answer.body.error.message);
       return answer.body?.result;
-    }));
+    }, inspect));
   } finally {
     await mcp.endGeneration(threadId, generation).catch(host.reportBackgroundError);
   }

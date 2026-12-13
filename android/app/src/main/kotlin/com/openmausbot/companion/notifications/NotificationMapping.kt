@@ -17,10 +17,12 @@ object NotificationMapping {
      * fresh channel id rather than reconfiguring this one.
      */
     const val CHANNEL_DONE = "bot_messages"
+    const val CHANNEL_REPORTS = "routine_reports"
     const val CHANNEL_ROUTINE_FAILED = "routine_failed"
 
     fun channelId(notification: NotificationFrame): String = when (notification.kind) {
         "approval", "question" -> CHANNEL_BLOCKING
+        "done" -> if (notification.routineRunId != null) CHANNEL_REPORTS else CHANNEL_DONE
         "routine-failed" -> CHANNEL_ROUTINE_FAILED
         else -> CHANNEL_DONE
     }

@@ -24,6 +24,8 @@ class NotificationMappingTest {
             NotificationMapping.CHANNEL_ROUTINE_FAILED,
             NotificationMapping.channelId(frame("routine-failed")),
         )
+        assertEquals(NotificationMapping.CHANNEL_REPORTS, NotificationMapping.channelId(frame("done").copy(routineRunId = "morning")))
+        assertEquals(NotificationMapping.CHANNEL_BLOCKING, NotificationMapping.channelId(frame("question").copy(routineRunId = "morning")))
         assertFalse(NotificationMapping.isHighImportance(frame("done")))
     }
 

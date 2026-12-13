@@ -36,11 +36,13 @@ class SagaxMessagingService : FirebaseMessagingService() {
             val frameKind = when {
                 kind == "approval" && data["prompt"] == "question" -> "question"
                 kind == "approval" -> "approval"
+                kind == "message" && data["routineRunId"] != null -> "done"
                 kind == "routine" -> "routine-failed"
                 else -> "message"
             }
             return NotificationFrame(
                 kind = frameKind,
+                routineRunId = data["routineRunId"],
                 botId = data["botId"].orEmpty(),
                 botName = data["senderName"] ?: title,
                 threadId = threadId,

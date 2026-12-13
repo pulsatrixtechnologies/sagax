@@ -18,7 +18,7 @@ import {
 import type { RoutineSchedule } from "@/lib/routines";
 import { readableError } from "@/lib/plain-error";
 
-export type ScheduleDraft = { model: ScheduleModel; timeZone: string };
+export type ScheduleDraft = { model: ScheduleModel; timeZone: string; weekendTime?: string; endDate?: string };
 
 /** The frequencies the Repeat picker lists, in its order (Every N minutes or
  * hours is the interval's own fields). */
@@ -51,10 +51,14 @@ function wallClock(at: number, timeZone: string): { time: string; day: number; m
 export function scheduleDraftFor(schedule: RoutineSchedule | { type: string } | undefined, at: number): { draft: ScheduleDraft; fits: boolean } {
   if (schedule?.type === "cron") {
     const cron = schedule as RoutineCronSchedule;
-    const model = cronToScheduleModel(cron.expression);
+    const split = /^(.*); (\d{1,2}) (\d{1,2}) \* \* 0,6$/.exec(cron.expression);
+    const work = split && cronToScheduleModel(split[1]!);
+    const weekendTime = split && work?.frequency === "weekdays"
+      ? split[3]!.padStart(2, "0") + ":" + split[2]!.padStart(2, "0") : undefined;
+    const model = weekendTime ? work : cronToScheduleModel(cron.expression);
     const clock = wallClock(at, cron.timeZone);
     const fallback = defaultScheduleModel({ times: [clock.time], monthDay: clock.day, month: clock.month });
-    return { draft: { model: model ?? fallback, timeZone: cron.timeZone }, fits: Boolean(model) };
+    return { draft: { model: model ?? fallback, timeZone: cron.timeZone, ...(weekendTime ? { weekendTime } : {}), ...(cron.endDate ? { endDate: cron.endDate } : {}) }, fits: Boolean(model) };
   }
   const timeZone = personTimeZone();
   const clock = wallClock(at, timeZone);
@@ -88,16 +92,20 @@ export type ScheduleEditorValue = { schedule: RoutineCronSchedule | null; runs: 
 /** The cron schedule a draft saves, its next three runs and its sentence,
  * or the reason it cannot be saved, in words. */
 export function scheduleEditorValue(draft: ScheduleDraft, after: number): ScheduleEditorValue {
-  const built = scheduleModelToCron(draft.model);
+  const weekend = ["weekdays", "daily"].includes(draft.model.frequency) && draft.weekendTime;
+  const built = scheduleModelToCron(weekend ? { ...draft.model, frequency: "weekdays" } : draft.model);
   if ("problem" in built) return { schedule: null, runs: [], sentence: "", error: t(PROBLEM_KEYS[built.problem]) };
   let schedule: RoutineCronSchedule;
   try {
-    schedule = normalizeCronSchedule({ type: "cron", expression: built.expression, timeZone: draft.timeZone }, after);
+    const [hour, minute] = weekend ? weekend.split(":").map(Number) : [];
+    const expression = weekend ? built.expression + `; ${minute} ${hour} * * 0,6` : built.expression;
+    schedule = normalizeCronSchedule({ type: "cron", expression, timeZone: draft.timeZone, endDate: draft.endDate }, after);
   } catch (error) {
     const message = readableError(error);
     return { schedule: null, runs: [], sentence: "", error: /timezone/i.test(message) ? t("scheduleEditor.problem.zone") : t("scheduleEditor.problem.noRuns") };
   }
-  return { schedule, runs: nextCronRuns(schedule, after, 3), sentence: scheduleSentenceFor(schedule), error: "" };
+  const runs = nextCronRuns(schedule, after, 3);
+  return { schedule, runs, sentence: scheduleSentenceFor(schedule), error: runs.length ? "" : t("routineCalendar.endAfterFirstRun") };
 }
 
 /** A saved cron kept as it is (Advanced): its sentence and next runs. */
@@ -121,6 +129,7 @@ export function savedPatternSchedule(schedule: RoutineCronSchedule, draft: Sched
   const { model } = draft;
   const days = model.frequency === "daily" ? [0, 1, 2, 3, 4, 5, 6] : model.frequency === "weekdays" ? [...WORK_WEEK] : model.frequency === "days" ? [...new Set(model.weekdays)].sort((a, b) => a - b) : null;
   const times = model.times;
+  if (schedule.endDate || draft.weekendTime) return schedule;
   if (days && days.length && times.length === 1 && draft.timeZone === personTimeZone()) return { type: "daily", time: times[0]!, weekdays: days };
   return schedule;
 }

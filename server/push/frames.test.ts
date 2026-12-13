@@ -120,7 +120,7 @@ describe("frames to pushes", () => {
 
   it("a finished routine keeps the result and names the routine", () => {
     const done = pushesForFrame({ kind: "notify", notification: { kind: "done", botId: "b1", botName: "Scout", threadId: "t", title: "Scout finished", body: "report ready", routineRunId: "run-1", routineName: "Morning brief" } }, deps())[0];
-    expect(done).toMatchObject({ kind: "message", routineRunId: "run-1", routineName: "Morning brief", body: "report ready" });
+    expect(done).toMatchObject({ kind: "message", routineReport: true, routineRunId: "run-1", routineName: "Morning brief", body: "report ready" });
   });
 
   it("a nudge carries its conversation, its id and the phone's own strings", () => {

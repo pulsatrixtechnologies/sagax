@@ -16,13 +16,15 @@ public struct AttentionSettings: Hashable, Sendable {
     public var nudgeHaptic: Bool
     /// A distinct sound when an approval banner arrives. On by default.
     public var approvalChime: Bool
+    public var routineReports: Bool
 
-    public init(sound: Bool = true, badge: Bool = true, nudgeSound: Bool = true, nudgeHaptic: Bool = true, approvalChime: Bool = true) {
+    public init(sound: Bool = true, badge: Bool = true, nudgeSound: Bool = true, nudgeHaptic: Bool = true, approvalChime: Bool = true, routineReports: Bool = true) {
         self.sound = sound
         self.badge = badge
         self.nudgeSound = nudgeSound
         self.nudgeHaptic = nudgeHaptic
         self.approvalChime = approvalChime
+        self.routineReports = routineReports
     }
 
     /// All on by default, as on the desktop.

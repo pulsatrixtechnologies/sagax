@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "メールボックス",
+  "scheduleEditor.endDate": "終了日",
+  "routines.resumeShown": "表示中のルーチンを再開",
+  "routines.pauseShown": "表示中のルーチンを一時停止",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` がインストールされていないか、このアプリの PATH にありません。{app} を実行しているユーザー向けにインストールするか、「CLI を設定」を使ってから、再チェックしてください。",
   "engineCliReason.cliNotFound": "`{cli}` CLI が見つかりません",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` は実行可能ではありません。ファイルの権限を確認してから、再チェックしてください。",

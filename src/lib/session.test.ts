@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  BROWSER_SIGN_IN_FAILED, cloudOwnerOf, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
+  defaultDeviceLabel, BROWSER_SIGN_IN_FAILED, cloudOwnerOf, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
   takeBrowserSignInFromLocation, takeInvitedEmailFromLocation, takePairingCodeFromLocation, takeSignInErrorFromLocation, type EnvironmentDescriptor,
 } from "./session";
 import { UNKNOWN_SESSION_RETRIES } from "../../shared/session-refusal";
@@ -403,5 +403,15 @@ it.each([true, false])("bounds startup retries on a persistent refusal (remote c
     const fetchImpl = vi.fn(async () => Response.json({ code: "session_expired" }, { status: 401 }));
     expect(await resolveSessionState({ fetchImpl })).toMatchObject({ kind: "unauthenticated" });
     expect(fetchImpl).toHaveBeenCalledTimes(active ? 1 : 2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("uses the desktop brand only inside the desktop bridge", () => {
+  const ua = "Windows Chrome/123";
+  expect(defaultDeviceLabel(ua)).toBe("Chrome on Windows");
+  vi.stubGlobal("window", { ogb: { workspaces: {} } });
+  try {
+    expect(defaultDeviceLabel(ua)).toBe("Sagax on Windows");
+    expect(defaultDeviceLabel("Mac OS X Chrome/123")).toBe("Sagax on Mac");
   } finally { vi.unstubAllGlobals(); }
 });

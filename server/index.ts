@@ -23873,7 +23873,7 @@ const workspaceBackupAccess = {
     // 2026-10-19: a person an admin gave backup.workspace exports, never
     // restores (upload, preview, restore stay an admin's).
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    const restoring = ["upload", "preview", "restore"].some((step) => path === `/api/workspace-backup/${step}`);
+    const restoring = /^\/api\/workspace-backup\/(?:uploads?|preview(?:-jobs)?|restore)(?:\/|$)/.test(path);
     const delegate = !restoring && current?.kind === "session" && !current.scopes.includes("admin")
       && IDENTITY.kind === "perspicax" && sessionPermits(current.session, "backup.workspace");
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&

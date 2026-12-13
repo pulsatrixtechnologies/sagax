@@ -166,8 +166,8 @@ describe("Plugins > Me: the same + Add as Organization, the servers in Installed
     await toCatalog();
     await act(async () => { document.querySelector<HTMLButtonElement>("[data-plugins-add]")!.click(); });
     const ids = [...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.getAttribute("data-plugins-add-action"));
-    expect(ids).toEqual(["server", "paste", "marketplace", "skill"]);
-    expect([...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.textContent)).toEqual(["Add an MCP server", "Paste config", "Add a marketplace", "New skill"]);
+    expect(ids).toEqual(["server", "paste", "marketplace", "skill", "import-skills"]);
+    expect([...document.querySelectorAll("[data-plugins-add-action]")].map((item) => item.textContent)).toEqual(["Add an MCP server", "Paste config", "Add a marketplace", "New skill", "Import skills"]);
   });
 
   it("Add an MCP server opens the person's own form and saves to /api/me", async () => {

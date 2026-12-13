@@ -11,7 +11,7 @@ Back to the [README](../README.md).
 - [Bots, their page and their mascot](#bots-their-page-and-their-mascot)
 - [Routines and their runs](#routines-and-their-runs)
 - [Models, providers and Connections](#models-providers-and-connections)
-- [Apps and the Library](#apps-and-the-library)
+- [Pages and the Library](#pages-and-the-library)
 - [Skills and memory](#skills-and-memory)
 - [Voice and phone calls](#voice-and-phone-calls)
 - [The computer and unattended access](#the-computer-and-unattended-access)
@@ -95,7 +95,8 @@ or only when a file or a command's output changes. Sort routines into
 folders; a routine that fails several times pauses itself. A fixed-time
 reminder costs nothing: no model turn, just the message. Run one now from its
 page and the run lands under **Runs**, with its result in the conversation.
-Every run is on the calendar of My profile > Routines.
+Every routine of every bot is listed in My profile > Routines, with its next
+run and its run logs.
 ([schedules](routine-schedules.md), [folders](routine-folders.md))
 
 <p align="center">
@@ -108,7 +109,7 @@ Every run is on the calendar of My profile > Routines.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/automations-light.png">
-    <img src="readme/automations.png" alt="The routines calendar: a week of routines from six bots, such as a morning briefing, a docs link check, dependency updates and a weekly spend report, with the upcoming list on the right" width="900">
+    <img src="readme/automations.png" alt="The Routines page: the runs of the last 7 days, then the routines of every bot, such as a nightly test pass, a morning briefing, a docs link check and invoice reminders, each with its schedule and its next run" width="900">
   </picture>
 </p>
 
@@ -118,7 +119,7 @@ The model menu in the chat bar offers the modes **Auto** (the best model per
 task), Fast, Expert and Heavy, then **Custom**: the bot's own model, or a
 provider and its models; **Effort** sets how hard the model thinks
 ([composer modes](model-modes.md)). Settings >
-Providers shows the accounts your bots use, what is signed in and what needs
+Account shows the accounts your bots use, what is connected and what needs
 setup; an engine signs in from the app. The Models page (Custom > Manage
 models in the model menu) sets the model of every bot in one table. **Connections** brings your Claude and Grok
 connectors, MCP servers, plugins and skills to your bots, for everyone or
@@ -140,9 +141,9 @@ MCP server. Models on your own computer work too: see
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="readme/providers-light.png">
-  <img src="readme/providers.png" alt="Settings, Providers: the Claude and OpenAI accounts the bots use, Add a provider, and other services such as web search and images" width="100%">
+  <img src="readme/providers.png" alt="Settings, Account: the profile, then the connected Claude and OpenAI accounts the bots use, Add a provider, and other services such as web search" width="100%">
 </picture>
-<p align="center"><sub>Settings > Providers: the accounts your bots use.</sub></p>
+<p align="center"><sub>Settings > Account: the accounts your bots use.</sub></p>
 </td>
 <td width="50%" valign="top">
 <picture>
@@ -154,26 +155,28 @@ MCP server. Models on your own computer work too: see
 </tr>
 </table>
 
-## Apps and the Library
+## Pages and the Library
 
-A bot proposes an app in the conversation; you publish it or decline. A
-published app opens with a reading bar, Share and Download PDF, and a public
-link that needs no sign-in. Readers comment right in the app, and the bot
-reads the comments and answers them. Files, images, archives and apps live
-in each bot's Library, sorted by date, with earlier versions kept.
+A bot proposes a page in the conversation; you publish it or decline. A
+published page opens in the page reader, with its actions under Options,
+Share among them, and it can have a public link that needs no sign-in (in an
+organization, when an administrator allows public links). Readers comment
+right in the page, and the bot reads the comments and answers them. Files,
+images, archives and pages live in each bot's Library, sorted by date, with
+earlier versions kept.
 
 <table>
 <tr>
 <td width="72%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="readme/page-light.png">
-  <img src="readme/page.png" alt="A published app, a monthly report, with its reading bar: download, more, full screen and Share" width="100%">
+  <img src="readme/page.png" alt="A published page, a monthly report, in the page reader: its title on top, with Options and Close" width="100%">
 </picture>
 </td>
 <td width="28%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="readme/library-light.png">
-  <img src="readme/library.png" alt="A bot's Library: files and pages of today, this week and older" width="100%">
+  <img src="readme/library.png" alt="A bot's Library: files, images, archives and pages of today, this week and older, each with its age and a star" width="100%">
 </picture>
 </td>
 </tr>
@@ -183,14 +186,16 @@ in each bot's Library, sorted by date, with earlier versions kept.
 
 Skills are instructions a bot loads when the task calls for them; they
 revise themselves and propose their changes in one click, and the slash
-menu of the composer lists them. Memory keeps what your bots learn as notes,
-by bot and by tier, with a map, tags and a quality view, and recalls by
-meaning, not only by words. ([memory](memory.md))
+menu of the composer lists them. Memory keeps what your bots learn as notes
+and recalls by meaning, not only by words. The Memory page (My profile >
+Knowledge > Memory) opens on what is known: the kinds of records with their
+counts, what each bot has learned and the sources; its menu keeps the notes,
+the map, the tags and the quality view. ([memory](memory.md))
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/memory-light.png">
-    <img src="readme/memory.png" alt="Tools, Memory: all the notes the bots keep, with their bot, tier and date, and the lists and tiers on the right" width="900">
+    <img src="readme/memory.png" alt="The Memory page: a search field, the kinds of records with their counts (companies, people, projects, decisions, promises, documents), what each bot has learned, and the sources" width="900">
   </picture>
 </p>
 
@@ -198,7 +203,7 @@ meaning, not only by words. ([memory](memory.md))
 
 Call a bot and talk: the bot stays the brain, with its tools, memory and
 approvals, and every sentence lands in the thread as a normal message.
-Settings > Providers, under Voice, picks who speaks and who listens, and its
+Settings > Bot, under Voice, picks who speaks and who listens, and its
 Live calls page holds the key for live calls; the microphone is in Settings >
 General. Dictation and read-aloud work on the desktop and on iOS.
 With a phone line, people can call your bot or text it, and a text becomes a
@@ -208,7 +213,7 @@ outside the app. ([voice](voice-mode-xai.md), [Reach me](reach-me.md))
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/voice-light.png">
-    <img src="readme/voice.png" alt="Settings, Providers, Voice: who speaks and who listens, and the Live calls page" width="900">
+    <img src="readme/voice.png" alt="Settings, Bot: the time zone, then Voice with the bot's voice, speech to text and Live calls, and the bots' computer" width="900">
   </picture>
 </p>
 
@@ -217,9 +222,9 @@ outside the app. ([voice](voice-mode-xai.md), [Reach me](reach-me.md))
 A bot's computer is an isolated Linux desktop on your machine (Local VM),
 your own computer through computer use, or an isolated server environment;
 idle desktops stop on their own. Watch the screen live and take control at
-any time. Settings > Computer sets the bots' computer, the built-in browser,
-and whether bots share one desktop or get one each. **My devices** lists
-every Sagax install of yours, with bot access set per device, and
+any time. Settings > Bot > Bots' computer sets where bots work, the disk
+saver and the built-in browser. **My devices**, in Settings > Permissions,
+lists every Sagax install of yours, with bot access set per device, and
 unattended remote access keeps a computer reachable for its bots.
 ([computer use](computer-use-integration.md), [server environments](user-sandbox.md),
 [remote sessions](remote-sessions.md))
@@ -227,7 +232,7 @@ unattended remote access keeps a computer reachable for its bots.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/computer-light.png">
-    <img src="readme/computer.png" alt="Settings, Computer: the bots' computer, the disk saver, the built-in browser, and the isolation choice between one shared desktop and one per bot" width="900">
+    <img src="readme/computer.png" alt="Settings, Bot, Advanced: where bots work (a server environment or a Local VM on your computer), the disk saver and the built-in browser" width="900">
   </picture>
 </p>
 
@@ -283,7 +288,7 @@ bot's mascot. ([iOS app](ios-companion.md))
 <table>
 <tr>
 <td width="50%" valign="top">
-<picture><source media="(prefers-color-scheme: light)" srcset="readme/ios-iphone-home-light.png"><img src="readme/ios-iphone-home.png" alt="iPhone home: Atlas on top, then the bots with their owl and shape mascots and their last message" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="readme/ios-iphone-home-light.png"><img src="readme/ios-iphone-home.png" alt="iPhone home: Atlas on top, then the bots with their owl and shape mascots, their title and their last message, and a search field at the bottom" width="100%"></picture>
 </td>
 <td width="50%" valign="top">
 <picture><source media="(prefers-color-scheme: light)" srcset="readme/ios-iphone-chat-light.png"><img src="readme/ios-iphone-chat.png" alt="iPhone conversation with Pixel: the fix it made, and its approval card to push the branch, with Deny, Always allow and Allow once" width="100%"></picture>
@@ -292,7 +297,7 @@ bot's mascot. ([iOS app](ios-companion.md))
 </table>
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: light)" srcset="readme/ios-ipad-chat-light.png"><img src="readme/ios-ipad-chat.png" alt="iPad in landscape: the bot list beside the conversation with Pixel and its approval card" width="900"></picture>
+  <picture><source media="(prefers-color-scheme: light)" srcset="readme/ios-ipad-chat-light.png"><img src="readme/ios-ipad-chat.png" alt="iPad in landscape, laid out like the desktop app: the bot list beside the conversation with Pixel, who fixed a layout bug and waits for an answer" width="900"></picture>
 </p>
 
 <p align="center">

@@ -198,8 +198,8 @@ engine, shows what the engine does, and holds any action that needs you
 until you answer its card.
 
 1. **A bot is a folder and an engine.** The folder holds the bot's
-   personality, rules, skills and memory as plain files. The engine is the
-   vendor's own agent, signed in with your account, or a model endpoint.
+   personality, rules, skills and memory. The engine is the vendor's own
+   agent, signed in with your account, or a model endpoint.
 2. **A message starts a turn.** The server sends your message to the
    engine with the bot's instructions and tools, and streams the working
    line and the reply into the bot's one conversation.
@@ -238,7 +238,7 @@ conversation per bot are on every device.
 <p align="center">
   <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/ios-iphone-chat-light.png"><img src="docs/readme/ios-iphone-chat.png" alt="iPhone conversation with the bot Pixel: the fix it made, and its approval card to push the branch, with Deny, Always allow and Allow once" width="260"></picture>
   &nbsp;
-  <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/ios-ipad-chat-light.png"><img src="docs/readme/ios-ipad-chat.png" alt="iPad in landscape: the bot list beside the conversation with Pixel and its approval card" width="560"></picture>
+  <picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/ios-ipad-chat-light.png"><img src="docs/readme/ios-ipad-chat.png" alt="iPad in landscape, laid out like the desktop app: the bot list beside the conversation with Pixel, who fixed a layout bug and waits for an answer" width="560"></picture>
 </p>
 <p align="center"><sub>The same bots and the same single conversation on iPhone and iPad.</sub></p>
 
@@ -290,7 +290,8 @@ it, sign in one engine and create a bot. No account is needed for solo use.
    [local model](#can-sagax-run-on-a-local-model). Settings > Account shows
    what is connected and helps with the rest.
 3. Create a bot and send it a first message. The
-   [10-minute quickstart](docs/quickstart-msp.md) walks through it.
+   [10-minute quickstart](docs/quickstart-msp.md) (in French) walks through
+   it.
 
 macOS builds are signed and notarized by Apple. The Windows installer is code
 signed; if SmartScreen still warns, choose **More info**, then **Run
@@ -483,7 +484,7 @@ The documentation is in [docs/](docs/), and its index is
 | To | Read |
 |---|---|
 | See every feature | [Feature tour](docs/features.md) |
-| Start | [10-minute quickstart](docs/quickstart-msp.md), [install a server](docs/install.md), [self-hosting](docs/self-hosting.md) |
+| Start | [10-minute quickstart](docs/quickstart-msp.md) (in French), [install a server](docs/install.md), [self-hosting](docs/self-hosting.md) |
 | Choose engines and models | [engines](docs/custom-engines.md), [local models](docs/local-models.md), [composer modes](docs/model-modes.md), [benchmarks](docs/benchmarks.md) |
 | Set what bots may do | [approval levels](docs/approval-levels.md), [security](docs/security/), [confidential threads](docs/confidential-threads.md) |
 | Automate | [routine schedules](docs/routine-schedules.md), [routine folders](docs/routine-folders.md), [proactive bots](docs/proactive.md) |

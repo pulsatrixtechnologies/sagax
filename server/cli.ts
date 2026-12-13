@@ -1,4 +1,3 @@
-import { reportChromeInstallError } from "./browser/libraries-command.ts";
 import type { CliOptions } from "./cli/cli-options.ts";
 export type { CliOptions } from "./cli/cli-options.ts";
 // `openmausbot` on the command line: run the server anywhere and pair devices
@@ -759,7 +758,7 @@ export async function runBrowser(options: CliOptions, io: CliIo = defaultIo()): 
   const status = browserEngineStatus({ dataDir: options.dataDir });
   if (options.browserAction === "status") {
     io.log(describeBrowserEngine(status));
-    if (status.kind !== "ready" && status.installable) io.log("install it with:  sagax browser install");
+    if (status.kind !== "ready" && status.installable) io.log("install it with:  openmausbot browser install");
     return status.kind === "ready" ? 0 : 1;
   }
   let binary = resolveAgentBrowserBinary({ dataDir: options.dataDir });
@@ -781,11 +780,12 @@ export async function runBrowser(options: CliOptions, io: CliIo = defaultIo()): 
   try {
     await ensureChrome(binary, { withDeps: options.withDeps === true, log: io.log });
   } catch (error) {
-    reportChromeInstallError(line => io.error(line), message(error), options.withDeps);
+    io.error(`Chrome is not ready: ${message(error)}`);
+    if (process.platform === "linux" && !options.withDeps) io.error("on Linux, install Chrome's system libraries with `sudo openmausbot browser install --with-deps`, then retry `openmausbot browser install` as the user running serve");
     return 1;
   }
   io.log("browser installed for this user and data directory; run serve as the same user, then enable it under Settings → Computers and per bot");
-  if (process.platform === "linux" && options.withDeps) io.log("if serve runs as another user, run `sagax browser install` from that user's login shell too");
+  if (process.platform === "linux" && options.withDeps) io.log("if serve runs as another user, run `openmausbot browser install` from that user's login shell too");
   return 0;
 }
 

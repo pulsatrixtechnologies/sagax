@@ -9,7 +9,6 @@
 // in history: a product-page snapshot cost 10-17k tokens instead of 2-4k, and
 // every later model call in the thread re-read it. This module fixes both at
 // the boundary so the saving applies to every engine.
-import { BROWSER_LIBRARIES_COMMAND } from "./libraries-command.ts";
 import { trimResultText } from "../mcp/mcp-trim.ts";
 
 /** Launch, session and network settings Sagax owns through the
@@ -283,7 +282,7 @@ export function shapeBrowserToolResult(result: unknown, options: { toolName?: st
   if (!library || !joined.startsWith("Chrome exited early (exit code:")) return shaped;
   return {
     ...shaped,
-    content: [...content, { type: "text", text: `Chrome is missing the system library ${library}. On Linux, as the user running the server, run \`${BROWSER_LIBRARIES_COMMAND}\`, then retry sagax browser install. The elevated command also installs a browser in root's home folder.` }],
+    content: [...content, { type: "text", text: `Chrome is missing the system library ${library}. On Linux, run \`sudo openmausbot browser install --with-deps\`, then retry the browser install as the user running the server.` }],
   };
 }
 

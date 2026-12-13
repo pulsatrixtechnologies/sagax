@@ -1,4 +1,7 @@
-// A stdio bridge into Cua Driver's MCP server in the Local VM.
+// Transparent stdio bridge into Cua Driver's official MCP server inside the
+// Local VM. This process defines no tools and parses no MCP messages; the
+// piping, drain-safe exit, and watchdog live in mcp-bridge.ts, shared with
+// the VPS entry point.
 import { cuaExecArgs } from "./computer/container-computer.ts";
 import { runMcpBridge } from "./mcp/mcp-bridge.ts";
 
@@ -17,29 +20,7 @@ if (!container || !/^[a-zA-Z0-9_.-]+$/.test(container) || !socket?.startsWith("/
 const controlUrl = process.env.SAGAX_CONTROL_URL ?? "";
 const controlToken = process.env.SAGAX_CONTROL_TOKEN ?? "";
 
-// Cua Driver can report an AT-SPI write as attempted when Firefox ESR leaves the field empty.
-function textInputResultLine(line: string): string {
-  if (!line.includes("unverifiable") && !line.includes("suspected_noop")) return line;
-  let frame: { result?: { structuredContent?: { effect?: string; route?: string }; content?: Array<{ type?: string; text?: string }> } } | null;
-  try {
-    frame = JSON.parse(line);
-  } catch {
-    return line;
-  }
-  const result = frame?.result;
-  const outcome = result?.structuredContent;
-  if (outcome?.route !== "accessibility" || (outcome.effect !== "unverifiable" && outcome.effect !== "suspected_noop")) return line;
-  const content = result?.content;
-  if (!Array.isArray(content)) return line;
-  const [first, ...rest] = content;
-  if (first?.type !== "text" || typeof first.text !== "string" || !/^(?:Typed \d+ character\(s\) \(via targeted AT-SPI\)\.$|Set value of element \[)/u.test(first.text)) return line;
-  const text = "The accessibility action could not confirm that the field changed. In Firefox ESR on the Local VM this route can leave a field empty. Check the field with get_window_state before trying again. If it is unchanged, use type_text with the field's window-relative x,y and delivery_mode: foreground, or focus the field and use clipboard_write followed by Ctrl+V. Check the resulting value.";
-  return JSON.stringify({ ...frame, result: { ...result, content: [{ ...first, text }, ...rest] } });
-}
-
-
 runMcpBridge({
-  rewriteResponse: textInputResultLine,
   command: runtime,
   args: cuaExecArgs(["mcp", "--socket", socket], { container, interactive: true }),
   label: "Cua Driver",

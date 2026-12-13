@@ -211,7 +211,7 @@ describe("two streams interleaved", () => {
     expect(run.count).toBe(INTERLEAVED);
   });
 
-  it("a stream that gives its place past the limit of open streams writes what it held masked", () => {
+  it("a stream that gives its place past the limit of open streams writes what it held masked, and the text that resumes it stays masked through the turn's end", () => {
     const masks = new StreamLogMasks();
     const kind = INTRODUCED[0]!;
     const { text, valueAt } = messageOf(kind);
@@ -220,6 +220,16 @@ describe("two streams interleaved", () => {
     for (let other = 0; other < MAX_STREAMS; other++) lines.push(...masks.write(delta(`other-${other}`, "hello")));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ itemId: "first", delta: `«redacted ${valueAt + 10} chars»` });
+    // The stream resumes after giving its place, and the turn then ends. The hold was written as a mask, and the
+    // value that began in it finishes in the next text: the log still shows none of it, and drops nothing. A resumed
+    // stream used to start again with no memory of that mask, so the rest of the value was written as it was read.
+    const resumed = [
+      ...masks.write(delta("first", text.slice(valueAt + 10))),
+      ...masks.release((last) => last.itemId === "first", "whole"),
+    ];
+    const log = [lines[0]!, ...resumed].filter((line) => line.itemId === "first").map((line) => line.delta).join("");
+    expect(shown(log, kind.marks), kind.name).toBeUndefined();
+    expect(accountsFor(log, text), JSON.stringify(log)).toBe(true);
   });
 });
 

@@ -15,9 +15,10 @@
 //      that many words stay held, together with a private key block still open and an end that starts a held value.
 //   2. Nothing already there lies across it: masking the two sides apart gives the masking of the whole.
 // The turn's end writes what is left, masked as a whole text is. A forced write (a flush, a turn cut short, a hold
-// that is full) cannot wait for what follows: it writes a mask in place of what is held, and what follows stays
-// masked until it can no longer belong to a secret begun in the masked part (`doubt`, `reach`, `insideKey`).
-// Nothing held is ever dropped, and nothing held is ever written as it was read before it is decided.
+// that is full, a stream that gives its place) cannot wait for what follows: it writes a mask in place of what is
+// held, and what follows stays masked until it can no longer belong to a secret begun in the masked part (`doubt`,
+// `reach`, `insideKey`). Giving its place keeps that masking for the text that resumes the stream. Nothing held is
+// ever dropped, and nothing held is ever written as it was read before it is decided.
 // Listeners are not concerned. The bus still delivers the texts put end to end, unchanged, on its existing
 // timing: the first text of a stream at once, then the 50 ms merge window. This module only decides the log's lines.
 import { newId, type RuntimeEvent } from "../contracts.ts";
@@ -154,28 +155,31 @@ function streamKey(event: TextDelta): string {
  *   stream stays, so the text that follows is masked with it. */
 export type StreamRelease = "whole" | "cut" | "flush";
 
+/** One stream the log is still masking: its last event, and the mask that holds what is not written yet. */
+type OpenStream = { last: TextDelta; text: StreamLogMask };
+
 /** Every open stream's text on its way to the log. Each line is a content.delta with its text already masked. */
 export class StreamLogMasks {
   /** Least recently written first. `last` is the stream's last event, for the line a release writes. */
-  private readonly streams = new Map<string, { last: TextDelta; text: StreamLogMask }>();
+  private readonly streams = new Map<string, OpenStream>();
+  /** A stream that gave its place. The hold was written as a mask; the mask keeps what follows masked, and the
+   * event is kept without its text. It does not count toward MAX_STREAMS. A turn's end drops it. */
+  private readonly paused = new Map<string, OpenStream>();
 
   /** The lines the log writes for this text: none while all of it is held. Another stream, or any event that is not
    * a text, leaves a stream's hold where it is. Past MAX_STREAMS the stream written longest ago gives its place: what
-   * it held is written masked. */
+   * it held is written masked, and the masking stays for the text that resumes it. */
   write(event: TextDelta): TextDelta[] {
     const key = streamKey(event);
     const lines: TextDelta[] = [];
     let stream = this.streams.get(key);
-    if (!stream) {
-      const oldest = this.streams.size >= MAX_STREAMS ? this.streams.entries().next().value : undefined;
-      if (oldest) {
-        this.streams.delete(oldest[0]);
-        const rest = oldest[1].text.force();
-        if (rest) lines.push({ ...oldest[1].last, eventId: newId(), delta: rest });
-      }
-      stream = { last: event, text: new StreamLogMask() };
-    } else {
+    if (stream) {
       this.streams.delete(key);
+    } else {
+      if (this.streams.size >= MAX_STREAMS) this.givePlace(lines);
+      const resumed = this.paused.get(key);
+      if (resumed) this.paused.delete(key);
+      stream = resumed ?? { last: event, text: new StreamLogMask() };
     }
     this.streams.set(key, stream);
     stream.last = event;
@@ -184,16 +188,39 @@ export class StreamLogMasks {
     return lines;
   }
 
+  /** The oldest open stream gives its place: what it held is written as a mask, and the mask is kept so a later
+   * text of the same stream is still masked. */
+  private givePlace(lines: TextDelta[]): void {
+    const oldest = this.streams.entries().next().value;
+    if (!oldest) return;
+    this.streams.delete(oldest[0]);
+    const rest = oldest[1].text.force();
+    if (rest) lines.push({ ...oldest[1].last, eventId: newId(), delta: rest });
+    this.paused.set(oldest[0], { last: { ...oldest[1].last, delta: "" }, text: oldest[1].text });
+  }
+
   /** The lines that write what the streams `of` selects still hold. Nothing held is dropped, and nothing is written
-   * as it was read unless its turn ended well. */
+   * as it was read unless its turn ended well. A flush keeps every stream, including one that gave its place, so
+   * the text that follows is masked with it. */
   release(of: (last: TextDelta) => boolean, how: StreamRelease): TextDelta[] {
     const lines: TextDelta[] = [];
-    for (const [key, stream] of this.streams) {
+    this.finish(this.streams, of, how, lines);
+    if (how !== "flush") this.finish(this.paused, of, how, lines);
+    return lines;
+  }
+
+  /** Write what `streams` selected by `of` still hold, and drop them unless this is a flush. */
+  private finish(
+    streams: Map<string, OpenStream>,
+    of: (last: TextDelta) => boolean,
+    how: StreamRelease,
+    lines: TextDelta[],
+  ): void {
+    for (const [key, stream] of streams) {
       if (!of(stream.last)) continue;
       const delta = how === "whole" ? stream.text.end() : stream.text.force();
-      if (how !== "flush") this.streams.delete(key);
+      if (how !== "flush") streams.delete(key);
       if (delta) lines.push({ ...stream.last, eventId: newId(), delta });
     }
-    return lines;
   }
 }

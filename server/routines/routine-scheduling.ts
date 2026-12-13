@@ -122,7 +122,7 @@ export class RoutineScheduleError extends Error {
 
 function parseSchedule(schedule: RoutineScheduleInput, after: number): RoutineSchedule {
   if (schedule?.type === "cron") {
-    const base = normalizeCronSchedule({ type: "cron", expression: schedule.expression, timeZone: schedule.timeZone }, after);
+    const base = normalizeCronSchedule({ type: "cron", expression: schedule.expression, timeZone: schedule.timeZone, endDate: schedule.endDate }, after);
     return applyTiming(base, schedule);
   }
   if (schedule?.type === "webhook" || schedule?.type === "event") {

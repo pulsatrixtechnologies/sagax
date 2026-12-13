@@ -49,6 +49,9 @@ export {
   PIDS_LIMIT,
   type DesktopResources,
 } from "./container-limits.ts";
+import type { LocalVmTarget } from "./local-vm-target.ts";
+import { buildPerBotLocalVmTarget } from "./per-bot-local-vm.ts";
+export type { LocalVmTarget } from "./local-vm-target.ts";
 import { bootLaunchEnv, desktopWalk } from "./local-vm-boot.ts";
 import { INTERNAL_VIEWER_PORT, applePortsAreLocal, appleViewerPort, dockerPortsAreLocal, dockerViewerPort } from "./local-vm-viewer-ports.ts";
 
@@ -106,19 +109,6 @@ export type LifecycleAction = "pull" | "run" | "start" | "stop" | "remove";
 
 const HOST_VIEWER_PORT = 6080;
 
-export interface LocalVmTarget {
-  /** Stable, non-secret identity used for leases and caches. */
-  key: string;
-  containerName: string;
-  workspaceDir: string;
-  /** The historical shared target keeps 6080 for compatibility. Per-bot
-   * targets let the runtime allocate a distinct ephemeral loopback port. */
-  viewerPort: number | null;
-  label: string;
-  /** Set only for one bot's own desk. Shared and pool desks have none. */
-  botId?: string;
-}
-
 export const SHARED_LOCAL_VM_TARGET: LocalVmTarget = {
   key: "shared",
   containerName: CONTAINER,
@@ -127,7 +117,9 @@ export const SHARED_LOCAL_VM_TARGET: LocalVmTarget = {
   label: "shared",
 };
 
-export { perBotLocalVmTarget } from "./per-bot-local-vm.ts";
+export function perBotLocalVmTarget(botId: string): LocalVmTarget {
+  return buildPerBotLocalVmTarget(botId, CONTAINER);
+}
 
 /** A pool-mode seat (issue #1654): one of N desktops shared by every
  * conversation, addressed by seat index. Identities stay disjoint from the

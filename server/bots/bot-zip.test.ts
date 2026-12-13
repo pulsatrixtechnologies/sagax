@@ -352,6 +352,18 @@ describe("bot zip: team memory sharing", () => {
     }
   };
 
+  it("round trips skill editing and both explicit and cleared action totals", async () => {
+    const fx = fixture({ organization: true });
+    const source = fx.store.createBot({ name: "Planner" }, { seedMessages: false });
+    for (const maxReplyActions of [12, null]) {
+      const settings = { skillEditors: "peers" as const, maxReplyActions };
+      fx.store.patchBot(source.id, settings);
+      const { exported, copy } = await roundTrip(fx, source.id, false);
+      expect(exported).toMatchObject(settings);
+      expect(copy).toMatchObject(settings);
+    }
+  });
+
   it("an invalid stored value exports as private, and import and duplication succeed", async () => {
     const fx = fixture({ organization: true });
     const source = fx.store.createBot({ name: "Corrupt" }, { seedMessages: false });

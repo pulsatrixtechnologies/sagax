@@ -159,3 +159,17 @@ describe("Settings > Permissions outside the desktop app", () => {
     expect(host.querySelector("[data-os-permissions-unavailable]")?.textContent).toContain("desktop app");
   });
 });
+
+it("reopens the bar permission guide without asking the OS from Settings", async () => {
+  const permissions = vi.fn();
+  const permAct = vi.fn();
+  (window as { ogb?: unknown }).ogb = {
+    permAll: vi.fn().mockResolvedValue(answer([])), permAct, quickBar: { permissions },
+  };
+  await render(createElement(OsPermissionsSection));
+  const entry = button('[data-settings-card="osPermissions"] > button');
+  expect(entry.textContent).toBe("Pick from another app");
+  entry.click();
+  expect(permissions).toHaveBeenCalledOnce();
+  expect(permAct).not.toHaveBeenCalled();
+});

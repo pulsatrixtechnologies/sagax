@@ -1,3 +1,4 @@
+import { directChatAcceptsPicture, mainModelReadsPictures } from "../../shared/picture-read";
 import { ApiError, type Action, type AppState, type Bot, type Group } from "@/state/store/model";
 import { forgetAttachmentUploads } from "./attachment-uploads";
 import { isNetworkOffline, requeueFailedComposerSend, sendFailedUnanswered, takeFailedComposerSendForRetry, type FailedComposerSend } from "./drafts";
@@ -26,22 +27,29 @@ export function composerImageTargetsSupport(
   // #7048: a bot the viewer knows only through the room (someone else's,
   // shared with them) comes from its public profile (groupMemberBots), which
   // names no engine, so its own frame never answers. The server sends a
-  // boolean per member (group.memberImageSupport) computed from the engine the
-  // member runs on; when that engine is not in the viewer's instance list, read
-  // that boolean instead of looking it up. Only the boolean reaches the wire,
+  // boolean per member (group.memberImageSupport) computed with the same
+  // picture test from the model the member runs on; when its engine is not in
+  // the viewer's instance list, read that boolean instead of looking it up. Only the boolean reaches the wire,
   // never the owner's engine id.
   const botSupportsImages = (candidate?: Bot) => {
     if (!candidate) return false;
     const own = instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
-    if (own) return Boolean(own.capabilities?.images);
+    // The same answer as Bot > Model: the engine must take pictures, and a
+    // pinned row known not to read them does not, even on an engine that does.
+    // Under Auto the server's answer is the answer: the one on the bot, else the room's for this member.
+    if (own) return mainModelReadsPictures(own, candidate.modelSelection, undefined, candidate.autoPictures ?? group?.memberImageSupport?.[candidate.id]);
     if (candidate.publicProfile) return group?.memberImageSupport?.[candidate.id] === true;
-    // upstream #8829: an engine list that was not read (empty) is unknown,
-    // not a no. The picture goes up and the server decides, unless the room
-    // already said this member's engine opens none.
+    // An engine list that was not read (empty) is unknown, not a no. The
+    // picture goes up and the server decides, unless the room already said
+    // this member reads none.
     return instances.length === 0 && group?.memberImageSupport?.[candidate.id] !== false;
   };
+  // A direct chat whose own model takes no pictures can still attach one
+  // when the bot's photo model is available and can read it. Paste, send,
+  // drop, retry, the queue and a screen capture share that answer. A room
+  // does not count the photo model.
   const imageTargetsSupport = (message: string, mode: SendMode) => {
-    if (!group) return botSupportsImages(bot);
+    if (!group) return directChatAcceptsPicture(instances, bot);
     if (mode === "goal") {
       return botSupportsImages(goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined);
     }

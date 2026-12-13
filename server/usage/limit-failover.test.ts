@@ -287,6 +287,23 @@ describe("LimitFailoverStore", () => {
   const at = { now: 1_000_000 };
   const make = (file: string | null = null) => new LimitFailoverStore({ file, now: () => at.now });
 
+  it("keeps a delegated request's resend for the reset when another turn succeeds", () => {
+    const at = { now: 1_000_000 };
+    const store = new LimitFailoverStore({
+      file: null, now: () => at.now,
+      awaitingTeammates: (thread, message) => thread === "team" && message === "request",
+    });
+    const reset = at.now + 3_600_000;
+    for (const threadId of ["team", "other"]) {
+      store.schedule({ kind: "message", botId: "bot", threadId, messageId: threadId === "team" ? "request" : "independent", engine: "engine", at: reset + store.afterResetMs });
+    }
+    expect(store.recoverHold("engine", reset)).toBe(1);
+    expect(store.takeDue().map(row => row.kind === "message" && row.threadId)).toEqual(["other"]);
+    at.now = reset + store.afterResetMs;
+    expect(store.takeDue().map(row => row.kind === "message" && row.threadId)).toEqual(["team"]);
+    expect(store.takeDue()).toEqual([]);
+  });
+
   it("blocks an engine per payer until its reset, a later reset winning", () => {
     at.now = 1_000_000;
     const store = make();

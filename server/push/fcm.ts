@@ -103,6 +103,7 @@ export function buildFcmMessage(input: { message: PushMessage; token: string; ki
     put("groupId", message.groupId);
     put("requestId", message.requestId);
     put("prompt", message.prompt);
+    if (message.routineReport) put("routineRunId", message.routineRunId);
     put("senderName", message.senderName);
     put("id", message.id);
     if (message.needsKey) data.needsKey = "1";

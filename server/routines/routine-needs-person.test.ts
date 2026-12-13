@@ -60,9 +60,10 @@ describe("Routine.needsPerson from the row gate's facts (#4098)", () => {
     // handled on the card
     const handled = openRunItems([{ threadId: "conv", message: { ...rows[0]!.message, attention: card("x1", { handledAt: NOW }) } }], () => false);
     expect(routineNeedsPerson(routine(), deps([run("x1")]), handled)).toBeNull();
-    // the person wrote after it, in the conversation or in the run's thread (Today's rule)
-    expect(routineNeedsPerson(routine(), deps([run("x1")]), openRunItems(rows, (threadId) => threadId === "conv"))).toBeNull();
-    expect(routineNeedsPerson(routine(), deps([run("x1")]), openRunItems(rows, (threadId) => threadId === "t-x1"))).toBeNull();
+    // The person wrote after it, in the conversation or in the run's thread.
+    // D-20261212-056: only an explicit reply or Done handles a report item.
+    expect(routineNeedsPerson(routine(), deps([run("x1")]), openRunItems(rows, (threadId) => threadId === "conv"))).toMatchObject({ kind: "items" });
+    expect(routineNeedsPerson(routine(), deps([run("x1")]), openRunItems(rows, (threadId) => threadId === "t-x1"))).toMatchObject({ kind: "items" });
     // a card that is no routine run's is not this routine's
     expect(openRunItems([{ threadId: "conv", message: { id: "m2", at: 1, attention: card("x1", { routineRunId: undefined }) } }], () => false).size).toBe(0);
   });

@@ -373,6 +373,12 @@ data class BotTask(
      * still checks the clock, because a live stream never refreshes one.
      */
     val snoozedUntil: Double? = null,
+    /**
+     * The computer's answer: a picture sent to this thread is read, by the
+     * model it runs on or by its bot's photo model. Absent on an older
+     * computer ([PictureSupport]).
+     */
+    val picturesAccepted: Boolean? = null,
 )
 
 /** The time the thread list sorts and stamps by. */
@@ -458,6 +464,12 @@ data class Bot(
     val projects: List<BotProject>? = null,
     /** Organization server: whose bot this is. Absent on a solo server. */
     val ownerUserId: String? = null,
+    /**
+     * The computer's answer: a picture sent to this bot's conversation is
+     * read, by the model it runs on or by its photo model. Absent on an
+     * older computer ([PictureSupport]).
+     */
+    val picturesAccepted: Boolean? = null,
 )
 
 /** Project only task-local controls; the original fleet record stays profile-global. */
@@ -539,6 +551,12 @@ data class Room(
     val cwd: String? = null,
     /** Organization server: a direct conversation between two people. */
     val peopleDm: Boolean? = null,
+    /**
+     * The computer's answer per member bot: it reads a picture with the
+     * model it runs on. Only the boolean is sent. Absent on an older
+     * computer ([PictureSupport]).
+     */
+    val memberImageSupport: Map<String, Boolean>? = null,
 )
 
 @Serializable(with = FleetSerializer::class)

@@ -8,7 +8,7 @@
 import type { EngineDiagnostic } from "../shared/engine-cli-reason.ts";
 import type { ApprovalMode } from "../shared/approval-mode.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
-import type { EffortLevel } from "../shared/wire.ts";
+import type { EffortLevel, WireBot } from "../shared/wire.ts";
 import type { HarnessCommand } from "../shared/harness-commands.ts";
 import type {
   DriverKind, InstanceId, ModelVariantOption, RuntimeEventListener, ThreadId, TurnId,
@@ -174,7 +174,7 @@ export interface CompactPromptInput {
   pinned: Record<string, string[]>;
 }
 
-export interface SendTurnInput {
+export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
   threadId: ThreadId;
   /** The person this turn acts for, independent of its payer. Pooled
    * processes must not cross this boundary, including on an org key and
@@ -791,7 +791,7 @@ export interface ModelCatalog {
     /** A model served on a local machine (a `host::model` inject row): this
      * server's loopback, or the person's own computer through the desktop
      * bridge. The picker lists these under Local (shared/local-model-engines.ts). */
-    local?: boolean;
+    local?: boolean; /** False when this model is known not to read pictures. Absent: the server did not say. */ images?: boolean;
     /** Served by a server on this network, reached at its own address by its
      * own engine (an OpenAI-format address the driver reads as local,
      * D-20261119-027): never a mode's nor the automatic engine's pick. Not

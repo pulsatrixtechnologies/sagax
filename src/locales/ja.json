@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "メールボックス",
+  "scheduleEditor.endDate": "終了日",
+  "routines.resumeShown": "表示中のルーチンを再開",
+  "routines.pauseShown": "表示中のルーチンを一時停止",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` がインストールされていないか、このアプリの PATH にありません。{app} を実行しているユーザー向けにインストールするか、「CLI を設定」を使ってから、再チェックしてください。",
   "engineCliReason.cliNotFound": "`{cli}` CLI が見つかりません",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` は実行可能ではありません。ファイルの権限を確認してから、再チェックしてください。",
@@ -3624,5 +3628,12 @@
   "routines.shareRuns": "招待した人は実行履歴を確認し、このルーチンを開始できます。",
   "providers.account.remaining": "残り{percent}%",
   "providers.account.noBalance": "残量不明",
-  "chat.step.noProgress": "接続中ですが新しい出力はありません"
+  "chat.step.noProgress": "接続中ですが新しい出力はありません",
+  "botPanel.skills.uses": "使用回数：{count}",
+  "botPanel.skills.workRules": "作業ルール",
+  "botPanel.skills.editors": "これらのスキルを編集できる他のボット",
+  "botPanel.skills.noPeers": "なし",
+  "botPanel.skills.myPeers": "自分の接続済みボット",
+  "botPanel.skills.actions": "返信ごとの操作回数",
+  "botPanel.skills.unlimited": "無制限"
 }

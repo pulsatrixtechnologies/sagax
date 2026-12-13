@@ -35,13 +35,18 @@ export interface UploadPreviewItem {
   errors: UploadError[];
   ignored: string[];
   ignoredCount: number;
-  skills: Array<{ name: string; description: string; path: string; bytes: number; warnings: string[]; skippedFiles: string[]; skippedCount: number; companionFiles?: string[] }>;
+  skills: Array<{ text?: string; name: string; description: string; path: string; bytes: number; warnings: string[]; skippedFiles: string[]; skippedCount: number; companionFiles?: string[] }>;
 }
 
-interface Picked {
-  name: string;
-  data?: string;
-  files?: Array<{ path: string; data: string }>;
+export type Picked =
+  | { name: string; data: string; files?: never }
+  | { name: string; files: Array<{ path: string; data: string }>; data?: never };
+
+export function sendSkillUpload(api: ReturnType<typeof useBotEditor>["request"], botId: string, mode: "preview" | "install", files: Picked[], extension = false) {
+  return api<{ items: UploadPreviewItem[]; installed?: string[]; errors?: string[] }>(`/api/bots/${encodeURIComponent(botId)}/skill-upload`, {
+    method: "POST",
+    body: JSON.stringify({ mode, files, ...(extension ? { extension } : {}) }),
+  });
 }
 
 const ERROR_KEYS: Record<string, LocaleKey> = {
@@ -71,7 +76,7 @@ export function uploadSizeProblem(file: { name: string; size: number }): string 
   return file.size > (zip ? SKILL_ZIP_MAX_BYTES : SKILL_MD_MAX_BYTES) ? t("botPanel.skills.upload.tooBig", { file: file.name }) : null;
 }
 
-function base64(file: File): Promise<string> {
+export function base64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error ?? new Error(file.name));
@@ -142,10 +147,11 @@ export function SkillUploadPreview({ items, onRemove, disabled }: { items: Uploa
   );
 }
 
-export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = false, className }: {
+export function SkillUpload({ botId, disabled, onAdded, pickRef, dropRef, hideButton = false, className }: {
   botId: string;
   disabled?: boolean;
   onAdded: () => void;
+  dropRef?: MutableRefObject<((files: File[]) => void) | null>;
   /** #3400: opens the file picker from elsewhere (the Skills card's "+ Add"). */
   pickRef?: MutableRefObject<((folder?: boolean) => void) | null>;
   /** #3400: no Upload pill and no help line here; only what the upload shows once files are picked. */
@@ -173,10 +179,7 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
     }
     setPhase("reading");
     try {
-      const result = (await api(`/api/bots/${encodeURIComponent(botId)}/skill-upload`, {
-        method: "POST",
-        body: JSON.stringify({ mode: "preview", files }),
-      })) as { items: UploadPreviewItem[] };
+      const result = await sendSkillUpload(api, botId, "preview", files);
       setItems(result.items);
     } catch (cause) {
       setItems(null);
@@ -186,7 +189,7 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
     }
   };
 
-  const choose = async (list: FileList | null) => {
+  const choose = async (list: FileList | File[] | null) => {
     setError("");
     setMessage("");
     const files = [...(list ?? [])];
@@ -238,14 +241,13 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
     }
   };
 
+  if (dropRef) dropRef.current = disabled || phase !== "idle" ? null : choose;
+
   const add = async () => {
     setPhase("adding");
     setError("");
     try {
-      const result = (await api(`/api/bots/${encodeURIComponent(botId)}/skill-upload`, {
-        method: "POST",
-        body: JSON.stringify({ mode: "install", files: picked }),
-      })) as { installed?: string[] };
+      const result = await sendSkillUpload(api, botId, "install", picked);
       setMessage(t("botPanel.skills.upload.added", { count: String((result.installed ?? []).length) }));
       setPicked([]);
       setItems(null);

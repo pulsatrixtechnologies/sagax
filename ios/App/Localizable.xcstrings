@@ -13084,6 +13084,28 @@
         }
       }
     },
+    "Routine reports": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine reports"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapports des routines"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relatórios de rotinas"
+          }
+        }
+      }
+    },
     "Approval chime": {
       "localizations": {
         "en": {
@@ -47441,7 +47463,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preneur de notes en réunion (Google Meet)"
+            "value": "Preneur de notes en réunion (Google Meet et Zoom)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting notetaker (Google Meet and Zoom)"
           }
         }
       }

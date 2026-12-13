@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "Postfach",
+  "scheduleEditor.endDate": "Enddatum",
+  "routines.resumeShown": "Angezeigte Routinen fortsetzen",
+  "routines.pauseShown": "Angezeigte Routinen pausieren",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` ist nicht installiert oder befindet sich nicht im PATH dieser App. Installiere es für den Benutzer, unter dem {app} läuft, oder nutze „CLI festlegen“ und prüfe dann erneut.",
   "engineCliReason.cliNotFound": "CLI `{cli}` nicht gefunden",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` ist nicht ausführbar. Prüfe die Dateiberechtigungen und prüfe dann erneut.",
@@ -1874,5 +1878,12 @@
   "routines.shareRuns": "Eingeladene können Ausführungen sehen und diese Routine starten.",
   "providers.account.remaining": "{percent} % übrig",
   "providers.account.noBalance": "Restkontingent unbekannt",
-  "chat.step.noProgress": "Verbunden, aber keine neue Ausgabe"
+  "chat.step.noProgress": "Verbunden, aber keine neue Ausgabe",
+  "botPanel.skills.uses": "Verwendungen: {count}",
+  "botPanel.skills.workRules": "Arbeitsregeln",
+  "botPanel.skills.editors": "Andere Bots, die diese Fähigkeiten bearbeiten dürfen",
+  "botPanel.skills.noPeers": "Keine",
+  "botPanel.skills.myPeers": "Meine verbundenen Bots",
+  "botPanel.skills.actions": "Aktionen pro Antwort",
+  "botPanel.skills.unlimited": "Unbegrenzt"
 }

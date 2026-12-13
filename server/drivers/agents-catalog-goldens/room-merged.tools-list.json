@@ -3598,7 +3598,7 @@
     },
     {
       "name": "skills",
-      "description": "Skills: list and manage. Set tool to the one to run, with its own arguments beside it.\n- skills_list: Search this turn's bot, Me and plugin skills, commands and agents. Enabled rows include descriptions and workspace_read paths. Listing changes nothing. Use nextOffset to continue.\n- skill_manage: Submit a new or updated reusable SKILL.md. Never update unless the user explicitly asked to revise that named skill. If the result is pending, a create stays inactive and an update leaves the current version unchanged. Your own routines, skills, profile or model change at once (the person sees an Undo); another bot's change may wait for confirmation. If applied, carry on; only a pending result ends the turn. Never claim success without an applied result.",
+      "description": "Skills: list and manage. Set tool to the one to run, with its own arguments beside it.\n- skills_list: Search this turn's bot, Me and plugin skills, commands and agents. Enabled rows include descriptions and workspace_read paths. Listing changes nothing. Use nextOffset to continue.\n- skill_manage: Submit SKILL.md. Update only a named skill the user explicitly asked to revise. Pending changes stay inactive. Your own routines, skills, profile or model change at once (the person sees an Undo); another bot's change may wait for confirmation. If applied, carry on; only a pending result ends the turn. Never claim success without an applied result.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -3629,9 +3629,13 @@
             ],
             "description": "Create a unique skill or update an existing one."
           },
+          "target_bot_id": {
+            "type": "string",
+            "description": "Peer bot ID for an authorized update only."
+          },
           "skill_name": {
             "type": "string",
-            "description": "Required for update: the exact existing name from skills_list. Omit for create."
+            "description": "Update only: exact skill name (required)."
           },
           "skill_md": {
             "type": "string",

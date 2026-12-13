@@ -584,6 +584,19 @@ describe("RoutineRequestService", () => {
       .rejects.toThrow("Only a repeating routine");
   });
 
+  it("asks to reconnect on the bot proposal before saving without starting a run", async () => {
+    const { routines, store, clock } = harness();
+    const service = new RoutineRequestService({ routines, store, now: () => clock.now,
+      connections: async () => ({ ok: false, checks: [
+        { kind: "mcp", code: "mcp_missing", line: "", ok: false, params: { server: "Nimbus" } },
+      ] }),
+    });
+    const proposal = await service.propose({ botId: "bot-a", threadId: "thread-a", proposal: createProposal() });
+    expect(proposal.detail).toContain("Reconnect the required accounts in Settings (Nimbus)");
+    expect(routines.listRuns()).toHaveLength(0);
+    expect(routines.listRoutines()).toHaveLength(0);
+  });
+
   it("reviews and persists queue policy changes without losing them in tool normalization", async () => {
     const { service, routines } = harness();
     const created = await service.propose({ botId: "bot-a", threadId: "thread-a", proposal: createProposal({ overlap: "queue" }) });

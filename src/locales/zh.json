@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "邮箱",
+  "scheduleEditor.endDate": "结束日期",
+  "routines.resumeShown": "恢复显示的例行任务",
+  "routines.pauseShown": "暂停显示的例行任务",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` 未安装，或不在本应用的 PATH 中。请为运行 {app} 的用户安装，或使用「设置命令行」，然后再重新检测。",
   "engineCliReason.cliNotFound": "未找到 `{cli}` CLI",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` 不可执行。请检查文件权限，然后再重新检测。",
@@ -2587,5 +2591,12 @@
   "routines.shareRuns": "受邀者可以查看运行记录并启动此例程。",
   "providers.account.remaining": "剩余 {percent}%",
   "providers.account.noBalance": "余额未知",
-  "chat.step.noProgress": "已连接，但没有新输出"
+  "chat.step.noProgress": "已连接，但没有新输出",
+  "botPanel.skills.uses": "使用次数：{count}",
+  "botPanel.skills.workRules": "工作规则",
+  "botPanel.skills.editors": "可以编辑这些技能的其他机器人",
+  "botPanel.skills.noPeers": "无",
+  "botPanel.skills.myPeers": "我已连接的机器人",
+  "botPanel.skills.actions": "每次回复的操作次数",
+  "botPanel.skills.unlimited": "无限制"
 }

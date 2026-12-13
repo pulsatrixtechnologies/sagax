@@ -555,6 +555,7 @@ const __BUILD_DATE__: string;
       onNotificationReply?(cb: (id: string, reply: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string } | null) => void): () => void;
       /** The visible bots in shortcut order (electron/bot-roster.mjs). */
       quickBar?: {
+        permissions?(): void;
         subscribe(cb: (action: import("../components/quick-bar/protocol").QuickAction) => void): () => void;
         snapshot(data: import("../components/quick-bar/protocol").QuickView | null): void;
       };

@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { createQuickBar } from "./quick-bar.mjs";
 
-function setup(platform = "darwin", conflict = false, enabled = true) {
+function setup(platform = "darwin", conflict = false, enabled = true, permissions) {
   const logs = [];
   const keys = new Map();
   const ipcMain = new EventEmitter();
@@ -25,7 +25,7 @@ function setup(platform = "darwin", conflict = false, enabled = true) {
     setVisibleOnAllWorkspaces() {}
     show() { this.visible = true; }
     blur() { this.focused = false; }
-    setBounds(bounds) { this.bounds = bounds; }
+    setBounds(bounds) { this.bounds = bounds; Object.assign(this.options, bounds); }
     getBounds() { return this.bounds ?? this.options; }
     focus() { this.focused = true; }
     destroy() { this.closed = true; this.emit("closed"); }
@@ -33,7 +33,7 @@ function setup(platform = "darwin", conflict = false, enabled = true) {
   }
   const bar = createQuickBar({
     log: line => logs.push(line), nativeImage: { createFromDataURL: () => ({ resize: () => "image" }) },
-    platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
+    permissions, platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
     Menu: { buildFromTemplate: items => items }, focusMain: () => calls.push("focus"), usage: () => calls.push("usage"),
     screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }), getCursorScreenPoint() {}, getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }) },
     globalShortcut: {
@@ -133,6 +133,49 @@ test("the tray explains bot selection and shows the mascot and unread state", ()
   assert.equal(items[2].enabled, false);
   assert.equal(items[3].icon, "image");
   assert.equal(items[3].label, "Wren ●");
+});
+
+test("only the account page opens the guide and only its panel can authorize it", () => {
+  let prompts = 0;
+  const { emit, source, windows, calls, bar } = setup("darwin", false, true, {
+    lists: [{ id: "accessibility", list: "accessibility" }], status: () => "denied",
+    ask: () => prompts++, open: async () => {},
+  });
+  try {
+    emit("quick:permissions", { mainFrame: {} });
+    assert.equal(windows.length, 0);
+    emit("quick:permissions", source);
+    emit("quick:snapshot", source, { selected: "a" });
+    assert.equal(calls.at(-1)[1].permission.state, "before");
+    const allow = { kind: "permission", action: "allow" };
+    emit("quick:input", source, allow);
+    assert.equal(prompts, 0);
+    emit("quick:input", windows[0].webContents, allow);
+    assert.equal(prompts, 1);
+    assert.equal(calls.at(-1)[1].permission.state, "accessibility");
+    bar.sync(null);
+    emit("quick:input", windows[0].webContents, allow);
+    assert.equal(prompts, 1);
+  } finally { bar.dispose(); }
+});
+
+test("a relaunch reopens once and the floating card returns to bar dimensions", () => {
+  const { windows, emit, source, calls, bar, roster } = setup("darwin", false, true, {
+    resume: true, lists: [{ id: "screen", list: "screen" }], status: () => "granted",
+  });
+  const win = windows[0];
+  emit("quick:snapshot", source, { selected: "a" });
+  assert.equal(calls.at(-1)[1].permission.state, "granted");
+  emit("quick:input", win.webContents, { kind: "size", card: true, height: 300 });
+  assert.equal(win.options.width, 488);
+  assert.equal(win.options.y, 570);
+  emit("quick:input", win.webContents, { kind: "size", card: false, height: 160 });
+  assert.equal(win.options.width, 728);
+  assert.equal(win.options.y, 216);
+  win.destroy();
+  bar.sync(roster, true);
+  assert.equal(windows.length, 1);
+  bar.dispose();
 });
 
 test("close and shortcut fold the same call, keep the controls live and release the keyboard", async () => {

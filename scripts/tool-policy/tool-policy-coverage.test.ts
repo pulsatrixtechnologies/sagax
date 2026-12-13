@@ -26,6 +26,19 @@ describe("tool policy coverage", () => {
     expect(inventory.some((route) => route.file === "server/bots/surface-bot-access.ts")).toBe(false);
   });
 
+  it("only inventories the GET callback, even when the registry validates its return address", () => {
+    const path = "/api/mcp-oauth/callback";
+    expect(inventory.filter((route) => route.route === path).map((route) => route.method)).toEqual(["GET"]);
+    expect(policyFor("GET", path)).toMatchObject({ matched: true, tier: "read", readOnly: true });
+    expect(policyFor("POST", path).matched).toBe(false);
+  });
+
+  it("classifies the CLI update as an instance write", () => {
+    expect(policyFor("POST", "/api/instances/nimbus/cli-tool-update")).toMatchObject({
+      matched: true, tier: "write", scope: "instances:write", readOnly: false, defaultEnabled: true,
+    });
+  });
+
   it("still lists the hang-up route extracted from index.ts", () => {
     expect(inventory.map(policyKey)).toContain("POST exact /api/internal/voice-call/end");
   });

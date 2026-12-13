@@ -71,6 +71,22 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
     }
     patch.memoryUpkeep = body.memoryUpkeep;
   }
+  if (body.skillEditors !== undefined) {
+    const value = body.skillEditors;
+    if (value !== "self" && value !== "primary" && value !== "peers") {
+      env.json(env.res, 400, { error: "Unknown skill editor setting" });
+      return true;
+    }
+    patch.skillEditors = value;
+  }
+  if (body.maxReplyActions !== undefined) {
+    const value = body.maxReplyActions;
+    if (value !== null && (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)) {
+      env.json(env.res, 400, { error: "Actions per reply must be a positive integer or null" });
+      return true;
+    }
+    patch.maxReplyActions = value;
+  }
   if (body.skillLearning !== undefined) {
     if (typeof body.skillLearning !== "boolean") {
       env.json(env.res, 400, { error: "skillLearning must be true or false" });

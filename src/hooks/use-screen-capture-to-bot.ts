@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
 import { captureErrorKey, captureFile, captureTarget } from "@/lib/screen-capture-to-bot";
 import { navigate } from "@/lib/view-transitions";
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
-import { botOpensTo, openBot } from "@/state/store";
+import { botOpensTo, openBot, type Bot } from "@/state/store";
 
 export function useScreenCaptureToBot(showThreads: boolean): void {
   const dispatch = useStoreDispatch();
@@ -25,7 +25,7 @@ export function useScreenCaptureToBot(showThreads: boolean): void {
       dispatch({ type: "error", message: t(captureErrorKey(capture)) });
       return;
     }
-    const target = captureTarget({ selectedId: now.selectedId, bots: now.bots, instances: now.instances });
+    const target = captureTarget({ selectedId: now.selectedId, bots: now.bots, instances: now.instances, opensTo: (candidate) => botOpensTo(candidate as Bot, threads) });
     if (!target) {
       dispatch({ type: "error", message: t("screenCapture.noBot") });
       return;
@@ -36,7 +36,7 @@ export function useScreenCaptureToBot(showThreads: boolean): void {
       dispatch({ type: "error", message: t("screenCapture.noImages", { bot: bot.name }) });
       return;
     }
-    const draftId = target.open ? `bot:${bot.id}:${botOpensTo(bot, threads)}` : target.draftId;
+    const { draftId } = target;
     const file = captureFile(capture.png);
     let optimistic: ReturnType<typeof optimisticImageAttachment> = null;
     try {

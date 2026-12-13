@@ -394,6 +394,8 @@ function load(file: string): Saved {
 const HOLD_MATCH_MS = 60_000;
 
 export interface LimitFailoverStoreDeps {
+  /** The runtime will wake this request with the results of delegated work. */
+  awaitingTeammates?: (threadId: string, messageId: string) => boolean;
   /** The JSON file (DATA_DIR/limit-failovers.json); null keeps it in memory. */
   file: string | null;
   now: () => number;
@@ -541,6 +543,10 @@ export class LimitFailoverStore {
     this.state.resumes = this.state.resumes.map((resume) => {
       if (!sameHold(resume) || resume.engine !== instanceId || resume.at <= now) return resume;
       if (Math.abs(resume.at - wait - heldUntil) > HOLD_MATCH_MS) return resume;
+      // A teammate finishing can release this hold just before the runtime
+      // wakes the requester. Keep its one scheduled resend for the reset in
+      // case that wake hits the same limit.
+      if (resume.kind === "message" && this.deps.awaitingTeammates?.(resume.threadId, resume.messageId)) return resume;
       moved++;
       return { ...resume, at: now };
     });

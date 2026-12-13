@@ -1,4 +1,5 @@
 // Skills list and stage for internal session routes (#1383).
+import { canReachPeer, sameOwnerBots } from "../peers/peer-roster.ts";
 import { skillRuleCandidate, skillBatchRule } from "../skills/skill-batch.ts";
 import { runSkillBatch } from "../skills/skill-batch-stage.ts";
 import { learnSource } from "../skills/skill-learn.ts";
@@ -43,14 +44,23 @@ export async function handleInternalSessionsSkills(
       return json(res, 403, { error: "skill authoring is not enabled for this turn" });
     }
     const body = await readBody();
-    const from = internalSender;
-    const fromThreadId = capability.threadId;
-    if (!deps.ownsThread(from.id, fromThreadId)) {
+    if (!deps.ownsThread(internalSender.id, capability.threadId)) {
       return json(res, 403, { error: "source conversation does not belong to sender" });
     }
-    // Skills written here are always the sender's own, so they apply at
-    // any level, with a one-line receipt and Undo (appliesDirectly).
-    const direct = deps.appliesDirectly(from.id, fromThreadId, from.id);
+    // A peer update belongs to the target's skill history and chat. Check
+    // the sender's grant in the originating turn, including guest restrictions.
+    // A peer takes one update at a time: a list of items is the sender's own.
+    const target = body.target_bot_id;
+    const peer = target !== undefined && target !== internalSender.id;
+    const from = peer ? (typeof target === "string" ? deps.bot(target) : undefined) : internalSender;
+    if (!from || (peer && (Array.isArray(body.items) || body.action !== "update" || !sameOwnerBots(internalSender, from)
+      || !canReachPeer(internalSender, from) || !(from.skillEditors === "peers"
+        || (from.skillEditors === "primary" && internalSender.chiefOfStaff))))) {
+      return json(res, 403, { error: "This bot cannot edit the requested skill" });
+    }
+    const fromThreadId = peer ? from.threadId : capability.threadId;
+    if (!fromThreadId) return json(res, 404, { error: "No target conversation" });
+    const direct = deps.appliesDirectly(internalSender.id, capability.threadId, from.id);
     const persistence = deps.skillProposalPersistence(from.id, fromThreadId, !direct);
     if (!persistence.ok) return json(res, persistence.status, { error: persistence.error });
     // Skill Smith counts conversation creations at staging, with or without a card.
@@ -157,7 +167,7 @@ export async function handleInternalSessionsSkills(
     // a skill card keeps this skill with this exact content (a skill is
     // instructions the bot reads: new content always shows its card)
     const skillRule = skillRuleCandidate(staged);
-    const skillKept = direct ? undefined : deps.keptCardRule(from, fromThreadId, skillRule, ["always-grant"]);
+    const skillKept = direct || peer ? undefined : deps.keptCardRule(from, fromThreadId, skillRule, ["always-grant"]);
     if (direct) {
       const applied = deps.applyOwnStagedSkill(from, fromThreadId, staged, direct);
       if ("error" in applied) return json(res, 422, { state: "failed", error: applied.error });

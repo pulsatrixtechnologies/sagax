@@ -63,7 +63,7 @@ export function createBotsCoreListRoutes(deps: BotsCoreRouteDeps): RouteHandler 
           ...wired,
           // busy while any of the viewer's threads works, not only the one shown
           ...(viewerId && privateThreads() ? viewerBotActivity(bot, viewerId) : {}),
-          tasks: listedTasks(record.threadId, threadsShownTo(bot, store.tasks(bot.id), viewerId)).map((task) => wireTask(task, bot.modelSelection, coordinated)),
+          tasks: listedTasks(record.threadId, threadsShownTo(bot, store.tasks(bot.id), viewerId)).map((task) => wireTask(task, bot.modelSelection, coordinated, bot)),
           ...messagePage(record.threadId, limit, null, viewerForApproval(auth)),
         }, visible as never);
       });

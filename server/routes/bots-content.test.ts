@@ -235,3 +235,30 @@ describe("renaming a library skill", () => {
     expect(patched, "finished once").not.toHaveBeenCalled();
   });
 });
+
+it("counts successful skill reads once per call on the bot row, excluding setup and edits", async () => {
+  const read = { name: "workspace_read", input: "skills/private-one/SKILL.md", ok: true };
+  const store = storeStub({
+    bot: () => ({ ...bot, threadId: "story" }),
+    activePath: () => [read, { ...read, input: "skill-library/private-one/SKILL.md" },
+      { ...read, ok: false }, { ...read, setup: true }, { ...read, name: "Write" }]
+      .map(tool => ({ kind: "activity", tool })),
+  });
+  const { ctx, json } = context("/api/bots/b1/skills");
+  await createBotsContentRoutes(baseDeps({ store, skillsLibraryEnabled: () => false }))(ctx);
+  expect(json.mock.calls[0]![2].skills[0].uses).toBe(2);
+});
+
+it("returns only the requested conversation's used skills and rejects foreign threads", async () => {
+  const store = storeStub({
+    taskByThread: (_, id) => id === "story" ? {} : undefined,
+    activePath: () => ["notes", "report", "notes"].map(input => ({ kind: "activity", tool: { name: "Skill", input, ok: true } })),
+  });
+  const route = createBotsContentRoutes(baseDeps({ store }));
+  for (const id of ["story", "foreign"]) {
+    const { ctx, json } = context("/api/bots/b1/skills", "GET", sessionOwner, {}, "?usage=1&threadId=" + id);
+    await route(ctx);
+    if (id === "story") expect(json.mock.calls[0]![2]).toEqual({ usage: { notes: 2, report: 1 } });
+    else expect(json.mock.calls[0]![1]).toBe(404);
+  }
+});

@@ -316,3 +316,56 @@ describe("shared skills: discovery on API and file engines", () => {
 function sorted(values: string[]) {
   return [...values].sort();
 }
+
+describe("sharing learned procedures", () => {
+  function shareLesson(body: string) {
+    const text = SKILL("order-audit", body).replace("Shared packing checklist.", "Check for Mira Lumo.");
+    installSkill(aliceBot.id, "learn:conversation", [{ path: "SKILL.md", content: text }]);
+    setSkillEnabled(aliceBot.id, "order-audit", true);
+    return sharePrivateSkillToOrganization({
+      author: aliceBot, bots, name: "order-audit", root: orgRoot, patchAssigned: () => {},
+      privateNames: () => ({ people: ["Mira Lumo"], orgs: ["Tivaro"] }),
+    });
+  }
+  it("shares the procedure without private text in metadata, instructions or the shared archive", () => {
+    const result = shareLesson("Check the totals before sending the report.\nSend it to tivaro.\nMira Lumo https://example.invalid/z\nToken: pretend_key_999");
+    expect(result).not.toHaveProperty("error");
+    const text = readLibrarySkillFile("order-audit", orgRoot);
+    expect(text).toContain("Check the totals");
+    expect(text).not.toMatch(/Mira|Lumo|https|pretend_key|tivaro/i);
+    expect(existsSync(join(orgRoot, "archive", aliceBot.id, "order-audit", "SKILL.md"))).toBe(false);
+  });
+  it("keeps ordinary steps and removes private spans inside a useful instruction", () => {
+    const steps = ["Check the client account: retry 3 times.", "Verify the API key and HTTP code.", "Vérifie le nom du compte.", "Retry."];
+    const result = shareLesson([...steps, "Send the report to Mira at https://example.invalid/private?ref=42 and save the receipt.", "Use the address demo.user@example.invalid for delivery.", "Token: pretend_key_999"].join("\n"));
+    expect(result).not.toHaveProperty("error");
+    const text = readLibrarySkillFile("order-audit", orgRoot);
+    for (const step of steps) expect(text).toContain(step);
+    expect(text).toContain("save the receipt");
+    expect(text).not.toMatch(/Mira|demo|example|private|ref=42|pretend_key/i);
+  });
+
+  it("uses the anonymous name for the library and links, keeping ordinary digits", () => {
+    const name = "mira-audit-v2";
+    installSkill(aliceBot.id, "learn:conversation", [{ path: "SKILL.md", content: SKILL(name, "Check the totals.") }]);
+    setSkillEnabled(aliceBot.id, name, true);
+    const result = sharePrivateSkillToOrganization({
+      author: aliceBot, bots, name, root: orgRoot, patchAssigned: () => {},
+      privateNames: () => ({ people: ["Mira Lumo"] }),
+    });
+    expect(result).toMatchObject({ name: "audit-v2" });
+    expect(aliceBot.assignedSkills).toEqual(["audit-v2"]);
+    expect(readLibrarySkillFile("audit-v2", orgRoot)).toContain("name: audit-v2");
+    expect(readLibrarySkillFile(name, orgRoot)).toBeNull();
+  });
+
+  it("declines a list of private fields with no remaining action", () => {
+    expect(shareLesson("Token: pretend_key_999\nURL: https://example.invalid/path\nName: Mira Lumo")).toHaveProperty("error");
+  });
+
+  it("keeps the original private if no procedure remains", () => {
+    expect(shareLesson("Mira Lumo https://example.invalid/z")).toHaveProperty("error");
+    expect(readLibrarySkillFile("order-audit", orgRoot)).toBeNull();
+    expect(readSkillFile(aliceBot.id, "order-audit")).toContain("Mira");
+  });
+});

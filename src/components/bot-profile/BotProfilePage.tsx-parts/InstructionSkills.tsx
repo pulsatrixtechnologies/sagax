@@ -7,6 +7,7 @@ import { skillEditorApiPath, type SkillEditorPayload } from "@/lib/skills-ui";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { useBotEditor } from "../../bot-settings/BotEditorContext";
+import { ExtensionDrop, ExtensionPendingRow } from "../../bot-settings/ExtensionDrop";
 import type { useManagedSkills } from "../../bot-settings/SkillsSection";
 import { skillActions } from "../../bot-settings/SkillsSection.tsx-parts/actions";
 import type { ManagedSkill, SkillRowActions } from "../../bot-settings/SkillsSection.tsx-parts/types";
@@ -24,10 +25,11 @@ export function InstructionSkills({ bot, managed, actions, children, onAdd }: {
   const [selected, setSelected] = useState<string | null>(null);
   const current = skills.find(skill => skill.name === selected);
   return (
-    <div className="flex flex-col gap-3" data-instructions-skills="">
+    <ExtensionDrop key={bot.id} botId={bot.id} refresh={managed.refresh}>
       {children}
       {loading && <p role="status">{t("botPanel.loading")}</p>}
       <div className="-mx-4 flex flex-col divide-y divide-hairline/40" data-instructions-skills-list="">
+        <ExtensionPendingRow />
         {skills.map(skill => (
           <div key={skill.name} data-instructions-skill={skill.name}
             className={`flex items-center gap-3 pr-4 ${skill === current ? "bg-accent/10" : "hover:bg-hover"}`}>
@@ -51,7 +53,7 @@ export function InstructionSkills({ bot, managed, actions, children, onAdd }: {
       )}
       {current && <SkillWindow key={skillEditorApiPath(bot.id, current.name, current.origin)} bot={bot} skill={current} actions={actions} close={() => setSelected(null)} />}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-    </div>
+    </ExtensionDrop>
   );
 }
 

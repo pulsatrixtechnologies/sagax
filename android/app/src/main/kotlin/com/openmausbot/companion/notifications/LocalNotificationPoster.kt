@@ -161,6 +161,15 @@ class LocalNotificationPoster(
         // it's already gone.
         system.deleteNotificationChannel(LEGACY_CHANNEL_DONE)
 
+        if (system.getNotificationChannel(NotificationMapping.CHANNEL_REPORTS) == null) {
+            system.createNotificationChannel(
+                NotificationChannel(
+                    NotificationMapping.CHANNEL_REPORTS,
+                    appContext.getString(R.string.notification_channel_reports),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ),
+            )
+        }
         if (system.getNotificationChannel(NotificationMapping.CHANNEL_ROUTINE_FAILED) == null) {
             system.createNotificationChannel(
                 NotificationChannel(

@@ -1,3 +1,5 @@
+import { connectionPrompt } from "@/components/routines/saved-connections";
+import { checkSavedConnections } from "@/lib/routine-readiness";
 import {
   memo,
   useCallback,
@@ -267,6 +269,7 @@ export function QuickComposer({
           } satisfies RoutineInput),
         });
         onSavedRoutine(response.routine);
+        await checkSavedConnections(response.routine.id, api, connectionPrompt(dispatch));
       } else {
         const response = await api("/api/calendar-calls", {
           method: "POST",
@@ -291,6 +294,7 @@ export function QuickComposer({
         );
         if (created) {
           onSavedRoutine(created);
+          await checkSavedConnections(created.id, api, connectionPrompt(dispatch));
           onClose();
           return;
         }

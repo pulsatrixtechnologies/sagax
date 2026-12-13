@@ -6,7 +6,7 @@
 // (context-breakdown.ts); the total is the model's own reading. The raw
 // sizes, the message count and the MCP servers of the turn stay one click
 // away. A high reading offers Compact and New conversation.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Gauge } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -101,9 +101,33 @@ function ContextSummary({ data }: { data: ContextData }) {
 
 const ACTION = "rounded-md px-1.5 py-0.5 text-[12px] font-medium text-ink-secondary hover:bg-hover hover:text-ink disabled:opacity-50";
 
+function ConversationSkills({ botId, threadId, last }: { botId: string; threadId: string; last: DevPodContext["messages"][number] | undefined }) {
+  const [usage, setUsage] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let current = true;
+    api(`/api/bots/${encodeURIComponent(botId)}/skills?usage=1&threadId=${encodeURIComponent(threadId)}`)
+      .then(result => {
+        if (current) setUsage((result as { usage?: Record<string, number> }).usage ?? {});
+      })
+      .catch(() => { if (current) setUsage({}); });
+    return () => { current = false; };
+  }, [botId, threadId, last?.id, last?.tool?.ok]);
+  const rows = Object.entries(usage);
+  if (!rows.length) return null;
+  return <div>
+    <p className="text-ink">{t("devPods.context.skillsUsed")}</p>
+    <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3">
+      {rows.map(([name, count]) => <div key={name} className="contents">
+        <dt className="break-words">{name}</dt><dd className="text-right tabular-nums">{count}</dd>
+      </div>)}
+    </dl>
+  </div>;
+}
+
 function ContextBody({ data, ctx }: { data: ContextData; ctx: DevPodContext }) {
   const ref = useRef<HTMLDivElement>(null);
   const scheme = useSkinScheme(ref);
+  const [expanded, setExpanded] = useState(false);
   const [compact, setCompact] = useState<"idle" | "sent" | "failed">("idle");
   // the bar spans the window when it is known, else the tokens used
   const span = data.window ?? data.tokens ?? data.parts.reduce((sum, part) => sum + part.tokens, 0);
@@ -169,12 +193,13 @@ function ContextBody({ data, ctx }: { data: ContextData; ctx: DevPodContext }) {
           {compact === "failed" && <span className="text-[12px] text-danger">{t("devPods.context.compactFailed")}</span>}
         </div>
       )}
-      <details data-context-details="" className="group/ctx">
+      <details onToggle={event => setExpanded(event.currentTarget.open)} data-context-details="" className="group/ctx">
         <summary className="flex cursor-pointer list-none items-center gap-1 text-[12px] text-ink-secondary hover:text-ink [&::-webkit-details-marker]:hidden">
           <ChevronRight size={12} aria-hidden="true" className="transition-transform group-open/ctx:rotate-90" />
           {t("devPods.context.details")}
         </summary>
         <div className="mt-1.5 flex flex-col gap-2 pl-4 text-[12px] text-ink-secondary">
+          {expanded && <ConversationSkills key={ctx.threadKey} botId={ctx.bot.id} threadId={ctx.task?.threadId ?? ctx.bot.threadId} last={ctx.messages?.at(-1)} />}
           {data.parts.length > 0 && <p>{t("devPods.context.estimateNote")}</p>}
           {data.buckets && (
             <dl data-context-raw="" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5">

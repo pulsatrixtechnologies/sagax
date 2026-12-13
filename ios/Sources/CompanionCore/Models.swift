@@ -1168,6 +1168,10 @@ public struct BotTask: Codable, Hashable, Sendable {
     /// The thread runs its bot's model (true) or one of its own (false);
     /// absent on an older server (#261).
     public var followsBotModel: Bool? = nil
+    /// The computer's answer: a picture sent to this thread is read, by the
+    /// model it runs on or by its bot's photo model. Absent on an older
+    /// computer (`PictureSupport`).
+    public var picturesAccepted: Bool? = nil
     public var pinned: Bool? = nil
     /// Newest message time. Absent on older computers; the list uses createdAt.
     public var updatedAt: Double? = nil
@@ -1390,6 +1394,10 @@ public struct Bot: Codable, Hashable, Identifiable, Sendable {
     /// Which body from the mascot body catalog this bot wears. Absent (an
     /// older harness included) means the shipped `cursor` silhouette.
     public var mascotBody: String?
+    /// The computer's answer: a picture sent to this bot's conversation is
+    /// read, by the model it runs on or by its photo model. Absent on an
+    /// older computer (`PictureSupport`).
+    public var picturesAccepted: Bool? = nil
     public var tasks: [BotTask]?
     /// Bot-to-bot conversations waiting on the person: never listed, their
     /// cards join the open conversation (WireBot.waitingApprovals).
@@ -1712,6 +1720,10 @@ public struct Room: Codable, Hashable, Identifiable, Sendable {
     public var busyBotId: String?
     /// Independent user conversations in this channel. Bot-to-bot rooms
     /// omit tasks because their transcript is the canonical private chat.
+    /// The computer's answer per member bot: it reads a picture with the
+    /// model it runs on. Only the boolean is sent, never whose engine it
+    /// is. Absent on an older computer (`PictureSupport`).
+    public var memberImageSupport: [String: Bool]? = nil
     public var tasks: [BotTask]?
     public var messages: [Message]?
     public var hasMore: Bool?

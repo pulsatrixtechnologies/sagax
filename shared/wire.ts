@@ -8,6 +8,7 @@
  * server/store.ts; the wire projection is typed so a new server field
  * fails compilation until it is either declared here or explicitly listed
  * as server-private. */
+import type { BotWorkRules } from "./bot-work-rules.ts";
 import type { WireTurnTiming } from "./wire-turn-timing.ts";
 export type { WireTurnTiming } from "./wire-turn-timing.ts";
 import type { Surface } from "./surface.ts";
@@ -291,6 +292,10 @@ export interface WireTask {
    * in this thread, else its bot's (followsBotModel). The server stores none
    * for a thread that follows its bot, and always sends the effective one. */
   modelSelection?: ModelSelection;
+  /** Server-derived: a picture sent to this thread is read, by the model it
+   * runs on or by its bot's photo model (shared/picture-read.ts). For a
+   * client that holds no engine list. Absent on an older server. */
+  picturesAccepted?: boolean; /** Server-derived, on a conversation under Auto: a message with pictures finds a model that reads them there (shared/picture-read.ts). The app's own picture test reads it. */ autoPictures?: boolean;
   /** Auto: the model the last turn here ran on, and why. Server-derived. */
   autoModel?: AutoModelRecord;
   /** #5014: the account of its provider the last turn here took by the
@@ -461,7 +466,7 @@ export interface WireBotConversation {
 export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean =>
   bot.helperModel === undefined || bot.helperModel === true;
 
-export interface WireBot extends WireBotDesk {
+export interface WireBot extends WireBotDesk, BotWorkRules {
   waitingForTeammates?: boolean;
   /** 2026-11-09: the teammates this bot's conversation waits on, named, with
    * what each of them still owes. Absent: none, or a server before this field. */
@@ -534,7 +539,9 @@ export interface WireBot extends WireBotDesk {
   unread: boolean;
   /** The bot's model: every thread without a model of its own runs on it
    * and moves with it. Navigating tasks never changes this value. */
-  modelSelection: ModelSelection;
+  modelSelection: ModelSelection; /** Photos: a message that carries pictures runs on this model, which writes that turn's answer. Absent: the bot's own. */ imageModelSelection?: Pick<ModelSelection, "instanceId" | "model">;
+  /** Server-derived: a picture sent to this bot's conversation is read, by the model it runs on or by its photo model (shared/picture-read.ts); the same answer per thread on its tasks. Absent on an older server. */
+  picturesAccepted?: boolean; /** Server-derived, on a conversation under Auto: a message with pictures finds a model that reads them there (shared/picture-read.ts). The app's own picture test reads it. */ autoPictures?: boolean;
   /** Driver kind this bot runs with. Absent: the person's default. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts),
@@ -700,11 +707,6 @@ export interface WireBot extends WireBotDesk {
    * tidies nightly. On unless explicitly false; every change is journaled
    * and can be undone. */
   memoryUpkeep?: boolean;
-  /** Skill learning (Bot settings > Skills): after a failure or a
-   * correction while a skill is in play, the bot revises that skill; after a
-   * long task that went well, it proposes a new one (server/skills/skill-review.ts).
-   * On unless explicitly false. */
-  skillLearning?: boolean;
   /** false: the workspace's helper model never writes this bot's background
    * texts (server/side-jobs.ts). Absent or true: allowed. */
   helperModel?: boolean;
@@ -1851,7 +1853,7 @@ export interface WireGroup extends GroupPicture {
   /** Each bot in the room as every person in it sees it (name, label,
    * look), whoever owns it: never its settings or other threads. Computed
    * at projection time (shared/bot-public-profile.ts). */ memberProfiles?: BotPublicProfile[];
-  /** #7048: whether each member's engine opens pictures, computed server-side from the engine it runs on (shared/room-member-engines.ts); only the boolean goes on the wire. */ memberImageSupport?: import("./room-member-engines.ts").RoomMemberImageSupport;
+  /** #7048: whether each member reads a picture, computed server-side from the model it runs on (shared/room-member-engines.ts); only the boolean goes on the wire. */ memberImageSupport?: import("./room-member-engines.ts").RoomMemberImageSupport;
   /** A direct-message channel's turn ceiling. Null on the wire means the
    * global group limit. Channel conversations store theirs on each task. */
   turnTimeoutMinutes?: number | null;

@@ -2562,9 +2562,12 @@ final class Session: ObservableObject {
     private func imageSupported(by chat: Chat, capableInstances: Set<String>) -> Bool {
         switch chat {
         case let .bot(bot):
-            return capableInstances.contains(bot.currentTaskModelSelection.instanceId)
+            // The computer's own answer for this conversation; its engine's
+            // flag only for an older computer that publishes none.
+            return PictureSupport.published(bot: bot) ?? capableInstances.contains(bot.currentTaskModelSelection.instanceId)
         case let .room(room):
             return !room.memberIds.isEmpty && room.memberIds.allSatisfy { id in
+                if let published = PictureSupport.published(room: room, memberId: id) { return published }
                 guard let bot = state.bot(id) else { return false }
                 return capableInstances.contains(bot.modelSelection.instanceId)
             }
@@ -4349,6 +4352,13 @@ final class Session: ObservableObject {
         guard let client else { return }
         do { _ = try await client.cancelRoutineRun(id: runId) }
         catch { actionError = error.localizedDescription }
+    }
+
+    func markReportHandled(_ message: Message, in chat: Chat) async throws {
+        guard let client, let card = message.attention, card.routineRunId != nil,
+              message.card == nil, message.inputRequest == nil else { throw APIError.transport("This computer is offline.") }
+        try await client.markAttentionHandled(botId: cardBotId(message, in: chat) ?? card.botId,
+                                              threadId: chat.threadId, messageId: message.id)
     }
 
     /// #2081 (one conversation): the person's answer to a bot's question goes

@@ -8,6 +8,7 @@ import com.openmausbot.companion.core.Connection
 import com.openmausbot.companion.core.ConnectionAdvice
 import com.openmausbot.companion.core.Fleet
 import com.openmausbot.companion.core.MessageDestination
+import com.openmausbot.companion.core.PictureSupport
 import com.openmausbot.companion.core.Room
 import java.net.URI
 
@@ -176,7 +177,10 @@ object SharePolicy {
                 subtitle = task?.let { "Bot · $it" } ?: "Bot",
                 kind = ShareDestination.Kind.BOT,
                 latestActivity = bot.messages?.maxOfOrNull { it.at } ?: bot.createdAt,
-                supportsImages = bot.modelSelection.instanceId in imageCapableInstances,
+                // The computer's own answer for this conversation; its
+                // engine's flag only for an older computer that publishes none.
+                supportsImages = PictureSupport.published(bot)
+                    ?: (bot.modelSelection.instanceId in imageCapableInstances),
                 destination = MessageDestination.Bot(bot.id, bot.threadId),
             )
         }
@@ -202,6 +206,7 @@ object SharePolicy {
         botById: Map<String, Bot>,
         imageCapableInstances: Set<String>,
     ): Boolean = room.memberIds.isNotEmpty() && room.memberIds.all { id ->
+        PictureSupport.published(room, id)?.let { return@all it }
         val instance = botById[id]?.modelSelection?.instanceId ?: return@all false
         instance in imageCapableInstances
     }

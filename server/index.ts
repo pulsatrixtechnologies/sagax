@@ -36427,7 +36427,6 @@ ROUTES.push(createGroupOrderRoutes({
 }));
 ROUTES.push(createGroupsHttpRoutes({
   store,
-  dataDir: DATA_DIR,
   roomMemberContexts,
   visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
   viewerId: (auth) => channelFilterViewerId(auth),

@@ -192,7 +192,7 @@ export const DEF_SKILL_MANAGE = {
         action: {
           type: "string",
           enum: ["create", "update"],
-          description: "Create a unique skill or update an existing one.",
+          description: "Create a uniquely named skill, or update one existing learned skill.",
         },
         skill_name: {
           type: "string",
@@ -205,31 +205,14 @@ export const DEF_SKILL_MANAGE = {
         },
         gist: {
           type: "string",
-          description: "One-line summary for review or receipt.",
+          description: "Optional one-line summary of the skill change, included in its applied result or pending review.",
         },
         source: {
           type: "string",
-          description: "Origin URL, folder or 'conversation'.",
-        },
-        items: {
-          type: "array",
-          minItems: 1,
-          maxItems: 10,
-          description: "Use instead of single fields.",
-          items: {
-            type: "object",
-            properties: {
-              action: { type: "string", enum: ["create", "update"] },
-              skill_name: { type: "string" },
-              skill_md: { type: "string" },
-              source: { type: "string" },
-            },
-            required: ["action", "skill_md", "source"],
-          },
+          description: "Required provenance label: the URL, folder, or 'conversation' used to author the skill.",
         },
       },
-      if: { required: ["items"] },
-      else: { required: ["action", "skill_md", "source"] },
+      required: ["action", "skill_md", "source"],
     },
   };
 
@@ -307,45 +290,6 @@ export const DEF_ADD_MCP_SERVER = {
   };
 
 export const SETTINGS_TOOL_NAMES: ReadonlySet<string> = new Set(['request_login', 'request_sign_in', 'open_connector_setup', 'list_terminal_resources', 'offer_shell_terminal', 'resource_usage', 'rules_update', 'docs_update', 'manage_pairing', 'manage_settings', 'skills_list', 'skill_manage', 'add_mcp_server'] as const);
-
-function skillManageItem(raw: Json): { ok: true; item: Json } | { ok: false; error: string } {
-  if (raw.action !== "create" && raw.action !== "update") {
-    return { ok: false, error: 'skill_manage action must be "create" or "update".' };
-  }
-  const skillMd = typeof raw.skill_md === "string" ? raw.skill_md : "";
-  if (!skillMd.trim()) return { ok: false, error: "skill_manage needs skill_md: the full SKILL.md including YAML frontmatter." };
-  const source = typeof raw.source === "string" ? raw.source.trim() : "";
-  if (!source) return { ok: false, error: 'skill_manage needs source: the URL, folder, or "conversation" used to author the skill.' };
-  const skillName = typeof raw.skill_name === "string" ? raw.skill_name.trim() : "";
-  if (raw.action === "update" && !skillName) {
-    return { ok: false, error: "skill_manage needs skill_name for an update. Copy the exact name from skills_list." };
-  }
-  const item: Json = { action: raw.action, skill_md: skillMd, source };
-  if (skillName) item.skill_name = skillName;
-  if (typeof raw.gist === "string") item.gist = raw.gist;
-  return { ok: true, item };
-}
-
-function skillBatchToolResult(result: Json): ToolCallResult {
-  const rows = Array.isArray(result.results) ? result.results : [];
-  const names = (outcome: string) => rows.flatMap((row) => {
-    if (!row || typeof row !== "object" || Array.isArray(row)) return [];
-    const item = row as Json;
-    return item.outcome === outcome && typeof item.name === "string" ? [item.name] : [];
-  }).join(", ");
-  const installed = names("installed");
-  const waiting = names("waiting");
-  const failed = names("failed");
-  const refused = names("refused");
-  const text = [
-    installed && `Applied ${installed}.`,
-    failed && `Failed: ${failed}.`,
-    refused && `Refused: ${refused}.`,
-    waiting && `One confirmation card covers ${waiting}. End this turn and wait for the decision.`,
-  ].filter(Boolean).join(" ");
-  if (!installed && !waiting) return { text: text || "No skills were applied.", isError: true };
-  return { text };
-}
 
 /** Handle a tool of this family, or return null when the name is not ours. */
 export async function callSettingsTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult | null> {
@@ -518,37 +462,19 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
     return { text: `Imported skills and plugin references:\n${live}${page}${partial}\n\nStaged (waiting for the user's decision):\n${pending}` };
   }
   if (name === "skill_manage") {
-    const queued = Array.isArray(args.items) ? args.items : null;
-    if (queued && queued.length === 0) return { text: "skill_manage items must hold at least one skill.", isError: true };
-    if (queued && queued.length > 10) return { text: "skill_manage items must hold at most 10 skills.", isError: true };
-    if (queued && queued.length >= 2) {
-      const items: Json[] = [];
-      for (const raw of queued) {
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { text: "each skill_manage item must be an object.", isError: true };
-        const item = skillManageItem(raw as Json);
-        if (!item.ok) return { text: item.error, isError: true };
-        items.push(item.item);
-      }
-      const r = await api("/api/internal/skills/stage", {
-        method: "POST",
-        body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, items }),
-      });
-      return skillBatchToolResult(r);
-    }
-    const one = queued?.length === 1 && queued[0] && typeof queued[0] === "object" && !Array.isArray(queued[0]) ? queued[0] as Json : args;
-    if (one.action !== "create" && one.action !== "update") {
+    if (args.action !== "create" && args.action !== "update") {
       return { text: 'skill_manage action must be "create" or "update".', isError: true };
     }
-    const skillMd = typeof one.skill_md === "string" ? one.skill_md : "";
+    const skillMd = typeof args.skill_md === "string" ? args.skill_md : "";
     if (!skillMd.trim()) {
       return { text: 'skill_manage needs skill_md: the full SKILL.md including YAML frontmatter.', isError: true };
     }
-    const source = typeof one.source === "string" ? one.source.trim() : "";
+    const source = typeof args.source === "string" ? args.source.trim() : "";
     if (!source) {
       return { text: 'skill_manage needs source: the URL, folder, or "conversation" used to author the skill.', isError: true };
     }
-    const skillName = typeof one.skill_name === "string" ? one.skill_name.trim() : "";
-    if (one.action === "update" && !skillName) {
+    const skillName = typeof args.skill_name === "string" ? args.skill_name.trim() : "";
+    if (args.action === "update" && !skillName) {
       return { text: "skill_manage needs skill_name for an update. Copy the exact name from skills_list.", isError: true };
     }
     const r = await api("/api/internal/skills/stage", {
@@ -556,21 +482,21 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
       body: JSON.stringify({
         fromBotId: BOT_ID,
         fromThreadId: THREAD_ID,
-        action: one.action,
+        action: args.action,
         skill_name: skillName || undefined,
         skill_md: skillMd,
-        gist: typeof one.gist === "string" ? one.gist : undefined,
+        gist: typeof args.gist === "string" ? args.gist : undefined,
         source,
       }),
     });
     const nameLabel = typeof r.name === "string" ? r.name : "the skill";
     const warningText = Array.isArray(r.warnings) && r.warnings.length ? `\n\nScan warnings:\n- ${r.warnings.join("\n- ")}` : "";
-    const completed = completedProposalResult(r, one.action === "update" ? `the update to skill “${nameLabel}”` : `the new skill “${nameLabel}”`);
+    const completed = completedProposalResult(r, args.action === "update" ? `the update to skill “${nameLabel}”` : `the new skill “${nameLabel}”`);
     if (completed) return { ...completed, text: completed.text + warningText };
-    const status = one.action === "update"
+    const status = args.action === "update"
       ? "The current version remains unchanged until the user reviews and applies the update."
       : "The skill is staged and inactive until the user reviews and enables it.";
-    const proposal = one.action === "update" ? `updating skill “${nameLabel}”` : `new skill “${nameLabel}”`;
+    const proposal = args.action === "update" ? `updating skill “${nameLabel}”` : `new skill “${nameLabel}”`;
     return {
       text: `A confirmation card is now visible to the user for ${proposal}.${warningText}\n\n${status} End this turn and wait for the decision.`,
     };

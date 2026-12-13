@@ -130,16 +130,6 @@ export interface InternalSessionsDeps {
     applied?: boolean;
     previous?: { preview: string; source: string };
     ownerRule?: { tool: string; scope: Record<string, string>; description: string };
-    batch?: Array<{
-      stagedId: string;
-      name: string;
-      action: "create" | "update";
-      gist: string;
-      sha256: string;
-      source?: string;
-      preview?: string;
-      warnings: string[];
-    }>;
   }): { requestId: string; summary: string };
   /** Apply a skill the bot staged for itself (skill_manage and automatic review). */
   applyOwnStagedSkill(

@@ -1,8 +1,12 @@
 // The invariant of stream-log-mask.ts, through the bus: whatever is published (texts cut anywhere, other events and
-// other streams between them, a flush, any way for the turn to end), the event log never shows any part of a secret,
-// and the listeners get every text at once and unchanged. The cases are the ones stream-log-mask.test.ts generates;
-// the append is injected, so no disk is read.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// other streams between them, a flush, any way for the turn to end), the event log never shows any part of a secret.
+// Listeners get the texts put end to end, unchanged, on the bus's existing delivery timing, including the 50 ms
+// merge window. Separate cases empty that window before they look, so each piece is delivered unchanged; merged
+// cases check the joined text only. The case at the end of this file locks the window itself. The cases are the
+// ones stream-log-mask.test.ts generates; the append is injected, so no disk is read.
+// Changed with its reason (D-20261206-089): these lines used to say every text arrives at once. The bus has merged
+// texts that arrive inside 50 ms since before this masking, and the cases below do not wait that window out.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { RuntimeEvent } from "../contracts.ts";
 import { redactSecretsInText } from "../redact.ts";
@@ -52,8 +56,8 @@ interface Scenario {
   flushes?: number[];
 }
 
-/** Publishes a scenario. Returns the log's text for the stream, and why a listener did not get the texts as they
- * were published (undefined when it did). */
+/** Publishes a scenario. Returns the log's text for the stream, and why a listener did not get the texts put end
+ * to end, unchanged (undefined when it did). */
 async function through(scenario: Scenario): Promise<{ log: string; listener: string | undefined }> {
   const written: string[] = [];
   const bus = new EventBus((_path, data) => { written.push(data); });
@@ -65,13 +69,18 @@ async function through(scenario: Scenario): Promise<{ log: string; listener: str
     bus.publish(textOf(piece));
     if (scenario.separate) {
       bus.flushPendingText();
-      // at once and unchanged: the text is with the listener before anything else is published
+      // The merge window was emptied, so this piece is delivered by itself and unchanged. This line does not
+      // show the 50 ms timing; the case at the end of this file does. Changed with its reason (D-20261206-089):
+      // the earlier comment said the text arrives at once, which a forced flush does not show.
       if (piece && seen.at(-1) !== piece) listener ??= `text ${index} arrived as ${JSON.stringify(seen.at(-1))}`;
     }
     if (scenario.flushes?.includes(index)) void bus.flush();
   });
   for (const end of ENDINGS[scenario.ending]()) bus.publish(end);
   await bus.flush();
+  // The texts put end to end are the message. Merged cases check nothing stricter: the bus may still be holding
+  // a piece inside the 50 ms window. Changed with its reason (D-20261206-089): requiring each piece by itself
+  // would describe a delivery this bus does not do.
   if (seen.join("") !== scenario.pieces.join("")) listener ??= "the texts put end to end are not the message";
   const log = written.join("").trim().split("\n").map((line) => JSON.parse(line) as RuntimeEvent)
     .filter((line) => line.type === "content.delta" && line.threadId === THREAD && line.itemId === "text-1")
@@ -248,5 +257,32 @@ describe("what ends a stream's hold", () => {
     const lines = logged(written);
     expect(deltas(lines, "text-1")).toBe(`«redacted ${valueAt + 6} chars»`);
     expect(deltas(lines, "text-2")).toBe(redactSecretsInText(text));
+  });
+});
+
+describe("what a listener receives", () => {
+  // Changed with its reason (D-20261206-089): the cases above either empty the merge window before they look or
+  // check the joined text only, so they do not show when each piece arrives. This case locks the timing the bus
+  // already had: the first text at once, then texts inside the 50 ms window together, and the pieces put end to
+  // end equal the message. It fails if a later text inside that window is handed over on its own.
+  it("receives the texts put end to end, unchanged, on the existing timing, including the 50 ms merge window", () => {
+    vi.useFakeTimers();
+    const bus = new EventBus((_path, _data) => {});
+    try {
+      const seen: string[] = [];
+      bus.subscribe((got) => { if (got.type === "content.delta" && got.itemId === "text-1") seen.push(got.delta); });
+      bus.publish(textOf("Hel"));
+      expect(seen).toEqual(["Hel"]);
+      bus.publish(textOf("lo, "));
+      vi.advanceTimersByTime(30);
+      bus.publish(textOf("world"));
+      expect(seen).toEqual(["Hel"]);
+      vi.advanceTimersByTime(20);
+      expect(seen).toEqual(["Hel", "lo, world"]);
+      expect(seen.join("")).toBe("Hello, world");
+    } finally {
+      bus.flushPendingText();
+      vi.useRealTimers();
+    }
   });
 });

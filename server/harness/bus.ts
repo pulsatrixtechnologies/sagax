@@ -15,8 +15,10 @@
 //
 // The log's copy of a streamed text goes through StreamLogMasks: a secret that
 // arrives across several texts is masked as it is in the whole text, never one
-// half at a time (stream-log-mask.ts states the invariant). Listeners still get
-// every text whole and at once: only the log's lines are cut differently.
+// half at a time (stream-log-mask.ts states the invariant). Listeners are not
+// masked. They get the texts put end to end, unchanged, on the timing above:
+// the first text of a stream at once, then what follows merged for at most
+// DELTA_MERGE_MS. Only the log's lines are cut differently.
 import { basename, join } from "node:path";
 
 import { EVENTS_DIR } from "../config.ts";

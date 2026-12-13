@@ -18,7 +18,8 @@
 // that is full) cannot wait for what follows: it writes a mask in place of what is held, and what follows stays
 // masked until it can no longer belong to a secret begun in the masked part (`doubt`, `reach`, `insideKey`).
 // Nothing held is ever dropped, and nothing held is ever written as it was read before it is decided.
-// Listeners are not concerned: the bus hands them every text whole and at once.
+// Listeners are not concerned. The bus still delivers the texts put end to end, unchanged, on its existing
+// timing: the first text of a stream at once, then the 50 ms merge window. This module only decides the log's lines.
 import { newId, type RuntimeEvent } from "../contracts.ts";
 import { mask, redactSecretsInText } from "../redact.ts";
 import { openHeldSecretAt, openPrivateKeyAt, privateKeyEndAt, SECRET_SHAPE_WORDS } from "../../shared/redact.ts";

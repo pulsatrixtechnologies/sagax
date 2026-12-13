@@ -9,6 +9,7 @@ import { readGroupMemory, groupMemorySupported } from "../memory/group-memory.ts
 import { parseTopicHeader } from "../memory/memory-topics.ts";
 import { type PersonEntryInput, aboutMeItems, companyItems, groupItems, libraryItems, personEntryItems } from "../person-memory/legacy-items.ts";
 import { createPersonMemoryHub, memoryOwnerOf, type BotNoteFile, type MemoryOwner } from "../person-memory/memory-hub.ts";
+import { registerTurnRecords } from "../person-memory/turn-records.ts";
 import { ownRooms, personLibraryGroups, type PersonLibraryBot, type PersonLibraryRoom } from "../routes/person-library.ts";
 import { createPersonMemoryRoutes } from "../routes/person-memory.ts";
 import type { ThreadFile } from "../threads/thread-files.ts";
@@ -112,4 +113,16 @@ export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (thre
     },
   });
   getHost().ROUTES.push(createPersonMemoryRoutes(hub));
+  const recordsForBot = (bot: { ownerUserId?: unknown }) => {
+    const host = getHost();
+    const ownerId = key(host.effectiveBotOwner(bot));
+    const local = key(host.localPrincipalId());
+    const owner: MemoryOwner = !ownerId || ownerId === local ? { person: null } : { person: ownerId };
+    return hub.ofOwner(owner)?.records ?? null;
+  };
+  getHost().personRecordsForBot = recordsForBot;
+  registerTurnRecords((botId) => {
+    const bot = getHost().store.bot(botId);
+    return bot ? recordsForBot(bot) : null;
+  });
 }

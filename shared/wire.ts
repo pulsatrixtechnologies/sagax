@@ -38,6 +38,7 @@ import type { CommandAllowlistCandidate } from "./command-allowlist.ts";
 import type { CustomRuleCandidate, CustomRuleNotice } from "./custom-rules.ts";
 import type { OrgEngineMove } from "./offered-engines.ts";
 import type { EmailSendRequestCard } from "./email-draft-send.ts";
+import type { MemoryLeanEntry } from "./memory-lean.ts";
 import type { XPostRequest } from "./x-post.ts";
 import type { TurnDigest } from "./digest.ts";
 import type { BotAvatarCrop, GroupPicture } from "./bot-avatar.ts";
@@ -1259,6 +1260,8 @@ export interface WireMessage extends WaitLineField {
   requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
   turnTerminal?: boolean; // The last assistant text item from a settled provider turn.
   followUpSuggestions?: string[]; // Presentation metadata, separate from the reply text.
+  /** Records this reply leaned on. Absent when it leaned on none. */
+  memoryLean?: MemoryLeanEntry[];
   /** Set on the reply of a request whose computer steps were saved (`learned`)
    * or that was answered from saved steps with no AI (`replayed`). Clients
    * that do not know it ignore it. */

@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** autoRecallPrompt (#1388). Pure move from server/index.ts. */
-import { buildRecall } from "../recall/recall.ts";
+import { cardsFor, fitRecordLines, stitchRecall } from "../person-memory/record-lean.ts";
+import { noteTurnLean } from "../person-memory/turn-lean.ts";
+import { buildRecall, RECALL_MAX_CHARS } from "../recall/recall.ts";
 export type Host = Record<string, any>;
 
 export function createAutoRecallPrompt(getHost: () => Host): any {
@@ -26,6 +28,30 @@ function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, opt
       .filter((id) => id !== threadId && (!privateAllow || privateAllow(id)))
     : [];
   try {
+    const confidential = host.store.isConfidentialThread?.(threadId) === true;
+    let recordLines = [];
+    let recordSpent = 0;
+    let leaned = [];
+    if (!confidential) {
+      try {
+        const records = host.personRecordsForBot?.(bot) ?? null;
+        if (records) {
+          const cards = cardsFor(records, message, {
+            ...(opts.audience ? { audience: opts.audience } : {}),
+            ...(typeof host.memoryDate === "function" ? { today: host.memoryDate() } : {}),
+          });
+          const fitted = fitRecordLines(cards, opts.budget?.chars ?? RECALL_MAX_CHARS);
+          recordLines = fitted.lines;
+          recordSpent = fitted.spent;
+          leaned = fitted.leanedOn;
+        }
+      } catch (err) {
+        console.warn(`record recall failed for ${bot.id}: ${(err as Error).message}`);
+      }
+    }
+    const budget = recordSpent > 0
+      ? { ...opts.budget, chars: Math.max(0, (opts.budget?.chars ?? RECALL_MAX_CHARS) - recordSpent) }
+      : opts.budget;
     const recalled = buildRecall({
       botId: bot.id,
       message,
@@ -38,20 +64,22 @@ function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, opt
         return id === bot.threadId ? "your main chat" : "an earlier chat";
       },
       author: (hit) => (hit.role === "user" ? hit.peer ?? opts.userName : hit.from ?? bot.name),
-      ...(opts.budget ? { budget: opts.budget } : {}),
+      ...(budget ? { budget } : {}),
       ...(opts.audience ? { audience: opts.audience } : {}),
       ...(opts.memoryExcerptBytes ? { memoryExcerptBytes: opts.memoryExcerptBytes } : {}),
       // the local semantic index (server/recall/semantic-index.ts): on unless
       // switched off; FTS5 still fills the block first
       semantic: semanticRecallEnabled(host.cfg)
     });
+    const text = stitchRecall(recalled?.text ?? "", recordLines);
+    if (leaned.length) noteTurnLean(threadId, leaned);
     if (recalled) console.log(host.autoRecallLogLine(bot.id, recalled.notes, recalled.conversations, threadId));
     // #4407: the recalled conversations' words ride this turn's message, so
     // this conversation's session carries them from now on
     if (recalled?.threadIds.length) host.store.noteCarriedThreads(bot.id, threadId, recalled.threadIds);
     // its memory recalled in this conversation (Total Recall, for whoever wrote that memory)
     if (recalled?.notes) host.recordMastery([{ person: host.achievementThreadPerson(threadId) ?? "", fact: { kind: "memory.recalled", botId: bot.id, threadId } }]);
-    return recalled?.text ?? "";
+    return text;
   } catch (err) {
     console.warn(`auto-recall failed for ${bot.id}: ${(err as Error).message}`);
     return "";

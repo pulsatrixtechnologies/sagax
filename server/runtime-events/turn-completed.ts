@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** handleTurnCompleted (#1388). Pure move from server/index.ts bus.subscribe. */
+import { takeTurnLean } from "../person-memory/turn-lean.ts";
 import { takeParkedFiles } from "./parked-files.ts";
 import { setupRecoveryOf } from "./setup-recovered.ts";
 import { INCIDENTS_THREAD_TITLE } from "../peers/incidents.ts";
@@ -52,6 +53,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
   switch (event.type) {
     case "turn.completed":
     {
+      const memoryLean = takeTurnLean(event.threadId);
       // [M-20261210-005] a turn on a model of a computer used no account of its engine: its
       // refusal never holds that account, and its reply never clears that account's refusal
       const onComputer = runsOnNoAccount(host.limitFailover?.dispatchOf?.(event.threadId)?.selection?.model ?? bot?.modelSelection.model);
@@ -147,7 +149,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const cutCallTurn = Boolean(completedTurnId) && host.cancelledVoiceTurns?.get(event.threadId)?.has(completedTurnId) === true;
       if (completedTurnId && !cutCallTurn) {
         const terminal = host.store.markTerminalAssistantMessage(event.threadId, completedTurnId);
-        if (terminal) host.store.patchMessage(event.threadId, terminal.id, { turnSucceeded: event.ok });
+        if (terminal) host.store.patchMessage(event.threadId, terminal.id, { turnSucceeded: event.ok, ...(memoryLean ? { memoryLean } : {}) });
         if (bot && event.ok) host.store.suggestTaskLink(bot.id, event.threadId, host.store.activePath(event.threadId)
           .filter((message) => message.role === "bot" && message.kind === "text" && message.turnId === completedTurnId)
           .map((message) => message.text ?? "").join("\n"));

@@ -12,6 +12,7 @@ import { foldCoordinateBrief } from "../../groups/group-goal-ledgers.ts";
 import { peerName } from "../../peers/peer-roster.ts";
 import { PRIORITY_DOWNGRADED_NOTE, parseWakePriority } from "../../proactive/priority-wake.ts";
 import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
+import { callMemoryRecordTool } from "./record-tool-call.ts";
 import type { Json } from "../agents-client.ts";
 import {
   EXTERNAL_STATUS_GUIDANCE,
@@ -347,7 +348,7 @@ export const DEF_REQUEST_CREDENTIAL = {
     },
   };
 
-export { DEF_MEMORY_LOG, DEF_MEMORY_UPDATE, DEF_SESSION_SEARCH } from "./core-memory-tools.ts";
+export { DEF_MEMORY_LOG, DEF_MEMORY_RECORD, DEF_MEMORY_RECORD_ADD, DEF_MEMORY_UPDATE, DEF_SESSION_SEARCH } from "./core-memory-tools.ts";
 
 export const DEF_ROUTE_MESSAGE = {
     name: "route_message",
@@ -422,7 +423,7 @@ export const DEF_ACT = {
     },
   };
 
-export const CORE_TOOL_NAMES: ReadonlySet<string> = new Set(['tool_result_read', 'list_room_targets', 'coordinate_bots', 'assignment_status', 'send_to_bot', 'send_status', 'list_bots', 'ask_bot', 'delegate_bot', 'check_delegation', 'wait_delegation', 'select_computer', 'attach_file', 'react_to_message', 'send_meme', 'request_credential', 'memory_update', 'memory_log', 'session_search', 'route_message', 'answer_approval', 'act', 'set_reply_notify'] as const);
+export const CORE_TOOL_NAMES: ReadonlySet<string> = new Set(['tool_result_read', 'list_room_targets', 'coordinate_bots', 'assignment_status', 'send_to_bot', 'send_status', 'list_bots', 'ask_bot', 'delegate_bot', 'check_delegation', 'wait_delegation', 'select_computer', 'attach_file', 'react_to_message', 'send_meme', 'request_credential', 'memory_update', 'memory_log', 'memory_record', 'memory_record_add', 'session_search', 'route_message', 'answer_approval', 'act', 'set_reply_notify'] as const);
 
 /** #3127: why tool_result_read refused an id, naming the tool that reads
  * it when it is a connector's handle rather than a saved result id. */
@@ -859,6 +860,7 @@ async function callCoreMessagingTool(name: string, args: Json, context: ToolCall
       text: `A secure ${r.label ?? CREDENTIAL_TARGETS[credentialId].label} request is ready. The desktop app and a freshly QR-paired mobile app show its secure entry card; older mobile pairings explain how to pair again or finish on the computer. End this turn; Sagax will resume the task after the user saves or declines. Never ask them to paste the key into chat.`,
     };
   }
+  if (name === "memory_record" || name === "memory_record_add") return callMemoryRecordTool(name, args, { botId: BOT_ID, threadId: THREAD_ID, apiResponse });
   if (name === "memory_update") {
     if (!["append", "replace", "remove", "supersede"].includes(String(args.action))
       || (args.action !== "remove" && (typeof args.text !== "string" || !args.text.trim()))

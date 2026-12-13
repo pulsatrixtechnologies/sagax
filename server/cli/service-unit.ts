@@ -96,7 +96,8 @@ export function launchdPlist(spec: ServiceSpec): string {
     "\t\t<key>SAGAX_DATA_DIR</key>",
     `\t\t<string>${xml(spec.dataDir)}</string>`,
     "\t\t<key>PATH</key>",
-    "\t\t<string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>",
+    // launchd does not search the user's own bin, where their tools are installed.
+    `\t\t<string>${xml(join(spec.home, ".local", "bin"))}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>`,
     "\t</dict>",
     "\t<key>WorkingDirectory</key>",
     `\t<string>${xml(spec.home)}</string>`,

@@ -339,6 +339,73 @@ public enum LocalMessageLink: Equatable, Sendable {
     private static func isBackslashUNCPath(_ value: String) -> Bool {
         value.hasPrefix("\\\\")
     }
+
+    /// A word the chat's file links judge as a local path (#7350): the one
+    /// rule the desktop runs on a backticked span before it links it
+    /// (shared/local-path.ts `looksLikeAbsoluteLocalPath`). A UNC share, a
+    /// `file://` URL, or a home, drive or share root that holds a folder past
+    /// it, or any other absolute path whose name carries an extension. A
+    /// command or an identifier such as `npm test`, and an API route such as
+    /// `/service/tickets/123`, stay code.
+    public static func looksLikeLocalPath(_ rawValue: String) -> Bool {
+        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value.count <= 1024 else { return false }
+        if value.contains(where: { "<>|*?\"`$".contains($0) }) { return false }
+        // another scheme than file:// (`sagax://`, `https://`) is not a path
+        if value.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*://"#, options: .regularExpression) != nil,
+           value.range(of: #"^file://"#, options: [.regularExpression, .caseInsensitive]) == nil { return false }
+
+        // a UNC share as written on Windows: at least one folder past the
+        // server, on the raw spelling (shared/local-path.ts isUncPath)
+        if value.hasPrefix("\\\\"),
+           let first = value.range(of: #"^\\\\[^\\/]+[\\/][^\\/]"#, options: .regularExpression) {
+            return !first.isEmpty
+        }
+        guard value.range(of: #"^(?:\/(?!\/)|~[\\/]|[a-zA-Z]:[\\/]|file:\/\/)"#, options: [.regularExpression, .caseInsensitive]) != nil
+        else { return false }
+
+        // normalize the way the desktop does: file:// decoded, every
+        // separator a slash, a leading ./ dropped (shared/local-path.ts
+        // normalizeLocalPath)
+        var path = value
+        if path.range(of: #"^file:\/\/"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            guard let components = URLComponents(string: path),
+                  let decoded = components.percentEncodedPath.removingPercentEncoding
+            else { return false }
+            path = decoded
+        }
+        path = path.replacingOccurrences(of: "\\", with: "/")
+        if path.hasPrefix("./") { path.removeFirst(2) }
+
+        // a folder past the root is a place (shared/local-path.ts hasSlash);
+        // otherwise the file name must carry an extension (hasExt)
+        let hasSlash = path.dropFirst().range(of: #"[\\/]"#, options: .regularExpression) != nil
+        let hasExtension = path.range(of: #"\.[A-Za-z0-9]{1,8}$"#, options: .regularExpression) != nil
+        let homeOrDrive = path.range(of: #"^(?:~[\\/]|\/(?:Users|home)(?:[\\/]|$)|[a-zA-Z]:[\\/])"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return homeOrDrive ? hasSlash || hasExtension : hasSlash && hasExtension
+    }
+
+    /// #7350: Only a reply with its own attachment route can open these files.
+    /// Let Foundation handle delimiters and existing links before adding targets.
+    public static func linkCodePaths(in text: inout AttributedString, hasAttachmentScope: Bool) {
+        guard hasAttachmentScope else { return }
+        for run in text.runs where run.link == nil && run.inlinePresentationIntent?.contains(.code) == true {
+            let path = String(text[run.range].characters).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard looksLikeLocalPath(path) else { continue }
+            let target: URL?
+            if path.lowercased().hasPrefix("file://") {
+                target = URL(string: path)
+            } else {
+                // Encode separators too. The resolver decodes relative targets
+                // once, while an absolute path string is already a raw filename.
+                let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/:%"))
+                target = path.addingPercentEncoding(withAllowedCharacters: allowed).flatMap { URL(string: $0) }
+            }
+            if let target, case .desktopFile = resolve(target) {
+                text[run.range].link = target
+            }
+        }
+    }
 }
 
 /// Bytes returned by the authenticated file route. `localURL` is nil on the

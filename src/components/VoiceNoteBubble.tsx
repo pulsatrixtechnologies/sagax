@@ -10,6 +10,7 @@
 // A voice note the person recorded (lib/voice-note.ts) reuses this player
 // with its loaded clip (`src`), from AttachmentGallery.
 import { useEffect, useRef, useState } from "react";
+import { useVoiceNoteHighlight } from "./useVoiceNoteHighlight";
 import { Pause, Play } from "lucide-react";
 
 import { attachmentAudioUrl } from "@/lib/composer-attachments";
@@ -81,6 +82,28 @@ export function VoiceNoteBubble({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, [autoPlay]);
 
+  const [positioned, setPositioned] = useState(false);
+  const currentWord = positioned && words?.length ? wordIndexAt(words, time) : -1;
+  const inline = useVoiceNoteHighlight(audioRef, words, currentWord);
+  const sync = (audio: HTMLAudioElement) => {
+    setTime(audio.currentTime);
+    setPositioned(!audio.ended);
+  };
+
+  // A timeupdate can span several short words, especially at double speed.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!playing || !audio || !words?.length) return;
+    let frame: number;
+    const tick = () => {
+      if (audio.paused || audio.ended) return;
+      sync(audio);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, words]);
+
   if (!url) return null;
 
   const giveBackVoice = (release?: () => void) => {
@@ -114,6 +137,7 @@ export function VoiceNoteBubble({
     const audio = audioRef.current;
     if (audio && Number.isFinite(next)) audio.currentTime = next;
     setTime(next);
+    setPositioned(true);
   };
 
   /** A word of the transcript: jump there and play. */
@@ -121,7 +145,6 @@ export function VoiceNoteBubble({
     seek(start);
     if (audioRef.current?.paused) toggle();
   };
-  const currentWord = words?.length ? wordIndexAt(words, time) : -1;
 
   return (
     <div className={cn("flex w-full flex-col gap-1.5 rounded-xl bg-inset/60 px-3 py-2", className)} data-test-voice-note="">
@@ -136,15 +159,19 @@ export function VoiceNoteBubble({
           if (Number.isFinite(loaded) && loaded > 0) setDuration(loaded);
         }}
         onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-        onPlay={() => setPlaying(true)}
+        onSeeked={(event) => sync(event.currentTarget)}
+        onRateChange={(event) => { if (positioned) sync(event.currentTarget); }}
+        onPlay={(event) => { sync(event.currentTarget); setPlaying(true); }}
         onPause={(event) => {
           // a queued pause can land after playback already resumed; only
           // a pause that stuck gives the voice back
           if (!event.currentTarget.paused) return;
+          sync(event.currentTarget);
           setPlaying(false);
           giveBackVoice();
         }}
         onEnded={() => {
+          setPositioned(false);
           setPlaying(false);
           giveBackVoice();
         }}
@@ -184,7 +211,7 @@ export function VoiceNoteBubble({
         {speedLabel(speed)}
       </button>
     </div>
-    {words && words.length > 0 && (
+    {!inline && words && words.length > 0 && (
       <p className="text-[12.5px] leading-5 text-ink-secondary" data-voice-note-words="">
         {words.map((word, index) => (
           <button

@@ -1,3 +1,4 @@
+import { transcriptWords } from "../../shared/voice-note-words.ts";
 // Voice mode on solo and organization servers. See docs/code/voice.md for the
 // routes. The bot answers the person's ordinary turn while the chosen source
 // transcribes the microphone and speaks the reply. Realtime calls use a separate
@@ -1221,13 +1222,13 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     const stt = sttRequest(language, url.searchParams.get("locale") ?? undefined);
     const terms = keyterms();
     const askedAt = now();
-    const { value: heard, used, skipped } = await tryKeys<{ text: string }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
+    const { value: heard, used, skipped } = await tryKeys<{ text: string; words?: unknown }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
     const provider = candidateProvider(used);
     deps.notice?.(target.threadId, uploadedTranscriptNotice({ bytes: audio.byteLength, mime, ms: now() - askedAt, provider: voiceProviderLabel(provider) }));
     usageFor(used)(usageModel(provider, "stt"), audio.byteLength);
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
     // the provider keeps fillers (filler_words); whoever reads this text does not need them
-    return json(res, 200, { text: stripFillers(heard.text), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
+    return json(res, 200, { text: stripFillers(heard.text), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
   } catch (error) {
     return json(res, 502, failed(action, error));
   }

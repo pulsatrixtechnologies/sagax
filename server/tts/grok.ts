@@ -1,3 +1,4 @@
+import { transcriptWords } from "../../shared/voice-note-words.ts";
 // xAI TTS runs on the harness with the xAI key (one key for bots on Grok and Grok voice since 2026-10-14).
 // A connected Grok account (subscription) speaks on the same xAI API root
 // with its session token and the Grok CLI token header, as the official Grok
@@ -74,7 +75,7 @@ const voicesSchema = z.object({
   })),
 });
 
-const sttSchema = z.object({ text: z.string(), language: z.string().optional() });
+const sttSchema = z.object({ text: z.string(), words: z.unknown().optional(), language: z.string().optional() });
 
 /** What kind of failure a Grok voice message is, for the page: `key`
  * (rejected key or permissions), `quota` (no credits), `busy` (rate
@@ -343,7 +344,7 @@ export async function synthesize(text: string, voiceId: string | undefined, key:
  * normalization: "deux cents" as 200) needs a language, so it is only sent
  * with one. Fillers ("euh", "um") are kept, as on the live socket: the
  * caller removes them from what the bot reads (shared/voice-mode.ts). */
-export async function transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms: readonly string[] = [], options: { format?: boolean } = {}): Promise<{ text: string; language?: string }> {
+export async function transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms: readonly string[] = [], options: { format?: boolean } = {}): Promise<{ text: string; language?: string } & ReturnType<typeof transcriptWords>> {
   const form = new FormData();
   const name = mime === "audio/wav" ? "turn.wav" : mime === "audio/webm" ? "turn.webm" : "turn.ogg";
   if (language) form.append("language", language);
@@ -360,7 +361,7 @@ export async function transcribe(audio: Uint8Array, mime: string, key: string, l
   });
   const parsed = sttSchema.safeParse(await response.json().catch(() => null));
   if (!parsed.success) throw new Error("Grok returned an invalid transcript. Try again later.");
-  return { text: parsed.data.text, ...(parsed.data.language ? { language: parsed.data.language } : {}) };
+  return { text: parsed.data.text, ...transcriptWords(parsed.data.words), ...(parsed.data.language ? { language: parsed.data.language } : {}) };
 }
 
 /** The sample rate of the raw PCM voice mode's live calls play

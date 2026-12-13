@@ -1,3 +1,4 @@
+import { transcriptWords } from "../../../shared/voice-note-words";
 // The voice bar's calls to the server (server/voice/voice-mode.ts). Same origin,
 // session cookie: the xAI key stays on the server and never reaches here.
 import { useEffect, useState } from "react";
@@ -483,7 +484,11 @@ export function voiceModeListenUrl(botId: string, language: string, threadId?: s
  * transcriber tries once more, then tells the person). */
 export const TRANSCRIBE_TIMEOUT_MS = 20_000;
 
-export async function transcribeVoiceMode(
+export async function transcribeVoiceMode(...args: Parameters<typeof transcribeVoiceClip>): Promise<string> {
+  return (await transcribeVoiceClip(...args)).text;
+}
+
+export async function transcribeVoiceClip(
   botId: string,
   audio: Blob,
   language: string,
@@ -491,7 +496,7 @@ export async function transcribeVoiceMode(
   signal?: AbortSignal,
   timeoutMs = TRANSCRIBE_TIMEOUT_MS,
   provider?: Exclude<VoiceSttChoice, "auto">,
-): Promise<string> {
+) {
   const query = sttQuery(language, threadId, voiceLocale(), botId);
   if (provider) query.set("stt", provider);
   if (isCatalogVoiceProvider(provider)) query.set("localCall", "1");
@@ -509,8 +514,8 @@ export async function transcribeVoiceMode(
     });
     if (!res.ok) throw await failure(res);
     noteVoiceKeyHeaders(res.headers);
-    const body = (await res.json()) as { text?: string };
-    return typeof body.text === "string" ? body.text : "";
+    const body = (await res.json()) as { text?: string; words?: unknown };
+    return { text: typeof body.text === "string" ? body.text : "", ...transcriptWords(body.words) };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", forward);

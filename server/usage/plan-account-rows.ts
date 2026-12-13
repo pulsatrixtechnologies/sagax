@@ -1,4 +1,4 @@
-import type { PlanAccount, PlanInstance } from "./plan-usage.ts";
+import type { PlanAccount, PlanInstance } from "./plan-usage-types.ts";
 
 export function directPlanRow(entry: PlanInstance): PlanAccount {
   return {

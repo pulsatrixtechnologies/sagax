@@ -93,6 +93,8 @@ const support: AcpSupport = {
   // A live resume retains the original MCP registrations.
   restartOnMcpChange: true,
   resumeMethod: "resume",
+  // A new process resuming a session opened under an older app bearer still sends that bearer.
+  freshSessionOnBearerChange: true,
   clientFileSystem: true,
   redactStderr: true,
   sanitizeToolPayload: true,

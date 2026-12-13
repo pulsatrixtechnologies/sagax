@@ -100,6 +100,8 @@ interface Window {
   inflight: AbortController | null;
   /** a turn is running: no timer until it completes */
   paused: boolean;
+  /** A ping that read and wrote nothing is a failed request: one retry is allowed. */
+  zeroPings: number;
 }
 
 export function fmtTokens(n: number): string {
@@ -240,10 +242,16 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       target: { ...w.target },
       ping: { at: now, read: result.cacheRead, write: result.cacheWrite, costUsd: result.costUsd },
     });
+    if (!warm && result.cacheRead === 0 && result.cacheWrite === 0 && w.zeroPings === 0) {
+      // An empty ping never happened for real. Retry once, and do not count it as a cold miss.
+      w.zeroPings += 1;
+      return retryLater(w, now);
+    }
     noteCold(w.target.botId, !warm);
     if (!warm) {
       return end(w, `the ping read ${fmtTokens(result.cacheRead)} and wrote ${fmtTokens(result.cacheWrite)} tokens: the cache was already gone`);
     }
+    w.zeroPings = 0;
     w.lastRequestAt = now;
     arm(w);
   };
@@ -308,11 +316,12 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       }
       saidWhy.delete(target.botId);
       const now = deps.now();
-      const w: Window = existing ?? { target, deadline: 0, lastRequestAt: now, pending: null, nextPingAt: null, inflight: null, paused: false };
+      const w: Window = existing ?? { target, deadline: 0, lastRequestAt: now, pending: null, nextPingAt: null, inflight: null, paused: false, zeroPings: 0 };
       w.target = target;
       w.deadline = now + windowMs;
       w.lastRequestAt = now;
       w.paused = false;
+      w.zeroPings = 0;
       windows.set(target.threadId, w);
       deps.hold(target, w.deadline);
       arm(w);

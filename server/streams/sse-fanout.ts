@@ -17,9 +17,10 @@ export interface SseFanoutClient {
     once(event: "drain", listener: () => void): unknown;
   };
   backpressured: boolean;
-  /** The client's one, idempotent way out: it leaves the fan-out and stops
-   * the heartbeat before the response ends (openSseHeartbeat). */
+  /** Leaves the fan-out and stops the heartbeat before ending the response. */
   close(): void;
+  /** Leaves the fan-out and stops the heartbeat before destroying the response and its queued output. */
+  abort(): void;
 }
 
 /** Past this many buffered bytes, the client isn't draining on any useful
@@ -216,12 +217,17 @@ export class SseRuntimeDeltaCoalescer {
  * missed instead of silently losing it. */
 export function deliverSseFrame(client: SseFanoutClient, kind: string, frame: string): SseFanoutOutcome {
   if (client.res.writableLength > SSE_MAX_BUFFERED_BYTES) {
-    client.close();
+    client.abort();
     return "disconnected";
   }
   if (client.backpressured && kind === "screen") return "dropped";
   try {
-    if (!client.res.write(frame) && !client.backpressured) {
+    const writable = client.res.write(frame);
+    if (client.res.writableLength > SSE_MAX_BUFFERED_BYTES) {
+      client.abort();
+      return "disconnected";
+    }
+    if (!writable && !client.backpressured) {
       // write() returns false as soon as buffered bytes pass the socket's
       // 16 KB highWaterMark, which a single screen frame clears on its own —
       // so this says "hasn't drained yet", not "is a slow client". Without
@@ -235,6 +241,7 @@ export function deliverSseFrame(client: SseFanoutClient, kind: string, frame: st
     }
     return "sent";
   } catch {
+    client.abort();
     return "disconnected";
   }
 }
@@ -243,9 +250,16 @@ export function deliverSseFrame(client: SseFanoutClient, kind: string, frame: st
 export interface SseHeartbeatStream {
   write(chunk: string): boolean;
   end(): void;
+  destroy(): void;
+  writableLength: number;
   writableEnded: boolean;
   destroyed: boolean;
   on(event: "error", listener: (error: Error) => void): unknown;
+}
+
+export interface SseLifecycle {
+  (): void;
+  abort(): void;
 }
 
 const SSE_HEARTBEAT_FRAME = `: keepalive\n\ndata: ${JSON.stringify({ kind: "ping" })}\n\n`;
@@ -276,42 +290,54 @@ export function subscribeHeartbeat(everyMs: number, tick: () => void): () => voi
   };
 }
 
-/** Heartbeat `res` every `everyMs` while `live()` holds; `onBeat` runs after
- * each frame written. The returned close stops the heartbeat and runs
- * `onClose` once, before the response ends; it also runs by itself when the
- * response ends, errors, or stops being live.
+/** The callable lifecycle ends a live response gently. `abort` destroys the
+ * transport even if that gentle close has begun, so a full write queue is
+ * dropped instead of staying in memory. Both stop the heartbeat and run
+ * `onClose` once. `onBeat` runs after a frame that fit.
  *
  * Node reports a failed write (one after end(), say) as an asynchronous
  * `error` event on the response. Without a listener that event is an
  * uncaught exception and the whole server exits, so the stream listens for
- * it here, once, and treats it as the end of the stream. */
+ * it here, once, and destroys the transport. */
 export function openSseHeartbeat(
   res: SseHeartbeatStream,
   options: { everyMs: number; live: () => boolean; onClose: () => void; onBeat?: () => void },
-): () => void {
+): SseLifecycle {
   let open = true;
-  const close = () => {
+  let unsubscribe = () => {};
+  const finish = () => {
     if (!open) return;
     open = false;
     unsubscribe();
     options.onClose();
-    if (!res.writableEnded && !res.destroyed) {
-      try {
-        res.end();
-      } catch {
-        /* already gone */
+  };
+  const close = Object.assign(() => {
+    if (!open) return;
+    try { finish(); } finally {
+      if (!res.writableEnded && !res.destroyed) {
+        try { res.end(); } catch { /* already gone */ }
       }
     }
-  };
-  const unsubscribe = subscribeHeartbeat(options.everyMs, () => {
+  }, {
+    abort() {
+      try { finish(); } finally {
+        if (!res.destroyed) {
+          try { res.destroy(); } catch { /* already gone */ }
+        }
+      }
+    },
+  });
+  unsubscribe = subscribeHeartbeat(options.everyMs, () => {
     if (res.writableEnded || res.destroyed || !options.live()) return close();
+    if (res.writableLength > SSE_MAX_BUFFERED_BYTES) return close.abort();
     try {
       res.write(SSE_HEARTBEAT_FRAME);
-      options.onBeat?.();
+      if (res.writableLength > SSE_MAX_BUFFERED_BYTES) close.abort();
+      else options.onBeat?.();
     } catch {
-      close();
+      close.abort();
     }
   });
-  res.on("error", close);
+  res.on("error", close.abort);
   return close;
 }

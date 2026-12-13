@@ -483,6 +483,50 @@ export function loadedIdsFromPayloads(_host: LocalHost, catalog: unknown, extra:
   return loaded;
 }
 
+function countedContext(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 100_000_000 ? value : undefined;
+}
+
+/** LM Studio 0.4 lists downloaded models at GET /api/v1/models. The chat id is `key`, not the compatible catalog's
+ * id. A loaded copy's context length wins, the smallest when several are loaded, otherwise the model's maximum.
+ * A length that is not a whole number is left out. The window is also stored under the row's own id when that
+ * id differs, so a compatible list can match the model and keep its id. */
+export function lmStudioV1Catalog(
+  payload: unknown,
+): { ids: string[]; loaded: Set<string>; windows: Map<string, number> } | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const models = (payload as { models?: unknown }).models;
+  if (!Array.isArray(models)) return null;
+  const ids: string[] = [];
+  const loaded = new Set<string>();
+  const windows = new Map<string, number>();
+  for (const row of models) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as { type?: unknown; key?: unknown; id?: unknown; loaded_instances?: unknown; max_context_length?: unknown };
+    if (item.type !== "llm" || typeof item.key !== "string" || !MODEL_ID.test(item.key)) continue;
+    const alias = typeof item.id === "string" && item.id !== item.key && MODEL_ID.test(item.id) ? item.id : "";
+    const instances = Array.isArray(item.loaded_instances) ? item.loaded_instances : [];
+    let contextWindow: number | undefined;
+    for (const instance of instances) {
+      if (!instance || typeof instance !== "object") continue;
+      const config = (instance as { config?: unknown }).config;
+      const length = config && typeof config === "object" ? countedContext((config as { context_length?: unknown }).context_length) : undefined;
+      if (length !== undefined) contextWindow = contextWindow === undefined ? length : Math.min(contextWindow, length);
+    }
+    if (contextWindow === undefined) contextWindow = countedContext(item.max_context_length);
+    ids.push(item.key);
+    if (instances.length > 0) {
+      loaded.add(item.key);
+      if (alias) loaded.add(alias);
+    }
+    if (contextWindow !== undefined) {
+      windows.set(item.key, contextWindow);
+      if (alias) windows.set(alias, contextWindow);
+    }
+  }
+  return { ids, loaded, windows };
+}
+
 function loadedProbeUrl(host: LocalHost): string | null {
   const origin = anthropicBaseUrl(host);
   if (host.id === "omlx" || host.id === "omlx8000") return `${origin}/v1/models/status`;
@@ -509,16 +553,33 @@ export async function probeLocalInjects(
     hosts.map(async (host) => {
       const catalogUrl = `${host.baseUrl.replace(/\/$/, "")}/models`;
       const extraUrl = loadedProbeUrl(host);
-      const [catalog, extra] = await Promise.all([
+      const nativeUrl = `${anthropicBaseUrl(host)}/api/v1/models`;
+      const [catalog, extra, nativePayload] = await Promise.all([
         timedJson(catalogUrl, env, host, fetchImpl),
         extraUrl ? timedJson(extraUrl, env, host, fetchImpl) : Promise.resolve(null),
+        host.id === "lmstudio" ? timedJson(nativeUrl, env, host, fetchImpl) : Promise.resolve(null),
       ]);
+      const facts = modelFactsFromPayload(catalog);
+      const native = host.id === "lmstudio" ? lmStudioV1Catalog(nativePayload) : null;
+      // The built-in studio host chats by the native key. Every other compatible
+      // list keeps its own ids and only borrows a window the native catalog knows.
+      if (native && host.id === "lmstudio") return { host, ids: native.ids, loaded: native.loaded, windows: native.windows, facts };
       const catalogIds = catalog ? idsFromModelsPayload(catalog) : [];
       const extraIds = extra ? idsFromModelsPayload(extra) : [];
       const loaded = loadedIdsFromPayloads(host, catalog ?? extra, extra);
       const ids = [...new Set([...catalogIds, ...extraIds, ...loaded])];
       const windows = contextWindowsFromPs(extra);
-      const facts = modelFactsFromPayload(catalog);
+      const known = (id: string) => windows.has(id) || facts.get(id)?.contextWindow !== undefined;
+      const matched = native ?? (host.id !== "lmstudio" && ids.some((id) => !known(id))
+        ? lmStudioV1Catalog(await timedJson(nativeUrl, env, host, fetchImpl))
+        : null);
+      if (matched) {
+        for (const id of ids) {
+          const window = matched.windows.get(id);
+          if (window !== undefined && !windows.has(id)) windows.set(id, window);
+          if (matched.loaded.has(id)) loaded.add(id);
+        }
+      }
       return { host, ids, loaded, windows, facts };
     }),
   );

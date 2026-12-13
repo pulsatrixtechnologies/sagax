@@ -134,24 +134,19 @@ struct DesktopSettingsModal: View {
             ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // #2080 (L0): page title and the page's one-sentence intro
-                    // (settings.intro.*); the pages draw no intro of their own.
-                    VStack(alignment: .leading, spacing: 2) {
-                        DesktopText(Text(section.label), size: 20, weight: .semibold, line: 28, tracking: -0.24)
-                            .accessibilityAddTraits(.isHeader)
-                        if let intro = section.intro {
-                            DesktopText(Text(intro), size: 13, line: 18, color: \.inkSecondary)
-                                .accessibilityIdentifier("desktop-settings.intro")
-                        }
-                    }
-                    .padding(.horizontal, 32)
-                    .padding(.top, 24)
-                    .padding(.bottom, 4)
+                    // The title is a 16 px bar (min 52 pt). The intro is screen-reader
+                    // only on the Mac (`sr-only`), so it is not drawn here.
+                    DesktopText(Text(section.label), size: 16, weight: .medium, line: 24)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, 32)
+                        .padding(.top, 14)
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                     VStack(alignment: .leading, spacing: 12) {
                         AnyView(DesktopSettingsPage(section: section))
                     }
                     .padding(.horizontal, 32)
-                    .padding(.top, 16)
+                    .padding(.top, 8)
                     .padding(.bottom, 24)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Color.clear.frame(height: 0).id(DesktopSettingsScroll.bottom)
@@ -328,14 +323,9 @@ struct DesktopSettingsNav: View {
             ScrollViewReader { reader in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 2) {
-                    // the desktop's rail is one scroller: the title and the search scroll with it
-                    // `px-2 py-2 text-[13px] font-semibold`, then the search `mt-1 mb-2`
-                    DesktopText(Text("Settings"), size: 13, weight: .semibold, line: 19.5)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 8)
-                        .accessibilityAddTraits(.isHeader)
+                    // M-20261208-042: search starts the rail. The dialog title stays
+                    // for the screen reader and is not drawn.
                     search
-                        .padding(.top, 4)
                         .padding(.bottom, 8)
                     if sections.isEmpty {
                         DesktopText(Text("No settings match “\(query.trimmingCharacters(in: .whitespaces))”."),

@@ -180,8 +180,9 @@ struct DesktopComposerPill: View {
             case "model":
                 if modelLabel != nil { modelChip }
             case "usage":
-                // the meter's slot holds its place in the row while the meter is hidden (`data-composer-meter-slot`)
-                if !beforeField, bot != nil { Color.clear.frame(width: 0, height: 28) }
+                // The pill draws once a window exists. With none, the slot stays
+                // zero-wide, which is the bar the captures already show.
+                if !beforeField, let bot { DesktopComposerUsageSlot(bot: bot) }
             case "voice":
                 if bot != nil {
                     // a bot: the one voice button, where the order puts it

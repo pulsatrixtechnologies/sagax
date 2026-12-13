@@ -285,7 +285,7 @@ describe("a live turn's texts in the person's chat (#4437)", () => {
   const inLine = (text: string) => [...host.querySelectorAll("[data-presence-phrase]")].some((el) => el.textContent?.includes(text));
   const running = (id: string, at: number, name: string): Message => ({ id, role: "bot", kind: "activity", at, turnId: "a", tool: { name } });
 
-  it("a short text is a bubble from its first word and stays one when steps and more texts follow", () => {
+  it("a short text is a bubble from its first word and stays one when steps and more texts follow", async () => {
     frame(liveBot([ask]), "Yes, I will");
     expect(inBubble("Yes, I will")).toBe(true);
     expect(inLine("Yes, I will")).toBe(false);
@@ -296,7 +296,10 @@ describe("a live turn's texts in the person's chat (#4437)", () => {
     expect(inBubble(SHORT)).toBe(true);
     frame(liveBot([ask, note("n0", 2_000, SHORT), step("s0", 3_000, "Read")]), LONG);
     expect(inBubble(SHORT)).toBe(true);
-    expect(inBubble(LONG)).toBe(true);
+    // A long burst arrives over several frames. Its bubble starts immediately.
+    expect(inBubble("Ticket 1042")).toBe(true);
+    await expect.poll(() => inBubble(LONG)).toBe(true);
+    expect(inBubble(SHORT)).toBe(true);
     frame(liveBot([ask, note("n0", 2_000, SHORT), step("s0", 3_000, "Read"), note("n1", 4_000, LONG)]));
     expect(inBubble(SHORT)).toBe(true);
     expect(inBubble(LONG)).toBe(true);

@@ -7,6 +7,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isOwnHealth } from "../../../electron/legacy-names.mjs";
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../../control-omb.ts";
+import { registrySnapshot } from "../../../server/bots/bot-registry.ts";
 import { waitForExit } from "../../../server/testing/cleanup.ts";
 import { escapeAttribute } from "../../../src/lib/composer-attachments.ts";
 
@@ -149,7 +150,10 @@ export async function verifyWorkspaceBackup(report: (event: unknown) => void = (
     const before = (await api(source, "GET", "/api/bots?messages=200")).body;
     const original = before.bots.find((candidate: { id: string }) => candidate.id === bot.id);
     assert.ok(original.messages.some((message: { text?: string }) => message.text?.includes("hello from fake claude")));
-    const oldBytes = readFileSync(join(destination.info.dataDir, "bots.json"));
+    // D-20261212-068: compare the live registry and its safety copy including WAL changes.
+    // Only the portable archive uses JSON.
+    const oldRoster = registrySnapshot(destination.info.dataDir);
+    assert.ok(oldRoster?.some((bot) => bot.id === oldBot.id));
     const clientState = { "omb-skin": "default", "omb-drafts": JSON.stringify({ [bot.threadId]: "Keep draft" }), "omb-webhook-credentials": "private-source-webhook-url", "unrelated-auth-token": "must-not-transfer" };
     const exported = await api(source, "POST", "/api/workspace-backup/export", { password: PASSWORD, clientState });
     assert.equal(exported.status, 200, JSON.stringify(exported.body));
@@ -172,7 +176,7 @@ export async function verifyWorkspaceBackup(report: (event: unknown) => void = (
     const incoming = await upload.json() as { id: string };
     record({ method: "POST", path: "/api/workspace-backup/upload", status: upload.status, bytes: encrypted.length });
     assert.equal((await api(destination, "POST", "/api/workspace-backup/preview", { id: incoming.id, password: "wrong-password-fixture" })).status, 400);
-    assert.deepEqual(readFileSync(join(destination.info.dataDir, "bots.json")), oldBytes);
+    assert.deepEqual(registrySnapshot(destination.info.dataDir), oldRoster);
     const preview = await api(destination, "POST", "/api/workspace-backup/preview", { id: incoming.id, password: PASSWORD });
     assert.equal(preview.status, 200, JSON.stringify(preview.body));
     assert.notEqual(preview.body.id, incoming.id);
@@ -185,12 +189,12 @@ export async function verifyWorkspaceBackup(report: (event: unknown) => void = (
     assert.equal(Object.hasOwn(manifest, "credentials"), false);
     assert.equal(JSON.stringify(manifest).includes("private-source-webhook-url"), false);
     assert.equal((await api(destination, "POST", "/api/workspace-backup/restore", { id: preview.body.id, confirmation: "replace" })).status, 400);
-    assert.deepEqual(readFileSync(join(destination.info.dataDir, "bots.json")), oldBytes);
+    assert.deepEqual(registrySnapshot(destination.info.dataDir), oldRoster);
     const committed = await api(destination, "POST", "/api/workspace-backup/restore", { id: preview.body.id, confirmation: "REPLACE" });
     assert.equal(committed.status, 200, JSON.stringify(committed.body));
     assert.equal(committed.body.restartRequired, true);
     assert.equal((await api(destination, "POST", "/api/bots", { name: "Must wait for restart" })).status, 503);
-    assert.deepEqual(readFileSync(join(destination.info.dataDir, "bots.json")), oldBytes);
+    assert.deepEqual(registrySnapshot(destination.info.dataDir), oldRoster);
 
     restarted = await restartFixture(destination);
     record({ command: "restart exact destination fixture", oldPid: destination.info.pid, newPid: restarted.pid, url: destination.info.url, logPath: destination.info.logPath });
@@ -218,7 +222,7 @@ export async function verifyWorkspaceBackup(report: (event: unknown) => void = (
     const status = (await api(destination, "GET", "/api/workspace-backup/status")).body;
     assert.equal(status.lastRestoreId, preview.body.id);
     assert.ok(status.safetyCopyPath.startsWith(join(destination.info.dataDir, ".backups")));
-    assert.deepEqual(readFileSync(join(status.safetyCopyPath, "data", "bots.json")), oldBytes);
+    assert.deepEqual(registrySnapshot(join(status.safetyCopyPath, "data")), oldRoster);
     const preferences = await api(destination, "POST", "/api/workspace-backup/client-state", { restoreId: preview.body.id });
     assert.deepEqual(preferences.body.clientState, { "omb-skin": "default", "omb-drafts": clientState["omb-drafts"] });
     await control(destination, "send", "--bot", bot.id, "--text", "Continue this restored conversation. Reply once.");

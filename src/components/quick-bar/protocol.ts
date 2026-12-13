@@ -30,7 +30,18 @@ export type QuickMenu = {
   bots: { id: string; name: string; unread: boolean; icon?: string }[];
   labels: { heading: string; unavailable: string; bar: string; app: string; usage: string; settings: string; quit: string };
 };
+export type PermissionAction = "pick" | "dismiss" | "allow" | "retry" | "drag" | "relaunch" | "accessibility" | "screen";
+export type PermissionView = {
+  state: "entry" | "before" | "closed" | "accessibility" | "screen" | "granted";
+  list?: keyof typeof import("./permissionLabels").permissionLabels;
+  canPick: boolean;
+  drag: boolean;
+  failed: boolean;
+  needs: boolean;
+  relaunch: boolean;
+};
 export type QuickView = {
+  permission?: PermissionView;
   voice?: QuickVoice;
   bots: Choice[];
   selected: string;
@@ -54,7 +65,7 @@ export type QuickAction =
 declare global {
   interface Window {
     quickPanel?: {
-      input(action: Exclude<QuickAction, { kind: "start" }> | { kind: "fold" | "expand" } | { kind: "size"; height: number }): void;
+      input(action: Exclude<QuickAction, { kind: "start" }> | { kind: "fold" | "expand" } | { kind: "size"; height: number; card?: boolean } | { kind: "permission"; action: PermissionAction }): void;
       subscribe(cb: (view: QuickView) => void): () => void;
     };
   }

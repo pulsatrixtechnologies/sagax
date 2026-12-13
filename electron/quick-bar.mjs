@@ -1,15 +1,25 @@
+export { macCardOptions } from "./quick-bar-card.mjs";
+import { permissionCard } from "./quick-bar-card.mjs";
 import { createCaptureHotkey } from "./screen-capture-hotkey.mjs";
 
 const shortcut = "Alt+Space";
 
 // One panel per visible account. Only its page has the store and can send.
 export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
-  nativeImage, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
+  nativeImage, permissions, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
   const mac = platform === "darwin";
-  let panel, owner, roster;
+  let panel, owner, roster, card;
+  let resume = permissions?.resume;
   const key = createCaptureHotkey({ name: "quick bar", globalShortcut, onPress: () => toggle(), log });
   let view, expanded;
   let folded = false;
+  // The page's view goes out with the guide's state beside it, when this Mac has a guide.
+  function send(data) {
+    panel.webContents.send("quick:view", card ? { ...data, permission: card.view() } : data);
+  }
+  function render() {
+    if (view && panel && owner === page()) send(folded ? { ...view, voice: { ...view.voice, folded } } : view);
+  }
   function fold(next) {
     if (!panel || (next && !view?.voice?.call) || next === folded) return;
     folded = next;
@@ -18,14 +28,14 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     panel.setBounds(next
       ? { x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height: 68 }
       : expanded);
-    panel.webContents.send("quick:view", view.voice.call ? { ...view, voice: { ...view.voice, folded } } : view);
+    send(view.voice.call ? { ...view, voice: { ...view.voice, folded } } : view);
     if (next) panel.blur();
     else panel.focus();
   }
   function close() {
     panel?.destroy();
   }
-  function toggle(botId) {
+  function toggle(botId, initial) {
     if (!mac || !roster || !page()) return;
     if (panel) {
       if (view?.voice?.call) return fold(botId ? false : !folded);
@@ -47,6 +57,8 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     folded = false;
     view = null;
     expanded = { x: area.x + Math.round((area.width - width) / 2), y, width, height: 156 };
+    const guide = permissions && permissionCard(permissions, win.webContents, render, initial);
+    card = guide;
     win.setAlwaysOnTop(true, "floating");
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -57,7 +69,9 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     win.once("closed", () => {
       source.removeListener("did-start-loading", reset);
       source.removeListener("destroyed", reset);
+      guide?.dispose();
       if (panel !== win) return;
+      card = null;
       panel = null;
       owner = null;
       view = null;
@@ -78,6 +92,16 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     return panel && owner === page() && event.sender === sender && event.senderFrame === sender.mainFrame;
   }
   if (mac) {
+    ipcMain.on("quick:permissions", event => {
+      const source = page();
+      if (!permissions || !source || source !== event.sender || source.mainFrame !== event.senderFrame) return;
+      if (panel) {
+        if (owner !== source) return;
+        fold(false);
+        card.act("pick");
+        panel.focus();
+      } else toggle(undefined, "before");
+    });
     ipcMain.on("quick:snapshot", (event, data) => {
       if (!current(event, owner)) return;
       if (!data) return close();
@@ -86,17 +110,23 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         if (!data.voice?.error) return close();
         return fold(false);
       }
-      panel.webContents.send("quick:view", folded ? { ...data, voice: { ...data.voice, folded } } : data);
+      render();
     });
     ipcMain.on("quick:input", (event, action) => {
       if (!current(event, panel?.webContents)) return;
+      if (action?.kind === "permission") return card?.act(action.action);
       if (action?.kind === "expand") return fold(false);
       if (action?.kind === "fold") return fold(true);
       if (action?.kind === "close") return view?.voice?.call ? fold(true) : close();
       if (!folded && action?.kind === "size" && Number.isFinite(action.height)) {
         const bounds = panel.getBounds();
         const area = screen.getDisplayMatching(bounds).workArea;
-        panel.setBounds({ ...bounds, height: Math.max(112, Math.min(Math.ceil(action.height), area.y + area.height - bounds.y)) });
+        const floating = action.card === true;
+        const height = Math.max(112, Math.min(Math.ceil(action.height), area.height));
+        const top = floating ? area.height - height - 30 : Math.floor(area.height * 0.24);
+        const width = Math.min(floating ? 488 : 728, area.width);
+        panel.setBounds({ width, height, x: area.x + Math.round((area.width - width) / 2),
+          y: area.y + Math.max(0, Math.min(top, area.height - height)) });
       }
       if (["choose", "send", "open", "call", "callText", "dictate", "voiceHelp"].includes(action?.kind)) owner.send("quick:action", action);
       if (action?.kind === "open" || (action?.kind === "voiceHelp" && action.action === "open-connections")) {
@@ -126,6 +156,10 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       roster = mac && Array.isArray(data?.bots) && data.bots.length && data.labels ? data : null;
       if (!roster || owner !== page() || roster.scope !== previous?.scope) close();
       syncKey(enabled);
+      if (resume && roster && page()) {
+        resume = false;
+        toggle(undefined, "resume");
+      }
     },
     click(tray) {
       if (!roster) return usage();

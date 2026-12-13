@@ -43,3 +43,29 @@ it("keeps the history limit when several spoken lines arrive together", () => {
   const request = callBrainRequest({ scope, bot: { name: "Ada" }, rows: [...rows, ...spoken] });
   expect(request.messages.slice(1)).toEqual([{ role: "user", content: "2\n3\n4\n5\n6\n7\n8\n9" }]);
 });
+
+// Vault ownership alone cannot identify the author of a typed request.
+const typed = ["person", "local"].flatMap(id => [
+  { id, role: "user", kind: "text", sender: { id, name: id }, text: id },
+  { role: "bot", kind: "text", requestMessageId: id, text: "reply to " + id },
+] as Message[]);
+
+it("does not treat a vault key as a sender when the person is unknown", () => {
+  expect(liveHistoryFrom(typed, { ...scope, principalId: "local" })).toEqual([]);
+});
+
+it.each(["local", ""])("keeps the sender and linked replies independently of vault %s", principalId => {
+  const caller = { ...scope, principalId, senderId: "person" };
+  expect(liveHistoryFrom(typed, caller).map(row => row.text)).toEqual(["person", "reply to person"]);
+  const request = callBrainRequest({ scope: caller, bot: { name: "Ada" }, rows: [
+    ...typed, { role: "user", kind: "text", text: "now" },
+  ] });
+  expect(request.messages.slice(1).map(row => row.content)).toEqual(["person", "reply to person", "now"]);
+});
+
+it("honors explicit history counts above the default and counts consecutive prior lines", () => {
+  const lines = Array.from({ length: 11 }, (_, i) => ({ role: "user" as const, kind: "text" as const, text: String(i) }));
+  const answer = (callHistoryMessages: number) => callBrainRequest({ scope, bot: { name: "Ada", callHistoryMessages }, rows: lines });
+  expect(answer(10).messages.at(-1)?.content).toBe(lines.map(row => row.text).join("\n"));
+  expect(answer(0).messages.at(-1)?.content).toBe("10");
+});

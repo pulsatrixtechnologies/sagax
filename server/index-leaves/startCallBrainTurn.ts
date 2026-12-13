@@ -197,8 +197,8 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     meta: input.voiceCall,
     rows: host.store.activePath(threadId),
     scope: {
-      threadId, botId, principalId: (input.auth && host.credentialVaultPrincipal?.(input.auth)) || input.principalId || "",
-      senderId: typeof input.sender?.id === "string" ? input.sender.id : input.principalId,
+      threadId, botId, principalId: (input.auth ? host.credentialVaultPrincipal?.(input.auth) : input.principalId) ?? "",
+      senderId: userMessage.sender?.id ?? (input.auth ? host.callHistorySender(input.auth) : input.principalId),
       ownsCall: (id, scope) => host.outbound?.ownsCall(id, scope) ?? false,
     },
   });

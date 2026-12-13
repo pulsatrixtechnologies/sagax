@@ -8,6 +8,20 @@ now means the section of that title in one of the files of `docs/code/`.
 
 ## Local and realtime calls
 
+Live and the call brain read the active conversation path through
+`server/voice/call-context.ts`. They match attributed messages by the
+sender key used for chat and omit replies linked to excluded requests.
+A paired device can supply that key even without a vault principal.
+Without a sender key, attributed lines and their replies are unavailable.
+Unattributed text remains eligible. Call summaries require a verified
+account, bot and thread. Only a Live title or the points and commitments
+of a completed phone call can enter history.
+
+“Messages at call start” counts eligible lines after filtering and
+deduplication. If none qualify, the call starts with no history even
+when the count is positive. The current spoken request still reaches
+the call brain when the count is zero.
+
 A desktop or web call follows the bot's effective speech choice for the
 person. A selected computer or compatible speech server speaks the bot's
 own reply on the call's speech socket (`GET /voice/speech`, "Streaming

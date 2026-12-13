@@ -91,6 +91,8 @@ export interface LiveCallDeps {
   /** `audience`: the call's people (above); the stream drops the frame for anyone else. */
   broadcast(frame: { kind: "live.call"; botId: string; threadId: string; call: LiveCallState | null; audience: readonly string[] }): void;
   settings(): { key: string; voice: string; readTypedReplies: boolean; idleMinutes: number };
+  /** A desktop can recover attributed history while its new lines have no sender. */
+  historySender?(auth: RequestAuth): string | undefined;
   principal?(auth: RequestAuth): string | null;
   createSession(input: { senderId?: string; principalId?: string; key: string; sdp: string; botId: string; threadId: string; voice: string }): Promise<{ sessionId: string; sdp: string }>;
   openSocket(url: string, key: string): LiveSocket;
@@ -239,7 +241,8 @@ export class LiveCallController {
     let session: { sessionId: string; sdp: string };
     try {
       const { principalId } = call;
-      session = await this.deps.createSession({ ...(principalId ? { principalId, senderId: call.personKey } : {}), key, sdp: input.sdp, botId: input.botId, threadId: input.threadId, voice });
+      const senderId = call.personKey ?? this.deps.historySender?.(input.auth);
+      session = await this.deps.createSession({ principalId, senderId, key, sdp: input.sdp, botId: input.botId, threadId: input.threadId, voice });
     } catch (error) {
       if (this.call === call) this.call = null;
       this.deps.log(`[live] call failed bot=${input.botId} client=${input.client} status=${error instanceof LiveSessionError ? error.status : "error"}`);

@@ -422,3 +422,16 @@ describe("startCallBrainTurn", () => {
     expect(await t.say("in Montreal I mean")).not.toBeNull();
   });
 });
+
+// Desktop speech can arrive without a sender label. Resolve the same person as Live.
+it("includes the desktop person's typed request and reply in the spoken turn", async () => {
+  const t = setup({ callHistorySender: () => "person", credentialVaultPrincipal: () => "local" });
+  t.rows[0]!.sender = { id: "person", name: "Ada" };
+  t.rows[1]!.requestMessageId = "m0";
+  const start = createStartCallBrainTurn(() => t.host);
+  await start({ botId: t.bot.id, threadId: t.threadId, text: "continue", auth: { kind: "loopback" },
+    voiceCall: { callId: CALL, utteranceId: "utt-desktop-000000" } });
+  await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+  expect(fake.requests[0]!.messages!.slice(1).map(row => row.content))
+    .toEqual(["Morning Ada", "Morning! What can I do?", "continue"]);
+});

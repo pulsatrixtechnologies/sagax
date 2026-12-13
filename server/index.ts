@@ -6174,6 +6174,7 @@ bindLeafHost({
   get turnRoutinePayers() { return turnRoutinePayers; },
   get turnRoutineTriggers() { return turnRoutineTriggers; },
   get routineConsents() { return routineConsents; },
+  get callHistorySender() { return callHistorySender; },
   get messageSender() { return messageSender; },
   get reactionPersonFor() { return reactionPersonFor; },
   get REACTION_ROUTE() { return REACTION_ROUTE; },
@@ -35650,6 +35651,12 @@ function liveBotFor(botId: string): LiveBot {
   if (!bot) throw new LiveSessionError("That bot no longer exists.", 404);
   return { name: bot.name, title: bot.title, description: bot.description, callHistoryMessages: bot.callHistoryMessages };
 }
+// A vault can be shared across devices. Match the key used to store chat lines,
+// even when there is no display name to put on the message.
+function callHistorySender(auth: RequestAuth): string | undefined {
+  if (auth.kind !== "session") return groupReaderId(auth);
+  return IDENTITY.kind === "perspicax" ? personKey(auth.session) : actorKey(auth);
+}
 function liveHistoryFor(threadId: string, botId: string, principalId = "", senderId?: string): LiveHistoryMessage[] {
   return liveHistoryFrom(store.activePath(threadId), { threadId, botId, principalId, senderId, ownsCall: outbound.ownsCall });
 }
@@ -35706,6 +35713,7 @@ const liveCalls = new LiveCallController({
   signedIn: liveSignedIn,
   // the caller's own typed lines carry this sender (none for the owner)
   personKey: (auth) => messageSender(auth)?.id,
+  historySender: callHistorySender,
   activity: (botId, threadId) => {
     const task = store.taskByThread(botId, threadId);
     if (!task?.busy) return "idle";

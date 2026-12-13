@@ -1425,3 +1425,27 @@ describe("LiveCallController parallel requests (#4216)", () => {
     expect(t.controller.current()).toBeNull();
   });
 });
+
+// A paired session can identify the author even without a vault principal.
+it("forwards the sender to Live when no vault principal is available", async () => {
+  const t = setup({ principal: () => null, personKey: () => "person" });
+  const { call } = await t.start();
+  expect(t.deps.createSession).toHaveBeenCalledWith(expect.objectContaining({ senderId: "person" }));
+  const ending = t.controller.end(call.callId);
+  t.socket().receive({ type: "session.closed", reason: "close_requested" });
+  await ending;
+});
+
+// Reading earlier attributed messages must preserve live desktop readback.
+it("uses the desktop history key without requiring it on new typed lines", async () => {
+  const t = setup({ historySender: () => "person" });
+  await t.start();
+  expect(t.deps.createSession).toHaveBeenCalledWith(expect.objectContaining({ senderId: "person" }));
+  t.message({ id: "typed", role: "user", kind: "text", text: "my update", sendId: "update" });
+  await vi.advanceTimersByTimeAsync(0);
+  // Readback waits for the bot to finish so the voice cannot answer twice.
+  expect(t.socket().appends("commentary")).toEqual([]);
+  t.patch({ id: "answer", text: "Done.", requestMessageId: "typed", turnTerminal: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(t.socket().appends("commentary")).toEqual([expect.objectContaining({ content: expect.stringContaining("my update") })]);
+});

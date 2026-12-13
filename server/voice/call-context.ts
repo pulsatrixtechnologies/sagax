@@ -17,7 +17,7 @@ export function callContext(rows: readonly HistoryRow[], scope: HistoryScope): L
   const hidden = new Set<string>();
   const messages = new Set<string>();
   const foreign = (row: HistoryRow) => (row.callId && excluded.has(row.callId)) ||
-    (row.sender?.id && row.sender.id !== (scope.senderId ?? scope.principalId));
+    (row.sender?.id && row.sender.id !== scope.senderId);
   for (const { call } of rows) {
     if (call && ((call.principalId && call.principalId !== scope.principalId) || call.botId !== scope.botId ||
         call.endReason === "signed-out" || call.endReason === "deleted")) excluded.add(call.callId);

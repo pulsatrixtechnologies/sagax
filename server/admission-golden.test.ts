@@ -63,12 +63,13 @@ describe("admission golden tables", () => {
     const head = { speakerPresent: true, engineCanSteer: true, isQueueHead: true };
     expect(admit("room-steer", head)).toEqual({ action: "steer" });
     // An incapable room keeps its queue and the request still succeeds.
-    expect(admit("room-steer", { ...head, speakerPresent: false })).toEqual({ action: "queue" });
-    expect(admit("room-steer", { ...head, engineCanSteer: false })).toEqual({ action: "queue" });
+    // A held steer must explain which prerequisite is missing, even when both are absent.
+    expect(admit("room-steer", { ...head, speakerPresent: false })).toEqual({ action: "queue", blockedBy: "speaker" });
+    expect(admit("room-steer", { ...head, engineCanSteer: false })).toEqual({ action: "queue", blockedBy: "engine" });
     // A later item refuses with the head-only 409 — but only once a live
     // speaker could actually take the steer (capability is checked first).
     expect(admit("room-steer", { ...head, isQueueHead: false })).toEqual({ action: "refuse", code: "queue-head-only" });
-    expect(admit("room-steer", { speakerPresent: false, engineCanSteer: false, isQueueHead: false })).toEqual({ action: "queue" });
+    expect(admit("room-steer", { speakerPresent: false, engineCanSteer: false, isQueueHead: false })).toEqual({ action: "queue", blockedBy: "speaker" });
   });
 
   it("room-steer: an attachment head steers only into a speaker that takes images mid-turn", () => {
@@ -79,8 +80,8 @@ describe("admission golden tables", () => {
     expect(admit("room-steer", head)).toEqual({ action: "queue", blockedBy: "images" });
     expect(admit("room-steer", { ...head, isQueueHead: false })).toEqual({ action: "queue", blockedBy: "images" });
     expect(admit("room-steer", { ...head, engineCanSteerImages: true, isQueueHead: false })).toEqual({ action: "refuse", code: "queue-head-only" });
-    // An incapable room's plain queue stays reasonless.
-    expect(admit("room-steer", { ...head, engineCanSteer: false })).toEqual({ action: "queue" });
+    // When no steer is possible, the engine restriction takes precedence over images.
+    expect(admit("room-steer", { ...head, engineCanSteer: false })).toEqual({ action: "queue", blockedBy: "engine" });
   });
 
   it("guarded: any busy shape refuses guarded_busy; it never queues or steers", () => {

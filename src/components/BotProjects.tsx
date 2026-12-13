@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, CheckCheck, Folder, Lock, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import type { NewThreadChoice } from "@/lib/confidential-thread";
-import { useStore, type Bot, type BotProject, type FolderOwnerKind } from "@/state/store";
+import type { Bot, BotProject, FolderOwnerKind } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -139,7 +140,7 @@ export function FolderIconPopover({ project, bot, owner, anchorRef, onClose }: {
   anchorRef: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [emoji, setEmoji] = useState(project.emoji ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -218,7 +219,7 @@ function FolderCreatePopover({ bot, owner, anchorRef, onClose, onCreated }: {
   onClose: () => void;
   onCreated?: (project: BotProject) => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -300,7 +301,7 @@ function FolderEditPopover({ bot, owner, project, anchorRef, onClose }: {
   anchorRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [name, setName] = useState(project.name);
   const [emoji, setEmoji] = useState(project.emoji ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -392,7 +393,7 @@ export function NewThreadButton({ bot, owner, className, compact = false, onCrea
    * and the `confidential` it sends. Absent: the plain New thread, which
    * the server makes confidential when the organization's default says so. */
   kind?: NewThreadChoice }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const projects = bot.projects ?? [];
   const currentProject = projects.find((project) => project.id === bot.tasks?.find((task) => task.threadId === bot.threadId)?.projectId);
   const label = t(kind?.label ?? "task.newShort");

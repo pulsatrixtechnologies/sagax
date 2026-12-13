@@ -6,7 +6,8 @@ import { CUSTOM_SECRET_TARGET, PRODUCT_KEY_TARGET, credentialConfigPatch, creden
 import { VAULT_LOGIN_TARGET } from "../../shared/credential-vault";
 import { safeHttpUrl } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
-import { api, useStore, type ConfigStatus, type Message } from "@/state/store";
+import { api, type ConfigStatus, type Message } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { ASK_FIELD, ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { VaultRequestCard } from "./VaultRequestCard";
 import { ProductKeyCard } from "./ProductKeyCard";
@@ -37,7 +38,7 @@ function ApiKeyRequestCard({
   threadId: string;
   message: Message;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const secret = message.secret!;
   const custom = secret.target === CUSTOM_SECRET_TARGET;
   const helpUrl = safeHttpUrl(secret.helpUrl);

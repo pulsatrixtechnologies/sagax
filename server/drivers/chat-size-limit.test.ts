@@ -9,7 +9,7 @@ import { recordEvents } from "../testing/events.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/local-model-failure-words.ts";
-import { IMAGE_OMITTED, fixedPartPastFold, forgetTightChatWindow, narrowCompactForWindow, refusesRequestSize, rememberTightChatWindow, smallerResend, tightChatWindow, TOOL_OUTPUT_SHORTENED } from "./chat-size-limit.ts";
+import { IMAGE_OMITTED, fixedPartPastFold, forgetTightChatWindow, narrowCompactForWindow, refusesRequestSize, shareThatFits, rememberTightChatWindow, smallerResend, tightChatWindow, TOOL_OUTPUT_SHORTENED } from "./chat-size-limit.ts";
 import { replyRoom } from "./chat-reply-room.ts";
 import type { OpenAIChatMessage } from "./openai-chat.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
@@ -62,8 +62,26 @@ describe("refusesRequestSize", () => {
     [429, '{"error":{"message":"Rate limit reached for requests"}}'],
     [500, "Internal Server Error"],
     [502, NGINX_413.replaceAll("413 Request Entity Too Large", "502 Bad Gateway")],
+    // Counts in the message of a 500 are a server failure, not a size refusal.
+    [500, '{"error":{"type":"invalid_request_error","message":"request exceeds the context window: prompt (8000 tokens) leaves no room to answer in the context (2000); requests are never truncated"}}'],
   ])("leaves HTTP %i %j alone", (status, body) => {
     expect(refusesRequestSize(status, body)).toBe(false);
+  });
+});
+
+describe("shareThatFits", () => {
+  const strata = (prompt: number, context: number) =>
+    `{"error":{"type":"invalid_request_error","message":"request exceeds the context window: prompt (${prompt} tokens) leaves no room to answer in the context (${context}); requests are never truncated"}}`;
+
+  it("reads the prompt and window counts out of the refusal message", () => {
+    expect(refusesRequestSize(400, strata(8000, 2000))).toBe(true);
+    expect(shareThatFits(strata(8000, 2000))).toBeCloseTo(2000 / 8000 * 0.8);
+    expect(shareThatFits(strata(2000, 2000))).toBeCloseTo(0.8);
+    // A prompt already under the window is not a share the next send should chase.
+    expect(shareThatFits(strata(1500, 2000))).toBeUndefined();
+    expect(shareThatFits('{"error":{"type":"invalid_request_error","message":"invalid model: nope"}}')).toBeUndefined();
+    expect(shareThatFits('{"error":{"type":"exceed_context_size_error","n_prompt_tokens":400,"n_ctx":100}}')).toBeCloseTo(0.2);
+    expect(shareThatFits('{"error":{"type":"exceed_context_size_error","n_prompt_tokens":"400","n_ctx":"100"}}')).toBeUndefined();
   });
 });
 
@@ -180,6 +198,13 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
         res.end(JSON.stringify(announce.props ?? { error: { code: 404, message: "File Not Found", type: "not_found_error" } }));
         return;
       }
+      // The local refresh also reads the native catalog. This fixture has none, so a 404
+      // leaves the published window in place. The empty GET must not be parsed as a chat body.
+      if (req.url === "/api/v1/models") {
+        res.writeHead(404, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { code: 404, message: "File Not Found", type: "not_found_error" } }));
+        return;
+      }
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const raw = Buffer.concat(chunks);
@@ -231,6 +256,24 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
   const transcript = (count: number, bytes: number) => Array.from({ length: count }, (_, index) =>
     ({ role: index % 2 ? "assistant" as const : "user" as const, text: `earlier ${index} ${"x".repeat(bytes)}` }));
   const above = (limit: number) => (bytes: number) => bytes > limit ? { status: 413, body: NGINX_413 } : null;
+
+  it("sizes the next send from the prompt and window counts in the refusal text", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const body = '{"error":{"type":"invalid_request_error","message":"request exceeds the context window: prompt (8000 tokens) leaves no room to answer in the context (2000); requests are never truncated"}}';
+    const share = 2000 / 8000 * 0.8;
+    let refusedBytes: number | undefined;
+    const f = await provider((bytes) => {
+      if (refusedBytes === undefined) {
+        refusedBytes = bytes;
+        return { status: 400, body };
+      }
+      return bytes > Math.floor(refusedBytes * share) ? { status: 400, body } : null;
+    });
+    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(20, 3_000) });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(2);
+    expect(f.requests[1]!.bytes).toBeLessThanOrEqual(Math.floor(f.requests[0]!.bytes * share));
+  });
 
   it("resends once with the oldest history dropped on a structured HTTP 400 context length refusal", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -364,9 +407,9 @@ process.stdin.on("data", (chunk) => {
     forgetTightChatWindow("window-core");
   });
 
-  // The tight-window fallback measures the list the turn arrives with: a short list (openai-chat-tool-list.ts) can be
-  // wider than that list, the prompts and the guides naming tools it leaves to a search. A window that fits the
-  // original pins must not lose them.
+  // D-20261206-089: since D-20261212-010 a local turn searches for guide-only tools.
+  // Name both tools in the prompt so the first list still exceeds the fold
+  // and the fallback has to restore the original pins.
   it("keeps the original pins when the tight window falls back from a short list wider than the fold", async () => {
     forgetTightChatWindow("window-pins");
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
@@ -376,8 +419,8 @@ process.stdin.on("data", (chunk) => {
     const seen = join(dir, "seen.txt");
     writeFileSync(seen, "");
     const script = join(dir, "agents.mjs");
-    // The old 1 kB guide fit easily and the empty history hid any trimming.
-    // This guide alone crosses the fold, and adding history would exceed the window.
+    // The old 1 kB description fit easily and the empty history hid any trimming.
+    // This description alone crosses the fold, and adding history would exceed the window.
     const catalog = (names: string[]) => names.map((name) => ({
       name, description: "d".repeat(name === "run_with_engine" ? 20_000 : 1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
     }));
@@ -408,7 +451,7 @@ process.stdin.on("data", (chunk) => {
   }
 });
 `);
-    // A window that cannot hold the short list (the guides alone push it past the fold) but holds the original pins.
+    // A window that cannot hold the short list (run_with_engine alone pushes it past the fold) but holds the original pins.
     const announced = 6_000;
     const f = await provider(
       (bytes) => bytes > announced * 4 ? { status: 400, body: '{"error":{"code":"context_length_exceeded","message":"past the window"}}' } : null,
@@ -420,7 +463,7 @@ process.stdin.on("data", (chunk) => {
       threadId: "window-pins",
       text: "Reply with one word.",
       images: [],
-      system: "Fixture system prompt.",
+      system: "Use run_with_engine and start_thread when needed.",
       contextWindow: announced,
       compactPrompt: { agents: { core: "default", pinned: ["send_status", "task_list"] }, pinned: {} },
       integrations: { agents: { command: process.execPath, args: [script], env: { SEEN: seen, SAGAX_BOT_ID: "bot-fresh" } } },
@@ -434,11 +477,13 @@ process.stdin.on("data", (chunk) => {
     expect(fixedPartPastFold(bytesOf(fat.find((tool) => tool.name === "run_with_engine")!.description), announced)).toBe(true);
     expect(sent.messages.slice(1, -1)).toEqual(history.map(({ role, text }) => ({ role, content: text })));
     expect(f.retries()).toEqual([]);
+    // The fixture listens on this machine, so the turn is a local model turn. Guide-only names stay one
+    // search away (D-20261212-010). The short list is the turn's own pins, which this window holds, so
+    // the agents server is listed once and the chat-turn core is not mounted a second time.
     const recorded = readFileSync(seen, "utf8").trim().split("\n").filter(Boolean);
-    expect(recorded).toHaveLength(2);
-    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used", pinned: expect.arrayContaining(["send_status", "task_list", "run_with_engine", "start_thread"]) });
-    expect(JSON.parse(recorded[1]!)).toMatchObject({ core: "used", pinned: ["send_status", "task_list"] });
-    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(1);
+    expect(recorded).toHaveLength(1);
+    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used", pinned: ["send_status", "task_list"] });
+    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(0);
     forgetTightChatWindow("window-pins");
   });
 

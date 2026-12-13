@@ -19,7 +19,7 @@ import { RecordGrid, type RecordColumn } from "@/components/record-window/Record
 import { RecordSplit } from "@/components/record-window/RecordSplit";
 import { cn } from "@/lib/cn";
 import { downloadBlob } from "@/lib/diagram-view";
-import { tableCsv } from "@/lib/table-data";
+import { tableCsv } from "@/lib/table-helpers";
 import { t } from "@/lib/i18n";
 import { parseCall, parseConversationView, parseLines, parseMessage, parseNumberView, smsSegments, type CallRow, type SmsMessage } from "@/lib/record-plugin-views";
 import { RECORD_MESSAGE_MAX } from "../../../../shared/record-actions";

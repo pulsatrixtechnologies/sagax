@@ -10160,13 +10160,7 @@ const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
 // process. It carries desktop-only messages (owner identity, trusted
 // approvals, browser cleanup, phone secrets) to the embedded server without
 // putting them in the renderer. Plain Node/dev launches have no parentPort.
-type UtilityParentPort = {
-  on(event: "message", listener: (event: { data?: object }) => void): void;
-  postMessage(message: object): void;
-};
-// SAFETY: Electron's utility-process runtime is the only environment that
-// supplies parentPort; plain Node intentionally leaves it absent.
-const utilityParentPort = (process as NodeJS.Process & { parentPort?: UtilityParentPort }).parentPort;
+import { desktopParent as utilityParentPort } from "./parent-port.ts";
 
 // Browser data of a deleted bot or profile: the engine's saved session
 // state, cleared here on every host (the desktop no longer owns a browser).
@@ -14791,7 +14785,7 @@ function newestQuestionCard(threadId: string, aboutThreadId: string): Message | 
 /** The person answered in the waiting thread: its cards say so. Only the
  * person's own line answers (start-turn-prepare-admit.ts); a parked question
  * closed without them says "expired" or "default answer used" (0.8.46). */
-const groupUsageReader = new GroupUsageReader(DATA_DIR);
+const groupUsageReader = new GroupUsageReader(DATA_DIR, () => store.groups.length > 0);
 try { groupUsageReader.refresh(); } catch { /* accounting must not block startup */ }
 /** Where the person stopped reading a conversation: its newest message now.
  * The New divider of the next unread visit goes after it. */
@@ -15146,6 +15140,8 @@ interface SseClient {
   /** Stops the heartbeat and leaves `sseClients` before ending the response;
    * every way a stream ends goes through it (sse-fanout.ts openSseHeartbeat). */
   close: () => void;
+  /** Same leave, then destroys the response so a full write queue is freed. */
+  abort: () => void;
 }
 const sseClients = new Set<SseClient>();
 
@@ -21178,7 +21174,7 @@ routines = new RoutineManager({
     pendingDelegationWakes.has(threadId),
   handedOffWorkLive: (threadId) => coordinator.outstandingDirect(threadId).length > 0 ||
     [...delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) || pendingDelegationWakes.has(threadId),
-  botState: unattendedDispatchState,
+  botState: unattendedDispatchState, botPresent: (botId) => Boolean(store.bot(botId)),
   // A bot run's failed turn, read by the usage-limit failover before the run
   // fails (server/limit-failover-host.ts routineLimit): which engine really
   // refused, and who takes the run over now.
@@ -39021,5 +39017,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 utilityParentPort?.on("message", (event) => {
   if (isGracefulStopMessage(event?.data)) gracefulShutdown();
 });
+utilityParentPort?.seal();
 
 // #1388: populate shared leaf host after all bindings exist (getHost is lazy).

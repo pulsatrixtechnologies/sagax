@@ -8,7 +8,7 @@ import { Code2, Download, Eye, LoaderCircle, RotateCcw } from "lucide-react";
 import { requestMessageFile, useLocalFileSave, type MessageAttachmentContext } from "@/lib/message-file";
 import { markdownRenderer } from "./markdown-renderer";
 import { TableDialog } from "./RichTable";
-import { readTableResponse } from "@/lib/table-data";
+import { readTableResponse } from "@/lib/table-helpers";
 import { t } from "@/lib/i18n";
 
 export const MARKDOWN_PREVIEW_MAX_BYTES = 2 * 1024 * 1024;

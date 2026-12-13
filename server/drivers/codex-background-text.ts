@@ -10,7 +10,10 @@
 // Cloud home:
 //   - the person's config.toml is not loaded (`--ignore-user-config`): none
 //     of their MCP servers, plugins, notify program or profiles start. Codex
-//     still signs in from the same CODEX_HOME, so the account is the turn's;
+//     still signs in from the same CODEX_HOME, so the account is the turn's.
+//     The one exception keeps the same isolation: a provider whose table
+//     holds a key argv must not show runs on a Codex home made for the call,
+//     whose config.toml is that table and nothing else (providerConfig);
 //   - the shell, apps, plugins, sub-agents, image tools, web search and hooks
 //     are switched off, and the sandbox is read-only, so the model has no
 //     tool that could act;
@@ -20,14 +23,15 @@
 // It fails closed: an item that is not the model's own text or reasoning (a
 // command, a file change, an MCP or web call) ends the call before its
 // result is read.
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ModelCatalog, TextGenerationOptions, TextGenerationUsage } from "../contracts.ts";
 import type { killCliTree, spawnCli } from "../procs.ts";
-import { codexConfigProviderArgs } from "./codex-config-provider.ts";
+import { codexConfigProviderArgs, codexConfigProviderFile } from "./codex-config-provider.ts";
 import { decodeCodexSelection, OFFICIAL_CODEX_PROVIDER } from "./codex-catalog.ts";
+import { codexHome } from "./codex-identity.ts";
 import { codexToolSurfaceArgs } from "./codex-tool-surface.ts";
 import { codexLocalProviderArgs } from "./local-inject.ts";
 
@@ -113,6 +117,12 @@ export function codexBackgroundProviderArgs(env: Record<string, string | undefin
   return local.length ? local : codexConfigProviderArgs(env, modelId);
 }
 
+/** The same provider's table as a config.toml of the call's own, when argv and the environment cannot carry it
+ * (codexConfigProviderFile); null for every other call. */
+export function codexBackgroundProviderConfig(env: Record<string, string | undefined>, modelId: string): string | null {
+  return codexLocalProviderArgs(env, modelId).length ? null : codexConfigProviderFile(env, modelId);
+}
+
 /** Codex features off for a background call (codex-cli 0.160.1 `codex
  * features list`): every tool, and everything that starts or writes something
  * beside the answer. A name an older Codex does not know is ignored there. */
@@ -132,6 +142,8 @@ export interface CodexBackgroundArgsInput {
   providerArgs: readonly string[];
   /** The empty working folder. */
   cwd: string;
+  /** The call runs on a Codex home made for it, whose config.toml is its provider's table: Codex has to read it. */
+  ownConfig?: boolean;
 }
 
 /** `codex exec` argv for one background call. The prompt is read from stdin
@@ -142,7 +154,7 @@ export function codexBackgroundArgs(input: CodexBackgroundArgsInput): string[] {
     "--json",
     "--ephemeral",
     "--skip-git-repo-check",
-    "--ignore-user-config",
+    ...(input.ownConfig ? [] : ["--ignore-user-config"]),
     "--sandbox", "read-only",
     "--cd", input.cwd,
     "--model", input.model,
@@ -170,6 +182,8 @@ export interface CodexOneShotInput {
   model: string;
   modelProvider?: string | null;
   providerArgs: readonly string[];
+  /** A config.toml for a Codex home made for this call and removed after it (codexBackgroundProviderConfig). */
+  providerConfig?: string | null;
   options?: TextGenerationOptions;
   timeoutMs?: number;
   /** Codex's own words for a failed call, made readable (codexUserError). */
@@ -181,10 +195,25 @@ export async function runCodexOneShot(input: CodexOneShotInput): Promise<string>
   const { signal, onUsage } = input.options ?? {};
   if (signal?.aborted) throw new Error("Codex background call aborted");
   const cwd = mkdtempSync(join(tmpdir(), "omb-codex-background-"));
+  // mkdtemp makes the folder for this user alone; the file is theirs alone too
+  const home = input.providerConfig ? mkdtempSync(join(tmpdir(), "codex-background-home-")) : null;
   try {
+    if (home) {
+      writeFileSync(join(home, "config.toml"), input.providerConfig!, { mode: 0o600 });
+      // A provider that signs in with the person's Codex account still reads that sign-in. The link is the file,
+      // not a copy of its contents; removing this home removes the link only.
+      if (input.providerConfig!.includes("requires_openai_auth = true")) {
+        const from = codexHome(input.env);
+        const auth = from ? join(from, "auth.json") : "";
+        if (auth && existsSync(auth)) {
+          try { symlinkSync(auth, join(home, "auth.json")); } catch { /* the config still names the sign-in */ }
+        }
+      }
+    }
+    const env = home ? { ...input.env, CODEX_HOME: home } : input.env;
     return await new Promise<string>((resolve, reject) => {
-      const argv = codexBackgroundArgs({ model: input.model, modelProvider: input.modelProvider, providerArgs: input.providerArgs, cwd });
-      const child = input.spawn(input.cli, argv, { cwd, env: input.env, stdio: ["pipe", "pipe", "pipe"] });
+      const argv = codexBackgroundArgs({ model: input.model, modelProvider: input.modelProvider, providerArgs: input.providerArgs, cwd, ownConfig: home !== null });
+      const child = input.spawn(input.cli, argv, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
       const describe = input.describeError ?? ((message: string) => message.slice(0, 400));
       let settled = false;
       let closed = false;
@@ -306,6 +335,8 @@ export async function runCodexOneShot(input: CodexOneShotInput): Promise<string>
   } finally {
     // On Windows the process can hold the folder a moment after it exits; a
     // cleanup failure never replaces the call's own result or error.
-    try { rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* left for the OS */ }
+    for (const folder of [cwd, home]) {
+      try { if (folder) rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* left for the OS */ }
+    }
   }
 }

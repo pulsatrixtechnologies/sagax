@@ -9,6 +9,8 @@
 // the server default, labelled; the Backup model picker stays editable and
 // "Customize" copies the chain into the bot without changing it.
 // "Advanced", a closed fold: the prompt cache.
+import { useState } from "react";
+import { recoveryCapabilityProblem } from "../../../shared/recovery-compatibility";
 import { ModelPicker } from "../ModelPicker";
 import { ChevronDown, ChevronUp, Sparkles, X } from "lucide-react";
 import { canEditBotField } from "@/lib/bot-capabilities";
@@ -204,7 +206,9 @@ const swap = (chain: readonly Backup[], from: number, to: number): Backup[] => {
  * as its first entry. Only the failed thread's model changes. */
 function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: boolean; canOrder: boolean }) {
   const { state, dispatch } = useStore();
-  const { shown, save, saving, error } = useBotRuntimeSettings(bot);
+  const { shown, save, saving, error: saveError } = useBotRuntimeSettings(bot);
+  const [problem, setProblem] = useState<ReturnType<typeof recoveryCapabilityProblem>>();
+  const error = problem ? t(`botModel.ifFails.${problem}`) : saveError;
   const offered = useOfferedInstances();
   const org = usePerspicaxOrg();
   const mine = useMyEngines();
@@ -239,21 +243,27 @@ function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: bool
   const nameOf = (instanceId: string) => engineLabel(state.instances.find((instance) => instance.instanceId === instanceId)?.displayName, instanceId);
 
   const commit = (next: Backup[]) => {
+    setProblem(undefined);
     dispatch({ type: "updateBot", botId: bot.id, patch: { fallback: next } });
     if (canSwitch) void save({ automaticRecovery: recoveryFor(next, recovery.enabled) });
   };
   const add = (instanceId: string) => {
     const instance = state.instances.find((candidate) => candidate.instanceId === instanceId);
     if (!instance || !instance.models.default.trim() || chain.length >= 5 || !available.includes(instance)) return;
+    const primary = state.instances.find(candidate => candidate.instanceId === bot.modelSelection.instanceId);
+    const issue = primary && recoveryCapabilityProblem(primary, instance);
+    if (issue) return setProblem(issue);
     commit([...chain, { instanceId, model: instance.models.default }]);
   };
   const toggle = () => {
     if (saving) return;
+    setProblem(undefined);
     void save({ automaticRecovery: recoveryFor(chain, !recovery.enabled) });
   };
 
   const customize = () => {
     if (saving) return;
+    setProblem(undefined);
     dispatch({ type: "updateBot", botId: bot.id, patch: { fallback: chain } });
     if (canSwitch) void save({ automaticRecovery: recoveryFor(chain, recovery.enabled) });
   };

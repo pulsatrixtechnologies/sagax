@@ -10,6 +10,7 @@
 import { memo, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
 import { api, useStore, type Bot, type Message } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { approvalSurfaceKey, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
@@ -446,7 +447,7 @@ export function PendingApprovalActions({
   answerAddress?: { threadId: string; requestId: string };
   ruleDecision?: { reserve: () => boolean; settle: () => void; release: () => void };
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const ownerOrAdmin = useOwnerOrAdmin();
   // 2026-10-21: the organization may keep every approval to one card
   // (server/rules/custom-rules-org.ts): no Always allow, and the card says
@@ -804,7 +805,7 @@ export function PendingApprovalBox({
   locale?: string;
   initialRequestId?: string;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [requestId, setRequestId] = useState<string | undefined>(initialRequestId);
   const index = stepperIndex(approvals, requestId);
   const pending = approvals[index];

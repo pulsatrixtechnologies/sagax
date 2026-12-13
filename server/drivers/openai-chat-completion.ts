@@ -9,7 +9,7 @@ import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import type { TextGenerationOptions } from "../contracts.ts";
 import { type ChatToolDefinition } from "./chat-mcp-tools.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, object } from "./openai-chat-protocol.ts";
-import { refusesRequestSize, RequestTooLargeError } from "./chat-size-limit.ts";
+import { refusesRequestSize, RequestTooLargeError, shareThatFits } from "./chat-size-limit.ts";
 import { noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key-rejections.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { refusedResponsesOption, refusesModel, refusesResponsesEndpoint, responsesEffort, responsesInput, ResponsesReader, responsesTools } from "./openai-responses.ts";
@@ -231,7 +231,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         const body = await response.text().catch(() => "");
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);
         const message = `${options.httpErrorLabel} HTTP ${response.status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
-        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload));
+        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload), shareThatFits(body));
         const option = refusedResponsesOption(response.status, body);
         if (option && ((option === "include" && reasons && !responsesRefused.include.has(model)) || (option === "reasoning" && level))) {
           throw new ResponsesOptionError(message, option);
@@ -472,7 +472,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);
         const message = `${options.httpErrorLabel} HTTP ${response.status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
         // The provider refused the request's size before running anything (chat-size-limit.ts).
-        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload));
+        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload), shareThatFits(body));
         if (rejectsToolsParameter(response.status, body)) throw new UnsupportedChatToolsError(message);
         const refusal = refusedToolCall(response.status, body);
         if (refusal) throw new RejectedToolCallError(message, refusal);

@@ -1,6 +1,6 @@
 // The route table of a `client` session (what it may call), kept apart from the
 // auth resolver in request-auth.ts.
-
+import { CLIENT_MEMORY_ROUTES } from "./client-memory-routes.ts";
 import { CLIENT_APPROVAL_ROUTES } from "./client-approval-routes.ts";
 import type { ClientRoute } from "./client-route-types.ts";
 
@@ -703,10 +703,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["PATCH", "DELETE"], path: /^\/api\/team-memory\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/team-memory\/[\w-]+\/publish$/ },
   { methods: ["GET", "POST", "PUT", "DELETE"], path: /^\/api\/me\/memory(?:\/(?:tree|entry|folder|bulk|tags|archived|trash(?:\/(?:undo|empty))?))?$/, feature: "orgDirectory" },
-  // Personal records are resolved exclusively from the caller.
-  { methods: ["GET"], path: /^\/api\/me\/memory-records(?:\/(?:list|search|sources|changes|migration))?$/ },
-  { methods: ["POST"], path: /^\/api\/me\/memory-records\/(?:migration|undo)$/ },
-  { methods: ["GET", "POST", "PUT", "DELETE"], path: /^\/api\/me\/memory-records\/record$/ },
+  ...CLIENT_MEMORY_ROUTES,
   { methods: ["POST"], path: /^\/api\/me\/github\/(?:device|token)$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/github$/, feature: "orgDirectory" },
   // the one list of GitHub credentials (server/routes/github-credentials.ts):

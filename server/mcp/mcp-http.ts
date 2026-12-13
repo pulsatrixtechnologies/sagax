@@ -622,7 +622,7 @@ export function plainHttpProxyFetch(env: Record<string, string | undefined>, fal
   } catch { return undefined; }
   const noProxy = [env.no_proxy, env.NO_PROXY].filter(Boolean).join(",");
   const authorization = proxy.username
-    ? `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString("base64")}`
+    ? `Basic ${Buffer.from(`${proxyField(proxy.username)}:${proxyField(proxy.password)}`).toString("base64")}`
     : undefined;
   const proxied = async (input: string | URL | Request, init: RequestInit = {}, hops = 0): Promise<Response> => {
     const target = new URL(input instanceof Request ? input.url : String(input));
@@ -640,6 +640,11 @@ export function plainHttpProxyFetch(env: Record<string, string | undefined>, fal
 }
 
 const PROXY_REDIRECTS = new Set([301, 302, 303, 307, 308]);
+function proxyField(raw: string): string {
+  try { return decodeURIComponent(raw.replace(/%(?![\da-f]{2})/gi, "%25")); }
+  catch { return raw; }
+}
+
 /** How many redirects inside one origin the proxy fetch follows. */
 export const MAX_PROXY_REDIRECTS = 3;
 

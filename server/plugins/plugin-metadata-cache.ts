@@ -11,9 +11,10 @@ import { join, relative, sep } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
-import { parseSkillMd } from "../../shared/skill-md.ts";
+import { manualSkill, parseSkillMd } from "../../shared/skill-md.ts";
 
 export interface PluginMetaEntry {
+  disableModelInvocation?: true;
   kind: "skill" | "command" | "agent";
   name: string;
   description: string;
@@ -26,7 +27,7 @@ export interface PluginMetaEntry {
 }
 
 export interface PluginMetaManifest {
-  version: 3;
+  version: 4;
   fingerprint: string;
   files: PluginMetaEntry[];
   /** Directory markers included in the fingerprint (posix, trailing slash). */
@@ -50,7 +51,7 @@ export const META_MAX_BYTES = 32 * 1024 * 1024;
 const MAX_DEPTH = 3;
 const MAX_BYTES = 256 * 1024;
 const DESC_MAX = 240;
-const MANIFEST_VERSION = 3 as const;
+const MANIFEST_VERSION = 4 as const;
 
 interface BuildBudget { entries: number; bytes: number; incomplete: boolean }
 
@@ -199,6 +200,10 @@ function consider(
       const text = readText(path, budget);
       if (text === null) {
         out.push({ kind: "skill", name: FOLDER_NAME.test(parent) ? parent : "skill", description: "Plugin skill (unreadable)", rel, ...meta, unreadable: true });
+        continue;
+      }
+      if (manualSkill(text)) {
+        out.push({ kind: "skill", name: parent, description: "", rel, ...meta, disableModelInvocation: true });
         continue;
       }
       const parsed = parseSkillMd(text);

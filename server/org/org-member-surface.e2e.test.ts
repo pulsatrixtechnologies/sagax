@@ -1,3 +1,4 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 // Lot S1 through the real server: a person's surface bot (server/temporary-
 // agents.ts isSurfaceBot) and its hidden conversations, driven by a host
 // product through the member API (server/org/org-member-routes.ts).
@@ -114,7 +115,7 @@ const member = (method: string, sub: string, user: FakeOidcUser, body?: unknown,
 /** One admin console call. */
 const admin = (method: string, sub: string) => api(method, `/api/org/admin/${sub}`, { bearer: idp.consoleAssertion({ sub: ALICE.sub, aud: BASE, role: "admin" }) });
 /** The stored bots, as the server last saved them. */
-const storedBots = (): Array<any> => JSON.parse(readFileSync(join(home, ".sagax", "bots.json"), "utf8")) as Array<any>;
+const storedBots = (): Array<any> => JSON.parse(savedRoster(join(home, ".sagax"))) as Array<any>;
 const ndjson = (text: string): Array<Record<string, any>> => text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, any>);
 
 async function start() {
@@ -429,7 +430,7 @@ posixOnly("lot S1: a person's surface bot and its hidden conversations", () => {
     expect(await purged.json()).toMatchObject({ purged: true });
     await waitFor(() => !storedBots().some((bot) => bot.id === surface));
     // its conversations
-    const registry = readFileSync(join(home, ".sagax", "bots.json"), "utf8");
+    const registry = savedRoster(join(home, ".sagax"));
     for (const thread of chats) {
       expect(registry).not.toContain(thread);
       expect(existsSync(join(home, ".sagax", `messages-${thread}.json`))).toBe(false);

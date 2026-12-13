@@ -505,8 +505,9 @@ describe("plan usage fetcher", () => {
     });
     expect(rows.map((row) => [row.id, row.instanceId, row.instanceIds])).toEqual([
       ["claude", "claude", ["claude", "claude-opus"]],
-      ["codex", "codex", ["codex", "chatgpt"]],
+      ["codex", "codex", ["codex"]],
       ["work", "work", ["work"]],
+      ["chatgpt", "chatgpt", ["chatgpt"]],
     ]);
   });
 });

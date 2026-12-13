@@ -49,6 +49,12 @@ export function resourceMetadataUrl(wwwAuthenticate: string | null): string | nu
   return value || null;
 }
 
+/** Prefer a public registration. Some confidential clients require the ID in the form. */
+export function registrationMethod(methods?: readonly string[]) {
+  if (!methods || methods.includes("none")) return "none";
+  return methods.includes("client_secret_post") ? "client_secret_post" : "client_secret_basic";
+}
+
 interface DiscoverOptions {
   fetch?: typeof fetch;
   signal?: AbortSignal;

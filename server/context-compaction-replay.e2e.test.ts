@@ -1,3 +1,4 @@
+import { savedRoster } from "./testing/saved-roster.ts";
 // Sagax-controlled compaction for an engine that is handed the stored
 // transcript every turn (the OpenAI chat drivers): only the newest
 // context.rebuildBytes of the thread reach it, so older turns would fall off
@@ -6,7 +7,7 @@
 // is an in-process OpenAI-compatible stub recording each request.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,7 +107,7 @@ describe("Sagax compaction for a transcript-replay engine", () => {
   it("folds older turns into a private summary before the replay budget would drop them", async () => {
     const { bot } = await api("POST", "/api/bots", { name: "Replay probe" });
     await api("PATCH", `/api/bots/${bot.id}/model`, { instanceId: "openaiCompat", model: "fixture-model" });
-    const task = () => JSON.parse(readFileSync(join(data, "bots.json"), "utf8")).find((b: any) => b.id === bot.id).tasks.find((t: any) => t.threadId === bot.threadId);
+    const task = () => JSON.parse(savedRoster(data)).find((b: any) => b.id === bot.id).tasks.find((t: any) => t.threadId === bot.threadId);
     const send = async (message: string) => {
       const before = requests.filter(isTurn).length;
       await api("POST", `/api/bots/${bot.id}/messages`, { text: message });

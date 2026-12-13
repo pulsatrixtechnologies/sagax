@@ -1,3 +1,4 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 // Slice 8 through the real server: people from before Perspicax. A data
 // directory used before the server signed in with Pulsatrix holds an
 // interim person (known only by an address) who owns a bot and is in a room.
@@ -115,7 +116,7 @@ posixOnly("slice 8: people from before Perspicax are attached by an admin, never
     const principals = JSON.parse(readFileSync(join(data, "principals.json"), "utf8"));
     principals.principals.push({ id: INTERIM, kind: "human", email: "eve@example.test", createdAt: 1 });
     writeFileSync(join(data, "principals.json"), JSON.stringify(principals), { mode: 0o600 });
-    const bots = JSON.parse(readFileSync(join(data, "bots.json"), "utf8"));
+    const bots = JSON.parse(savedRoster(data));
     for (const bot of bots) if (bot.id === legacyId) { bot.ownerUserId = INTERIM; delete bot.grants; delete bot.directGrants; }
     writeFileSync(join(data, "bots.json"), JSON.stringify(bots), { mode: 0o600 });
     const groups = JSON.parse(readFileSync(join(data, "groups.json"), "utf8"));

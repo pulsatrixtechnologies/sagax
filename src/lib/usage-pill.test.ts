@@ -232,6 +232,14 @@ describe("which accounts can serve (no second verdict)", () => {
     expect(pill(full)).toMatchObject({ week: 100, blocked: false, free: 1, total: 2, freeEngine: "local" });
   });
 
+  it("keeps an unavailable subscription separate from another login on the same driver", () => {
+    const rows = [row("fern", 15, 27), row("mint", null, null, { state: "no-windows" })];
+    const accounts = servingAccounts({ rows, engine: "mint", driver: "claude" });
+    expect(ids(accounts)).toEqual(["engine:mint"]);
+    expect(accounts[0]?.unlimited).toBeUndefined();
+    expect(accounts[0]?.weekly).toBeNull();
+  });
+
   it("an engine the plan report reads as a key has no limit; one it does not know says nothing", () => {
     const key = row("key", null, null, { state: "no-windows", access: "api-key" });
     const accounts = servingAccounts({ rows: [row("a", 10, 20), key], serves: ["a", "key", "other"], engine: "a", now: NOW });

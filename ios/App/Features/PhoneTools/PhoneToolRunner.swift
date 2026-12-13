@@ -32,7 +32,7 @@ enum PhoneToolError: LocalizedError {
 
 @MainActor
 enum PhoneToolRunner {
-    static func run(_ request: PhoneToolRequest, photos: [Data]?, card: WidgetJSON? = nil) async throws -> WidgetJSON {
+    static func run(_ request: PhoneToolRequest, photos: [Data]?, card: WidgetJSON? = nil, connection: String? = nil) async throws -> WidgetJSON {
         guard let tool = request.tool else { throw PhoneToolError.invalid("This phone does not know that tool.") }
         switch tool {
         case .location: return try await location(precise: request.flag("precise"))
@@ -40,7 +40,14 @@ enum PhoneToolRunner {
         case .reminders: return try await reminders(request)
         case .calendar: return try await calendar(request)
         case .home: return try await home(request)
-        case .alarms: return try await alarms(request)
+        case .alarms:
+            if request.action == "start_timer" || request.action == "cancel_timer" {
+                guard #available(iOS 26.0, *), let connection else {
+                    throw PhoneToolError.unavailable("Timers require a connected phone with iOS 26 or later.")
+                }
+                return try await PhoneTimerRunner.timers.run(request, connection: connection)
+            }
+            return try await alarms(request)
         case .photos:
             guard let photos else { throw PhoneToolError.invalid("No photo was picked.") }
             return PhoneToolShaping.photos(photos, max: request.int("max"))

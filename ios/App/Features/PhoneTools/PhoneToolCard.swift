@@ -201,6 +201,14 @@ enum PhoneToolWords {
             if request.action == "run" { return String(localized: "Run the scene “\(request.string("scene") ?? "")”.") }
             return String(localized: "Read the scenes and accessories in your home.")
         case .alarms:
+            if request.action == "start_timer", let seconds = request.args["durationSeconds"]?.number,
+               let duration = Int(exactly: seconds), duration > 0 {
+                let time = Duration.seconds(duration).formatted(.time(pattern: .hourMinuteSecond))
+                return String(localized: "Start a timer for \(time).")
+            }
+            if request.action == "cancel_timer", let id = request.string("timerId") {
+                return String(localized: "Cancel timer \(id).")
+            }
             if request.action == "create" { return String(localized: "Add the alarm “\(request.string("label") ?? "")”.") }
             return String(localized: "Read your alarms.")
         case .photos:

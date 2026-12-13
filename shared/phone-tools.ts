@@ -13,6 +13,7 @@
 // (ios/Sources/CompanionCore/PhoneTools.swift). The result schemas are also
 // the data minimization: whatever the phone sends beyond them is dropped
 // before the bot sees it.
+import { checkTimerResult, isTimerAction, timerActions } from "./phone-timers.ts";
 import { z } from "zod";
 
 import { isSealedCard } from "./phone-card-seal.ts";
@@ -127,6 +128,7 @@ export const phoneToolArgsSchemas = {
     }).strict(),
   ]),
   alarms: z.discriminatedUnion("action", [
+    ...timerActions(reason),
     z.object({ action: z.literal("list"), reason, limit: z.number().int().min(1).max(50).optional() }).strict(),
     z.object({
       action: z.literal("create"),
@@ -238,6 +240,7 @@ export function parsePhoneToolArgs(tool: unknown, raw: unknown): ParsedPhoneTool
 
 /** Whether a request reads the phone or changes it. */
 export function phoneToolAccess(tool: PhoneRequestKind, args: Record<string, unknown>): PhoneToolAccess {
+  if (tool === "alarms" && isTimerAction(args.action)) return "write";
   if (tool === "health_write") return "write";
   if ((tool === "reminders" || tool === "calendar" || tool === "alarms") && args.action === "create") return "write";
   if (tool === "home" && args.action === "run") return "write";
@@ -256,6 +259,7 @@ export function phoneToolAccess(tool: PhoneRequestKind, args: Record<string, unk
  * never a read. A shortcut and photos are asked each time. */
 export function phoneToolGrantKey(tool: PhoneRequestKind, args: Record<string, unknown>): string | null {
   if (PHONE_TOOLS_ONCE_ONLY.has(tool) || isHealthTool(tool)) return null;
+  if (tool === "alarms" && isTimerAction(args.action)) return `alarms:write:${args.action}`;
   if ((tool === "reminders" || tool === "calendar" || tool === "alarms") && phoneToolAccess(tool, args) === "write") return `${tool}:write:create`;
   if (tool === "home" && phoneToolAccess(tool, args) === "write") return "home:write:run";
   if (tool === "music" && phoneToolAccess(tool, args) === "write") return "music:write:playback";
@@ -436,6 +440,7 @@ export type CheckedPhoneToolResult = { ok: true; result: Record<string, unknown>
  * strip unknown keys; this also drops contact fields the bot did not ask
  * for and coarsens a position that was not asked precise. */
 export function checkPhoneToolResult(tool: PhoneRequestKind, args: Record<string, unknown>, raw: unknown): CheckedPhoneToolResult {
+  if (tool === "alarms" && isTimerAction(args.action)) return checkTimerResult(args, raw);
   const parsed = phoneToolResultSchemas[tool].safeParse(raw);
   if (!parsed.success) return { ok: false, error: "The phone's answer could not be read." };
   const result = parsed.data as Record<string, unknown>;

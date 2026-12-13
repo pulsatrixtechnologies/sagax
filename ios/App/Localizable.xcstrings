@@ -2,6 +2,56 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Timer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuterie"
+          }
+        }
+      }
+    },
+    "Start a timer for %@.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer une minuterie de %@."
+          }
+        }
+      }
+    },
+    "Cancel timer %@.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler la minuterie %@."
+          }
+        }
+      }
+    },
+    "Start timers": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer des minuteries"
+          }
+        }
+      }
+    },
+    "Cancel timers": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler des minuteries"
+          }
+        }
+      }
+    },
     " (Default: none sent)": {
       "localizations": {
         "fr": {

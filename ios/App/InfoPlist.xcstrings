@@ -170,13 +170,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When you allow it on your phone, Sagax reads your alarms or adds the one alarm a bot asked for."
+            "value": "With your permission, Sagax reads or adds alarms and starts or cancels timers at your request."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quand vous l'autorisez sur votre téléphone, Sagax lit vos alarmes ou ajoute l'alarme demandée par un bot."
+            "value": "Avec votre permission, Sagax consulte ou ajoute des alarmes et démarre ou annule des minuteries à votre demande."
           }
         }
       }

@@ -183,7 +183,7 @@ final class PhoneToolCenter: ObservableObject {
         let answer: PhoneToolAnswer
         do {
             let result: WidgetJSON
-            if let prepared { result = prepared } else { result = try await PhoneToolRunner.run(request, photos: photos) }
+            if let prepared { result = prepared } else { result = try await PhoneToolRunner.run(request, photos: photos, connection: session?.connection?.id) }
             answer = PhoneToolAnswer(decision: decision, result: result)
         } catch {
             answer = PhoneToolAnswer(decision: decision, error: error.localizedDescription)

@@ -6483,7 +6483,6 @@ bindLeafHost({
   get githubCredentialsFor() { return githubCredentialsFor; },
   get marketplaceCredentials() { return marketplaceCredentials; },
   get migrateCapabilitiesConfigStores() { return migrateCapabilitiesConfigStores; },
-  get SKILLS_LIBRARY_BOT_SWEEP() { return SKILLS_LIBRARY_BOT_SWEEP; },
   get pluginMarketplaces() { return pluginMarketplaces; },
   get botPlugins() { return botPlugins; },
   get personalPlugins() { return personalPlugins; },

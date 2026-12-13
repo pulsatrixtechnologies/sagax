@@ -140,11 +140,14 @@ it("gives way to a signed-out engine when the bot's model is on another engine t
 
 // When every personal account is exhausted, the conversation carries one
 // terminal reconnect line, including for Auto (D-20261203-085).
+// Changed with #7538: the person's request now stays waiting on them until they
+// reconnect, so the wait reports "needs-user" where it reported "failed". The
+// reconnect line and the open message box are checked as before.
 it("says a signed-out turn in the conversation when the bot is on Auto and nothing else can answer", async () => {
   await withEngines(async (fixture) => {
     const { bot, threadId } = await botWithOwnModel(fixture, { instanceId: "claude", model: "claude-opus-5", auto: true });
     await fixture.restart({ claude: "signed-out", spare: "missing" });
-    const messages = await sendAndSettle(fixture, bot.id, threadId, "AUTO_SIGN_IN_NO_BACKUP_8T", "failed");
+    const messages = await sendAndSettle(fixture, bot.id, threadId, "AUTO_SIGN_IN_NO_BACKUP_8T", "needs-user");
     const { block } = await fixture.api("GET", `/api/bots/${bot.id}/send-state?threadId=${threadId}`);
     expect(block, "Auto is never blocked in the message box").toBeNull();
     const errors = messages.filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"));
@@ -161,7 +164,7 @@ it("keeps the sign-in failure when the bot's model is on the same signed-out eng
   await withEngines(async (fixture) => {
     const { bot, threadId, thread } = await botWithOwnModel(fixture, { instanceId: "claude", model: "claude-opus-5" });
     await fixture.restart({ claude: "signed-out", spare: "missing" });
-    const messages = await sendAndSettle(fixture, bot.id, threadId, "SAME_ENGINE_SIGN_IN_7N", "failed");
+    const messages = await sendAndSettle(fixture, bot.id, threadId, "SAME_ENGINE_SIGN_IN_7N", "needs-user");
     expect(messages.filter(notice)).toHaveLength(0);
     const failures = messages.filter((message) => message.tool?.ok === false);
     expect(failures).toHaveLength(1);

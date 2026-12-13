@@ -33,8 +33,9 @@ import { SettingsEmpty, StatusText } from "./SettingsPatterns";
 import { PLUGINS } from "../plugins/plugins-style";
 import { BOTS_LINK_SEARCH_WORDS, BotsLinkButton, botsLinkOnPage, botsLinkWords, useBotsLink } from "./LinkedGrokBotSettings";
 import { PiServerForm } from "./PiModelServers";
-import { useProviderList, type ProviderList } from "./useProviderList";
+import { PI_SERVER_PREFIX, useProviderList, type ProviderList } from "./useProviderList";
 import { LineButton, ProviderLogo, XAI_PROVIDER_ID, groupName, lineAction, openProviderPage } from "./ProviderPage";
+import { toolSummary, useToolTests } from "./ModelToolTest";
 import { firstStepRow, providerSummary, type ProviderSummary } from "./provider-summary";
 import { providerCardTarget } from "@/lib/settings-sections";
 
@@ -265,6 +266,7 @@ const SERVICES_CARDS = new Set(["providers.services", "connections.image", "conn
 export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
   const { state, dispatch } = useStore();
   const list = useProviderList();
+  const { tests } = useToolTests();
   const [adding, setAdding] = useState(false);
   const editingKey = useOpenProviderKey();
   const rowRequest = useProviderRowRequest();
@@ -346,10 +348,13 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
                   ? <ul className="flex flex-col gap-0.5 px-1.5 py-1" data-providers-active="">
                       {list.groups.map((group) => {
                         const xai = group.id === XAI_PROVIDER_ID && showBotsLink;
+                        const summary = providerSummary(group, xai && botsLink.view?.linked === true && botsLink.state === "connected");
+                        const server = list.piServers.servers?.find(item => PI_SERVER_PREFIX + item.id === group.id);
+                        const tools = toolSummary(tests, server ? `server:${server.provider}` : group.id);
                         const step = firstStepRow(group, (row) => lineAction(row, list));
                         return (
                           <ProviderListRow key={group.id} group={group} list={list} onOpen={() => open(group)}
-                            summary={providerSummary(group, xai && botsLink.view?.linked === true && botsLink.state === "connected")}
+                            summary={tools ? { ...summary, text: `${summary.text} · ${tools}` } : summary}
                             action={step ? <LineButton row={step} group={group} list={list} onOpen={(row) => open(group, row)} /> : undefined}
                             rowData={xai ? BOTS_LINK_ROW : undefined} />
                         );

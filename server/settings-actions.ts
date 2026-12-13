@@ -48,7 +48,7 @@ export type SettingsActionDeps = {
   screen: (facts: TurnFacts, command: string, input: Record<string, unknown>) => BotActResult;
   /** #1545: post a card in this conversation for a step the person takes
    * themselves (an engine's sign-in): the bot never takes that step. */
-  card?: (input: SettingsActionInput, card: { kind: "mascot"; botId: string; value: unknown } | { kind: "engineSignIn"; instanceId: string; name: string }) => BotActResult;
+  card?: (input: SettingsActionInput, card: { kind: "mascot"; botId: string; key: string; value: unknown } | { kind: "engineSignIn"; instanceId: string; name: string }) => BotActResult;
   /** `quote` (2026-10-20): the person asked their own Primary Bot for this
    * change in this turn's message; true, or why not. */
   personAsked?: (input: SettingsActionInput, quote: unknown) => { message: string; quote?: string; primary?: { botId: string; botName: string; messageId: string } } | string;
@@ -111,6 +111,8 @@ const LEVEL_WORDS: Readonly<Record<string, readonly string[]>> = {
 /** Whether the person's message asks for this change: a key that turns cards
  * off or on, the level named, and the bot named when it is not the one
  * speaking. True, or why not. */
+const mascotSettings = new Set(["bot.mascot", "bot.color", "bot.skin"]);
+
 /** Common words that name no rule ("la", "règle", "commande"...). */
 const RULE_FILLER = new Set(["regle", "rule", "rules", "regles", "commande", "command", "toujours", "always", "permettre", "allow", "pour", "with", "avec", "dans", "that", "this", "cette", "celle", "exacte", "exact"]);
 
@@ -621,13 +623,13 @@ export function createSettingsActions(deps: SettingsActionDeps) {
     if (!("value" in args)) return text(400, "set needs a value.");
     const value = args.value;
     if (!valueFits(spec.value, value)) return text(400, `${spec.key} takes ${spec.value}.`);
-    if (spec.key === "bot.mascot") {
+    if (mascotSettings.has(spec.key)) {
       const target = ids.target;
       if (!target || !speaker || deps.botOwner(target) !== speaker || deps.botOwner(input.botId) !== speaker) {
         return text(403, "Only the owner can choose this bot's look.");
       }
       if (!deps.card) return text(400, "Mascot proposals need a chat.");
-      const posted = deps.card(input, { kind: "mascot", botId: target, value });
+      const posted = deps.card(input, { kind: "mascot", botId: target, key: spec.key, value });
       return posted.status >= 400 ? posted : text(200, "Three mascot previews are in chat. Nothing changed. End this turn. Only the person's choice on the card applies a look.");
     }
     let built = spec.write(ids, value);
@@ -873,7 +875,7 @@ export function createSettingsActions(deps: SettingsActionDeps) {
       if (result.status >= 400) failed += 1;
       lines.push(`${deps.targetName?.("bot", id) ?? id}: ${result.status >= 400 ? `refused: ${said}` : said}`);
     }
-    const head = spec.key === "bot.mascot"
+    const head = mascotSettings.has(spec.key)
       ? `Proposed looks for ${ids.length - failed} of ${ids.length} bots. Nothing changed.`
       : `${ids.length - failed} of ${ids.length} bots changed.`;
     return failed === ids.length ? text(400, [head, ...lines].join("\n")) : text(200, [head, ...lines].join("\n"));

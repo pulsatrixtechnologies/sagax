@@ -28,3 +28,18 @@ it.each(["fr", "en"])("waits for explicit confirmation in %s", async (lang) => {
     act(() => root.unmount());
   }
 });
+
+it("previews a requested character and its actual skin instead of a shape", async () => {
+  await loadLocale("en");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const ideas = mascotIdeas({ character: "shiba", skins: { shiba: "sesame" } });
+  try {
+    await act(async () => root.render(createElement(MascotProposalCard, { proposal: { botId: "b1", ideas }, onAnswer: vi.fn() })));
+    const first = host.querySelector("button[aria-pressed]");
+    expect(first?.textContent).toMatch(/Shiba.*Sesame/i);
+    expect(first?.querySelector("svg, img, canvas")).toBeTruthy();
+  } finally {
+    act(() => root.unmount());
+  }
+});

@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** settingsActions (#1388). Pure move from server/index.ts. */
-import { mascotIdeas } from "../../shared/mascot-proposal.ts";
+import { botMascotLook } from "../../shared/mascot-look.ts";
+import { mascotIdeas, mascotQuestion } from "../../shared/mascot-proposal.ts";
 import { actorForTurn } from "../../shared/bot-act.ts";
 import { listedRoutine } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
@@ -101,11 +102,13 @@ function settingsActions() {
       const owner = host.connectorThread(input.botId, input.threadId);
       if (!owner) return { status: 403, body: { error: "source conversation does not belong to sender" } };
       if (card.kind === "mascot") {
+        const target = host.store.bot(card.botId);
+        const value = card.key === "bot.color" ? { ...botMascotLook(target.mascotLook), bodyColor: undefined, color: card.value }
+          : card.key === "bot.skin" ? { character: "owl", mascotSkin: card.value } : card.value;
         host.store.appendMessage(input.threadId, {
           role: "bot", kind: "options",
           ...(owner.group ? { from: { botId: owner.bot.id, name: owner.bot.name, color: owner.bot.color } } : {}),
-          card: { title: "", subtitle: "", requestType: "question", options: [],
-            mascotProposal: { botId: card.botId, ideas: mascotIdeas(card.value) } },
+          card: mascotQuestion({ botId: card.botId, ideas: mascotIdeas(value, target.color) }),
         });
         return { status: 201, body: { text: "posted" } };
       }

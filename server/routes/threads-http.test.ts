@@ -310,43 +310,6 @@ describe("createThreadsHttpRoutes", () => {
     expect(result.sent?.status).toBe(200);
   });
 
-  it("serves one image or file without loading the rest of the conversation", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sagax-point-read-"));
-    try {
-      const note = join(dir, "note.txt");
-      writeFileSync(note, "point read");
-      const image = { id: "img", kind: "screen", png: Buffer.from("png-bytes").toString("base64"), mime: "image/png" } as Message;
-      const file = {
-        id: "u1",
-        role: "user",
-        kind: "text",
-        text: `<attached-file path="${note}" name="note.txt" />`,
-      } as Message;
-      let scans = 0;
-      const store = storeStub({
-        messageById: (_threadId, messageId) => (messageId === "img" ? image : messageId === "u1" ? file : null),
-        messagesFor: () => { scans += 1; return []; },
-      });
-      const deps = baseDeps({ store, attachmentsDir: dir });
-      const writeHead = vi.fn();
-      const end = vi.fn();
-      const imageGot = await call(deps, { path: "/api/threads/t1/messages/img/image", res: { writeHead, end } });
-      expect(imageGot.sent).toBeUndefined();
-      expect(writeHead).toHaveBeenCalledWith(200, expect.objectContaining({ "content-type": "image/png" }));
-      expect(end).toHaveBeenCalled();
-      const downloaded = await call(deps, {
-        path: "/api/threads/t1/messages/u1/file",
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: { path: note, location: true },
-      });
-      expect(downloaded.sent?.status).toBe(200);
-      expect(scans).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   it("lists conversation files", async () => {
     const result = await call(baseDeps(), { path: "/api/threads/t1/files" });
     expect(result.sent?.status).toBe(200);

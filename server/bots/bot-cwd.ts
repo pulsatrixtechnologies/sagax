@@ -1,7 +1,7 @@
 // A bot's working folder — where its shell tools run. Validated here, once,
 // so a bad path is refused at PATCH time with a reason the settings panel
 // can show, rather than surfacing later as a driver spawn failure.
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
@@ -27,15 +27,6 @@ export function validateBotCwd(input: unknown): CwdValidation {
   }
   if (!stat.isDirectory()) return { ok: false, error: `that path is not a folder: ${cwd}` };
   return { ok: true, cwd };
-}
-
-/** A chat whose pinned folder is gone follows the bot's folder when that
- * folder still exists. A private conversation stays on its pin. A pin that
- * still exists stays put, and so does a pin when the bot's folder is gone. */
-export function folderWhenPinIsGone(pinned: string | null | undefined, botCwd: string | null | undefined, privateConversation: boolean): string | undefined {
-  if (privateConversation || typeof pinned !== "string" || !pinned || !botCwd || botCwd === pinned) return undefined;
-  if (existsSync(pinned) || !existsSync(botCwd)) return undefined;
-  return botCwd;
 }
 
 /** What the remote validation needs from the Tailcat service. */

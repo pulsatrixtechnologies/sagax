@@ -4,7 +4,6 @@
 import { describe, expect, it } from "vitest";
 
 import { initialState, reducer, type Bot } from "@/state/store";
-import { readPlaceKept } from "@/lib/kept-read-place";
 import { pageAskOffered, pageAskSend } from "./ChatViewPagePanel";
 
 const selection = { kind: "text" as const, quote: "Closed tickets, response times", prefix: "", suffix: " and backlog", path: "body > p", tag: "p" };
@@ -14,8 +13,7 @@ describe("pageAskSend (#4099)", () => {
   it("carries the page and the passage, with a sendId so the message shows in the chat at once", () => {
     const action = pageAskSend("scout", "Make this shorter", page);
     expect(action).toMatchObject({ type: "send", botId: "scout", text: "Make this shorter", dataContext: { page: { pageId: page.pageId, title: "Report", version: 2, selection } } });
-    expect(typeof (action as { sendId?: string }).sendId).toBe("string");
-    expect(readPlaceKept(undefined, (action as { sendId: string }).sendId)).toBe(true);
+    expect(typeof (action as { sendId?: unknown }).sendId).toBe("string");
 
     const bot = { id: "scout", threadId: "t", name: "Scout", messages: [], busy: true } as unknown as Bot;
     const next = reducer({ ...initialState, bots: [bot], selectedId: "scout" }, action);

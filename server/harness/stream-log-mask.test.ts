@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../contracts.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { ALL_CASES, INTRODUCED, LEAD, REGISTERED, SHAPED, TAIL, accountsFor, cutAt, forgetValues, invented, messageOf, registerValues, shown, type SecretCase } from "./stream-log-mask.cases.ts";
+import { ALL_CASES, INTRODUCED, LEAD, REGISTERED, SHAPED, TAIL, accountsFor, cutAt, cutInsideValue, forgetValues, invented, messageOf, registerValues, shown, type SecretCase } from "./stream-log-mask.cases.ts";
 import { HOLD_LIMIT, MAX_STREAMS, StreamLogMask, StreamLogMasks } from "./stream-log-mask.ts";
 
 type TextDelta = Extract<RuntimeEvent, { type: "content.delta" }>;
@@ -34,23 +34,24 @@ function logOf(pieces: string[], end: "whole" | "cut" | "open", flushes: number[
 }
 
 /** Why a log is wrong for the text it stands for, or undefined. `exact`: nothing forced a write, so the log is the
- * masking of the whole text, to the character. */
+ * masking of the whole text, to the character. The answer is a category. Changed with its reason (D-20261206-089):
+ * the category used to include a fragment of the value, which a failure then printed. */
 function wrong(log: string, text: string, marks: string[], exact: boolean): string | undefined {
-  const part = shown(log, marks);
-  if (part) return `shows "${part}"`;
+  if (shown(log, marks) !== undefined) return "shows a secret";
   if (!accountsFor(log, text)) return "drops or moves text";
   if (exact && log !== redactSecretsInText(text)) return "is not the masking of the whole text";
   return undefined;
 }
 
-/** Runs generated cases and keeps the first failures, so one assertion reports them with the case that made them. */
+/** Runs generated cases and keeps the first failures. A failure names the case, the cut and a category.
+ * Changed with its reason (D-20261206-089): it used to append the log, so a failure printed it. */
 class Run {
   count = 0;
   readonly failures: string[] = [];
   check(label: () => string, log: string, text: string, marks: string[], exact: boolean) {
     this.count++;
     const why = wrong(log, text, marks, exact);
-    if (why && this.failures.length < 5) this.failures.push(`${label()}: the log ${why}: ${JSON.stringify(log).slice(0, 300)}`);
+    if (why && this.failures.length < 5) this.failures.push(`${label()}: ${why}`);
   }
 }
 
@@ -81,8 +82,9 @@ describe("the reference masking masks every generated secret", () => {
   it("in the whole message, so the cases below test the cuts and nothing else", () => {
     for (const kind of ALL_CASES) {
       const { text } = messageOf(kind);
-      expect(shown(redactSecretsInText(text), kind.marks), kind.name).toBeUndefined();
-      expect(shown(text, kind.marks), kind.name).toBeDefined();
+      // Changed with its reason (D-20261206-089): the assertion used to receive the fragment a log showed, so a failure printed it.
+      expect(shown(redactSecretsInText(text), kind.marks) === undefined, `${kind.name}: shows a secret`).toBe(true);
+      expect(shown(text, kind.marks) !== undefined, `${kind.name}: raw text shows no secret`).toBe(true);
     }
     expect(ALL_CASES).toHaveLength(INTRODUCED.length + SHAPED.length + REGISTERED.length);
   });
@@ -96,7 +98,7 @@ describe("a message cut into texts", () => {
         const { text } = messageOf(kind, LEAD, tail);
         for (let cut = 0; cut <= text.length; cut++) {
           const pieces = cutAt(text, [cut]);
-          run.check(() => `${kind.name}, cut at ${cut}, tail ${JSON.stringify(tail)}`, logOf(pieces, "whole"), text, kind.marks, true);
+          run.check(() => `${kind.name}, cut at ${cut}, ${tail ? "with tail" : "without tail"}`, logOf(pieces, "whole"), text, kind.marks, true);
         }
       }
     }
@@ -175,8 +177,9 @@ describe("a message cut into texts", () => {
       // Nothing of the introducer is written while its value has not come.
       expect(first.includes(kind.intro.trim()), kind.name).toBe(false);
       const log = first + stream.feed("") + stream.feed(text.slice(valueAt)) + stream.end();
-      expect(log, kind.name).toBe(redactSecretsInText(text));
-      expect(shown(log, kind.marks), kind.name).toBeUndefined();
+      // Changed with its reason (D-20261206-089): comparing the log itself made a failure print it.
+      expect(log === redactSecretsInText(text), `${kind.name}: is not the masking of the whole text`).toBe(true);
+      expect(shown(log, kind.marks) === undefined, `${kind.name}: shows a secret`).toBe(true);
     }
   });
 });
@@ -211,25 +214,44 @@ describe("two streams interleaved", () => {
     expect(run.count).toBe(INTERLEAVED);
   });
 
-  it("a stream that gives its place past the limit of open streams writes what it held masked, and the text that resumes it stays masked through the turn's end", () => {
-    const masks = new StreamLogMasks();
-    const kind = INTRODUCED[0]!;
-    const { text, valueAt } = messageOf(kind);
-    expect(masks.write(delta("first", text.slice(0, valueAt + 10)))).toEqual([]);
-    const lines: TextDelta[] = [];
-    for (let other = 0; other < MAX_STREAMS; other++) lines.push(...masks.write(delta(`other-${other}`, "hello")));
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ itemId: "first", delta: `«redacted ${valueAt + 10} chars»` });
-    // The stream resumes after giving its place, and the turn then ends. The hold was written as a mask, and the
-    // value that began in it finishes in the next text: the log still shows none of it, and drops nothing. A resumed
-    // stream used to start again with no memory of that mask, so the rest of the value was written as it was read.
-    const resumed = [
-      ...masks.write(delta("first", text.slice(valueAt + 10))),
-      ...masks.release((last) => last.itemId === "first", "whole"),
-    ];
-    const log = [lines[0]!, ...resumed].filter((line) => line.itemId === "first").map((line) => line.delta).join("");
-    expect(shown(log, kind.marks), kind.name).toBeUndefined();
-    expect(accountsFor(log, text), JSON.stringify(log)).toBe(true);
+  it("a stream that gives its place past the limit of open streams writes what it held masked for every kind of secret, and the text that resumes it stays masked through the turn's end", () => {
+    // Changed with its reason (D-20261206-089): one introducer used to stand for every secret, and a failure printed
+    // the log. Each kind is cut inside its value. The eviction is confirmed before the stream resumes, and the turn's
+    // end is checked for a mask, for the accounting, and for the caller's own text (what a listener is handed). A
+    // resumed stream used to start again with no memory of that mask, so the rest of the value was written as read.
+    const failures: string[] = [];
+    const note = (name: string, at: number, category: string) => {
+      if (failures.length < 5) failures.push(`${name} at ${at}: ${category}`);
+    };
+    let count = 0;
+    for (const kind of ALL_CASES) {
+      count++;
+      const masks = new StreamLogMasks();
+      const { text, valueAt } = messageOf(kind);
+      const cut = cutInsideValue(kind, valueAt);
+      const prefix = text.slice(0, cut);
+      const rest = text.slice(cut);
+      const opening = delta("first", prefix);
+      const before = masks.write(opening);
+      const flooded: TextDelta[] = [];
+      for (let other = 0; other < MAX_STREAMS; other++) flooded.push(...masks.write(delta(`other-${other}`, "hello")));
+      const eviction = flooded.filter((line) => line.itemId === "first");
+      const evicted = flooded.length === 1 && eviction.length === 1 && /^«redacted \d+ chars»$/.test(eviction[0]!.delta);
+      if (!evicted) note(kind.name, cut, "eviction did not write a mask");
+      const continuing = delta("first", rest);
+      const resumed = [
+        ...masks.write(continuing),
+        ...masks.release((last) => last.itemId === "first", "whole"),
+      ];
+      const log = [...before, ...eviction, ...resumed.filter((line) => line.itemId === "first")].map((line) => line.delta).join("");
+      if (shown(log, kind.marks) !== undefined) note(kind.name, cut, "shows a secret");
+      if (!accountsFor(log, text)) note(kind.name, cut, "drops or moves text");
+      // The caller's events are what a listener receives. The log's lines are copies. Writing the mask into the
+      // caller's event would hand the listener the log instead of the text.
+      if (opening.delta !== prefix || continuing.delta !== rest) note(kind.name, cut, "listener text differs");
+    }
+    expect(failures).toEqual([]);
+    expect(count).toBe(ALL_CASES.length);
   });
 });
 
@@ -295,7 +317,8 @@ describe("long lines", () => {
     }
     log += stream.end();
     expect(written()).toBe(fed);
-    expect(log).toMatch(/^(«redacted \d+ chars»)+$/);
+    // Changed with its reason (D-20261206-089): matching the log itself made a failure print it.
+    expect(/^(«redacted \d+ chars»)+$/.test(log), "unbroken text is a mask").toBe(true);
   });
 
   it("a full hold keeps a short end that may start a key block: the rest of the stream is not masked for it", () => {
@@ -312,8 +335,9 @@ describe("long lines", () => {
     for (const size of [1, 7, 100, 4096, 5000]) {
       const pieces = text.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))!;
       const log = logOf(pieces, "whole");
-      expect(shown(log, [invented(64, 0), invented(64, 150), invented(64, 299)]), `texts of ${size}`).toBeUndefined();
-      expect(accountsFor(log, text), `texts of ${size}`).toBe(true);
+      // Changed with its reason (D-20261206-089): the assertion used to receive the fragment a log showed.
+      expect(shown(log, [invented(64, 0), invented(64, 150), invented(64, 299)]) === undefined, `texts of ${size}: shows a secret`).toBe(true);
+      expect(accountsFor(log, text), `texts of ${size}: drops or moves text`).toBe(true);
       expect(log.endsWith("to end the reply."), `texts of ${size}`).toBe(true);
     }
   });

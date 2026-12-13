@@ -118,6 +118,13 @@ export function messageOf(kind: SecretCase, lead = LEAD, tail = TAIL): { text: s
   return { text: lead + kind.intro + kind.value + kind.close + tail, valueAt: lead.length + kind.intro.length };
 }
 
+/** A cut strictly inside the value, so the secret is open on both sides of it. */
+export function cutInsideValue(kind: SecretCase, valueAt: number): number {
+  const at = valueAt + Math.max(1, Math.floor(kind.value.length / 2));
+  if (at <= valueAt || at >= valueAt + kind.value.length) throw new Error(`${kind.name}: cut is not inside the value`);
+  return at;
+}
+
 /** `text` cut at the given positions (each from 0 to its length: a cut at an end gives an empty piece). */
 export function cutAt(text: string, cuts: number[]): string[] {
   const pieces: string[] = [];

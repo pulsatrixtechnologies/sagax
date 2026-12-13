@@ -12,7 +12,8 @@ import type { RuntimeEvent } from "../contracts.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
 import { EventBus } from "./bus.ts";
-import { ALL_CASES, INTRODUCED, TAIL, accountsFor, cutAt, forgetValues, messageOf, registerValues, shown, type SecretCase } from "./stream-log-mask.cases.ts";
+import { ALL_CASES, INTRODUCED, TAIL, accountsFor, cutAt, cutInsideValue, forgetValues, messageOf, registerValues, shown, type SecretCase } from "./stream-log-mask.cases.ts";
+import { MAX_STREAMS } from "./stream-log-mask.ts";
 
 beforeAll(registerValues);
 afterAll(forgetValues);
@@ -72,7 +73,8 @@ async function through(scenario: Scenario): Promise<{ log: string; listener: str
       // The merge window was emptied, so this piece is delivered by itself and unchanged. This line does not
       // show the 50 ms timing; the case at the end of this file does. Changed with its reason (D-20261206-089):
       // the earlier comment said the text arrives at once, which a forced flush does not show.
-      if (piece && seen.at(-1) !== piece) listener ??= `text ${index} arrived as ${JSON.stringify(seen.at(-1))}`;
+      // Changed with its reason (D-20261206-089): the note used to include the listener's text, which a failure printed.
+      if (piece && seen.at(-1) !== piece) listener ??= `listener text differs at ${index}`;
     }
     if (scenario.flushes?.includes(index)) void bus.flush();
   });
@@ -97,11 +99,11 @@ class Run {
     const { log, listener } = await through(scenario);
     // Exact when nothing forced a write: the turn ended well and nothing flushed before.
     const exact = scenario.ending === "the turn ends well" && !scenario.flushes?.length;
-    const part = shown(log, kind.marks);
-    const why = listener ?? (part ? `the log shows "${part}"` : !accountsFor(log, text) ? "the log drops or moves text"
-      : exact && log !== redactSecretsInText(text) ? "the log is not the masking of the whole text" : undefined);
+    // Changed with its reason (D-20261206-089): the note used to include a fragment and the log, which a failure printed.
+    const why = listener ?? (shown(log, kind.marks) !== undefined ? "shows a secret" : !accountsFor(log, text) ? "drops or moves text"
+      : exact && log !== redactSecretsInText(text) ? "is not the masking of the whole text" : undefined);
     if (why && this.failures.length < 5) {
-      this.failures.push(`${kind.name}, ${name}, between: ${scenario.between}, ${scenario.ending}, ${scenario.separate ? "separate" : "merged"}${scenario.flushes ? `, flush after ${scenario.flushes.join(" and ")}` : ""}: ${why}: ${JSON.stringify(log).slice(0, 300)}`);
+      this.failures.push(`${kind.name}, ${name}, between: ${scenario.between}, ${scenario.ending}, ${scenario.separate ? "separate" : "merged"}${scenario.flushes ? `, flush after ${scenario.flushes.join(" and ")}` : ""}: ${why}`);
     }
   }
 }
@@ -209,9 +211,10 @@ describe("what ends a stream's hold", () => {
     bus.publish(event({ type: "turn.completed", ok: true, threadId: "another-thread" } as Partial<RuntimeEvent>));
     await bus.flush();
     const lines = logged(written);
-    expect(deltas(lines, "text-1")).toBe(text.slice(0, valueAt));
-    expect(deltas(lines, "text-2")).toBe(redactSecretsInText(text));
-    expect(deltas(lines, "text-3")).toBe(redactSecretsInText(text));
+    // Changed with its reason (D-20261206-089): comparing the log itself made a failure print it.
+    expect(deltas(lines, "text-1") === text.slice(0, valueAt), "text-1: drops or moves text").toBe(true);
+    expect(deltas(lines, "text-2") === redactSecretsInText(text), "text-2: is not the masking of the whole text").toBe(true);
+    expect(deltas(lines, "text-3") === redactSecretsInText(text), "text-3: is not the masking of the whole text").toBe(true);
     const own = lines.filter((line) => line.threadId === THREAD).map((line) => (line.type === "content.delta" ? line.itemId : line.type));
     expect(own.slice(0, 2)).toEqual(["text-1", "turn.completed"]);
     expect(own.at(-1)).toBe("turn.completed");
@@ -224,7 +227,8 @@ describe("what ends a stream's hold", () => {
     bus.publish(event({ type: "turn.completed", ok: true } as Partial<RuntimeEvent>));
     await bus.flush();
     const lines = logged(written);
-    expect(deltas(lines, "text-1")).toBe(redactSecretsInText(text));
+    // Changed with its reason (D-20261206-089): comparing the log itself made a failure print it.
+    expect(deltas(lines, "text-1") === redactSecretsInText(text), "text that names no turn: is not the masking of the whole text").toBe(true);
     expect(lines.at(-1)?.type).toBe("turn.completed");
   });
 
@@ -236,8 +240,9 @@ describe("what ends a stream's hold", () => {
       for (const end of ENDINGS[ending]()) bus.publish(end);
       await bus.flush();
       const log = deltas(logged(written), "text-1");
-      expect(shown(log, kind.marks), ending).toBeUndefined();
-      expect(accountsFor(log, text.slice(0, valueAt + 6)), ending).toBe(true);
+      // Changed with its reason (D-20261206-089): the assertion used to receive the fragment a log showed.
+      expect(shown(log, kind.marks) === undefined, `${ending}: shows a secret`).toBe(true);
+      expect(accountsFor(log, text.slice(0, valueAt + 6)), `${ending}: drops or moves text`).toBe(true);
     }
   });
 
@@ -255,8 +260,52 @@ describe("what ends a stream's hold", () => {
     bus.publish(event({ type: "turn.completed", ok: true, providerInstanceId: "inst-2", threadId: "another-thread" } as Partial<RuntimeEvent>));
     await bus.flush();
     const lines = logged(written);
-    expect(deltas(lines, "text-1")).toBe(`«redacted ${valueAt + 6} chars»`);
-    expect(deltas(lines, "text-2")).toBe(redactSecretsInText(text));
+    // Changed with its reason (D-20261206-089): comparing the log itself made a failure print it.
+    expect(deltas(lines, "text-1") === `«redacted ${valueAt + 6} chars»`, "detached stream: eviction did not write a mask").toBe(true);
+    expect(deltas(lines, "text-2") === redactSecretsInText(text), "other instance: is not the masking of the whole text").toBe(true);
+  });
+
+  it("a stream that gives its place past the limit of open streams masks every kind of secret through the turn's end, and the listener's text is the message", async () => {
+    // Changed with its reason (D-20261206-089): the module case used to evict one introducer and could not see a
+    // listener. Each kind is cut inside its value. The eviction is confirmed before the stream resumes. The turn's
+    // end is checked for a mask and for the accounting, and the listener's text is compared as a boolean. A failure
+    // names the case, the cut and a category.
+    const failures: string[] = [];
+    const note = (name: string, at: number, category: string) => {
+      if (failures.length < 5) failures.push(`${name} at ${at}: ${category}`);
+    };
+    const drain = () => new Promise((resolve) => setTimeout(resolve, 0));
+    let count = 0;
+    for (const kind of ALL_CASES) {
+      count++;
+      const { text, valueAt } = messageOf(kind);
+      const cut = cutInsideValue(kind, valueAt);
+      const prefix = text.slice(0, cut);
+      const rest = text.slice(cut);
+      const written: string[] = [];
+      const seen: string[] = [];
+      const bus = new EventBus((_path, data) => { written.push(data); });
+      bus.subscribe((got) => { if (got.type === "content.delta" && got.threadId === THREAD && got.itemId === "text-1") seen.push(got.delta); });
+      bus.publish(textOf(prefix, "text-1"));
+      await drain();
+      const before = logged(written).filter((line) => line.type === "content.delta" && line.itemId === "text-1").length;
+      for (let other = 0; other < MAX_STREAMS; other++) bus.publish(textOf("hello", `other-${other}`));
+      await drain();
+      const flooded = logged(written).filter((line) => line.type === "content.delta" && line.itemId === "text-1");
+      const eviction = flooded.slice(before);
+      const evicted = eviction.length === 1 && /^«redacted \d+ chars»$/.test((eviction[0] as { delta: string }).delta);
+      if (!evicted) note(kind.name, cut, "eviction did not write a mask");
+      bus.publish(textOf(rest, "text-1"));
+      bus.publish(event({ type: "turn.completed", ok: true } as Partial<RuntimeEvent>));
+      await bus.flush();
+      const log = deltas(logged(written), "text-1");
+      if (shown(log, kind.marks) !== undefined) note(kind.name, cut, "shows a secret");
+      if (!accountsFor(log, text)) note(kind.name, cut, "drops or moves text");
+      if (seen.join("") !== text) note(kind.name, cut, "listener text differs");
+      if (seen.some((piece) => piece.includes("«redacted") || piece.includes("••••••"))) note(kind.name, cut, "listener received a mask");
+    }
+    expect(failures).toEqual([]);
+    expect(count).toBe(ALL_CASES.length);
   });
 });
 

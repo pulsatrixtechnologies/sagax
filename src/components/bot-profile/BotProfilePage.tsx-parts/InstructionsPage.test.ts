@@ -47,6 +47,7 @@ import { useManagedSkills } from "../../bot-settings/SkillsSection";
 import { useSkillRows } from "../../bot-settings/SkillsSection.tsx-parts/useSkillRows";
 import { markdownEditorIn, markdownText, typeMarkdown } from "../../markdown/markdown-editor-test-utils";
 
+const { ExtensionReviewProvider } = await import("../../bot-settings/ExtensionDrop");
 const { InstructionsPage } = await import("./InstructionsPage");
 const { BotEditorContext } = await import("../../bot-settings/BotEditorContext");
 
@@ -95,7 +96,7 @@ const SKILLS: SkillsAnswer = {
   assignedSkills: [],
 };
 const skillText = "---\nname: weekly-report\ndescription: Writes the weekly report.\n---\n" + "Check each item.\n".repeat(120) + "Last step.";
-const request = vi.fn(async (path: string): Promise<unknown> => {
+const request = vi.fn(async (path: string, _init?: RequestInit): Promise<unknown> => {
   if (path.endsWith("/skills/weekly-report")) return { text: skillText, editable: true, files: [], warnings: [], source: "taught" };
   if (path === `/api/bots/${bot.id}/skills`) return SKILLS;
   if (path === `/api/bots/${bot.id}/soul`) return { soul: bot.soul, revision: "1", bytes: 10, limit: 24000, file: "SOUL.md", drift: false };
@@ -125,13 +126,13 @@ function render(props: Record<string, unknown> = {}) {
     surface: "plain",
     children: createElement(ConfirmProvider, null, createElement(BotEditorContext.Provider, {
       value: { request: request as never },
-      children: createElement(Page, {
+      children: createElement(ExtensionReviewProvider, { children: createElement(Page, {
         memoryEditable: true,
         memory: { enabled: true, busy: false, onToggle: () => {} },
         folderMenu: [],
         skillsShown: true,
         ...props,
-      }),
+      }) }),
     })),
   })));
 }
@@ -219,6 +220,124 @@ describe("Instructions pills page [D-20261128-026]", () => {
     await press(q('[data-instructions-pill="memory"]'), "Memory");
     expect(q('[data-instructions-pill="memory"]')!.getAttribute("aria-selected")).toBe("true");
     expect(q("[data-instructions-file-header]")!.textContent).toMatch(/MEMORY\.md/);
+  });
+});
+
+describe("extension review in Skills", () => {
+  const modal = () => document.querySelector('[data-bot-page-modal="extension"]');
+  const uploads = () => request.mock.calls.flatMap(([path, init]) =>
+    path.endsWith("/skill-upload") ? [JSON.parse(String(init?.body))] : []);
+
+  // Include dependencies to reproduce the oversized review without weakening the small-folder checks.
+  // Vary the document count separately so both pagination and the install limit stay covered.
+  async function drop(extra = 0, additionalSkills = 0, text = (name: string) => "---\nlicense: example\n---\nInstructions for " + name) {
+    render({ initialPill: "skills" });
+    await flush();
+    const file = (name: string) => ({ name, file: (done: (value: File) => void) => done(new File(["notes"], name)) });
+    function folder(name: string, ...entries: unknown[]) {
+      return { name, isDirectory: true, createReader() {
+        const batches = entries.map(entry => [entry]);
+        return { readEntries: (done: (batch: unknown[]) => void) => done(batches.shift() ?? []) };
+      } };
+    }
+    const entry = folder("writing", folder("skills", folder("draft", file("SKILL.md")), folder("edit", file("SKILL.md"))),
+      ...Array.from({ length: additionalSkills }, (_, i) => folder("extra-" + i, file("SKILL.md"))),
+      folder("commands", file("outline.md")), file("index.txt"), ...Array.from({ length: extra }, (_, i) => file("dep-" + i + ".js")));
+    request.mockResolvedValueOnce({ items: ["draft", "edit"].map(name => ({
+      errors: [], skills: [{ name, description: name, text: text(name), warnings: [] }],
+    })) });
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { items: [{ kind: "file", webkitGetAsEntry: () => entry }] } });
+    await act(async () => { q("[data-instructions-skills]")!.dispatchEvent(event); });
+    await flush();
+  }
+
+  it("keeps an oversized folder readable without offering a partial install", async () => {
+    await drop(0, 199);
+    await act(async () => { await vi.waitFor(() => expect(uploads()).toHaveLength(1), { timeout: 3000 }); });
+    expect(uploads()[0].files[0].files).toHaveLength(200);
+    expect(modal()?.textContent).toContain("Instructions for draft");
+    expect(modal()?.textContent).toContain("extra-198/SKILL.md");
+    expect(modal()?.querySelector('[role="alert"]')?.textContent).toContain("200");
+    const add = modal()!.querySelector<HTMLButtonElement>("[data-bot-page-modal-footer] button:last-child")!;
+    expect(add.disabled).toBe(true);
+    add.click();
+    expect(uploads()).toHaveLength(1);
+  });
+
+  it("pages only files left aside and keeps the pending row inside the list", async () => {
+    await drop(1500);
+    expect(modal()?.textContent).toContain("2skills1command1501files left aside");
+    expect(modal()?.textContent).toContain("dep-48.js");
+    expect(modal()?.textContent).not.toContain("dep-49.js");
+    expect(modal()?.textContent).toContain("1451");
+    await press(modal()!.querySelector("[data-extension-next]"), "Next");
+    expect(modal()?.textContent).toContain("dep-49.js");
+    expect(modal()?.textContent).not.toContain("index.txt");
+    expect(modal()?.textContent).toContain("notes");
+    await press(modal()!.querySelector("button"), "Close");
+    expect(q("[data-instructions-skills-list] [data-extension-pending]")).not.toBeNull();
+  });
+
+  it("routes a loose document through regular upload without activating it", async () => {
+    render({ initialPill: "skills" });
+    await flush();
+    request.mockResolvedValueOnce({ items: [] });
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    const file = new File(["notes"], "notes.md");
+    Object.defineProperty(event, "dataTransfer", { value: { items: [
+      { kind: "file", webkitGetAsEntry: () => ({ isFile: true }), getAsFile: () => file },
+    ] } });
+    await act(async () => { q("[data-instructions-skills]")!.dispatchEvent(event); });
+    await flush();
+    expect(uploads()).toEqual([{ mode: "preview", files: [{ name: "notes.md", data: btoa("notes") }] }]);
+    expect(modal()).toBeNull();
+  });
+
+  it("shows instructions first and keeps the original metadata available", async () => {
+    await drop();
+    expect(modal()?.querySelector("pre")?.textContent).toBe("Instructions for draft");
+    expect(modal()?.textContent).toContain("license: example");
+  });
+
+  it("starts each skill's text at its first line when the file leaves blank lines around it", async () => {
+    await drop(0, 0, name => "---\nname: " + name + "\n---\n\n# " + name + "\n\n  1. Write first.\n\n");
+    expect(Array.from(modal()!.querySelectorAll("pre"), el => el.textContent)).toEqual(["# draft\n\n  1. Write first.", "# edit\n\n  1. Write first."]);
+    expect(modal()?.querySelector("details details code")?.textContent).toBe("---\nname: draft\n---\n");
+    expect(modal()?.querySelector("[data-extension-counts]")?.className).toContain("[overflow-wrap:normal]");
+  });
+
+  it("reads every batch, shows each text and the inventory, and declines without changing skills", async () => {
+    await drop();
+    expect(uploads()).toMatchObject([{ mode: "preview", extension: true, files: [{ files: [
+      { path: "skills/draft/SKILL.md" }, { path: "skills/edit/SKILL.md" },
+    ] }] }]);
+    expect(modal()?.textContent).toContain("2skills1command1file left aside");
+    expect(modal()?.textContent).toContain("/outline");
+    expect(modal()?.textContent).toContain("index.txt");
+    expect(Array.from(modal()!.querySelectorAll("pre"), el => el.textContent)).toEqual(["Instructions for draft", "Instructions for edit"]);
+    await press(modal()!.querySelector("button"), "Close");
+    expect(modal()).toBeNull();
+    await press(q('[data-instructions-pill="rules"]'), "Rules");
+    await press(q('[data-instructions-pill="skills"]'), "Skills");
+    expect(q("[data-extension-pending]")?.textContent).toContain("To read");
+    await press(q("[data-extension-pending]"), "To read");
+    await press(modal()!.querySelector("[data-bot-page-modal-footer] button"), "Decline");
+    expect(q("[data-extension-pending]")).toBeNull();
+    expect(uploads()).toHaveLength(1);
+    expect(container.querySelectorAll("[data-instructions-skill]")).toHaveLength(2);
+  });
+
+  it("installs only the reviewed bytes, refreshes the switches and clears the pending row", async () => {
+    await drop();
+    request.mockResolvedValueOnce({ installed: ["draft", "edit"] });
+    const add = modal()!.querySelector("[data-bot-page-modal-footer] button:last-child");
+    expect(add?.textContent).toContain("Add 2 skills");
+    await press(add, "Add");
+    expect(uploads()).toEqual([uploads()[0], { ...uploads()[0], mode: "install" }]);
+    expect(request.mock.calls.at(-1)?.[0]).toBe(`/api/bots/${bot.id}/skills`);
+    expect(q("[data-extension-pending]")).toBeNull();
+    expect(modal()).toBeNull();
   });
 });
 
@@ -347,24 +466,36 @@ describe("Knowledge detail windows", () => {
 
   // The shared extension reader owns traversal and preview. The empty state
   // must leave both kinds of drop available to that enclosing surface.
+  // That reader now encloses this pane, so the same drop is also followed to its one result:
+  // a folder opens the review, a file takes the ordinary upload, and nothing is installed.
   it.each(["file", "folder"])("leaves a dropped %s to the shared Skills surface", async (kind) => {
     request.mockResolvedValueOnce({ ...SKILLS, skills: [] });
     render({ initialPill: "skills" });
     await flush();
     const receive = vi.fn();
     const pane = q("[data-instructions-skills]")!;
-    pane.parentElement!.addEventListener("drop", receive, { once: true });
+    pane.addEventListener("drop", receive, { once: true });
     const drop = new Event("drop", { bubbles: true, cancelable: true });
-    const entry = { isDirectory: kind === "folder", createReader: vi.fn(() => ({ readEntries: (done: (batch: never[]) => void) => done([]) })) };
+    const entry = { name: "kit", isDirectory: kind === "folder", createReader: vi.fn(() => ({ readEntries: (done: (batch: never[]) => void) => done([]) })) };
     Object.defineProperty(drop, "dataTransfer", { value: {
       items: [{ kind: "file", webkitGetAsEntry: () => entry }], files: [new File([skillText], "SKILL.md")],
     } });
     request.mockClear();
+    if (kind === "file") request.mockResolvedValueOnce({ items: [] });
     await act(async () => { pane.querySelector("button")!.dispatchEvent(drop); });
+    await flush();
     expect(receive).toHaveBeenCalledOnce();
-    expect(drop.defaultPrevented).toBe(false);
-    expect(entry.createReader).not.toHaveBeenCalled();
-    expect(request).not.toHaveBeenCalled();
+    expect(drop.defaultPrevented).toBe(true);
+    const sent = request.mock.calls.flatMap(([path, init]) => path.endsWith("/skill-upload") ? [JSON.parse(String(init?.body))] : []);
+    if (kind === "folder") {
+      expect(entry.createReader).toHaveBeenCalledOnce();
+      expect(sent).toEqual([]);
+      expect(modal("extension")!.textContent).toContain("No SKILL.md in this folder.");
+    } else {
+      expect(entry.createReader).not.toHaveBeenCalled();
+      expect(sent).toEqual([{ mode: "preview", files: [{ name: "SKILL.md", data: btoa(skillText) }] }]);
+      expect(modal("extension")).toBeNull();
+    }
   });
 
   it("counts a replacement once and ignores lines shifted by an insertion", async () => {

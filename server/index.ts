@@ -26056,7 +26056,7 @@ ROUTES.push(createBotSkillUploadRoutes({
     if (!bot) return [];
     return [...new Set([...listSkills(botId).map((skill) => skill.name), ...(bot.assignedSkills ?? [])])];
   },
-  install: (botId, source, files) => installSkill(botId, source, files),
+  install: (botId, source, files, enabled) => installSkill(botId, source, files, undefined, enabled),
   audit: (auth, req, row) => {
     if (DESKTOP_MANAGED || !adminActivityRecording()) return;
     appendAdminAction(DATA_DIR, {
@@ -26064,7 +26064,7 @@ ROUTES.push(createBotSkillUploadRoutes({
       action: "bot.skill-upload",
       target: { kind: "bot", id: row.botId, ...(store.bot(row.botId)?.name ? { name: store.bot(row.botId)!.name } : {}) },
       changed: row.names.map((name) => `skills.${name}`),
-      after: { skills: row.names, files: row.files, enabled: false },
+      after: { skills: row.names, files: row.files, enabled: row.enabled },
       actor: adminActorFor(auth, req)
     });
   }

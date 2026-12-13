@@ -87,6 +87,7 @@ export interface SkillUploadItem {
 export interface SkillUploadFile {
   name: string;
   data: Buffer;
+  extensionPath?: string;
 }
 
 /** The file name as shown: its last segment, one line, bounded. */
@@ -216,10 +217,11 @@ export function readSkillUpload(files: readonly SkillUploadFile[], existing: Ite
     else if (!/\.(?:md|markdown)$/i.test(name)) {
       item.errors.push({ code: "type", detail: `${name} is neither a SKILL.md file nor a .zip` });
     } else {
-      const text = skillText(file.data, name);
+      const path = file.extensionPath ?? name;
+      const text = skillText(file.data, path);
       if ("code" in text) item.errors.push(text);
       else {
-        const found = candidate(text.text, name, []);
+        const found = candidate(text.text, path, []);
         if ("code" in found) item.errors.push(found);
         else item.skills.push(found);
       }
@@ -241,8 +243,8 @@ export function readSkillUpload(files: readonly SkillUploadFile[], existing: Ite
   });
 }
 
-/** An item as the editor's preview reads it: no file contents. */
-export function previewItem(item: SkillUploadItem) {
+/** Only a reviewed extension includes the skill instructions. */
+export function previewItem(item: SkillUploadItem, extension = false) {
   return {
     file: item.file,
     kind: item.kind,
@@ -253,6 +255,7 @@ export function previewItem(item: SkillUploadItem) {
       name: skill.name,
       description: skill.description,
       path: skill.path,
+      ...(extension ? { text: skill.files.find(file => file.path === "SKILL.md")?.content } : {}),
       bytes: skill.bytes,
       warnings: skill.warnings,
       skippedFiles: skill.skippedFiles.slice(0, 50),

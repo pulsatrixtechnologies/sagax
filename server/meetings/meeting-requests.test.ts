@@ -99,13 +99,42 @@ describe("meeting requests", () => {
     expect(t.runs).toHaveLength(1);
   });
 
-  it("says Zoom and Teams are not supported yet, and never joins them", async () => {
+  // Zoom now has a guest adapter. Keep the unsupported-provider refusal covered with Teams.
+  it("keeps Zoom approval and notes on one request across repeated decisions", async () => {
     const t = setup(); cleanups.push(t.cleanup);
     const result = t.service.submit({ botId: "bot-1", threadId: "t1", url: "https://zoom.us/j/12345678901", reason: "" });
-    expect(result).toMatchObject({ supported: false, provider: "zoom" });
+    expect(result).toMatchObject({ supported: true, provider: "zoom" });
+    expect(t.card().ownerRule?.scope).toEqual({ provider: "zoom" });
+    const requestId = t.card().requestId!;
+    const args = { threadId: "t1", requestId, behavior: "allow" as const, principalId: "p" };
+    await t.service.resolve(args);
+    await t.service.resolve(args);
+    expect(t.runs).toHaveLength(1);
+    t.finish({ status: "ended", recorded: true, lines: [{ at: 1, text: "Next week." }] });
+    await flush();
+    expect(t.card().meetingRequest).toMatchObject({ requestId, status: "ended" });
+    expect(t.summaries).toHaveLength(1);
+    expect(t.summaries[0]?.prompt).toContain("Next week.");
+  });
+
+  it("says Teams meetings are not supported yet, and never joins them", async () => {
+    const t = setup(); cleanups.push(t.cleanup);
+    const result = t.service.submit({ botId: "bot-1", threadId: "t1", url: "https://teams.live.com/meet/12345678901", reason: "" });
+    expect(result).toMatchObject({ supported: false, provider: "teams" });
+    expect(t.card().meetingRequest.detail).toMatch(/Microsoft Teams meetings are not supported yet.*Google Meet and Zoom/);
     const requestId = t.card().requestId!;
     expect(await t.service.resolve({ threadId: "t1", requestId, behavior: "allow", principalId: "p" })).toMatchObject({ outcome: "rejected" });
     expect(t.runs).toHaveLength(0);
+  });
+
+  it("checks the approved Zoom destination again before allocating a browser", async () => {
+    let opened = false;
+    const t = setup({ openBrowser: async () => { opened = true; throw new Error("unexpected launch"); } });
+    cleanups.push(t.cleanup);
+    t.service.submit({ botId: "bot-1", threadId: "t1", url: "https://zoom.us/j/12345678901", reason: "" });
+    t.card().meetingRequest.url = "https://zoom.us.example.org/j/12345678901";
+    await t.service.resolve({ threadId: "t1", requestId: t.card().requestId!, behavior: "allow", principalId: "p" });
+    expect(opened).toBe(false);
   });
 
   it("refuses a link that is no meeting", () => {

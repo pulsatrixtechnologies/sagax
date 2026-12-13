@@ -14,9 +14,8 @@ export interface MeetingLink {
   code: string;
 }
 
-/** Providers whose join flow ships today. Zoom and Teams links are
- * recognized, and the card says they are not supported yet. */
-export const SUPPORTED_MEETING_PROVIDERS: ReadonlySet<MeetingProvider> = new Set(["google-meet"]);
+/** Providers whose join flow ships today. */
+export const SUPPORTED_MEETING_PROVIDERS: ReadonlySet<MeetingProvider> = new Set(["google-meet", "zoom"]);
 
 export const MEETING_PROVIDER_LABELS: Readonly<Record<MeetingProvider, string>> = {
   "google-meet": "Google Meet",
@@ -24,8 +23,12 @@ export const MEETING_PROVIDER_LABELS: Readonly<Record<MeetingProvider, string>> 
   teams: "Microsoft Teams",
 };
 
+export function supportedMeetingProviders(locale: string): string {
+  return new Intl.ListFormat(locale).format(Array.from(SUPPORTED_MEETING_PROVIDERS, provider => MEETING_PROVIDER_LABELS[provider]));
+}
+
 const MEET_CODE = /^\/([a-z]{3}-[a-z]{4}-[a-z]{3})\/?$/;
-const ZOOM_JOIN = /^\/(?:j|wc\/join|wc|s)\/(\d{9,11})(?:\/join)?\/?$/;
+const ZOOM_JOIN = /^\/(?:(?:j|wc\/join)\/(\d{9,11})|wc\/(\d{9,11})\/join)\/?$/;
 
 function parseUrl(raw: string): URL | null {
   try {
@@ -53,9 +56,11 @@ export function parseMeetingUrl(raw: string): MeetingLink | null {
   if (host === "zoom.us" || host.endsWith(".zoom.us")) {
     const match = url.pathname.match(ZOOM_JOIN);
     if (!match) return null;
-    const pwd = url.searchParams.get("pwd");
-    const safePwd = pwd && /^[A-Za-z0-9._-]{1,128}$/.test(pwd) ? `?pwd=${pwd}` : "";
-    return { provider: "zoom", url: `https://${host}/j/${match[1]}${safePwd}`, code: match[1]! };
+    const code = match[1] ?? match[2]!;
+    const passwords = url.searchParams.getAll("pwd");
+    const pwd = passwords[0];
+    if (passwords.length > 1 || (pwd !== undefined && !/^[A-Za-z0-9._-]{1,128}$/.test(pwd))) return null;
+    return { provider: "zoom", url: `https://${host}/j/${code}${pwd ? `?pwd=${pwd}` : ""}`, code };
   }
   if (host === "teams.microsoft.com" || host === "teams.live.com") {
     if (!/^\/(?:l\/meetup-join\/|meet\/)/.test(url.pathname)) return null;

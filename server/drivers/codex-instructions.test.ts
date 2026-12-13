@@ -9,6 +9,15 @@ const receiptPath = (key: string, nativeThreadId: string) =>
   join(DATA_DIR, "codex-instructions", `${createHash("sha256").update(JSON.stringify([key, nativeThreadId])).digest("hex")}.sha256`);
 
 describe("Codex effective developer instructions", () => {
+  it("recommends updating only for the rejected instruction variant", async () => {
+    for (const method of ["thread/inject_items", "sample/action"]) {
+      const error = new Error("Unknown variant `" + method + "`");
+      const request = vi.fn().mockRejectedValue(error);
+      await expect(syncCodexInstructions(randomUUID(), "native", "outline", "", true, request))
+        .rejects.toThrow(method === "thread/inject_items" ? "Update Codex and retry" : error);
+    }
+  });
+
   it("preserves native rules after bot rules, including when bot rules are removed", () => {
     const config = { developer_instructions: "Native rules." };
     expect(codexDeveloperInstructions(config, "Bot rules.")).toBe("Bot rules.\n\nNative rules.");

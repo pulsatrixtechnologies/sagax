@@ -218,6 +218,9 @@ describe("the engines' recorded status", () => {
         update: { title: "t", message: "m", command: "c" } });
     expect(snapshotFrom({ state: "maybe" })).toBeNull();
     expect(snapshotFrom(undefined)).toBeNull();
+    const reasonCode = { code: "cli-not-found", params: { cli: "orchard" } };
+    expect(snapshotFrom({ state: "unavailable", reasonCode })?.reasonCode).toEqual(reasonCode);
+    expect(snapshotFrom({ state: "unavailable", reasonCode: { code: "future" } })?.reasonCode).toBeUndefined();
   });
 
   it("orders the engines by how many selections name them", () => {

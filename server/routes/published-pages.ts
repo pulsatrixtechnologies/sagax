@@ -848,12 +848,12 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     if (path !== "/api/pages" && !path.startsWith("/api/pages/")) return PASS;
     res.setHeader("cache-control", "no-store");
     if (!deps.isPerson(auth)) return json(res, 403, { error: "Only a signed-in person manages published pages.", code: "person_only" });
+    if (path === "/api/pages" && method === "GET") {
+      return json(res, 200, { pages: publishedPageList(deps, auth, url.searchParams.get("include") === "shared", (page) => wire(page, req)) });
+    }
     if (isPageSessionPath(path)) {
       const session = await handlePageSession(deps, { req, res, method, auth, json }, path);
       if (session !== PASS) return session;
-    }
-    if (path === "/api/pages" && method === "GET") {
-      return json(res, 200, { pages: publishedPageList(deps, auth, url.searchParams.get("include") === "shared", (page) => wire(page, req)) });
     }
     if (path === "/api/pages/policy") return method === "GET" ? json(res, 200, deps.pages.policy()) : PASS;
     // the starter apps (#6381), in their own module
@@ -910,7 +910,11 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       || (method === "DELETE" && /^\/api\/pages\/([\w-]+)\/threads\/([\w-]+)\/replies\/([\w-]+)$/.exec(path) && { route: "removeReply", match: /^\/api\/pages\/([\w-]+)\/threads\/([\w-]+)\/replies\/([\w-]+)$/.exec(path)! })
       || null;
     if (thread) return pageThreads(deps, { req, res, method, auth, json, readBody }, thread);
-    const match = /^\/api\/pages\/([\w-]+)(?:\/(publish|decline|revoke)|\/versions\/(\d+))?$/.exec(path);
+    // A single Page read needs its own policy ahead of the mixed action pattern.
+    const read = method === "GET" && /^\/api\/pages\/([\w-]+)$/.exec(path);
+    // Keep the existing action and version matcher for all other requests.
+    const match = read ||
+      /^\/api\/pages\/([\w-]+)(?:\/(publish|decline|revoke)|\/versions\/(\d+))?$/.exec(path);
     if (!match) return PASS;
     const page = deps.pages.get(match[1]!);
     const owned = page ? mine(auth, page) : false;

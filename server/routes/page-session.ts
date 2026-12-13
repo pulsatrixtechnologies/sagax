@@ -26,8 +26,13 @@ import { PASS, type RouteContext } from "./table.ts";
 
 export const PAGE_SESSION_ROUTE = /^\/api\/pages\/([\w-]+)\/session$/;
 
+function matchPageSession(method: string, path: string) {
+  if (method !== "GET" && method !== "DELETE") return null;
+  return PAGE_SESSION_ROUTE.exec(path);
+}
+
 export function isPageSessionPath(path: string): boolean {
-  return PAGE_SESSION_ROUTE.test(path);
+  return matchPageSession("GET", path) !== null;
 }
 
 type Upgrade = { socket: Socket; head: Buffer; release(): void };
@@ -100,8 +105,7 @@ export async function handlePageSession(
   ctx: Pick<RouteContext, "req" | "res" | "method" | "auth" | "json">,
   path: string,
 ): Promise<typeof PASS | void> {
-  if (ctx.method !== "GET" && ctx.method !== "DELETE") return PASS;
-  const match = PAGE_SESSION_ROUTE.exec(path);
+  const match = matchPageSession(ctx.method, path);
   if (!match || !deps.sessions) return PASS;
   const { req, res, auth, json } = ctx;
   const page = deps.pages.get(match[1]!);

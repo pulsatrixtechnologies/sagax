@@ -71,7 +71,7 @@ enum DesktopMenuStyle {
     var width: CGFloat {
         switch self {
         case .standard: 228
-        case .section: 220
+        case .section: 228 // min-w-[228px] on the menu family (menu-look.ts), DOM dump 10 of 2026-12-13
         case .profile: 228 // min-w-[228px] (SidebarProfileMenu.tsx), measured on 11
         case .new: 240
         }
@@ -400,9 +400,14 @@ struct DesktopMenuLayer: View {
         }
     }
 
-    /// Kept 8 pt inside the window, as `BotContextMenu` clamps it.
+    /// Kept 8 pt inside the window, as `useMenuInWindow` (menu-look.tsx)
+    /// keeps it: a menu that would leave the bottom opens upward when that
+    /// side has more room, then every edge is clamped.
     static func origin(_ request: DesktopMenuRequest, size: CGSize, in bounds: CGSize) -> CGPoint {
-        let y = request.opensUp ? request.anchor.y - size.height : request.anchor.y
+        let roomBelow = bounds.height - request.anchor.y - 8
+        let roomAbove = request.anchor.y - 8
+        let flipsUp = request.opensUp || (size.height > roomBelow && roomAbove > roomBelow)
+        let y = flipsUp ? request.anchor.y - size.height : request.anchor.y
         return CGPoint(
             x: max(8, min(request.anchor.x, bounds.width - size.width - 8)),
             y: max(8, min(y, bounds.height - size.height - 8))
@@ -479,6 +484,20 @@ struct DesktopSidebarMenus {
             return out
         }
         if let move = moveBot(bot) { out.append(move) }
+        // sidebar.bot.markUnread / markRead (Sidebar.tsx, #4639): under Move
+        // to; the bell wears its dot while the bot is read, as on the Mac.
+        // New window (the Mac's next row) is the chat header's, lot L17.
+        let unread = bot.unread == true
+        out.append(DesktopMenuEntry(
+            id: unread ? "mark-read" : "mark-unread",
+            title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
+            icon: unread ? .bell : .bellDot, kind: .action {
+                if unread {
+                    Task { await session.markRead(.bot(bot)) }
+                } else {
+                    model.threadActions.markUnread(bot, session: session)
+                }
+            }))
         // sidebar.select.start: the multi-select starts with this bot
         out.append(DesktopMenuEntry(id: "select", title: String(localized: "Select"), icon: .listChecks, kind: .action {
             model.selection.start(with: bot.id)
@@ -662,6 +681,20 @@ struct DesktopSidebarMenus {
         let actions = model.sectionActions
         let name = SidebarSectionID.userName(id)
         var out: [DesktopMenuEntry] = []
+        // Move up and Move down: a person's own sections (the org menu) and,
+        // since the Mac's TeamMenuItems takes them (SidebarOverlays.tsx,
+        // `teamMove`), a team's too. The order is the sidebar's saved one.
+        var moves: [DesktopMenuEntry] = []
+        if let name, layout.canMove(name, by: -1) {
+            moves.append(DesktopMenuEntry(id: "up", title: String(localized: "Move up"), icon: .arrowUp, kind: .action {
+                prefs.moveSection(session, name, by: -1)
+            }))
+        }
+        if let name, layout.canMove(name, by: 1) {
+            moves.append(DesktopMenuEntry(id: "down", title: String(localized: "Move down"), icon: .arrowDown, kind: .action {
+                prefs.moveSection(session, name, by: 1)
+            }))
+        }
         if layout.personal {
             out.append(DesktopMenuEntry(id: "new", title: String(localized: "New section…"), icon: .plus, kind: .action { actions.startNew() }))
             if let name {
@@ -673,24 +706,14 @@ struct DesktopSidebarMenus {
             out.append(DesktopMenuEntry(id: "add-bots", title: String(localized: "Add bots"), icon: .users, kind: .action {
                 actions.startEditingBots(name)
             }))
+            // TeamMenuItems: Add bots, Move up, Move down, then Rename.
+            // "Set for all bots in this team…" waits for its dialog (L10).
+            out += moves
             out.append(DesktopMenuEntry(id: "rename", title: String(localized: "Rename team"), icon: .pencil, kind: .action {
                 actions.startRename(name, personal: false)
             }))
             out.append(DesktopMenuEntry(id: "share", title: String(localized: "Share team…"), icon: .share, kind: .action {
                 model.sharingTeam = name
-            }))
-        }
-        // A team's menu is Add bots, Rename, Share, Delete (TeamMenuItems);
-        // a person's own sections also move up and down (the org menu).
-        var moves: [DesktopMenuEntry] = []
-        if let name, layout.personal, layout.canMove(name, by: -1) {
-            moves.append(DesktopMenuEntry(id: "up", title: String(localized: "Move up"), icon: .arrowUp, kind: .action {
-                prefs.moveSection(session, name, by: -1)
-            }))
-        }
-        if let name, layout.personal, layout.canMove(name, by: 1) {
-            moves.append(DesktopMenuEntry(id: "down", title: String(localized: "Move down"), icon: .arrowDown, kind: .action {
-                prefs.moveSection(session, name, by: 1)
             }))
         }
         let delete: DesktopMenuEntry?
@@ -706,7 +729,8 @@ struct DesktopSidebarMenus {
             delete = nil
         }
         if let delete { out.append(delete) }
-        if !moves.isEmpty {
+        // a person's own sections keep their moves under a line (the org menu)
+        if layout.personal, !moves.isEmpty {
             if !out.isEmpty { out.append(.divider("moves")) }
             out += moves
         }

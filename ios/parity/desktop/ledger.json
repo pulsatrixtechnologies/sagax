@@ -749,8 +749,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "No \"team settings for all\" item (Mac `onSetForAll`). iPad shows Move up and Move down only in personal sections; the Mac team menu takes them as optional props for teams as well. Opened by long press (system context menu, `DesktopMenuItems`), not a custom popover."
+   "verifiedAt": "4dded8b431",
+   "note": "2026-12-13: a team's menu now has Move up and Move down under Add bots, as the Mac's TeamMenuItems (the sidebar's saved order), and is 228 wide (the family's minimum). Still missing: \"Set for all bots in this team…\" (its dialog is LB-351, lot L10). Opened by long press (system context menu, `DesktopMenuItems`), not a custom popover. (was: No \"team settings for all\" item (Mac `onSetForAll`). iPad shows Move up and Move down only in personal sections; the Mac team menu takes them as optional props for teams as well. Opened by long press (system context menu, `DesktopMenuItems`), not a custom popover.)"
   },
   {
    "id": "SH-046",
@@ -859,8 +859,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Missing on iPad: Mark as Unread / read, New window, Archive all threads, Delete all threads. Share opens a `sagax://` link sheet (Mac opens the bot editor on its Sharing page). Rest of the order matches."
+   "verifiedAt": "4dded8b431",
+   "note": "2026-12-13: Mark as Unread / Mark as Read is in the menu, under Move to, as on the Mac. Still missing: New window (SH-171, lot L17), Archive all threads, Delete all threads. Share opens a `sagax://` link sheet (Mac opens the bot editor on its Sharing page). Rest of the order matches. (was: Missing on iPad: Mark as Unread / read, New window, Archive all threads, Delete all threads. Share opens a `sagax://` link sheet (Mac opens the bot editor on its Sharing page). Rest of the order matches.)"
   },
   {
    "id": "SH-053",

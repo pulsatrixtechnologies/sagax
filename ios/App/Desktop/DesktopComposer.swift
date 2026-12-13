@@ -451,6 +451,10 @@ struct DesktopComposerPill: View {
             .tint(theme.focus)
             // `px-1` on the field, 4 pt after the + (the text starts at 388)
             .padding(.leading, 5)
+            // `px-1` at the end too: the Mac's text stops 8 pt before the
+            // model chip (398.1 pt of text in a 712 pt pill at 1024x1366,
+            // where a draft wrapped one word later here, 2026-12-13)
+            .padding(.trailing, 4)
             .padding(.vertical, 6 + DesktopChatMetrics.composerHalfLeading(theme))
             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             .focused(focused)

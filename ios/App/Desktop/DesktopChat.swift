@@ -112,7 +112,9 @@ struct DesktopChatColumn: View {
         // the transcript column: px-4 inside the content, at most 960. The
         // bot's ongoing activities are in the panel's Details (#483), not
         // in a rail beside the chat.
-        let column = min(DesktopShellRules.chatColumn, width - 40)
+        // 16 on each side (`px-4`): in a 554 pt pane (834x1194) the Mac's
+        // column is 522 and a bubble at most 417.6; 40 here made it 411
+        let column = min(DesktopShellRules.chatColumn, width - 2 * Theme.Chat.bubbleLeading)
         let stack = NavigationStack {
             AnyView(ChatView(chat: chat))
         }

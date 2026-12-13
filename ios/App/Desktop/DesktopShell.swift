@@ -1121,13 +1121,13 @@ private struct DesktopShellRouting: ViewModifier {
         case .sidebarBotMenu:
             // the reference moves the pointer away after the click: no hover
             guard let aurora = bot("Aurora") else { return }
-            model.menu = DesktopMenuRequest(kind: .bot(aurora.id), anchor: CGPoint(x: 235, y: 385))
+            model.menu = DesktopMenuRequest(kind: .bot(aurora.id), anchor: CGPoint(x: 234, y: 387))
         case .sidebarBotContextMenu:
             guard let helix = bot("Helix") else { return }
-            model.menu = DesktopMenuRequest(kind: .bot(helix.id), anchor: CGPoint(x: 76, y: 418))
+            model.menu = DesktopMenuRequest(kind: .bot(helix.id), anchor: CGPoint(x: 82, y: 421))
         case .sidebarSectionMenu:
             guard let aurora = bot("Aurora"), let team = aurora.section, !team.isEmpty else { return }
-            model.menu = DesktopMenuRequest(kind: .section(SidebarSectionID.user(team)), anchor: CGPoint(x: 68, y: 322))
+            model.menu = DesktopMenuRequest(kind: .section(SidebarSectionID.user(team)), anchor: CGPoint(x: 128, y: 326))
         case .sidebarProfileMenu:
             // 4 pt over the 46 pt account row (16 pt from the bottom), on its
             // leading edge: where a tap on the row opens it

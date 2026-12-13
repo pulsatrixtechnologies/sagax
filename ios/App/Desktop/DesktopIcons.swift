@@ -9,7 +9,7 @@ import CompanionCore
 
 enum DesktopIcon: String, CaseIterable {
     case plus, panelLeftClose, panelLeftOpen, panelLeft, appWindow, search, chevronRight, network, calendarDays, puzzle, library
-    case ellipsis, pin, pinOff, folderPlus, folderInput, bellDot, pencil, clipboardCopy, eyeOff, trash
+    case ellipsis, pin, pinOff, folderPlus, folderInput, bellDot, bell, pencil, clipboardCopy, eyeOff, trash
     case logOut
     case users, lock, share, smartphone, settings, keyboard, info, help, squarePen, star, arrowLeftRight, arrowUp, arrowDown, eye
     // the bot panel (I4b)
@@ -90,6 +90,9 @@ enum DesktopIcon: String, CaseIterable {
         case .folderInput:
             ["M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",
              "M2 13h10", "m9 16 3-3-3-3"]
+        case .bell:
+            ["M10.268 21a2 2 0 0 0 3.464 0",
+             "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"]
         case .bellDot:
             ["M10.268 21a2 2 0 0 0 3.464 0",
              "M13.916 2.314A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.74 7.327A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673 9 9 0 0 1-.585-.665",
@@ -223,6 +226,7 @@ enum DesktopIcon: String, CaseIterable {
         case .folderPlus: "folder.badge.plus"
         case .folderInput: "folder"
         case .bellDot: "bell.badge"
+        case .bell: "bell"
         case .pencil: "pencil"
         case .clipboardCopy: "doc.on.clipboard"
         case .eyeOff: "eye.slash"

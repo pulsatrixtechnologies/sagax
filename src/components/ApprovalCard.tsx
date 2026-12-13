@@ -102,6 +102,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction === "rotate_webhook_key") return t("approval.status.routineUpdated");
   if (routineAction) return t(ROUTINE_SETTLED_LABEL[routineAction]);
+  if (card.skillRequest?.batch?.length) return t("approval.status.allowed");
   const skillAction = card.skillRequest?.action;
   if (skillAction) return t(SKILL_SETTLED_LABEL[skillAction]);
   if (card.profileRequest) return t("approval.status.profileUpdated");
@@ -362,6 +363,8 @@ function AppliedChangeLine({
 /** What a settled proposal acted on, after its outcome on the compact row:
  * the skill, the routine or the bot by name, else its summary line. */
 function proposalTarget(card: OptionCardData): string | undefined {
+  const batch = card.skillRequest?.batch;
+  if (batch && batch.length > 1) return batch.map((item) => item.name).join(", ");
   if (card.skillRequest?.name) return card.skillRequest.name;
   const routine = card.routineRequest?.operation;
   if (routine?.action === "create" && routine.routine.name) return routine.routine.name;
@@ -425,6 +428,8 @@ export function ApprovalCard({
   const isProposal = isRoutineRequest || isSkillRequest || isProfileRequest || isRuleRequest || isTeamSetup;
   const view = isProposal ? undefined : toolApprovalView(card, bot?.name);
   const proposalTitle = approvalProposalTitle(card, bot?.name);
+  const batch = card.skillRequest?.batch;
+  const batchMany = Boolean(batch && batch.length > 1);
   const open = !settled && !expired;
 
   // Answered or expired, a tool approval is a one-line receipt (#455) that
@@ -527,8 +532,10 @@ export function ApprovalCard({
       >
         {() => (
           <div className="flex flex-col text-[12.5px] text-ink-secondary">
-            <div className="text-ink">{proposalTitle}</div>
-            {body}
+            {!batchMany && <div className="text-ink">{proposalTitle}</div>}
+            {settled && batchMany && batch?.some(item => item.outcome === "waiting")
+              ? <span role="status">{t("approvals.loading")}</span>
+              : body}
             {insets}
           </div>
         )}
@@ -546,11 +553,13 @@ export function ApprovalCard({
       <ApprovalHeading
         title={card.skillRequest ? (
           <span className="flex flex-col">
-            <span className="text-[12px] font-normal text-ink-tertiary">{proposalTitle}</span>
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <BookOpen size={15} aria-hidden="true" className="shrink-0 text-accent" />
-              <span className="min-w-0 truncate">{card.skillRequest.name}</span>
-            </span>
+            <span className="text-[12px] font-normal text-ink-tertiary">{batchMany ? t("approval.skillBatch.title") : proposalTitle}</span>
+            {!batchMany && (
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <BookOpen size={15} aria-hidden="true" className="shrink-0 text-accent" />
+                <span className="min-w-0 truncate">{card.skillRequest.name}</span>
+              </span>
+            )}
           </span>
         ) : proposalTitle}
       />

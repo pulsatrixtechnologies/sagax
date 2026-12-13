@@ -101,6 +101,8 @@ export interface GroupsHttpDeps {
   revokeInternalCapabilitiesForThread(threadId: string): void;
   rejectDeletedThreadSkillStages(cleanups: Array<{ botId: string; stagedId: string }>): void;
   groupPostAllowed(group: { id?: unknown; humanIds?: string[]; section?: unknown; peopleDm?: boolean }, viewerId: string | undefined): boolean;
+  /** Where room plan revisions are kept. Absent in tests that never touch the plan. */
+  dataDir?: string;
   misuseActor(principalId: string | undefined, origin?: string): { triage: boolean; principalId?: string };
   usageTriggerFor(auth: RequestAuth): UsageTrigger | undefined;
   assertSpendCap(): void;

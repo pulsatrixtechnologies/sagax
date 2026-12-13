@@ -218,6 +218,9 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 });
               }
               const response = await respond();
+              if (response?.skillReceipt) {
+                rawDispatch({ type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: response.skillReceipt });
+              }
               if (response?.settlementPending && typeof response.message === "string") {
                 showError(new Error(response.message));
               }

@@ -1,9 +1,19 @@
 // @ts-nocheck
 /** resolveSkillRequest (#1388). Pure move from server/index.ts. */
+import type { SkillRequestCardData } from "../../shared/skill-request.ts";
+import { skillBatchCopy } from "./skillCardCopy.ts";
+import { settleSkillBatch } from "../skills/skill-batch.ts";
 import { applyStagedSkillWrite, getStagedSkillWrite } from "../skills/skills.ts";
 import { createHash } from "node:crypto";
 import { noteLearnedSkillDecision } from "../skills/learned-skill-reminder.ts";
 export type Host = Record<string, any>;
+
+// Return only the fields settlement owns. The live patch can arrive before
+// the HTTP response with additional attribution or saved rule information.
+function skillReceipt(card: { title: string; subtitle?: string; answered: string; dismissed?: boolean; skillRequest: SkillRequestCardData }) {
+  const { title, subtitle, answered, skillRequest, dismissed } = card;
+  return { title, subtitle, answered, skillRequest, dismissed };
+}
 
 export function createResolveSkillRequest(getHost: () => Host): any {
 function resolveSkillRequest(args: {
@@ -19,7 +29,7 @@ function resolveSkillRequest(args: {
 }):
   | { claimed: false }
   | { claimed: true; status: number; error: string }
-  | { claimed: true; outcome: "allowed-once" | "rejected"; alreadySettled?: true } {
+  | { claimed: true; outcome: "allowed-once" | "rejected"; alreadySettled?: true; skillReceipt?: ReturnType<typeof skillReceipt> } {
   const host = getHost();
   const { DATA_DIR, appendDecision, rejectStagedSkillWrite } = host;
   const message = host.store.messagesFor(args.threadId).find(
@@ -30,6 +40,49 @@ function resolveSkillRequest(args: {
   if (!request || !card || !message) return { claimed: false };
   if (request.botId !== args.botId) {
     return { claimed: true, status: 403, error: "this skill request belongs to a different bot" };
+  }
+  if (Array.isArray(request.batch) && request.batch.length > 1) {
+    if (card.answered || card.dismissed) {
+      return {
+        claimed: true, outcome: card.answered === "allow" ? "allowed-once" : "rejected", alreadySettled: true,
+        ...(card.answered ? { skillReceipt: skillReceipt(card) } : {}),
+      };
+    }
+    const settled = settleSkillBatch({
+      behavior: args.behavior === "allow" ? "allow" : "deny",
+      reviewedSha256: args.reviewedSha256,
+      items: request.batch,
+      apply: (item) => {
+        const applied = applyStagedSkillWrite(args.botId, item.stagedId, { expectedSha256: item.sha256 });
+        if (applied && typeof applied === "object" && "error" in applied) return { ok: false, error: String(applied.error) };
+        return { ok: true };
+      },
+      reject: (item) => { rejectStagedSkillWrite(args.botId, item.stagedId); },
+    });
+    if (!settled.ok) return { claimed: true, status: 409, error: settled.error };
+    const receipt = skillBatchCopy(settled.items, true);
+    const patched = host.store.patchMessage(args.threadId, message.id, {
+      card: {
+        ...card,
+        ...receipt,
+        skillRequest: { ...request, batch: settled.items },
+        answered: args.behavior === "allow" ? "allow" : "deny",
+        dismissed: false,
+        held: undefined,
+      },
+    });
+    if (!patched) return { claimed: true, status: 409, error: "the learned-skill approval card is no longer available" };
+    appendDecision(DATA_DIR, {
+      threadId: args.threadId,
+      requestId: args.requestId,
+      botId: args.botId,
+      botName: args.botName,
+      tool: card.tool,
+      summary: receipt.subtitle,
+      decision: args.behavior === "allow" ? "user-approved" : "user-denied",
+      source: "user",
+    });
+    return { claimed: true, outcome: args.behavior === "allow" ? "allowed-once" : "rejected", skillReceipt: skillReceipt(patched.card) };
   }
   if (card.answered || card.dismissed) {
     // Settlement is durable before cleanup. Retry cleanup for either outcome

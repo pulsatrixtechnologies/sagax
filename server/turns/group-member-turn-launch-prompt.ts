@@ -10,6 +10,7 @@ import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { roomPeopleLine } from "../rooms/room-ask-cards.ts";
+import { currentRoomPlan, roomPlanExcerpt } from "../rooms/room-plan-versions.ts";
 import { localModelPrompt } from "../context/compact-prompt.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
@@ -107,6 +108,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     workspaceCwdPrompt,
     workspaceLocationsPrompt,
     cfg,
+    DATA_DIR,
   } = host;
 
   return async function buildRoomMemberPrompt(ctx: GroupMemberTurnCtx) {
@@ -143,6 +145,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     // #4219: the room's people, whom a keyed ask_choice card can address
     roomPeopleLine(roomPeopleOf(readyGroup)),
     readyGroup.bulletin.trim() && `Room bulletin (shared instructions for everyone):\n${readyGroup.bulletin.trim()}`,
+    DATA_DIR && groupId ? roomPlanExcerpt(currentRoomPlan(DATA_DIR, groupId)) : "",
     `Reply as yourself, briefly and conversationally. To bring a teammate in, mention them like @Name  -  they'll see the conversation and respond.`,
     outsideRoom.length > 0 && referenceText(roomPeerRosterSystemPrompt(outsideRoom)),
     integrations.agents && referenceText(CREDENTIAL_PROMPT + REACTION_PROMPT + (bot.memeReplies !== "off" ? MEME_PROMPT : "") + IMAGE_PROMPT + (orchestration && !orchestration.roomHandoffId && !roomPeerHop ? THREADS_PROMPT : "")).trim(),

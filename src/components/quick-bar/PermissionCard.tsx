@@ -24,7 +24,7 @@ export function PermissionCard({ view, app, act }: {
       <strong id="permission-title" className="text-[15px]">
         {drag ? t(first ? "quickBar.drag" : "quickBar.dragAgain") : t(permissionLabels[list])}
       </strong>
-      <p className="text-ink-secondary">{t(first ? "quickBar.read" : "quickBar.frame")}</p>
+      <p className="text-ink-secondary">{t(first ? "osPermission.accessibility.why" : "osPermission.screen.why")}</p>
       <span className="text-xs text-ink-secondary">{first ? "1" : "2"} / 2{drag && <> · {t(permissionLabels[list])}</>}</span>
       <p>{t("quickBar.fallback", { app })}</p>
       {failed && <p role="alert">{t("quickBar.manual")}</p>}

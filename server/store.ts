@@ -10,6 +10,7 @@ import { isDeepStrictEqual } from "node:util";
 import { tightenOwnerOnlyFile } from "./owner-only-acl.ts";
 import type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 export type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
+import { ConversationSaveNames, persistedBotTask, persistedPin } from "./conversation-save-names.ts";
 import { botRegistry } from "./bots/bot-registry.ts";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts";
 import { PROACTIVE_MODE_DEFAULT, normalizeProactiveMode } from "../shared/proactive-mode.ts";
@@ -183,14 +184,6 @@ function conversationLevelDropped<P extends TaskPatch>(patch: P): P {
   const { approvalMode: _mode, autoApprove: _auto, ...rest } = patch;
   if (Object.hasOwn(rest, "approvalOwn") && rest.approvalOwn !== undefined) delete rest.approvalOwn;
   return rest as P;
-}
-
-/** Only `true` is a pin. false/undefined must not land in bots.json or groups.json. */
-function persistedPin<T extends { pinned?: boolean }>(task: T): T {
-  if (task.pinned === true) return task;
-  if (!("pinned" in task)) return task;
-  const { pinned: _pinned, ...rest } = task;
-  return rest as T;
 }
 
 /** Everything the BOT authored is scrubbed of content-shaped secrets before
@@ -619,15 +612,7 @@ export class Store {
   private legacyActivities = new Map<string, BotActivity>();
   private readonly botsFile = botRegistry(BOTS_FILE);
   private readonly groupsFile = new OwnedFile(GROUPS_FILE, { mode: 0o600 });
-  /** Conversation ids the next save of each file says it changed. */
-  private pendingBotIds = new Set<string>();
-  private pendingGroupIds = new Set<string>();
-  /** Ids the last save that landed named, sorted. A failed save leaves these. */
-  private lastNamedIds: readonly string[] = [];
-  /** Copies of every persisted conversation, in tests only, so an edit that forgot its id fails. */
-  private namingCheck = false;
-  private botTaskJson: Map<string, string> | null = null;
-  private groupTaskJson: Map<string, string> | null = null;
+  private readonly saveNames = new ConversationSaveNames();
 
   constructor(
     defaultSelection: () => ModelSelection,
@@ -1229,7 +1214,7 @@ export class Store {
     // ids are still live.
     this.repairDuplicatePairConversations();
     this.registeringInitialSections = false;
-    this.armNamingCheck();
+    this.saveNames.armNamingCheck(this.bots, this.groups);
   }
 
 
@@ -1240,13 +1225,13 @@ export class Store {
     const botTask = taskIn(this.botByThread(threadId)?.tasks, threadId);
     const groupTask = taskIn(this.groupByThread(threadId)?.tasks, threadId);
     const botAt = botTask?.updatedAt;
-    const groupText = groupTask ? this.groupTaskText(groupTask) : undefined;
+    const groupText = groupTask ? this.saveNames.groupTaskText(groupTask) : undefined;
     advanceActivity(this, threadId, at, groupId => {
       this.saveGroupsSoon();
       this.emit({ type: "group", groupId });
     });
-    if (botTask && botTask.updatedAt !== botAt) this.pendingBotIds.add(threadId);
-    if (groupTask && this.groupTaskText(groupTask) !== groupText) this.pendingGroupIds.add(threadId);
+    if (botTask && botTask.updatedAt !== botAt) this.saveNames.noteBotId(threadId);
+    if (groupTask && this.saveNames.groupTaskText(groupTask) !== groupText) this.saveNames.noteGroupId(threadId);
   }
 
   /** Fill missing stamps, and raise a stamp that is older than the newest
@@ -1255,8 +1240,8 @@ export class Store {
   private repairThreadUpdatedAts(): void {
     const botTasks = this.bots.flatMap((bot) => bot.tasks ?? []);
     const groupTasks = this.groups.flatMap((group) => group.tasks ?? []);
-    const botBefore = this.botTaskDigest(botTasks);
-    const groupBefore = this.groupTaskDigest(groupTasks);
+    const botBefore = this.saveNames.botTaskDigest(botTasks);
+    const groupBefore = this.saveNames.groupTaskDigest(groupTasks);
     const latest = mdb.latestMessageAts([...botTasks, ...groupTasks].map((task) => task.threadId));
     let botsDirty = false;
     let groupsDirty = false;
@@ -1271,8 +1256,8 @@ export class Store {
     };
     for (const task of botTasks) if (repair(task)) botsDirty = true;
     for (const task of groupTasks) if (repair(task)) groupsDirty = true;
-    this.noteBotTasks(botBefore, botTasks);
-    this.noteGroupTasks(groupBefore, groupTasks);
+    this.saveNames.noteBotTasks(botBefore, botTasks);
+    this.saveNames.noteGroupTasks(groupBefore, groupTasks);
     // #5343 deferred this off the constructor; section registration already
     // ran (or soft-failed) during boot. A malformed teams file must not
     // crash the deferred repair (team-lifecycle.e2e).
@@ -1351,8 +1336,8 @@ export class Store {
   /** Memory changes only once bots.json holds them: a failed save puts the bot back as it was.
    * Bookkeeping changes take the deferred write instead (saveBotsSoon, #3663). */
   private commitBotChange(bot: BotRecord, action: string, change: () => void, onRollback?: () => void, bookkeeping = false) {
-    const before = this.botTaskDigest(bot.tasks);
-    const note = () => this.noteBotTasks(before, bot.tasks);
+    const before = this.saveNames.botTaskDigest(bot.tasks);
+    const note = () => this.saveNames.noteBotTasks(before, bot.tasks);
     if (bookkeeping) {
       saveBotsFor(action, () => this.botsWritable());
       change();
@@ -1365,96 +1350,12 @@ export class Store {
 
   /** Conversation ids the last save that landed said it changed, sorted. */
   namedConversationIds(): readonly string[] {
-    return this.lastNamedIds;
-  }
-
-  private botTaskText(task: { threadId: string; busy?: unknown; activity?: unknown; turnStartedAt?: unknown; pinned?: boolean }): string {
-    const { busy: _busy, activity: _activity, turnStartedAt: _turnStartedAt, ...rest } = task;
-    return JSON.stringify(persistedPin(rest));
-  }
-
-  private groupTaskText(task: { threadId: string; pinned?: boolean }): string {
-    return JSON.stringify(persistedPin(task));
-  }
-
-  private taskDigest(tasks: readonly { threadId: string }[] | undefined, text: (task: { threadId: string }) => string): Map<string, string> {
-    const map = new Map<string, string>();
-    for (const task of tasks ?? []) map.set(task.threadId, text(task));
-    return map;
-  }
-
-  private botTaskDigest(tasks: readonly { threadId: string }[] | undefined): Map<string, string> {
-    return this.taskDigest(tasks, (task) => this.botTaskText(task));
-  }
-
-  private groupTaskDigest(tasks: readonly { threadId: string }[] | undefined): Map<string, string> {
-    return this.taskDigest(tasks, (task) => this.groupTaskText(task));
-  }
-
-  private noteTaskDiff(before: Map<string, string>, tasks: readonly { threadId: string }[] | undefined, text: (task: { threadId: string }) => string, pending: Set<string>): void {
-    const after = this.taskDigest(tasks, text);
-    for (const [id, json] of after) if (before.get(id) !== json) pending.add(id);
-    for (const id of before.keys()) if (!after.has(id)) pending.add(id);
-  }
-
-  private noteBotTasks(before: Map<string, string>, tasks: readonly { threadId: string }[] | undefined): void {
-    this.noteTaskDiff(before, tasks, (task) => this.botTaskText(task), this.pendingBotIds);
-  }
-
-  private noteGroupTasks(before: Map<string, string>, tasks: readonly { threadId: string }[] | undefined): void {
-    this.noteTaskDiff(before, tasks, (task) => this.groupTaskText(task), this.pendingGroupIds);
+    return this.saveNames.lastNamedIds;
   }
 
   /** A fixture that replaces a task list and then saves names those ids. */
   nameConversations(ids: readonly string[]): void {
-    for (const id of ids) {
-      this.pendingBotIds.add(id);
-      this.pendingGroupIds.add(id);
-    }
-  }
-
-  private assertNamed(snap: Map<string, string>, tasks: readonly { threadId: string }[], text: (task: { threadId: string }) => string, pending: Set<string>): void {
-    const seen = new Set<string>();
-    for (const task of tasks) {
-      seen.add(task.threadId);
-      if (snap.get(task.threadId) !== text(task) && !pending.has(task.threadId)) {
-        throw new Error("A save changed a conversation it did not name.");
-      }
-    }
-    for (const id of snap.keys()) {
-      if (!seen.has(id) && !pending.has(id)) throw new Error("A save changed a conversation it did not name.");
-    }
-  }
-
-  private guardBotSave(bots: readonly BotRecord[]): void {
-    if (!this.namingCheck || !this.botTaskJson) return;
-    this.assertNamed(this.botTaskJson, bots.flatMap((bot) => bot.tasks ?? []), (task) => this.botTaskText(task), this.pendingBotIds);
-  }
-
-  private finishBotSave(bots: readonly BotRecord[]): void {
-    this.lastNamedIds = [...this.pendingBotIds].sort();
-    this.pendingBotIds.clear();
-    if (this.namingCheck) this.botTaskJson = this.botTaskDigest(bots.flatMap((bot) => bot.tasks ?? []));
-  }
-
-  private guardGroupSave(groups: readonly GroupRecord[]): void {
-    if (!this.namingCheck || !this.groupTaskJson) return;
-    this.assertNamed(this.groupTaskJson, groups.flatMap((group) => group.tasks ?? []), (task) => this.groupTaskText(task), this.pendingGroupIds);
-  }
-
-  private finishGroupSave(groups: readonly GroupRecord[]): void {
-    this.lastNamedIds = [...this.pendingGroupIds].sort();
-    this.pendingGroupIds.clear();
-    if (this.namingCheck) this.groupTaskJson = this.groupTaskDigest(groups.flatMap((group) => group.tasks ?? []));
-  }
-
-  private armNamingCheck(): void {
-    this.namingCheck = process.env.VITEST === "true";
-    if (!this.namingCheck) return;
-    this.botTaskJson = this.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? []));
-    this.groupTaskJson = this.groupTaskDigest(this.groups.flatMap((group) => group.tasks ?? []));
-    this.pendingBotIds.clear();
-    this.pendingGroupIds.clear();
+    this.saveNames.nameConversations(ids);
   }
 
   /** Bookkeeping: a value that can be rebuilt, or whose last second lost in a crash harms nobody (activity, unread,
@@ -1465,9 +1366,9 @@ export class Store {
     this.botsWritable();
     this.botsFile.writeSoon(() => {
       const bots = this.bots;
-      this.guardBotSave(bots);
+      this.saveNames.guardBotSave(bots);
       const text = this.botsText(bots);
-      this.finishBotSave(bots);
+      this.saveNames.finishBotSave(bots);
       return text;
     });
   }
@@ -1485,9 +1386,9 @@ export class Store {
    * reference, ownership, a profile edit): written on the event loop before it returns, and it throws when the write
    * fails, so the caller refuses the change. These are rare; what turns change often is bookkeeping (saveBotsSoon). */
   private saveBots(bots: BotRecord[] = this.bots, registerSections = true) {
-    this.guardBotSave(bots);
+    this.saveNames.guardBotSave(bots);
     this.botsFile.write(this.botsText(bots, registerSections));
-    this.finishBotSave(bots);
+    this.saveNames.finishBotSave(bots);
   }
 
   private botsWritable() {
@@ -1501,7 +1402,7 @@ export class Store {
     if (registerSections) this.rememberSections([...this.bots, ...bots].map((bot) => bot.section));
     return JSON.stringify(bots.map(({ busy: _busy, activity: _activity, ...bot }) => ({
       ...bot,
-      tasks: bot.tasks?.map(({ busy: _taskBusy, activity: _taskActivity, turnStartedAt: _taskTurnStarted, ...task }) => persistedPin(task)),
+      tasks: bot.tasks?.map(persistedBotTask),
     })));
   }
 
@@ -1510,18 +1411,18 @@ export class Store {
     this.groupsWritable();
     this.groupsFile.writeSoon(() => {
       const groups = this.groups;
-      this.guardGroupSave(groups);
+      this.saveNames.guardGroupSave(groups);
       const text = this.groupsText(groups);
-      this.finishGroupSave(groups);
+      this.saveNames.finishGroupSave(groups);
       return text;
     });
   }
 
   /** The rooms file's on-loop path, as saveBots. */
   private saveGroups(groups: GroupRecord[] = this.groups, registerSections = true) {
-    this.guardGroupSave(groups);
+    this.saveNames.guardGroupSave(groups);
     this.groupsFile.write(this.groupsText(groups, registerSections));
-    this.finishGroupSave(groups);
+    this.saveNames.finishGroupSave(groups);
   }
 
   private groupsWritable() {
@@ -1535,7 +1436,7 @@ export class Store {
     if (registerSections) this.rememberSections(groups.map((group) => group.section));
     return JSON.stringify(groups.map(({ busyBotId: _busyBotId, turnStartedAt: _turnStartedAt, ...g }) => ({
       ...g,
-      ...(g.tasks ? { tasks: g.tasks.map((task) => persistedPin(task)) } : {}),
+      ...(g.tasks ? { tasks: g.tasks.map(persistedPin) } : {}),
     })));
   }
 
@@ -1906,7 +1807,7 @@ export class Store {
       group.setupSkippedAt = null;
     }
     this.groups.unshift(group);
-    this.noteGroupTasks(new Map(), group.tasks);
+    this.saveNames.noteGroupTasks(new Map(), group.tasks);
     this.saveGroups();
     this.emit({ type: "group", groupId: group.id });
     return group;
@@ -1933,7 +1834,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       this.rememberSections([patch.section]);
     }
     const previousBusyBotId = group.busyBotId;
-    const tasksBefore = this.groupTaskDigest(group.tasks);
+    const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
     if ("tasks" in patch) forgetOwners(this);
     Object.assign(group, patch);
     // The group's elapsed readout counts the busy member's turn from the
@@ -1959,7 +1860,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     );
     // A member who left the room takes its hold and held messages with it.
     if (Object.prototype.hasOwnProperty.call(patch, "memberIds")) pruneRoomHolds(group);
-    this.noteGroupTasks(tasksBefore, group.tasks);
+    this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
     if (Object.keys(patch).every((key) => ROOM_BOOKKEEPING.has(key) || key === "tasks")) this.saveGroupsSoon();
     else this.saveGroups();
     this.emit({ type: "group", groupId: group.id });
@@ -1995,7 +1896,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // On disk before anything is erased (#3663): a failed write throws here
     // and leaves the room, its threads and their transcripts as they were.
     const kept = this.groups.filter((g) => g.id !== id);
-    this.noteGroupTasks(this.groupTaskDigest(group.tasks), []);
+    this.saveNames.noteGroupTasks(this.saveNames.groupTaskDigest(group.tasks), []);
     this.saveGroups(kept);
     this.groups = kept;
     this.deleteThreadRecords([group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]);
@@ -2080,14 +1981,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       updatedAt: createdAt,
       ...(projectId && group.projects?.some((project) => project.id === projectId) ? { projectId } : {}),
     };
-    const tasksBefore = this.groupTaskDigest(group.tasks);
+    const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
     group.tasks = [task, ...(group.tasks ?? [])];
     if (activate) {
       group.threadId = task.threadId;
       group.pinnedCwd = undefined;
       group.pinnedMessageId = undefined;
     }
-    this.noteGroupTasks(tasksBefore, group.tasks);
+    this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
     this.saveGroups();
     this.emit({ type: "group", groupId });
     return task;
@@ -2108,10 +2009,10 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   setGroupTaskPinned(groupId: string, threadId: string, pinned: boolean): GroupTaskRecord | null {
     const task = this.groupTaskByThread(groupId, threadId);
     if (!task) return null;
-    const tasksBefore = this.groupTaskDigest(this.group(groupId)?.tasks);
+    const tasksBefore = this.saveNames.groupTaskDigest(this.group(groupId)?.tasks);
     if (pinned) task.pinned = true;
     else delete task.pinned;
-    this.noteGroupTasks(tasksBefore, this.group(groupId)?.tasks);
+    this.saveNames.noteGroupTasks(tasksBefore, this.group(groupId)?.tasks);
     this.saveGroupsSoon();
     this.emit({ type: "group", groupId });
     return task;
@@ -2125,14 +2026,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const task = this.groupTaskByThread(groupId, threadId);
     if (!group || !task) return null;
     if (patch.projectId !== undefined && !group.projects?.some((project) => project.id === patch.projectId)) return null;
-    const tasksBefore = this.groupTaskDigest(group.tasks);
+    const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
     for (const field of ["archivedAt", "snoozedUntil", "projectId", "pinned", "turnTiming"] as const) {
       if (!Object.prototype.hasOwnProperty.call(patch, field)) continue;
       const value = patch[field];
       if (value === undefined || (field === "pinned" && value !== true)) delete task[field];
       else Object.assign(task, { [field]: value });
     }
-    this.noteGroupTasks(tasksBefore, group.tasks);
+    this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
     this.saveGroupsSoon();
     this.emit({ type: "group", groupId });
     return task;
@@ -2143,10 +2044,10 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   setGroupTaskTurnTimeout(groupId: string, threadId: string, minutes: number | null): GroupTaskRecord | null {
     const task = this.groupTaskByThread(groupId, threadId);
     if (!task) return null;
-    const tasksBefore = this.groupTaskDigest(this.group(groupId)?.tasks);
+    const tasksBefore = this.saveNames.groupTaskDigest(this.group(groupId)?.tasks);
     if (minutes == null) delete task.turnTimeoutMinutes;
     else task.turnTimeoutMinutes = minutes;
-    this.noteGroupTasks(tasksBefore, this.group(groupId)?.tasks);
+    this.saveNames.noteGroupTasks(tasksBefore, this.group(groupId)?.tasks);
     this.saveGroups();
     this.emit({ type: "group", groupId });
     return task;
@@ -2155,9 +2056,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   renameGroupTask(groupId: string, threadId: string, title: string): GroupTaskRecord | null {
     const task = this.groupTaskByThread(groupId, threadId);
     if (!task) return null;
-    const tasksBefore = this.groupTaskDigest(this.group(groupId)?.tasks);
+    const tasksBefore = this.saveNames.groupTaskDigest(this.group(groupId)?.tasks);
     task.title = title.trim().slice(0, 80) || UNTITLED_TASK;
-    this.noteGroupTasks(tasksBefore, this.group(groupId)?.tasks);
+    this.saveNames.noteGroupTasks(tasksBefore, this.group(groupId)?.tasks);
     this.saveGroupsSoon();
     this.emit({ type: "group", groupId });
     return task;
@@ -2169,10 +2070,10 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   titleGroupTaskFromFirstMessage(groupId: string, text: string, threadId?: string): GroupTaskRecord | null {
     const task = threadId ? this.groupTaskByThread(groupId, threadId) : this.activeGroupTask(groupId);
     if (!task || task.titleFromFirstMessage || task.title !== UNTITLED_TASK) return null;
-    const tasksBefore = this.groupTaskDigest(this.group(groupId)?.tasks);
+    const tasksBefore = this.saveNames.groupTaskDigest(this.group(groupId)?.tasks);
     task.title = titleFromMessage(text);
     task.titleFromFirstMessage = true;
-    this.noteGroupTasks(tasksBefore, this.group(groupId)?.tasks);
+    this.saveNames.noteGroupTasks(tasksBefore, this.group(groupId)?.tasks);
     this.saveGroupsSoon();
     this.emit({ type: "group", groupId });
     return task;
@@ -2191,7 +2092,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const group = this.group(groupId);
     if (!group || group.dm || !group.tasks || group.tasks.length < 2) return null;
     if (!group.tasks.some((task) => task.threadId === threadId)) return null;
-    const tasksBefore = this.groupTaskDigest(group.tasks);
+    const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
     group.tasks = group.tasks.filter((task) => task.threadId !== threadId);
     this.deleteThreadRecords([threadId]);
     if (group.threadId === threadId) {
@@ -2200,7 +2101,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       group.pinnedCwd = next.pinnedCwd;
       group.pinnedMessageId = next.pinnedMessageId;
     }
-    this.noteGroupTasks(tasksBefore, group.tasks);
+    this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
     this.saveGroups();
     this.emit({ type: "group", groupId });
     return group;
@@ -2571,7 +2472,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
     if (task.confidential === true) return task;
-    const tasksBefore = this.botTaskDigest(bot.tasks);
+    const tasksBefore = this.saveNames.botTaskDigest(bot.tasks);
     task.confidential = true;
     // its own key from now on, everything so far re-sealed under it now
     mdb.contentOwnerChanged([threadId]);
@@ -2580,7 +2481,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     delete task.streamSegment;
     delete task.segmentDigest;
     if (bot.threadId === threadId) this.mirrorActiveTask(bot, task);
-    this.noteBotTasks(tasksBefore, bot.tasks);
+    this.saveNames.noteBotTasks(tasksBefore, bot.tasks);
     this.saveBots();
     this.emit({ type: "bot", botId });
     return task;
@@ -2599,9 +2500,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const before = task.carriedThreads === undefined ? -1 : known.size;
     for (const id of carried) if (id && id !== threadId) known.add(id);
     if (known.size === before) return;
-    const tasksBefore = this.botTaskDigest([task]);
+    const tasksBefore = this.saveNames.botTaskDigest([task]);
     task.carriedThreads = [...known];
-    this.noteBotTasks(tasksBefore, [task]);
+    this.saveNames.noteBotTasks(tasksBefore, [task]);
     saveBotsFor("the threads a conversation's prompt carried", () => this.saveBotsSoon());
   }
 
@@ -2610,9 +2511,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   markForgetSessionsAtNextTurn(botId: string, threadId: string): void {
     const task = this.taskByThread(botId, threadId);
     if (!task || task.forgetSessionsAtNextTurn) return;
-    const tasksBefore = this.botTaskDigest([task]);
+    const tasksBefore = this.saveNames.botTaskDigest([task]);
     task.forgetSessionsAtNextTurn = true;
-    this.noteBotTasks(tasksBefore, [task]);
+    this.saveNames.noteBotTasks(tasksBefore, [task]);
     this.saveBots();
   }
 
@@ -2627,7 +2528,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     if (!bot || !task) return [];
     const held = [...new Set([...Object.values(task.resumeCursors ?? {}), ...(task.engineSessions ?? [])].filter((value): value is string => typeof value === "string" && value.length > 0))];
     const hadAny = held.length > 0 || Object.keys(task.resumeCursors ?? {}).length > 0;
-    const tasksBefore = this.botTaskDigest(bot.tasks);
+    const tasksBefore = this.saveNames.botTaskDigest(bot.tasks);
     task.resumeCursors = {};
     delete task.handedMessages;
     delete task.engineSessions;
@@ -2639,7 +2540,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     for (const [instanceId, cursor] of Object.entries(bot.resumeCursors ?? {})) {
       if (bot.threadId === threadId || (typeof cursor === "string" && held.includes(cursor))) delete bot.resumeCursors[instanceId];
     }
-    this.noteBotTasks(tasksBefore, bot.tasks);
+    this.saveNames.noteBotTasks(tasksBefore, bot.tasks);
     this.saveBots();
     this.emit({ type: "bot", botId });
     return held;
@@ -2725,7 +2626,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       activity: "idle",
       busy: false,
     }];
-    this.noteBotTasks(new Map(), bot.tasks);
+    this.saveNames.noteBotTasks(new Map(), bot.tasks);
     // Persist the selection in the first record, before publishing the bot
     // or starting its greeting. An interrupted creation cannot inherit tools.
     // A temporary agent goes last: whatever takes the newest bot as the one
@@ -2832,7 +2733,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       nextChief.managedSections = managedSections;
     }
     nextBots[chiefAt] = nextChief;
-    this.noteBotTasks(this.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? [])), nextBots.flatMap((bot) => bot.tasks ?? []));
+    this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? [])), nextBots.flatMap((bot) => bot.tasks ?? []));
     this.saveBots(nextBots);
     this.bots = nextBots;
     for (const bot of changed) {
@@ -2857,7 +2758,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const previous = this.bot(id);
     if (!previous) return null;
     const next: BotRecord = { ...previous, modelSelection: structuredClone(modelSelection), tasks: this.withDefaultModel(previous) };
-    this.noteBotTasks(this.botTaskDigest(previous.tasks), next.tasks);
+    this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(previous.tasks), next.tasks);
     this.saveBots(this.bots.map((candidate) => candidate.id === id ? next : candidate));
     this.bots = this.bots.map((candidate) => candidate.id === id ? next : candidate);
     this.emit({ type: "bot", botId: id });
@@ -2932,7 +2833,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // review receipt, before any conversation or workspace data goes. A failed save leaves the bot in place.
     const audience = this.deletionAudience?.(bot);
     notePendingBotDeletion(id, threadIds, temporaryBrowser, audience);
-    this.noteBotTasks(this.botTaskDigest(bot.tasks), []);
+    this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(bot.tasks), []);
     try { this.saveBots(nextBots); } catch (error) { clearPendingBotDeletion(id); throw error; }
     this.bots = nextBots;
     this.legacyActivities.delete(id);
@@ -2992,7 +2893,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const levelChanged = Object.hasOwn(patch, "approvalMode") || Object.hasOwn(patch, "autoApprove");
     // #5019: a soul that reaches this path is hashed and sorted like any other
     const soulBefore = bot.soul ?? "";
-    const tasksBefore = this.botTaskDigest(bot.tasks);
+    const tasksBefore = this.saveNames.botTaskDigest(bot.tasks);
     if (typeof patch.soul === "string") {
       // soul write: noted after the save below
       patch = { ...patch, soulHash: soulHash(patch.soul), soulDrift: false };
@@ -3021,7 +2922,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
       bot.unread = botHasPersonUnread(bot);
     }
-    this.noteBotTasks(tasksBefore, bot.tasks);
+    this.saveNames.noteBotTasks(tasksBefore, bot.tasks);
     if (wideningToolScope) {
       // New authority becomes live only after its durable save succeeds.
       // Other runtime revocations above still take effect on a failed write.
@@ -3199,7 +3100,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // back to idle after a turn. Persist the wake like any task change.
     if (task.snoozedUntil === 0) {
       task.snoozedUntil = undefined;
-      this.pendingBotIds.add(threadId);
+      this.saveNames.noteBotId(threadId);
       this.saveBotsSoon();
     }
     this.refreshBotActivity(bot);
@@ -3396,7 +3297,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       } : undefined;
     };
     const changed: BotRecord[] = [];
-    const tasksBefore = this.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? []));
+    const tasksBefore = this.saveNames.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? []));
     for (const bot of this.bots) {
       let dirty = false;
       const selected = movedSelection(bot.modelSelection);
@@ -3413,7 +3314,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (dirty) changed.push(bot);
     }
     if (changed.length) {
-      this.noteBotTasks(tasksBefore, this.bots.flatMap((bot) => bot.tasks ?? []));
+      this.saveNames.noteBotTasks(tasksBefore, this.bots.flatMap((bot) => bot.tasks ?? []));
       this.saveBots();
     }
     for (const bot of changed) this.emit({ type: "bot", botId: bot.id });
@@ -3528,7 +3429,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       ...bot, ...patch, tasks: bot.tasks?.map((task, index) => ({ ...task, ...tasks[index] })),
     }]));
     const written = this.bots.map(bot => next.get(bot) ?? bot);
-    this.noteBotTasks(this.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? [])), written.flatMap((bot) => bot.tasks ?? []));
+    this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? [])), written.flatMap((bot) => bot.tasks ?? []));
     this.saveBots(written);
     for (const { bot, patch, tasks } of changes) {
       bot.tasks?.forEach((task, index) => Object.assign(task, tasks[index]));
@@ -3584,7 +3485,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       ...bot, ...patch, tasks: bot.tasks?.map((task, index) => ({ ...task, ...tasks[index] })),
     }]));
     const written = this.bots.map((bot) => next.get(bot) ?? bot);
-    this.noteBotTasks(this.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? [])), written.flatMap((bot) => bot.tasks ?? []));
+    this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? [])), written.flatMap((bot) => bot.tasks ?? []));
     this.saveBots(written);
     for (const { bot, patch, tasks } of changes) {
       bot.tasks?.forEach((task, index) => Object.assign(task, tasks[index]));
@@ -3601,7 +3502,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const task = threadId ? this.taskByThread(botId, threadId) : this.activeTask(botId);
     const mirrored = !threadId || bot.threadId === threadId;
     if (isDeepStrictEqual(task?.resumeCursors[instanceId], cursor) && (!mirrored || isDeepStrictEqual(bot.resumeCursors[instanceId], cursor))) return;
-    const tasksBefore = task ? this.botTaskDigest([task]) : new Map<string, string>();
+    const tasksBefore = task ? this.saveNames.botTaskDigest([task]) : new Map<string, string>();
     if (task) {
       task.resumeCursors[instanceId] = cursor;
       if (typeof cursor === "string" && cursor && !task.engineSessions?.includes(cursor)) {
@@ -3611,7 +3512,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // The legacy mirror follows the task visible in chat, never a detached
     // routine task working in the background.
     if (mirrored) bot.resumeCursors[instanceId] = cursor;
-    if (task) this.noteBotTasks(tasksBefore, [task]);
+    if (task) this.saveNames.noteBotTasks(tasksBefore, [task]);
     saveBotsFor("the conversation's engine session", () => this.saveBotsSoon());
     this.emit({ type: "bot", botId });
   }
@@ -3622,9 +3523,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   markTaskDispatched(botId: string, threadId: string, instanceId: string) {
     const task = this.taskByThread(botId, threadId);
     if (!task || task.lastInstanceId === instanceId) return;
-    const tasksBefore = this.botTaskDigest([task]);
+    const tasksBefore = this.saveNames.botTaskDigest([task]);
     task.lastInstanceId = instanceId;
-    this.noteBotTasks(tasksBefore, [task]);
+    this.saveNames.noteBotTasks(tasksBefore, [task]);
     saveBotsFor("which engine has this conversation", () => this.saveBotsSoon());
   }
 
@@ -3632,9 +3533,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   addStagedFiles(botId: string, threadId: string, paths: readonly string[]): void {
     const task = this.taskByThread(botId, threadId);
     if (!task || !paths.length) return;
-    const tasksBefore = this.botTaskDigest([task]);
+    const tasksBefore = this.saveNames.botTaskDigest([task]);
     task.stagedFiles = [...new Set([...(task.stagedFiles ?? []), ...paths])];
-    this.noteBotTasks(tasksBefore, [task]);
+    this.saveNames.noteBotTasks(tasksBefore, [task]);
     saveBotsFor("the files sent to this conversation", () => this.saveBotsSoon());
   }
 
@@ -3684,12 +3585,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   setHandedMessages(botId: string, threadId: string, instanceId: string, state: HandedState) {
     const task = this.taskByThread(botId, threadId);
     if (!task || JSON.stringify(task.handedMessages?.[instanceId]) === JSON.stringify(state)) return;
-    const tasksBefore = this.botTaskDigest([task]);
+    const tasksBefore = this.saveNames.botTaskDigest([task]);
     // Other instances keep a record only while it still describes their session.
     const live = Object.entries(task.handedMessages ?? {})
       .filter(([id, record]) => id !== instanceId && record.session !== undefined && record.session === task.resumeCursors[id]);
     task.handedMessages = { ...Object.fromEntries(live), [instanceId]: state };
-    this.noteBotTasks(tasksBefore, [task]);
+    this.saveNames.noteBotTasks(tasksBefore, [task]);
     saveBotsFor("what this conversation handed its engine", () => this.saveBotsSoon());
   }
 
@@ -3706,7 +3607,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   ): TaskUsage | null {
     const task = this.taskByThread(botId, threadId);
     if (!task) return null;
-    const tasksBefore = this.botTaskDigest([task]);
+    const tasksBefore = this.saveNames.botTaskDigest([task]);
     const prev: TaskUsage = { input: 0, output: 0, costUsd: null, turns: 0, ...task.usage };
     const cost = typeof turn.costUsd === "number" && Number.isFinite(turn.costUsd) ? turn.costUsd : null;
     const prevCost = typeof prev.costUsd === "number" ? prev.costUsd : null;
@@ -3737,7 +3638,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       // measured one, rides on that reading.
       ...(context ? { context } : {}),
     };
-    this.noteBotTasks(tasksBefore, [task]);
+    this.saveNames.noteBotTasks(tasksBefore, [task]);
     saveBotsFor("the thread's usage", () => this.saveBotsSoon());
     this.emit({ type: "bot", botId });
     return task.usage;
@@ -3817,10 +3718,10 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       return group.pinnedCwd;
     }
     if (task.pinnedCwd === undefined) {
-      const tasksBefore = this.groupTaskDigest(group.tasks);
+      const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
       task.pinnedCwd = group.cwd ?? null;
       if (group.threadId === task.threadId) group.pinnedCwd = task.pinnedCwd;
-      this.noteGroupTasks(tasksBefore, group.tasks);
+      this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
       this.saveGroupsSoon();
       this.emit({ type: "group", groupId: group.id });
     }
@@ -3889,12 +3790,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     found.record.projects = found.record.projects!.filter((project) => project.id !== projectId);
     const tasks = found.record.tasks as { threadId: string; projectId?: string; pinned?: boolean }[] | undefined;
     const kind = "botId" in owner ? "bot" as const : "group" as const;
-    const tasksBefore = kind === "bot" ? this.botTaskDigest(tasks) : this.groupTaskDigest(tasks);
+    const tasksBefore = kind === "bot" ? this.saveNames.botTaskDigest(tasks) : this.saveNames.groupTaskDigest(tasks);
     for (const task of tasks ?? []) {
       if (task.projectId === projectId) delete task.projectId;
     }
-    if (kind === "bot") this.noteBotTasks(tasksBefore, tasks);
-    else this.noteGroupTasks(tasksBefore, tasks);
+    if (kind === "bot") this.saveNames.noteBotTasks(tasksBefore, tasks);
+    else this.saveNames.noteGroupTasks(tasksBefore, tasks);
     found.commit();
     return true;
   }
@@ -4109,7 +4010,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     let bots = 0;
     let pins = 0;
     const touched = new Set<string>();
-    const tasksBefore = this.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? []));
+    const tasksBefore = this.saveNames.botTaskDigest(this.bots.flatMap((bot) => bot.tasks ?? []));
     for (const bot of this.bots) {
       for (const task of bot.tasks ?? []) {
         if (task.surface === undefined && task.surfaceSource === undefined) continue;
@@ -4127,7 +4028,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
     }
     if (!touched.size) return { bots, pins };
-    this.noteBotTasks(tasksBefore, this.bots.flatMap((bot) => bot.tasks ?? []));
+    this.saveNames.noteBotTasks(tasksBefore, this.bots.flatMap((bot) => bot.tasks ?? []));
     this.saveBots();
     for (const botId of touched) this.emit({ type: "bot", botId });
     return { bots, pins };
@@ -4172,7 +4073,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const others = updateBotDefault ? bot.tasks!.map(withoutModel) : bot.tasks!;
     const nextTasks = bot.tasks!.map((candidate, index) => candidate === task ? nextTask : others[index]!);
     const botPatch = updateBotDefault ? { modelSelection: structuredClone(selection) } : {};
-    this.noteBotTasks(this.botTaskDigest(bot.tasks), nextTasks);
+    this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(bot.tasks), nextTasks);
     this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, ...botPatch, tasks: nextTasks } : candidate));
     bot.tasks!.forEach((candidate, index) => {
       Object.assign(candidate, nextTasks[index]);
@@ -4201,7 +4102,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const moved = bot.tasks.filter((_, index) => patches[index]).map((task) => task.threadId);
     if (!moved.length) return [];
     const nextTasks = bot.tasks.map((task, index) => patches[index] ? { ...task, ...patches[index] } : task);
-    this.noteBotTasks(this.botTaskDigest(bot.tasks), nextTasks);
+    this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(bot.tasks), nextTasks);
     this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, tasks: nextTasks } : candidate));
     bot.tasks.forEach((task, index) => { if (patches[index]) Object.assign(task, patches[index]); });
     const active = bot.tasks.find((task) => task.threadId === bot.threadId);
@@ -4223,7 +4124,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Every thread follows the bot again: no copy, no exception left.
     const tasks = (bot.tasks ?? []).map(task => followingBot(mode === undefined ? task : { ...task, alwaysAllow: [] }));
     const next = { ...bot, ...patch, approvalGrant: undefined, tasks };
-    this.noteBotTasks(this.botTaskDigest(bot.tasks), tasks);
+    this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(bot.tasks), tasks);
     this.saveBots(this.bots.map(candidate => candidate === bot ? next : candidate));
     bot.tasks?.forEach((task, index) => {
       delete task.approvalMode;
@@ -4357,7 +4258,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (!task || !owner || task.ownerPrincipalId === owner) continue;
       task.ownerPrincipalId = owner;
       touched.add(entry.botId);
-      this.pendingBotIds.add(entry.threadId);
+      this.saveNames.noteBotId(entry.threadId);
       // its content key follows its owner, everything re-sealed now
       // (docs/content-encryption.md): the old owner's erasure never takes it
       mdb.contentOwnerChanged([entry.threadId]);
@@ -4424,7 +4325,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const task = this.taskByThread(botId, threadId);
     if (!task || !Number.isFinite(at) || (task.askedAt ?? -1) >= at) return task ?? null;
     task.askedAt = at;
-    this.pendingBotIds.add(threadId);
+    this.saveNames.noteBotId(threadId);
     saveBotsFor("when you last wrote in this thread", () => this.saveBotsSoon());
     this.emit({ type: "bot", botId });
     return task;

@@ -8,6 +8,7 @@
 // up to 180 days from pairing (`renew`); only its sha256 is stored. A stream ticket is a 5-minute single-use credential for the SSE
 // endpoint, because EventSource cannot set headers. Failed exchanges are
 // counted per source: five in a minute lock that source out for ten.
+import { deviceLabel, pairingLabels } from "./pairing-labels.ts";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -84,6 +85,7 @@ const sessionSchema = z.object({
   id: z.string().min(1),
   tokenHash: z.string().length(64),
   label: z.string().max(80),
+  pairingName: z.string().max(80).optional(),
   scopes: z.array(scopeSchema).min(1),
   createdAt: z.number(),
   lastSeenAt: z.number(),
@@ -221,12 +223,6 @@ export type ExchangeResult =
   | { ok: false; status: 401 | 403 | 429; error: string; code?: "server_restarted" };
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
-
-/** A device's name as the sessions list shows it: what a client sent, less
- * control and bidirectional-formatting characters. */
-function deviceLabel(value: string | undefined): string {
-  return (value ?? "").replace(/[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "").trim();
-}
 
 /** An interactive sign-in time a caller may stamp: a finite time that is not
  * in the future. Anything else stamps nothing (fails closed). */
@@ -697,7 +693,7 @@ export class SessionRegistry {
     const record: SessionRecord = {
       id: randomUUID(),
       tokenHash: sha256(token),
-      label: (deviceLabel(input.label) || deviceLabel(pairing.label) || deviceLabel(input.fallbackLabel) || "Unnamed device").slice(0, 80),
+      ...pairingLabels(pairing, input.label, input.fallbackLabel),
       scopes: [...pairing.scopes],
       createdAt: now,
       lastSeenAt: now,

@@ -416,7 +416,7 @@ export function dnsLabel(text: string, fallback = "Sagax"): string {
     .replace(/[\u0000-\u001f\u007f]/g, "")
     .replace(/\./g, " ")
     .trim();
-  while (Buffer.byteLength(label, "utf8") > 63) label = label.slice(0, -1).trimEnd();
+  label = clampBytes(label, 63).trimEnd();
   return label || fallback;
 }
 

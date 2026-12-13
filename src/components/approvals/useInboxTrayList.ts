@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 
 import { bulkPlan, DEFAULT_INBOX_FILTERS, filterInbox, sortInbox, type InboxApproval, type InboxFilters } from "../../../shared/approvals-inbox";
 import { JOURNAL_DEFAULT_DAYS, type JournalEntry } from "../../../shared/action-journal";
+import { useSharedClock } from "@/lib/shared-clock";
 import { useJournal } from "@/lib/action-journal";
 import { bulkAnswer, inboxChatTarget, setInboxIgnored, useHeldSignals, useInbox } from "@/lib/approvals-inbox";
 import { t } from "@/lib/i18n";
@@ -43,16 +44,6 @@ export const noticeKey = (notice: Pick<InboxNotice, "id">): string => `notice:${
 
 /** A bulk answer may cover it (a Deny covers a card that needs a security key). */
 export const bulkable = (entry: InboxApproval): boolean => entry.decidable && (entry.bulk === true || entry.bulk === "needs-key");
-
-function useNow(refreshed: unknown): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  useEffect(() => { if (refreshed) setNow(Date.now()); }, [refreshed]);
-  return now;
-}
 
 /** The ticks of a bulk answer and its confirmation. */
 function useInboxBulk(shown: readonly InboxApproval[], settle: (key: string) => void, refresh: () => Promise<void>, say: (note: string) => void) {
@@ -192,7 +183,7 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
   // 2026-10-26: the Journal tab reads its own route, only while it is open
   const [journalDays, setJournalDays] = useState(JOURNAL_DEFAULT_DAYS);
   const journal = useJournal(filters.tab === "journal", journalDays);
-  const now = useNow(data);
+  const now = useSharedClock(30_000, data);
   const bots = useMemo(() => new Map(state.bots.map((bot) => [bot.id, bot])), [state.bots]);
 
   const [answered, setAnswered] = useState<Map<string, number>>(new Map());

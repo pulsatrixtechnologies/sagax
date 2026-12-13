@@ -369,10 +369,3 @@ describe("live Claude catalog (#4973)", () => {
     }
   });
 });
-
-it("keeps older Opus and Sonnet choices after current fallback models", () => {
-  const ids = STATIC_CLAUDE_MODELS.options.map(({ id }) => id);
-  expect(ids.slice(-5)).toEqual(["claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5", "claude-sonnet-4-6"]);
-  const account = { default: "iris", options: [{ id: "iris", label: "Iris" }] };
-  expect(readClaudeModelCatalog({ HOME: join(tmpdir(), "demo-claude-missing-home") }, account)).toEqual(account);
-});

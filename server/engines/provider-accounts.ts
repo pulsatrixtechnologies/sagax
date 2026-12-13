@@ -10,21 +10,6 @@ import { isKeyProvider, isSubjectRefusal, type PerspicaxDirectory, type KeyProvi
 import { ProviderKeysStore, type ProviderKeyScope } from "./provider-keys.ts";
 
 const INSTANCE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const reserved = new Set(["authorization", "proxy-authorization", "cookie", "host", "connection", "content-length",
-  "content-type", "transfer-encoding", "upgrade", "expect", "trailer", "te", "keep-alive", "set-cookie",
-  "origin", "referer", "accept-encoding", "anthropic-version"]);
-function parseHeaders(input: unknown): Record<string, string> | null {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const headers: Record<string, string> = Object.create(null);
-  for (const [raw, value] of Object.entries(input)) {
-    const name = raw.toLowerCase();
-    if (!/^[a-z0-9!#$%&'*+.^_`|~-]+$/.test(name) || reserved.has(name) || Object.hasOwn(headers, name)
-      || typeof value !== "string" || !/^[ -~]+$/.test(value) || !value.trim()) return null;
-    headers[name] = value.trim();
-  }
-  return headers;
-}
-
 const serverSchema = z.object({
   instanceId: z.string().regex(INSTANCE),
   name: z.string().trim().min(1).max(120),
@@ -205,19 +190,10 @@ export class ProviderAccounts {
     }
   }
 
-  headers(owner: ProviderAccountOwner | undefined, server: PersonalProviderServer): Record<string, string> {
-    return this.store.requestHeaders(this.scope(owner), server.instanceId, server.url);
-  }
-
-  private withHeaderNames(owner: ProviderAccountOwner | undefined, server: PersonalProviderServer): PersonalProviderServer {
-    const headerNames = Object.keys(this.headers(owner, server));
-    return headerNames.length ? { ...server, headerNames } : server;
-  }
-
   private async listInner(owner?: ProviderAccountOwner): Promise<ProviderAccountsView> {
     if (!owner) return {
       keys: Object.entries({ ...this.store.keys(), ...this.options.soloKeys?.() }).map(([provider, key]) => ({ provider, last4: key.length >= 12 ? key.slice(-4) : null })),
-      servers: this.localServers().map((server) => this.withHeaderNames(owner, server)),
+      servers: this.localServers(),
     };
     const result = listSchema.safeParse(await this.post(owner, "list", "provider-keys/list", {}));
     if (!result.success) throw failure("list", new ProviderAccountsError(), { upstream: "unexpected answer" });
@@ -231,7 +207,7 @@ export class ProviderAccounts {
       }),
       servers: result.data.servers.flatMap((row) => {
         const server = serverSchema.safeParse(row);
-        return server.success ? [this.withHeaderNames(owner, server.data)] : [];
+        return server.success ? [server.data] : [];
       }),
     };
     this.options.directory?.rememberProviderKeys(owner.sub, view.keys.map((key) => key.provider));
@@ -264,13 +240,11 @@ export class ProviderAccounts {
     });
   }
 
-  setServer(owner: ProviderAccountOwner | undefined, instanceId: string, value: (PersonalProviderServer & { headers?: unknown }) | null): Promise<ProviderAccountsView> {
+  setServer(owner: ProviderAccountOwner | undefined, instanceId: string, value: PersonalProviderServer | null): Promise<ProviderAccountsView> {
     if (!INSTANCE.test(instanceId)) return Promise.reject(new ProviderAccountsError(400, "Invalid server identifier."));
     const parsed = value === null ? null : serverSchema.safeParse(value);
     if (parsed && (!parsed.success || parsed.data.instanceId !== instanceId)) return Promise.reject(new ProviderAccountsError(400, "Check the server name, URL and models."));
     const server = parsed?.success ? parsed.data : null;
-    const headers = value?.headers === undefined ? undefined : parseHeaders(value.headers);
-    if (headers === null) return Promise.reject(new ProviderAccountsError(400, "Invalid or reserved request header."));
     return this.serial(owner, async () => {
       if (owner) {
         await this.migrate(owner);
@@ -282,7 +256,6 @@ export class ProviderAccounts {
         writeFileAtomic(join(this.options.dataDir, "provider-servers.json"), JSON.stringify(servers), { mode: 0o600 });
         if (!server) this.store.set({}, `compat:${instanceId}`, null);
       }
-      this.store.saveRequestHeaders(this.scope(owner), instanceId, server?.url ?? "", server ? headers ?? this.headers(owner, server) : {});
       return this.listInner(owner);
     });
   }

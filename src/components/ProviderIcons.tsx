@@ -176,10 +176,6 @@ export function ProviderMark({ driverKind, size, className }: IconProps & { driv
     // letters, never the key glyph of a pasted key.
     case "kiroAgent":
       return <ProviderMonogram label="Kiro" size={size} className={className} />;
-    case "minimaxCodeAgent":
-      return <ProviderMonogram label="MiniMax Code" size={size} className={className} />;
-    case "qoderAgent":
-      return <ProviderMonogram label="Qoder" size={size} className={className} />;
     case "commandCodeAgent":
       return <ProviderMonogram label="Command Code" size={size} className={className} />;
     default:

@@ -32,10 +32,6 @@ instance at it:
   works). You can also set it from the app: Settings → Engines → *Set CLI…* on
   the instance's row. An instance without a command shows up with exactly that
   hint instead of failing at first message.
-- **`config.versionCommand`** optionally supplies the complete installation check,
-  including arguments. For example, launch with `"cli": "iris acp"` and check with
-  `"versionCommand": "iris version"`. Without it, Sagax appends `--version` to the
-  launch command. The probe must exit successfully and print a version.
 - **Sign in first.** The driver has no auth flow of its own — run the CLI once
   in a terminal and log in there; Sagax spawns it with your login intact.
 - **Model choice stays inside the agent.** The picker shows a single

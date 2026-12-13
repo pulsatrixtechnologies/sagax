@@ -8,7 +8,6 @@ import { writeFileAtomic } from "../atomic.ts";
 import { resolveVaultKey, type VaultKeySource } from "../mcp/mcp-oauth.ts";
 
 export const PROVIDER_KEYS_FILE = "provider-keys.enc";
-const HEADER_AAD = "sagax provider-headers v1";
 const AAD = "sagax provider-keys v1";
 const PRINCIPAL = /^[a-z0-9][a-z0-9_-]{0,80}$/;
 const PROVIDER = /^[a-z][a-z0-9-]{0,40}(?::[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$/;
@@ -73,8 +72,8 @@ export class ProviderKeysStore {
     return Object.fromEntries(Object.entries(raw ?? {}).filter((entry): entry is [string, string] => PROVIDER.test(entry[0]) && typeof entry[1] === "string" && Boolean(entry[1])));
   }
 
-  private write(scope: ProviderKeyScope, keys: ProviderKeyValues, file = PROVIDER_KEYS_FILE, aad = AAD): void {
-    const path = join(this.home(scope), file);
+  private write(scope: ProviderKeyScope, keys: ProviderKeyValues): void {
+    const path = join(this.home(scope), PROVIDER_KEYS_FILE);
     try {
       if (lstatSync(path).isSymbolicLink()) throw new ProviderKeysError();
     } catch (error) {
@@ -82,27 +81,10 @@ export class ProviderKeysStore {
     }
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", this.key(), iv);
-    cipher.setAAD(Buffer.from(aad));
+    cipher.setAAD(Buffer.from(AAD));
     const data = Buffer.concat([cipher.update(JSON.stringify({ version: 1, keys }), "utf8"), cipher.final()]);
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     writeFileAtomic(path, JSON.stringify({ v: 1, iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), data: data.toString("base64") }), { mode: 0o600 });
-  }
-
-  // Separate from keys so header values never enter key summaries or migrations.
-  requestHeaders(scope: ProviderKeyScope, id: string, url: string): Record<string, string> {
-    const data = this.read(join(this.home(scope), "provider-headers.enc"), HEADER_AAD);
-    if (typeof data?.[id] !== "string") return {};
-    const saved = JSON.parse(data[id]);
-    return saved.url === url ? saved.headers : {};
-  }
-
-  saveRequestHeaders(scope: ProviderKeyScope, id: string, url: string, headers: Record<string, string>): void {
-    const file = "provider-headers.enc";
-    const entries = this.read(join(this.home(scope), file), HEADER_AAD) ?? {};
-    if (Object.keys(headers).length) entries[id] = JSON.stringify({ url, headers });
-    else if (Object.hasOwn(entries, id)) delete entries[id];
-    else return;
-    this.write(scope, entries as ProviderKeyValues, file, HEADER_AAD);
   }
 
   /** All old stores must be readable before any of them can be retired. */

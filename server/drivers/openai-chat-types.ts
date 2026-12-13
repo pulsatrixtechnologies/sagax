@@ -66,7 +66,6 @@ export interface RuntimeOptions<Config> {
   chatRequest?(payload: string, key: string, signal: AbortSignal): Promise<Response>;
   /** How the key is sent; default `Authorization: Bearer`. Azure takes
    * `api-key` on every route (shared/azure-openai.ts). */
-  requestHeaders?: Record<string, string>;
   authHeaders?: (apiKey: string) => Record<string, string>;
   models: () => ModelCatalog;
   requestBody(model: string, messages: OpenAIChatMessage[], stream: boolean): Record<string, unknown>;

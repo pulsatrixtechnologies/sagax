@@ -150,17 +150,3 @@ describe("CustomAcpDriver turns (fake CLI)", () => {
     expect(snapshot).toMatchObject({ state: "available" });
   });
 });
-
-it("keeps the probe separate from the ACP command", () => {
-  expect(CustomAcpDriver.decodeConfig({ cli: "iris acp", versionCommand: "iris info" })).toMatchObject({ cli: "iris acp", versionCommand: "iris info" });
-  for (const versionCommand of [" ", null, 3]) expect(() => CustomAcpDriver.decodeConfig({ cli: "iris", versionCommand })).toThrow(/versionCommand/);
-});
-
-it("runs the complete version command without starting the agent", async () => {
-  const instance = await CustomAcpDriver.create({
-    instanceId: "iris", displayName: "Iris", enabled: true, environment: {},
-    config: CustomAcpDriver.decodeConfig({ cli: "iris-uninstalled acp", versionCommand: "node -v" }),
-  });
-  try { expect(await instance.snapshot()).toMatchObject({ state: "available", version: process.version }); }
-  finally { await instance.dispose(); }
-});

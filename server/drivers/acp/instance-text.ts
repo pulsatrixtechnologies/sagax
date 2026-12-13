@@ -3,9 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { execCli, killCliTree, spawnCli } from "../../procs.ts";
+import { killCliTree, spawnCli } from "../../procs.ts";
 import { runAcpOneShot } from "./background-text.ts";
-import { versionFromProbe } from "./helpers.ts";
 import { probeAcpVersion } from "./version-probe.ts";
 import { acpAuthenticationReady, applyAcpAccess } from "./apply-access.ts";
 import { newId } from "../../contracts.ts";
@@ -36,15 +35,7 @@ export function createInstanceText(deps: InstanceTextDeps) {
     const snapshot = async (): Promise<ProviderSnapshot> => {
       const env = childEnv();
       if (support.snapshot) return support.snapshot(env, config, instanceId);
-      const { versionCommand } = config;
-      const probe = versionCommand
-        ? await new Promise<{ version: string } | { reason: string }>((resolve) => {
-            execCli(versionCommand, [], { timeout: 8000, env }, (err, stdout, stderr) => {
-              const version = !err && versionFromProbe(stdout, stderr);
-              resolve(version ? { version } : { reason: "Check config.versionCommand. The command failed or returned no version." });
-            });
-          })
-        : await probeAcpVersion(config.cli, env);
+      const probe = await probeAcpVersion(config.cli, env);
       if (!("version" in probe)) return { state: "unavailable", ...probe };
       return { state: "available", version: probe.version, authenticated: await support.isAuthenticated(env, config, instanceId) };
     };

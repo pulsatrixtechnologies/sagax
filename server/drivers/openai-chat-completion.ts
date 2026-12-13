@@ -217,9 +217,8 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       httpTrace("request-sent");
       const response = await fetch(`${options.apiUrl}/responses`, {
         method: "POST",
-        ...(options.requestHeaders || messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
+        ...(messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
         headers: {
-          ...options.requestHeaders,
           ...auth(apiKey),
           "content-type": "application/json",
           ...(localBackground ? { "x-gate-priority": "background" } : {}),
@@ -450,9 +449,8 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       httpTrace("chat-request-sent");
       const response = options.chatRequest ? await options.chatRequest(payload, apiKey, activeSignal) : await fetch(`${options.apiUrl}/chat/completions`, {
         method: "POST",
-        ...(options.requestHeaders || messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
+        ...(messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
         headers: {
-          ...options.requestHeaders,
           ...auth(apiKey),
           "content-type": "application/json",
           ...(conversationId ? options.conversationHeaders?.(conversationId) : {}),

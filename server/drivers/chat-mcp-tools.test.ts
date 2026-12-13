@@ -1186,8 +1186,8 @@ describe("Chat MCP startup budgets", () => {
    * real I/O and the faked clock both make progress. */
   /** Lets real I/O run, the faked clock standing still, until `condition`. */
   async function untilReal(condition: () => boolean): Promise<void> {
-    const started = performance.now();
-    while (!condition() && performance.now() - started < 15_000) await new Promise((resolve) => setImmediate(resolve));
+    const started = Date.now();
+    while (!condition() && Date.now() - started < 15_000) await new Promise((resolve) => setImmediate(resolve));
     expect(condition()).toBe(true);
   }
   /** Once a deadline has passed: steps the faked clock too, for cleanup
@@ -1195,8 +1195,8 @@ describe("Chat MCP startup budgets", () => {
    * real time between ticks so a stopping process can exit. */
   async function settleWithin(budgetMs: number, condition: () => boolean): Promise<void> {
     for (let spent = 0; !condition() && spent < budgetMs; spent += 25) {
-      const until = performance.now() + 20;
-      while (performance.now() < until) await new Promise((resolve) => setImmediate(resolve));
+      const until = Date.now() + 20;
+      while (Date.now() < until) await new Promise((resolve) => setImmediate(resolve));
       await vi.advanceTimersByTimeAsync(25);
     }
     expect(condition()).toBe(true);
@@ -1227,9 +1227,7 @@ describe("Chat MCP startup budgets", () => {
   });
 
   it("still gives a command server 8 seconds", async () => {
-    // The deadline uses Date.now(). Keep it on the timer clock so a slow
-    // real process launch cannot consume part of the simulated eight seconds.
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const f = fixture(`if (message.method === "tools/list") return;`);
       const mounting = watch(f.mount());

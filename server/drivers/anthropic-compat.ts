@@ -49,12 +49,12 @@ export function anthropicCompletion(message: Message): object {
   } }], usage: usage(message.usage) };
 }
 
-export function anthropicTransport(api: string, doFetch: typeof fetch = fetch, headers: Record<string, string> = {}) {
+export function anthropicTransport(api: string, doFetch: typeof fetch = fetch) {
   const base = api.replace(/\/+$/, "").replace(/\/messages$/, "");
   return async (payload: string, key: string, signal: AbortSignal): Promise<Response> => {
     const input = JSON.parse(payload) as Input;
     const response = await doFetch(`${base}/messages`, { method: "POST", redirect: "error", signal,
-      headers: { ...headers, "content-type": "application/json", ...(key ? { "x-api-key": key } : {}), "anthropic-version": "2023-06-01" }, body: JSON.stringify(anthropicRequest(input)) });
+      headers: { "content-type": "application/json", ...(key ? { "x-api-key": key } : {}), "anthropic-version": "2023-06-01" }, body: JSON.stringify(anthropicRequest(input)) });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
       return Response.json({ error: { message: `The Anthropic-compatible server refused the request (HTTP ${response.status}).` } }, { status: response.status });

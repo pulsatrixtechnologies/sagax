@@ -189,8 +189,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     try {
       const response = await (options.fetchCatalog ?? fetch)(modelsUrl(), {
         method: "GET",
-        ...(options.requestHeaders ? { redirect: "error" as const } : {}),
-        headers: { ...options.requestHeaders, ...auth(apiKey) },
+        headers: auth(apiKey),
         signal: AbortSignal.timeout(WARM_PING_TIMEOUT_MS),
       });
       // Drain so undici returns the socket to the keep-alive pool.

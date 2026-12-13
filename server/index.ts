@@ -1319,6 +1319,7 @@ import { createGroupMemoryRoutes } from "./routes/group-memory.ts";
 import { createTtsProviderRoutes } from "./routes/tts-provider.ts";
 import { createPeopleDmRoutes } from "./routes/people-dms.ts";
 import { createPersonLibraryRoutes, personLibraryGroups } from "./routes/person-library.ts";
+import { wirePersonMemoryRecords } from "./index-leaves/personMemoryRecords.ts";
 import { createModerationRoutes, isReportPath } from "./routes/moderation.ts";
 import { createModerationStore } from "./safety/moderation.ts";
 import { createGroupFolderRoutes } from "./routes/group-folders.ts";
@@ -8754,7 +8755,6 @@ function drainQueuedSendsNow() {
   );
 }
 
-
 function runtimeHoldsRoot(threadId: string): boolean {
   return coordinator.all().some((n) => !n.parentId && n.threadId === threadId && !ENDED.has(n.status));
 }
@@ -9889,7 +9889,6 @@ const COMMAND_ALLOWLIST_DRIVERS = new Set([
   "claudeAgent", "codex", "antigravityAgent", "grokAgent", "opencodeGo", "kimiAgent",
   "droidAgent", "cursorAgent", "qwenAgent", "geminiAgent", "hermesAgent", "customAcp",
 ]);
-
 
 function decisionActorFor(...args: any[]) {
   return (_decisionActorForImpl ??= createDecisionActorFor(getLeafHost) as any)(...args);
@@ -28266,6 +28265,7 @@ ROUTES.push(createPersonLibraryRoutes({
     return files.map((file) => (pinned.has(file.id) ? { ...file, pinned: true } : file));
   }
 }));
+wirePersonMemoryRecords(getLeafHost, libraryThreadFiles, { issuer: IDENTITY.kind === "perspicax" ? IDENTITY.issuer : "", linked: () => Boolean(perspicaxDirectory?.linkBearer()), client: memoryNotesClient }); // a person's Memory in records (server/person-memory/)
 // Content between people (App Store 1.2, server/safety/moderation.ts): reports to
 // the admins, each person's own blocked people, the terms accepted once.
 const moderationStore = createModerationStore(DATA_DIR);

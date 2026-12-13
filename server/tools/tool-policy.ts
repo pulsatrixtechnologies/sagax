@@ -64,9 +64,9 @@ export function ownerScopedRoute(route: string): boolean {
 // never takes another person's id (server/auth/client-allow.ts lets a member
 // reach them): their provider keys and model servers, their approval rules,
 // their custom review rules, their sidebar teams, their routines' "always"
-// answers.
+// answers, the records of their own Memory.
 const PERSONAL: readonly RegExp[] = [
-  /^me\/(?:providers|voice-keys|pi-model-servers|engines|perspicax\/products|records)(?:\/|\(|$)/,
+  /^me\/(?:providers|voice-keys|pi-model-servers|engines|perspicax\/products|records|memory-records)(?:\/|\(|$)/,
   new RegExp(`^approval-rules\\/${ID}$`),
   new RegExp(`^custom-rules(?:\\/${ID})?$`),
   /^sidebar-sections$/,

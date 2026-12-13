@@ -271,9 +271,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                     self?.answer(ask, allow: false)
                 },
                 CPTextButton(title: String(localized: "Talk by voice"), textStyle: .normal) { [weak self] _ in
-                    self?.reopenFor = ask.botId
-                    self?.popToRoot()
-                    Task { await CarCalls.call(contactId: ask.botId) }
+                    self?.talk(to: ask)
                 },
             ]
         )
@@ -343,6 +341,20 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             return
         }
         Task { await CarCalls.call(contactId: contact.id) }
+    }
+
+    /// Talk by voice from an ask. The ask leaves first. A call that is
+    /// already this bot does not change state: starting it again returns at
+    /// once and publishes nothing, so the voice screen is queued after the
+    /// list is back, the same way a tap on that bot queues it.
+    func talk(to ask: CarApproval) {
+        reopenFor = ask.botId
+        popToRoot()
+        if currentCall().id == ask.botId {
+            follow()
+            return
+        }
+        Task { await CarCalls.call(contactId: ask.botId) }
     }
 
     // MARK: - The car's stack

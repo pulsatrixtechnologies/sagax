@@ -228,6 +228,34 @@ final class CarPlaySceneTests: XCTestCase {
         XCTAssertEqual(car.requests.filter { $0 == "push" }.count, 1)
     }
 
+    func testTalkByVoiceOnTheActiveCallPresentsAfterPopWithoutAStateChange() throws {
+        // Already this bot: starting the call again returns at once and
+        // publishes no state, so the list stays up unless Talk by voice
+        // queues follow after the ask is popped.
+        let (scene, car) = try connected()
+        scene.follow()
+        _ = try car.take("present")
+        scene.reconcilePendingChange()
+        car.presentedTemplate = nil // The driver's Cancel during a steady call.
+        let ask = CarApproval(requestId: "ask", threadId: "thread", botId: bot.id, botName: bot.name, title: "Continue?", detail: "", at: 0)
+        scene.showAsk(ask)
+        _ = try car.take("push")
+        scene.reconcilePendingChange()
+        let steady = call
+        scene.talk(to: ask)
+        XCTAssertEqual(call.id, steady.id)
+        XCTAssertEqual(call.state, steady.state)
+        _ = try car.take("pop to root")
+        scene.reconcilePendingChange()
+        _ = try car.take("present")
+        scene.reconcilePendingChange()
+        XCTAssertEqual(car.requests, ["set root", "present", "push", "pop to root", "present"])
+        XCTAssertEqual(car.templates.count, 1)
+        XCTAssertTrue(car.presentedTemplate is CPVoiceControlTemplate)
+        XCTAssertEqual(call.id, steady.id)
+        XCTAssertEqual(call.state, steady.state)
+    }
+
     func testRefusedDismissDoesNotPushTheAsk() async throws {
         let (scene, car) = try connected()
         scene.follow()

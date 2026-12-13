@@ -24,7 +24,16 @@ vi.mock("../workspace-backup.ts", async (original) => ({
   createWorkspaceBackup: archive.create, stageWorkspaceBackup: archive.stage,
   commitPendingWorkspaceRestore: archive.commit, removeWorkspaceBackupJob: archive.remove,
 }));
-import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl } from "./workspace-backup-http.ts";
+import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl, isWorkspaceRestoreRoute } from "./workspace-backup-http.ts";
+
+it("distinguishes restore operations from backup exports", () => {
+  for (const suffix of ["upload", "uploads/part", "preview", "preview-jobs/job", "restore"]) {
+    expect(isWorkspaceRestoreRoute("/api/workspace-backup/" + suffix)).toBe(true);
+  }
+  for (const suffix of ["status", "export", "download/file", "restore-extra"]) {
+    expect(isWorkspaceRestoreRoute("/api/workspace-backup/" + suffix)).toBe(false);
+  }
+});
 
 const PASSWORD = "fixture password 123";
 let dataDir: string;

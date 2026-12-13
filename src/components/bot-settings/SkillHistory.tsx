@@ -17,6 +17,7 @@ import { lineDiff } from "./HistorySection";
 export interface SkillHistoryVersion {
   id: string;
   at: number;
+  authorName?: string;
   by: "bot" | "person" | "restore";
   gist: string;
   before: string | null;
@@ -24,7 +25,7 @@ export interface SkillHistoryVersion {
 }
 
 function who(version: SkillHistoryVersion): string {
-  if (version.by === "person") return t("botPanel.history.actor.user");
+  if (version.by === "person") return version.authorName?.trim() || t("botPanel.history.actor.user");
   if (version.by === "restore") return t("botPanel.skills.historyByRestore");
   return t("botPanel.history.actor.bot");
 }

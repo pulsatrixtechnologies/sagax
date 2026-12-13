@@ -344,3 +344,52 @@ it("ignores an old status probe once a replacement socket is ready", async () =>
   expect(engine.current.phase).toBe("listening");
   engine.hangUp();
 });
+
+it("accepts writing only on a connected call, including while muted", () => {
+  const { engine, socket, frame } = call();
+  try {
+    expect(engine.sendText("Early")).toBe(false);
+    socket.readyState = 1;
+    frame({ type: "ready" });
+    engine.setMuted(true);
+    expect(engine.sendText(" ")).toBe(false);
+    expect(engine.sendText(" Hello ")).toBe(true);
+    expect(socket.sent).toEqual([{ type: "text", text: "Hello" }]);
+  } finally {
+    engine.hangUp();
+  }
+  expect(engine.sendText("Late")).toBe(false);
+});
+
+// Network and server drops remain retryable even after the panel releases
+// the call. An unspecified upstream end still needs the panel to offer retry.
+it("retains an unspecified upstream end only while the panel offers retry", () => {
+  const { engine, socket, frame } = call();
+  const release = engine.retainForRetry();
+  try {
+    socket.readyState = 1;
+    frame({ type: "ready" });
+    frame({ type: "ended", by: "upstream", reason: "network" });
+    expect(engine.current.phase).toBe("ended");
+    engine.retry();
+    expect(engine.current.phase).toBe("connecting");
+    frame({ type: "ready" });
+    expect(engine.current.phase).toBe("listening");
+    frame({ type: "ended", by: "upstream" });
+    engine.retry();
+    expect(engine.current.phase).toBe("connecting");
+    frame({ type: "ready" });
+    expect(engine.current.phase).toBe("listening");
+    release();
+    frame({ type: "ended", by: "upstream", reason: "network" });
+    engine.retry();
+    expect(engine.current.phase).toBe("connecting");
+    frame({ type: "ready" });
+    expect(engine.current.phase).toBe("listening");
+    frame({ type: "ended", by: "upstream" });
+    engine.retry();
+    expect(engine.current.phase).toBe("ended");
+  } finally {
+    engine.hangUp();
+  }
+});

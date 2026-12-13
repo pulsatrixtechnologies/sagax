@@ -6,6 +6,20 @@ description here and a rule in `AGENTS.md` disagree, the rule wins and this
 text is fixed. A pointer such as `AGENTS.md, "<section>"` in an older comment
 now means the section of that title in one of the files of `docs/code/`.
 
+## Quick bar on macOS
+
+The quick panel sends gestures to its owning page. `useQuickVoice` runs
+`useComposerDictation` there and returns partial words to the panel's draft.
+The call uses the same bot, call store, provider choices and settings as the
+chat. Escape reduces the same window to a pill. Closing the pill by hanging
+up ends the call. The keyboard shortcut expands it again during a call.
+
+Writing in a realtime call sends one `text` frame on the call socket.
+`RealtimeCallBridge` feeds it to the same turn handler as a final transcript.
+On a local call the chat's normal send already triggers speech.
+The panel, host and window tests live in `src/components/quick-bar/` and
+`electron/quick-bar.node-test.mjs`. Both realtime call test files cover typing.
+
 ## Local and realtime calls
 
 A desktop or web call follows the bot's effective speech choice for the

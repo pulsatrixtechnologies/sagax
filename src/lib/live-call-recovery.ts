@@ -1,4 +1,4 @@
-import type { LiveMediaState } from "./live-call-media";
+import type { LiveMediaState } from "./live-media-state";
 
 export const HEARD_CHARS = 160;
 

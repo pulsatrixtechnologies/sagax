@@ -153,6 +153,8 @@ posixOnly("Live call e2e", () => {
         SAGAX_OPENAI_API_KEY: LIVE_KEY,
         // Live calls are off in Sagax unless the server opts in
         SAGAX_LIVE_CALLS: "1",
+        // The fake server's loopback caller represents the local account for both sessions.
+        SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -630,6 +632,31 @@ posixOnly("Live call e2e", () => {
       );
       expect(titled.message.call).toMatchObject({ callId: second.message.call.callId, title: "Times table question" });
       expect(titled.message.text).toBe(second.message.text);
+
+      // Only a new session proves that the stored title reaches the voice once.
+      await expect.poll(() => isBusy(named.id), { timeout: 20_000 }).toBe(false);
+      // A personal server is one account: the computer's call hears what a paired device typed.
+      const pairing = (await post("/api/auth/pairing", { label: "Paired phone", scopes: ["client"] })).body as { code: string };
+      const paired = (await post("/api/auth/pair", { code: pairing.code })).body as { token: string };
+      const typed = await fetch(`${base}/api/bots/${named.id}/messages`, {
+        method: "POST", headers: { "content-type": "application/json", origin: base, authorization: `Bearer ${paired.token}` },
+        body: JSON.stringify({ threadId: named.threadId, text: "typed on the paired phone" }),
+      });
+      expect(typed.status).toBe(202);
+      const settled = async () => {
+        const { messages } = (await (await fetch(`${base}/api/threads/${named.threadId}/messages`)).json()) as { messages: Array<{ role: string; kind: string; text?: string; sender?: { id?: string } }> };
+        const at = messages.findIndex((message) => message.text === "typed on the paired phone" && !!message.sender?.id);
+        return at >= 0 && messages.slice(at + 1).some((message) => message.role === "bot" && message.kind === "text") && !(await isBusy(named.id));
+      };
+      await expect.poll(settled, { timeout: 20_000 }).toBe(true);
+      const resumed = await startCall(named.id);
+      callId = resumed.call.callId;
+      await live.waitForAttach(resumed.session.id);
+      const history = JSON.stringify((resumed.session.body.session as { input?: unknown }).input ?? []);
+      expect(history.match(/Times table question/g)).toHaveLength(1);
+      expect(history).toContain("what is six times seven");
+      expect(history).toContain("typed on the paired phone");
+      expect(history).not.toContain("Call with");
 
       // the first call ended with titles off: it was never titled or patched
       const { messages } = (await (await fetch(`${base}/api/threads/${quiet.threadId}/messages`)).json()) as { messages: Array<{ id: string; call?: { title?: string } }> };

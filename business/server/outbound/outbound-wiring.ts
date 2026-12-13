@@ -390,6 +390,10 @@ export function outboundWiring(deps: OutboundWiringDeps) {
 
   const api = {
     calls,
+    ownsCall(id: string, scope: { principalId: string; botId: string; threadId: string }) {
+      const row = calls.get(id);
+      return !!row?.result && row.principalId === scope.principalId && row.botId === scope.botId && row.threadId === scope.threadId;
+    },
 
     /** place_phone_call / place_call from the internal route. */
     async placeCall(context: { principalId: string | null; botId: string; threadId: string; generation: string; room: boolean }, args: unknown): Promise<{ text: string; isError?: boolean }> {

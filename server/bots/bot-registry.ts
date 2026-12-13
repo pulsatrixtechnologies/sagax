@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { OwnedFile } from "../atomic.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
-import type { BotRecord } from "../store.ts";
+import type { BotRecord } from "../store-records.ts";
 
 // Keep one connection per owner. Closing the last connection between saves
 // lets a snapshot race a deferred write for the exclusive WAL recovery lock.

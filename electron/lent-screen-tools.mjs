@@ -1,5 +1,5 @@
 // What a lent screen accepts, argument by argument. Derived from the local
-// computer-control driver's own input schemas (cua-driver 0.63.3 `describe`),
+// computer-control driver's own input schemas (cua-driver 0.61.3 `describe`),
 // keeping only arguments that observe or operate what is on screen. Anything
 // that names a local path, a command line, a port or a system prompt is not
 // lent: `screenshot_out_file` and `debug_image_out` write a file anywhere

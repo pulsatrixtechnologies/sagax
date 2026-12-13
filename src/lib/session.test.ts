@@ -377,3 +377,31 @@ describe("a sign-in that ended in this tab", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 });
+
+it.each(["session_expired", "session_revoked", "session_unknown"])("rechecks the packaged local window after %s", async (code) => {
+  vi.stubGlobal("window", { ogb: { desktopAppVersion: "2.4", remoteClient: { active: false } } });
+  const refusals = code === "session_unknown" ? UNKNOWN_SESSION_RETRIES : 1;
+  let calls = 0;
+  try {
+    const state = await resolveSessionState({
+      sleep: async () => {},
+      fetchImpl: async url => {
+        calls++;
+        const repair = code === "session_unknown" && calls === refusals;
+        expect(url).toBe(repair ? "/api/auth/session?repairLocal=1" : "/api/auth/session");
+        return calls <= refusals ? Response.json({ code }, { status: 401 }) : Response.json({ kind: "loopback" });
+      },
+    });
+    expect(state).toEqual({ kind: "loopback" });
+    expect(calls).toBe(refusals + 1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it.each([true, false])("bounds startup retries on a persistent refusal (remote client %s)", async active => {
+  vi.stubGlobal("window", { ogb: { desktopAppVersion: "2.4", remoteClient: { active } } });
+  try {
+    const fetchImpl = vi.fn(async () => Response.json({ code: "session_expired" }, { status: 401 }));
+    expect(await resolveSessionState({ fetchImpl })).toMatchObject({ kind: "unauthenticated" });
+    expect(fetchImpl).toHaveBeenCalledTimes(active ? 1 : 2);
+  } finally { vi.unstubAllGlobals(); }
+});

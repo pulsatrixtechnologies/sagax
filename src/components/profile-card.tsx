@@ -63,7 +63,7 @@ export const PROFILE_CARD_BOX = "rounded-2xl border border-hairline/50 bg-card";
 
 /** My profile's card of rows (the mock-up's): a hairline around it and between its rows. ProfileCard draws it under
  * its label; a list that brings its own heading (a group of a table) wears it directly. */
-export const PROFILE_CARD_ROWS = `flex flex-col overflow-hidden ${PROFILE_CARD_BOX} [&>*+*]:border-t [&>*+*]:border-hairline/50`;
+export const PROFILE_CARD_ROWS = `flex flex-col overflow-hidden ${PROFILE_CARD_BOX} [&>:where(:not(:first-child))]:border-t [&>:where(:not(:first-child))]:border-hairline/50`;
 
 /** A card of the page: a grey label (and its accessory) over a borderless
  * surface a step lighter than the page (Grok Bot). With `plain`, the children

@@ -45,6 +45,10 @@ const fixture = vi.hoisted(() => ({
   /** #5742: what the server's own list is given beside the fixture's engines and keys */
   computer: null as null | AnnouncedModels,
   orgMeansForMembers: false,
+  /** #6870: GET /api/plan-usage, the plan report the app already reads */
+  plans: { providers: [] } as import("@/lib/plan-usage").PlanUsageReport,
+  /** #6870: how many times GET /api/plan-usage was read (zero extra reads) */
+  planReads: 0,
 }));
 
 /** The served list from the fixture: its engines, the person's keys, the
@@ -89,6 +93,8 @@ const answers = (path: string, init?: RequestInit): unknown => {
     return { keys: fixture.keys, servers: [] };
   }
   if (path === "/api/me/local-models") return fixture.local;
+  // #6870: the plan report the app reads elsewhere (Settings > Usage)
+  if (path === "/api/plan-usage" || path === "/api/plan-usage?refresh=1") { fixture.planReads += 1; return fixture.plans; }
   // #5742: the served provider list, built as the server builds it
   if (path === "/api/me/providers/catalog") return servedCatalog();
   if (path === "/api/me/pi-model-servers") return { servers: fixture.piServers };
@@ -127,6 +133,14 @@ vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capa
 vi.mock("../HarnessConnectorsSection", () => ({ HarnessConnectorsSection: () => createElement("div", { "data-harness-connectors": "" }) }));
 
 const { ProvidersSettings, addChoices } = await import("./ProvidersSettings");
+const { PlanReports, createPlanReports } = await import("@/state/plan-reports");
+const { PlanUsage } = await import("../PlanUsage");
+const { usePlanRows } = await import("../ChatUsageNotices");
+let reports: ReturnType<typeof createPlanReports>;
+function Meter() {
+  usePlanRows();
+  return null;
+}
 const { api: apiMock } = await import("@/state/store");
 const { forgetContextDefaults } = await import("@/lib/context-size");
 const apiCalls = (method: string) => vi.mocked(apiMock).mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === method).map(([path, init]) => [path, (init as RequestInit).body ?? null]);
@@ -141,7 +155,7 @@ async function settle() {
   for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); });
 }
 async function render(element: Parameters<Root["render"]>[0] = createElement(ProvidersSettings)) {
-  await act(async () => { root.render(element); });
+  await act(async () => { root.render(createElement(PlanReports.Provider, { value: reports }, element)); });
   await settle();
   return host;
 }
@@ -187,6 +201,10 @@ beforeEach(() => {
   fixture.moves = { moves: [], noEngine: false };
   fixture.computer = null;
   fixture.orgMeansForMembers = false;
+  fixture.plans = { providers: [] };
+  fixture.planReads = 0;
+  // #6870: the app's shared plan report starts unread in each test, as at launch
+  reports = createPlanReports();
   forgetContextDefaults();
   if (!("checkVisibility" in Element.prototype)) Object.defineProperty(Element.prototype, "checkVisibility", { configurable: true, value: () => true });
   host = document.createElement("div");
@@ -249,6 +267,63 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     expect(claude.querySelector<HTMLElement>("[data-provider-row-body]")!.className).toContain("pointer-events-none");
     expect(claude.className).toContain("hover:bg-ink/[0.05]");
     expect(claude.querySelector("[aria-expanded]"), "no disclosure").toBeNull();
+  });
+
+  it("reads the account's plan on its own line, in English and in French, and keeps the list's words for the provider (#6870, #6870 review)", async () => {
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
+    fixture.plans = { providers: [{ id: "claude", name: "Claude", driver: "claude", plan: "max_20x", ok: true, error: null, state: "windows", access: "subscription", instanceId: "claude" }] };
+    await render(createElement(PlanUsage));
+    expect(fixture.planReads).toBe(1);
+    await render();
+    // the list's row keeps today's words: the plan belongs to the account's line
+    expect(host.querySelector('[data-provider="anthropic"] [data-provider-summary]')!.textContent).toBe("Connected");
+    await click(host.querySelector('[data-provider="anthropic"] [data-provider-open]'));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.provider:anthropic" });
+    await page("anthropic");
+    expect(host.querySelector('[data-provider-line="account:claude"] [data-provider-account-line]')!.textContent).toBe("Connected · Max 20x");
+    setLocale("fr");
+    await page("anthropic");
+    expect(host.querySelector('[data-provider-line="account:claude"] [data-provider-account-line]')!.textContent).toBe("Connecté · Max 20x");
+    // re-rendering the open list (an update re-renders) never opens another
+    // request: the page's renders are not one request each
+    await render();
+    expect(fixture.planReads).toBe(1);
+  });
+
+  it("never reads the plan report itself: the app shares what it already loaded (#6870 review)", async () => {
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
+    fixture.plans = { providers: [{ id: "claude", name: "Claude", driver: "claude", plan: "max_20x", ok: true, error: null, state: "windows", access: "subscription", instanceId: "claude" }] };
+    // The old assertion allowed Providers to fetch once. Only the existing
+    // meter may read, even on a cold open, a rerender or a remount (#6870).
+    await render();
+    await page("anthropic");
+    expect(fixture.planReads).toBe(0);
+    await render(createElement(Meter));
+    expect(fixture.planReads).toBe(1);
+    await page("anthropic");
+    const status = () => host.querySelector("[data-provider-account-line]")!.textContent;
+    expect(status()).toBe("Connected · Max 20x");
+    setLocale("fr");
+    await page("anthropic");
+    expect(status()).toBe("Connecté · Max 20x");
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    await page("anthropic");
+    expect(status()).toBe("Connecté · Max 20x");
+    expect(fixture.planReads).toBe(1);
+    reports = createPlanReports();
+    await page("anthropic");
+    expect(status(), "another viewer with the same instance id").toBe("Connecté");
+    expect(fixture.planReads).toBe(1);
+  });
+
+  it("keeps today's words when the provider reports no plan (#6870)", async () => {
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
+    fixture.plans = { providers: [{ id: "claude", name: "Claude", driver: "claude", plan: null, ok: true, error: null, state: "windows", access: "subscription", instanceId: "claude" }] };
+    reports.publish(fixture.plans);
+    await render();
+    expect(host.querySelector('[data-provider="anthropic"] [data-provider-summary]')!.textContent).toBe("Connected");
   });
 
   it("shows OpenAI once for its two sign-ins, the xAI group under the owner's label, and no tool name or address on the first level", async () => {
@@ -820,6 +895,37 @@ describe("A provider's accounts (#4376: named, renamed in place, the key never o
     expect(host.querySelector('[data-provider-line="account:chatgpt"] [data-provider-action="signIn"]')).not.toBeNull();
   });
 
+  it("says each connected account's own plan on its own line when the report carries them; an unknown plan keeps the plain status (#6870, #6870 review)", async () => {
+    // two accounts of one provider, one paid (Pro) and one free (Free)
+    fixture.instances = [
+      instance("codex", "codex", "Codex", signedIn("ada@example.com")),
+      instance("codex-2", "codex", "OpenAI", signedIn("ada.work@example.com")),
+    ];
+    fixture.plans = { providers: [
+      { id: "codex", name: "Codex", driver: "codex", plan: "pro", ok: true, error: null, state: "windows", access: "subscription", instanceId: "codex" },
+      { id: "codex-2", name: "Codex", driver: "codex", plan: "free", ok: true, error: null, state: "windows", access: "subscription", instanceId: "codex-2" },
+    ] };
+    reports.publish(fixture.plans);
+    await page("openai");
+    const paidLine = () => host.querySelector<HTMLElement>('[data-provider-line="account:codex"] [data-provider-account-line]')!.textContent;
+    const freeLine = () => host.querySelector<HTMLElement>('[data-provider-line="account:codex-2"] [data-provider-account-line]')!.textContent;
+    expect(paidLine()).toBe("ada@example.com · Connected · Pro");
+    expect(freeLine()).toBe("ada.work@example.com · Connected · Free");
+    setLocale("fr");
+    await page("openai");
+    expect(paidLine()).toBe("ada@example.com · Connecté · Pro");
+    // A live update must clear a missing plan without remounting. Identical
+    // outcomes must also reach both accounts before one loses its plan.
+    const [first, second] = fixture.plans.providers;
+    act(() => reports.publish({ providers: [{ ...first!, plan: "free" }, second!] }));
+    expect(paidLine()).toBe("ada@example.com · Connecté · Free");
+    expect(freeLine()).toBe("ada.work@example.com · Connecté · Free");
+    setLocale("en");
+    act(() => reports.publish({ providers: [{ ...first!, plan: null }, second!] }));
+    expect(paidLine()).toBe("ada@example.com · Connected");
+    expect(freeLine()).toBe("ada.work@example.com · Connected · Free");
+  });
+
   it("calls a lone account 'Your account' when its own name is only the tool's", async () => {
     fixture.instances = [instance("codex", "codex", "Codex", signedIn("ada@example.com"))];
     await page("openai");
@@ -1292,6 +1398,15 @@ describe("A provider's accounts: sign in, sign out and remove in the row (#4415)
       const steps = add.querySelector<HTMLElement>("[data-sign-in-steps]")!;
       expect(steps.querySelector("[data-sign-in-code]")!.textContent).toContain("WXYZ-1234");
       quietSteps(steps);
+    });
+
+    it("does not give a second login the primary instance's plan (#6870)", async () => {
+      fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+      fixture.mine = [mine("grok", "grokAgent", "Grok", { subscription: { supported: true, signedIn: true }, myTurns: "subscription", accounts: [{ slot: "primary", signedIn: true }, { slot: "second", signedIn: true }] })];
+      reports.publish({ providers: [{ id: "grok", instanceId: "grok", name: "Grok", plan: "pro", ok: true, error: null }] });
+      await page("xai");
+      expect(line("account:grok").querySelector("[data-provider-account-line]")!.textContent).toBe("Connected · Pro");
+      expect(line("account:grok#second").querySelector("[data-provider-account-line]")!.textContent).toBe("Connected");
     });
 
     it("xAI: the person removes their second sign-in, connected or not, after one confirmation", async () => {

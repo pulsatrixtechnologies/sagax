@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** proposalRuleCandidate (#1388). Pure move from server/index.ts. */
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
+import { listedRoutine } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createProposalRuleCandidate(getHost: () => Host): any {
@@ -10,7 +11,7 @@ function proposalRuleCandidate(card: NonNullable<Message["card"]> | undefined): 
   const operation = card?.routineRequest?.operation;
   if (operation) {
     const routineId = "routineId" in operation ? operation.routineId : undefined;
-    const name = routineId ? host.routines?.listRoutines().find((row) => row.id === routineId)?.name : undefined;
+    const name = routineId ? listedRoutine(host.routines, routineId)?.name : undefined;
     const forBot = operation.forBot?.botId;
     const verb: Record<string, string> = { create: "Create routines", update: "Change", pause: "Pause", resume: "Resume", run_now: "Run now", delete: "Delete" };
     return {

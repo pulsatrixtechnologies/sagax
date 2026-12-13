@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
-// #2336: a page in a window of its own shows only its content until the
-// pointer is over the window or the keyboard focus is inside it; the header
-// then shows the last refresh on the left and the controls on the right.
+// M-20261212-002 supersedes #2336: leaving the window must no longer hide controls.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,17 +23,12 @@ import { PageSurface } from "./PageViewer";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
-let pointer: ((inside: boolean) => void) | null = null;
-const unsubscribe = vi.fn();
 let host: HTMLElement;
 beforeEach(() => {
-  pointer = null;
-  unsubscribe.mockClear();
   window.artifactWindowSelf = {
     fitContent: async () => null,
     isAlwaysOnTop: async () => false,
     setAlwaysOnTop: async () => true,
-    onPointer: (cb) => { pointer = cb; return unsubscribe; },
   };
   resetOpenPage();
   summary = { id: "abcdefgh12345678", title: "Bilan", status: "draft", access: "private", expiresAt: null, currentVersion: null, botId: "b1", threadId: "t1", createdAt: 1, updatedAt: 1, expired: false, versions: [{ n: 1, kind: "html", title: "Bilan", createdAt: 1, state: "proposed", bytes: 10, botId: "b1" }] };
@@ -56,43 +49,47 @@ const render = (props: Record<string, unknown>) =>
 const surface = () => host.querySelector("[data-page-surface]") as HTMLElement;
 const header = () => host.querySelector("[data-page-header]") as HTMLElement;
 
-describe("own page window: chrome until hover (#2336)", () => {
-  it("hides the header while idle and shows it on hover", async () => {
+function expectVisibleControls() {
+  for (const selector of ["[data-page-title]", "[data-page-more]"]) {
+    const control = header().querySelector<HTMLElement>(selector);
+    expect(control).not.toBeNull();
+    // The entire surface has a separate opening animation (fadeOwnWindow).
+    for (let node = control; node && node !== surface(); node = node.parentElement) {
+      expect(node.hidden).toBe(false);
+      expect(node.className).not.toMatch(/opacity-0|invisible|\bhidden\b|group-hover:/);
+      expect(node.style.opacity).not.toBe("0");
+    }
+  }
+}
+
+describe("page bar visibility (M-20261212-002)", () => {
+  it("keeps the title and Options visible at rest and after pointer exit", async () => {
     render({ follow: true });
     await flush();
-    expect(surface().dataset.pageChrome).toBe("hidden");
-    expect(header().className).toContain("opacity-0");
-    // the drag strip is there while the header is hidden too (#6379): a
-    // page window moves by grabbing anywhere along its top, first try
-    const strip = host.querySelector("[data-page-drag]");
-    expect(strip?.className).toContain("window-drag");
-    act(() => { surface().dispatchEvent(new MouseEvent("pointerover", { bubbles: true })); });
-    expect(surface().dataset.pageChrome).toBe("shown");
-    expect(header().className).not.toContain("opacity-0");
-    // the same strip, still the window's drag region (no native title bar)
-    expect(host.querySelectorAll("[data-page-drag]").length).toBe(1);
-    expect(host.querySelector("[data-page-drag]")?.className).toContain("window-drag");
-    act(() => { surface().dispatchEvent(new MouseEvent("pointerout", { bubbles: true })); });
-    expect(surface().dataset.pageChrome).toBe("hidden");
+    expectVisibleControls();
+    for (const type of ["pointerover", "pointerout"]) {
+      act(() => { surface().dispatchEvent(new MouseEvent(type, { bubbles: true })); });
+      expectVisibleControls();
+    }
   });
 
-  it("shows the header on keyboard focus and hides it when focus leaves", async () => {
+  it("keeps controls visible through keyboard focus, blur and menu navigation", async () => {
     render({ follow: true });
     await flush();
     // no × here (M-20261207-067: the system's buttons close the window).
-    // D-20261211-020: only Options participates in the tab order before opening.
+    // D-20261211-020: menu actions enter the tab order only when open.
     const control = host.querySelector("[data-page-more]") as HTMLButtonElement;
     expect(control.tabIndex).toBe(0);
     expect(document.querySelector("[data-page-pin-bar]")).toBeNull();
     act(() => { control.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
-    expect(surface().dataset.pageChrome).toBe("shown");
+    expectVisibleControls();
     act(() => { control.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null })); });
-    expect(surface().dataset.pageChrome).toBe("hidden");
+    expectVisibleControls();
     act(() => { control.click(); });
     const pin = document.querySelector<HTMLButtonElement>("[data-page-pin-bar]")!;
     expect(pin.tabIndex).toBe(0);
     act(() => { pin.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
-    expect(surface().dataset.pageChrome).toBe("shown");
+    expectVisibleControls();
   });
 
   it("no × in the bar: the system's window buttons already close the window (M-20261207-067)", async () => {
@@ -101,50 +98,31 @@ describe("own page window: chrome until hover (#2336)", () => {
     expect(host.querySelector("[data-page-close]")).toBeNull();
   });
 
-  it("shows the last refresh on the left, relative, with the exact time in the tooltip", async () => {
+  it.each(["desktop", "browser"])("puts the relative refresh and exact tooltip only in Options (%s)", async (where) => {
+    if (where === "browser") delete window.artifactWindowSelf;
     render({ follow: true });
     await flush();
-    const refreshed = host.querySelector("[data-page-refreshed]") as HTMLElement;
-    expect(refreshed).not.toBeNull();
-    expect(refreshed.textContent).toMatch(/\S/);
-    expect(refreshed.title).toMatch(/\S/);
-    const header = host.querySelector("[data-page-header]")!;
-    // order: last refresh ... title ... controls. The last refresh sits in the
-    // bar's start cell since the title is centred in its own column (#4099,
-    // #4354), so the order is read in the document, not among the header's
-    // direct children.
-    const options = host.querySelector("[data-page-more]")!;
-    expect(header.contains(refreshed)).toBe(true);
-    expect(refreshed.parentElement!.querySelectorAll("button")).toHaveLength(0);
-    expect(refreshed.compareDocumentPosition(options) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("follows the cursor that main reports, even over the content frame", async () => {
-    render({ follow: true });
-    await flush();
-    expect(pointer).not.toBeNull();
-    act(() => pointer!(true));
-    expect(surface().dataset.pageChrome).toBe("shown");
-    act(() => pointer!(false));
-    expect(surface().dataset.pageChrome).toBe("hidden");
-    act(() => root!.unmount());
-    expect(unsubscribe).toHaveBeenCalled();
-    root = createRoot(host);
+    expect(header().querySelector("[data-page-refreshed]")).toBeNull();
+    expect(header().textContent).not.toContain("Updated");
+    act(() => { header().querySelector<HTMLButtonElement>("[data-page-more]")!.click(); });
+    const caption = document.querySelector<HTMLElement>("[role=menu] [data-page-refreshed]")!;
+    expect(caption.textContent).toMatch(/^Updated .+/);
+    expect(caption.title).toMatch(/\S/);
+    expect(caption.closest("button, a, [role^=menuitem], [tabindex='0']")).toBeNull();
+    expect(document.querySelectorAll("[data-page-refreshed]")).toHaveLength(1);
   });
 
   it("keeps the header in a browser tab (no desktop window, native chrome stays)", async () => {
     delete window.artifactWindowSelf;
     render({ follow: true });
     await flush();
-    expect(surface().dataset.pageChrome).toBeUndefined();
-    expect(header().className).not.toContain("opacity-0");
+    expectVisibleControls();
   });
 
   it("keeps the header always shown in the page over a conversation (no own window)", async () => {
     render({});
     await flush();
-    expect(surface().dataset.pageChrome).toBeUndefined();
-    expect(header().className).not.toContain("opacity-0");
+    expectVisibleControls();
     expect(host.querySelector("[data-page-refreshed]")).toBeNull();
     expect(header().querySelector("[data-page-drag]")?.classList.contains("window-drag")).toBe(true);
   });

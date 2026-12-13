@@ -198,8 +198,10 @@ export interface SessionStart {
 
 export function sessionStart(order: readonly string[], window: readonly string[], carried: readonly string[]): SessionStart {
   const sent = new Set([...window, ...carried]);
-  const first = window.length ? order.indexOf(window[0]) : -1;
-  const omitted = window.length ? (first > 0 ? order[first - 1] : undefined) : order.findLast((id) => !sent.has(id));
+  // A summary can precede a gap. Arrivals after the replay still need delivery.
+  const replay = new Set(window);
+  const end = window.length ? order.findLastIndex(id => replay.has(id)) : order.length;
+  const omitted = order.findLast((id, index) => index < end && !sent.has(id));
   return { ...(omitted === undefined ? {} : { omitted }), sent: [...sent] };
 }
 

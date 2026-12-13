@@ -51,13 +51,16 @@ import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
 import { trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
+import { updateRoutineRequests, type RoutineRequest } from "./routine-request-waits.ts";
+export { routineAskAction, routineWaitingLine } from "./routine-request-waits.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { flowRunBlockedReason, routineProblemStreakNote, routineReportOutcome, routineRepeatingRule } from "./routine-report.ts";
 import { ROUTINE_PROBLEM_STREAK_TOLD, routineProblemToldAt, routineReportsByStreak, routineRunsSeveralTimesADay } from "../../shared/routine-repeat.ts";
 import { problemReason } from "../org/org-problem-log.ts";
 import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared/routine-result.ts";
 import { stopCause } from "../drivers/engine-errors.ts";
-import { routineFailureText, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
+import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
+import { runHeldById } from "./routine-lookup.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -376,10 +379,11 @@ interface RunTrouble {
   engine?: string;
   /** Flow refused run init / unknown routine: first matching tool output. */
   flowBlocked?: string;
-  /** Open approval asks of the run, by request id: the action as a person reads it. */
-  asks?: Map<string, string>;
+  asks?: RoutineRequest[];
   /** Actions whose approval nobody answered in time: they did not run. */
   unanswered?: string[];
+  /** Steps the gate refused beside the reply the bot had already written: they did not run, the reply stands. */
+  refused?: string[];
   /** #3009: tool steps that failed in the run, settled later or not. */
   failedSteps?: number;
   /** #3009: tool steps that failed after the bot's last words: those words
@@ -403,38 +407,6 @@ interface RunTrouble {
 export function routineLoopStopProblem(reason: string): string {
   const why = humanizeToolIds(reason.replace(/^\s*stuck-loop:\s*/i, "").trim());
   return `The loop guard stopped the run before it finished${why ? `: ${why}` : ""}`;
-}
-
-/** What a run waiting on its person says, in the conversation and the run
- * (2026-11-02: it showed the bare tool id "agents__send_to_bot"). */
-export function routineWaitingLine(
-  event: { requestType?: string; input?: string; mcpTool?: string },
-  action: string | undefined,
-  botName?: (botId: string) => string | undefined,
-): string | undefined {
-  if (event.requestType === "question") return action ? `Waiting for your answer: ${action}` : "Waiting for your answer";
-  let target: string | undefined;
-  try {
-    const args = event.input ? JSON.parse(event.input) as Record<string, unknown> : undefined;
-    const id = typeof args?.bot_id === "string" ? args.bot_id : typeof args?.botId === "string" ? args.botId : undefined;
-    target = id ? botName?.(id) : undefined;
-  } catch { /* not JSON: no target */ }
-  if (target) return `Waiting for your approval to send this to ${target}`;
-  return action ? `Waiting for your approval: ${action}` : "Waiting for your approval";
-}
-
-/** An approval's action as the run's waiting line and outcome name it: an MCP
- * ask titled with the bare tool id (`agents__send_to_bot`) reads as words
- * ("send to bot"), never the id itself. */
-export function routineAskAction(summary: string | undefined, mcpTool?: string): string | undefined {
-  const text = redactSecretsInText(summary ?? "").replace(/\s+/g, " ").trim();
-  const bareId = /^(?:mcp__)?[a-z][\w-]{0,63}__[a-z][a-z0-9_]{0,63}$/i;
-  const id = text && (text === mcpTool || bareId.test(text)) ? text : !text && mcpTool ? mcpTool : undefined;
-  if (id) {
-    const name = id.replace(/^mcp__/i, "").split("__").pop() ?? id;
-    return name.replace(/[_-]+/g, " ").trim() || undefined;
-  }
-  return text.slice(0, 500) || undefined;
 }
 
 export interface RoutineHandedOutOutcome {
@@ -1786,6 +1758,14 @@ export class RoutineManager {
     return this.routines.map(routine => this.routineWithHealth(routine, byRoutine.get(routine.id) ?? []));
   }
 
+  /** One routine as listRoutines() gives it (a copy with its health), without the others worked out: by id, or the
+   * first that passes a test put to it as it is held, which reads only what the routine itself says (routine-lookup.ts). */
+  listedRoutine(id: string): Routine | undefined { return this.listedRoutineWhere(held => held.id === id); }
+  listedRoutineWhere(test: (held: Readonly<Routine>) => boolean): Routine | undefined {
+    const held = this.routines.find(test);
+    return held && this.routineWithHealth(held);
+  }
+
   /** #4527: whether a bot owns any routine, without building every
    * routine's health (server/tools/tool-keep.ts, on every turn). */
   hasRoutineForBot(botId: string): boolean {
@@ -2250,6 +2230,12 @@ export class RoutineManager {
 
   listRuns(from?: number, to?: number): RoutineRun[] {
     return this.listRunsRaw(from, to).map(cloneRun);
+  }
+
+  /** The run listRuns() lists first under this id, a copy as it gives, without every run sorted and copied to find it. */
+  listedRun(id: string): RoutineRun | undefined {
+    const run = runHeldById(this.runs, id);
+    return run && cloneRun(run);
   }
 
   /** #3563: the team goal runs only, for the recovery at a start. A settled
@@ -4097,24 +4083,17 @@ export class RoutineManager {
       }
       return null;
     } else if (event.type === "turn.started") {
+      const previous = this.runTrouble.get(run.id);
+      if (previous) delete previous.asks;
       run.status = "running";
       run.attention = undefined;
       delete run.waitingOn;
-    } else if (event.type === "request.opened") {
-      const action = routineAskAction(event.summary, event.mcpTool);
-      if (event.requestId && action && event.requestType !== "question") (this.troubleOf(run.id).asks ??= new Map()).set(event.requestId, action);
-      this.wait(run, routineWaitingLine(event, action, this.options.botName));
-    } else if (event.type === "request.resolved") {
-      run.status = "running";
-      run.attention = undefined;
-      // 2026-11-02: an approval nobody answered in time is the run's outcome
-      // to tell ("that step did not run"), not an engine error.
-      const trouble = this.runTrouble.get(run.id);
-      const action = event.requestId ? trouble?.asks?.get(event.requestId) : undefined;
-      if (event.requestId) trouble?.asks?.delete(event.requestId);
-      if (trouble && action && event.source === "timeout") {
-        const list = (trouble.unanswered ??= []);
-        if (!list.includes(action) && list.length < 10) list.push(action);
+    } else if (event.type === "request.opened" || event.type === "request.resolved") {
+      const attention = updateRoutineRequests(this.troubleOf(run.id), event, this.options.botName);
+      if (attention) this.wait(run, attention);
+      else {
+        run.status = "running";
+        run.attention = undefined;
       }
     } else if (event.type === "item.completed" && event.itemType === "assistant_text") {
       // #3515: the record keeps whole sentences, never a word cut in two
@@ -4140,7 +4119,11 @@ export class RoutineManager {
     } else if (event.type === "turn.completed") {
       if (event.cost != null) run.cost = (run.cost ?? 0) + event.cost;
       if (event.denials?.length) run.denials = [...new Set([...(run.denials ?? []), ...event.denials])];
-      if (!event.ok) {
+      // A reply written beside a step the gate refused (the person's no on a card, or a rule's) stands: nothing ran
+      // there, so the run completes with that step as its problem. Any other failed turn still fails the run.
+      const refused = !event.ok && event.stopReason === "tool_error" && event.refusedAfterReply === true && Boolean(run.output?.trim()) ? event.denials ?? [] : [];
+      if (refused.length) this.noteRefusedSteps(run.id, refused);
+      else if (!event.ok) {
         // A stop reason that is a driver's code (rpc_error, auth_required,
         // error, tool_error...) says nothing to the person: the engine's own
         // words from runtime.error (what refused and what to do) win over
@@ -4258,6 +4241,14 @@ export class RoutineManager {
     let trouble = this.runTrouble.get(runId);
     if (!trouble) this.runTrouble.set(runId, trouble = { tools: new Map(), unresolved: new Map() });
     return trouble;
+  }
+
+  /** The steps of a run's turn the gate refused beside its reply: told as the run's problem, each once, and never
+   * also as a step that failed. */
+  private noteRefusedSteps(runId: string, steps: readonly string[]): void {
+    const trouble = this.troubleOf(runId);
+    trouble.refused = [...new Set([...(trouble.refused ?? []), ...steps])];
+    for (const step of steps) trouble.unresolved.delete(troubleToolKey(step));
   }
 
   /** 2026-11-01 (owner report: "most routines make errors and end up showing
@@ -4616,6 +4607,7 @@ export class RoutineManager {
       const one = trouble.unanswered.length === 1;
       problems.push(`Nobody answered the ${one ? "approval" : "approvals"} for ${trouble.unanswered.map((action) => `“${action}”`).join(", ")} in time, so ${one ? "that step" : "those steps"} did not run`);
     }
+    if (trouble?.refused?.length) problems.push(routineRefusedStepsProblem(trouble.refused));
     if (trouble?.engine) problems.push(`The engine reported an error during the run: ${trouble.engine}`);
     // #3990: a run its bot ended with NOTHING_TO_REPORT said it is done,
     // with nothing for the person: its last words announce nothing undone

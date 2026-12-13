@@ -8,7 +8,8 @@
  * invented product. */
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { ApprovalDetail } from "../components/approvals/ApprovalDetail";
+import { InboxOpenCard } from "../components/approvals/InboxTrayCard";
+import type { InboxTrayList } from "../components/approvals/useInboxTrayList";
 import { ChatMarkdown } from "../components/ChatMarkdown";
 import { ComposerPendingStrip } from "../components/Composer.tsx-parts/ComposerPendingStrip";
 import { usePinnedWaiting } from "../components/Composer.tsx-parts/PinnedWaitingCard";
@@ -131,10 +132,14 @@ function Pinned() {
 
 function Today() {
   const message = asked("today");
-  const entry = { requestId: "req-today", kind: "question", botId: bot.id, botName: bot.name, threadId: "thread-main", at: message.at, scope: "mine", decidable: true, message } as unknown as InboxApproval;
+  const entry = { key: "thread-main:req-today", requestId: "req-today", kind: "question", botId: bot.id, botName: bot.name, threadId: "thread-main", at: message.at, scope: "mine", decidable: true, message } as unknown as InboxApproval;
+  // the Inbox tray's open card (D-20261212-052), on the tray's own ground
+  const list = { bots: new Map([[bot.id, bot]]), now: Date.now(), bulk: { selecting: false, checked: new Set() }, changingIgnore: null,
+    onDecided: (_entry: InboxApproval, decision: string) => { window.__decisions.push({ type: "today", decision }); },
+    onDecideFailed: () => {}, openChat: () => {}, changeIgnored: async () => {}, skip: () => {}, cancelTurn: () => {} } as unknown as InboxTrayList;
   return (
-    <div className="h-[520px] overflow-hidden rounded-2xl border border-hairline bg-app">
-      <ApprovalDetail entry={entry} bot={bot} now={Date.now()} onDecided={(decision) => { window.__decisions.push({ type: "today", decision }); }} onDecideFailed={() => {}} onOpenThread={() => {}} onCancelTurn={() => {}} />
+    <div className="popover-surface menu-surface w-[420px] rounded-[20px] p-2">
+      <InboxOpenCard entry={entry} list={list} />
     </div>
   );
 }

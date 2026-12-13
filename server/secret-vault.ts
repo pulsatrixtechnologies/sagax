@@ -108,13 +108,26 @@ export class SecretVault {
     privateFolder(threadFolder, "one");
     const file = join(threadFolder, messageId);
     rmSync(file, { force: true });
+    const previous = this.byCard.get(messageId);
+    if (previous && "file" in previous) this.byCard.delete(messageId);
     const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
     const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow, 0o600);
     try {
-      writeSync(fd, value);
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
+      try {
+        const bytes = Buffer.from(value, "utf8");
+        let offset = 0;
+        while (offset < bytes.length) {
+          const written = writeSync(fd, bytes, offset, bytes.length - offset);
+          if (written === 0) throw new Error("file write made no progress");
+          offset += written;
+        }
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+    } catch (error) {
+      rmSync(file, { force: true });
+      throw error;
     }
     const shown = home.shown === home.host ? file : [home.shown, SECRET_FOLDER, owner.threadId, messageId].join("/");
     const until = this.now() + SECRET_FILE_TTL_MS;
@@ -247,19 +260,44 @@ export class SecretVault {
   scrub(text: string): string {
     if (!text || this.held.length === 0) return text;
     const now = this.now();
-    let out = text;
+    // Security: every live form is found in the original text, then matches that overlap are masked as one.
+    // Masking value by value searched text an earlier mask had rewritten, so a short value ate the start of a longer
+    // one and the rest of the longer one stayed readable.
+    const spans: Array<[start: number, end: number]> = [];
     for (const entry of this.held) {
       if (entry.until <= now) continue;
-      for (const form of entry.forms) if (out.includes(form)) out = out.split(form).join(HELD_SECRET_MASK);
+      for (const form of entry.forms) {
+        if (!form) continue;
+        for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) spans.push([at, at + form.length]);
+      }
     }
-    return out;
+    if (!spans.length) return text;
+    spans.sort((a, b) => a[0] - b[0]);
+    let out = "";
+    let copied = 0;
+    let [start, end] = spans[0]!;
+    for (const [nextStart, nextEnd] of spans) {
+      if (nextStart < end) {
+        end = Math.max(end, nextEnd);
+        continue;
+      }
+      out += text.slice(copied, start) + HELD_SECRET_MASK;
+      copied = end;
+      [start, end] = [nextStart, nextEnd];
+    }
+    return out + text.slice(copied, start) + HELD_SECRET_MASK + text.slice(end);
   }
 
   private hold(value: string, until: number): void {
     const forms = variants(value).sort((a, b) => b.length - a.length);
     if (!forms.length) return;
     this.held.push({ forms, until });
-    if (this.held.length > HELD_LIMIT) this.held.shift();
+    // Security: the cap bounds memory, but a value that has not expired stays masked. Dropping the
+    // oldest whatever its age showed a live one again; when every value is live the list waits for sweep().
+    if (this.held.length > HELD_LIMIT) {
+      const now = this.now();
+      this.held = this.held.filter((entry) => entry.until > now);
+    }
   }
 }
 

@@ -50,7 +50,7 @@ export function stepComposerItem(layout: UiLayoutV1, id: string, delta: -1 | 1):
 export function resetZone(layout: UiLayoutV1, zoneId: ZoneId): UiLayoutV1 {
   const fresh = defaultUiLayout().zones[zoneId];
   const kept = zoneId === "composerBar" ? { usagePlacement: layout.zones.composerBar.usagePlacement ?? "inBar" } : {};
-  return { version: 1, zones: { ...layout.zones, [zoneId]: { ...fresh, ...kept } } };
+  return { ...layout, zones: { ...layout.zones, [zoneId]: { ...layout.zones[zoneId], ...fresh, ...kept } } };
 }
 
 /** One list of a zone back to its default places, shown again; the zone's
@@ -60,5 +60,5 @@ export function resetList(layout: UiLayoutV1, zoneId: ZoneId, list: readonly str
   const hidden = zone.hidden.filter((id) => !list.includes(id));
   const rest = zone.order.filter((id) => !list.includes(id));
   const order = fillMissingAtDefault(rest, hidden, defaultZoneOrder(zoneId));
-  return { version: 1, zones: { ...layout.zones, [zoneId]: { ...zone, order, hidden } } };
+  return { ...layout, zones: { ...layout.zones, [zoneId]: { ...zone, order, hidden } } };
 }

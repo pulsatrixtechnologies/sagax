@@ -16,6 +16,7 @@ import { isMainThread, Worker } from "node:worker_threads";
 import * as tar from "tar";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { isStoreId } from "./store-id.ts";
+import { readBackupMetadata, TAG_BYTES } from "./backup/workspace-backup-metadata.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { exportPlainCopy, isAtRestTemp, pauseAtRestMigration, useExportedContentKeys } from "./encryption/content-at-rest.ts";
 import { contentKeysForExport, unsealDatabaseCopy, type ExportedContentKey } from "./content-export.ts";
@@ -47,7 +48,6 @@ export const MAX_WORKSPACE_BACKUP_UPLOAD_BYTES = MAX_WORKSPACE_BACKUP_BYTES + 25
 const MAX_METADATA_BYTES = 16 * 1024 ** 2;
 const MAGIC = Buffer.from("OMB-WORKSPACE-1\n");
 const HEADER_BYTES = MAGIC.length + 16 + 12;
-const TAG_BYTES = 16;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const EXCLUDED = new Set([
   ".backups", "tools", "agent-browser-profiles", "cache", ".cache", "tmp", ".tmp", "dist-native", "tunnel-runtime",
@@ -899,7 +899,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     const archive = tar.create({ cwd: snapshot, portable: true, strict: true }, ["manifest.json", "data", ...(parts?.skillsLibraryIndex ? [SKILLS_LIBRARY_INDEX_PART] : [])]);
     await pipeline(Readable.fromWeb(archive), cipher, createWriteStream(path, { flags: "a", mode: 0o600 }));
     const fd = openSync(path, "a");
-    try { writeSync(fd, cipher.getAuthTag()); fsyncSync(fd); } finally { closeSync(fd); }
+    try { writeFileSync(fd, cipher.getAuthTag()); fsyncSync(fd); } finally { closeSync(fd); }
     rmSync(snapshot, { recursive: true, force: true });
     // this archive holds clean copies; a later delete marks it again
     if (forgotten) rmSync(join(root, CONFIDENTIAL_FORGOTTEN_MARKER), { force: true });
@@ -978,10 +978,7 @@ async function decryptArchive(inputPath: string, plaintext: string, password: st
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size < HEADER_BYTES + TAG_BYTES || stat.size > MAX_WORKSPACE_BACKUP_UPLOAD_BYTES) throw new Error("Invalid or oversized workspace backup file.");
-    const header = Buffer.alloc(HEADER_BYTES);
-    const tag = Buffer.alloc(TAG_BYTES);
-    if (readSync(fd, header, 0, header.length, 0) !== header.length || !header.subarray(0, MAGIC.length).equals(MAGIC) ||
-      readSync(fd, tag, 0, tag.length, stat.size - TAG_BYTES) !== tag.length) throw new Error("This is not a supported encrypted workspace backup.");
+    const { header, tag } = readBackupMetadata(fd, stat.size, MAGIC, HEADER_BYTES);
     key = await passwordKey(password, header.subarray(MAGIC.length, MAGIC.length + 16));
     const decipher = createDecipheriv("aes-256-gcm", key, header.subarray(MAGIC.length + 16));
     decipher.setAAD(header);

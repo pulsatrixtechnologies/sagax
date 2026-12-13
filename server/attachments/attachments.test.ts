@@ -230,6 +230,7 @@ describe("saveAudio", () => {
     } catch (error) {
       expect(error).toMatchObject({ status: 507 });
       expect(error).toHaveProperty("message", expect.stringMatching(/storage is full/));
+      expect(error).toHaveProperty("message", expect.stringContaining("attachments folder in the workspace data directory"));
     }
     expect(readdirSync(ATTACHMENTS_DIR).every((name) => !name.endsWith(".partial"))).toBe(true);
 
@@ -659,6 +660,20 @@ describe("shared files", () => {
     expect(text.name).toBe("site.txt");
     expect(text.path.endsWith(".txt")).toBe(true);
     expect(readFileSync(text.path)).toEqual(properties);
+  });
+
+  it("stores a draw.io diagram under its extension and a plain .xml as before (#7158)", async () => {
+    const bytes = Buffer.from("<mxfile host='app.diagrams.net'/>");
+    const saved = await saveFile((async function* () { yield bytes; })(), "network.drawio", "application/x-drawio");
+    expect(saved.name).toBe("network.drawio");
+    expect(saved.mime).toBe("application/x-drawio");
+    expect(saved.path.endsWith(".drawio")).toBe(true);
+    // The issue asked for diagrams, not for XML files: a declared .xml is
+    // still the inert download every other unlisted type is.
+    const xml = Buffer.from("<backup-config><target>/srv</target></backup-config>");
+    const backup = await saveFile((async function* () { yield xml; })(), "backup-config.xml", "application/xml", { uploadId: UPLOAD_B });
+    expect(backup).toMatchObject({ name: "backup-config.xml", mime: "application/octet-stream", bytes: xml.byteLength });
+    expect(backup.path).toBe(join(ATTACHMENTS_DIR, `${UPLOAD_B}.bin`));
   });
 
   it("keeps an administration script under its own extension (#6638)", async () => {

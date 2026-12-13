@@ -3,6 +3,23 @@ import XCTest
 @testable import CompanionCore
 
 final class UILayoutTests: XCTestCase {
+    func testLayoutEditsKeepPageBarAndUnknownFields() throws {
+        let raw = #"{"version":1,"pageBar":{"person":"ada","shown":["pin"],"order":["pin"]},"future":[null,{"flag":true}],"zones":{"composerBar":{"extra":42},"botPanelButtons":{"left":4},"other":{"data":"keep"}}}"#
+        var preferences = SidebarPrefs().receiving([UILayout.key: raw], pending: [])
+        var layout = preferences.uiLayout
+        layout.toggle(.composerBar, "usage")
+        layout.move(.botPanelButtons, "gear", beside: "close")
+        layout.reset(.botPanelButtons)
+        preferences.setUILayout(layout)
+        let saved = try XCTUnwrap(preferences.values[UILayout.key])
+        let before = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? NSDictionary)
+        let after = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(saved.utf8)) as? NSDictionary)
+        for key in ["pageBar", "future", "zones.other", "zones.composerBar.extra", "zones.botPanelButtons.left"] {
+            XCTAssertEqual(after.value(forKeyPath: key) as? NSObject, before.value(forKeyPath: key) as? NSObject)
+        }
+        XCTAssertEqual(UILayout(saved).hidden(.composerBar), ["usage"])
+    }
+
     func testDefaultAndLegacyComposerNeverInsertStop() {
         XCTAssertEqual(UILayout().composerItems(beforeField: true), ["plus"])
         XCTAssertEqual(UILayout().composerItems(beforeField: false), ["model", "usage", "voice"])

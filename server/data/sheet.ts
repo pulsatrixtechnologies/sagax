@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { DATA_LIMITS, type DataBroadcast, type DataCard, type DataSheet, type DataSource } from "../../shared/data-surface.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { botFolder } from "../bots/bot-folder.ts";
+import { tableNameFrom } from "./identifiers.ts";
+import { DataFailure } from "./types.ts";
 import { DATA_SCOPES_ROOT, dataScopeBotId, dataScopeFolder, dataScopesFolderOf } from "./scope.ts";
 
 export const SHEET_FILE = "sheet.json";
@@ -121,6 +123,21 @@ export class DataSheetStore {
   /** What `data_show` returns so the model knows what the person sees. */
   outline(): Array<{ id: string; title: string; kind: DataCard["kind"] }> {
     return this.load().cards.map(({ id, title, kind }) => ({ id, title, kind }));
+  }
+
+  queryResultName(requested?: string): string {
+    if (!requested) return this.nextResultName();
+    const name = tableNameFrom(requested);
+    if (this.cards().some((card) =>
+      card.result === name || (!card.result && card.status === "running" && card.id === name)
+    )) {
+      throw new DataFailure({
+        code: "invalid_input",
+        message: `Result name "${name}" belongs to a saved card.`,
+        hint: "Choose another result name, or update the card with data_show and its id.",
+      });
+    }
+    return name;
   }
 
   /** A result table name no earlier result used: `q_<n>` for data_sql. */

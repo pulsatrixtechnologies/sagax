@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { Globe, Plus, Trash2 } from "lucide-react";
-import { api, ApiError, useStore, type Bot, type BotAnnouncement, type BrowserProfile, type ConfigStatus } from "@/state/store";
+import { api, ApiError, type Bot, type BotAnnouncement, type BrowserProfile, type ConfigStatus } from "@/state/store";
+import { shallowEqual, useStoreCommands, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { browserProfileDeletionBlockReason, browserProfilesMutation, newBrowserProfileId } from "@/lib/browser-profiles";
 import { isOwnerOrAdmin, readSessionState } from "@/lib/session";
 import { t } from "@/lib/i18n";
@@ -19,7 +20,10 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
   disabled?: boolean;
 }) {
   const confirm = useConfirm();
-  const { state, dispatch, flushBotPatches } = useStore();
+  // The installation's settings and the bots, not the whole store: a frame about anything else draws nothing here.
+  const state = useStoreSelector((current) => ({ config: current.config, bots: current.bots }), shallowEqual);
+  const dispatch = useStoreDispatch();
+  const { flushBotPatches } = useStoreCommands();
   // #1098: on an organization server a person keeps their own profiles
   // (/api/me/experimental) beside the server's shared ones, which only
   // someone who edits the installation manages.

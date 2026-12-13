@@ -13,7 +13,8 @@
 // answered the card stays, showing what was chosen.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
-import { api, useStore, type Bot, type Message, type OptionCardData } from "@/state/store";
+import { api, type Bot, type Message, type OptionCardData } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { whenLabel } from "@/lib/schedule-label";
@@ -197,8 +198,8 @@ type QuestionCardProps = {
   /** who is asking, for the "Name has a question" line; id saves a page-target default */
   bot?: Pick<Bot, "name"> & { id?: string };
   message: Message;
-  /** told once the answer was sent (the Approvals screen shows what follows) */
-  onAnswered?: () => void;
+  /** told once the answer was sent, with its words (the Inbox tray shows what follows) */
+  onAnswered?: (answer: string) => void;
   /** the answer did not reach the bot: undo what onAnswered showed */
   onAnswerFailed?: () => void;
   /** drawn inside the pinned card over the composer (#3214): no frame of its own */
@@ -221,12 +222,14 @@ function QuestionBody({
   embedded = false,
   onCollapse,
 }: QuestionCardProps) {
-  const { state, dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const card = message.card;
   // #4219: a room card addressed to one person: the others see it, only
   // that person's answer counts
   const askTo = card?.askTo;
-  const viewerId = state.config?.viewer?.principalId?.toLowerCase() ?? "";
+  const viewerId = useStoreSelector((state) => state.config?.viewer?.principalId?.toLowerCase() ?? "");
+  // M-20261119-045: a record chip in the bot's words asks in this conversation's composer
+  const draftId = useStoreSelector((state) => cardDraftId(state, bot?.id ?? message.from?.botId, threadId));
   const forOther = Boolean(askTo && viewerId && askTo.id.toLowerCase() !== viewerId);
   const questions = useMemo(
     () => localizedPageTargetQuestions(card?.questionRequest?.questions ?? [], card ?? { title: "", subtitle: "", options: [] }),
@@ -280,8 +283,6 @@ function QuestionBody({
   const settled = Boolean(card.answered) || sent !== null || skipped || card.expired === true;
   const single = questions.length === 1;
   const problemTitle = card.askKey?.startsWith(ROUTINE_PROBLEM_KEY_PREFIX) ? card.title?.trim() : undefined;
-  // M-20261119-045: a record chip in the bot's words asks in this conversation's composer
-  const draftId = cardDraftId(state, bot?.id ?? message.from?.botId, threadId);
 
   // #4490: a form or a checklist: rows with their controls, then the actions
   if (isFormCard(questions)) {
@@ -444,7 +445,7 @@ function QuestionBody({
     const requestId = card.requestId;
     dispatch({ type: "cardSettled", threadId, requestId, patch: { answered: "answer", answeredText: answer } });
     returnFocus();
-    onAnswered?.();
+    onAnswered?.(answer);
     const rememberId = rememberTarget && card.pageTargetChoice ? answer : "";
     const respond = () => dispatch({
       type: "decideRequest",

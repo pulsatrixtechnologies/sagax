@@ -1,3 +1,4 @@
+import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { ArrowUpRight, Eye } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
@@ -171,7 +172,7 @@ export function renderClassicSkillRow(a: SkillRowActions, skill: ManagedSkill) {
               </button>
             </div>
           ) : skill.warnings.length > 0 ? (
-            <div className="mt-1 text-[10.5px] text-warning">{skill.warnings.join(" · ")}</div>
+            <div className="mt-1 text-[10.5px] text-warning">{skill.warnings.map(skillScanWarningText).join(" · ")}</div>
           ) : null}
         </div>
   );

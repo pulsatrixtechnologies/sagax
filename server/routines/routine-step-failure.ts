@@ -8,6 +8,7 @@
 // failure of any other kind keeps its own words and gets no next step here.
 import { isEngineReconnectCondition } from "../engines/engine-reconnect-ahead.ts";
 import { isPermissionRefusal } from "../drivers/retry.ts";
+import { toolDisplayName } from "../../shared/tool-display-name.ts";
 
 export type RoutineStepFailureKind = "missing_tool" | "permission" | "expired_result";
 
@@ -110,4 +111,13 @@ export function routineFailureText(failure: string): string {
   const known = routineStepFailure(failure);
   if (!known) return failure;
   return `${failure.trim().replace(/[.\s]+$/, "")}. Why: ${known.why}. Next: ${known.next}`;
+}
+
+/** One problem line for the steps the run's own gate refused (the person's no on a card, or a rule's) beside the
+ * reply the bot had already written: named once each, as their cards name them. */
+export function routineRefusedStepsProblem(steps: readonly string[]): string {
+  const named = [...new Set(steps)].map((step) => `“${toolDisplayName(step)}”`);
+  return named.length === 1
+    ? `${named[0]} was not allowed, so that step did not run`
+    : `${named.join(", ")} were not allowed, so those steps did not run`;
 }

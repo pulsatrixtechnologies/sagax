@@ -19,7 +19,6 @@ const open: AppState = {
 const pages: Action[] = [
   {type: "showRoutines"} as Action,
   {type: "showCode"} as Action,
-  {type: "showApprovals"} as Action,
   {type: "showRemoteSessions"} as Action,
   {type: "showAchievements"} as Action,
   {type: "showTeamMap"} as Action,

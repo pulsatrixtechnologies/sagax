@@ -140,8 +140,8 @@ export function namesThisMachine(host: string): boolean {
 /** `browserEngine.egress` in config.json. */
 export const browserEgressConfigSchema = z.object({
   /** Self-hosted servers only: local-network or this-computer destinations bots' browsers may reach, as
-   * `10.0.0.5`, `192.168.1.0/24`, `10.0.0.5:8080`, `fd12::/48` or `[fd12::1]:443`. Sagax's own ports,
-   * cloud metadata and link-local addresses stay closed. MausBot Cloud ignores it. */
+   * `10.0.0.5`, `192.168.1.0/24`, `10.0.0.5:8080`, `fd12::/48` or `[fd12::1]:443`. Sagax's own ports on
+   * this machine, cloud metadata and link-local addresses stay closed. MausBot Cloud ignores it. */
   allow: z.array(z.string().trim().max(64).refine((entry) => parseAllowEntry(entry) !== null, {
     message: "must be an IP address or CIDR range, with an optional :port",
   })).max(64).optional(),
@@ -168,10 +168,12 @@ export function parseAllowEntry(entry: string): AllowEntry | null {
   return { network, prefix, port };
 }
 
-export function allowList(entries: readonly string[] | undefined): (address: string, port: number) => boolean {
+/** `named`: only the entries that name one address or a port, where a bare range (`192.168.1.0/24`) names neither. */
+export function allowList(entries: readonly string[] | undefined, only: { named?: boolean } = {}): (address: string, port: number) => boolean {
   const rules = (entries ?? []).flatMap((entry) => {
     const parsed = parseAllowEntry(entry);
     if (!parsed) return [];
+    if (only.named && parsed.port === null && parsed.prefix !== (isIP(parsed.network) === 6 ? 128 : 32)) return [];
     const list = new BlockList();
     list.addSubnet(parsed.network, parsed.prefix, family(parsed.network));
     // `localhost` resolves to both 127.0.0.1 and ::1, so an entry for one loopback address and port also covers the other.
@@ -195,6 +197,9 @@ export interface EgressRules {
   localNetwork: boolean;
   /** Self-hosted servers: `browserEngine.egress.allow`. */
   allowed(address: string, port: number): boolean;
+  /** Self-hosted servers: whether an entry of that list names this very address or this very port (a bare range
+   * names neither). Absent: no entry does. */
+  named?(address: string, port: number): boolean;
 }
 
 /**
@@ -213,8 +218,15 @@ export async function refusalFor(
     if (kind === "public") continue;
     if (kind === "metadata" || kind === "link-local" || kind === "reserved") return kind;
     if (kind === "private") {
-      const open = rules.host === "desktop" ? rules.localNetwork : rules.host === "server" && rules.allowed(address, port);
-      if (open) continue;
+      if (rules.host === "desktop" && rules.localNetwork) continue;
+      if (rules.host === "server" && rules.allowed(address, port)) {
+        // A bare range opens a private network, never the numbers of our own listeners inside it: this machine can
+        // answer under an address none of its interfaces holds (a container's host gateway), and the range must not be
+        // a wider door than loopback. A host or a port the person named is their own word for a service on another
+        // machine, which may well use one of those numbers: a host they added themselves is never refused here.
+        if (rules.ownPort(port) && !rules.named?.(address, port)) return "omb";
+        continue;
+      }
       return "local-network";
     }
     if (rules.ownPort(port)) return "omb";

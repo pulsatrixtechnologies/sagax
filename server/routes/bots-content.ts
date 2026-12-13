@@ -37,6 +37,7 @@ import {
   readLibrarySkillFile,
   readSkillLibraryIndex,
   setLibrarySkillReviewState,
+  settleLibrarySkillRenames,
   updateLibrarySkill,
   deleteLibrarySkill,
 } from "../skills/skill-library.ts";
@@ -104,10 +105,24 @@ export interface BotsContentRouteDeps {
 }
 
 export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandler {
+  /** Every bot assigned the library skill `from` is assigned `to` instead. Safe to run twice. */
+  const moveAssignments = (from: string, to: string) => {
+    for (const entry of deps.store.bots) {
+      if (entry.assignedSkills?.includes(from)) deps.store.patchBot(entry.id, { assignedSkills: [...new Set(entry.assignedSkills.map((skill) => (skill === from ? to : skill)))] });
+    }
+  };
+  /** A rename the library noted and nobody finished (the app stopped part way, or another path renamed the skill) is
+   * finished when the app starts and before each request here, so no bot keeps a name the library no longer has. One
+   * that cannot be finished yet is tried again at the next request. */
+  const settlePendingRenames = () => {
+    try { settleLibrarySkillRenames(moveAssignments); } catch (error) { console.warn("[skills] a skill rename is not finished yet:", error); }
+  };
+  settlePendingRenames();
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const botSkillGate = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?)?|skills-library)$/.exec(path);
     const libraryGate = path === "/api/skills-library" || /^\/api\/skills-library\/[a-z0-9-]+(?:\/(?:review|files))?$/.test(path);
     if (!botSkillGate && !libraryGate) return PASS;
+    settlePendingRenames();
 
     const {
       store,
@@ -455,13 +470,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       const updated = updateLibrarySkill(name, { text, warnings: scanSkillText(text) });
       if ("error" in updated) return json(res, updated.status, { error: updated.error });
       afterLibrarySkillPersonSave(updated.skill.name, text, undefined, updated.renamedFrom);
-      if (updated.renamedFrom) {
-        for (const entry of store.bots) {
-          if (entry.assignedSkills?.includes(name)) {
-            store.patchBot(entry.id, { assignedSkills: entry.assignedSkills.map((skill) => skill === name ? updated.skill.name : skill) });
-          }
-        }
-      }
+      if (updated.renamedFrom) settleLibrarySkillRenames(moveAssignments);
       return json(res, 200, { skill: updated.skill });
     }
 

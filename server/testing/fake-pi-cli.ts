@@ -23,6 +23,8 @@
 //   FAKE_PI_SET_MODEL_REFUSE refuse every set_model
 //   FAKE_PI_DUMP   path to append {argv, env} JSON, so a test can assert argv shape
 //                  and env hygiene (no leaked secrets into the pi child).
+//   FAKE_PI_SESSION_DELAY_MS answer new_session only after that many milliseconds, like a
+//                  pi still starting when the next input arrives
 //   FAKE_PI_STEER_REFUSE script an explicit success:false steer refusal
 //   FAKE_PI_STEER_OUT_OF_ORDER hold the first steer's refusal until a second
 //                  frame arrives, then answer refusal-for-first / success-for-second
@@ -452,7 +454,12 @@ function handle(cmd: any) {
       }
       sessionCounter += 1;
       currentSessionFile = `/fake/pi-session-${sessionCounter}.json`;
-      send({ type: "response", command: "new_session", success: true, data: { sessionId: `s-${sessionCounter}`, sessionFile: currentSessionFile } });
+      {
+        const response = { type: "response", command: "new_session", success: true, data: { sessionId: `s-${sessionCounter}`, sessionFile: currentSessionFile } };
+        const delayMs = Number(process.env.FAKE_PI_SESSION_DELAY_MS ?? 0);
+        if (delayMs > 0) setTimeout(() => send(response), delayMs);
+        else send(response);
+      }
       return;
     case "get_state": {
       // FAKE_PI_SESSIONS: like pi, a boot session in its sessions folder

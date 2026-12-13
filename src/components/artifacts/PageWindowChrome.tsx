@@ -19,9 +19,7 @@
 //     never covers the app and the whole app stays clickable; the whole row
 //     moves the window (its strip, #6379), every control in it cut out, and
 //     it keeps clear of the system's buttons.
-//   - the bar's controls hide until the pointer is over the window (#2336,
-//     useHoverChrome); the row, the system's buttons and the strip stay.
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 
 import { CHAT_EDGE_FADE_PX } from "../ChatEdgeFade";
 import { useCaptionChrome, useDesktopCapabilities, WindowDragStrip } from "../DesktopCapabilities";
@@ -72,10 +70,8 @@ function usePageWindowInset(): string | undefined {
  * the main window's
  * bars (h-14, --app-topbar-height), on the window's ground with a hairline
  * under it as a chat's own window has (no fade there): the app's frame
- * starts under it and nothing in the page's column has to keep clear of it.
- * `shown` is the hover state (#2336): only the bar's controls fade, the row
- * stays. */
-export function usePageBar(own: boolean, shown: boolean) {
+ * starts under it and nothing in the page's column has to keep clear of it. */
+export function usePageBar(own: boolean) {
   const inset = usePageWindowInset();
   if (!own) return {
     header: "absolute inset-x-0 top-0",
@@ -87,39 +83,9 @@ export function usePageBar(own: boolean, shown: boolean) {
     fade: true,
   };
   return {
-    header: cn("relative shrink-0 border-b border-hairline/40 bg-app [&>*]:transition-opacity [&>*]:duration-micro motion-reduce:[&>*]:transition-none", !shown && "[&>*]:opacity-0", inset),
+    header: cn("relative shrink-0 border-b border-hairline/40 bg-app", inset),
     column: undefined,
     bodyStyle: undefined,
     fade: false,
-  };
-}
-
-const menuIsOpen = () => typeof document !== "undefined" && document.querySelector("[role=menu]") !== null;
-
-/** A page in a window of its own shows only its content until the pointer is
- * over the window or the keyboard focus is inside it (#2336). `pinned` keeps
- * the chrome while a menu, the share popover or a side panel is open. */
-export function useHoverChrome(enabled: boolean, pinned: boolean, onPointer?: (cb: (inside: boolean) => void) => () => void) {
-  const [hover, setHover] = useState(false);
-  const [focus, setFocus] = useState(false);
-  // The desktop window's content is a frame that swallows pointer events, so
-  // main tells whether the cursor is over the window (preload onPointer).
-  useEffect(() => {
-    if (!enabled || !onPointer) return;
-    return onPointer((inside) => setHover(inside || menuIsOpen()));
-  }, [enabled, onPointer]);
-  const shown = !enabled || hover || focus || pinned;
-  return {
-    shown,
-    rootProps: enabled ? {
-      onPointerEnter: () => setHover(true),
-      // an open menu is drawn outside the page (a popover): its pointer and
-      // focus are the header's too, so the header stays while it is open
-      onPointerLeave: () => setHover(menuIsOpen()),
-      onFocus: () => setFocus(true),
-      onBlur: (event: { currentTarget: Element; relatedTarget: EventTarget | null }) => {
-        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocus(menuIsOpen());
-      },
-    } : {},
   };
 }

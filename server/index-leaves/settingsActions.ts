@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** settingsActions (#1388). Pure move from server/index.ts. */
 import { actorForTurn } from "../../shared/bot-act.ts";
+import { listedRoutine } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createIndexSettingsActions(getHost: () => Host): any {
@@ -17,7 +18,7 @@ function settingsActions() {
       return bot ? host.effectiveBotOwner(bot) || null : null;
     },
     botOfThread: (threadId) => host.store.botByThread(threadId)?.id ?? null,
-    routineBot: (routineId) => host.routines?.listRoutines().find((routine) => routine.id === routineId)?.botId ?? null,
+    routineBot: (routineId) => listedRoutine(host.routines, routineId)?.botId ?? null,
     groupOwner: (groupId) => {
       const group = host.store.groups.find((candidate) => candidate.id === groupId);
       if (!group) return null;
@@ -66,7 +67,7 @@ function settingsActions() {
     targetName: (kind, id, botId) => {
       if (kind === "bot") return host.store.bot(id)?.name;
       if (kind === "thread") return botId ? `${host.store.bot(botId)?.name ?? "Bot"}: ${host.store.taskByThread(botId, id)?.title ?? "conversation"}` : undefined;
-      if (kind === "routine") return host.routines?.listRoutines().find((routine) => routine.id === id)?.name;
+      if (kind === "routine") return listedRoutine(host.routines, id)?.name;
       if (kind === "group") return host.store.groups.find((group) => group.id === id)?.name;
       if (kind === "section") return id;
       return undefined;

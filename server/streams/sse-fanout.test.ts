@@ -383,3 +383,32 @@ describe("openSseHeartbeat", () => {
     expect(stream.errors).toEqual([]);
   });
 });
+
+it("shares an interval per cadence until the last stream closes", () => {
+  vi.useFakeTimers();
+  const open = (everyMs: number) => {
+    const write = vi.fn(() => true);
+    const close = openSseHeartbeat({ write, end: vi.fn(), destroyed: false, writableEnded: false, on: vi.fn() },
+      { everyMs, live: () => true, onClose: vi.fn() });
+    return { write, close };
+  };
+  const a = open(32), b = open(32), c = open(64);
+  try {
+    expect(vi.getTimerCount()).toBe(2);
+    vi.advanceTimersByTime(32);
+    a.close();
+    vi.advanceTimersByTime(32);
+    expect(a.write).toHaveBeenCalledTimes(1);
+    expect(b.write).toHaveBeenCalledTimes(2);
+    expect(c.write).toHaveBeenCalledTimes(1);
+    b.close();
+    expect(vi.getTimerCount()).toBe(1);
+    c.close();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    a.close();
+    b.close();
+    c.close();
+    vi.useRealTimers();
+  }
+});

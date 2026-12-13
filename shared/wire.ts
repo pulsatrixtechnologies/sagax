@@ -1425,8 +1425,8 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** 2026-11-05 (visible roles): an "Agit comme" card at a role transition,
    * answered through POST /api/threads/:id/role-transition (never typed). */
   roleTransition?: RoleTransitionCard;
-  /** 2026-10-30: a proactive proposal (server/proactive/proactive-wake.ts): the bot
-   * offers to handle an event; the person's click answers it through
+  mascotProposal?: import("./mascot-proposal.ts").MascotProposal;
+  /** A proactive proposal: the bot offers to handle an event; the person's click answers it through
    * POST /api/bots/:id/proactive/:id (options[0] accepts, options[1]
    * declines), never as a typed message. */
   proactiveProposal?: { id: string };

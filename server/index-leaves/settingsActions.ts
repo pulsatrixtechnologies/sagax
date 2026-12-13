@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** settingsActions (#1388). Pure move from server/index.ts. */
+import { mascotIdeas } from "../../shared/mascot-proposal.ts";
 import { actorForTurn } from "../../shared/bot-act.ts";
 import { listedRoutine } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
@@ -99,6 +100,15 @@ function settingsActions() {
       if (!person) return { status: 403, body: { error: "This turn is not tied to a signed-in person: nobody to sign in." } };
       const owner = host.connectorThread(input.botId, input.threadId);
       if (!owner) return { status: 403, body: { error: "source conversation does not belong to sender" } };
+      if (card.kind === "mascot") {
+        host.store.appendMessage(input.threadId, {
+          role: "bot", kind: "options",
+          ...(owner.group ? { from: { botId: owner.bot.id, name: owner.bot.name, color: owner.bot.color } } : {}),
+          card: { title: "", subtitle: "", requestType: "question", options: [],
+            mascotProposal: { botId: card.botId, ideas: mascotIdeas(card.value) } },
+        });
+        return { status: 201, body: { text: "posted" } };
+      }
       host.store.appendMessage(input.threadId, {
         role: "bot",
         kind: "access",

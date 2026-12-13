@@ -788,7 +788,7 @@ const appConfigSchema = z.object({
    * still holds `claudeAi: false` keeps loading (the value is ignored). */
   harnessConnectors: z.object({ claudeAi: z.boolean().optional() }).strict().optional(),
 });
-const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
+export const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
   browserProfiles: storedBrowserProfilesSchema.optional(),
   /** Read loosely, like mcpServers: a hand-edited provider key that isn't
    * text is dropped here, and a bad name or key later
@@ -1082,12 +1082,14 @@ export function stripLegacyComposioConfig(value: JsonValue): JsonValue {
   return rest;
 }
 
-const normalizeStored = (value: JsonValue) => stripLegacyComposioConfig(foldLegacyLiveKey(foldLegacyNewBotEffort(value)));
+export const normalizeStored = (value: JsonValue) => stripLegacyComposioConfig(foldLegacyLiveKey(foldLegacyNewBotEffort(value)));
 export function parseStoredConfig(value: JsonValue): AppConfig {
   const parsed = storedAppConfigSchema.safeParse(normalizeStored(value));
   if (!parsed.success) throw new Error(schemaIssue(parsed.error, "Invalid stored configuration"));
   return parsed.data;
 }
+
+export function forgetStoredConfig(): void { storedConfig.forget(); }
 
 /** Exact old→canonical profile ids from #567's persisted config. Store
  * hydration uses this to migrate bot references in the same write that
@@ -1161,7 +1163,6 @@ export function liveSettingsFor(cfg: AppConfig, env: NodeJS.ProcessEnv = process
     idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
   };
 }
-
 
 /** Accepts a full config or a parsed patch: the concurrency limit may be
  * read from either, and a patch may legitimately omit it. */

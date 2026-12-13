@@ -859,6 +859,10 @@ export class Store {
         delete b.autoStartVps;
         boot.botsMigrated = true;
       }
+      if (b.keepDesktopRunning !== undefined && b.keepDesktopRunning !== true && b.keepDesktopRunning !== false) {
+        delete b.keepDesktopRunning;
+        boot.botsMigrated = true;
+      }
       if (b.managedSections !== undefined && (!b.chiefOfStaff || !Array.isArray(b.managedSections) ||
           b.managedSections.length > 100 || b.managedSections.some(section => typeof section !== "string" || section.length > 60))) {
         delete b.managedSections;

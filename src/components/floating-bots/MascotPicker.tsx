@@ -38,7 +38,7 @@ import { Switch } from "@/components/SettingsPrimitives";
 import { useReducedMotion } from "@/components/skin-fx/skin-fx";
 import "@/components/skin-fx/skin-fx.css";
 import { skinTierTabs } from "./editor-tabs";
-import { CHARACTER_LABEL, MATERIAL_LABEL, OWL_SKIN_LABEL, SHAPE_LABEL, SKIN_TIER_LABEL } from "./mascot-look-labels";
+import { CHARACTER_LABEL, OWL_SKIN_LABEL, SHAPE_LABEL, SKIN_TIER_LABEL } from "./mascot-look-labels";
 import { MASCOTS, SHAPE_CHOICES, type CompleteLook } from "./mascots";
 import { appearanceChanged, appearanceSnapshot, bodyColorOf, characterPatch, colorPatch, materialPatch, pickerColor, pickerControls, PICKER_GRID_COLS, PICKER_TABS, QUICK_COLORS, resetPatch, shapePatch, skinPatch, tabOf, type PickerPatch, type PickerTab } from "./mascot-picker";
 import { CHARACTER_SKINS, skinPreview } from "./skin-catalog";
@@ -78,6 +78,12 @@ const PICKER_TAB_LABEL = {
   bot: "mascotPicker.tab.bot",
   characters: "mascotPicker.tab.characters",
 } satisfies Record<PickerTab, LocaleKey>;
+
+const MATERIAL_LABEL = {
+  flat: "appearance.material.flat",
+  fluffy: "appearance.material.fluffy",
+  glass: "appearance.material.glass",
+} satisfies Record<ShapeMaterial, LocaleKey>;
 
 const MOOD_LABEL = {
   neutral: "appearance.mood.neutral",

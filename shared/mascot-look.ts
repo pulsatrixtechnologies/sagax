@@ -505,7 +505,7 @@ export const LEGACY_FROG_SKINS: Readonly<Record<string, FrogSkin>> = {
  * bot is doing (the engine's state) is never stored: the mascot takes it
  * from the bot's activity.
  */
-export const SHAPE_MATERIALS = ["flat", "fluffy", "glass", "metal"] as const;
+export const SHAPE_MATERIALS = ["flat", "fluffy", "glass"] as const;
 export type ShapeMaterial = (typeof SHAPE_MATERIALS)[number];
 
 /** The engine's moods: neutral (the eyes follow what the bot does, as before), or happy on top of any state. */

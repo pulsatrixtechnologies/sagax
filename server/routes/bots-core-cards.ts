@@ -2,7 +2,6 @@
  * PATCH onboarding cards and POST active-branch (#1388 B1).
  * Own match scratch. Never imports server/index.ts.
  */
-import { chooseMascot } from "./mascot-choice.ts";
 import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 
 import type { BotsCoreRouteDeps } from "./bots-core-deps.ts";
@@ -40,13 +39,6 @@ export function createBotsCoreCardsRoutes(deps: BotsCoreRouteDeps): RouteHandler
       }
       if (body.dismissed !== undefined && typeof body.dismissed !== "boolean") {
         return json(res, 400, { error: "dismissed must be true or false" });
-      }
-      if (existing.card.mascotProposal) {
-        requirePinnedClientThread(auth, req, bot.id, bot.threadId);
-        const result = chooseMascot(deps, auth, existing.card, existing.card.mascotProposal, body.dismissed ? "keep" : body.answered);
-        if (!result.card) return json(res, result.status, { error: result.error });
-        const message = store.patchMessage(bot.threadId, m[2], { card: result.card });
-        return json(res, 200, { message });
       }
       const patched = store.patchMessage(bot.threadId, m[2], {
         card: {

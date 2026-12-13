@@ -41,7 +41,7 @@ function makeBot(look: MascotLook | undefined, overrides: Partial<Bot> = {}): Bo
 }
 // the picker's small panels (the gear, the skins) go through a portal the static renderer cannot draw: they are mounted below
 const render = (look: MascotLook | undefined) => renderToStaticMarkup(createElement(MascotPicker, { bot: makeBot(look), onPatch: vi.fn() }));
-const materialsOf = (html: string) => [...html.matchAll(/data-option="(flat|fluffy|glass|metal)"/g)].map((match) => match[1]);
+const materialsOf = (html: string) => [...html.matchAll(/data-option="(flat|fluffy|glass)"/g)].map((match) => match[1]);
 
 beforeEach(() => {
   support.materials = true;
@@ -96,7 +96,7 @@ describe("which mascots get the engine's settings", () => {
 });
 
 describe("what the pills show", () => {
-  it("Material: the engine's materials as icons, the current one checked, and no text", () => {
+  it("Material: the engine's three materials as icons, the current one checked, and no text", () => {
     const html = render(shapeLook({ material: "glass", depth: 9 }));
     expect(materialsOf(html)).toEqual([...SHAPE_MATERIALS]);
     expect(html).toMatch(/aria-checked="true"[^>]*data-option="glass"/);
@@ -171,15 +171,6 @@ describe("each setting saves on the bot's look and reads back", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
-  });
-
-  it("restores the previous look with Reset after choosing Metal", async () => {
-    await mount(shapeLook({ material: "glass", mood: "happy" }));
-    const before = bot.mascotLook;
-    await click(material("metal"));
-    expect(bot.mascotLook).toMatchObject({ material: "metal", mood: "happy" });
-    await click("[data-mascot-picker-reset]");
-    expect(bot.mascotLook).toEqual(before);
   });
 
   it("the material", async () => {

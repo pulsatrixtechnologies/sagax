@@ -7,12 +7,6 @@ import XCTest
 @testable import CompanionCore
 
 final class MascotLookTests: XCTestCase {
-    func testMetalSurvivesAnEdit() throws {
-        let original = look(#"{"character":"shape","material":"metal"}"#)
-        let encoded = try JSONEncoder().encode(original)
-        XCTAssertEqual(try JSONDecoder().decode(MascotLook.self, from: encoded).engine?.material, "metal")
-    }
-
     private func look(_ json: String) -> MascotLook {
         let wrapped = "{\"look\":\(json)}"
         struct Box: Decodable { var look: MascotLook? }

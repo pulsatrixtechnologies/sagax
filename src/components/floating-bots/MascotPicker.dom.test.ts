@@ -301,7 +301,7 @@ describe("the picker's grid and colours", () => {
 
   it("offers the material, the mood and the gear only for Shapes, and colours only for a character that takes them", () => {
     const controlsOf = (id: string) => pickerControls(id as never, { materials: true });
-    expect(controlsOf("shape")).toEqual({ materials: ["flat", "fluffy", "glass", "metal"], skins: true, mood: true, gear: true, colors: true });
+    expect(controlsOf("shape")).toEqual({ materials: ["flat", "fluffy", "glass"], skins: true, mood: true, gear: true, colors: true });
     expect(controlsOf("owl")).toEqual({ materials: [], skins: true, mood: false, gear: false, colors: true });
     expect(controlsOf("trombi")).toEqual({ materials: [], skins: true, mood: false, gear: false, colors: false });
     // a tab the bot's character does not sit under is still one click away, and opens when asked

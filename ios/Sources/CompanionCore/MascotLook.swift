@@ -417,7 +417,7 @@ public struct MascotLook: Codable, Hashable, Sendable {
     /// values only, as the desktop reads them; one it does not know is
     /// dropped alone, never the character.
     public struct EngineSettings: Hashable, Sendable {
-        public static let materials: Set<String> = ["flat", "fluffy", "glass", "metal"]
+        public static let materials: Set<String> = ["flat", "fluffy", "glass"]
         public static let moods: Set<String> = ["neutral", "happy"]
         public static let depthRange: ClosedRange<Double> = 0...14
 

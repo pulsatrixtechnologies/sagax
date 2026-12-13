@@ -3,19 +3,11 @@
 // Stored on the bot's look; absent means today's drawing.
 import { describe, expect, it } from "vitest";
 
-import { MASCOT_SHAPES, botMascotLook, completeMascotLook, engineLookOf, mascotLookSchema, SHAPE_MATERIALS, SHAPE_MOODS, withEngineLook } from "./mascot-look.ts";
-
-it("keeps metal on every catalog shape", () => {
-  for (const shape of MASCOT_SHAPES) {
-    const look = { character: "shape", shape, material: "metal" };
-    expect(mascotLookSchema.parse(look)).toEqual(look);
-    expect(engineLookOf(botMascotLook(look)).material).toBe("metal");
-  }
-});
+import { botMascotLook, completeMascotLook, engineLookOf, mascotLookSchema, SHAPE_MATERIALS, SHAPE_MOODS, withEngineLook } from "./mascot-look.ts";
 
 describe("the engine's look settings on a bot's look", () => {
   it("offers the engine's three materials and two moods, the defaults first", () => {
-    expect(SHAPE_MATERIALS).toEqual(["flat", "fluffy", "glass", "metal"]);
+    expect(SHAPE_MATERIALS).toEqual(["flat", "fluffy", "glass"]);
     expect(SHAPE_MOODS).toEqual(["neutral", "happy"]);
   });
 

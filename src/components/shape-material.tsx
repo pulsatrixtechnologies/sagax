@@ -22,7 +22,6 @@ import { materialStill, type MaterialStill } from "./shape-material-still";
 type CanvasMaterialName = Exclude<ShapeMaterial, "flat">;
 
 const LOADERS: Readonly<Record<CanvasMaterialName, () => Promise<CanvasMaterial>>> = {
-  metal: () => import("./shape-metal").then((module) => module.metal),
   fluffy: () => import("open-bot-avatar/materials/fluffy").then((module) => module.fluffy),
   glass: () => import("open-bot-avatar/materials/glass").then((module) => module.glass),
 };

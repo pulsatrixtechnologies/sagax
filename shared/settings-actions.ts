@@ -108,7 +108,7 @@ botField("bot.persona", "soul", "text", "Soul: identity, persona and voice only 
 botField("bot.avatar", "avatarUrl", "string?", "Avatar picture", "Bot editor > Identity > Avatar");
 botField("bot.color", "color", "string", "Color", "Bot editor > Look");
 botField("bot.skin", "mascotSkin", "string", "Mascot skin", "Bot editor > Look");
-botField("bot.mascot", "mascotLook", "object", "Propose a look in chat. Pass the requested picker look (e.g. {character: shiba, skins: {shiba: sesame}} or {shape: gem, material: metal, color: blue}) or {ideas: [look, look, look]}. Only the person applies it on the card.", "Bot editor > Look");
+botField("bot.mascot", "mascotLook", "object", "Mascot look", "Bot editor > Look");
 botField("bot.mascotBody", "mascotBody", "string", "Mascot body", "Bot editor > Look");
 botField("bot.mascotExpression", "mascotExpression", "string", "Mascot expression", "Bot editor > Look");
 botField("bot.voice", "voice", "string?", "Voice", "Bot editor > Voice");

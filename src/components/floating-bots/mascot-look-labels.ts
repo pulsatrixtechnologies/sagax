@@ -2,14 +2,7 @@
 
 import type { LocaleKey } from "@/locales";
 import type { MascotSkinId } from "../../../shared/mascot-skins";
-import type { MascotCharacter, MascotShape, ShapeMaterial, SkinTier, BUNBU_SKINS, CRAB_SKINS, FROG_SKINS, GRUMP_SKINS, OGRE_SKINS, SHAPE_SKINS, SHIBA_SKINS, TROMBI_SKINS } from "../../../shared/mascot-look";
-
-export const MATERIAL_LABEL = {
-  flat: "appearance.material.flat",
-  fluffy: "appearance.material.fluffy",
-  glass: "appearance.material.glass",
-  metal: "appearance.material.metal",
-} satisfies Record<ShapeMaterial, LocaleKey>;
+import type { MascotCharacter, MascotShape, SkinTier, BUNBU_SKINS, CRAB_SKINS, FROG_SKINS, GRUMP_SKINS, OGRE_SKINS, SHAPE_SKINS, SHIBA_SKINS, TROMBI_SKINS } from "../../../shared/mascot-look";
 
 export const CHARACTER_LABEL = {
   owl: "floatingBots.mascot.owl",

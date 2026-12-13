@@ -13445,6 +13445,7 @@
   "botModel.photos.help": "A message that carries photos or images runs on this model, which reads them and answers. Every other message stays on the bot's own model.",
   "botModel.photos.same": "Same as the bot's model",
   "botModel.photos.unavailable": "This model is not available right now. The bot's own model reads the photos until it comes back.",
+  "botModel.photos.unavailableHeld": "This model is not available right now. Photos are not read until it comes back.",
   "botModel.photos.none": "None of your connected providers reads images yet.",
   "botModel.photos.line": "Photos: {model} on {engine} answered this message.",
   "botModel.photos.lineOwn": "Photos: {model} answered this message.",

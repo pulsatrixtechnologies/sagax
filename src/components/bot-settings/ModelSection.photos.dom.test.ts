@@ -57,6 +57,11 @@ const render = async (current: Bot, draft = false) => {
   return host.querySelector<HTMLElement>("[data-bot-photo-model]");
 };
 const choose = () => fixture.pickers.find((props) => props.choose)!.choose!;
+const readsWhileAway = "This model is not available right now. The bot's own model reads the photos until it comes back.";
+const photosHeld = "This model is not available right now. Photos are not read until it comes back.";
+const readsWhileAwayFr = "Ce modèle n'est pas disponible en ce moment. Le modèle du Bot lit les photos jusqu'à son retour.";
+const photosHeldFr = "Ce modèle n'est pas disponible en ce moment. Les photos ne sont pas lues jusqu'à son retour.";
+const warning = (row: HTMLElement | null) => row?.querySelector("[data-photo-model-unavailable]")?.textContent;
 
 beforeEach(() => {
   setLocale("en");
@@ -130,11 +135,27 @@ describe("Bot > Model > Photo model", () => {
       engine("lens", "Lens", [["lens-eye", "Lens Eye"], ["lens-open", "Lens Open"]], true),
     ], (_driver, id) => (id === "lens-eye" ? { vision: false } : undefined));
     fixture.instances = [writer!, lens!];
-    const row = await render(bot({ imageModelSelection: { instanceId: "lens", model: "lens-eye" } }));
+    const saved = bot({ imageModelSelection: { instanceId: "lens", model: "lens-eye" } });
+    const row = await render(saved);
     const eye = lens!.models.options.find((option) => option.id === "lens-eye")!;
     expect(choose().model!(eye)).toBe(false);
     expect(row?.dataset.botPhotoModel).toBe("unavailable");
-    expect(row?.querySelector("[data-photo-model-unavailable]")?.textContent).toBe("This model is not available right now. The bot's own model reads the photos until it comes back.");
+    // The old sentence promised this text-only model reads the photos. Paste and retry refuse them, so the warning stays and must not say that.
+    expect(warning(row)).toBe(photosHeld);
+    setLocale("fr");
+    expect(warning(await render(saved))).toBe(photosHeldFr);
+  });
+
+  it("says the bot's own model reads the photos while the photo choice is away, when that model reads pictures", async () => {
+    const [writer, lens] = withCatalogPictures([
+      engine("writer", "Nimbus", [["nimbus-large", "Nimbus Large", true]], true),
+      engine("lens", "Lens", [["lens-eye", "Lens Eye"], ["lens-open", "Lens Open"]], true),
+    ], (_driver, id) => (id === "lens-eye" ? { vision: false } : undefined));
+    fixture.instances = [writer!, lens!];
+    const saved = bot({ imageModelSelection: { instanceId: "lens", model: "lens-eye" } });
+    expect(warning(await render(saved))).toBe(readsWhileAway);
+    setLocale("fr");
+    expect(warning(await render(saved))).toBe(readsWhileAwayFr);
   });
 
   it("saves the picked model on the bot, and null when the first row puts the bot's own model back", async () => {
@@ -152,11 +173,22 @@ describe("Bot > Model > Photo model", () => {
     expect(row?.querySelector("[data-photo-model-unavailable]")).toBeNull();
   });
 
-  it("keeps a chosen model no engine offers now, and says the bot's own model reads meanwhile", async () => {
+  it("keeps a chosen model no engine offers now, without promising a text-only model reads the photos", async () => {
     fixture.instances = [fixture.instances[0]!, engine("computer", "This computer", [["acme-vision", "Acme Vision"]], true, "unavailable")];
     const row = await render(bot({ imageModelSelection: { instanceId: "computer", model: "acme-vision" } }));
     expect(row?.dataset.botPhotoModel).toBe("unavailable");
-    expect(row?.querySelector("[data-photo-model-unavailable]")?.textContent).toBe("This model is not available right now. The bot's own model reads the photos until it comes back.");
+    // Same correction as the catalogue refresh: this main engine takes no pictures, so the warning must not say it reads them.
+    expect(warning(row)).toBe(photosHeld);
+  });
+
+  it("says the bot's own model reads the photos when the photo engine is away and that model reads pictures", async () => {
+    fixture.instances = [
+      engine("writer", "Nimbus", [["nimbus-large", "Nimbus Large", true]], true),
+      engine("computer", "This computer", [["acme-vision", "Acme Vision"]], true, "unavailable"),
+    ];
+    const row = await render(bot({ imageModelSelection: { instanceId: "computer", model: "acme-vision" } }));
+    expect(row?.dataset.botPhotoModel).toBe("unavailable");
+    expect(warning(row)).toBe(readsWhileAway);
   });
 
   it("says so when no connected provider reads images, and is in French for a French reader", async () => {

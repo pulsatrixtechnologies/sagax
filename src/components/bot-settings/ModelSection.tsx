@@ -104,7 +104,8 @@ export function ModelSection({ bot }: { bot: Bot }) {
  * not to read pictures, including one the catalogue marked, is left out.
  * Its first row goes back to the bot's
  * own model. A saved model no engine offers now, or one that cannot read
- * pictures, stays named, and says so. */
+ * pictures, stays named. The warning says the bot's model reads the photos
+ * only when that model can. */
 export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }) {
   const { state, dispatch } = useStore();
   const plain = useSettingsSurface() === "plain";
@@ -114,6 +115,12 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
   const engine = saved ? reads.find((instance) => instance.instanceId === saved.instanceId) : undefined;
   const row = saved ? engine?.models.options.find((option) => option.id === saved.model) : undefined;
   const missing = Boolean(saved) && (!row || !modelReadsPictures(row) || engine?.snapshot.state !== "available");
+  const own = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
+  const ownRow = own?.models.options.find((option) => option.id === bot.modelSelection.model);
+  // Promise that the bot's model reads the photos only when its engine takes
+  // pictures and the pinned model is not known to be blind. On Auto the
+  // engine's answer is enough: that turn picks a model that reads pictures.
+  const ownReads = Boolean(own?.capabilities?.images) && (bot.modelSelection.auto === true || modelReadsPictures(ownRow));
   const name = saved ? row?.label ?? saved.model : t("botModel.photos.same");
   const save = (imageModelSelection: { instanceId: string; model: string } | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection } });
   const label = (
@@ -146,7 +153,7 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
           <p className="mt-2 truncate text-[13px] leading-[18px] text-ink-secondary">{name}</p>
         </>
       )}
-      {missing && <p data-photo-model-unavailable="" role="status" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botModel.photos.unavailable")}</p>}
+      {missing && <p data-photo-model-unavailable="" role="status" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t(ownReads ? "botModel.photos.unavailable" : "botModel.photos.unavailableHeld")}</p>}
       {!saved && reads.length === 0 && <p data-photo-model-none="" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botModel.photos.none")}</p>}
     </div>
   );

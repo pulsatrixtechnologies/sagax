@@ -13446,6 +13446,7 @@
   "botModel.photos.help": "Un message qui contient des photos ou des images roule sur ce modèle, qui les lit et répond. Tous les autres messages restent sur le modèle du Bot.",
   "botModel.photos.same": "Le même que le modèle du Bot",
   "botModel.photos.unavailable": "Ce modèle n'est pas disponible en ce moment. Le modèle du Bot lit les photos jusqu'à son retour.",
+  "botModel.photos.unavailableHeld": "Ce modèle n'est pas disponible en ce moment. Les photos ne sont pas lues jusqu'à son retour.",
   "botModel.photos.none": "Aucun de tes fournisseurs connectés ne lit les images pour l'instant.",
   "botModel.photos.line": "Photos : {model} sur {engine} a répondu à ce message.",
   "botModel.photos.lineOwn": "Photos : {model} a répondu à ce message.",

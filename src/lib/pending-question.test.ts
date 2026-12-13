@@ -68,7 +68,9 @@ describe("questions in words (#3438)", () => {
     const HOUR = 3_600_000;
     const second = inputRequest("ir-2", 5 * HOUR, { question: "Which floor?" });
     expect(inputRequestsDrawnElsewhere([inputRequest("ir-1", 10, { answered: true }), second]).size).toBe(0);
-    const withCards = [handoffCard("card-1", 9), inputRequest("ir-1", 10, { answered: true }), handoffCard("card-2", 5 * HOUR - 1), second];
+    // The second hand-off must repeat the new question exactly (D-20261213-013).
+    expect(inputRequestsDrawnElsewhere([handoffCard("other", second.at - 1), second]).size).toBe(0);
+    const withCards = [handoffCard("card-1", 9), inputRequest("ir-1", 10, { answered: true }), handoffCard("card-2", 5 * HOUR - 1, { items: [{ text: "Which floor?" }] }), second];
     expect([...inputRequestsDrawnElsewhere(withCards)].sort()).toEqual(["ir-1", "ir-2"]);
     const reminded = [...withCards, inputRequest("ir-2b", 6 * HOUR, { question: "Which floor?", reminder: true })];
     expect(inputRequestsDrawnElsewhere(reminded).has("ir-2b")).toBe(true);

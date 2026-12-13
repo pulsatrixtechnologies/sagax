@@ -341,13 +341,13 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       });
       source.tasks.forEach((task, i) => restore(task, threads[i]));
       if (!source.dm) {
-        group.tasks = source.tasks.map((task, i) => ({
+        store.patchGroup(group.id, { tasks: source.tasks.map((task, i) => ({
           threadId: threads[i], title: task.title, createdAt: task.createdAt,
           updatedAt: task.messages.reduce((max, message) => Math.max(max, message.at), task.createdAt),
           ...(task.pinned === true ? { pinned: true as const } : {}),
           ...(task.titleFromFirstMessage ? { titleFromFirstMessage: true } : {}),
           ...(task.turnTimeoutMinutes != null ? { turnTimeoutMinutes: task.turnTimeoutMinutes } : {}),
-        }));
+        })) });
         store.switchGroupTask(group.id, threads[source.tasks.findIndex((task) => task.key === source.activeTask)]);
       }
     }

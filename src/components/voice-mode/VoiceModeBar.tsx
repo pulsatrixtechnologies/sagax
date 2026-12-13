@@ -7,7 +7,8 @@
 // the row's bottom edge (MenuMotion useReveal); the row itself never moves.
 // Clicking the mascot reduces the bar when the bot is not speaking.
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { openCommandPalette } from "@/lib/command-palette-open";
+import { Pause, Play, Search } from "lucide-react";
 
 import { type Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -315,6 +316,15 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
     <div aria-label={t("voiceMode.transcript")} data-voice-transcript>
       <div className="mb-2 flex items-baseline justify-between gap-2 text-[11.5px] text-ink-tertiary" data-voice-transcript-head>
         <span className="truncate">{bot.name}</span>
+        <button
+          type="button"
+          aria-label={t("shortcuts.item.searchEverything")}
+          title={t("shortcuts.item.searchEverything")}
+          className="rounded p-1 hover:bg-raised hover:text-ink focus-visible:outline-focus"
+          onClick={() => { setPanel(null); openCommandPalette(); }}
+        >
+          <Search size={14} />
+        </button>
         <span className="shrink-0 tabular-nums" data-voice-timer>{time} · {status}</span>
       </div>
       {transcript.length === 0 && !line ? (

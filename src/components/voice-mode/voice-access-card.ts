@@ -16,3 +16,18 @@ export function voiceAccessCardText(card: VoiceAccessCard): string[] {
   if (card.cause === "server_engine_not_allowed") return [t("voiceMode.noAccess.notGiven")];
   return [t("voiceMode.noAccess.xaiKey"), ...(card.admin ? [t("access.noAccess.mine.admin")] : [])];
 }
+
+export type VoiceUnavailableAction = "open-connections" | "add-key" | "retry";
+
+export function voiceAccessActions(refusal: VoiceAccessCard): VoiceUnavailableAction[] {
+  const actions: VoiceUnavailableAction[] = [];
+  if (refusal.cause === "no_credentials") {
+    if (refusal.admin) actions.push("open-connections");
+    if (refusal.keysUrl) actions.push("add-key");
+  } else if (refusal.cause === "server_engine_not_allowed") {
+    if (refusal.keysUrl) actions.push("add-key");
+  } else if (refusal.cause === "perspicax_unreachable") {
+    actions.push("retry");
+  }
+  return actions;
+}

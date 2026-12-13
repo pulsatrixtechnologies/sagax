@@ -625,6 +625,8 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
     fixture.instances = [
       cli("vibe", "vibeAgent", "Mistral Vibe"),
       cli("kiro", "kiroAgent", "Kiro CLI"),
+      cli("minimaxCode", "minimaxCodeAgent", "MiniMax Code"),
+      cli("qoder", "qoderAgent", "Qoder"),
       cli("commandCode", "commandCodeAgent", "Command Code"),
     ];
     await render();
@@ -637,7 +639,7 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
     expect(vibe.textContent).toContain("Mistral Vibe");
     // Mistral's own mark (its orange path), as on the Mistral row
     expect(vibe.querySelector('[data-provider-logo] path[fill="#FA520F"]')).not.toBeNull();
-    for (const [id, letters] of [["kiro", "KI"], ["commandcode", "CC"]] as const) {
+    for (const [id, letters] of [["kiro", "KI"], ["minimaxcode", "MC"], ["qoder", "QO"], ["commandcode", "CC"]] as const) {
       const choice = signIn.querySelector(`[data-add-provider-choice="${id}"]`)!;
       expect(choice.querySelector(`[data-provider-monogram="${letters}"]`), id).not.toBeNull();
       expect(choice.querySelector('[data-provider-generic="key"]'), id).toBeNull();
@@ -911,6 +913,22 @@ describe("One provider's page (#4329 B3)", () => {
     const settings = host.querySelector<HTMLElement>('[data-provider-page="computer"] [data-settings-card="providers.localModels"]')!;
     expect(settings).not.toBeNull();
     expect(settings.dataset.localModels).toBe("on");
+  });
+
+  it("keeps a local model on this computer's existing card and does not add a models panel", async () => {
+    fixture.instances = [instance("desk", "openai-compat", "Desk", {
+      models: { default: "nimbus-local", options: [{ id: "nimbus-local", label: "Nimbus Local", local: true }] },
+    })];
+    await page("computer");
+    expect(host.querySelector('[data-provider-page="computer"] [data-settings-card="providers.localModels"]')).not.toBeNull();
+    // Changed when main put the one Models card on this computer's page, for
+    // its tool tests ("reuses the Models card on computer and personal server
+    // pages"). This page used to hold no Models card, so this test asked for
+    // none. What it protects is unchanged: the summary choice adds no panel
+    // of its own. It rides that one card, once.
+    expect(host.querySelectorAll('[data-settings-group="provider-models"]')).toHaveLength(1);
+    expect(host.querySelectorAll("[data-summary-choice-heading]")).toHaveLength(1);
+    expect(host.querySelector('[data-settings-group="provider-models"] [data-summary-choice-heading]')).not.toBeNull();
   });
   it("opens a key setup on Add key for a key engine with no key row of its own: Groq on a solo server (#4376 review)", async () => {
     // no personal key list to take it (the server's personal keys unreachable): the engine's own setup

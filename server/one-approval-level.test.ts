@@ -1,10 +1,11 @@
+import { savedRoster } from "./testing/saved-roster.ts";
 // #4200: one approval level per bot. A bot set to Full access still asked
 // for approval because one of its conversations held a level of its own
 // ("This conversation runs at Approve for me"), which the bot's setting never
 // reached. A conversation now runs at its bot's level, always: no writer can
 // leave one off it, and the start drops every stored conversation level that
 // differs from its bot's.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -31,7 +32,7 @@ describe("one approval level per bot (#4200)", () => {
     // person's "choice", an engine change's Ask, an unfinished grant's Ask,
     // and a Primary Bot's hand-off below the bot's level.
     flushOwnedFilesSync();
-    const bots = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as BotRecord[];
+    const bots = JSON.parse(savedRoster(DATA_DIR)) as BotRecord[];
     const saved = bots.find((row) => row.id === bot.id)!;
     const engine = { threadId: "thread-engine", title: "engine", createdAt: 1, resumeCursors: {}, approvalMode: "ask", autoApprove: false, approvalOwn: "engine" };
     const safety = { threadId: "thread-safety", title: "safety", createdAt: 2, resumeCursors: {}, approvalMode: "ask", autoApprove: false, approvalOwn: "safety" };

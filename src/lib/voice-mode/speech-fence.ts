@@ -5,6 +5,10 @@
 // that landed after the new user line was spoken. This fence is the
 // single source for: keep dropping the old answer across the send, accept
 // only a new stream or a reply proven to belong to the latest user line.
+import en from "../../locales/en.json" with { type: "json" };
+import { productsIn, rawProductWidget, spokenProducts, type StockWords } from "../../../shared/spoken-products.ts";
+import type { WidgetNode } from "../../../shared/widget-node.ts";
+
 export interface SpeechFence {
   generation: number;
   dropOldReply: boolean;
@@ -73,6 +77,7 @@ export function streamText(fence: SpeechFence, live: string | undefined): { text
     return { text: null, fence };
   }
   if (fence.waitForClear) return { text: null, fence };
+  if (rawProductWidget(live)) return { text: null, fence };
   if (isCutContinuation(live, fence.dropStream)) return { text: null, fence };
   if (fence.dropStream !== null && fence.dropStream !== "") {
     return { text: live, fence: { ...fence, dropStream: null, dropOldReply: false, waitForClear: false } };
@@ -87,6 +92,9 @@ export interface FenceMessage {
   id: string;
   role: "bot" | "user";
   kind: string;
+  widget?: { root: WidgetNode };
+  voiceCall?: { callId: string };
+  callId?: string;
   text?: string;
   requestMessageId?: string;
   parallelTask?: { role?: string; requestMessageId?: string };
@@ -115,26 +123,35 @@ export function settleReplies(
   fence: SpeechFence,
   messages: FenceMessage[],
   freshIds: Iterable<string>,
+  words: StockWords = en,
+  callId?: string,
 ): { fence: SpeechFence; speak: { id: string; text: string }[]; skip: string[] } {
   // #4216: a request that runs as its own parallel task is answered by its
   // own result row; it does not make the running turn's answer an old one
   const lastUserIndex = messages.findLastIndex((message) => message.role === "user" && message.parallelTask?.role !== "request");
   const lastUserId = lastUserIndex >= 0 ? messages[lastUserIndex]?.id : undefined;
+  const user = messages[lastUserIndex];
+  const sourceCall = user?.voiceCall?.callId ?? user?.callId;
+  const sameCall = !callId || !sourceCall || sourceCall === callId;
   const speak: { id: string; text: string }[] = [];
   const skip: string[] = [];
   let next = fence;
   for (const id of freshIds) {
     const replyIndex = messages.findIndex((message) => message.id === id);
     const reply = replyIndex >= 0 ? messages[replyIndex] : undefined;
-    if (!reply || reply.role !== "bot" || reply.kind !== "text" || !reply.text?.trim()) continue;
+    if (!reply || reply.role !== "bot") continue;
+    const text = reply.kind === "widget" && reply.widget && sameCall && lastUserId && reply.requestMessageId === lastUserId
+      ? spokenProducts(productsIn(reply.widget.root), words)
+      : reply.kind === "text" ? reply.text : undefined;
+    if (!text?.trim() || rawProductWidget(text)) continue;
     if (shouldSpeakReply(next, {
       replyIndex,
       lastUserIndex,
       lastUserId,
       requestMessageId: reply.parallelTask?.requestMessageId || reply.requestMessageId,
-      replyText: reply.text,
+      replyText: text,
     }) === "speak") {
-      speak.push({ id: reply.id, text: reply.text });
+      speak.push({ id: reply.id, text });
       next = { ...next, dropOldReply: false, dropStream: null, waitForClear: false };
     } else {
       skip.push(reply.id);

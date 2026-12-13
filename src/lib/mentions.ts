@@ -40,9 +40,7 @@ export type MentionRowDetail =
   /** A person in the room: tagging them notifies them. */
   | { kind: "person" }
   /** @all, in a room that lets it notify every person in it. */
-  | { kind: "all"; count: number }
-  /** A connected app this bot may already use. */
-  | { kind: "app" };
+  | { kind: "all"; count: number };
 
 export function mentionRowDescription(detail: MentionRowDetail): string {
   switch (detail.kind) {
@@ -54,8 +52,6 @@ export function mentionRowDescription(detail: MentionRowDetail): string {
         : t("composer.mention.everyoneMany", { count: detail.count });
     case "person":
       return t("composer.mention.personDetail");
-    case "app":
-      return t("composer.mention.appDetail");
     case "all":
       return detail.count === 1
         ? t("composer.mention.allOne")

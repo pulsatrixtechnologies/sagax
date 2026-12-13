@@ -35,3 +35,11 @@ describe("meeting links", () => {
     expect(meetingDisplayName("   ")).toBe("Bot (transcription)");
   });
 });
+
+it("accepts only Zoom guest join paths and normalizes the browser link", () => {
+  expect(parseMeetingUrl("https://zoom.us/wc/12345678901/join?pwd=Demo.1&other=1")?.url)
+    .toBe("https://zoom.us/j/12345678901?pwd=Demo.1");
+  for (const path of ["s/12345678901", "j/12345678901/join", "j/12345678901?pwd=bad%20value", "j/12345678901?pwd=a&pwd=b"]) {
+    expect(parseMeetingUrl("https://zoom.us/" + path)).toBeNull();
+  }
+});

@@ -59,6 +59,7 @@ const HISTORY_TOTAL_CHARS = 6_000;
 const CREATE_TIMEOUT_MS = 20_000;
 
 export interface LiveBot {
+  callHistoryMessages?: number;
   name: string;
   title?: string;
   description?: string;
@@ -133,11 +134,11 @@ export function liveInstructions(bot: LiveBot, { cloudHome = false }: { cloudHom
 }
 
 /** Recent thread text as startup history, newest last, inside the budget. */
-export function liveInitialInput(history: LiveHistoryMessage[]) {
+export function liveInitialInput(history: LiveHistoryMessage[], count = HISTORY_MESSAGES) {
   const picked: LiveHistoryMessage[] = [];
   let total = 0;
   for (const message of [...history].reverse()) {
-    if (picked.length >= HISTORY_MESSAGES) break;
+    if (picked.length >= Math.min(count, 128)) break;
     const text = message.text.replace(/\s+/g, " ").trim().slice(0, HISTORY_MESSAGE_CHARS);
     if (!text) continue;
     if (total + text.length > HISTORY_TOTAL_CHARS) break;
@@ -179,7 +180,7 @@ export async function createLiveSession(input: CreateLiveSessionInput): Promise<
   if (!input.sdp.trim() || Buffer.byteLength(input.sdp) > MAX_SDP_BYTES) {
     throw new LiveSessionError("The call could not start: the connection offer was invalid.", 400);
   }
-  const initialInput = liveInitialInput(input.history);
+  const initialInput = liveInitialInput(input.history, input.bot.callHistoryMessages);
   const body = {
     session: {
       model: LIVE_MODEL,

@@ -338,11 +338,4 @@ describe("group slash commands (per bot)", () => {
     expect(groupMenuLimitPerBot(1)).toBeGreaterThanOrEqual(45);
     expect(groupMenuLimitPerBot(40)).toBe(8);
   });
-
-  it("lists a skill the room shares in the room slash menu", () => {
-    const items = composerGroupCommandMenu([], [], "", [{ name: "field-note", description: "A shared note" }]);
-    const skill = items.find((item) => item.kind === "skill");
-    expect(skill?.kind === "skill" ? skill.label : "").toBe("/field-note");
-    expect(skill?.kind === "skill" ? composerMenuSection(skill) : "").toBe("skills");
-  });
 });

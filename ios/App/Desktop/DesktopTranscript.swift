@@ -41,24 +41,58 @@ extension EnvironmentValues {
     }
 }
 
-/// The transcript's numbers: 13/20 text, bubbles padded 12 x 7 with 18 pt
-/// corners, 8 pt between paragraphs, 4 between list items, lists 20 in.
+/// The transcript's numbers: 15/22 text (`CHAT_BUBBLE_TEXT_CLASS`,
+/// src/lib/chat-bubble-width.ts, #4093; `.chat-bubble-type` line-height 22px
+/// in src/styles.css), bubbles padded 12 x 7 with 18 pt corners, 8 pt
+/// between paragraphs, 4 between list items, lists 20 in. [M-20261209-044]
 enum DesktopChatMetrics {
-    static let textSize: CGFloat = 13
-    static let lineHeight: CGFloat = 20
+    /// The Hibou 98 skin sets its own message type on the Mac (12 px / 1.35,
+    /// src/styles/retro98.css): it keeps the numbers it had here (13/20,
+    /// drawn in its face at 0.9: 11.7 pt), not the other skins' 15/22.
+    private static var retro: Bool { ThemeRuntime.typeface == .retro }
+    static var textSize: CGFloat { retro ? 13 : 15 }
+    static var lineHeight: CGFloat { retro ? 20 : 22 }
+    /// Inline code (`.ui-code-chip`): 0.92 em of the text around it, padded
+    /// 0.3 em on each side.
+    static var codeSize: CGFloat { retro ? 12 : textSize * 0.92 }
+    static var codePad: CGFloat { retro ? 4 : codeSize * 0.3 }
+    /// The system face whose three-per-em space is `codePad` wide (4.0 pt
+    /// at 12.235).
+    static var codePadFontSize: CGFloat { 12.235 * codePad / 4 }
+    /// A list's disc: it grows with the text (4.5 at 13 pt, 5.2 at 15).
+    static var listDisc: (size: CGFloat, baseline: CGFloat, leading: CGFloat) { retro ? (4.5, 2.6, 3) : (5.2, 3, 2.6) }
+    /// The message bar's field: 14/20 (`.chat-input-text`), and the room the
+    /// dock keeps under the pill (`--composer-bottom-space`, 48 px unless the
+    /// person chose another in Settings > Appearance > Conversation, #5238).
+    static var composerTextSize: CGFloat { retro ? 13 : 14 }
+    static let composerLineHeight: CGFloat = 20
+    static let composerBottomSpace: CGFloat = 48
     static let bubbleRadius: CGFloat = 18
     static let bubblePadding = EdgeInsets(top: 7, leading: 12, bottom: 7, trailing: 12)
     static let paragraphGap: CGFloat = 8
     static let listItemGap: CGFloat = 4
     static let listIndent: CGFloat = 20
     static let rowGap: CGFloat = 12
-    /// From the last row to the composer's top (refs: 949.5 to 962).
-    static let composerGap: CGFloat = 12.5
-    /// Chrome's `ui-monospace` is SF Mono at its plain 0.6 em advance (7.2
-    /// at 12 pt); UIKit's monospaced system face adds its own tracking
-    /// (7.3 to 7.4): this takes it back off.
+    /// From the last row to the composer's top. The reference keeps 12.5
+    /// (the last bubble ends at 919.5, the pill starts at 932, 2026-12-09);
+    /// with 12.5 here the capture's last bubble ended at 919.0, with 12 it
+    /// ends where the reference's does (measured at 1366x1024).
+    static let composerGap: CGFloat = 12
+    /// The room the Mac's dock keeps for the working line above the message
+    /// bar of a one-to-one conversation that has messages (`min-h-7` on the
+    /// `data-turn-presence-slot` column, ChatViewShell.tsx, 2026-12-12): the
+    /// last bubble ends at 891.5 and the pill starts at 932 at 1366x1024,
+    /// 12 + 28 + 0.5.
+    static let presenceSlot: CGFloat = 28
+    /// The renderer's mono face advances 0.6 em a glyph (`--font-mono`:
+    /// Geist Mono, 8.28 at 13.8). Measured on the face that is drawn: Geist
+    /// Mono needs nothing; UIKit's monospaced system face (the Hibou 98 skin,
+    /// or Geist Mono missing) adds its own tracking (7.3 to 7.4 at 12 pt),
+    /// which this takes back off. It was measured on the system face and
+    /// applied to Geist Mono, which drew every code chip 0.2 pt a glyph short.
     static func monoTracking(_ size: CGFloat) -> CGFloat {
-        let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let system = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let font = ThemeRuntime.typeface == .retro ? system : (UIFont(name: "GeistMono-Regular", size: size) ?? system)
         let advance = ("0000000000" as NSString).size(withAttributes: [.font: font]).width / 10
         return size * 0.6 - advance
     }
@@ -79,10 +113,17 @@ enum DesktopChatMetrics {
         return "\(day) \(time)"
     }
 
-    /// The line spacing that turns the face's natural line into 20 pt.
+    /// The line spacing that turns the face's natural line into 22 pt.
     static func lineSpacing(_ theme: DesktopTheme) -> CGFloat {
         max(0, lineHeight - theme.uiFont(textSize).lineHeight)
     }
+
+    /// The same for the message bar's 14/20 field.
+    static func composerLineSpacing(_ theme: DesktopTheme) -> CGFloat {
+        max(0, composerLineHeight - theme.uiFont(composerTextSize).lineHeight)
+    }
+
+    static func composerHalfLeading(_ theme: DesktopTheme) -> CGFloat { (composerLineSpacing(theme) * 2).rounded(.down) / 4 }
 
     /// Half of it above and below a block, as CSS centres the line box.
     /// SwiftUI rounds a text's height up to the pixel (Geist 13: 20 n - 3.1
@@ -97,7 +138,7 @@ enum DesktopChatMetrics {
     /// `min(94 %, 780, 100 % - 82)`.
     static func wideCap(column: CGFloat) -> CGFloat { max(120, min(column * 0.94, 780, column - 82)) }
 
-    /// True when some line of this text is wider than `width` at 13 pt
+    /// True when some line of this text is wider than `width` at the text size
     /// (markdown marks stripped roughly): the bubble then wraps.
     static func wraps(_ text: String, in width: CGFloat, theme: DesktopTheme) -> Bool {
         guard width > 0 else { return false }
@@ -120,7 +161,26 @@ enum DesktopChatMetrics {
     }
 }
 
-/// A text block at the desktop's line box: 20 pt lines, the half leading
+/// ChatEdgeFade.tsx `top`: the header band (`--app-topbar-height`, 56 pt) in
+/// the chat's ground, then `CHAT_EDGE_FADE_PX.top` (24 pt) fading out. It
+/// never takes a touch: the transcript under it stays usable.
+struct DesktopChatTopFade: View {
+    let ground: Color
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(ground).frame(height: 56)
+            LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A text block at the desktop's line box: 22 pt lines, the half leading
 /// above and below. Nothing on the phone.
 struct DesktopLineBox: ViewModifier {
     let theme: DesktopTheme?
@@ -456,8 +516,14 @@ struct DesktopFileChip: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
-                DesktopIconView(icon: .fileText, size: 14)
-                    .foregroundStyle(theme.inkSecondary)
+                Group {
+                    if AttachmentModel.matches(name) {
+                        Image(systemName: "cube").font(.system(size: 14))
+                    } else {
+                        DesktopIconView(icon: .fileText, size: 14)
+                    }
+                }
+                .foregroundStyle(theme.inkSecondary)
                 Text(verbatim: name)
                     .font(theme.font(13))
                     .foregroundStyle(theme.ink)
@@ -657,7 +723,7 @@ enum DesktopApprovalText {
         case .updateSkill: return wants(name, .updateSkill)
         case .confirmProfileChange: return wants(name, .updateProfile)
         case .confirmRuleChange: return String(localized: "\(name) wants to change an approval rule")
-        case let .teamSetup(title), let .skillBatch(title): return title
+        case let .teamSetup(title): return title
         }
     }
 

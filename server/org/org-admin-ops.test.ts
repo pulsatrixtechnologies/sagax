@@ -1,5 +1,10 @@
 // Connections, logs, incidents and settings (server/org/org-admin-ops.ts) with
 // faked dependencies.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { roomReadable } from "../index-leaves/roomIncidentAudience.ts";
+import { notifyLogLine } from "../notify.ts";
 import { describe, expect, it } from "vitest";
 
 import { ConsoleRefusal } from "./org-admin-console.ts";
@@ -57,6 +62,64 @@ describe("ops", () => {
     const got = await timed(() => new Promise((resolve) => setTimeout(() => resolve({ ok: true, reason: null, label: null }), 5)));
     expect(got.result).toEqual({ ok: true, reason: null, label: null });
     expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it("logs apply current room membership before paging, including after a restart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "log-audience-"));
+    try {
+      const original = new ServerLogRing({ now: () => 1 });
+      original.persistTo(dir);
+      const trace = (threadId: string) => notifyLogLine({ kind: "question", botId: "atlas", threadId }, {}, true);
+      original.push("info", "[engines] ready");
+      original.push("info", trace("private"));
+      original.push("info", trace("room"));
+      original.flush();
+      const ring = new ServerLogRing();
+      ring.persistTo(dir);
+      ring.push("warn", "[notice] room: atlas");
+      ring.push("info", trace("deleted"));
+      ring.push("info", trace(""));
+      ring.push("info", "[notify] kind=question bot=atlas");
+      // Restored and new rows use the same filter before choosing the cursor.
+      ring.push("warn", "push: rate limited (question thread room)");
+      ring.push("info", "memory upkeep: noticed 1 fact(s) for MEMORY.md, 0 for topic files and 0 for About me: Atlas (atlas) from room");
+      ring.flush();
+      const members = new Set(["pr_reader"]);
+      const host = {
+        store: {
+          group: (id: string) => id === "g-1" ? { id } : undefined,
+          groupByThread: (id: string) => id === "room" ? { id } : undefined,
+          botByThread: (id: string) => id === "private" ? { id: "atlas" } : undefined,
+        },
+        groupVisible: (_group: unknown, person: string) => members.has(person),
+      };
+      const { console } = setup({
+        logs: input => ring.read(input),
+        botsOwnedBy: person => person === "pr_owner" ? ["atlas"] : [],
+        roomReadable: (id, person, probing) => roomReadable(host, id, person, probing),
+      });
+      const page = async (principalId: string, ownOnly = false, query = "") =>
+        (await console.call("GET", "logs" + query, { principalId, ownOnly, role: ownOnly ? "employee" : "admin" })).body;
+      const ids = (body: { lines: { seq: number }[] }) => body.lines.map(line => line.seq);
+      expect(ids(await page("pr_admin"))).toEqual([2, 1]);
+      expect(ids(await page("pr_owner", true))).toEqual([2]);
+      expect(ids(await page("pr_reader", true))).toEqual([9, 8, 4, 3]);
+      expect(ids(await page("pr_reader"))).toEqual([9, 8, 4, 3, 2, 1]);
+      expect((await page("pr_admin", false, "?limit=1")).next).toBe(2);
+      expect((await page("pr_owner", true, "?limit=1")).next).toBeNull();
+      members.clear();
+      expect(ids(await page("pr_reader"))).toEqual([2, 1]);
+      expect(ring.read({ limit: 20 }).lines).toHaveLength(9);
+      // A room id alone must use live membership even when the line names an owned bot.
+      ring.push("warn", "atlas failed at /groups/g-1");
+      expect(ids(await page("pr_admin"))).not.toContain(10);
+      expect(ids(await page("pr_owner", true))).not.toContain(10);
+      members.add("pr_reader");
+      expect(ids(await page("pr_reader"))).toContain(10);
+      ring.flush();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("logs: level filter, limit, cursor", async () => {

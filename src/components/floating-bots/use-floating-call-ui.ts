@@ -46,18 +46,8 @@ export function useFloatingCallUi({
   prefsHotkeyKeys: string;
   callable: Record<string, boolean | undefined>;
 }): FloatingCallUi {
-  const live = useLiveCall();
-  const onCall = useOnCall();
-  const voiceSettings = useVoiceModeSettings();
-  const callSettings = useCallSettings();
-  const [callPanel, setCallPanel] = useState<MascotCallPanel>(NO_PANEL);
-  const callPanelRef = useRef(callPanel);
-  callPanelRef.current = callPanel;
-  useEffect(() => setCallPanel(NO_PANEL), [live?.call]);
-
+  const { live, onCall, voiceSettings, callSettings, callPanel, callDeps, callableRef } = usePanelCall(callable, patch);
   const shownIdsRef = useRef<string[]>([]);
-  const callableRef = useRef(callable);
-  callableRef.current = callable;
 
   const [cue, setCue] = useState<(FloatingCue & { botId?: string }) | null>(null);
   useEffect(() => {
@@ -70,65 +60,6 @@ export function useFloatingCallUi({
       window.removeEventListener(ACHIEVEMENT_UNLOCKED_EVENT, achievement);
     };
   }, []);
-
-  const callDeps = useCallback((botId: string): MascotCallDeps => {
-    const liveNow = liveCallNow();
-    const setPanel = (change: Partial<MascotCallPanel>) => setCallPanel((current) => ({ ...current, ...change }));
-    return {
-      available: callableRef.current[botId] === true,
-      live: liveNow,
-      current: currentCall,
-      start: startCall,
-      end: endCall,
-      closeBalloon: () => patch(botId, { open: false }),
-      voices: () => {
-        if (callPanelRef.current.voices) return;
-        fetchVoiceModeVoices(botId).then(
-          (voices) => setPanel({ voices, voicesError: null }),
-          (error: unknown) => setPanel({ voicesError: readableError(error) }),
-        );
-      },
-      preview: (voiceId) => {
-        if (callPanelRef.current.previewing?.id === voiceId) {
-          speaker.stop();
-          setPanel({ previewing: null });
-          return;
-        }
-        liveNow?.call.interrupt();
-        setPanel({ previewing: { id: voiceId, loading: true } });
-        const label = readableOr(callPanelRef.current.voices?.find((voice) => voice.id === voiceId)?.label ?? voiceId, t("ids.customVoice"));
-        const unsubscribe = speaker.subscribe((snapshot) => {
-          if (snapshot.status === "speaking") setCallPanel((current) => (current.previewing?.id === voiceId ? { ...current, previewing: { id: voiceId, loading: false } } : current));
-        });
-        void speaker
-          .speak(t("voiceMode.previewLine", { voice: label }), { botId, voiceMode: { settings: { ...voiceSettingsForBot(readVoiceModeSettings(), botId), voice: voiceId } } })
-          .finally(() => {
-            unsubscribe();
-            setCallPanel((current) => (current.previewing?.id === voiceId ? { ...current, previewing: null } : current));
-          });
-      },
-      enroll: () => {
-        if (!liveNow) return;
-        setPanel({ enrollment: { state: "recording", share: 0 } });
-        void liveNow.call.enroll((share) => setPanel({ enrollment: { state: "recording", share } })).then((ok) => {
-          setPanel({ enrollment: ok ? { state: "enrolled" } : { state: "failed" } });
-          if (ok) writeCallSettings({ onlyMyVoice: true });
-          notifyCallSettings();
-        });
-      },
-      forget: () => {
-        forgetVoiceprint();
-        liveNow?.call.forgetVoice();
-        setPanel({ enrollment: { state: "none" } });
-        notifyCallSettings();
-      },
-      writeSettings: ({ voice, ...rest }) => {
-        if (voice !== undefined) writeVoiceForBot(botId, voice);
-        if (Object.keys(rest).length) writeVoiceModeSettings(rest);
-      },
-      writeCallSettings: (change) => void writeCallSettings(change),
-    };
-  }, [patch]);
 
   /* ------------------------------------------------- the call hotkey */
   const keyBot = hotkeyBot(shownIdsRef.current, onCall);
@@ -187,4 +118,82 @@ export function useFloatingCallUi({
   }, [bridge, callDeps]);
 
   return { live, onCall, voiceSettings, callSettings, callPanel, callDeps, cue, setCue, shownIdsRef, callableRef };
+}
+
+/** Controls shared by desktop surfaces. Only the mascot registers its hotkey. */
+export function usePanelCall(callable: FloatingCallUi["callableRef"]["current"],
+  patch?: (botId: string, change: Partial<FloatingSession>) => void) {
+  const live = useLiveCall();
+  const onCall = useOnCall();
+  const voiceSettings = useVoiceModeSettings();
+  const callSettings = useCallSettings();
+  const [callPanel, setCallPanel] = useState<MascotCallPanel>(NO_PANEL);
+  const callPanelRef = useRef(callPanel);
+  callPanelRef.current = callPanel;
+  useEffect(() => setCallPanel(NO_PANEL), [live?.call]);
+
+  const callableRef = useRef(callable);
+  callableRef.current = callable;
+  const callDeps = useCallback((botId: string): MascotCallDeps => {
+    const liveNow = liveCallNow();
+    const setPanel = (change: Partial<MascotCallPanel>) => {
+      if (liveNow?.call === liveCallNow()?.call) setCallPanel((current) => ({ ...current, ...change }));
+    };
+    return {
+      available: callableRef.current[botId] === true,
+      live: liveNow,
+      current: currentCall,
+      start: startCall,
+      end: endCall,
+      closeBalloon: () => patch?.(botId, { open: false }),
+      voices: () => {
+        if (callPanelRef.current.voices) return;
+        fetchVoiceModeVoices(botId, undefined, liveNow?.speech).then(
+          (voices) => setPanel({ voices, voicesError: null }),
+          (error: unknown) => setPanel({ voicesError: readableError(error) }),
+        );
+      },
+      preview: (voiceId) => {
+        if (callPanelRef.current.previewing?.id === voiceId) {
+          speaker.stop();
+          setPanel({ previewing: null });
+          return;
+        }
+        liveNow?.call.interrupt();
+        setPanel({ previewing: { id: voiceId, loading: true } });
+        const label = readableOr(callPanelRef.current.voices?.find((voice) => voice.id === voiceId)?.label ?? voiceId, t("ids.customVoice"));
+        const unsubscribe = speaker.subscribe((snapshot) => {
+          if (snapshot.status === "speaking") setCallPanel((current) => (current.previewing?.id === voiceId ? { ...current, previewing: { id: voiceId, loading: false } } : current));
+        });
+        void speaker
+          .speak(t("voiceMode.previewLine", { voice: label }), { botId, voiceMode: { settings: { ...voiceSettingsForBot(readVoiceModeSettings(), botId), ...(liveNow?.speech ? { tts: liveNow.speech } : {}), voice: voiceId } } })
+          .finally(() => {
+            unsubscribe();
+            setCallPanel((current) => (current.previewing?.id === voiceId ? { ...current, previewing: null } : current));
+          });
+      },
+      enroll: () => {
+        if (!liveNow) return;
+        setPanel({ enrollment: { state: "recording", share: 0 } });
+        void liveNow.call.enroll((share) => setPanel({ enrollment: { state: "recording", share } })).then((ok) => {
+          setPanel({ enrollment: ok ? { state: "enrolled" } : { state: "failed" } });
+          if (ok) writeCallSettings({ onlyMyVoice: true });
+          notifyCallSettings();
+        });
+      },
+      forget: () => {
+        forgetVoiceprint();
+        liveNow?.call.forgetVoice();
+        setPanel({ enrollment: { state: "none" } });
+        notifyCallSettings();
+      },
+      writeSettings: ({ voice, ...rest }) => {
+        if (voice !== undefined) writeVoiceForBot(botId, voice, undefined, liveNow?.speech);
+        if (Object.keys(rest).length) writeVoiceModeSettings(rest);
+      },
+      writeCallSettings: (change) => void writeCallSettings(change),
+    };
+  }, [patch]);
+
+  return { live, onCall, voiceSettings, callSettings, callPanel, callDeps, callableRef };
 }

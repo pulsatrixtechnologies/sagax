@@ -1,3 +1,4 @@
+import { savedRoster } from "./testing/saved-roster.ts";
 // Mid-turn steering, end to end: boots the real harness with the fake claude
 // CLI in `slow` mode (a gap after the tool result the way a real turn has
 // between model calls), sends a message WHILE the turn runs, and asserts
@@ -45,7 +46,7 @@ posixOnly("mid-turn steering e2e", () => {
   const getBot = async (id: string) => (await api("GET", "/api/bots")).body.bots.find((b: any) => b.id === id);
   /** When a person last wrote in the thread, as the server keeps it (server/threads/main-thread.ts). */
   // A thread's askedAt is bookkeeping: on disk within a second, off the event loop (#3663).
-  const askedAt = (botId: string, threadId: string) => (JSON.parse(readFileSync(join(home, ".sagax", "bots.json"), "utf8")) as any[])
+  const askedAt = (botId: string, threadId: string) => (JSON.parse(savedRoster(join(home, ".sagax"))) as any[])
     .find((bot) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId).askedAt;
   /** Pair the operator's own second device (a default, admin-scope code, so
    * it carries the operator's principal and sees every room), and send from

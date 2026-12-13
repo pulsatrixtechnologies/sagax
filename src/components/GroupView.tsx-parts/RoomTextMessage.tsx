@@ -323,6 +323,7 @@ export function RoomTextMessage({
             </>
           ) : (
             <MessageBoundary key={viewRaw ? "raw" : "rendered"} fallbackText={botText || (m.attachmentDelivery && m.text) || t("chat.generatedImage")}>
+              {m.peerPost?.scheduled && <div className="text-xs text-ink-secondary">{t("routines.trigger.schedule")}</div>}
               {(m.attachments ?? []).some((attachment) => attachment.kind === "audio") && (
                 <div className={cn("flex flex-col", (m.text || (m.attachments ?? []).some((attachment) => attachment.kind === "image")) && "mb-2")}>
                   {m.attachments!.filter((attachment): attachment is VoiceNoteAttachment => attachment.kind === "audio").map((note) => (

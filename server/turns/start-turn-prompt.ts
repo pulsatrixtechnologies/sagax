@@ -18,7 +18,7 @@ import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAge
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { peerLimitRetryFor } from "./peer-limit-retry.ts";
 import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
-import { appMentionPrompt } from "../../shared/app-mentions.ts";
+import { followUpCarrier } from "../../shared/summary-choice.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
 export function createPromptStartTurn(host: StartTurnHost) {
@@ -97,6 +97,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     resolveComputerPromptKind,
     richOutputPrompt,
     followUpPreference,
+    summaryModelFor,
     roomHandoffProblem,
     rulesSystemPrompt,
     runningTurnEngines,
@@ -179,6 +180,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
     store.noteCarriedThreads(state.bot.id, state.threadId, [...(state.streamPart?.threadIds ?? []), ...recentLines.map((line: any) => line.threadId)]);
     const skillsPrompt = scopedSkillsPrompt(state.bot, state.instance, orgSpeakerPrincipal(state.bot, state.speaker), { managedTools: skillDiscoveryAvailable(Boolean(state.integrations.agents), state.toolScope), fileAccess: Boolean(state.privateWorkspace), syncNative: true, nativeWorkspace: state.privateWorkspace, indexOnly: state.coldPrompt, threadId: state.threadId });
     state.antigravitySkills = serverFiles ? skillsPrompt?.antigravitySkills : undefined;
+    const carrier = followUpCarrier(summaryModelFor?.(state.liveBot ?? state.bot) ?? null, !state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
+      (state.speaker?.origin === "operator" || (state.speaker?.origin === "person" && Boolean(state.speaker.principalId))) &&
+      followUpPreference?.enabled(state.speaker.principalId) === true);
     state.promptParts = [
       { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt((state.liveBot ?? state.bot).finishUntil) },
       // #1372: a 1:1 goal's instruction, while it works; never the person's message
@@ -245,9 +249,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // Filled once the turn's listing is known. Guessing deferral here named
       // tools the listing loads whole, and dropped the rest.
       { id: "tool-cues", label: "Tool purposes", text: "" },
-      followUpPromptPart(!state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
-        (state.speaker?.origin === "operator" || (state.speaker?.origin === "person" && Boolean(state.speaker.principalId))) &&
-        followUpPreference?.enabled(state.speaker.principalId) === true),
+      followUpPromptPart(carrier === "bot"),
       { id: "dev-pods", label: "Coding view", text: devPodsPrompt(devPodsThreads.isOn(state.threadId)) },
       { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(state.bot.section) },
       { id: "team-memory", label: "Team memory", text: teamMemoryPromptFor(state.bot) + (state.integrations.agents ? teamMemoryToolPrompt() : "") },
@@ -271,7 +273,6 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "playbooks", label: "Playbooks", text: state.coldPrompt ? "" : state.packagePlaybooks },
       { id: "webhook", label: "Webhook provenance", text: state.opts?.automationSource === "webhook" ? WEBHOOK_PROMPT : "" },
       { id: "mentions", label: "Mentions", text: state.boundedCoordination && state.tagged.length ? `The user named these existing teammates: ${state.tagged.map((b: any) => uniquePeerName(b, state.sectionPeers) ? peerName(b.name) : `${peerName(b.name)} (${b.id})`).join(", ")}. Use coordinate_bots when their contribution is needed (a unique name works as its bot_ids entry), with relay=true when the user only wants one teammate's own answer passed back; do not substitute native helper agents for these bots.` : mentionPrompt(state.tagged) },
-      { id: "app-mentions", label: "Preferred apps", text: appMentionPrompt(state.preferredApps ?? []) },
       // #4901: a Heavy turn's team found this; the Leader (this turn) writes the one answer
       { id: "heavy-team", label: "Team of Experts", text: state.heavyNotes ?? "" },
       // a voice call: the phone-call instruction (server/voice/voice-call-prompt.ts)
@@ -355,7 +356,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       offerAgentsCatalog(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.agents);
       offerConnectorCatalogs(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.connectorsKept);
     }
-    turnPromptBytes.set(state.threadId, turnPromptMetadata(state.prompt));
+    turnPromptBytes.set(state.threadId, turnPromptMetadata(state.prompt, carrier === "summary" ? state.bot.id : undefined));
     const catalogBytes = toolDefinitionBytes(state.integrations.agents?.env);
     const buckets = measureContextBuckets({
       sections: state.prompt.sections,

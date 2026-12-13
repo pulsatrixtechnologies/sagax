@@ -649,7 +649,7 @@ const SPECS: Record<string, NodeSpec> = {
       title: (raw, path) => line(WIDGET_LIMITS.title, "nonEmpty")(raw, path),
       price, compareAtPrice: price, currency,
       store: line(WIDGET_LIMITS.label), rating: decimal(0, 5), reviews: integer(0, 1e9),
-      badges, inStock: off, url: productUrl, delivery: line(WIDGET_LIMITS.caption),
+      badges, inStock: (raw) => typeof raw === "boolean" ? raw : undefined, url: productUrl, delivery: line(WIDGET_LIMITS.caption),
     },
     children: "any",
   },

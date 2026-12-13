@@ -62,7 +62,7 @@ import { readSkillHistory, recordSkillVersion, type SkillChangeAuthor, type Skil
 import { librarySkillFilePath, listLibrarySkills, readLibrarySkillFile, skillsLibraryRoot, type LibrarySkillListing } from "./skill-library.ts";
 import { dirFingerprint, mtimeCached, pathsFingerprint } from "../workspace/mtime-prompt-cache.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
-import { isSkillName, parseSkillMd, scanSkillText, SKILL_FILE_MAX_BYTES, type ParsedSkill } from "../../shared/skill-md.ts";
+import { manualSkill, isSkillName, parseSkillMd, scanSkillText, SKILL_FILE_MAX_BYTES, type ParsedSkill } from "../../shared/skill-md.ts";
 import { parseSkillCommand, skillCommandTurnText, skillMentions } from "../../shared/skill-command.ts";
 
 // SKILL.md parsing and the static scan live in shared/ so the package
@@ -558,6 +558,7 @@ export function syncSkillLinks(
 }
 
 export interface SkillListing {
+  disableModelInvocation?: true;
   name: string;
   description: string;
   enabled: boolean;
@@ -575,13 +576,15 @@ export interface SkillListing {
   github?: GitHubSkillOrigin;
 }
 
-function skillContentMatches(botId: string, name: string, entry: SkillManifestEntry): boolean {
+function skillContentMatches(botId: string, name: string, entry: SkillManifestEntry, flags?: { disableModelInvocation?: true }): boolean {
   try {
     const directory = skillDirectory(botId, name, entry);
     if (!directory) return false;
     const file = join(directory, "SKILL.md");
     if (!lstatSync(file).isFile()) return false;
-    if (createHash("sha256").update(readFileSync(file)).digest("hex") !== entry.sha256) return false;
+    const bytes = readFileSync(file);
+    if (createHash("sha256").update(bytes).digest("hex") !== entry.sha256) return false;
+    if (flags && manualSkill(bytes.toString("utf8"))) flags.disableModelInvocation = true;
     if (entry.filesSha256 && skillFolderDigest(directory, entry.files ?? []) !== entry.filesSha256) return false;
     return true;
   } catch {
@@ -591,10 +594,11 @@ function skillContentMatches(botId: string, name: string, entry: SkillManifestEn
 
 function skillListing(botId: string, name: string, entry: SkillManifestEntry): SkillListing {
   const { appliedStageId, storageRevision: _storageRevision, package: _package, filesSha256: _filesSha256, ...visible } = entry;
-  const intact = skillContentMatches(botId, name, entry);
+  const flags: Pick<SkillListing, "disableModelInvocation"> = {};
+  const intact = skillContentMatches(botId, name, entry, flags);
   return {
     name,
-    ...visible,
+    ...visible, ...flags,
     enabled: entry.enabled && intact,
     editable: entry.source.startsWith(LEARN_SOURCE_PREFIX) && Boolean(appliedStageId),
     warnings: intact
@@ -1637,19 +1641,14 @@ export function skillsSystemPrompt(botId: string, assignedLibrary?: readonly str
 
 function skillsPromptFingerprint(botId: string, assignedLibrary: readonly string[] | undefined): string {
   const state = skillStateDir(botId);
-  return [
-    dirFingerprint(state),
-    dirFingerprint(skillsDir(botId)),
-    dirFingerprint(skillsLibraryRoot()),
+  return [dirFingerprint(state), dirFingerprint(skillsDir(botId)), dirFingerprint(skillsLibraryRoot()),
     pathsFingerprint([manifestPath(botId), managedLinksPath(botId)]),
     (assignedLibrary ?? []).slice().sort().join(","),
   ].join("||");
 }
 
 function composeSkillsSystemPrompt(botId: string, assignedLibrary: readonly string[] | undefined, excludeNames?: ReadonlySet<string>): string {
-  const excludeKey = excludeNames && excludeNames.size
-    ? [...excludeNames].sort().join(",")
-    : "";
+  const excludeKey = excludeNames ? [...excludeNames].sort().join(",") : "";
   const variant = `${(assignedLibrary ?? []).slice().sort().join(",")}|${excludeKey}`;
   // #1950: skip the skills scan and index rebuild while skill-state, the
   // workspace skills folder and the library root stay put.
@@ -1700,7 +1699,7 @@ function skillsIndexFor(botId: string, assignedLibrary: readonly string[] | unde
   truncated: number;
   text: string;
 } {
-  const enabled = resolveBotSkills(botId, assignedLibrary).filter((skill) => skill.enabled && !excludeNames?.has(skill.name));
+  const enabled = resolveBotSkills(botId, assignedLibrary).filter((skill) => skill.enabled && !skill.disableModelInvocation && !excludeNames?.has(skill.name));
   if (!enabled.length) return { enabled, lines: [], omitted: [], truncated: 0, text: "" };
   const root = workspaceDir(botId);
   const manifest = readManifest(botId);

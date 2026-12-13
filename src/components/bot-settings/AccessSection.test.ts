@@ -224,6 +224,14 @@ describe("AccessSection on the profile page (plain surface)", () => {
     expect(markup).not.toContain('data-bot-webhooks=""');
   });
 
+  it("gives the cloud start and the awake desk a row id and no hand-set marker", () => {
+    fixture.config = { features: { vpsComputer: true } } as Partial<ConfigStatus>;
+    const markup = render(makeBot({ cloudBackend: "vps", autoStartVps: true, keepDesktopRunning: true }));
+    expect(markup).toContain('data-settings-row="autoStartVps"');
+    expect(markup).toContain('data-settings-row="keepDesktopRunning"');
+    expect(markup).not.toContain("data-settings-changed");
+  });
+
   it("offers Manage in Plugins exactly once", () => {
     fixture.servers = [{ name: "notes", enabled: true }];
     const markup = renderPlain(makeBot({ mcpServers: ["notes"] }));

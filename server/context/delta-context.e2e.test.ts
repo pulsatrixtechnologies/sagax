@@ -1,3 +1,4 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 // Resumed sessions and teammate results, end to end through the isolated
 // launcher and the repository's fake engines: what each provider turn
 // actually received, counted by unique sentinels.
@@ -150,7 +151,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
      * (docs/runtime-contract.md §10 PR 4), so the warm-up turn's root is not
      * it; the latest root in the Chief's thread is. */
     const root = () => nodes().filter((node: any) => !node.parentId && node.threadId === thread).at(-1);
-    const task = (threadId = thread) => JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"))
+    const task = (threadId = thread) => JSON.parse(savedRoster(dataDir))
       .find((b: any) => b.id === chief.id).tasks.find((stored: any) => stored.threadId === threadId);
     const handed = (threadId = thread) => task(threadId).handedMessages;
     // A person-stopped or failed turn does not settle as "settled" for `wait`.
@@ -207,7 +208,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
       // A quit drains the turns in progress for up to 5 s (SHUTDOWN_DRAIN_MS)
       // before it ends the conversations of those it cut: wait it out.
       await waitForExit(restarted ?? session.child, { signal, graceMs: 20_000 });
-      const bots = JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"));
+      const bots = JSON.parse(savedRoster(dataDir));
       edit(bots);
       writeFileSync(join(dataDir, "bots.json"), JSON.stringify(bots, null, 2));
       const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(session.info.url).port)), ...extraEnv };

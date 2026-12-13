@@ -67,7 +67,7 @@ function useElsewhere(variant: LivePillVariant, currentBotId: string | null) {
     : (isLiveCallRunning(media.phase) && media.threadId
       ? { botId: media.botId!, threadId: media.threadId, startedAt: media.startedAt }
       : (voice && onCall === voice.botId
-        ? { botId: voice.botId, threadId: voiceThreadId, startedAt: voice.startedAt }
+        ? { botId: voice.botId, threadId: voice.threadId ?? voiceThreadId, startedAt: voice.startedAt }
         : null));
   const liveBotId = live?.botId;
   const bot: Bot | undefined = useStoreSelector((state) => (liveBotId ? state.bots.find((candidate) => candidate.id === liveBotId) : undefined));

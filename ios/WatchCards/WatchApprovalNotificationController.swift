@@ -59,7 +59,7 @@ struct WatchApprovalNotification: View {
         let original = session.identity
         let identifier = content.notification?.identifier
         guard let payload = try? await WatchWaitingList.read(using: client, botId: bot),
-              let found = PinnedWaiting.entries(payload, transcript: { _ in nil }).first(where: {
+              let found = PinnedWaiting.reachable(PinnedWaiting.entries(payload, transcript: { _ in nil })).first(where: {
                   $0.item.botId == bot && $0.threadId == thread && $0.approval?.requestId == request
               }), original == session.identity, identifier == content.notification?.identifier, !Task.isCancelled else { return }
         generation = original

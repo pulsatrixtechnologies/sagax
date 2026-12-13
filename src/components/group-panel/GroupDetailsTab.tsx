@@ -16,13 +16,12 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { appendComposerDraft } from "@/lib/drafts";
 import { useShowSuggestions } from "@/lib/panel-visibility";
-import { groupRoutines, groupSuggestions, groupThreadIds, showsRoomPlan, type GroupPanelTab } from "@/lib/group-panel";
+import { groupRoutines, groupSuggestions, groupThreadIds, type GroupPanelTab } from "@/lib/group-panel";
 import { SuggestionsCard } from "../bot-settings/SuggestionsSection";
 import { BotTaskSection, botTaskAnswerDraft, type BotTaskScope } from "../bot-settings/BotTaskSection";
 import { ActivitySection } from "../bot-settings/ActivitySection";
 import { RemoteSessionsSection } from "../remote-session/RemoteSessionsSection";
 import { GroupRoutinesSection } from "./GroupRoutinesSection";
-import { RoomPlanPanel } from "./RoomPlanPanel";
 import { GroupComputerSection, groupComputerBots } from "./GroupComputerTab";
 import { SlackLogo } from "../SlackLogo";
 import { useSlackManagementUrl } from "../bot-settings/useSlackManagement";
@@ -105,8 +104,6 @@ export function GroupDetailsTab({ group, members, ownBots, leadBotId, canEdit, c
       )}
       {computerShown && <GroupComputerSection bots={computerBots} leadBotId={leadBotId} />}
       {ownBots.length > 0 && <BotTaskSection botId={`group:${group.id}`} scope={taskScope} />}
-      {/* The room plan is a section of Details. Instructions stays hidden, and a new panel needs chosen mockups. */}
-      {showsRoomPlan("details") && <RoomPlanPanel groupId={group.id} canEdit={canEdit} />}
       {ownBots.map((bot) => (
         // One block per bot of the viewer's; its name shows only when the
         // block draws something, and only when the group has several.

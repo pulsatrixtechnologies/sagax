@@ -54,7 +54,11 @@ describe("the Reasoning row", () => {
   });
 
   it("follows the model: a level the new model does not take is not shown as chosen", () => {
-    expect(reasoningRow({ mode: "build", levels: ["low", "high"], value: "xhigh" }).value).toBeUndefined();
+    const row = reasoningRow({ mode: "build", levels: ["low", "high"], value: "xhigh", modelDefault: "low" });
+    // D-20261212-020: the saved level stays in the list as unavailable. It is not applied, and the model's default is not substituted for it.
+    expect(row.value).toBeUndefined();
+    expect(row.unavailable).toBe("xhigh");
+    expect(row.choices).toContain("xhigh");
   });
 
   it("is greyed under a mode that sets its own level, and shows that level", () => {

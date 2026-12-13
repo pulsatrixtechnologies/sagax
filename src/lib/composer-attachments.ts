@@ -1,3 +1,4 @@
+import { readTimings, timingAttribute, type VoiceNoteWord } from "./voice-note-timings.ts";
 import { isCitationAttachment, serializeCitation, type CitationAttachment } from "./citations.ts";
 import { formatFileBytes } from "../../shared/format-bytes.ts";
 import { DOCUMENT_MIMES } from "./composer-document-mimes.ts";
@@ -30,6 +31,7 @@ export type ArchiveSummary = {
 };
 
 export type FileAttachment = {
+  words?: VoiceNoteWord[];
   kind: "file";
   id: string;
   path: string;
@@ -726,10 +728,7 @@ export function formatSize(bytes: number): string {
   return formatFileBytes(bytes);
 }
 
-/** The prompt the bot receives: what was typed, then one block per
- * attachment. Tagged blocks rather than fences — pasted code and markdown
- * carry fences of their own, and nesting them loses the boundary. A file
- * carries its path for the agent and its original name for the transcript. */
+/** Text and standalone attachment tags, with optional timing ranges for recorded audio. */
 export function composeMessage(text: string, attachments: Attachment[]): string {
   const parts = [text.trim()];
   attachments.forEach((a, i) => {
@@ -743,7 +742,7 @@ export function composeMessage(text: string, attachments: Attachment[]): string 
         : "";
       parts.push(`<attached-image path="${escapeAttribute(a.path)}" name="${escapeAttribute(a.name)}"${memeAttrs} />`);
     } else {
-      parts.push(`<attached-file path="${escapeAttribute(a.path)}" name="${escapeAttribute(a.name)}" />`);
+      parts.push(`<attached-file path="${escapeAttribute(a.path)}" name="${escapeAttribute(a.name)}"${timingAttribute(parts[0]!, a.words)} />`);
     }
   });
   return parts.filter(Boolean).join("\n\n");
@@ -763,6 +762,7 @@ export function escapeAttribute(value: string): string {
 }
 
 export type TranscriptFileAttachment = {
+  words?: VoiceNoteWord[];
   path: string;
   name: string;
   private?: boolean;
@@ -927,7 +927,7 @@ function transcriptBlockStarting(line: string): TranscriptBlock | null {
 }
 
 const TRANSCRIPT_ATTACHMENT_TAG =
-  /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?(?:[\t ]+meme-provider="([^"\r\n]*)")?(?:[\t ]+meme-attribution="([^"\r\n]*)")?(?:[\t ]+meme-caption="([^"\r\n]*)")?[\t ]*\/>[\t ]*$/;
+  /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?(?:[\t ]+meme-provider="([^"\r\n]*)")?(?:[\t ]+meme-attribution="([^"\r\n]*)")?(?:[\t ]+meme-caption="([^"\r\n]*)")?(?:[\t ]+timings="([0-9eE+.,[\]-]+)")?[\t ]*\/>[\t ]*$/;
 
 /** Split a stored user message into its display text and attachments for
  * transcript rendering. Markdown exports preserve whitespace; bubbles trim it.
@@ -987,7 +987,7 @@ export function splitTranscriptAttachments(
             ...(kind === "image" && match[6] ? { memeCaption: decodeAttachmentAttribute(match[6]) } : {}),
           };
           if (kind === "image") images.push(attachment);
-          else files.push(attachment);
+          else files.push(match[7] ? { ...attachment, ...readTimings(display, match[7]) } : attachment);
           consumed = true;
         }
       }

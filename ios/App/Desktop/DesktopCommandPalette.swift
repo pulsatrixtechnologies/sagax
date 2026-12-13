@@ -111,6 +111,8 @@ struct DesktopCommandPalette: View {
                 Text("Command palette")
             }
             .font(theme.font(16))
+            // `text-[16px] leading-6`: the field's line is 24, its row 56
+            .frame(height: 24)
             .foregroundStyle(theme.ink)
             .tint(theme.focus)
             .focused($focused)
@@ -159,7 +161,7 @@ struct DesktopCommandPalette: View {
         VStack(alignment: .leading, spacing: 0) {
             if !first { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1).padding(.top, 4) }
             // sentence-case (#5986); no uppercase tracking
-            DesktopText(Text(verbatim: Self.label(group)), size: 12, weight: .medium, line: 16, color: \.inkSecondary)
+            DesktopText(Text(verbatim: Self.label(group)), size: 12, weight: .medium, line: 18, color: \.inkSecondary) // 12/18: the heading is 28 high
                 .padding(.horizontal, 12)
                 .padding(.top, first ? 6 : 10)
                 .padding(.bottom, 4)
@@ -198,7 +200,7 @@ struct DesktopCommandPalette: View {
                         .lineLimit(1)
                         .frame(height: 28)
                         snippet(hit)
-                            .padding(.leading, 36)
+                            .padding(.leading, 40) // `pl-10` (CommandPalette, 2026-12-13)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
@@ -251,11 +253,9 @@ struct DesktopCommandPalette: View {
         match.foregroundColor = theme.ink
         attributed.append(match)
         attributed.append(AttributedString(String(text[end...])))
-        return Text(attributed)
-            .font(theme.font(12.5))
-            .foregroundStyle(theme.inkSecondary)
-            .lineSpacing(18.75 - UIFont.systemFont(ofSize: 12.5).lineHeight)
-            .padding(.vertical, (18.75 - UIFont.systemFont(ofSize: 12.5).lineHeight) / 2)
+        // 12.5/18.75 measured on the face that is drawn: the system face's
+        // line height made each line 1.5 pt taller than the Mac's
+        return DesktopText(Text(attributed), size: 12.5, line: 18.75, color: \.inkSecondary)
             .lineLimit(2)
     }
 

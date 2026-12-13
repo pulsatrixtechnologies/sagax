@@ -1,3 +1,5 @@
+import { savedRoster } from "../testing/saved-roster.ts";
+let registryRoot: string;
 // The desktop bridge through the real organization server: a fake desktop
 // app (server/testing/fake-desktop.ts) signs in as Alice, answers the bridge's
 // operations and serves the network tunnel; the fake Claude CLI really calls
@@ -198,6 +200,7 @@ posixOnly("organization server: the desktop bridge", () => {
     BASE = `http://127.0.0.1:${PORT}`;
     home = mkdtempSync(join(tmpdir(), "omb-desktop-bridge-"));
     const data = join(home, ".openmausbot");
+    registryRoot = data;
     mkdirSync(data, { recursive: true });
     mkdirSync(join(home, "link"), { recursive: true, mode: 0o750 });
     writeFileSync(join(home, "link", "pulsabot.json"), JSON.stringify({
@@ -468,7 +471,7 @@ posixOnly("organization server: the desktop bridge", () => {
     expect((await api("PATCH", `/api/bots/${aliceBot.id}/tasks/${aliceBot.threadId}`, alice, { surface: null })).status).toBe(200);
     await turn(alice, aliceBot, "run it");
     expect(dump().servers).toEqual(expect.arrayContaining(["browser", "sagax-desktop", "sagax-environment", "sagax-computer"]));
-    const task = (JSON.parse(readFileSync(join(home, ".openmausbot", "bots.json"), "utf8")) as any[])
+    const task = (JSON.parse(savedRoster(registryRoot)) as any[])
       .find((bot: any) => bot.id === aliceBot.id)?.tasks.find((entry: any) => entry.threadId === aliceBot.threadId);
     expect(task?.surface).toBeUndefined();
     expect(task?.surfaceSource).toBeUndefined();

@@ -5,28 +5,6 @@ import {bumpThreadUpdatedAt, optimisticMessageId, rewindThreadUpdatedAt, updateB
 
 export type ReduceFn = (state: AppState, action: Action) => AppState;
 
-// A mirror has a different outer request id. Keep its routing fields intact
-// and match the original thread and request together across loaded views.
-export function syncSkillReceipt(state: AppState, patch: Partial<NonNullable<Message["card"]>>): AppState {
-  const { skillRequest, title, subtitle, answered, dismissed } = patch;
-  if (!skillRequest) return state;
-  const sync = <T extends { threadId: string; messages: Message[] }>(view: T): T => {
-    let changed = false;
-    const messages = view.messages.map(message => {
-      const card = message.card;
-      if (!card) return message;
-      const origin = card.approvalOrigin;
-      if ((origin?.threadId ?? card.skillRequest?.threadId ?? view.threadId) !== skillRequest.threadId ||
-          (origin?.requestId ?? card.requestId) !== skillRequest.requestId) return message;
-      changed = true;
-      return { ...message, card: { ...card, title: title ?? card.title, subtitle: subtitle ?? card.subtitle,
-        answered, dismissed, skillRequest } };
-    });
-    return changed ? { ...view, messages } : view;
-  };
-  return { ...state, bots: state.bots.map(sync), groups: state.groups.map(sync) };
-}
-
 export function reduceMessages(state: AppState, action: Action, _reduce: ReduceFn): AppState | undefined {
   switch (action.type) {
     case "messageAdded": {

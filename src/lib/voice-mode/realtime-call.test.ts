@@ -282,3 +282,114 @@ describe("realtime call drop reasons", () => {
     expect(back.searchParams.get("locale")).toBe("en");
   });
 });
+
+it("keeps the realtime engine on an upstream disconnect and ignores late frames", () => {
+  const sockets: FakeSocket[] = [];
+  const urls: string[] = [];
+  const engine = new RealtimeVoiceCall({
+    url: "wss://bot.example.test/api/bots/b/voice/realtime?threadId=t",
+    createSocket(url) {
+      urls.push(url);
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as WebSocket;
+    },
+  });
+  const lines: string[] = [];
+  engine.on("transcript", line => lines.push(line.text));
+  engine.setMuted(true);
+  engine.setVoice("lumen");
+  engine.retry();
+  const send = sockets[0].onmessage!;
+  send({ data: JSON.stringify({ type: "ready" }) });
+  send({ data: JSON.stringify({ type: "transcript", id: "first", who: "you", text: "save" }) });
+  send({ data: JSON.stringify({ type: "ended", by: "upstream", reason: "network" }) });
+  engine.retry();
+  engine.retry();
+  send({ data: JSON.stringify({ type: "transcript", id: "old", who: "bot", text: "late" }) });
+  expect(urls).toHaveLength(2);
+  expect(urls[1]).toBe(urls[0]);
+  expect(engine.current.muted).toBe(true);
+  expect(lines).toEqual(["save"]);
+  expect(sockets[1].sent).toEqual([]);
+  engine.hangUp();
+});
+
+it("disables realtime retry after access is revoked", async () => {
+  const { engine, close } = call();
+  await close(4403);
+  expect(engine.refused).toBe(true);
+  engine.hangUp();
+});
+
+it("ignores an old status probe once a replacement socket is ready", async () => {
+  let resolve!: (status: number) => void;
+  const sockets: FakeSocket[] = [];
+  const engine = new RealtimeVoiceCall({
+    url: "wss://bot.example.test/api/bots/b/voice/realtime?threadId=t",
+    probe: () => new Promise<number>(done => { resolve = done; }),
+    createSocket() {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as WebSocket;
+    },
+  });
+  engine.retry();
+  sockets[0].readyState = 3;
+  sockets[0].onclose?.({ code: 1006, reason: "" });
+  engine.retry();
+  sockets[1].onmessage?.({ data: JSON.stringify({ type: "ready" }) });
+  resolve(401);
+  await Promise.resolve();
+  expect(engine.current.phase).toBe("listening");
+  engine.hangUp();
+});
+
+it("accepts writing only on a connected call, including while muted", () => {
+  const { engine, socket, frame } = call();
+  try {
+    expect(engine.sendText("Early")).toBe(false);
+    socket.readyState = 1;
+    frame({ type: "ready" });
+    engine.setMuted(true);
+    expect(engine.sendText(" ")).toBe(false);
+    expect(engine.sendText(" Hello ")).toBe(true);
+    expect(socket.sent).toEqual([{ type: "text", text: "Hello" }]);
+  } finally {
+    engine.hangUp();
+  }
+  expect(engine.sendText("Late")).toBe(false);
+});
+
+// Network and server drops remain retryable even after the panel releases
+// the call. An unspecified upstream end still needs the panel to offer retry.
+it("retains an unspecified upstream end only while the panel offers retry", () => {
+  const { engine, socket, frame } = call();
+  const release = engine.retainForRetry();
+  try {
+    socket.readyState = 1;
+    frame({ type: "ready" });
+    frame({ type: "ended", by: "upstream", reason: "network" });
+    expect(engine.current.phase).toBe("ended");
+    engine.retry();
+    expect(engine.current.phase).toBe("connecting");
+    frame({ type: "ready" });
+    expect(engine.current.phase).toBe("listening");
+    frame({ type: "ended", by: "upstream" });
+    engine.retry();
+    expect(engine.current.phase).toBe("connecting");
+    frame({ type: "ready" });
+    expect(engine.current.phase).toBe("listening");
+    release();
+    frame({ type: "ended", by: "upstream", reason: "network" });
+    engine.retry();
+    expect(engine.current.phase).toBe("connecting");
+    frame({ type: "ready" });
+    expect(engine.current.phase).toBe("listening");
+    frame({ type: "ended", by: "upstream" });
+    engine.retry();
+    expect(engine.current.phase).toBe("ended");
+  } finally {
+    engine.hangUp();
+  }
+});

@@ -118,6 +118,10 @@ export interface InstancesRouteDeps {
   selfCheckedEngine: (instanceId: string) => unknown | null;
   cliProbeEnvironment: () => NodeJS.ProcessEnv;
   updateClaudeCli?: (cli: string, env: NodeJS.ProcessEnv) => Promise<{ version: string }>;
+  /** A click updates a command-line tool the person installed. Absent: the route refuses. */
+  cliToolUpdate?: {
+    start(instanceId: string, clicked: boolean): Promise<{ ok: true; version: string } | { ok: false; status: number; error: string }>;
+  };
   bots: () => BusyBot[];
   tasks: (botId: string) => BusyTask[];
   threadBusy: (botId: string, threadId: string) => boolean;
@@ -630,6 +634,22 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
         // Even a failed update may have replaced the executable.
         deps.registry.forgetSnapshots();
       }
+    }
+
+    // A command-line tool the person installed. The POST is the click.
+    // The body cannot name a command or a path. Claude and the engines
+    // Sagax already updates stay on their own routes.
+    const cliToolUpdate = /^\/api\/instances\/([\w.-]+)\/cli-tool-update$/.exec(path);
+    if (method === "POST" && cliToolUpdate) {
+      if (!isJsonContentType(req)) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      await readBody(req);
+      if (!deps.cliToolUpdate) return json(res, 404, { error: "no such provider instance" });
+      const outcome = await deps.cliToolUpdate.start(cliToolUpdate[1], true);
+      if (!outcome.ok) return json(res, outcome.status, { error: outcome.error });
+      deps.registry.forgetSnapshots();
+      return json(res, 200, { ok: true, version: outcome.version });
     }
 
     // ── per-instance settings (CLI/account or API tool support) ──

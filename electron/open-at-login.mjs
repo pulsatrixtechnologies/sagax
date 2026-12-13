@@ -32,6 +32,37 @@ export function applyLoginItem(app, choice, platform) {
   return { applied: true, openAtLogin };
 }
 
+/**
+ * A Mac sign-in launch, with the choice on, stays in the menu bar.
+ * The window is not opened. A hand launch, an unset or off choice, and
+ * every other platform still open the window. The person can open it later.
+ */
+export function loginLaunchHidesWindow({ platform, choice, wasOpenedAtLogin: openedAtLogin }) {
+  return platform === "darwin" && choice === "on" && openedAtLogin === true;
+}
+
+export function windowShownOnLaunch({ platform, choice, wasOpenedAtLogin: openedAtLogin, openedByPerson = false }) {
+  if (openedByPerson) return true;
+  return !loginLaunchHidesWindow({ platform, choice, wasOpenedAtLogin: openedAtLogin });
+}
+
+/** The first window of a Mac sign-in launch, with the choice on, stays hidden. */
+export function quietLoginHidesFirstWindow(app, userDataDir) {
+  return loginLaunchHidesWindow({
+    platform: process.platform,
+    choice: readChoiceFile(join(userDataDir, "open-at-login.json")),
+    wasOpenedAtLogin: wasOpenedAtLogin(app),
+  });
+}
+
+export function wasOpenedAtLogin(app) {
+  try {
+    return app.getLoginItemSettings?.().wasOpenedAtLogin === true;
+  } catch {
+    return false;
+  }
+}
+
 export function installOpenAtLogin({ ipcMain, app, guard }) {
   const file = () => join(app.getPath("userData"), "open-at-login.json");
   const read = () => readChoiceFile(file());

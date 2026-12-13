@@ -34,6 +34,7 @@ export function migrateToAdvancedOnce(preferences: UserPreferences, at: string):
 const PRINCIPAL_ID = /^pr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** More people than an organization server serves; a bound, not a quota. */
 export const MAX_PEOPLE = 10_000;
+export const MAX_PROMPT_PINS = 50;
 
 const fileSchema = z.object({
   version: z.literal(1),
@@ -138,6 +139,9 @@ export function createUserPreferenceStore(dataDir: string, now: () => number = D
       const pins = current?.pins ?? [];
       if (!change || pins.includes(change.text) === change.pinned) return [...pins];
       if (!current && Object.keys(all).length >= MAX_PEOPLE) throw Object.assign(new Error("too many people"), { status: 507 });
+      if (change.pinned && (change.text.length > MAX_PREFERENCE_VALUE || pins.length >= MAX_PROMPT_PINS)) {
+        throw Object.assign(new Error("Prompt pin limit exceeded"), { status: 413 });
+      }
       const next = change.pinned ? [...pins, change.text] : pins.filter(text => text !== change.text);
       const entry = { ...(current ?? { preferences: {}, updatedAt: 0 }), pins: next };
       writeFileAtomic(file, JSON.stringify({ version: 1, people: { ...all, [principalId]: entry } }) + "\n", { mode: 0o600 });

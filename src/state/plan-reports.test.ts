@@ -23,4 +23,7 @@ it("keeps the limiting balance on each confirmed login after a refused switch", 
   expect(accountStatus(["fern"], confirmed, reports.balances())).toEqual({ active: true, remaining: 0 });
   expect(accountStatus(["iris"], confirmed, reports.balances())).toEqual({ active: false, remaining: null });
   expect(accountStatus(["fern"], confirmed, reports.balances(), true)).toEqual({ active: false, remaining: null });
+  // Provider rows have no timestamp to distinguish an older reading.
+  reports.publish({ providers: [{ ...row, ok: false, fiveHour: window }] });
+  expect(reports.balances().get("alias")).toBeUndefined();
 });

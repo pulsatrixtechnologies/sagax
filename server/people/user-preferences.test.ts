@@ -255,3 +255,21 @@ it("reads pins on a second device without accepting drafts or a caller-supplied 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("bounds each person's pins without evicting earlier choices or blocking removal", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pin-limit-"));
+  try {
+    const store = createUserPreferenceStore(dir);
+    const route = createUserPreferenceRoutes({ store, organization: () => true });
+    const pin = (text: string) => call(route, { method: "PATCH", path: USER_PREFERENCES_PATH + "?view=promptPins",
+      auth: { kind: "session", session: { principalId: ADA } }, body: { text, pinned: true } });
+    expect(await pin("a".repeat(8193))).toMatchObject({ status: 413 });
+    for (let i = 0; i < 50; i++) store.promptPins(ADA, { text: String(i), pinned: true });
+    expect(await pin("0")).toMatchObject({ status: 200 });
+    expect(await pin("extra")).toMatchObject({ status: 413 });
+    expect(store.promptPins(ADA)[0]).toBe("0");
+    store.promptPins(ADA, { text: "0", pinned: false });
+    expect(await pin("0")).toMatchObject({ status: 200 });
+    expect(store.promptPins(ADA).at(-1)).toBe("0");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -34,7 +34,12 @@ export function createUserPreferenceRoutes(deps: UserPreferenceRouteDeps): Route
       if (typeof change?.text !== "string" || !change.text.trim() || typeof change.pinned !== "boolean") {
         return json(res, 400, { error: "Expected text and pinned" });
       }
-      return json(res, 200, deps.store.promptPins(person, change));
+      try {
+        return json(res, 200, deps.store.promptPins(person, change));
+      } catch (error) {
+        if (error instanceof Error && "status" in error && error.status === 413) return json(res, 413, { error: error.message });
+        throw error;
+      }
     }
     if (!deps.organization() || !principalId) {
       return json(res, 404, { error: "Preferences are kept on an organization server, for a signed-in person." });

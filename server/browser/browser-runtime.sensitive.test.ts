@@ -1,3 +1,5 @@
+import { saveLongResult } from "../tools/long-result.ts";
+import { resetFilledSecrets } from "../vault/filled-secret-guard.ts";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +15,7 @@ const CARD = "4111 1111 1111 1111";
 const PAGE = '<form method="post" action="/session"><input id="user" type="email" autocomplete="username"><input id="pass" type="password"><input id="card" autocomplete="cc-number"><input id="csc" autocomplete="cc-csc"><input id="search" type="text" name="q"></form><p>Welcome back</p>';
 
 const cleanups: Array<() => unknown> = [];
-afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
+afterEach(async () => { resetFilledSecrets();  for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
 // A fake agent-browser engine whose page is a happy-dom document. Its
 // snapshot shows every input's value, the way an accessibility tree can;
@@ -87,6 +89,18 @@ const call = (browser: BrowserRuntime, spec: BrowserSpawnSpec, name: string, arg
   browser.agentRpc("s", spec, "tools/call", { name, arguments: args }) as Promise<ToolResult>;
 
 describe("sensitive fields in the bot's browser", () => {
+  it("masks a page value echoed in a different tool's long result and preview", async () => {
+    const browser = runtime();
+    const page = engine();
+    page.personTypes({ pass: TYPED_PASSWORD });
+    await call(browser, page.spec, "agent_browser_snapshot");
+    const root = mkdtempSync(join(tmpdir(), "page-result-"));
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const result = saveLongResult(root, TYPED_PASSWORD + " garden".repeat(6000) + TYPED_PASSWORD)!;
+    expect(result.text).not.toContain(TYPED_PASSWORD);
+    expect(readFileSync(join(root, result.href), "utf8")).not.toContain(TYPED_PASSWORD);
+  });
+
   it("the person takes control, types a password, hands back: the next snapshot never shows it, the page keeps it", async () => {
     const browser = runtime();
     const page = engine();

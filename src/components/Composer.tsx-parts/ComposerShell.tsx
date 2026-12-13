@@ -168,7 +168,7 @@ export function ComposerShell({
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
   const slots = composerBarSlots(layout, placement);
   const plusCluster = (
-    <ComposerPlusCluster
+    <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
       draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
       locked={locked}
       bot={bot}

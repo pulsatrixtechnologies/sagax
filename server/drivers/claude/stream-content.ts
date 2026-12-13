@@ -331,7 +331,7 @@ case "user": {
       if (o.parent_tool_use_id) continue;
       const owner = session.turn?.input?.botId;
       if (owner && !b.is_error && !isPhoneToolCallName(toolName)) {
-        const result = saveLongResult(workspaceDir(owner), b.content);
+        const result = saveLongResult(workspaceDir(owner), b.content, toolName);
         if (result) emit({ ...base(threadId, currentTurnId()), type: "item.completed", itemType: "assistant_text", text: result.text });
       }
       // photos a phone sent go to the model only, never into the chat (phone_tool)

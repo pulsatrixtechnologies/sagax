@@ -20563,8 +20563,8 @@ async function startTurn(
     computerMovesSoFar?: number;
     /** Earlier text message this user turn is replying to. */
     replyTo?: Message;
-    /** Words said on a voice call (Message.voiceCall). */
     voiceCall?: Message["voiceCall"];
+    callBrainFallback?: boolean;
     /** Stable identity supplied by the composer so a network retry cannot
      * dispatch the same user action twice. */
     sendId?: string;
@@ -31691,8 +31691,8 @@ const voiceModeDeps: VoiceModeDeps = {
       }
       voiceWarmup.begin(target.threadId, callId, (signal) => new Promise<void>((resolve) => {
         void startTurn(bot.id, "", {
-          threadId: target.threadId,
-          warmOnly: true,
+          threadId: target.threadId, warmOnly: true,
+          callBrainFallback: !realtimeBotHangups.has(callId),
           warmSignal: signal,
           speaker: speakerFor(auth),
           voiceCall: { callId, ...(language && language !== "auto" ? { language } : {}) },

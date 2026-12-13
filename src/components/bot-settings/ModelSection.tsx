@@ -12,14 +12,15 @@
 import { useState } from "react";
 import { recoveryCapabilityProblem } from "../../../shared/recovery-compatibility";
 import { ModelPicker } from "../ModelPicker";
-import { ChevronDown, ChevronUp, Sparkles, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Images, Sparkles, X } from "lucide-react";
 import { canEditBotField } from "@/lib/bot-capabilities";
 import { CompactRow, DescribedRow, FoldRow, HelpTip, PILL, PillSelect, SettingsGroup, Switch, useSettingsSurface } from "../SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
 import { fallbackWithModel } from "../../../shared/handoff-model";
-import { currentTaskBot, visibleMessages, type Bot } from "@/state/store";
+import { engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures, photoChoiceReadsPictures } from "../../../shared/picture-read";
+import { currentTaskBot, visibleMessages, type Bot, type InstanceInfo } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { pendingApprovals } from "../PendingApproval";
 import { engineOfferContext, useOfferedInstances } from "@/lib/offered-instances";
@@ -78,6 +79,7 @@ export function ModelSection({ bot }: { bot: Bot }) {
           />
           {!draft && turn.busy && <ModelLockLine bot={bot} lock={turn} />}
         </div>}
+        {!machine && !draft && !viewerLocal && <PhotoModelRow bot={bot} editable={canEditBotField(state.config, bot, "imageModelSelection")} />}
         {!machine && !draft && !viewerLocal && <BotContextSizeRow bot={bot} disabled={!canEditBotField(state.config, bot, "modelSelection")} />}
         {!machine && !draft && !viewerLocal && <BotRunsWithRow bot={bot} disabled={turn.busy || !canEditBotField(state.config, bot, "modelSelection")} />}
       </SettingsGroup>
@@ -94,6 +96,68 @@ export function ModelSection({ bot }: { bot: Bot }) {
           </SettingsGroup>
         </div>
       )}
+    </div>
+  );
+}
+
+/** "Photo model": the model that reads the photos a message carries and
+ * writes that turn's answer. The same model menu as the bot's model, in
+ * its pick-only form, over the engines that take pictures; a model known
+ * not to read pictures, including one the catalogue marked, is left out.
+ * Its first row goes back to the bot's
+ * own model. A saved model no engine offers now, or one that cannot read
+ * pictures, stays named. The warning says the bot's model reads the photos
+ * only when that model can. */
+export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }) {
+  const state = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
+  const plain = useSettingsSurface() === "plain";
+  const saved = bot.imageModelSelection ?? null;
+  // Every answer on this row is the shared picture test (shared/picture-read.ts):
+  // the engines offered, the rows offered, the saved choice, and the bot's own model.
+  const photoEngine = (instance: InstanceInfo) => engineOffersPictureModel(instance);
+  const reads = state.instances.filter(photoEngine);
+  const engine = saved ? state.instances.find((instance) => instance.instanceId === saved.instanceId) : undefined;
+  const row = saved ? engine?.models.options.find((option) => option.id === saved.model) : undefined;
+  const missing = Boolean(saved) && !photoChoiceReadsPictures(engine, saved);
+  const own = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
+  // The same answer paste, send and retry use. Under Auto it is the
+  // server's answer for this bot.
+  const ownReads = mainModelReadsPictures(own, bot.modelSelection, undefined, bot.autoPictures);
+  const name = saved ? row?.label ?? saved.model : t("botModel.photos.same");
+  const save = (imageModelSelection: { instanceId: string; model: string } | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection } });
+  const label = (
+    <div className={cn(plain && "flex items-start gap-2")}>
+      {plain && <Images aria-hidden="true" className="mt-px size-5 shrink-0 text-ink-secondary" />}
+      <div className="min-w-0">
+        <div className="text-[13px] leading-[18px] text-ink">{t("botModel.photos.title")}</div>
+        <div className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{t("botModel.photos.help")}</div>
+      </div>
+    </div>
+  );
+  return (
+    <div className="px-3.5 py-2.5" data-bot-photo-model={saved ? (missing ? "unavailable" : "chosen") : "same"}>
+      {editable && (reads.length > 0 || saved) ? (
+        <ModelPicker
+          contained
+          label={label}
+          choose={{
+            value: saved,
+            label: name,
+            keep: { label: t("botModel.photos.same"), onKeep: () => save(null) },
+            engine: photoEngine,
+            model: (option) => modelReadsPictures(option),
+            onPick: (pick) => { if (pick.instanceId) save({ instanceId: pick.instanceId, model: pick.model }); },
+          }}
+        />
+      ) : (
+        <>
+          {label}
+          <p className="mt-2 truncate text-[13px] leading-[18px] text-ink-secondary">{name}</p>
+        </>
+      )}
+      {missing && <p data-photo-model-unavailable="" role="status" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t(ownReads ? "botModel.photos.unavailable" : "botModel.photos.unavailableHeld")}</p>}
+      {!saved && reads.length === 0 && <p data-photo-model-none="" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botModel.photos.none")}</p>}
     </div>
   );
 }

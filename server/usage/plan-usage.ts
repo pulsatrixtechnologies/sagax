@@ -29,32 +29,11 @@ import { resolveClaudeConfigDir } from "../drivers/claude/config.ts";
 import { codexHome } from "../drivers/codex-identity.ts";
 import { harnessHome } from "../env-path.ts";
 import { claudeExtraLabel, claudeModelWindow, claudeScopedWeekly } from "./claude-usage-models.ts";
-import type { PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
+import type { PlanAccount, PlanInstance, PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
 
-export type { PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanRowState, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
+export type { PlanAccount, PlanInstance, PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanRowState, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
 
 import { apiKeyRow, directPlanRow } from "./plan-account-rows.ts";
-
-export interface PlanAccount {
-  directPlan?: boolean;
-  id: string;
-  name: string;
-  driver: PlanDriver;
-  environment: Record<string, string | undefined>;
-  configDir?: string;
-  /** The engine instance this row signs in through (Connect). */
-  instanceId?: string;
-  /** Instances folded into this row (same login), `instanceId` first. */
-  instanceIds?: string[];
-  /** api-key: a key row, nothing is read or fetched. Default subscription. */
-  access?: "subscription" | "api-key";
-  /** Organization server: the person has no sign-in marker for this
-   * engine, so nothing is read and the row is signed-out. */
-  signedOut?: boolean;
-  /** Organization server: read only this account's environment, never the
-   * server's own HOME or its default keychain entry. */
-  isolated?: boolean;
-}
 
 export interface PlanCredential {
   token: string | null;
@@ -137,16 +116,6 @@ export interface PlanInstanceOptions {
   /** Whether a key is configured for this API-key instance. Without it,
    * no API-key row is listed. */
   apiKeyConfigured?: (driver: PlanDriver, instanceId: string) => boolean;
-}
-
-export interface PlanInstance {
-  id: string;
-  driver: PlanDriver;
-  displayName: string | null;
-  environment: Record<string, string | undefined>;
-  configDir?: string;
-  apiKey: boolean;
-  chatgptPlan: boolean;
 }
 
 function planInstances(instances: InstanceConfigMap): PlanInstance[] {

@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { AppState, Bot, Group } from "@/state/store/model";
 import { composerImageTargetsSupport } from "./failed-send-retry";
 
+// The gate reads the pinned row. An unmarked row still follows the engine.
 const engine = (instanceId: string, images: boolean) =>
-  ({ instanceId, capabilities: { images } }) as unknown as AppState["instances"][number];
+  ({
+    instanceId,
+    capabilities: { images },
+    models: { default: "demo", options: [{ id: "demo", label: "demo" }] },
+    snapshot: { state: "available" },
+  }) as unknown as AppState["instances"][number];
 const bot = (id: string, instanceId: string, extra: Partial<Bot> = {}) =>
   ({ id, name: id, threadId: `${id}-thread`, modelSelection: { instanceId, model: "demo" }, ...extra }) as unknown as Bot;
 const room = (memberImageSupport: Record<string, boolean>) =>

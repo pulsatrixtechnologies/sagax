@@ -14,7 +14,7 @@ import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import { isDesktopHostId, isOwnHostId, normalizeEndpointBase, OWN_HOST_ID } from "../../shared/desktop-local-models.ts";
-import { chatCapable, isComputerRowId, localModelLabels, withServerHints } from "../../shared/local-model-engines.ts";
+import { chatCapable, isComputerRowId, localModelLabels, localModelModalities, withServerHints } from "../../shared/local-model-engines.ts";
 import { LOCAL_HOSTS, type LocalHost } from "../../shared/local-model-hosts.ts";
 
 export { LOCAL_HOSTS, type LocalHost };
@@ -127,6 +127,8 @@ export interface InjectedModel extends ModelEffortFacts {
   server?: string;
   /** Desktop rows from another person's computer: that person's display name. */
   sharedBy?: string;
+  /** False when the server says this model does not read pictures. Absent: it said nothing. */
+  images?: boolean;
 }
 
 /** Ollama's /api/ps lists running models with their context_length; a
@@ -357,8 +359,8 @@ function readUnslothKey(env: Record<string, string | undefined>): string | null 
 
 /** `name` and `context_length` a server adds to its /v1/models rows
  * (OpenRouter-style catalogs), keyed by model id. */
-export function modelFactsFromPayload(payload: unknown): Map<string, ModelEffortFacts & { name?: string; contextWindow?: number }> {
-  const out = new Map<string, ModelEffortFacts & { name?: string; contextWindow?: number }>();
+export function modelFactsFromPayload(payload: unknown): Map<string, ModelEffortFacts & { name?: string; contextWindow?: number; images?: boolean }> {
+  const out = new Map<string, ModelEffortFacts & { name?: string; contextWindow?: number; images?: boolean }>();
   const records = payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)
     ? (payload as { data: unknown[] }).data
     : Array.isArray(payload) ? payload : [];
@@ -370,7 +372,8 @@ export function modelFactsFromPayload(payload: unknown): Map<string, ModelEffort
     const name = typeof row.name === "string" ? row.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
     const raw = row.context_length ?? row.top_provider?.context_length;
     const contextWindow = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 && raw <= 100_000_000 ? raw : undefined;
-    out.set(row.id, { ...localModelEffort(record), ...(name && name !== row.id ? { name } : {}), ...(contextWindow ? { contextWindow } : {}) });
+    const modalities = localModelModalities(record);
+    out.set(row.id, { ...localModelEffort(record), ...(name && name !== row.id ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(modalities ? { images: modalities.images } : {}) });
   }
   return out;
 }
@@ -604,7 +607,8 @@ export async function probeLocalInjects(
   for (const { host, ids, loaded, windows, facts } of pages) {
     const labels = localModelLabels(ids.map((id) => ({ id, ...(facts.get(id)?.name ? { name: facts.get(id)!.name } : {}) })));
     for (const model of ids) {
-      const contextWindow = windows.get(model) ?? facts.get(model)?.contextWindow;
+      const fact = facts.get(model);
+      const contextWindow = windows.get(model) ?? fact?.contextWindow;
       found.push({
         effortLevels: facts.get(model)?.effortLevels,
         defaultEffort: facts.get(model)?.defaultEffort,
@@ -615,6 +619,7 @@ export async function probeLocalInjects(
         serverLabel: host.label,
         loaded: loaded.has(model),
         ...(contextWindow ? { contextWindow } : {}),
+        ...(fact?.images === undefined ? {} : { images: fact.images }),
       });
     }
   }
@@ -651,6 +656,7 @@ export async function mergeLocalInject(
       if (extra.anthropic) existing.anthropic = true;
       if (extra.loaded) existing.loaded = true;
       if (extra.contextWindow) existing.contextWindow = extra.contextWindow;
+      if (extra.images !== undefined) existing.images = extra.images;
       continue;
     }
     seen.add(extra.id);
@@ -663,6 +669,7 @@ export async function mergeLocalInject(
       ...(extra.anthropic ? { anthropic: true } : {}),
       ...(extra.loaded ? { loaded: true } : {}),
       ...(extra.contextWindow ? { contextWindow: extra.contextWindow } : {}),
+      ...(extra.images === undefined ? {} : { images: extra.images }),
       ...(extra.server ? { server: extra.server } : {}),
       ...(extra.sharedBy ? { sharedBy: extra.sharedBy } : {}),
     });

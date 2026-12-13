@@ -53,6 +53,13 @@ import type { EventEditorBodyProps, EventKind, IntervalDayChoice, IntervalEndCho
 
 export type EventEditorModel = ReturnType<typeof useEventEditorBody>;
 
+function useEditorDirty(editorSnapshot: string, onDirtyChange: EventEditorBodyProps["onDirtyChange"]) {
+  const openedSnapshot = useRef(editorSnapshot);
+  const dirty = editorSnapshot !== openedSnapshot.current;
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  return dirty;
+}
+
 export function useEventEditorBody({
   seed,
   bots,
@@ -180,13 +187,7 @@ export function useEventEditorBody({
     target: routineTarget,
     ...(routineTarget === "room-goal" && groupId ? { groupId } : {}),
   });
-  const [runAs, setRunAs] = useState<string | undefined>(undefined);
-  const runAsChosen = runAs ?? runAsOptions?.current?.principalId;
-  const runAsName = runAsChosen ? (runAsOptions?.people.find((person) => person.principalId === runAsChosen)?.name ?? runAsOptions?.current?.name) : undefined;
-  useEffect(() => {
-    // A person who cannot run the newly chosen bot is no longer the choice.
-    if (runAs && runAsOptions && !runAsOptions.people.some((person) => person.principalId === runAs && person.selectable)) setRunAs(undefined);
-  }, [runAs, runAsOptions]);
+  const { runAs, setRunAs, runAsName } = useRunAsSelection(runAsOptions);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [attachmentNotice, setAttachmentNotice] = useState("");
@@ -382,9 +383,7 @@ export function useEventEditorBody({
   const [moreOpen, setMoreOpen] = useState(false);
   const toggleMore = (open: boolean) => setMoreOpen(open);
   const editorSnapshot = JSON.stringify([requiredSkills, requiredMcp, requiresComputer, kind, name, description, recurrence, limitReset, githubDraft, productDraft, scheduleDraft, date, startTime, weekdays, durationMinutes, timeoutMinutes, overlap, autoPauseAfter, continuity, onlyWhenPresent, deleteWhenFinished, watchDraft, postResults, phoneLine, mailAlias, routineModel, routineSubagentModel, actAs, routineEffort, goalDraft, timingMode, earlyMinutes, lateMinutes, intervalMinutes, intervalDays, intervalWeekdays, intervalWindow, intervalWindowStart, intervalWindowEnd, intervalEnd, intervalEndDate, botIds, routineTarget, groupId, runOn, attachments.map((attachment) => attachment.id), runAs]);
-  const openedSnapshot = useRef(editorSnapshot);
-  const dirty = editorSnapshot !== openedSnapshot.current;
-  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  const dirty = useEditorDirty(editorSnapshot, onDirtyChange);
   const requestClose = async () => {
     if (dirty && !saving && !(await confirm(discardConfirmRequest(t("routineEditor.discard"))))) return;
     onClose();
@@ -453,4 +452,15 @@ export function useEventEditorBody({
     at, bots, lockedBotId, seed, onDuplicate, onStartEdit,
     onCancelEdit, presentation, routinesOnly, page, setBotIds, setRoutineTarget, setScheduleDraft, setRecurrence, onClose, whenIconName,
   };
+}
+
+function useRunAsSelection(runAsOptions: ReturnType<typeof useRunAsOptions>) {
+  const [runAs, setRunAs] = useState<string | undefined>(undefined);
+  const runAsChosen = runAs ?? runAsOptions?.current?.principalId;
+  const runAsName = runAsChosen ? (runAsOptions?.people.find((person) => person.principalId === runAsChosen)?.name ?? runAsOptions?.current?.name) : undefined;
+  useEffect(() => {
+    // A person who cannot run the newly chosen bot is no longer the choice.
+    if (runAs && runAsOptions && !runAsOptions.people.some((person) => person.principalId === runAs && person.selectable)) setRunAs(undefined);
+  }, [runAs, runAsOptions]);
+  return { runAs, setRunAs, runAsName };
 }

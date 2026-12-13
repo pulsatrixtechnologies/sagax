@@ -125,7 +125,8 @@ export interface BotsCoreRouteDeps {
   viewerBotActivity(bot: BotRecord, viewerId: string): Record<string, unknown>;
   listedTasks<T extends { threadId: string; hidden?: true }>(selectedThreadId: string | undefined, tasks: readonly T[]): T[];
   threadsShownTo<T extends { ownerPrincipalId?: unknown }>(bot: { ownerUserId?: unknown }, tasks: readonly T[], viewerId: string | undefined): T[];
-  wireTask(task: unknown, botModel: ModelSelection, coordinated?: ReadonlySet<string>): unknown;
+  /** `owner`: the bot the thread belongs to, when the caller holds it (a list of threads), so no lookup is made per thread. */
+  wireTask(task: unknown, botModel: ModelSelection, coordinated?: ReadonlySet<string>, owner?: unknown): unknown;
   messagePage(threadId: string, limit: number | undefined, before: string | null | undefined, viewer: ApprovalViewer): Record<string, unknown>;
   viewerForApproval(auth: RequestAuth): ApprovalViewer;
   threadKeyedForViewer<T>(entries: Record<string, T>, viewerId: string | undefined): Record<string, T>;

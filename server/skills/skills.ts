@@ -651,7 +651,7 @@ export function installSkill(
   botId: string,
   source: string,
   files: readonly SkillFolderFile[],
-  github?: GitHubSkillOrigin,
+  github?: GitHubSkillOrigin, enabled = false,
 ): SkillListing | { error: string } {
   const folder = prepareSkillFolder(files);
   if ("error" in folder) return folder;
@@ -663,7 +663,7 @@ export function installSkill(
     skippedFiles: skipped.map((file) => file.path),
     folder: folder.files,
   };
-  return installPreparedSkill(botId, source, prepared, { enabled: false, github });
+  return installPreparedSkill(botId, source, prepared, { enabled, github });
 }
 
 /** The organization library's path: a skill the organization's Admin

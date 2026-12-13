@@ -57,6 +57,8 @@ export interface ModelPickerSectionsInput {
   /** Accounts refused for this person. Their models stay listed and gray. */
   holds?: readonly AccountHoldMark[];
   limits?: readonly EngineLimit[];
+  /** Pick-only: drop a model this caller refuses. Absent: every row stays. */
+  acceptModel?: (option: ModelOption) => boolean;
 }
 
 export interface ModelPickerSections {
@@ -111,7 +113,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       || isModelServerOption(option)
       // #3085: a pi model a key of the person (or the organization's) pays for
       || option.keyPaid === true
-      || (endpointList && !option.local && !option.id.includes("::"))) : options).filter(runnable);
+      || (endpointList && !option.local && !option.id.includes("::"))) : options).filter(runnable).filter((option) => input.acceptModel?.(option) !== false);
     const localOptions = offered.filter(isLocal);
     const signInFirst = !orgMode && signInRequired(instance, health);
     const knownCloud = (option: ModelOption) => !signInFirst || !option.custom || isModelServerOption(option) || option.keyPaid;

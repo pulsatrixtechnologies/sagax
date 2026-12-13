@@ -11,3 +11,8 @@ it("translates the bar and its hints in every maintained catalog and names the a
     expect(catalog).toHaveProperty(["quickBar.quit"], expect.stringContaining("{app}"));
   }
 });
+
+it("names the Brazilian Portuguese system lists in the guide", () => {
+  expect(pt["quickBar.permission.deviceControl"]).toBe("Controle de Dispositivo e Acesso a Dados");
+  expect(pt["quickBar.permission.screen"]).toBe("Gravação do Áudio do Sistema e da Tela");
+});

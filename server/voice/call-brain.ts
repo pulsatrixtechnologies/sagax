@@ -21,7 +21,7 @@
 // This file holds the pure parts: which row, its address, the request, the
 // call instruction, which lines end the call, and the answers in flight per
 // conversation. The turn itself is server/index-leaves/startCallBrainTurn.ts.
-import type { Message } from "../store.ts";
+import type { HistoryRow, HistoryScope } from "./call-context.ts";
 import type { AutoEngine } from "../models/model-auto.ts";
 import type { OpenAIChatMessage } from "../drivers/openai-chat-message.ts";
 import type { RuntimeOptions, Usage } from "../drivers/openai-chat-types.ts";
@@ -182,15 +182,17 @@ export function callBrainRequest(input: {
   person?: string;
   language?: string;
   meta?: VoiceCallMeta;
-  rows: ReadonlyArray<Pick<Message, "role" | "kind" | "text">>;
+  rows: readonly HistoryRow[];
+  scope?: HistoryScope;
 }): CallBrainRequest {
   const notes = input.meta ? [voiceCallInterruptedNote(input.meta), input.meta.continues ? VOICE_CALL_CONTINUES_NOTE : ""].filter(Boolean) : [];
   const system = [callBrainInstruction(input), ...notes].join("\n");
-  const lines = liveHistoryFrom(input.rows);
+  const lines = liveHistoryFrom(input.rows, input.scope);
   // the person's words are what it answers: a reply after them is not
   while (lines.length && lines.at(-1)!.role !== "user") lines.pop();
-  let newest = lines.length;
-  while (newest > 0 && lines[newest - 1]!.role === "user") newest--;
+  // Only the current request sits outside the history budget, even when
+  // consecutive user messages will be grouped into a single model turn.
+  const newest = Math.max(0, lines.length - 1);
   const history: Array<{ role: "user" | "assistant"; content: string }> = [];
   const add = (role: "user" | "assistant", text: string) => {
     const last = history.at(-1);
@@ -198,7 +200,7 @@ export function callBrainRequest(input: {
     else history.push({ role, content: text });
   };
   // Keep the original total when unset. An explicit choice counts prior messages only.
-  const count = input.bot.callHistoryMessages ?? Math.max(0, CALL_BRAIN_HISTORY_LINES - (lines.length - newest));
+  const count = input.bot.callHistoryMessages ?? CALL_BRAIN_HISTORY_LINES - 1;
   for (const item of liveInitialInput(lines.slice(0, newest), count)) {
     add(item.role, item.content[0]!.text);
   }

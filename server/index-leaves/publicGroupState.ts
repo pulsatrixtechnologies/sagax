@@ -48,14 +48,13 @@ function publicGroupState(record: GroupRecord): WireGroup {
     // the sidebar, a call and Stop read this.
     working: host.groupIsWorking(record) || openHandoffs.length > 0,
     memberProfiles: host.groupMemberProfiles(group),
-    // #7048: whether each member's engine opens pictures, computed from the
-    // engine the member runs on, so a person who does not own it can be told
-    // whether the bot that answers her paste can open one. Only the boolean
-    // goes on the wire, never the owner's engine id.
+    // #7048: whether each member reads a picture, computed from the model
+    // the member runs on with the shared picture test, so a person who does
+    // not own it can be told whether the bot that answers her paste can open
+    // one. Only the boolean goes on the wire, never the owner's engine id.
     memberImageSupport: groupMemberImageSupport(
       group,
-      (id) => host.store.bot(id)?.modelSelection?.instanceId,
-      (instanceId) => host.registry.get(instanceId)?.adapter.capabilities.images === true,
+      (id) => host.autoPickForTurn.pictures.member(host.store.bot(id)),
     )
   };
 }

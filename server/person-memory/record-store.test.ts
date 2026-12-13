@@ -237,3 +237,15 @@ it("refuses a named undo over a later edit", () => {
   expect(store.undo(first.change!.id)).toMatchObject({ ok: false, status: 409 });
   expect(store.read("companies/acme")!.text).toBe(later.record.text);
 });
+
+it("checks the memory root before counts, state, journal and sources access", () => {
+  const store = records();
+  const other = records();
+  other.save("companies/acme", company("Acme", ["Example"]), MACHINE);
+  symlinkSync(other.root, store.root);
+  expect(store.counts().company).toBe(0);
+  expect(() => store.journal.list()).toThrow(MemoryStoreError);
+  expect(() => store.readState("written.json")).toThrow(MemoryStoreError);
+  expect(() => store.writeState("migration.json", {})).toThrow(MemoryStoreError);
+  expect(() => store.writeSourcesList("Example")).toThrow(MemoryStoreError);
+});

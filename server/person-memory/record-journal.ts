@@ -77,12 +77,16 @@ function isChange(value: unknown): value is PersonMemoryChange {
 }
 
 export class PersonMemoryJournal {
-  private readonly file: string;
+  private readonly resolveFile: () => string;
+
+  private get file(): string {
+    return this.resolveFile();
+  }
   private readonly scope: ContentScope | undefined;
   private readonly now: () => number;
 
-  constructor(file: string, options: { scope?: ContentScope; now?: () => number } = {}) {
-    this.file = file;
+  constructor(file: string | (() => string), options: { scope?: ContentScope; now?: () => number } = {}) {
+    this.resolveFile = typeof file === "string" ? () => file : file;
     this.scope = options.scope;
     this.now = options.now ?? Date.now;
   }

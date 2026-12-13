@@ -266,7 +266,10 @@ export function cleanSourceWord(source: string): string {
 export function renderFact(fact: RecordFact): string {
   const source = cleanSourceWord(fact.source);
   const prefix = `- ${fact.date}${SEP}${source ? `from ${source}${SEP}` : ""}${fact.readers ? `readers ${fact.readers}${SEP}` : ""}`;
-  const body = fact.struck ? `~~${fact.text}~~` : fact.text;
+  // Escape literal Markdown that the dated-entry grammar would consume.
+  const literal = fact.text.replace(/\\/g, "\\\\").replace(/~~/g, "\\~\\~")
+    .replace(/ · (?=(?:updated|confirmed|until|expired|superseded|moved) \d{4}-\d{2}-\d{2})/g, " \\· ");
+  const body = fact.struck ? `~~${literal}~~` : literal;
   const mark = fact.mark ? `${SEP}^${fact.mark}${fact.replacedBy ? `${SEP}replaced by ^${fact.replacedBy}` : ""}` : "";
   return [`${prefix}${body}${fact.tail}${mark}`, ...fact.more].join("\n");
 }
@@ -306,7 +309,7 @@ function parseFacts(lines: readonly string[]): Array<RecordFact | RecordText> {
       date: entry.date,
       source,
       ...(readers ? { readers } : {}),
-      text: entry.body,
+      text: entry.body.replace(/\\([\\~·])/g, "$1"),
       until: entry.until,
       struck: entry.struck,
       replacedBy: mark?.replacedBy ?? null,
@@ -362,7 +365,7 @@ function parseSource(line: string): RecordSource | null {
     if (part.startsWith("source ") && !source.source) source.source = part.slice(7).trim();
     else if (part.startsWith("item ") && source.item === null) source.item = part.slice(5).trim();
     else if (part.startsWith("read ") && source.read === null && isMemoryDate(part.slice(5).trim())) source.read = part.slice(5).trim();
-    else if (part.startsWith("sure ") && source.sure === null && /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(part.slice(5).trim())) source.sure = Number(part.slice(5).trim());
+    else if (part.startsWith("sure ") && source.sure === null && /^(?:0(?:\.\d+)?|1(?:\.0+)?|[1-9](?:\.\d+)?e-\d+)$/.test(part.slice(5).trim())) source.sure = Number(part.slice(5).trim());
     else source.extra.push(part);
   }
   return source.source ? source : null;
@@ -487,12 +490,12 @@ const sameSource = (a: RecordSource, b: NewFact["from"]) => a.source === cleanFi
 /** Adds a fact, or one more source line to the fact the record already
  * holds in other words (the one test of "the same fact", factIdentity).
  * Returns the fact's mark and whether the record changed. */
-export function addFact(doc: RecordDoc, input: NewFact): { mark: string; added: boolean; changed: boolean } {
+export function addFact(doc: RecordDoc, input: NewFact, occurrence?: string): { mark: string; added: boolean; changed: boolean } {
   const text = input.text.replace(/\s+/g, " ").trim();
   if (!text || !isMemoryDate(input.date)) throw new Error("a fact needs a date and a text");
   const identity = factIdentity(text);
   const facts = recordFacts(doc);
-  const existing = facts.find((fact) => fact.struck === Boolean(input.struck) && factIdentity(fact.text) === identity);
+  const existing = occurrence ? undefined : facts.find((fact) => fact.struck === Boolean(input.struck) && factIdentity(fact.text) === identity);
   const taken = new Set(facts.map((fact) => fact.mark).filter(Boolean));
   let mark = existing?.mark ?? "";
   let changed = false;
@@ -501,7 +504,7 @@ export function addFact(doc: RecordDoc, input: NewFact): { mark: string; added: 
     changed = true;
   }
   if (!existing) {
-    mark = newMark(`${input.date}\n${identity}`, taken);
+    mark = newMark(occurrence ?? `${input.date}\n${identity}`, taken);
     doc.facts.push({
       kind: "fact",
       mark,

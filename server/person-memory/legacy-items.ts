@@ -43,6 +43,8 @@ export interface LegacyItem {
   store: LegacyStore;
   /** The entry's own id in its store: the same on every reading. */
   key: string;
+  /** Original content key when a plain line follows an earlier revision. */
+  revision?: string;
   target: LegacyTarget;
   /** What the entry becomes: a fact of the record, another name of it, the
    * record alone, a word to place (another name of the record it names,
@@ -71,24 +73,33 @@ export interface AboutMeInput {
 }
 
 /** About me, line by line: a line a bot added keeps its day and its bot; a
- * line the person wrote is theirs, sure 1. A heading is not a fact. */
+ * line the person wrote is theirs, sure 1. Keep headings and give each line its section path. */
 export function aboutMeItems(input: AboutMeInput): LegacyItem[] {
   const target: LegacyTarget = { kind: "me", title: input.title };
   const byLine = new Map(input.learned.map((fact) => [fact.line, fact]));
-  const seen = new Set<string>();
+  const occurrences = new Map<string, number>();
+  const sections: string[] = [];
   const out: LegacyItem[] = [];
   for (const raw of input.text.split("\n")) {
-    if (!raw.trim() || /^\s*#{1,6}\s/.test(raw)) continue;
+    if (!raw.trim()) continue;
+    const heading = /^(#{1,6})\s+(.+)$/.exec(raw.trim());
+    if (heading) {
+      sections.length = heading[1]!.length - 1;
+      sections.push(oneLine(heading[2]!));
+    }
     const known = byLine.get(raw);
     const learned = LEARNED.exec(raw);
-    const text = oneLine(known?.text ?? learned?.[3] ?? raw.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ""));
-    const identity = factIdentity(text);
-    if (!identity || seen.has(identity)) continue;
-    seen.add(identity);
+    const line = oneLine(known?.text ?? learned?.[3] ?? raw.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "")) || raw.trim();
+    const path = sections.filter(Boolean).join(" / ");
+    const text = heading || !path ? line : path + ": " + line;
+    const base = known ? `learned:${known.id}` : `line:${short(text)}`;
+    const occurrence = (occurrences.get(base) ?? 0) + 1;
+    occurrences.set(base, occurrence);
+    const key = occurrence === 1 ? base : `${base}:${occurrence}`;
     const fact: NewFact = learned
       ? { date: learned[1]!, source: "conversation", text, from: { source: SOURCE_ABOUT_ME, item: known ? `bot:${known.botId}` : null, read: input.today, sure: UNMEASURED } }
       : { date: input.today, source: "you", text, from: { source: SOURCE_ABOUT_ME, read: input.today, sure: 1 } };
-    out.push({ store: "about-me", key: known ? `learned:${known.id}` : `line:${short(identity)}`, target, as: "fact", fact });
+    out.push({ store: "about-me", key, target, as: "fact", fact });
   }
   return out;
 }

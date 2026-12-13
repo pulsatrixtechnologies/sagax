@@ -14,7 +14,7 @@
 // when the file changed since the caller read it, and is one row of the
 // person's journal. The files are sealed at rest under the person's key.
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { noteAtRestWrite, readAtRestTextSync, registerAtRestRoot, type ContentScope } from "../encryption/content-at-rest.ts";
@@ -135,7 +135,7 @@ export class PersonRecords {
   constructor(options: PersonRecordsOptions) {
     this.root = options.root;
     this.scope = options.seal?.scope;
-    this.journal = new PersonMemoryJournal(join(this.root, ".journal", "changes.ndjson"), { scope: this.scope, now: options.now });
+    this.journal = new PersonMemoryJournal(() => this.checked(join(this.root, ".journal", "changes.ndjson")), { scope: this.scope, now: options.now });
     if (options.seal) {
       const context = `person-memory/${options.seal.label}`;
       const scope = options.seal.scope;
@@ -151,7 +151,7 @@ export class PersonRecords {
   // ── paths ───────────────────────────────────────────────────────────
 
   private contentFiles(): string[] {
-    const files = [join(this.root, ".state", "migration.json"), join(this.root, ".state", "written.json"), join(this.root, SOURCES_FILE), join(this.root, ".journal", "changes.ndjson")].filter((path) => existsSync(path));
+    const files = [join(this.root, ".state", "migration.json"), join(this.root, ".state", "written.json"), join(this.root, SOURCES_FILE), join(this.root, ".journal", "changes.ndjson")].filter((path) => existsSync(this.checked(path)));
     for (const folder of FOLDER_KINDS.keys()) for (const name of this.names(folder)) files.push(join(this.root, folder, `${name}.md`));
     return files;
   }
@@ -161,7 +161,7 @@ export class PersonRecords {
   private names(folder: string): string[] {
     const dir = join(this.root, folder);
     try {
-      if (lstatSync(dir).isSymbolicLink()) return [];
+      if (lstatSync(this.root).isSymbolicLink() || lstatSync(dir).isSymbolicLink()) return [];
       return readdirSync(dir, { withFileTypes: true })
         .filter((entry) => entry.isFile() && entry.name.endsWith(".md") && !entry.name.startsWith("."))
         .map((entry) => entry.name.slice(0, -3))
@@ -174,7 +174,11 @@ export class PersonRecords {
   private pathOf(ref: RecordRef): string {
     const dir = join(this.root, ref.folder);
     const path = join(dir, `${ref.name}.md`);
-    for (const candidate of [this.root, dir, path]) {
+    return this.checked(path);
+  }
+
+  private checked(path: string): string {
+    for (const candidate of [this.root, dirname(path), path]) {
       try {
         if (lstatSync(candidate).isSymbolicLink()) throw new MemoryStoreError("path", 400, "a record is a plain file of the memory folder");
       } catch (error) {
@@ -191,7 +195,7 @@ export class PersonRecords {
   }
 
   private statePath(name: string): string {
-    return join(this.root, ".state", name);
+    return this.checked(join(this.root, ".state", name));
   }
 
   /** Never replace unreadable migration state with a fresh import. */
@@ -205,9 +209,10 @@ export class PersonRecords {
   }
 
   writeState(name: string, value: unknown, durable = true): void {
+    const path = this.statePath(name);
     mkdirSync(join(this.root, ".state"), { recursive: true, mode: 0o700 });
-    writeFileAtomic(this.statePath(name), `${JSON.stringify(value, null, 1)}\n`, { mode: 0o600, durable });
-    noteAtRestWrite(this.statePath(name), this.scope);
+    writeFileAtomic(path, `${JSON.stringify(value, null, 1)}\n`, { mode: 0o600, durable });
+    noteAtRestWrite(path, this.scope);
   }
 
   /** Recover the machine stamp if the process stopped after writing a file
@@ -301,6 +306,15 @@ export class PersonRecords {
       : a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })) || a.id.localeCompare(b.id));
   }
 
+  /** Check migration destinations without opening every record. */
+  recordIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const folder of FOLDER_KINDS.keys()) {
+      for (const name of this.names(folder)) ids.add(`${folder}/${name}`);
+    }
+    return ids;
+  }
+
   /** How many records each kind holds, without opening a file. */
   counts(): Record<RecordHeaderKind, number> {
     const counts = { me: 0 } as Record<RecordHeaderKind, number>;
@@ -350,7 +364,7 @@ export class PersonRecords {
   }
 
   sourcesText(): string {
-    return this.textAt(join(this.root, SOURCES_FILE)) ?? "";
+    return this.textAt(this.checked(join(this.root, SOURCES_FILE))) ?? "";
   }
 
   /** `sources.md` as the Memory computes it from the records: a listing it
@@ -373,10 +387,11 @@ export class PersonRecords {
   }
 
   private pathFor(file: string): string {
-    if (file === SOURCES_FILE) return join(this.root, SOURCES_FILE);
+    if (file === SOURCES_FILE) return this.checked(join(this.root, SOURCES_FILE));
     const ref = this.refOf(file);
+    const path = this.pathOf(ref);
     mkdirSync(join(this.root, ref.folder), { recursive: true, mode: 0o700 });
-    return this.pathOf(ref);
+    return path;
   }
 
   private plan(change: { id: string; text: string | null; expectedHash?: string }): { id: string; path: string; before: string | null; after: string | null } {

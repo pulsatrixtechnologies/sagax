@@ -83,7 +83,8 @@ describe("today's memory copied into records", () => {
     expect(status.landed + status.waiting).toBe(all().length);
     expect(status.waiting).toBe(1);
     expect(Object.fromEntries(status.stores.map((store) => [store.store, [store.read, store.landed, store.waiting]]))).toEqual({
-      "about-me": [3, 3, 0],
+      // Count the heading and repeated closing line as written, too.
+      "about-me": [5, 5, 0],
       "person-entries": [7, 6, 1],
       company: [4, 4, 0],
       groups: [3, 3, 0],
@@ -92,13 +93,15 @@ describe("today's memory copied into records", () => {
 
     // About me is the person's own record: their lines are theirs, a bot's line keeps its day and its bot
     const me = records.read("people/me")!;
-    expect(me).toMatchObject({ kind: "me", title: "Dana Owner", factCount: 3, edited: false });
+    expect(me).toMatchObject({ kind: "me", title: "Dana Owner", factCount: 5, edited: false });
     expect(recordFacts(me.doc).map((fact) => [fact.date, fact.source, fact.text])).toEqual([
-      [TODAY, "you", "I run the support desk at Acme."],
-      [TODAY, "you", "Prefers short answers"],
-      ["2026-11-02", "conversation", "Is vegetarian"],
+      [TODAY, "you", "# About me"],
+      [TODAY, "you", "About me: I run the support desk at Acme."],
+      [TODAY, "you", "About me: Prefers short answers"],
+      ["2026-11-02", "conversation", "About me: Is vegetarian"],
+      [TODAY, "you", "About me: I run the support desk at Acme."],
     ]);
-    expect(recordSources(me.doc).map((line) => [line.source, line.item, line.sure])).toEqual([["about-me", null, 1], ["about-me", null, 1], ["about-me", "bot:bot-nimbus", 0.6]]);
+    expect(recordSources(me.doc).map((line) => [line.source, line.item, line.sure])).toEqual([["about-me", null, 1], ["about-me", null, 1], ["about-me", null, 1], ["about-me", "bot:bot-nimbus", 0.6], ["about-me", null, 1]]);
 
     // what the bots saved: a person with her other names, a decision under its day, a place as a document
     const ada = records.read("people/ada-example")!;
@@ -167,8 +170,10 @@ describe("today's memory copied into records", () => {
     const status = await migration.run(more.readers);
     expect(status.matches).toBe(true);
     expect(status.read).toBe(more.all().length);
-    expect(recordFacts(records.read("people/me")!.doc).map((fact) => fact.text)).toContain("Works from Montreal");
-    expect(recordFacts(records.read("people/ada-example")!.doc).map((fact) => fact.text)).toEqual(["Leads purchasing at Acme Furniture", "Is away in August"]);
+    expect(recordFacts(records.read("people/me")!.doc).map((fact) => fact.text)).toContain("About me: Works from Montreal");
+    // Distinct person ids can share a name. Neither detail belongs on the other record.
+    expect(recordFacts(records.read("people/ada-example")!.doc).map((fact) => fact.text)).toEqual(["Leads purchasing at Acme Furniture"]);
+    expect(recordFacts(records.read("people/ada-example-2")!.doc).map((fact) => fact.text)).toEqual(["Is away in August"]);
     expect(records.read("documents/plan-md")!.factCount).toBe(2);
     const facts = allFacts(records);
     expect(new Set(facts).size).toBe(facts.length);
@@ -254,12 +259,14 @@ describe("undo of the copy", () => {
 
     // the undo is itself one change the person can take back
     expect(records.undo().ok).toBe(true);
-    expect(records.read("people/me")!.factCount).toBe(3);
+    expect(records.read("people/me")!.factCount).toBe(5);
 
     // and the person may run the copy again
     migration.allow();
     const status = await migration.run(readers);
     expect(status.matches).toBe(true);
+    // Restoring the journal snapshot also restored the repeated About me lines.
+    expect(recordFacts(records.read("people/me")!.doc)).toHaveLength(5);
     const facts = allFacts(records);
     expect(new Set(facts).size).toBe(facts.length);
   });
@@ -278,7 +285,7 @@ describe("undo of the copy", () => {
     const undone = await migration.undo();
     expect(undone.kept).toBe(2);
     expect(records.list().map((record) => record.id).sort()).toEqual(["documents/client-contracts", "people/me"]);
-    expect(recordFacts(records.read("people/me")!.doc).map((fact) => fact.text)).toEqual(["Prefers short answers, in French"]);
+    expect(recordFacts(records.read("people/me")!.doc).map((fact) => fact.text)).toEqual(["About me: Prefers short answers, in French"]);
     const kept = records.read("documents/client-contracts")!;
     expect(kept.factCount).toBe(0);
     expect(kept.text).toContain("Ask Legal before sharing one.");
@@ -329,4 +336,119 @@ it("recovers the first of two same-name records after a restart between writes a
   expect(reopened.list("group").map((record) => record.factCount)).toEqual([2, 1]);
   await resumed.undo();
   expect(reopened.list()).toEqual([]);
+});
+
+describe("following the earlier stores", () => {
+  const about = (text: string) => ({ "about-me": stores({ aboutMe: text }).readers["about-me"]! });
+
+  it("counts headings, repeated lines and literal Markdown once each, including after restart and undo", async () => {
+    const { migration, records } = fresh();
+    const lines = ["# Work", "~~Plans~~", "Done · updated 2026-10-01", "## Dislikes", "Long meetings", "## Likes", "Long meetings", "Long meetings"];
+    const readers = about(lines.join("\n\n"));
+    await migration.run(readers);
+    expect(await new RecordMigration(records).run(readers)).toMatchObject({ read: 8, landed: 8, matches: true });
+    expect(recordFacts(records.read("people/me")!.doc).map(f => f.text)).toEqual([
+      "# Work", "Work: ~~Plans~~", "Work: Done · updated 2026-10-01", "## Dislikes", "Work / Dislikes: Long meetings",
+      "## Likes", "Work / Likes: Long meetings", "Work / Likes: Long meetings",
+    ]);
+    await migration.undo();
+    expect(records.list()).toEqual([]);
+  });
+
+  it("replaces a corrected line and dates a withdrawal without shifting unchanged lines", async () => {
+    const { records } = fresh();
+    const migration = new RecordMigration(records, { now: () => at(TODAY) });
+    await migration.run(about("I live in A\nKeep\nGone"));
+    const next = about("Added\nI live in B\nKeep");
+    await migration.run(next);
+    expect(await migration.run(next)).toMatchObject({ read: 3, landed: 3, matches: true });
+    const facts = recordFacts(records.read("people/me")!.doc);
+    expect(facts.filter(f => !f.struck).map(f => f.text).sort()).toEqual(["Added", "I live in B", "Keep"]);
+    expect(facts.find(f => f.text === "Gone")).toMatchObject({ struck: true, tail: " · superseded " + TODAY });
+    await migration.run(about("Added\nI live in B\nKeep\nGone"));
+    expect(records.read("people/me")!.factCount).toBe(4);
+    await migration.undo();
+    expect(records.list()).toEqual([]);
+  });
+
+  it("follows a stable id but protects even case-only edits on update, removal and undo", async () => {
+    const { migration, records } = fresh();
+    const read = (detail: string) => ({ "person-entries": () => personEntryItems({ entries: [entry("a", "person", "Ada", detail)], dayOf, today: TODAY }) });
+    await migration.run(read("Old role"));
+    await migration.run(read("New role"));
+    const ada = records.read("people/ada")!;
+    expect(recordFacts(ada.doc).map(f => f.text)).toEqual(["New role"]);
+    records.save(ada.id, ada.text.replace("New role", "NEW role"), { actor: "person", via: "ui" });
+    await migration.run(read("Later role"));
+    await migration.run({ "person-entries": () => [] });
+    await migration.undo();
+    expect(recordFacts(records.read(ada.id)!.doc)).toMatchObject([{ text: "NEW role", struck: false }]);
+  });
+
+  it("does not count a journal rollback as landed", async () => {
+    const { migration, records } = fresh();
+    await migration.run(about("One line"));
+    expect(records.undo().ok).toBe(true);
+    expect(migration.status()).toMatchObject({ landed: 0, matches: false });
+  });
+});
+
+it("keeps a shared fact until its last copied source leaves, then dates it and can undo it", async () => {
+  const { migration, records } = fresh();
+  const files = [FILES[0]!, { ...FILES[1]!, holder: FILES[0]!.holder }];
+  const read = (n: number) => ({ library: stores({ files: files.slice(files.length - n) }).readers.library! });
+  await migration.run(read(2));
+  await migration.run(read(1));
+  expect(records.list()[0]!.factCount).toBe(1);
+  await migration.run(read(0));
+  expect(recordFacts(records.list()[0]!.doc)).toMatchObject([{ struck: true }]);
+  await migration.undo();
+  expect(records.list()).toEqual([]);
+});
+
+it("tracks edits of learned lines with a stable id and keeps corrections in their section", async () => {
+  const { migration, records } = fresh();
+  const read = (text: string) => {
+    const line = LEARNED[0]!.line.replace("Is vegetarian", text);
+    return { "about-me": () => aboutMeItems({ title: "Me", today: TODAY, learned: [{ ...LEARNED[0]!, line, text }], text: "# Food\n" + line + "\n# Work\nRemote" }) };
+  };
+  await migration.run(read("Is vegetarian"));
+  await migration.run(read("Is vegan"));
+  expect(recordFacts(records.read("people/me")!.doc).map(f => f.text)).toEqual(["# Food", "Food: Is vegan", "# Work", "Work: Remote"]);
+});
+
+it("keeps a handwritten About me correction through source edits and removal", async () => {
+  const { migration, records } = fresh();
+  const about = (aboutMe: string) => ({ "about-me": stores({ aboutMe }).readers["about-me"]! });
+  await migration.run(about("Home A\nWork A"));
+  const me = records.read("people/me")!;
+  records.save(me.id, me.text.replace("Home A", "My wording"), { actor: "person", via: "ui" });
+  await migration.run(about("Home B\nWork B"));
+  expect(recordFacts(records.read(me.id)!.doc).map(f => f.text)).toEqual(["My wording", "Work B"]);
+  await migration.run(about(""));
+  await migration.undo();
+  expect(recordFacts(records.read(me.id)!.doc)).toMatchObject([{ text: "My wording", struck: false }]);
+});
+
+it("keeps a name-only entry accounted for when its last detail is withdrawn", async () => {
+  const { migration, records } = fresh();
+  const read = (detail: string) => ({ "person-entries": () => personEntryItems({ entries: [entry("id", "person", "Ada", detail)], dayOf, today: TODAY }) });
+  await migration.run(read("Works at Acme"));
+  expect(await migration.run(read(""))).toMatchObject({ read: 1, landed: 1, matches: true });
+  expect(recordFacts(records.read("people/ada")!.doc)).toMatchObject([{ struck: true }]);
+  await migration.run(read("Works at Nimbus"));
+  expect(recordFacts(records.read("people/ada")!.doc)).toMatchObject([{ text: "Works at Nimbus", struck: false }]);
+});
+
+it("replaces a corrected group note in its own room and leaves a different room's withdrawal dated", async () => {
+  const { migration, records } = fresh();
+  const read = (first: string, second: string) => ({ groups: () => groupItems({
+    groups: [{ id: "a", name: "Alpha", text: first }, { id: "b", name: "Beta", text: second }], today: TODAY,
+  }) });
+  await migration.run(read("Monday", "Tuesday"));
+  await migration.run(read("Friday", "Tuesday"));
+  expect(recordFacts(records.read("groups/alpha")!.doc)).toMatchObject([{ text: "Friday", struck: false }]);
+  await migration.run(read("", "Wednesday"));
+  expect(recordFacts(records.read("groups/alpha")!.doc)).toMatchObject([{ text: "Friday", struck: true }]);
+  expect(records.read("groups/beta")!.factCount).toBe(1);
 });

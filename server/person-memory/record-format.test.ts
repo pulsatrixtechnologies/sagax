@@ -276,3 +276,13 @@ it("reads short source labels, a struck dated sentence and exact evidence", () =
   ]);
   expect(recordSources(parseRecord(serializeRecord(doc)))[0]).toMatchObject({ sure: 0.713, quote: "one   two" });
 });
+
+it("round trips literal strikes, date suffixes and small confidence values", () => {
+  const doc = emptyRecord("document", "Notes");
+  for (const text of ["~~literal~~", "Words · until 2026-12-13"]) {
+    addFact(doc, { date: "2026-12-13", text, source: "you", from: { source: "notes", sure: 1e-8 } });
+  }
+  const parsed = parseRecord(serializeRecord(doc));
+  expect(recordFacts(parsed)).toEqual(recordFacts(doc));
+  expect(recordSources(parsed)).toEqual(recordSources(doc));
+});

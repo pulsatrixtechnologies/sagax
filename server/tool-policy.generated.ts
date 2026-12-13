@@ -742,7 +742,6 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"POST","kind":"pattern","route":"^\\/api\\/instances\\/([\\w.-]+)\\/api-key$","tier":"admin","readOnly":false,"scope":"instances:admin","defaultEnabled":false},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/instances\\/([\\w.-]+)\\/auth\\/status$","tier":"read","readOnly":true,"scope":"instances:read","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/instances\\/([\\w.-]+)\\/claude-update$","tier":"write","readOnly":false,"scope":"instances:write","defaultEnabled":true},
-  {"method":"POST","kind":"pattern","route":"^\\/api\\/instances\\/([\\w.-]+)\\/cli-tool-update$","tier":"write","readOnly":false,"scope":"instances:write","defaultEnabled":true},
   {"method":"PATCH","kind":"pattern","route":"^\\/api\\/instances\\/([\\w.-]+)\\/icon$","tier":"write","readOnly":false,"scope":"instances:write","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/instances\\/([\\w.-]+)\\/leftover-files(\\/remove)?$","tier":"admin","readOnly":false,"scope":"instances:admin","defaultEnabled":false,"destructive":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/instances\\/([\\w.-]+)\\/moves$","tier":"read","readOnly":true,"scope":"instances:read","defaultEnabled":true},

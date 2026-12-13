@@ -68,6 +68,7 @@ asar: true
 # under extraResources: electron-builder leaves every extraResources source out
 # of app.asar, and the packaged app then fails to start (#6455).
 asarUnpack:
+  - electron/resources/quick-bar.node
   - electron/agent-sessions/**
 
 extraResources:

@@ -893,7 +893,7 @@ export interface ConfigStatus {
   openrouter?: { configured: boolean };
   openaiCompat?: { configured: boolean; url?: string; model?: string };
   /** 2026-10-30: the named OpenAI-compatible servers (never their keys). */
-  openaiCompatServers?: Array<{ instanceId: string; name: string; url: string; configured: boolean }>;
+  openaiCompatServers?: Array<{ local?: boolean; instanceId: string; name: string; url: string; configured: boolean }>;
   /** Capabilities lot 4: changes when the organization's declarations do
    * (Plugins reads its capabilities again). */
   orgCapabilities?: { revision: string };

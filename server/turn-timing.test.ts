@@ -27,3 +27,13 @@ describe("conversation turn timing", () => {
     expect(store.taskByThread(bot.id, bot.threadId)?.turnTiming).toEqual({ queueMs: 12 });
   });
 });
+
+it("replaces live startup milestones when the engine is ready", () => {
+  const store = new Store(selection);
+  const bot = store.createBot({ name: "Luma" }, { seedMessages: false });
+  const timing = { wakeAt: 1000, toolsAt: 1500, launchingAt: 2000 };
+  store.noteConversationTiming(bot.threadId, timing);
+  expect(store.taskByThread(bot.id, bot.threadId)?.turnTiming).toEqual(timing);
+  store.noteConversationTiming(bot.threadId, { engineStartMs: 1200 });
+  expect(store.taskByThread(bot.id, bot.threadId)?.turnTiming).toEqual({ engineStartMs: 1200 });
+});

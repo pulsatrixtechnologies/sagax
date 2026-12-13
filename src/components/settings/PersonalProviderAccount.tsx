@@ -1,3 +1,4 @@
+import { LocalServerChoice } from "./OpenAiCompatServers";
 import { useState } from "react";
 import { api, useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -59,6 +60,7 @@ export function PersonalProviderServerForm({ server, onDone }: { server?: Person
   const { refreshInstances } = useStore();
   const { unavailable } = useProviderAccounts();
   const [name, setName] = useState(server?.name ?? "");
+  const [local, setLocal] = useState(server?.local === true);
   const [url, setUrl] = useState(server?.url ?? "");
   const [protocol, setProtocol] = useState<PersonalProviderServer["protocol"]>(server?.protocol ?? "openai");
   const [models, setModels] = useState(server?.models.map((model) => model.id === model.label ? model.id : `${model.id} | ${model.label}`).join("\n") ?? "");
@@ -70,7 +72,7 @@ export function PersonalProviderServerForm({ server, onDone }: { server?: Person
     setBusy(true); setError(null);
     try {
       const path = `${PROVIDER_ACCOUNTS_PATH}/servers/${encodeURIComponent(instanceId)}`;
-      const value: PersonalProviderServer = { instanceId, name: name.trim(), url: url.trim(), protocol,
+      const value: PersonalProviderServer = { instanceId, name: name.trim(), url: url.trim(), protocol, ...(local ? { local: true } : {}),
         models: models.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
           const at = line.indexOf("|"); const id = (at < 0 ? line : line.slice(0, at)).trim();
           return { id, label: at < 0 ? id : line.slice(at + 1).trim() || id };
@@ -86,6 +88,7 @@ export function PersonalProviderServerForm({ server, onDone }: { server?: Person
   return <form className="flex min-w-0 flex-col gap-2" data-personal-provider-server="" onSubmit={(event) => { event.preventDefault(); void save(false); }}>
     <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">{t("compatServers.name")}<input className={FIELD} value={name} onChange={(event) => setName(event.target.value)} disabled={busy} /></label>
     <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">{t("compatServers.url")}<input type="url" className={FIELD} value={url} onChange={(event) => setUrl(event.target.value)} disabled={busy} placeholder="https://api.example.com/v1" /></label>
+    <LocalServerChoice checked={local} onChange={setLocal} disabled={busy} />
     <div className="flex flex-col items-start gap-1 text-[12px] text-ink-secondary">{t("providers.server.protocol")}<PillSelect<PersonalProviderServer["protocol"]> value={protocol} onChange={setProtocol} disabled={busy} ariaLabel={t("providers.server.protocol")} options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Anthropic" }]} /></div>
     <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">{t("providers.server.models")}<textarea className={FIELD} rows={3} value={models} onChange={(event) => setModels(event.target.value)} disabled={busy} /></label>
     <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">{name.trim() ? t("voiceKeys.key", { provider: name }) : t("webSearch.key.optional")}<input type="password" autoComplete="off" className={FIELD} value={key} onChange={(event) => setKey(event.target.value)} disabled={busy} /></label>

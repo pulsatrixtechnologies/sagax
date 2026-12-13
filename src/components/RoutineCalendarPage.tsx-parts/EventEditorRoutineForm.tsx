@@ -50,7 +50,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
     groupId, intervalDays, intervalDaysInvalid, intervalEnd, intervalEndDate, intervalEndInvalid,
     intervalEndMinimumAt, intervalInvalid, intervalMinutes, intervalWeekdays, intervalWindow,
     intervalWindowEnd, intervalWindowInvalid, intervalWindowStart, isRoomGoal, kind: _kind, lateMinutes,
-    limitReset, githubDraft, setGithubDraft, productDraft, setProductDraft, lockedBotId, mailAlias, moreOpen, name: _name, onlyWhenPresent, otherOwner, overlap, pattern,
+    limitReset, githubDraft, setGithubDraft, productDraft, setProductDraft, lockedBotId, phoneLine, setPhoneLine, mailAlias, moreOpen, name: _name, onlyWhenPresent, otherOwner, overlap, pattern,
     pickFiles, postResults, readOnly, recurrence, repeatsOnClock, requiredSkills, requiredMcp, requiresComputer,
     roleCoverage, roleReadiness, roomMembers, rooms, routineTarget: _routineTarget, routineModel, routineSubagentModel,
     routineEffort, goalDraft, setGoalDraft, actAs, runAs, runAsOptions, runOn, scheduleDraft, selectBots, selectFrequency, selectIntervalDays,
@@ -101,6 +101,10 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
               {viewing ? <PanelValue>{requiredMcp || t("routineEditor.none")}</PanelValue> : <input aria-label={t("routineReadiness.requiresMcp")} className={cn(PANEL_INPUT, "w-full")} value={requiredMcp} onChange={event => setRequiredMcp(event.target.value)} />}
             </PanelRow>
   </>;
+  const phoneRow = <PanelRow label={t("routines.phoneLine")}>
+    {viewing ? <PanelValue>{phoneLine || t("routineEditor.none")}</PanelValue> :
+      <input data-phone-line aria-label={t("routines.phoneLine")} className={cn(PANEL_INPUT, "w-full")} value={phoneLine} onChange={event => setPhoneLine(event.target.value)} />}
+  </PanelRow>;
   const mailAliasRow = !isRoomGoal && (
               <PanelRow data-routine-mail-alias="" label={t("routines.mailAlias.label")} hint={t("routineEditor.hint.mailAlias")} help={t("routines.mailAlias.help")}>
                 {viewing
@@ -121,7 +125,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
               <button type="button" data-routine-duplicate onClick={() => onDuplicate(existingRoutine)} className={PANEL_TEXT_ACTION}><Copy size={13} aria-hidden="true" />{t("routineDetail.duplicate")}</button>
             </PanelRow>;
   const scheduleNote = !triggered && <div className="py-2"><RoutineScheduleNote /></div>;
-  const moreRows = <>{mailAliasRow}{duplicateRow}{scheduleNote}</>;
+  const moreRows = <>{phoneRow}{mailAliasRow}{duplicateRow}{scheduleNote}</>;
   const runAsRow = <>
             {/* 2026-11-06 (JC): the page's Runs as, changed in place. */}
             {onPage && existingRoutine && page?.runAs}
@@ -437,7 +441,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
       { id: "limits", label: t("routinePage.group.limits"), rows: [overlapRow, timeLimitRow, autoPauseRow] },
       { id: "timing", label: t("routinePage.group.timing"), rows: [scheduleMoreRow, timingRow, intervalRows, deleteWhenFinishedRow] },
       { id: "results", label: t("routinePage.group.results"), rows: [postResultsRow, continuityRow, attachmentsRow] },
-      { id: "more", label: t("routineEditor.more"), rows: [mailAliasRow, duplicateRow, scheduleNote] },
+      { id: "more", label: t("routineEditor.more"), rows: [phoneRow, mailAliasRow, duplicateRow, scheduleNote] },
     ];
     return (
       <>

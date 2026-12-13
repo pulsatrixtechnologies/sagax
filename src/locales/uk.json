@@ -2301,5 +2301,6 @@
   "skills.scanWarning.base64Blob": "Містить довгий блок Base64, що може приховувати інструкції або код.",
   "skills.scanWarning.curlPipeSh": "Передає завантаження прямо в оболонку (curl|sh). Перед увімкненням перевірте причину.",
   "skills.scanWarning.invisibleUnicode": "Містить невидимі символи Unicode (нульової ширини або керування напрямком).",
-  "voiceMode.callHistory": "Повідомлення на початку дзвінка"
+  "voiceMode.callHistory": "Повідомлення на початку дзвінка",
+  "routines.phoneLine": "Текст сповіщення на телефоні"
 }

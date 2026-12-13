@@ -2,6 +2,7 @@
   "version": 1,
   "locales": {
     "de": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
@@ -1874,6 +1875,7 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "es": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
@@ -3728,6 +3730,7 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "fr": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "engineCliReason.cliNotInstalledRecheck": "13a3cbdc13394dce1bca6246ca27051ec10f3e2949dd464c7661ff19e8fb21bf",
       "engineCliReason.cliNotFound": "46c0f3f70f8628bfb9165c07a943dccae3da3496b3479b5d588824bc2c8b7ddc",
@@ -21056,6 +21059,7 @@
       "settings.followUpSuggestions.title": "4e59cb8c96bdadadbcb4666fe716422ba90d56ae87c2b196b76e204bb3e4ddb5"
     },
     "hi": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
@@ -22900,6 +22904,7 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "ja": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
@@ -26522,6 +26527,7 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "pt-br": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
@@ -29162,6 +29168,7 @@
       "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1"
     },
     "uk": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
@@ -31490,6 +31497,7 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "zh": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
@@ -34075,6 +34083,7 @@
       "settings.sub.computerAdvanced.summary": "22483ae79f9976ce2bf7583b47a16cf95002f45e9c7858308216161f9dd75d51"
     },
     "zh-tw": {
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",

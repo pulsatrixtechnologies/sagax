@@ -22,6 +22,7 @@ export interface AndroidPushDevice {
   platform: "android";
   appVersion: string;
   deviceName: string;
+  mutedBots?: string[];
   registeredAt: number;
   updatedAt: number;
 }
@@ -30,6 +31,7 @@ export const androidRegistrationSchema = z.object({
   token: z.string().trim().regex(FCM_TOKEN),
   platform: z.literal("android"),
   appVersion: z.string().trim().max(40).default(""),
+  mutedBots: z.array(z.string().regex(/^[\w-]+$/)).optional(),
   deviceName: z.string().trim().max(80).default(""),
 }).strict();
 
@@ -42,6 +44,7 @@ const fileSchema = z.object({
     platform: z.literal("android"),
     appVersion: z.string(),
     deviceName: z.string(),
+    mutedBots: z.array(z.string()).optional(),
     registeredAt: z.number(),
     updatedAt: z.number(),
   })),
@@ -122,6 +125,7 @@ export function createAndroidPushDeviceStore(dataDir: string, now: () => number 
         platform: "android",
         appVersion: input.appVersion,
         deviceName: input.deviceName,
+        ...((input.mutedBots ?? existing?.mutedBots) ? { mutedBots: [...new Set(input.mutedBots ?? existing?.mutedBots)] } : {}),
         registeredAt: existing?.registeredAt ?? at,
         updatedAt: at,
       };

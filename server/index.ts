@@ -2495,6 +2495,7 @@ import { createTeamMemoryScope } from "./index-leaves/teamMemoryScope.ts";
 
 // #1388: shared host bag for index-leaves / runtime-events factories.
 // getHost runs per call (after module init), never at create*() time.
+let cliToolUpdates: ReturnType<typeof createHostCliToolUpdates> | undefined;
 const leafHostBindings: Record<string, any> = Object.create(null);
 function getLeafHost(): Record<string, any> { return leafHostBindings; }
 // #2436: the whole leaf host is bound here, before the first top-level await
@@ -2898,6 +2899,7 @@ bindLeafHost({
   get phoneSecretSubmissionKey() { return phoneSecretSubmissionKey; },
   get markSecretResumeFailed() { return markSecretResumeFailed; },
   get drainSecretResumes() { return drainSecretResumes; },
+  get cliToolUpdates() { return cliToolUpdates; },
   get cliProbeEnvironment() { return cliProbeEnvironment; },
   get existingPerBotLocalVmCount() { return existingPerBotLocalVmCount; },
   get mcpViewer() { return mcpViewer; },
@@ -36939,10 +36941,9 @@ const addedAccountRemoval: AddedAccountRemovalDeps = {
   botForThread,
   activeGroupTurnForBot: (botId) => Boolean(activeGroupTurnForBot(botId))
 };
-const cliToolUpdates = createHostCliToolUpdates(
+cliToolUpdates = createHostCliToolUpdates(
   DATA_DIR, registry, (instanceId) => selfCheckedEngine(instanceId) !== null, cliProbeEnvironment,
 );
-leafHostBindings.cliToolUpdates = cliToolUpdates;
 ROUTES.push(createInstancesRoutes({
   ...addedAccountRemoval,
   accountMoves: accountMovesHost(),

@@ -51,7 +51,7 @@ export function emptyFailureNote(toolName: string | undefined): string {
 export function handleClaudeContent(ctx: ClaudeTurnCtx, o: any): void {
   const {
     session, threadId, emit, base, reachLimit, currentTurnId,
-    stopSession, cwd, liveCommands, liveCommandsKey,
+    stopSession, liveCommands, liveCommandsKey,
     settleResult, retry, retryState, support,
   } = ctx;
   const { GUEST_FORBIDDEN_TOOLS, withWhy, rebuiltSessionNotice, contextRenewedNotice, extractMcpImages } = support;
@@ -168,6 +168,7 @@ case "stream_event": {
 }
 case "assistant": {
   const msg = o.message ?? {};
+  if (o.parent_tool_use_id) { recordToolCalls(ctx, o); break; }
   const text = firstText(msg.content);
   if (session.turn) session.turn.apiErrorHold = undefined;
   // An unauthenticated turn comes back as an api-error frame whose
@@ -264,41 +265,7 @@ case "assistant": {
     if (session.turn) session.turn.sawStreamDelta = false;
     emit({ ...base(threadId, currentTurnId()), type: "item.completed", itemType: "assistant_text", text });
   }
-  for (const b of Array.isArray(msg.content) ? msg.content : []) {
-    if (b.type === "tool_use") {
-      if (session.turn?.latency && !o.parent_tool_use_id) {
-        session.turn.latency.tools += 1;
-        session.turn.latency.firstActivityAt ??= Date.now();
-        session.turn.latency.firstToolAt ??= Date.now();
-      }
-      // #1276: a call_tool on a searched server reads as the tool it runs
-      const runs = typeof b.name === "string" ? searchedToolCall(b.name, b.input, session.searchedMounts) : { name: b.name, input: b.input };
-      if (typeof b.id === "string" && typeof runs.name === "string") {
-        session.toolNames.set(b.id, runs.name);
-        (session.toolInputs ??= new Map()).set(b.id, runs.input);
-      }
-      // the artifact an Artifact* call names, for a wrong-account card
-      if (typeof b.id === "string" && isArtifactFamilyTool(runs.name) && runs.input && typeof runs.input === "object") {
-        const url = claudeArtifactUrl(String((runs.input as { url?: unknown }).url ?? ""));
-        if (url) (session.artifactUrls ??= new Map()).set(b.id, url);
-      }
-      if (session.turn && typeof b.id === "string" && typeof runs.name === "string" && !o.parent_tool_use_id) {
-        pushRenewalStep(session.turn.steps ??= [], { id: b.id, name: runs.name, summary: commandSummary(runs.input) ?? toolDetailPreview(runs.input)?.slice(0, 200) });
-      }
-      emit({
-        ...base(threadId, currentTurnId()),
-        type: "item.started",
-        itemType: "tool",
-        itemId: b.id,
-        title: runs.name,
-        summary: commandSummary(runs.input),
-        input: toolDetailPreview(runs.input, inputPreviewMax(typeof runs.name === "string" ? runs.name : undefined)),
-        ...filesField(writtenFilesFromToolInput(runs.name, withAbsolutePaths(runs.name, runs.input, cwd))),
-        // a sub-agent's call: nested under the Agent call that started it
-        ...(typeof o.parent_tool_use_id === "string" && o.parent_tool_use_id ? { parentItemId: o.parent_tool_use_id } : {}),
-      });
-    }
-  }
+  recordToolCalls(ctx, o);
   if (msg.usage) {
     emit({
       ...base(threadId, currentTurnId()),
@@ -320,6 +287,7 @@ case "assistant": {
 case "user": {
   // --replay-user-messages: a model call took this stdin message in.
   // A steer echoed before its turn's `result` was folded into it.
+  if (o.parent_tool_use_id && o.isReplay) break;
   if (o.isReplay === true) {
     // a steer's words were taken in: the harness counts them received
     // (the turn's own prompt is echoed too, and is not a steer)
@@ -358,6 +326,7 @@ case "user": {
         output: isPhoneToolCallName(toolName) ? PHONE_TOOL_OUTPUT_NOT_KEPT : preview,
         ...(b.is_error ? {} : cwToolResult(toolName, b.content)),
       });
+      if (o.parent_tool_use_id) continue;
       // photos a phone sent go to the model only, never into the chat (phone_tool)
       for (const img of isPhoneToolCallName(toolName) ? [] : extractMcpImages(b.content)) {
         emit({ ...base(threadId, currentTurnId()), type: "item.completed", itemType: "assistant_image", data: img.data, fromTool: true });
@@ -426,5 +395,46 @@ case "tool_progress":
 
     default:
       break;
+  }
+}
+
+
+function recordToolCalls(ctx: ClaudeTurnCtx, o: any) {
+  const { session, threadId, currentTurnId, emit, base, cwd } = ctx;
+  const msg = o.message ?? {};
+  for (const b of Array.isArray(msg.content) ? msg.content : []) {
+    if (b.type === "tool_use") {
+      if (session.turn?.latency && !o.parent_tool_use_id) {
+        session.turn.latency.tools += 1;
+        session.turn.latency.firstActivityAt ??= Date.now();
+        session.turn.latency.firstToolAt ??= Date.now();
+      }
+      // #1276: a call_tool on a searched server reads as the tool it runs
+      const runs = typeof b.name === "string" ? searchedToolCall(b.name, b.input, session.searchedMounts) : { name: b.name, input: b.input };
+      if (typeof b.id === "string" && typeof runs.name === "string") {
+        session.toolNames.set(b.id, runs.name);
+        (session.toolInputs ??= new Map()).set(b.id, runs.input);
+      }
+      // the artifact an Artifact* call names, for a wrong-account card
+      if (typeof b.id === "string" && !o.parent_tool_use_id && isArtifactFamilyTool(runs.name) && runs.input && typeof runs.input === "object") {
+        const url = claudeArtifactUrl(String((runs.input as { url?: unknown }).url ?? ""));
+        if (url) (session.artifactUrls ??= new Map()).set(b.id, url);
+      }
+      if (session.turn && typeof b.id === "string" && typeof runs.name === "string" && !o.parent_tool_use_id) {
+        pushRenewalStep(session.turn.steps ??= [], { id: b.id, name: runs.name, summary: commandSummary(runs.input) ?? toolDetailPreview(runs.input)?.slice(0, 200) });
+      }
+      emit({
+        ...base(threadId, currentTurnId()),
+        type: "item.started",
+        itemType: "tool",
+        itemId: b.id,
+        title: runs.name,
+        summary: commandSummary(runs.input),
+        input: toolDetailPreview(runs.input, inputPreviewMax(typeof runs.name === "string" ? runs.name : undefined)),
+        ...filesField(writtenFilesFromToolInput(runs.name, withAbsolutePaths(runs.name, runs.input, cwd))),
+        // a sub-agent's call: nested under the Agent call that started it
+        ...(typeof o.parent_tool_use_id === "string" && o.parent_tool_use_id ? { parentItemId: o.parent_tool_use_id } : {}),
+      });
+    }
   }
 }

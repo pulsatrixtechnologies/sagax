@@ -1010,6 +1010,9 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const text = deltas.filter((d: any) => d.streamKind === "assistant_text");
     // two streamed chunks, and NO third full-text fallback delta after them
     expect(text.map((d: any) => d.delta)).toEqual(["hello from ", "fake claude"]);
+    // A child's completed reply and its result must not settle or reset the parent stream.
+    expect(JSON.stringify(recorder.events)).not.toContain("Child draft");
+    expect(JSON.stringify(recorder.events)).not.toContain("Child conclusion");
     // subagent narration (parent_tool_use_id) never surfaces
     expect(text.some((d: any) => d.delta.includes("SUBAGENT"))).toBe(false);
     // reasoning streams on its own kind

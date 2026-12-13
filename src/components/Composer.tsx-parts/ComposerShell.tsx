@@ -310,7 +310,7 @@ export function ComposerShell({
         <QueuedComposerMessages
           items={queuedMessages}
           onSteer={canSteerQueued && (!group || roomSteers) ? steerQueued : undefined}
-          steerInterrupts={!group && !canSteer}
+          steerInterrupts={queue.steerInterrupts}
           held={Boolean(group) && busy && !roomSteers}
           steerMode={group ? "next" : "all"}
           steering={steering}

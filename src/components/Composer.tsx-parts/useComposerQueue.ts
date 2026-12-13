@@ -6,6 +6,7 @@ import {
   composerCanSteerQueuedMessages,
   doubleEnterSteerWindowExpiresAt,
   roomSteersQueued,
+  queueNeedsInterrupt,
 } from "../ComposerQueuedMessages";
 import { registerComposerAttach } from "./composer-attach";
 import { COMPOSER_ATTACH_EVENT, NO_QUEUED } from "./constants";
@@ -31,6 +32,7 @@ export function useComposerQueue({
   busy,
   locked,
   canSteer,
+  steerImages,
   groupBusyBotId,
   approval,
   dispatch,
@@ -45,6 +47,7 @@ export function useComposerQueue({
   busy: boolean;
   locked: boolean;
   canSteer: boolean;
+  steerImages?: boolean;
   groupBusyBotId?: string | null;
   approval: unknown;
   dispatch: Dispatch<Action>;
@@ -53,6 +56,7 @@ export function useComposerQueue({
   // 1:1 chats. Keeping a channel follow-up in this component used to lose its
   // auto-send intent whenever navigation unmounted the composer.
   const queuedMessages = useStoreSelector((current) => current.pendingQueued[threadId]) ?? NO_QUEUED;
+  const steerInterrupts = queueNeedsInterrupt(queuedMessages, canSteer, steerImages, Boolean(group));
   const pendingCount = queuedMessages.length;
   const canSteerQueued = composerCanSteerQueuedMessages(
     busy,
@@ -79,7 +83,7 @@ export function useComposerQueue({
       } else {
         settle();
       }
-    } else if (bot && canSteer) {
+    } else if (bot && !steerInterrupts) {
       // A steer-capable engine folds the queued words into the running turn
       // through the server; it never interrupts the turn to do it.
       dispatch({ type: "steerQueued", botId: bot.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
@@ -160,6 +164,6 @@ export function useComposerQueue({
   return {
     queuedMessages, pendingCount, canSteerQueued, steering, setSteering,
     interruptTurn, queueHeadId, steerQueued, editQueued, steerAgainUntilRef,
-    roomSteers,
+    roomSteers, steerInterrupts,
   };
 }

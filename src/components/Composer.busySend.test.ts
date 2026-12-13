@@ -8,13 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { restoreComposerDraft } from "@/lib/drafts";
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), busy: true }));
+const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), busy: true, photo: false, steerImages: false }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
-    state: { ...original.initialState, bots: [{ ...bot, busy: fixture.busy }], instances: [{
+    state: { ...original.initialState,
+      pendingQueued: fixture.photo ? { [bot.threadId]: [{ queueId: "sprout", text: '<attached-image name="leaf.png" />' }] } : {},
+      bots: [{ ...bot, busy: fixture.busy }], instances: [{
       instanceId: "fake", driverKind: "claude", displayName: "Fake",
-      capabilities: { agentsMcp: true, queueing: true },
+      capabilities: { agentsMcp: true, queueing: true, steerImages: fixture.steerImages },
     }] },
     dispatch: fixture.dispatch,
   }) };
@@ -55,6 +57,7 @@ describe("sending while the bot works", () => {
     flushSync(() => root.unmount());
     container.remove();
     restoreComposerDraft(draftId, { text: "", attachments: [] });
+    fixture.photo = fixture.steerImages = false;
     vi.clearAllMocks();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -65,6 +68,19 @@ describe("sending while the bot works", () => {
     const input = container.querySelector("textarea")!;
     flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   };
+
+  it.each([false, true])("routes the visible queued photo action with image steering %s", (supported) => {
+    fixture.photo = true;
+    fixture.steerImages = supported;
+    mount(true);
+    const label = supported ? "Steer queued message now" : "Stop and send";
+    const button = container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    expect(button).toBeTruthy();
+    flushSync(() => button!.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: supported ? "steerQueued" : "interrupt", threadId: bot.threadId, botId: bot.id,
+    }));
+  });
 
   it("sends at once as auto, with no chooser to answer", () => {
     mount(true);

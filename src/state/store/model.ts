@@ -1216,8 +1216,8 @@ export interface InstanceInfo {
   capabilities?: import("../../../shared/recovery-compatibility").RecoveryCapabilities & {
     effortLevels?: readonly EffortLevel[];
     modelVariants?: boolean;
-    /** the engine keeps a live session and takes a message mid-turn */
     queueing?: boolean;
+    steerImages?: boolean;
     /** This engine can answer a bounded review prompt without changing the
      * bot's active conversation. */
     approvalReview?: boolean;

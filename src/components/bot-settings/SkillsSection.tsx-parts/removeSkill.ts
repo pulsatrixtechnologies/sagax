@@ -11,15 +11,14 @@ export interface RemoveSkillEnv {
   setWorking: (name: string) => void;
   setError: (message: string) => void;
   putAssignments: (name: string, remove: boolean) => Promise<unknown>;
-  unshare: (skill: ManagedSkill) => unknown;
   refresh: () => Promise<unknown>;
 }
 
 /** True once the skill is gone from this bot (a stop sharing keeps this
  * bot's own copy, so it is not). */
-export async function removeSkill(env: RemoveSkillEnv, skill: ManagedSkill): Promise<boolean> {
-  const { confirm, api, assignmentBusy, setWorking, setError, putAssignments, unshare, refresh } = env;
-  if (skill.origin === "library") {
+export async function removeSkill(env: RemoveSkillEnv, skill: ManagedSkill, keep = false): Promise<boolean> {
+  const { confirm, api, assignmentBusy, setWorking, setError, putAssignments, refresh } = env;
+  if (skill.origin === "library" || skill.origin === "me" || keep) {
     if (assignmentBusy.current) return false;
     if (!(await confirm({
       title: t("botPanel.skills.unassignConfirm", { name: skill.name }),
@@ -30,7 +29,13 @@ export async function removeSkill(env: RemoveSkillEnv, skill: ManagedSkill): Pro
     setWorking(skill.name);
     setError("");
     try {
-      await putAssignments(skill.name, true);
+      if (skill.origin === "library") await putAssignments(skill.name, true);
+      else {
+        await api(`/api/bots/${env.botId}/skills/${encodeURIComponent(skill.name)}`, {
+          method: "PATCH", body: JSON.stringify({ personalLink: skill.origin }),
+        });
+        await refresh();
+      }
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("botPanel.skills.unassignError"));
@@ -39,10 +44,6 @@ export async function removeSkill(env: RemoveSkillEnv, skill: ManagedSkill): Pro
       assignmentBusy.current = false;
       setWorking("");
     }
-  }
-  if (skill.origin === "me") {
-    await unshare(skill);
-    return false;
   }
   if (!(await confirm({
     title: t("botPanel.skills.removeLearnedConfirm", { name: skill.name }),

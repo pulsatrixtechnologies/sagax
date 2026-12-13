@@ -22,6 +22,7 @@ export interface SkillVersion {
   id: string;
   at: number;
   by: SkillChangeAuthor;
+  authorName?: string;
   /** One line: what changed and why (the bot's gist, or the person's action). */
   gist: string;
   /** SKILL.md before the change; null when the change created the skill. */
@@ -40,6 +41,7 @@ function parseLine(line: string): SkillVersion | null {
       id: raw.id,
       at: raw.at,
       by: raw.by,
+      ...(typeof raw.authorName === "string" && raw.authorName.trim() ? { authorName: raw.authorName.trim() } : {}),
       gist: typeof raw.gist === "string" ? raw.gist : "",
       before: typeof raw.before === "string" ? raw.before : null,
       after: raw.after,
@@ -65,13 +67,14 @@ export function readSkillHistory(dir: string, name: string): SkillVersion[] {
 export function recordSkillVersion(
   dir: string,
   name: string,
-  change: { by: SkillChangeAuthor; gist?: string; before: string | null; after: string; at?: number },
+  change: { by: SkillChangeAuthor; authorName?: string; gist?: string; before: string | null; after: string; at?: number },
 ): SkillVersion | null {
   if (!isSkillName(name) || change.before === change.after) return null;
   const entry: SkillVersion = {
     id: randomUUID(),
     at: change.at ?? Date.now(),
     by: change.by,
+    ...(change.authorName?.trim() ? { authorName: change.authorName.trim() } : {}),
     gist: (change.gist ?? "").replace(/\s+/g, " ").trim().slice(0, 300),
     before: change.before === null ? null : change.before.slice(0, MAX_SIDE_CHARS),
     after: change.after.slice(0, MAX_SIDE_CHARS),

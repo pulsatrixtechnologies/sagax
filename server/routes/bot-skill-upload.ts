@@ -24,8 +24,10 @@ import {
   SKILL_UPLOAD_MAX_FILES,
   SKILL_UPLOAD_TOTAL_MAX_BYTES,
   previewItem,
+  readSkillFolder,
   readSkillUpload,
   uploadFileName,
+  type SkillFolderUpload,
   type SkillUploadFile,
 } from "../skills/skill-upload.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -37,7 +39,7 @@ export interface BotSkillUploadDeps {
   /** The skill names the bot already has (its own, and assigned library ones). */
   existingNames(botId: string): string[];
   /** server/skills/skills.ts installSkill */
-  install(botId: string, source: string, files: Array<{ path: string; content: string }>, enabled: boolean): { name: string } | { error: string };
+  install(botId: string, source: string, files: Array<{ path: string; content: string | Uint8Array }>, enabled: boolean): { name: string } | { error: string };
   audit?(auth: RequestAuth, req: IncomingMessage, row: { botId: string; names: string[]; files: string[]; enabled: boolean }): void;
 }
 
@@ -49,7 +51,12 @@ const bodySchema = z.discriminatedUnion("extension", [
   z.object({
     mode,
     extension: z.literal(false).optional(),
-    files: z.array(z.object({ name, data: z.string() })).min(1).max(SKILL_UPLOAD_MAX_FILES),
+    // A file, a zip, or one skill folder with its companion files.
+    files: z.array(z.object({
+      name,
+      data: z.string().optional(),
+      files: z.array(z.object({ path: name, data: z.string() })).max(200).optional(),
+    }).refine((file) => typeof file.data === "string" || (file.files?.length ?? 0) > 0, { message: "data or files" })).min(1).max(SKILL_UPLOAD_MAX_FILES),
   }),
   z.object({
     mode,
@@ -78,19 +85,32 @@ export function createBotSkillUploadRoutes(deps: BotSkillUploadDeps): RouteHandl
       throw error;
     }
     const parsed = bodySchema.safeParse(raw);
-    if (!parsed.success && parsed.error.issues.some(issue =>
+    if (!parsed.success && (raw as { extension?: unknown } | null)?.extension === true && parsed.error.issues.some(issue =>
       issue.code === "too_big" && issue.path.join(".") === "files.0.files")) {
       return json(res, 400, { error: `An extension can contain up to ${EXTENSION_MAX_SKILLS} skills.`, code: "too-many" });
     }
     if (!parsed.success) return json(res, 400, { error: `send { mode: preview or install, files: 1 to ${SKILL_UPLOAD_MAX_FILES} of { name, data: base64 } }` });
     const files: SkillUploadFile[] = [];
+    const folders: SkillFolderUpload[] = [];
     let total = 0;
     const extension = parsed.data.extension === true;
-    const entries = parsed.data.extension
+    const entries: Array<{ name: string; data?: string; files?: Array<{ path: string; data: string }> }> = parsed.data.extension
       ? parsed.data.files[0].files.map(({ path, data }) => ({ name: path, data }))
       : parsed.data.files;
     for (const file of entries) {
-      if (!BASE64.test(file.data)) return json(res, 400, { error: `${file.name} is not base64`, code: "invalid" });
+      if (file.files?.length) {
+        const inner: SkillFolderUpload["files"][number][] = [];
+        for (const entry of file.files) {
+          if (!BASE64.test(entry.data)) return json(res, 400, { error: `${entry.path} is not base64`, code: "invalid" });
+          const data = Buffer.from(entry.data, "base64");
+          total += data.length;
+          if (total > SKILL_UPLOAD_TOTAL_MAX_BYTES) return json(res, 413, { error: `An upload is at most ${SKILL_UPLOAD_TOTAL_MAX_BYTES / (1024 * 1024)} MB.`, code: "too-large" });
+          inner.push({ path: entry.path, data });
+        }
+        folders.push({ name: file.name, files: inner });
+        continue;
+      }
+      if (typeof file.data !== "string" || !BASE64.test(file.data)) return json(res, 400, { error: `${file.name} is not base64`, code: "invalid" });
       const data = Buffer.from(file.data, "base64");
       total += data.length;
       if (total > SKILL_UPLOAD_TOTAL_MAX_BYTES) return json(res, 413, { error: `An upload is at most ${SKILL_UPLOAD_TOTAL_MAX_BYTES / (1024 * 1024)} MB.`, code: "too-large" });
@@ -102,6 +122,13 @@ export function createBotSkillUploadRoutes(deps: BotSkillUploadDeps): RouteHandl
     if (extension) {
       const folder = uploadFileName(parsed.data.files[0]!.name);
       for (const item of items) item.file = folder;
+    }
+    const taken = new Set(existing);
+    for (const item of items) for (const skill of item.skills) taken.add(skill.name);
+    for (const folder of folders) {
+      const item = readSkillFolder(folder, taken);
+      for (const skill of item.skills) taken.add(skill.name);
+      items.push(item);
     }
     const preview = items.map(item => previewItem(item, extension));
     const refusedAny = items.some((item) => item.errors.length > 0);

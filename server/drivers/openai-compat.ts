@@ -1,7 +1,7 @@
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
-import { localHost } from "./local-inject.ts";
+import { lmStudioV1Catalog, localHost } from "./local-inject.ts";
 import { fetchLocalModel } from "./local-model-fetch.ts";
 import { hostOnThisNetwork, localServerAlias, normalizeEndpointBase } from "../../shared/desktop-local-models.ts";
 import { publishedContextWindow, serverPropsContextWindow } from "../pages/published-context-window.ts";
@@ -105,6 +105,38 @@ function issueForStatus(status: number, azure: boolean): ModelListIssue | undefi
   if (status === 401 || status === 403) return "key-refused";
   if (status === 404 || status === 400) return azure ? "azure-bad-url" : "bad-url";
   return undefined;
+}
+
+/** A local compatible list keeps its ids. A window only the native catalog
+ * names is copied by matching the model. A window the row already published
+ * stays, and a native catalog that does not answer leaves the list as it was. */
+async function fillNativeCatalogWindows(
+  options: ModelCatalog["options"],
+  apiUrl: string,
+  headers: Record<string, string>,
+  getModels: (url: string, init: RequestInit) => Promise<Response>,
+): Promise<void> {
+  if (!options.some((option) => !option.contextWindow)) return;
+  let origin: string;
+  try { origin = new URL(apiUrl).origin; } catch { return; }
+  try {
+    const response = await getModels(`${origin}/api/v1/models`, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return;
+    const native = lmStudioV1Catalog(await response.json());
+    if (!native) return;
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index]!;
+      if (option.contextWindow) continue;
+      const window = native.windows.get(option.id);
+      if (window) options[index] = { ...option, contextWindow: window };
+    }
+  } catch {
+    // The compatible list stands. The published window and the server properties stay the fallback.
+  }
 }
 
 /** A fetch that never reached the host: a name that does not resolve is a
@@ -424,6 +456,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             // a mode's pick). A provider's own cloud catalog stays official.
             ...(localNetwork ? localRow : config.catalog === "openai" || config.personal ? {} : { custom: true }),
           }));
+        }
+        if (localNetwork && !openai && !azure && config.protocol !== "anthropic") {
+          await fillNativeCatalogWindows(options, config.url, modelsHeaders(), getModels);
         }
         // #6574: a llama.cpp build that lists no window for its one model says it in its properties.
         if (!config.localEndpoint && localNetwork && options.length === 1 && !options[0]!.contextWindow) {

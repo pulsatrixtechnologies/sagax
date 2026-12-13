@@ -3,7 +3,7 @@ import { Braces, Eye, FileText, LoaderCircle, Table2 } from "lucide-react";
 import { requestMessageFile, type MessageAttachmentContext } from "@/lib/message-file";
 import { HtmlFileButton } from "./HtmlFilePreview";
 import { RichTable, TableDialog } from "./RichTable";
-import { TABLE_FILE_MAX_BYTES, readTableResponse, tableDelimiter, type TextTable } from "@/lib/table-data";
+import { TABLE_FILE_MAX_BYTES, readTableResponse, tableDelimiter, type TextTable } from "@/lib/table-helpers";
 import { t } from "@/lib/i18n";
 import { scrollTabsWithWheel } from "@/lib/tab-wheel-scroll";
 import { isXlsxName, type SheetTable } from "@/lib/xlsx-data";

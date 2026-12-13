@@ -5,7 +5,8 @@ import { landOnSearchHit } from "@/lib/focus-message";
 import { t } from "@/lib/i18n";
 import type { SearchHit } from "@/lib/search-hit";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 
 /** Topics of the single stream searched at once, the live one and the
  * newest earlier ones: one request per topic, so a long stream stays cheap. */
@@ -20,7 +21,9 @@ export function mergeStreamHits(pages: ReadonlyArray<ReadonlyArray<SearchHit>>, 
  * (`threadIds`, the live one first, the newest STREAM_FIND_TOPICS): each thread is searched on its own, as
  * the server scopes it, and the hits merge newest first. */
 export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string; threadIds?: readonly string[]; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  // The state is read when a hit is opened, not on every change of it while the bar is open.
+  const dispatch = useStoreDispatch();
+  const getState = useStoreGetter();
   const showThreads = useShowThreads();
   const inputRef = useRef<HTMLInputElement>(null);
   const requestRef = useRef(0);
@@ -69,7 +72,7 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
     const hit = hits[next];
     if (!hit) return;
     setIndex(next);
-    void landOnSearchHit(hit, state, dispatch, showThreads).catch((error) =>
+    void landOnSearchHit(hit, getState(), dispatch, showThreads).catch((error) =>
       dispatch({ type: "error", message: error instanceof Error ? error.message : t("chat.find.unavailable") }),
     );
   };

@@ -15,7 +15,7 @@ function messageSender(auth: RequestAuth) {
     const orgName = (personDisplayName(person) || auth.session.label?.trim() || "");
     return orgName ? { name: orgName, id: host.personKey(auth.session) } : undefined;
   }
-  const name = (auth.session.email ?? auth.session.label ?? "").trim();
+  const name = (auth.session.email ?? auth.session.pairingName ?? auth.session.label ?? "").trim();
   return name ? { name, id: host.actorKey(auth) } : undefined;
 
 }

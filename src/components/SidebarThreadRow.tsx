@@ -1,3 +1,4 @@
+import { useSharedClock } from "@/lib/shared-clock";
 import { memo, useEffect, useRef, useState } from "react";
 import { Clock3, Loader2, MoreHorizontal, Pin } from "lucide-react";
 import type { BotProject, Task } from "@/state/store";
@@ -200,19 +201,7 @@ export function useSnoozeExpiry(tasks: readonly Pick<Task, "snoozedUntil">[]): v
  * hidden, resynced the moment it becomes visible again, and cleared on
  * unmount — the same shape the computer inventory's refresh uses. */
 export function useRelativeNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const sync = () => { if (document.visibilityState === "visible") setNow(Date.now()); };
-    const timer = window.setInterval(sync, 30_000);
-    // a window returning from hours hidden should not show a stale label
-    // while it waits for the next tick
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, []);
-  return now;
+  return useSharedClock(30_000);
 }
 /** Attention outranks recency within a bot: waiting-on-you needs the person
  * most, then working/busy, then a teammate wait, then queued, then unread.

@@ -61,3 +61,54 @@ it("does not flush an earlier partial reply when the next chunk exceeds the prob
   child.stdout.write(" ".repeat(90));
   await expect(pending).resolves.toEqual({ ok: false, error: "The command did not return a valid MCP tools list." });
 });
+
+/** What `callTool` hands the model for the tools/call `result` a server answered. */
+async function called(result: unknown) {
+  const child = server();
+  const pending = new StdioMcp(spec).callTool("show", {});
+  child.stdout.write(`${JSON.stringify({ id: 1, result })}\n`);
+  return pending;
+}
+
+it("keeps every block of a tool result readable, in the order the server sent them", async () => {
+  const page = { type: "image", data: "cGFnZQ==", mimeType: "image/png" };
+  const result = await called({ content: [
+    { type: "text", text: "First page" },
+    page,
+    { type: "text", text: "Second page" },
+    { type: "resource", resource: { uri: "memo://notes", mimeType: "text/plain", text: "notes body" } },
+    { type: "resource", resource: { uri: "memo://scan", mimeType: "image/jpeg", blob: "c2Nhbg==" } },
+    { type: "resource", resource: { uri: "memo://plan.pdf", mimeType: "application/pdf", blob: "cGxhbg==" } },
+    { type: "resource_link", name: "plan", uri: "memo://plan" },
+    { type: "audio", data: "dm9pY2U=", mimeType: "audio/mpeg" },
+    { type: "sketch", strokes: 3 },
+    { type: "image", data: 5, mimeType: "image/png" },
+    "nonsense",
+  ] });
+  expect(result).toEqual({ isError: false, content: [
+    { type: "text", text: "First page" },
+    page,
+    { type: "text", text: "Second page\nnotes body" },
+    { type: "image", data: "c2Nhbg==", mimeType: "image/jpeg" },
+    { type: "text", text: [
+      "[binary resource memo://plan.pdf (application/pdf) omitted]",
+      "plan: memo://plan",
+      "[audio audio/mpeg omitted]",
+      "[unsupported MCP content sketch]",
+      "[unsupported MCP content image]",
+      "[unsupported MCP content]",
+    ].join("\n") },
+  ] });
+});
+
+it("cuts text over its bound once, with the images after it", async () => {
+  const page = { type: "image", data: "cGFnZQ==", mimeType: "image/png" };
+  const result = await called({ content: [{ type: "text", text: "intro" }, page, { type: "text", text: "x".repeat(60 * 1024) }] });
+  expect(result.content).toEqual([{ type: "text", text: expect.stringMatching(/^intro\nx+\n\n\[MCP output truncated: 50KB limit/) }, page]);
+});
+
+it("shows a structured result that has no content blocks as its JSON, and says when a result is empty", async () => {
+  expect((await called({ structuredContent: { total: 2 } })).content).toEqual([{ type: "text", text: '{\n  "total": 2\n}' }]);
+  expect((await called({ content: [] })).content).toEqual([{ type: "text", text: "(empty result)" }]);
+  expect((await called({ content: [{ type: "image", data: "cGFnZQ==", mimeType: "image/png" }] })).content).toEqual([{ type: "image", data: "cGFnZQ==", mimeType: "image/png" }]);
+});

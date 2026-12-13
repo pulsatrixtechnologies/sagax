@@ -1594,3 +1594,47 @@ Timeouts name their cause and keep an uncertain write result uncertain.
 A turn closing unfinished tool rows distinguishes a person stopping it from
 an engine cancellation, interruption or exit. Restart recovery keeps its own
 restart explanation. Native calls inside an engine keep that engine's timeout.
+
+## A command server left out for a slow start (2026-12-12)
+
+`server/mcp/mcp-health.ts` records when a start check ran out of time
+(`timeout` on the check). Such a server is left out like one that does not
+start, but when its recheck comes due the turn that finds it waits for the
+recheck, and that recheck waits `AFTER_TIMEOUT_START_MS` instead of the
+usual short wait (`server/host/mcp-servers-host.ts` passes it to the
+probe). Any other failure keeps the background recheck. Tests:
+`mcp-health.test.ts`, `mcp-servers-host.test.ts`.
+
+## The MCP revision offered, and what a refusing server said (2026-12-12)
+
+`RemoteMcpClient` (`server/mcp/mcp-http.ts`) offers revision 2025-11-25 and
+puts the revision the server answered on later requests, only when it is
+shaped like one. A refused request keeps the words of its JSON body
+(`responseDetail`, read by `server/mcp/remote-error-detail.ts` within 4 KB
+and one second). The connection test (`mcp-probe.ts`) and the tool proxy
+(`server/mcp-remote-proxy.ts`) show them after hiding every configured
+value (`configuredRemoteValues`: the address, header values, the key after
+an authorization scheme), then on one line and cut short. An answered
+status stays the verdict when time runs out while its body arrives. Tests:
+`mcp-http.test.ts`, `mcp-probe.test.ts`, `mcp-remote-proxy.test.ts`.
+
+## Tool result blocks for Pi (2026-12-12)
+
+`server/mcp/mcp-tool-content.ts` turns each block of a tools/call result
+into text or an image: an embedded document's text, an embedded image, a
+link's name and address, and a line that names what the model cannot take.
+`StdioMcp.callTool` keeps the blocks in the server's order when the text
+fits its bound; text cut short comes first, then the images. Tests:
+`stdio-mcp-client.test.ts`.
+
+## A library skill's rename is safe to interrupt (2026-12-12)
+
+`updateLibrarySkill` notes a rename in `<library>/rename-pending.json`
+(`server/skills/skill-rename-pending.ts`) before it touches anything, and
+copies the whole folder to the new name. `settleLibrarySkillRenames` moves
+the links (the bots' `assignedSkills`, a person's references) and clears
+the note; a rename the index never took is undone. The computer's library
+settles when `createBotsContentRoutes` is built and before each of its
+requests, a person's library in `PersonalSkills.list`. Tests:
+`skill-library-edit.test.ts`, `bots-content.test.ts`,
+`personal-skills.test.ts`.

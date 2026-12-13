@@ -328,10 +328,29 @@ describe("Companion account service", () => {
     expect(state).toMatchObject({
       status: "signed-out",
       email: "ada@example.com",
+      problem: "sign_in",
       message: expect.stringContaining("sign-in expired"),
     });
     expect(store.read()[COMPANION_ACCOUNT_TOKEN_FIELD]).toBe(ACCOUNT_TOKEN);
     expect(store.read()[COMPANION_INSTALLATION_CREDENTIAL_FIELD]).toBe(INSTALLATION_CREDENTIAL);
+  });
+
+  it("marks a refused sign-in as a new code, not a retry of the same session", async () => {
+    const client = readyClient({
+      ensureInstallation: vi.fn(async () => {
+        throw new ControlPlaneError("forbidden", 403);
+      }),
+    });
+    const incomplete = signedCredentials();
+    delete incomplete[MANAGED_COMPANION_ENDPOINT_FIELD];
+    delete incomplete[MANAGED_COMPANION_TOKEN_FIELD];
+    const { service } = serviceFixture({ initial: incomplete, client });
+
+    await expect(service.retry()).resolves.toMatchObject({
+      status: "error",
+      problem: "sign_in",
+      email: "ada@example.com",
+    });
   });
 
   it("recovers from a network provisioning failure on retry", async () => {

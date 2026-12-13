@@ -234,16 +234,7 @@ export function createPrepareValidateStartTurn(
   }
   /** The thread's own selection (Auto and its base) before the pick replaced it. */
   state.autoBaseSelection = state.bot.modelSelection;
-  // #6841: after resolving the payer and viewer overrides, use the same
-  // fast picker as a wake. A refused pick must not displace a retry.
-  // Warm the same tier so the first line can use the process without
-  // waiting for a model change. Composer warms keep their normal pick.
-  const callPick = (state.opts?.callBrainFallback || (state.opts?.warmOnly && state.opts.voiceCall)) && !state.opts.accountRetry && !state.opts.autoSkip?.length
-    ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId))
-    : null;
-  if (callPick) {
-    state.bot = { ...state.bot, modelSelection: callPick.selection };
-  } else if (state.bot.modelSelection.auto === true) {
+  if (state.bot.modelSelection.auto === true) {
     const autoPeerAsk = state.opts?.peerAsk ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.peerAsk);
     const autoSpeaker = resolveTurnSpeaker({
       speaker: state.opts?.speaker,
@@ -294,6 +285,14 @@ export function createPrepareValidateStartTurn(
     const account = state.autoTurn?.pick.account;
     if (account && !state.opts?.warmOnly) host.noteAccountPick?.(state.bot.id, state.threadId, account.pick, account.moved);
   }
+  // A pinned bot's call keeps the fast model the call picked. Auto calls
+  // keep the model held above, so this does not replace that path. A wake
+  // below can still move a proactive turn, as it did before.
+  const callPick = state.bot.modelSelection.auto === true ? null
+    : (state.opts?.callBrainFallback || (state.opts?.warmOnly && state.opts.voiceCall)) && !state.opts.accountRetry && !state.opts.autoSkip?.length
+      ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId))
+      : null;
+  if (callPick) state.bot = { ...state.bot, modelSelection: callPick.selection };
   // A proactive wake runs on the fast model when there is one (#1694).
   // Auto keeps its own pick; a request that needed a connector keeps it.
   // #4711/#4886: a pinned bot's fast pick stays on the engine its

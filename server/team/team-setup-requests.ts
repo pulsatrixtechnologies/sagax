@@ -239,7 +239,19 @@ export class TeamSetupRequestService {
     return scope;
   }
 
-  private fields(input: z.infer<typeof fieldsSchema>, current?: BotRecord): TeamSetupFields {
+  /** A target this Primary Bot may name or validate: visible, not archived, in an authorized team, the same
+   * person, and a selected peer when peers are restricted. The Primary Bot itself stays in scope. */
+  private targetInScope(chief: BotRecord, target: BotRecord | null | undefined): target is BotRecord {
+    if (!target || target.hidden || target.temporary?.archived) return false;
+    if (!(this.options.canAccessTeam(chief, target.section, target.sectionId) || Boolean(this.options.covers?.(chief, target)))) return false;
+    if (this.options.sameOwner && !this.options.sameOwner(chief, target)) return false;
+    if (target.id !== chief.id && Array.isArray(chief.peers) && !chief.peers.includes(target.id)) return false;
+    return true;
+  }
+
+  /** `refused`: when given, a model or effort the server refuses is noted there under `refused.who` instead of
+   * thrown, so a plan's answer lists every one of them together. */
+  private fields(input: z.infer<typeof fieldsSchema>, current?: BotRecord, refused?: { who: string; lines: string[] }): TeamSetupFields {
     const { section: targetSection, modelSelection, chiefOfStaff, cwd: rawCwd, soulAppend: _soulAppend, ...profile } = input;
     const safe = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, redactSecretsInText(value!)]));
     const parsed = parseBotProfilePatch(safe, true);
@@ -261,8 +273,9 @@ export class TeamSetupRequestService {
       const { auto, ...pinned } = modelSelection as ModelSelection & { auto?: boolean };
       const selection: ModelSelection = auto === true ? { ...pinned, auto: true } : pinned;
       const error = this.options.validateModel(selection, current);
-      if (error) throw new TeamSetupError(error);
-      result.modelSelection = selection;
+      if (error && !refused) throw new TeamSetupError(error);
+      if (error) refused!.lines.push(`${refused!.who}: ${error}`);
+      else result.modelSelection = selection;
     }
     return result;
   }
@@ -287,6 +300,7 @@ export class TeamSetupRequestService {
     const coveredTeams = new Set(this.options.store.bots.filter((bot) => !bot.hidden && this.options.covers?.(chief, bot)).map((bot) => section(bot.section)));
     const allowed = (name?: string) => request.newTeams.includes(section(name)) || this.options.canAccessTeam(chief, name) || coveredTeams.has(section(name));
     const targets = new Set<string>();
+    const refusedModels: string[] = [];
     const projected = this.options.store.bots.map((bot) => ({ id: bot.id, name: bot.name, section: section(bot.section), chiefOfStaff: bot.chiefOfStaff, hidden: bot.hidden, owner: ownerOf(bot) }));
     for (const operation of request.operations) {
       if (targets.has(operation.botId)) throw new TeamSetupError("A bot appears twice in the prepared setup");
@@ -296,12 +310,13 @@ export class TeamSetupRequestService {
         if (target) throw new TeamSetupError("A proposed bot already exists. Review a new proposal.", 409);
         if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
       } else {
-        if (!target || target.hidden || target.temporary?.archived || !covered(target) || (this.options.sameOwner && !this.options.sameOwner(chief, target)) || (target.id !== chief.id && Array.isArray(chief.peers) && !chief.peers.includes(target.id))) throw new TeamSetupError("A target bot is outside this Primary Bot's authorized team and peer scope", 403);
+        if (!this.targetInScope(chief, target)) throw new TeamSetupError("A target bot is outside this Primary Bot's authorized team and peer scope", 403);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
         const sourceThreadId = immediate && target.id === chief.id ? request.threadId : undefined;
         if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
       }
-      const fields = this.fields(operation.fields, target ?? undefined);
+      // The checks above passed, so the bot is this Primary Bot's to name.
+      const fields = this.fields(operation.fields, target ?? undefined, { who: target ? `@${target.name}` : `New bot ${JSON.stringify(operation.fields.name?.trim() ?? "")}`, lines: refusedModels });
       if (confirming && target) this.options.validateChange?.(target, fields);
       const destination = fields.section ?? target?.section ?? chief.section;
       if (!allowed(destination)) throw new TeamSetupError("The destination team is outside this Primary Bot's authorized scope", 403);
@@ -310,6 +325,8 @@ export class TeamSetupRequestService {
       const at = projected.findIndex((bot) => bot.id === operation.botId);
       if (at < 0) projected.push(next); else projected[at] = next;
     }
+    // On one line: at confirm time this is the card's held note.
+    if (refusedModels.length) throw new TeamSetupError(refusedModels.join("; "));
     if (this.options.store.bots.length + request.operations.filter((op) => op.action === "create").length > this.options.maxBots) throw new TeamSetupError("This setup exceeds the workspace bot limit", 409);
     for (const name of request.newTeams) if (!request.operations.some((op) => section(op.fields.section) === name)) throw new TeamSetupError(`New team ${JSON.stringify(name)} needs a specialist in this setup`);
     for (const operation of request.operations) {
@@ -344,24 +361,27 @@ export class TeamSetupRequestService {
     if (entries.filter((operation) => operation.action === "create").length > MAX_NEW_BOTS) {
       throw new TeamSetupError(`Review at most ${MAX_NEW_BOTS} new bots in one setup`);
     }
+    // Every model or effort the server refuses, each with its bot: one answer lists them all, and nothing is written.
+    const refusedModels: string[] = [];
     const operations: TeamSetupOperation[] = entries.map((operation) => {
       const target = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
       const { soulAppend, ...requested } = operation.fields;
+      // Scope before the name or the record: a bot this Primary Bot may not change is labeled by the id the plan gave.
+      const named = this.targetInScope(chief, target) ? target : undefined;
+      const who = operation.action === "create" ? `New bot ${JSON.stringify(requested.name?.trim() || operation.key)}` : named ? `@${named.name}` : `Bot ${operation.botId}`;
       if (soulAppend !== undefined) {
         if (operation.action === "create") throw new TeamSetupError("soulAppend only adds to an existing bot's instructions; give a new bot its full soul");
         if (requested.soul !== undefined) throw new TeamSetupError("Use either soul or soulAppend for a bot, not both");
-        // A bot this Primary Bot may not change is never read here; validate() refuses it.
-        const covered = this.options.canAccessTeam(chief, target?.section, target?.sectionId) || Boolean(target && this.options.covers?.(chief, target));
-        if (target && !target.hidden && covered && (!this.options.sameOwner || this.options.sameOwner(chief, target))) {
+        if (named) {
           // Re-saving runs the whole text through redaction; never let an added rule rewrite what the bot already had.
           // Check the joined text: an added rule can complete a pattern that starts in the existing instructions.
-          const kept = (target.soul ?? "").trimEnd();
+          const kept = (named.soul ?? "").trimEnd();
           const joined = kept ? `${kept}\n\n${soulAppend}` : soulAppend;
-          if (!redactSecretsInText(joined).startsWith(kept)) throw new TeamSetupError(`@${target.name}'s instructions hold credential-like text; change them with a full soul instead`);
+          if (!redactSecretsInText(joined).startsWith(kept)) throw new TeamSetupError(`@${named.name}'s instructions hold credential-like text; change them with a full soul instead`);
           requested.soul = joined;
         }
       }
-      const fields = this.fields({ ...requested, section: requested.section ?? target?.section ?? chief.section ?? "" }, target ?? undefined);
+      const fields = this.fields({ ...requested, section: requested.section ?? named?.section ?? chief.section ?? "" }, named, { who, lines: refusedModels });
       // A Primary Bot on Auto creates its specialists on Auto (the card
       // reads "Auto, on <engine/model>"); the model it named stays the base.
       if (operation.action === "create" && chief.modelSelection.auto === true && fields.modelSelection) {
@@ -370,9 +390,10 @@ export class TeamSetupRequestService {
       return { action: operation.action, botId: operation.action === "create" ? newId() : operation.botId,
         ...(operation.action === "create" ? { threadId: newId() } : {}),
         fields,
-        ...(target ? { expectedRevision: teamSetupRevision(target, fields) } : {}),
+        ...(named ? { expectedRevision: teamSetupRevision(named, fields) } : {}),
       };
     });
+    if (refusedModels.length) throw new TeamSetupError(refusedModels.join("\n"));
     const requesterScope: TeamSetupFields = {};
     for (const operation of operations) if (operation.botId === chief.id) Object.assign(requesterScope, operation.fields);
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,

@@ -425,6 +425,30 @@ describe("a room turn and the teammates outside the room", () => {
   }, 40_000);
 });
 
+describe("a room thread on Auto", () => {
+  it("stays with the bot the person named there while another thread is the room's current one", async () => {
+    const first = await makeBot("Bramble", "Named thread");
+    const named = await makeBot("Larkspur", "Named thread");
+    const room = await makeRoom("Planning", [first.id, named.id], "Named thread", { kind: "auto", fallbackBotId: first.id });
+    // Another thread becomes the room's current one: the first is now a room thread beside it.
+    const opened = await api("POST", `/api/groups/${room.id}/tasks`, {});
+    expect(opened.status, JSON.stringify(opened.body)).toBeLessThan(300);
+    const say = (text: string) => api("POST", `/api/groups/${room.id}/messages`, { text, threadId: room.threadId });
+    const answered = async () => (await messagesOf(room.threadId))
+      .filter((message) => message.role === "bot" && message.kind === "text").map((message) => message.from?.botId);
+    const idle = async () => (field((await api("GET", "/api/bots")).body, "groups") as Array<{ id: string; busyBotId?: string }>)
+      .find((group) => group.id === room.id)?.busyBotId ?? null;
+
+    expect((await say("@Larkspur plan the release")).status).toBe(202);
+    await expect.poll(answered, { timeout: 20_000, interval: 200 }).toEqual([named.id]);
+    await expect.poll(idle, { timeout: 20_000, interval: 200 }).toBeNull();
+    // A follow-up that names no one goes back to Larkspur, not to the room's fallback.
+    expect((await say("and the map?")).status).toBe(202);
+    await expect.poll(answered, { timeout: 20_000, interval: 200 }).toEqual([named.id, named.id]);
+    await api("POST", `/api/groups/${room.id}/interrupt`, {});
+  }, 60_000);
+});
+
 describe("list_rooms discovery", () => {
   it("lists only the rooms the caller belongs to, a room of the person's own bots from two sections included (#1098)", async () => {
     const scout = await makeBot("Scout", "Discovery");
@@ -520,6 +544,37 @@ describe("post_to_room", () => {
     expect(receipt, "no receipt in the poster's own conversation").toBeDefined();
     expect(receipt?.tool?.ok, "the receipt never settled").toBe(true);
     expect(receipt?.comm).toMatchObject({ groupId: room.id, withName: "Standup" });
+  }, 40_000);
+
+  it("opens a new current thread when the person archived the room's current one, so the post stays visible", async () => {
+    const poster = await makeBot("Desk Poster", "Archived room");
+    const listener = await makeBot("Desk Reader", "Archived room");
+    const room = await makeRoom("Trading Desk", [poster.id, listener.id], "Archived room");
+    const archived = await api("PATCH", `/api/groups/${room.id}/tasks/${room.threadId}`, { archivedAt: Date.now() });
+    expect(archived.status, JSON.stringify(archived.body)).toBe(200);
+
+    const first = await post(poster.id, poster.threadId, room.id, "morning brief is ready");
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect((await messagesOf(room.threadId)).some((message) => message.text === "morning brief is ready"), "the post went into the archived thread").toBe(false);
+
+    type Task = { threadId: string; title: string; archivedAt?: number };
+    const roomNow = async () => (field((await api("GET", "/api/bots")).body, "groups") as Array<{ id: string; threadId: string; unread?: boolean; tasks?: Task[] }>)
+      .find((group) => group.id === room.id);
+    const after = await roomNow();
+    expect(after?.threadId).not.toBe(room.threadId);
+    expect(after?.unread).toBe(true);
+    const fresh = after?.tasks?.find((task) => task.threadId === after.threadId);
+    expect(fresh?.archivedAt, "the post's thread is archived").toBeUndefined();
+    expect(fresh?.title).toBe("morning brief is ready");
+    expect((await messagesOf(after!.threadId)).map((message) => message.text)).toEqual(["morning brief is ready"]);
+    expect(after?.tasks?.find((task) => task.threadId === room.threadId)?.archivedAt, "the archived thread was unarchived").toBeDefined();
+
+    // The next post joins the new thread instead of opening another one.
+    const second = await post(poster.id, poster.threadId, room.id, "risk report is ready");
+    expect(second.status, JSON.stringify(second.body)).toBe(201);
+    const later = await roomNow();
+    expect(later?.threadId).toBe(after?.threadId);
+    expect(later?.tasks).toHaveLength(2);
   }, 40_000);
 
   it("refuses a source conversation the sender has no claim on", async () => {

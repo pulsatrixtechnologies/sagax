@@ -1313,9 +1313,9 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         const tasks = className?.includes("contains-task-list");
         return <ul dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-disc space-y-1 ps-5"}>{children}</ul>;
       },
-      ol({ node, children, className }: BlockProps & { className?: string }) {
+      ol({ node, children, className, start }: BlockProps & { className?: string; start?: number }) {
         const tasks = className?.includes("contains-task-list");
-        return <ol dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
+        return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
       },
       li({ children, className, id }: BlockProps & { className?: string; id?: string }) {
         if (className?.includes("task-list-item")) {

@@ -204,3 +204,19 @@ describe("room turn timeout", () => {
     );
   });
 });
+
+it("keeps elapsed work across a clock rollback before a human wait", async () => {
+  vi.useFakeTimers();
+  const fire = vi.fn();
+  const deadline = new RoomTurnDeadline(2, fire);
+  deadline.start();
+  await vi.advanceTimersByTimeAsync(37_000);
+  vi.setSystemTime(Date.now() - 480_000);
+  deadline.setWaitingOnHuman(true);
+  await vi.advanceTimersByTimeAsync(14_000);
+  deadline.setWaitingOnHuman(false);
+  await vi.advanceTimersByTimeAsync(82_999);
+  expect(fire).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(fire).toHaveBeenCalledOnce();
+});

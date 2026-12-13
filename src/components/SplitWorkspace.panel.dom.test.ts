@@ -39,6 +39,8 @@ vi.mock("@/lib/use-side-transcript", () => ({
 
 const { reducer, initialState } = await import("@/state/store");
 const { SplitWorkspace, useBotPanelBot } = await import("./SplitWorkspace");
+// These synchronous panel interactions start with an already loaded room.
+await (await import("./lazy-views")).GroupView.preload();
 
 const bot = (id: string, name: string): Bot => ({ id, name, color: "blue", threadId: `${id}-t`, messages: [], hasMore: false } as unknown as Bot);
 const bots = [bot("main-bot", "Main"), bot("scout", "Scout"), bot("pepper", "Pepper")];

@@ -112,3 +112,14 @@ describe("the working line", () => {
     expect(host.querySelector(".turn-presence")).toBeNull();
   });
 });
+
+it("reserves the working line height only for a populated chat", () => {
+  const idle = { ...bot, busy: false, tasks: [] };
+  const column = () => host.querySelector("[data-turn-presence-slot]")!.firstElementChild!;
+  render(idle);
+  expect(column().classList.contains("min-h-7")).toBe(true);
+  render(bot);
+  expect(column().classList.contains("min-h-7")).toBe(true);
+  render({ ...idle, messages: [] });
+  expect(column().classList.contains("min-h-7")).toBe(false);
+});

@@ -101,6 +101,20 @@ describe("Me skills, one source referenced by all of the person's bots", () => {
     expect((await api("alice", "GET", "/packing-list")).status).toBe(404);
   });
 
+  it("finishes a rename that stopped once the library had the new name: the person's skill stays on for their bots", async () => {
+    const { capabilities, skills, api } = await boot();
+    await api("ada", "POST", "", { text: text() });
+    expect(skills.enabled("ada").map((skill) => skill.name)).toEqual(["packing-list"]);
+    const save = capabilities.setAssignedSkills.bind(capabilities);
+    capabilities.setAssignedSkills = () => { throw Object.assign(new Error("no space left"), { status: 507 }); };
+    expect((await api("ada", "PUT", "/packing-list", { name: "trip-list", description: "Verify packing", instructions: "Check each item." })).status).toBe(507);
+    expect(capabilities.assignedSkills("ada"), "the save stopped before the reference moved").toEqual(["packing-list"]);
+
+    capabilities.setAssignedSkills = save;
+    expect(skills.enabled("ada").map((skill) => skill.name), "the next read finishes it").toEqual(["trip-list"]);
+    expect(capabilities.assignedSkills("ada")).toEqual(["trip-list"]);
+  });
+
   it("revokes disabled or changed bytes and lets the person repair or remove them", async () => {
     const { capabilities, skills, api } = await boot();
     await api("alice", "POST", "", { text: text() });

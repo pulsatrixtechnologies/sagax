@@ -173,6 +173,16 @@ function withAuthenticatedAccount(
   return next;
 }
 
+/** These answers mean the saved sign-in cannot be reused. A new code is the way back. */
+const SIGN_IN_PROBLEM_CODES = new Set([
+  "unauthorized",
+  "forbidden",
+  "signed_out",
+  "invalid_otp",
+  "otp_expired",
+  "invalid_email",
+]);
+
 const FRIENDLY_MESSAGES = Object.freeze({
   invalid_email: "Enter a valid email address.",
   invalid_request: "The secure connection request was not accepted. Check the details and try again.",
@@ -215,8 +225,9 @@ export function friendlyCompanionAccountError(error) {
   return `${message}${reference}`;
 }
 
-function publicState({ available, status, email, endpoint, message }) {
+function publicState({ available, status, email, endpoint, message, problem }) {
   const state = { available: Boolean(available), status };
+  if (problem === "sign_in") state.problem = "sign_in";
   const normalizedEmail = normalizeAccountEmail(email);
   if (normalizedEmail) state.email = normalizedEmail;
   const accessEndpoint = (() => {
@@ -606,6 +617,7 @@ export function createCompanionAccountService({
     { email, expiredSessionIsSignedOut = false, signedOut = false } = {},
   ) => {
     const message = friendlyCompanionAccountError(error);
+    const code = error instanceof ControlPlaneError ? error.code : "";
     writeLog(
       error instanceof ControlPlaneError
         ? `companion account: setup failed code=${error.code} status=${error.status || "none"} ref=${error.requestId || "none"}`
@@ -619,6 +631,7 @@ export function createCompanionAccountService({
           : "error",
       email,
       message,
+      ...(SIGN_IN_PROBLEM_CODES.has(code) ? { problem: "sign_in" } : {}),
     };
     return message;
   };

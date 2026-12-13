@@ -41,6 +41,10 @@ export default defineConfig({
   // reads the built page-reader.html for its script and style tags.
   build: {
     rollupOptions: {
+      // The fallback is needed at boot but can stay cached across app-only changes.
+      output: {
+        codeSplitting: { groups: [{ name: "locale-en", test: /[\\/]src[\\/]locales[\\/]en\.json$/ }] },
+      },
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
         "page-reader": fileURLToPath(new URL("./page-reader.html", import.meta.url)),

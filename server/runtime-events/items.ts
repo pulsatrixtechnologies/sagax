@@ -54,14 +54,19 @@ export function draftEligibleFinalFollowUps(event: any, ctx: any, host: any): vo
   if (event?.type !== "turn.completed" || event.ok !== true) return;
   const turnId = settledTurnId(event, ctx);
   if (turnStopped(event, host, turnId)) return;
-  const bot = ctx?.bot;
-  if (!bot || typeof host?.draftSummaryFollowUps !== "function") return;
+  const prompt = host?.turnPromptBytes?.get(event.threadId);
+  const botId = prompt?.summaryFollowUpBotId;
+  if (!botId || ctx?.routineRun || typeof host.draftSummaryFollowUps !== "function") return;
+  const bot = ctx.bot ?? (ctx.speaker?.botId === botId ? host.store.bot(botId) : undefined);
+  if (bot?.id !== botId) return;
   const read = host.store?.activePath ?? host.store?.messagesFor;
   const rows = typeof read === "function" ? read.call(host.store, event.threadId) : [];
   const final = finalReplyAfterLastTool(rows, turnId);
   if (!final || final.followUpSuggestions) return;
   const transcript = assistantTranscript(typeof final.text === "string" ? final.text : "");
   if (transcript.kind !== "text" || !transcript.text.trim()) return;
+  // Consume before the asynchronous write, even if completion is repeated.
+  delete prompt.summaryFollowUpBotId;
   void host.draftSummaryFollowUps(bot, event.threadId, transcript.text, final.turnId ?? turnId);
 }
 

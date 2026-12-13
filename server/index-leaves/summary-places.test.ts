@@ -102,7 +102,7 @@ function world(c: Case, options: { owner?: string; installed?: unknown } = {}) {
       return engine ? host.policyModelRefusal(engine) : undefined;
     },
     instance: (instanceId) => live(instanceId),
-    followUpsEnabled: () => true,
+    // Sender opt-in now travels with the prompt, outside the writer fixture.
     book: (_bot, instance) => (prompt, options) => instance.generateText!(prompt, options),
     replies: () => [{ id: "m1", kind: "text", role: "bot" }],
     patchReply: (_thread, _id, patch) => { patched.push(patch.followUpSuggestions); },

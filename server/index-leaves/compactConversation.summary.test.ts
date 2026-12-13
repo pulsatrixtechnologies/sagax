@@ -15,6 +15,10 @@ function hostFor(options: { idle: boolean; summary: { instanceId: string; model:
   const info = vi.spyOn(console, "info").mockImplementation((line) => { logs.push(String(line)); });
   const host = {
     cfg: {},
+    // Idle drafts must participate in the same stop and generation checks as ordinary folds.
+    compactionControllers: new Map<string, { controller: AbortController }>(),
+    directTurnClaimIsCurrent: () => true,
+    DirectTurnSetupCancelled: Error,
     CONTEXT_SUMMARIES_KEPT: 8,
     sagaxCompactionOn: () => true,
     summaryModelFor: () => options.summary,
@@ -71,5 +75,43 @@ describe("idle summary switch", () => {
     expect(pinned.logs[0]).not.toContain("After a long pause");
     chosen.info.mockRestore();
     pinned.info.mockRestore();
+  });
+});
+
+describe("idle drafts in flight", () => {
+  const input = {
+    bot: { id: "b1", modelSelection: { auto: true } }, threadId: "t1", generation: "g1",
+    instance: { instanceId: "cloud" }, model: "demo-chat", excludedIds: new Set<string>(), manual: false,
+  };
+  const setup = () => hostFor({ idle: true, summary: { instanceId: "desk", model: "demo" }, explicit: false });
+
+  it("saves historical excerpts when the writer times out without cancelling the turn", async () => {
+    const { host, writes, info } = setup();
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const timer = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeout(5));
+    host.sideJobs.text = () => ({ generateText: () => new Promise<string>(() => {}) });
+    try {
+      await createCompactConversation(() => host)(input);
+      expect(writes).toHaveLength(1);
+      expect(writes[0]?.summary).toContain("Historical excerpts");
+      expect(host.compactionControllers.size).toBe(0);
+    } finally { timer.mockRestore(); info.mockRestore(); }
+  });
+
+  it.each(["stop", "replacement", "edit"])("discards a late draft after %s", async (change) => {
+    const { host, writes, info } = setup();
+    host.sideJobs.text = () => ({ generateText: async () => {
+      if (change === "stop") host.compactionControllers.get("t1")?.controller.abort();
+      if (change === "replacement") host.directTurnClaimIsCurrent = () => false;
+      if (change === "edit") host.store.activePath = () => messages().slice(1);
+      return "Late draft";
+    } });
+    try {
+      const pending = createCompactConversation(() => host)(input);
+      if (change === "edit") await pending;
+      else await expect(pending).rejects.toThrow(change === "stop" ? /abort/i : /stopped/);
+      expect(writes).toEqual([]);
+      expect(host.compactionControllers.size).toBe(0);
+    } finally { info.mockRestore(); }
   });
 });

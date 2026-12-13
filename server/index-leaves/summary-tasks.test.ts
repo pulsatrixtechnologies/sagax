@@ -23,7 +23,7 @@ function tasks(over: Partial<SummaryTaskDeps> = {}) {
       : instanceId === "desk"
         ? { instanceId, enabled: true, generateText: async () => "local" }
         : undefined,
-    followUpsEnabled: () => true,
+    // Sender opt-in now travels with the prompt, outside the writer fixture.
     book: (_bot, instance, purpose) => async (_prompt, options) => {
       calls.push({ purpose, instanceId: instance.instanceId, model: options?.model });
       return "Nimbus title";
@@ -265,7 +265,6 @@ describe("one summary writer list for the viewer, the save and the run", () => {
       assigned: () => true,
       policyRefusal: () => undefined,
       instance: (instanceId) => host.registry.get(instanceId),
-      followUpsEnabled: () => true,
       book: (_bot, instance, _purpose) => async (_prompt, options) => {
         calls.push({ instanceId: instance.instanceId, model: options?.model });
         return "Nimbus title";

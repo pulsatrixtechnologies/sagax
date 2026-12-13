@@ -10852,7 +10852,7 @@ const directTurnBots = new Map<string, BotRecord>();
 /** Prompt bytes for the turn in flight, by thread, until the settled turn
  * books them next to its token usage: stable bytes ride the cacheable
  * prefix, volatile bytes are the part that legitimately changes. */
-const turnPromptBytes = new Map<string, { stable: number; volatile: number; followUps: boolean }>();
+const turnPromptBytes = new Map<string, { stable: number; volatile: number; followUps: boolean; summaryFollowUpBotId?: string }>();
 /** Bucket sizes for the turn in flight, measured from what that turn already held. */
 const turnContextBuckets = new Map<string, NonNullable<ReturnType<typeof measureContextBuckets>>>();
 let providerFleetReloading = false;
@@ -12403,7 +12403,6 @@ const summaryTasks = createSummaryTasks({
     return live ? policyModelRefusal(live) : undefined;
   },
   instance: (instanceId) => registry.get(instanceId),
-  followUpsEnabled: (bot) => followUpPreference.enabled(effectiveBotOwner(bot) || undefined) === true,
   book: bookedOneShot,
   replies: (threadId) => store.activePath(threadId),
   patchReply: (threadId, id, patch) => store.patchMessage(threadId, id, patch),

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
 import { followUpSuggestionsOf, SpecialTokenFilter } from "../harness/special-token-filter.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { draftEligibleFinalFollowUps, handleItemEvents } from "./items.ts";
@@ -18,6 +19,8 @@ describe("summary follow-ups on a final reply", () => {
     { id: "final", role: "bot", kind: "text", turnId: "turn-1", text: "The desk is ready." },
   ];
   const hostFor = (draft: ReturnType<typeof vi.fn>, active: typeof rows = rows) => ({
+    // A successful direct fixture represents a sender who opted in at prompt time.
+    turnPromptBytes: new Map([["thread-1", turnPromptMetadata({ stable: "", volatile: "" }, bot.id)]]),
     draftSummaryFollowUps: draft,
     decodeGeneratedImage: () => { throw new Error("stop before the disk"); },
     turnAttachmentKey: () => "k",
@@ -28,6 +31,25 @@ describe("summary follow-ups on a final reply", () => {
     provider: "acp", providerInstanceId: "desk", threadId: "thread-1", turnId: "turn-1",
     createdAt: "2026-12-12T12:00:00.000Z", eventId, type: "turn.completed", ok,
   } as RuntimeEvent);
+
+  it("drafts once for the room member who replied, even if completion repeats", () => {
+    const draft = vi.fn();
+    const room = { group: { memberIds: [bot.id] }, speaker: { botId: bot.id } };
+    const host = hostFor(draft);
+    Object.assign(host.store, { bot: (id: string) => id === bot.id ? bot : undefined });
+    draftEligibleFinalFollowUps(done(true), room, host);
+    draftEligibleFinalFollowUps(done(true), room, host);
+    expect(draft).toHaveBeenCalledTimes(1);
+    expect(draft).toHaveBeenCalledWith(bot, "thread-1", "The desk is ready.", "turn-1");
+  });
+
+  it("skips unattended routines and senders who did not opt in", () => {
+    const draft = vi.fn();
+    const host = { ...hostFor(draft), turnPromptBytes: new Map([["thread-1", { followUps: false }]]) };
+    draftEligibleFinalFollowUps(done(true), { ...ctx(), routineRun: { id: "routine" } }, hostFor(draft));
+    draftEligibleFinalFollowUps(done(true), ctx(), host);
+    expect(draft).not.toHaveBeenCalled();
+  });
 
   it("drafts only for an eligible final reply", () => {
     const draft = vi.fn();
@@ -54,7 +76,7 @@ describe("summary follow-ups on a final reply", () => {
     handleItemEvents({ ...textEvent(""), eventId: "image", itemType: "assistant_image", data: "aa" } as RuntimeEvent, ctx(), host);
     const quiet = ctx();
     quiet.bot = undefined as unknown as typeof bot;
-    draftEligibleFinalFollowUps(done(true, "quiet"), quiet, host);
+    draftEligibleFinalFollowUps(done(true, "quiet"), quiet, hostFor(draft));
     expect(draft).not.toHaveBeenCalled();
 
     const filter = new SpecialTokenFilter(() => true);

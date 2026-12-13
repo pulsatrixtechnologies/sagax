@@ -11,8 +11,9 @@ export const FOLLOW_UP_PROMPT =
 
 // Keep the actual turn's opt-in alongside its existing per-thread measurements.
 // Reading preferences again during delivery could change the grammar mid-reply.
-export function turnPromptMetadata(prompt: { stable: string; volatile: string; volatileSections?: readonly { id: string }[] }) {
+export function turnPromptMetadata(prompt: { stable: string; volatile: string; volatileSections?: readonly { id: string }[] }, summaryFollowUpBotId?: string) {
   return {
+    ...(summaryFollowUpBotId ? { summaryFollowUpBotId } : {}),
     stable: Buffer.byteLength(prompt.stable),
     volatile: Buffer.byteLength(prompt.volatile),
     followUps: prompt.volatileSections?.some(({ id }) => id === "follow-up-suggestions") ?? false,

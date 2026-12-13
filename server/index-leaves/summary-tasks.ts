@@ -5,7 +5,7 @@ import { cleanAccountSwitchDefaults, type AccountSwitchSetting } from "../../sha
 import { cleanContextDefaults } from "../../shared/context-size.ts";
 import { cleanHarnessDefaults } from "../../shared/harness-matrix.ts";
 import { cleanModeModels, type ModeModels } from "../../shared/mode-models.ts";
-import { cleanSummaryModel, followUpCarrier, type SummaryModel } from "../../shared/summary-choice.ts";
+import { cleanSummaryModel, type SummaryModel } from "../../shared/summary-choice.ts";
 import { draftFollowUpLines } from "../messages/summary-follow-ups.ts";
 import { summaryChoiceRefusal, summaryOnList } from "../messages/summary-use.ts";
 
@@ -47,7 +47,6 @@ export interface SummaryTaskDeps {
   assigned: (value: SummaryModel) => boolean;
   policyRefusal: (instanceId: string) => string | undefined;
   instance: (instanceId: string) => WriterInstance | undefined;
-  followUpsEnabled: (bot: TitleBot) => boolean;
   book: (
     bot: object,
     instance: WriterInstance,
@@ -136,7 +135,8 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
   }
   async function draftSummaryFollowUps(bot: TitleBot, threadId: string, text: string, turnId?: string): Promise<void> {
     const summary = summaryModelFor(bot);
-    if (!summary || followUpCarrier(summary, deps.followUpsEnabled(bot)) !== "summary") return;
+    // The prompt already checked the sender's preference. The bot owner can be someone else.
+    if (!summary) return;
     if (await writerRefusal(summary, bot)) return;
     const instance = deps.instance(summary.instanceId);
     if (!instance?.generateText) return;

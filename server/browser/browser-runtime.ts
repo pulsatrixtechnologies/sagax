@@ -597,7 +597,7 @@ export class BrowserRuntime {
    * line (server/browser/egress/registry.ts, port of upstream). */
   private egressNotice?: (session: string) => string | null;
   /** Values filled into each session, hidden from every later result. */
-  readonly redactor = new SecretRedactor();
+  readonly redactor = new SecretRedactor(Date.now, noteFilledSecret);
   /** Held secrets (a filled login's password, a fresh one-time code) out of
    * every tool result before the bot reads it. */
   private scrub: (text: string) => string;
@@ -1321,9 +1321,6 @@ export class BrowserRuntime {
     // Remembered before the value leaves: anything the engine says from now
     // on, including an error that quotes it, is redacted.
     this.redactor.remember(session, resolved.value, { shortLived: request.field === "totp", pieces: request.field !== "username", caseless: request.field === "username" });
-    // The session redactor covers later browser results. The same value must
-    // also stay out of a prompt or a journal that only scrubs key shapes.
-    noteFilledSecret(resolved.value);
     this.redactor.taint(session, origin);
     // The engine's stream would broadcast the write, value included, to its
     // clients: it is off while the write runs.

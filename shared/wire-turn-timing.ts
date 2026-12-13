@@ -2,6 +2,10 @@
  * (server/turns/turn-trace.ts). Each field is there once its moment
  * happened. #4215: send to first word, where it went, and the total. */
 export interface WireTurnTiming {
+  /** Last meaningful output. A live connection sending only heartbeats
+   * after that point sets stalledAt until the next useful update. */
+  progressAt?: number;
+  stalledAt?: number;
   /** Live startup milestones (epoch ms). Omitted once the engine is ready. */
   wakeAt?: number;
   toolsAt?: number;

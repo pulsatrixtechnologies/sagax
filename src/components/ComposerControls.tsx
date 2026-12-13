@@ -183,7 +183,7 @@ export function ComposerPlusMenu({
             if (moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
           }}
           className={cn(
-            "absolute bottom-full left-0 z-40",
+            "absolute bottom-full left-0 z-40 max-h-[70dvh] overflow-y-auto",
             COMPOSER_POPOVER_RISE_CLASS,
             MENU_SURFACE,
             MENU_FIT_ROW,

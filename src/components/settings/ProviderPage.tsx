@@ -65,7 +65,9 @@ import { ProviderModels, SummaryChoiceHeading, activeModelProviders, summaryRows
 import { RunsWith, runsWithShown, useProviderRunsWith } from "../RunsWith";
 import { ContextSize, contextSizeShown, useProviderContextSizes } from "../ContextSize";
 import { accountAddress, accountName, accountPlan, accountRows, modelsAndUses, usesWords } from "./provider-summary";
-import { useAccountPlans } from "./useAccountPlans";
+import { accountStatus } from "@/state/plan-reports";
+import { currentTaskBot } from "@/state/store/model";
+import { useAccountBalances, useAccountPlans } from "./useAccountPlans";
 import { AccountSwitchRows } from "./AccountSwitchRows";
 import { AccountSignIn, SignInState, SignInSteps, signInWay, useAccountSignIn } from "./AccountSignIn";
 import {
@@ -613,6 +615,13 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const address = row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
   const state = row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
   const plan = accountPlan(row, useAccountPlans());
+  const { bots, selectedId } = useStoreFields("bots", "selectedId");
+  const bot = bots?.find(candidate => candidate.id === selectedId);
+  // Only the saved selection can mark an account active. A rejected change
+  // leaves the current conversation on its previous account.
+  const selection = bot && currentTaskBot(bot).modelSelection;
+  const confirmed = selection?.auto ? bot?.tasks?.find(task => task.threadId === bot.threadId)?.autoModel?.instanceId : selection?.instanceId;
+  const { active, remaining } = accountStatus(row.instanceIds, confirmed, useAccountBalances(), !!row.slot);
   const tone = row.state === "connected" ? "success" : row.state === "reconnect" ? "warning" : "neutral";
   const action = lineAction(row, list);
   const way = signInWay(instance, mine, row.slot);
@@ -697,6 +706,12 @@ function AccountLine({ row, group, list, index, total, open, show }: {
             <StatusText tone={tone}>{state}</StatusText>
             {plan && <> · {plan}</>}
           </span>
+          {row.state === "connected" && (
+            <span className="block text-[12px] leading-4 text-ink-secondary" data-account-balance="">
+              {active && <>{t("botPanel.access.active")} · </>}
+              {remaining === null ? t("providers.account.noBalance") : t("providers.account.remaining", { percent: String(remaining) })}
+            </span>
+          )}
         </span>
         {flow.running
           ? <SignInState flow={flow} name={name} />

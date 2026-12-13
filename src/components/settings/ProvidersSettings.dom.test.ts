@@ -31,6 +31,7 @@ const fixture = vi.hoisted(() => ({
   mine: null as null | MyEngine[],
   config: {} as Record<string, unknown>,
   instances: [] as InstanceInfo[],
+  bots: [] as import("@/state/store").Bot[],
   dispatch: vi.fn(),
   local: { expose: false, share: false, connected: false, endpoints: [], published: [], probes: [] } as Record<string, unknown>,
   piServers: [] as unknown[],
@@ -106,7 +107,7 @@ const answers = (path: string, init?: RequestInit): unknown => {
 
 vi.mock("@/state/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/state/store")>();
-  const state = () => ({ instances: fixture.instances, bots: [], groups: [], config: fixture.config });
+  const state = () => ({ instances: fixture.instances, bots: fixture.bots, selectedId: fixture.bots[0]?.id, groups: [], config: fixture.config });
   return {
     ...actual,
     api: vi.fn(async (path: string, init?: RequestInit) => answers(path, init)),
@@ -203,6 +204,7 @@ beforeEach(() => {
   fixture.computer = null;
   fixture.orgMeansForMembers = false;
   fixture.plans = { providers: [] };
+  fixture.bots = [];
   fixture.planReads = 0;
   // #6870: the app's shared plan report starts unread in each test, as at launch
   reports = createPlanReports();
@@ -959,6 +961,27 @@ describe("A provider's accounts (#4376: named, renamed in place, the key never o
     expect([...ada.querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut", "remove"]);
     expect(ada.querySelector('[data-provider-action="signOut"]')!.getAttribute("aria-label")).toBe("Sign out · Account 1");
     expect(host.querySelector('[data-provider-line="account:chatgpt"] [data-provider-action="signIn"]')).not.toBeNull();
+  });
+
+  it("shows the original active account after a refused change restores the server snapshot", async () => {
+    const { initialState, reducer } = await import("@/state/store");
+    const saved = { id: "iris", threadId: "garden", name: "Iris", color: "green" as const,
+      notifications: true, unread: false, title: "", description: "", messages: [],
+      modelSelection: { instanceId: "codex", model: "fern" } };
+    fixture.instances = [
+      instance("codex", "codex", "Codex", signedIn("iris@example.com")),
+      instance("codex-2", "codex", "OpenAI", signedIn("fern@example.com")),
+    ];
+    reports.publish({ providers: [{ id: "fern", name: "Fern", ok: true, error: null, instanceId: "codex",
+      weekly: { available: true, usedPercent: 28, remainingPercent: 72, resetsAt: null } }] });
+    const pending = reducer({ ...initialState, bots: [saved] }, { type: "setModel", botId: saved.id,
+      threadId: saved.threadId, updateBotDefault: true, selection: { instanceId: "codex-2", model: "fern" } });
+    expect(pending.bots[0]?.modelSelection.instanceId).toBe("codex-2");
+    fixture.bots = reducer(pending, { type: "botPatched", bot: saved }).bots;
+    await page("openai");
+    const balance = (id: string) => host.querySelector(`[data-provider-line="account:${id}"] [data-account-balance]`)?.textContent;
+    expect(balance("codex")).toBe("Active · 72% left");
+    expect(balance("codex-2")).toBe("Balance unknown");
   });
 
   it("says each connected account's own plan on its own line when the report carries them; an unknown plan keeps the plain status (#6870, #6870 review)", async () => {

@@ -1,3 +1,5 @@
+import { isResultLink } from "../tools/long-result.ts";
+import { workspaceDir } from "../workspace/workspace.ts";
 /**
  * Thread HTTP routes (#1388 wave 3 T1): post-gate /api/events, cw-actions,
  * read receipts (Seen by), scrollback/messages image/file, files listing,
@@ -366,7 +368,9 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       const onComputer = citedFileHome(deps, auth, threadId);
       const files = await listThreadFiles(
         listed,
-        (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? onComputer : {}),
+        (ref) => isResultLink(ref.path)
+          ? statMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [])
+          : statMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? onComputer : {}),
       );
       const pinned = threadFilePins.ids(threadId);
       return json(res, 200, { citationAccess, files: files.map((file: any) => pinned.has(file.id) ? { ...file, pinned: true } : file) });
@@ -391,7 +395,9 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       }
       const preview = url.searchParams.get("preview") === "1";
       const thumb = url.searchParams.get("thumb") === "1";
-      const file = await openMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? citedFileHome(deps, auth, threadId) : {});
+      const file = isResultLink(ref.path)
+        ? await openMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [])
+        : await openMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? citedFileHome(deps, auth, threadId) : {});
       if (thumb) {
         // Library row: a small square PNG, never the picture itself. Same
         // grant as the download (the listing entry and the roots above).
@@ -753,7 +759,9 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     let computer: ComputerFiles | null = null;
     let indexedHref = href;
     let servedHref = href;
+    const privateResult = message.role === "bot" && isResultLink(href);
     const deliveredForReply = () => {
+      if (privateResult) return null;
       const name = referencedFileName(href);
       if (!name) return null;
       // The parent walk needs the transcript. A point read of an old row has
@@ -791,8 +799,13 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       const senderId = directBot?.id ?? message.from?.botId;
       if (!senderId) return json(res, 403, { error: "the file's bot author could not be verified" });
       if (deps.botFileGrant(senderId, auth, threadId)) {
-        roots = messageFileRootsForThread(senderId, threadId);
-        computer = deps.computerFiles?.(auth, threadId) ?? null;
+        if (privateResult) {
+          roots = [workspaceDir(senderId)];
+          if (body?.entry !== undefined) return json(res, 400, { error: "expected a file" });
+        } else {
+          roots = messageFileRootsForThread(senderId, threadId);
+          computer = deps.computerFiles?.(auth, threadId) ?? null;
+        }
       } else {
         // Only the explicitly delivered copy is shared when the citation itself is private.
         const copy = !writtenGrant && body?.entry === undefined ? deliveredForReply() : null;
@@ -846,7 +859,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
         return;
       } else {
         // Only a client that asks for listings gets one; older clients keep the 400.
-        if (body?.listFolder !== true || folderEntry || code !== "directory") throw error;
+        if (privateResult || body?.listFolder !== true || folderEntry || code !== "directory") throw error;
         const listing = await listMessageFolder(href, roots, onComputer);
         res.setHeader("x-openmausbot-folder", "1");
         res.setHeader("cache-control", "private, no-store");

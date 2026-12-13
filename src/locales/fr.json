@@ -17333,5 +17333,8 @@
   "inbox.tray.key.tick": "Cocher, pour répondre à plusieurs d'un coup",
   "skills.scanWarning.base64Blob": "Contient un long bloc Base64 qui peut masquer des instructions ou du code.",
   "skills.scanWarning.curlPipeSh": "Envoie un téléchargement directement au shell (curl|sh). Vérifie pourquoi avant d’activer cette méthode.",
-  "skills.scanWarning.invisibleUnicode": "Contient des caractères Unicode invisibles (largeur nulle ou contrôle bidirectionnel)."
+  "skills.scanWarning.invisibleUnicode": "Contient des caractères Unicode invisibles (largeur nulle ou contrôle bidirectionnel).",
+  "providers.account.remaining": "{percent} % restant",
+  "providers.account.noBalance": "Solde inconnu",
+  "chat.step.noProgress": "Connexion active, mais aucune nouvelle sortie"
 }

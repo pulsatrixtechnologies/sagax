@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { acpReadPaths, ownReadRoots, readOnlyPaths, readToolPaths, readsOwnFiles } from "./own-file-reads.ts";
+import { acpReadPaths, archiveReadPaths, carriedUploads, chatUploadPaths, ownReadRoots, readOnlyPaths, readToolPaths, readsOwnFiles, turnReadsOwnFiles } from "./own-file-reads.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -103,5 +103,107 @@ describe("a bot's own files", () => {
     expect(readsOwnFiles(data, "iris", { command: { command: "cat config-link.json", cwd: own } })).toBe(false);
     expect(readsOwnFiles(data, "iris", { command: { command: "cat paul/MEMORY.md", cwd: conversation } })).toBe(false);
     expect(readsOwnFiles(data, "iris", { reads: [join(conversation, "paul", "MEMORY.md")] })).toBe(false);
+  });
+});
+
+const HARBOR = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+
+describe("a look inside an archive", () => {
+  it("lists or prints one archive and refuses extract, write, tar, pipes and redirects", () => {
+    expect(archiveReadPaths(`unzip -l ${HARBOR}.zip`)).toEqual([`${HARBOR}.zip`]);
+    expect(archiveReadPaths(`unzip -p ${HARBOR}.zip notes.txt`)).toEqual([`${HARBOR}.zip`]);
+    expect(archiveReadPaths(`unzip -t ${HARBOR}.zip`)).toEqual([`${HARBOR}.zip`]);
+    expect(archiveReadPaths(`unzip -Z ${HARBOR}.zip`)).toEqual([`${HARBOR}.zip`]);
+    expect(archiveReadPaths(`zipinfo ${HARBOR}.zip`)).toEqual([`${HARBOR}.zip`]);
+    expect(archiveReadPaths(`zipinfo -l ${HARBOR}.zip`)).toEqual([`${HARBOR}.zip`]);
+    for (const command of [
+      `unzip ${HARBOR}.zip`,
+      `unzip -o ${HARBOR}.zip`,
+      `unzip -l ${HARBOR}.zip -d /tmp/out`,
+      `unzip -l ${HARBOR}.zip | sh`,
+      `unzip -l ${HARBOR}.zip > out.txt`,
+      `tar -tf ${HARBOR}.tar`,
+      `tar -xOf ${HARBOR}.tar`,
+      `unzip -lv ${HARBOR}.zip`,
+    ]) expect(archiveReadPaths(command), command).toBeNull();
+  });
+});
+
+describe("files already attached to this chat", () => {
+  function store() {
+    const root = mkdtempSync(join(tmpdir(), "chat-own-reads-"));
+    dirs.push(root);
+    const uploads = join(root, "attachments");
+    mkdirSync(uploads);
+    const harbor = join(uploads, `${HARBOR}.zip`);
+    const other = join(uploads, `${OTHER}.txt`);
+    writeFileSync(harbor, "PK harbor");
+    writeFileSync(other, "other chat");
+    return { root, uploads, harbor, other };
+  }
+
+  it("carries only the named stored file, never the store, a dot segment, a relative path or another name", () => {
+    const { uploads, harbor } = store();
+    const carried = carriedUploads([harbor, `${uploads}/missing/../${HARBOR}.zip`, "notes.zip", uploads], uploads);
+    expect([...carried]).toEqual([realpathSync(harbor)]);
+    expect(carriedUploads([`${uploads}/not-a-stored-name.zip`], uploads).size).toBe(0);
+  });
+
+  posix("does not follow a link in the store or a link in the bot folder to another upload", () => {
+    const { root, uploads, harbor, other } = store();
+    // The stored file is real. A second name that is only a link is not a stored upload.
+    symlinkSync(other, join(uploads, "33333333-3333-4333-8333-333333333333.txt"));
+    expect([...carriedUploads([join(uploads, "33333333-3333-4333-8333-333333333333.txt")], uploads)]).toEqual([]);
+    const bot = join(root, "workspaces", "iris");
+    mkdirSync(bot, { recursive: true });
+    symlinkSync(other, join(bot, "alias.txt"));
+    const data = root;
+    mkdirSync(join(data, "bots", "iris"), { recursive: true });
+    writeFileSync(join(data, "bots", "iris", "SOUL.md"), "Be kind.\n");
+    mkdirSync(join(data, "task-workspaces", "iris"), { recursive: true });
+    expect(turnReadsOwnFiles({
+      guest: false, dataDir: data, botId: "iris", store: uploads,
+      ask: { reads: [join(bot, "alias.txt")] },
+      uploadPaths: [harbor],
+    })).toBe(false);
+    expect(readsOwnFiles(data, "iris", { reads: [harbor] })).toBe(false);
+    expect(turnReadsOwnFiles({
+      guest: false, dataDir: data, botId: "iris", store: uploads,
+      ask: { command: { command: `unzip -l ${harbor}`, cwd: bot } },
+      uploadPaths: [harbor],
+    })).toBe(true);
+    expect(turnReadsOwnFiles({
+      guest: true, dataDir: data, botId: "iris", store: uploads,
+      ask: { reads: [harbor] },
+      uploadPaths: [harbor],
+    })).toBe(false);
+  });
+
+  it("reads a file this chat attached, including an archive look, and no other file", () => {
+    const { root, uploads, harbor, other } = store();
+    mkdirSync(join(root, "workspaces", "iris"), { recursive: true });
+    mkdirSync(join(root, "task-workspaces", "iris"), { recursive: true });
+    mkdirSync(join(root, "bots", "iris"), { recursive: true });
+    writeFileSync(join(root, "bots", "iris", "SOUL.md"), "Be kind.\n");
+    const named = `<attached-file path="${harbor}" name="harbor.zip" />`;
+    const paths = chatUploadPaths([
+      { role: "user", text: named, attachments: [{ kind: "file", path: harbor }] },
+      { role: "user", text: "see you", attachments: [{ kind: "audio", path: other, mime: "audio/mp4" }] },
+      { role: "bot", text: `<attached-file path="${other}" name="other.txt" />`, attachments: [{ kind: "file", path: other }] },
+      { role: "user", text: "a note <attached-file path=\"/not/a/tag\" name=\"x\" /> beside prose" },
+    ]);
+    expect(paths).toEqual([harbor, harbor]);
+    expect(turnReadsOwnFiles({
+      guest: false, dataDir: root, botId: "iris", store: uploads,
+      ask: { reads: [harbor] }, uploadPaths: paths,
+    })).toBe(true);
+    expect(turnReadsOwnFiles({
+      guest: false, dataDir: root, botId: "iris", store: uploads,
+      ask: { reads: [other] }, uploadPaths: paths,
+    })).toBe(false);
+    expect(readToolPaths("Write", { file_path: harbor })).toBeUndefined();
+    expect(readToolPaths("Edit", { file_path: harbor })).toBeUndefined();
+    expect(readToolPaths("Read", { file_path: harbor })).toEqual([harbor]);
   });
 });

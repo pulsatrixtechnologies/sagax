@@ -9674,6 +9674,9 @@
   "settings.modes.reset": "Remettre les choix par défaut",
   "settings.modes.resetHint": "Les choix par défaut sont ce que Sagax choisit tout seul.",
   "composer.plus.attach": "Joindre des fichiers",
+  "composer.plus.attachPage": "Joindre cette page",
+  "composer.page.chip": "Page : {title}",
+  "composer.page.remove": "Retirer cette page",
   "composer.plus.gif": "GIF",
   "composer.plus.teach": "Apprendre une tâche",
   "composer.plus.approval": "Autorisations",
@@ -17281,6 +17284,6 @@
   "inbox.tray.key.choose": "Choisir une réponse",
   "inbox.tray.key.tick": "Cocher, pour répondre à plusieurs d'un coup",
   "skills.scanWarning.base64Blob": "Contient un long bloc Base64 qui peut masquer des instructions ou du code.",
-  "skills.scanWarning.curlPipeSh": "Envoie un téléchargement directement au shell (curl|sh). Vérifiez pourquoi avant d’activer cette méthode.",
+  "skills.scanWarning.curlPipeSh": "Envoie un téléchargement directement au shell (curl|sh). Vérifie pourquoi avant d’activer cette méthode.",
   "skills.scanWarning.invisibleUnicode": "Contient des caractères Unicode invisibles (largeur nulle ou contrôle bidirectionnel)."
 }

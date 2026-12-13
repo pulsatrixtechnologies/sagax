@@ -1253,6 +1253,14 @@ describe("mermaid diagrams", () => {
     expect(html).toContain('title="Mermaid diagram"');
   });
 
+  it("offers the rendered diagram as a vector file and keeps the save off until it has rendered", () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "```mermaid\nflowchart LR\n  Ship-->Sea\n```",
+    }));
+    expect(html).toContain("Export as SVG");
+    expect(html).toMatch(/<button\b(?=[^>]*data-diagram-save="")(?=[^>]*disabled="")[^>]*>/);
+  });
+
   it("keeps ordinary fenced code on the highlighter path", () => {
     const html = renderToStaticMarkup(createElement(ChatMarkdown, {
       text: "```ts\nconst sea = true;\n```",

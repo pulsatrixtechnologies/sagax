@@ -32,6 +32,8 @@ export type SendAction = {
   mode?: "chat" | "goal";
   /** The Data result the person is viewing, for the model only; never part of the text. */
   dataContext?: import("../../../shared/data-context").DataContext;
+  /** The open browser page the person chose to attach. The text stays their words. */
+  browserPage?: import("../../../shared/attached-browser-page").AttachedBrowserPage;
   /** Visible roles (2026-11-05): the Perspicax role the person picked in
    * the composer for this thread's next turn ("" = Moi); absent: none. */
   perspicaxRole?: string;

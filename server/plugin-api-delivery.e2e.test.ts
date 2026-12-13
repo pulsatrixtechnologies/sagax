@@ -279,10 +279,11 @@ it("delivers plugin skills on an API turn with tools, preserves bytes across swi
       { driverKind: "grok", capabilities: { agentsMcp: true, customMcp: true } as any },
       { driverKind: "openai-compat", capabilities: { agentsMcp: true, customMcp: true } as any },
     )).toBeUndefined();
+    // Changed with #7604: the refusal now says "project folder" where it said "workspace".
     expect(recoveryCapabilityError(
       { driverKind: "grok", capabilities: { agentsMcp: true } as any },
       { driverKind: "claudeAgent", capabilities: { agentsMcp: true } as any },
-    )).toMatch(/workspace/i);
+    )).toMatch(/project folder/i);
 
     // Disable and integrity-style revoke: alias disappears.
     expect((await api("PATCH", "/api/me/plugins/packing@fixture", { enabled: false })).plugin?.enabled ?? false).toBe(false);

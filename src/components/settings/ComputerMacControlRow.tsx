@@ -6,12 +6,12 @@ import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua
 import { MacCuaRecoveryActions } from "../MacCuaRecoveryActions";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { DescribedRow, InlineFold, PILL } from "../SettingsPrimitives";
 
 /** Settings > Computer > Your computer: Mac screen/accessibility row. */
 export function ComputerMacControlRow() {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const { capabilities } = useDesktopCapabilities();
   const reason = capabilities.localComputer.available ? null : capabilities.localComputer.message;
   const permissionMessage = macCuaPermissionMessage(missingMacCuaPermissions(reason));

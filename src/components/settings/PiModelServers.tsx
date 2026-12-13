@@ -8,7 +8,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreCommands } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { ConfirmPill, EditorBox, EditorField, FIELD, PILL, PRIMARY_PILL } from "../SettingsPrimitives";
@@ -91,7 +92,8 @@ export function PiServerForm({ server, onDone }: { server?: PiServerRow; onDone:
  * a provider of Settings > Providers, its page holding what its card did).
  * Empty and never loaded unless this Sagax runs the pi engine. */
 export function usePiServers() {
-  const { state, refreshInstances } = useStore();
+  const state = useStoreFields("instances");
+  const { refreshInstances } = useStoreCommands();
   const hasPi = state.instances.some((instance) => instance.driverKind === "piAgent");
   const [servers, setServers] = useState<PiServerRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

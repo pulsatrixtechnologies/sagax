@@ -9,8 +9,8 @@
 // the primary action sits under your thumb.
 import { memo, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
-import { api, useStore, type Bot, type Message } from "@/state/store";
-import { useStoreDispatch } from "@/state/store-selector";
+import { api, type Bot, type Message } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { approvalSurfaceKey, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
@@ -694,11 +694,10 @@ function AlwaysAllowRecipients({ bot, keys, className, onStart, onSaved, onFaile
   onSaved: () => void;
   onFailed?: () => void;
 }) {
-  const store = useStore();
-  const dispatch = store.dispatch;
+  const dispatch = useStoreDispatch();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const bots = store.state?.bots ?? [];
+  const bots = useStoreSelector(state => state?.bots) ?? [];
   const names = keys.map((key) => {
     const entry = parseRecipientEntry(key);
     if (!entry) return key;

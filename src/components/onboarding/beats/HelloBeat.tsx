@@ -13,12 +13,13 @@ import { useRef, useState } from "react";
 import { identifyEmail, track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 import type { ManagedProfile } from "@/lib/profile-management";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { ManagedProfileIdentity } from "../../ManagedProfileIdentity";
 import { inputClass, PrimaryButton, QuietButton, staggerIndex, type BeatProps } from "./shared";
 
 export function HelloBeat({ onNext, onSkip, hosted = false, profileManaged }: BeatProps & { hosted?: boolean; profileManaged?: ManagedProfile }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const pending = useRef(false);

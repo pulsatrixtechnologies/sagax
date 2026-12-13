@@ -16,7 +16,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, Server } from "lucide-react";
 
-import { api, useStore, type InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useOfferedInstances } from "@/lib/offered-instances";
@@ -172,7 +173,8 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
  * a provider's page (GET/PUT /api/me/models): a switch on one shows on the
  * other, the store's config holding the answer. */
 export function useModelSwitches() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const org = usePerspicaxOrg();
   const [mine, setMine] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);

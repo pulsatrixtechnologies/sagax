@@ -1,5 +1,5 @@
 import type { PageAppSampleCard } from "@/lib/page-app-samples";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import type { PublishedPageSummary } from "../../shared/published-pages";
 
 export interface CachedPageRead<T> {
@@ -21,7 +21,8 @@ const sessions = new WeakMap<object, ReturnType<typeof newSession>>();
 // One store belongs to one signed-in app. An identity change drops its cache,
 // including entries that were stored while a previous account was active.
 export function usePagesSession() {
-  const { dispatch, state } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const principal = state.config?.viewer?.principalId ?? null;
   const previous = sessions.get(dispatch);
   if (previous?.principal === principal) return previous;

@@ -26,7 +26,8 @@ import {
   type MemoryJournalRow,
   type UpkeepStatus,
 } from "@/lib/memory";
-import { ApiError, useStore, type Bot } from "@/state/store";
+import { ApiError, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { LendingReviewNotice, MemoryJournalList, MemoryUpkeepCard } from "./MemorySection";
 import { PaneSection } from "./PaneSection";
 import { useSettingsSurface } from "../SettingsPrimitives";
@@ -57,7 +58,7 @@ export function MemoryFolderOptions({ bot, active, showOptions, onChanged, child
   children?: (parts: MemoryFolderParts) => ReactNode;
 }) {
   const plain = useSettingsSurface() === "plain";
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [journal, setJournal] = useState<MemoryJournalRow[] | null>(null);
   const [upkeep, setUpkeep] = useState<UpkeepStatus | null>(null);
   const [lendingReview, setLendingReview] = useState<LendingReview | null>(null);

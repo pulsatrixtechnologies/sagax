@@ -3,7 +3,8 @@ import { useCallback, useState } from "react";
 import { LIVE_VOICE_OPTIONS } from "../../shared/live-call";
 import { t } from "@/lib/i18n";
 import { liveDisclosure } from "@/lib/call-mode";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import type { LiveSettings } from "../../shared/wire";
 import { SettingsText } from "./SettingsLink";
 import { DescribedRow, FoldRow, PillSelect, SwitchRow } from "./SettingsPrimitives";
@@ -12,7 +13,8 @@ import { readableError } from "@/lib/plain-error";
 const IDLE_CHOICES = [1, 2, 3, 5, 10, 15, 30, 60];
 
 function useLiveSettingsEditor() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const live: LiveSettings = state.config?.live ?? { enabled: false, configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

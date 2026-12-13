@@ -25,7 +25,8 @@ import { parsePageCapabilities, type PageCapabilities } from "../../shared/page-
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import type { PageAccess, PublishedPageSummary } from "../../shared/published-pages";
 import { viewerActorId } from "@/lib/viewer";
 import { accessOffered, needsLinkConfirm, pageReadingUrl, sharePlan, showBotLibraryChoice, withInvite, type ShareChange } from "@/lib/page-share-plan";
@@ -51,7 +52,7 @@ export function PageSharePopover({ page, version, linkOff, onChange, onClose, cl
   onClose(): void;
   className?: string;
 }) {
-  const { state } = useStore();
+  const state = useStoreFields("config", "bots");
   const organization = usePerspicaxOrg() !== null;
   const directory = useOrgDirectory(organization);
   const [busy, setBusy] = useState(false);

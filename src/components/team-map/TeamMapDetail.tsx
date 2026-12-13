@@ -1,5 +1,6 @@
 import { ArrowRight, ExternalLink, X } from "lucide-react";
-import { openBot, openThread, useStore, type Bot } from "@/state/store";
+import { openBot, openThread, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -28,7 +29,8 @@ type Scope = { kind: "busiest" } | { kind: "bot"; bot: Bot } | { kind: "team"; k
 function PairRow({ pair, bots, bars, maxCount, showCount, onSelect }: {
   pair: TeamMapPair; bots: Map<string, Bot>; bars?: boolean; maxCount: number; showCount?: boolean; onSelect: (bot: Bot) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "groups", "selectedId");
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const source = bots.get(pair.sourceBotId), target = bots.get(pair.targetBotId);
   if (!source || !target) return null;

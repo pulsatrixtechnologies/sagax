@@ -6,7 +6,8 @@
 // and the section names the rest of the app imports.
 import { useEffect } from "react";
 
-import { useStore, type BotSettingsSection } from "@/state/store";
+import { type BotSettingsSection } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { BOT_SECTIONS } from "../bot-settings/sections";
@@ -37,7 +38,8 @@ export function personaGroupLabel(id: PersonaGroup): string {
 }
 
 export function PersonaEditorModal() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("personaEditor", "bots", "selectedId");
+  const dispatch = useStoreDispatch();
   const editor = state.personaEditor;
   const bot = editor ? state.bots.find((candidate) => candidate.id === editor.botId) : undefined;
   // A bot deleted while its profile is open closes the profile.

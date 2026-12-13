@@ -15,7 +15,8 @@ import { inboxWaitingTotal, useInboxNotices, type InboxNotice } from "@/lib/inbo
 import { closeInboxTray, type InboxTrayOpen } from "@/lib/inbox-tray";
 import { readableErrorMessage } from "@/lib/readable-error";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { openNotificationTarget, useStore, type Bot } from "@/state/store";
+import { openNotificationTarget, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { selectionAfterRemoval } from "./inbox-keys";
 
 /** An answered card stays hidden this long while the server catches up;
@@ -157,7 +158,8 @@ export function inboxSkipAction(entry: InboxApproval): { type: "skipCard"; threa
 }
 
 export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "groups", "routineRuns", "selectedId");
+  const dispatch = useStoreDispatch();
   const [filters, setFilters] = useState<InboxFilters>(request.filters);
   const patch = useCallback((next: Partial<InboxFilters>) => setFilters((was) => ({ ...was, ...next })), []);
   const [selected, setSelected] = useState<string | null>(request.key);

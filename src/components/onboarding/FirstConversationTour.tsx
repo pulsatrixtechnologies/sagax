@@ -11,7 +11,8 @@ import { emailGateDone } from "@/lib/analytics";
 import { currentStep } from "@/lib/guided-tour";
 import { anchorFor, cardAnswered, nextSpotlight, placementFor, tourComplete, type ChatObservation, type SpotlightId } from "@/lib/first-conversation";
 import { t } from "@/lib/i18n";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { Spotlight } from "./Spotlight";
 
 const COPY: Record<SpotlightId, { key: "onboarding.spot.composer" | "onboarding.spot.model" | "onboarding.spot.approval"}> = {
@@ -21,7 +22,8 @@ const COPY: Record<SpotlightId, { key: "onboarding.spot.composer" | "onboarding.
 };
 
 export function FirstConversationTour({ quiet = false }: { quiet?: boolean }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "bots", "selectedId", "welcomeOpen");
+  const dispatch = useStoreDispatch();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const record = state.config?.onboarding;
   // the guided tour covers the composer and the model chip; this watcher

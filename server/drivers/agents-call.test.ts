@@ -356,6 +356,17 @@ describe("memory_update", () => {
     },
   });
 
+  it("explains which undated lines stayed when a dated note moved", async () => {
+    const bot = "bot-almanac";
+    const notes = Array.from({ length: MEMORY_MAX_LINES - 1 }, (_, i) => "- sketch " + i);
+    writeMemoryFile(bot, notes.join("\n") + "\n- 2025-03-04 · orchard\n");
+    const result = await callTool("memory_update", { action: "append", text: "harvest" }, context({ botId: bot, client: harness(bot) }));
+    expect(result.text).toContain("orchard\n" + notes.length + " lines have no date");
+    expect(result.text).toContain(notes.slice(0, 5).join("\n"));
+    expect(result.text).not.toContain("sketch 5");
+    expect(result.text).toContain("remove it and append it again");
+  });
+
   it("saves every note in a turn on a full file, saying what moved to the archive, and never closes the tool", async () => {
     const bot = "bot-memory-full";
     writeMemoryFile(bot, Array.from({ length: MEMORY_MAX_LINES }, (_, i) => `- 2026-09-01 · old ${i}\n`).join(""));

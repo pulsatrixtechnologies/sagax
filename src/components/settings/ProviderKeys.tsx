@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowUpRight, ExternalLink, X } from "lucide-react";
 
-import { useStore, type ConfigStatus } from "@/state/store";
+import { type ConfigStatus } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -103,7 +104,7 @@ export function KeyInKeys({ row, saved, included = false, optional = false, miss
   missing?: string;
   link?: boolean;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const name = keyRowName(row);
   const ready = saved || included;
   return (

@@ -30,7 +30,8 @@ import { activeLocale, t } from "@/lib/i18n";
 import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
 import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
 import { encodeSkinTokens } from "@/lib/page-theme";
-import { ApiError, useStore } from "@/state/store";
+import { ApiError } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
 import { useCaptionChrome } from "./DesktopCapabilities";
@@ -178,7 +179,8 @@ export function PublishedPagesPage() {
 }
 
 function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSession> }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const policy = usePagesPolicy();
   const [pages, setPagesState] = useState<PublishedPageSummary[] | null>(cache.pages.value ?? null);

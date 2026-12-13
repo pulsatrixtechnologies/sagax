@@ -44,7 +44,8 @@ import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
 import { pagePlace, rememberPagePlace } from "@/lib/open-page";
 import { acceptPageOpen } from "@/lib/sandboxed-open";
 import { usePagePin } from "@/lib/web-panel-preferences";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import {
   PAGE_SCROLL_INSET_MESSAGE,
   PAGE_LIMITS,
@@ -232,7 +233,7 @@ export interface PageAsk {
 }
 
 export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
   const [version, setVersion] = useState<number | null>(initialVersion ?? null);

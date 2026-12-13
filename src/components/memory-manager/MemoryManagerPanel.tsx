@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { Brain, CircleCheck, FileText, FolderInput, Gauge, Network, Plus, RefreshCw, Tag, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { canDecideRow } from "@/lib/memory-page";
 import { useCaptionChrome } from "../DesktopCapabilities";
 import { usePageHost } from "../page-host";
@@ -37,7 +37,7 @@ export { memoryScopeKey, readMemoryScope, writeMemoryScope } from "./memory-mana
 
 /** Full-page Memory (main column). */
 export function MemoryManagerPanel() {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const close = useCallback(() => dispatch({ type: "toggleMemoryManager", open: false }), [dispatch]);
   // #4420, #4470: opened from the bot's profile page, Memory is drawn in

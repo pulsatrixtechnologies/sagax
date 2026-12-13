@@ -9,11 +9,12 @@ import { t } from "@/lib/i18n";
 import { openThreadConfidential } from "@/lib/confidential-thread";
 import { useOnCall } from "@/lib/call";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export function CallHeaderLock({ bot }: { bot: Bot }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const onCall = useOnCall() === bot.id;
   const confidential = openThreadConfidential(bot);
   const [ask, setAsk] = useState(false);

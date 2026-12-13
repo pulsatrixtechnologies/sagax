@@ -26,7 +26,7 @@ import { cueClipFor, SNOOZE_NAP_MS } from "./mascots";
 import type { MoodGain } from "./mood";
 
 export interface FloatingHandleDeps {
-  stateRef: MutableRefObject<AppState>;
+  stateRef: MutableRefObject<Pick<AppState, "bots" | "groups" | "selectedId">>;
   sessionsRef: MutableRefObject<Record<string, FloatingSession>>;
   showThreadsRef: MutableRefObject<boolean>;
   dispatch: Dispatch<Action>;

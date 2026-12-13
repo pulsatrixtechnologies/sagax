@@ -14,7 +14,8 @@ import { grantEditable, levelLabel, useGrantEditor } from "../bot-settings/Grant
 import { visibilityFromForm } from "../bot-settings/VisibilitySection";
 import { useBotSharing } from "../bot-settings/SharingSection";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
-import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
+import { api, type Bot, type ConfigStatus } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -284,7 +285,7 @@ function AccessModeRow({ bot, editable, search }: {
 }
 
 function SharePanel({ bot, directory, rows, administer, isOwner, mayShare, titleId, visibility }: ReturnType<typeof useBotSharing> & { bot: Bot; titleId: string; visibility: boolean }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const org = usePerspicaxOrg();
   const { grants, administer: rights, levels, query, setQuery, busy, error, candidates, canAdd, put, remove } = useGrantEditor({
     botId: bot.id,

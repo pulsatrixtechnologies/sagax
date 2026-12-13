@@ -5,7 +5,8 @@
 // open-source edition always does (only an enterprise layer can withhold it).
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Plus, RefreshCw } from "lucide-react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatUsd, hasFiniteCost } from "@/lib/usage";
@@ -182,7 +183,7 @@ function UsersForm({ slug, onDone }: { slug: string; onDone: (log: string[]) => 
 }
 
 export function WorkspacesSection({ load = fetchFleet }: { load?: () => Promise<FleetView> }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const [fleet, setFleet] = useState<FleetView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);

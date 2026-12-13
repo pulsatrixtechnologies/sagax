@@ -2,7 +2,8 @@ import { memo, useCallback, useEffect, useMemo } from "react";
 import { pinnedJumpTarget, usePinnedHeld } from "@/lib/pinned-waiting";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { openThread, useStore, type Bot, type Group, type Message } from "@/state/store";
+import { openThread, type Bot, type Group, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { BotAvatar } from "../Avatar";
 import { PersonAvatar } from "../MessageAuthor";
 import { withoutDeadThreadChips } from "@/lib/dead-thread-chips";
@@ -90,7 +91,8 @@ export const Transcript = memo(function Transcript({
   reader?: string | null;
 }) {
   "use memo";
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "bots", "groups", "focusMessage", "selectedId", "routines", "instances");
+  const dispatch = useStoreDispatch();
   const reactionSelfKey = reactionSelfIds(state.config, reader).join("\n");
   const reactionSelf = useMemo(() => reactionSelfKey.split("\n").filter(Boolean), [reactionSelfKey]);
   const showToolCalls = showToolCallRows(state.config);

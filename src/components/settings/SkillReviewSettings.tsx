@@ -7,7 +7,8 @@ import {
   skillAuthoringEnabled,
   skillReviewSteps,
 } from "@/lib/feature-flags";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { canEditConfig, canManageExperimental } from "@/lib/viewer";
 import { DescribedRow } from "../SettingsPrimitives";
@@ -16,7 +17,8 @@ import { DescribedRow } from "../SettingsPrimitives";
  * (server/skills/skill-review.ts). Whether a bot learns is the bot's own
  * switch on its Skills page (#2610), not an org switch here. */
 export function SkillReviewSettings() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const authoring = skillAuthoringEnabled(state.config);
   const confirmedSteps = skillReviewSteps(state.config);
   const manage = canManageExperimental(state.config) || canEditConfig(state.config);

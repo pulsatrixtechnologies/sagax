@@ -7,7 +7,8 @@
 // is the routine's own: Run now, Check, Pause, Delete. Shared by the bot
 // panel and the group panel.
 import { useState } from "react";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { readableError } from "@/lib/plain-error";
 import type { Routine, RoutineRun, RoutineRunOn } from "@/lib/routines";
 import { isRoutineProblemRun } from "@/lib/routines";
@@ -38,7 +39,8 @@ export function RoutinePanelPage({ routine, bot, bots, runs, lockedBotId, defaul
   onDeleted: () => void;
   onDuplicate?: (routine: Routine) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const confirm = useConfirm();
   const readiness = useRoutineReadiness(routine.id);
   const editable = routine.canEdit !== false && !routine.redacted;
@@ -111,7 +113,7 @@ export function RoutinePanelActions({ routine, bot, onToggle, onDelete, readines
 }) {
   const ownReadiness = useRoutineReadiness(routine.id);
   const readiness = externalReadiness ?? ownReadiness;
-  const { state } = useStore();
+  const state = useStoreFields("config");
   // The panel keeps this bar mounted across routines. A refused run's words
   // belong to the routine that was refused, and leave with it.
   const [runError, setRunError] = useState<{ routineId: string; text: string } | null>(null);

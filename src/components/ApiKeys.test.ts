@@ -15,7 +15,11 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const render = (element: React.ReactElement) => {
   vi.stubGlobal("window", {});
-  return renderToStaticMarkup(createElement(StoreProvider, null, element));
+  // Scoped selectors must see the configured fixture, not the provider's initial state.
+  const row = vi.isMockFunction(store.useStore)
+    ? createElement(store.BotEditorStore, { value: store.useStore(), children: element })
+    : element;
+  return renderToStaticMarkup(createElement(StoreProvider, null, row));
 };
 
 describe("provider key rows", () => {

@@ -11,7 +11,8 @@ import { t } from "@/lib/i18n";
 import { hintSeenPatch } from "@/lib/onboarding";
 import { sendKeyLabel, useSendKey } from "@/lib/send-key";
 import type { LocaleKey } from "@/locales";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { Spotlight } from "./Spotlight";
 
 // {key}: the composer step names the send key chosen in Settings.
@@ -35,7 +36,8 @@ function press(anchor: string): boolean {
 }
 
 export function GuidedTour() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "tourOpen", "computerOpen", "pluginsOpen", "welcomeOpen");
+  const dispatch = useStoreDispatch();
   const record = state.config?.onboarding;
   const step = currentStep(record);
   const saving = useRef(false);

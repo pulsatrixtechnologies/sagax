@@ -57,8 +57,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { createPortal } from "react-dom";
 import { Repeat } from "lucide-react";
 
-import { openNotificationTarget, openRoutineRun, useStore, type Bot, type BotSettingsSection } from "@/state/store";
-import { shallowEqual, useStoreSelector } from "@/state/store-selector";
+import { openNotificationTarget, openRoutineRun, type Bot, type BotSettingsSection } from "@/state/store";
+import { useStoreFields, useStoreDispatch, shallowEqual, useStoreSelector } from "@/state/store-selector";
 import { botRoutineRuns } from "@/state/view-slices";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { t } from "@/lib/i18n";
@@ -143,7 +143,8 @@ export function pagePopoverOpen(root: ParentNode | null): boolean {
 
 /** The bot page. Every control writes the bot at once (#3397). */
 export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePageProps) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "config", "pluginsOpen", "groups", "routineRuns", "selectedId");
+  const dispatch = useStoreDispatch();
   const bot = state.bots.find((candidate) => candidate.id === propBot.id) ?? propBot;
   const advanced = useAdvancedMode();
   const uiCustomize = useUiCustomize();

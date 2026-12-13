@@ -17,7 +17,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
 import { openPage } from "@/lib/open-page";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { shareAudienceBody } from "../../shared/page-audience";
 import type { PublishedPageSummary } from "../../shared/published-pages";
 import { ACCESS_LABEL, pageErrorText, pageFrameAppearance, previewSrc, when } from "./page-controls";
@@ -85,7 +86,7 @@ export function PageShareLayer({ page, linkOff, onChange, onClose }: { page: Pub
 /** The person's audience. Rooms and groups are the ones already in the
  * app. An empty list is said as empty. Nothing is invented. */
 function AudienceRow({ page, busy, onPending }: { page: PublishedPageSummary; busy: boolean; onPending(body: { audience: string; id?: string } | null): void }) {
-  const { state } = useStore();
+  const state = useStoreFields("groups");
   const mark = page.audience?.kind === "room" || page.audience?.kind === "group" ? `${page.audience.kind}:${page.audience.id}` : "person";
   const [kind, setKind] = useState(page.audience?.kind ?? "person");
   const [id, setId] = useState(page.audience?.kind === "room" || page.audience?.kind === "group" ? page.audience.id : "");

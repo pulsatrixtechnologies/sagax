@@ -20,7 +20,8 @@ import {
   GitPullRequestClosed, Link2, Loader2, Monitor, MoreHorizontal, RefreshCw, Trash2, Upload,
 } from "lucide-react";
 
-import { ApiError, useStore } from "@/state/store";
+import { ApiError } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -419,7 +420,7 @@ export function CodeBranchList({ branches, archivedBranches = [], now, actions, 
   actions?: BranchListActions;
   label: string;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [showArchived, setShowArchived] = useState(false);
   const [committing, setCommitting] = useState<CodingBranch | null>(null);

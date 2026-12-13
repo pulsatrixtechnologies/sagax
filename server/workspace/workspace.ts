@@ -1,3 +1,4 @@
+import { lineSpan, removePassage } from "../memory/remove-passage.ts";
 // Per-bot workspaces + file-based memory.
 //
 // Every bot that runs a local CLI engine gets its own working directory,
@@ -14,7 +15,7 @@ import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { describeHandle, holdPlain, isAtRestRefusal, noteAtRestWrite, plainSizeFor, readAllFromHandle, readAtRest, readAtRestTextSync, registerAtRestRoot } from "../encryption/content-at-rest.ts";
-import { alwaysCore, isExpired, isMemoryDate, parseMemoryEntries, untilMark, withoutExpired, withoutSuperseded, type MemoryEntryLine } from "../memory/memory-entries.ts";
+import { alwaysCore, isExpired, isMemoryDate, memoryLineCount, parseMemoryEntries, undatedLines, untilMark, withoutExpired, withoutSuperseded, type MemoryEntryLine } from "../memory/memory-entries.ts";
 import { readersToken, withoutWiderAudience, type MemoryDestination, type MemoryReaders } from "../memory/memory-audience.ts";
 import { parseTopicHeader, readTopicHead, renderTopicIndex } from "../memory/memory-topics.ts";
 import { indexMemoryFile, indexedMemoryFiles, recallMemory, removeMemoryFile, type MemoryHit, type SearchMode } from "../messages/message-db.ts";
@@ -242,12 +243,7 @@ export function serverFilesUnreachablePrompt(opts: { attachFile?: boolean; confi
     (opts.attachFile ? " To show a file in chat, attach it with attach_file in the same turn." : "");
 }
 
-/** Lines as a person counts them: a file that ends in a newline has no
- * extra empty line after it. Every budget check and every "N lines"
- * message uses this one count. */
-export function memoryLineCount(text: string): number {
-  return text ? text.replace(/\n$/, "").split("\n").length : 0;
-}
+export { memoryLineCount };
 
 /** Whether `text` fits the load budget whole. */
 export function memoryOverBudget(text: string): boolean {
@@ -457,7 +453,7 @@ export type MemoryUpdateResult =
   /** `moved`: entries this write moved from MEMORY.md to memory/archive.md.
    * `truncated`: the lines that never move (hand-written ones) fill what
    * loads by themselves. */
-  | { ok: true; truncated: boolean; entry?: string; moved: string[] }
+  | { ok: true; truncated: boolean; entry?: string; moved: string[]; undated?: string[] }
   | { ok: false; error: string; code: "invalid" | "conflict" };
 
 /** The calendar day of an entry, in the machine's own zone: the person
@@ -523,13 +519,6 @@ function parseEntry(line: string): { prefix: string; body: string } | null {
   return m ? { prefix: m[1], body: m[2] } : null;
 }
 
-/** The line that holds `index`, as [start, end) offsets into `text`. */
-function lineSpan(text: string, index: number, length: number): { start: number; end: number } {
-  const start = text.lastIndexOf("\n", index - 1) + 1;
-  const newline = text.indexOf("\n", index + length);
-  return { start, end: newline === -1 ? text.length : newline };
-}
-
 export type AppliedMemoryUpdate =
   | { ok: true; next: string; entry?: string }
   | { ok: false; error: string; code: "invalid" | "conflict" };
@@ -579,10 +568,7 @@ export function applyMemoryUpdate(current: string, update: MemoryUpdate, opts: M
     const parsed = oldText.includes("\n") ? null : parseEntry(line);
     const replaceLine = (replacement: string) => current.slice(0, span.start) + replacement + current.slice(span.end);
     if (update.action === "remove") {
-      next = current.slice(0, index) + current.slice(index + oldText.length);
-      // removing a whole entry must not leave its blank line behind
-      const atLineStart = index === 0 || next[index - 1] === "\n";
-      if (atLineStart && next[index] === "\n") next = next.slice(0, index) + next.slice(index + 1);
+      next = removePassage(current, index, oldText.length);
     } else if (update.action === "supersede") {
       if (oldText.includes("\n")) {
         return { ok: false, code: "invalid", error: "supersede works on one entry line at a time; give oldText from a single entry." };
@@ -628,7 +614,8 @@ export function updateMemory(botId: string, update: MemoryUpdate, opts: MemoryUp
   // of MEMORY.md without already being in the archive.
   if (room.moved.length) appendMemoryArchive(botId, room.moved.map((moved) => moved.replace(/^.*/, `$&${SEP}moved ${today}`)));
   writeMemoryFile(botId, room.text);
-  return { ok: true, truncated: memoryOverBudget(room.text), entry: applied.entry, moved: room.moved };
+  const undated = room.moved.length ? undatedLines(room.text) : [];
+  return { ok: true, truncated: memoryOverBudget(room.text), entry: applied.entry, moved: room.moved, ...(undated.length ? { undated } : {}) };
 }
 
 /** MEMORY.md brought back within what loads by moving dated entries out,

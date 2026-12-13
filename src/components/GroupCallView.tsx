@@ -17,7 +17,8 @@ import { useOnCall } from "@/lib/call";
 import { track } from "@/lib/analytics";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { usePushToTalk } from "@/lib/push-to-talk";
-import { useStore, type Bot, type Group } from "@/state/store";
+import { type Bot, type Group } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { CallTargetButton, useOrganizationCall } from "./CallView";
 import { VoiceModeCallButton } from "./voice-mode/VoiceModeCallButton";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -60,7 +61,7 @@ export function GroupCallOverlay({ group, members }: { group: Group; members: Bo
 }
 
 function GroupCall({ group, members }: { group: Group; members: Bot[] }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const speechUi = useSpeech();
   const initialPhase: Phase = group.working || group.busyBotId ? "working" : "listening";
   const speech = useGroupCallSpeech({

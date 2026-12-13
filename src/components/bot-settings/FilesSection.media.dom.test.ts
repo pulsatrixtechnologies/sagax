@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { ThreadFile } from "@/lib/chat-files";
 import { MediaPreviewDialog } from "./FilesSection";
+import { AttachmentPreviewDialog } from "../AttachmentPreview";
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(),
@@ -42,6 +43,8 @@ describe("streaming media dialog", () => {
   });
 
   it("gives video playback the opaque Range URL without fetching a Blob", async () => {
+    // The preview loads on demand. Wait for its module before checking the first media frame.
+    await AttachmentPreviewDialog.preload();
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
     await act(async () => {

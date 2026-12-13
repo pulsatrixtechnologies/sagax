@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 
 import { api, useStore, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { useOfferedInstances } from "@/lib/offered-instances";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
@@ -80,7 +81,8 @@ export function pickBotHarness(dispatch: ReturnType<typeof useStore>["dispatch"]
  * the engines offered here that may run its model. No state of its own:
  * the bot is the state. */
 export function useBotsRunsWith(): (bot: Pick<Bot, "id" | "modelSelection" | "harness">) => RunsWithChoice[] {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   // each bot keeps its own engine, even one the organization hid (D-20261126-018)
   const hidden = state.config?.hiddenEngines;
   const instances = useOfferedInstances("pick", hidden);

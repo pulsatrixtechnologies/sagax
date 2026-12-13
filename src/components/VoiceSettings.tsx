@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Volume2 } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { speaker } from "@/lib/tts";
 import {
   listLocalSystemVoices, localSystemVoicesAvailable, remoteSystemVoice,
@@ -19,7 +20,7 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
   workspaceConfigurationLocked?: boolean;
   providers?: boolean;
 }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const localMacClient = workspaceConfigurationLocked && localSystemVoicesAvailable();
   const [deviceProvider, setDeviceProvider] = useState<RemoteVoiceProvider>(() => remoteVoiceProvider());
   const [deviceVoice, setDeviceVoice] = useState(() => remoteSystemVoice(bot.id));

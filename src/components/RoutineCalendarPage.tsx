@@ -87,6 +87,7 @@ import type {
   RoutinePageSlots,
 } from "./RoutineCalendarPage.tsx-parts/types";
 import {
+  routineConfigSignature,
   routineEditorAt,
   statusState,
   calendarGridColumns,
@@ -102,12 +103,6 @@ import { RoutineWakeBar } from "./routines/RoutineWake";
 import { useProfileLook } from "./content-page";
 
 export { formatWithAiRequest, routineEditorAt };
-
-function routineConfigSignature(routine: Routine | undefined): string {
-  if (!routine) return "";
-  const { nextRunAt: _next, updatedAt: _updated, weekRuns: _week, skippedRuns: _skipped, lastSkippedAt: _lastSkipped, awaySkips: _away, autoPaused: _auto, enabled: _enabled, ...config } = routine as Routine & Record<string, unknown>;
-  return JSON.stringify(config);
-}
 
 /** 2026-11-03 (JC, Grok Bot's routine panel): an existing routine opens in
  * view mode (its settings read-only, [Pause or Resume] [Edit] [trash]); Edit

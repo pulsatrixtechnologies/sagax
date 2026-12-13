@@ -161,3 +161,8 @@ export async function confirmComputerAction(
   if (plan.confirmation !== null && !(await confirm(plan.confirmation))) return null;
   return plan.request;
 }
+
+export function vpsComputerShortId(name: string): string {
+  const suffix = /-([a-f0-9]{12})$/i.exec(name)?.[1];
+  return suffix ? suffix.slice(-8).toLowerCase() : "unknown";
+}

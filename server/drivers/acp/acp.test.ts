@@ -2787,6 +2787,14 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     expect(DEFAULT_ACP_PROMPT_IDLE_MS).toBeGreaterThan(600_000);
   });
 
+  it.each(["heartbeat-only", "slow-output"])("counts useful progress during %s", async mode => {
+    process.env.SAGAX_ACP_PROMPT_IDLE_TIMEOUT_MS = "250";
+    await create(GrokAgentDriver, mode);
+    await instance.adapter.sendTurn({ threadId: "garden", text: "go" });
+    expect(await recorder.until(event => event.type === "turn.completed")).toMatchObject({ ok: mode === "slow-output" });
+    if (mode === "heartbeat-only") expect(recorder.events.find(event => event.type === "runtime.error")).toMatchObject({ stalled: true });
+  });
+
   it("an agent that goes silent mid-answer is failed and closed by the prompt idle guard", async () => {
     process.env.SAGAX_ACP_PROMPT_IDLE_TIMEOUT_MS = "150";
     await create(GrokAgentDriver, "stall-after-text");

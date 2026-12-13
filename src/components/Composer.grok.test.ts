@@ -92,6 +92,9 @@ function type(value: string) {
 }
 
 beforeEach(() => {
+  // Pin is draft-dependent. A previous test's text must not change
+  // the empty menu under either Teach setting.
+  commitDraftText("bot:bot:selected", "");
   setLocale("en");
   setComposerVoiceMode("dictation");
   fixture.dispatch.mockClear();

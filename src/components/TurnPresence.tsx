@@ -148,7 +148,8 @@ export function TurnPresence({
   // stays where the line was for the rest of the turn, revealed the same way
   // over that whole band (D-20261204-015; the bar's circle used to stay the
   // whole turn)
-  if (liveReply) {
+  const stalled = timing?.stalledAt != null && timing.stalledAt >= (since ?? 0);
+  if (liveReply && !stalled) {
     return stop ? (
       <div data-turn-stop-only="" className="turn-presence flex flex-col items-start">
         <div className="group/turn pointer-events-auto flex h-5 w-full items-center">
@@ -178,9 +179,9 @@ export function TurnPresence({
         >
           <BotActivityIndicator
             bot={bot}
-            mode={mode}
-            phrases={startup ? [t(startup.key)] : list}
-            phase={startup?.key ?? phase ?? (list ? `label:${list[0]}` : THINKING_PHASE)}
+            mode={stalled ? "thinking" : mode}
+            phrases={stalled ? [t("chat.step.noProgress")] : startup ? [t(startup.key)] : list}
+            phase={stalled ? "stalled" : startup?.key ?? phase ?? (list ? `label:${list[0]}` : THINKING_PHASE)}
             seed={seed}
             ultracode={ultracode}
             active={phaseNow === "think"}
@@ -188,7 +189,7 @@ export function TurnPresence({
           {phaseNow === "think" && clock != null && (
             <WorkingTimer since={clock} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
           )}
-          {phaseNow === "think" && mode === "thinking" && quietSince != null && <QuietAge since={quietSince} />}
+          {phaseNow === "think" && (stalled || mode === "thinking") && (quietSince != null || stalled) && <QuietAge since={Math.max(quietSince ?? 0, timing?.progressAt ?? 0)} />}
           {stop && <TurnStopButton onStop={stop} />}
         </div>
       )}

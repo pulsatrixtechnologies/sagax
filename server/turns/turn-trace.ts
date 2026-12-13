@@ -13,6 +13,8 @@ const enabled = () => process.env.SAGAX_TURN_TRACE === "1";
 const MAX_CLOCKS = 500;
 
 interface TurnClock {
+  progressAt?: number;
+  stalledAt?: number;
   queuedAt?: number;
   startedAt?: number;
   wakeAt?: number;
@@ -70,6 +72,10 @@ export function turnTimingOf(row: TurnClock): TurnTiming {
     from === undefined || to === undefined ? undefined : Math.max(0, Math.round(to - from));
   const origin = row.queuedAt ?? row.startedAt;
   const timing: TurnTiming = {};
+  if (row.settledAt === undefined && row.progressAt !== undefined) {
+    timing.progressAt = row.progressAt;
+    if (row.stalledAt !== undefined) timing.stalledAt = row.stalledAt;
+  }
   if (row.wakeAt !== undefined && row.engineAt === undefined && row.firstAt === undefined && row.settledAt === undefined) {
     timing.wakeAt = row.wakeAt;
     if (row.toolsAt !== undefined) timing.toolsAt = row.toolsAt;
@@ -85,6 +91,16 @@ export function turnTimingOf(row: TurnClock): TurnTiming {
   const totalMs = ms(origin, row.settledAt);
   if (totalMs !== undefined) timing.totalMs = totalMs;
   return timing;
+}
+
+/** Publish at the quiet watch cadence, never once per token. */
+export function notePromptProgress(threadId: string, progressAt: number, stalled: boolean): void {
+  const row = clocks.get(threadId);
+  if (!row || row.settledAt !== undefined) return;
+  if (row.progressAt === progressAt && (row.stalledAt !== undefined) === stalled) return;
+  row.progressAt = progressAt;
+  row.stalledAt = stalled ? progressAt : undefined;
+  publish(threadId, row);
 }
 
 function publish(threadId: string, row: TurnClock): void {

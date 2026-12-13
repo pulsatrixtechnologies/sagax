@@ -129,7 +129,7 @@ function call(route: ReturnType<typeof createUserPreferenceRoutes>, input: { met
   const res = {} as never;
   return route({
     req: { headers: { "content-type": input.type ?? "application/json" } } as never,
-    res, url: new URL(`http://x${input.path ?? USER_PREFERENCES_PATH}`), path: input.path ?? USER_PREFERENCES_PATH, method: input.method,
+    res, url: new URL(`http://x${input.path ?? USER_PREFERENCES_PATH}`), path: input.path?.split("?")[0] ?? USER_PREFERENCES_PATH, method: input.method,
     auth: input.auth as never,
     json: ((_res: unknown, status: number, body: unknown) => { answer = { status, body }; }) as never,
     readBody: (async () => input.body) as never,
@@ -218,4 +218,58 @@ describe("the preferences frame", () => {
     // every other frame is someone else's business
     expect(preferencesFrameAllowed({ kind: "bot" }, BOB)).toBe(true);
   });
+});
+
+it("syncs explicit pins in insertion order without drafts, duplicate pins or another person's texts", () => {
+  const dir = mkdtempSync(join(tmpdir(), "garden-pins-"));
+  try {
+    const desktop = createUserPreferenceStore(dir);
+    desktop.put(ADA, { "omb-drafts": "Rose", "omb-draft-attachments": "Tulip" });
+    expect(desktop.promptPins(ADA)).toEqual([]);
+    desktop.promptPins(ADA, { text: "Fern", pinned: true });
+    desktop.promptPins(ADA, { text: "Iris", pinned: true });
+    desktop.promptPins(ADA, { text: "Fern", pinned: true });
+    desktop.put(ADA, {});
+    const phone = createUserPreferenceStore(dir);
+    expect(phone.promptPins(ADA)).toEqual(["Fern", "Iris"]);
+    expect(phone.promptPins(BOB)).toEqual([]);
+    expect(phone.promptPins(ADA, { text: "Fern", pinned: false })).toEqual(["Iris"]);
+    phone.remove(ADA);
+    expect(phone.promptPins(ADA)).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("reads pins on a second device without accepting drafts or a caller-supplied owner", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "garden-sync-"));
+  try {
+    const route = createUserPreferenceRoutes({ store: createUserPreferenceStore(dir), organization: () => true });
+    const path = USER_PREFERENCES_PATH + "?view=promptPins";
+    const auth = { kind: "session", session: { principalId: ADA } };
+    expect(await call(route, { path, auth, method: "PATCH", body: { text: "Rose" } })).toMatchObject({ status: 400 });
+    await call(route, { path, auth, method: "PATCH", body: { text: "Iris", pinned: true, principalId: BOB } });
+    expect(await call(route, { path, auth, method: "GET" })).toMatchObject({ body: ["Iris"] });
+    expect(await call(route, { path, auth: { kind: "session", session: { principalId: BOB } }, method: "GET" })).toMatchObject({ body: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("bounds each person's pins without evicting earlier choices or blocking removal", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pin-limit-"));
+  try {
+    const store = createUserPreferenceStore(dir);
+    const route = createUserPreferenceRoutes({ store, organization: () => true });
+    const pin = (text: string) => call(route, { method: "PATCH", path: USER_PREFERENCES_PATH + "?view=promptPins",
+      auth: { kind: "session", session: { principalId: ADA } }, body: { text, pinned: true } });
+    expect(await pin("a".repeat(8193))).toMatchObject({ status: 413 });
+    for (let i = 0; i < 50; i++) store.promptPins(ADA, { text: String(i), pinned: true });
+    expect(await pin("0")).toMatchObject({ status: 200 });
+    expect(await pin("extra")).toMatchObject({ status: 413 });
+    expect(store.promptPins(ADA)[0]).toBe("0");
+    store.promptPins(ADA, { text: "0", pinned: false });
+    expect(await pin("0")).toMatchObject({ status: 200 });
+    expect(store.promptPins(ADA).at(-1)).toBe("0");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

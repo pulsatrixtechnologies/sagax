@@ -22,6 +22,22 @@ The panel, host and window tests live in `src/components/quick-bar/` and
 
 ## Local and realtime calls
 
+Live and the call brain read the active conversation path through
+`server/voice/call-context.ts`. A personal server is one account
+(`oneAccount`): a line typed at the computer or from any paired device is
+the caller's own, whichever key that device stored on it, so no line is
+left out for its author. An organization server matches attributed
+messages by the person's chat key, the same on each of their devices: a
+line attributed to any other key is left out with the replies linked to
+it, and a caller whose key is unknown keeps unattributed text only. Call
+summaries require a verified account, bot and thread. Only a Live title or
+the points and commitments of a completed phone call can enter history.
+
+“Messages at call start” counts eligible lines after filtering and
+deduplication. If none qualify, the call starts with no history even
+when the count is positive. The current spoken request still reaches
+the call brain when the count is zero.
+
 A desktop or web call follows the bot's effective speech choice for the
 person. A selected computer or compatible speech server speaks the bot's
 own reply on the call's speech socket (`GET /voice/speech`, "Streaming

@@ -9,6 +9,15 @@ import { ROUTINE_CONVERSATION_HEADER } from "../../../shared/wire";
 import { t } from "@/lib/i18n";
 import type { DispatchEnv } from "./dispatch-types";
 
+function roomSteerNotice(reason: unknown): string {
+  switch (reason) {
+    case "speaker": return t("composer.queued.roomSteerSpeaker");
+    case "engine": return t("composer.queued.roomSteerEngine");
+    case "turn": return t("composer.queued.roomSteerTurn");
+    default: return t("composer.queued.roomSteerHeld");
+  }
+}
+
 export function dispatchRoutinesEffects(action: Action, env: DispatchEnv): void {
   const {
     rawDispatch, stateRef, showError, olderPagesInFlight, waitForExecutionSettings,
@@ -192,7 +201,7 @@ export function dispatchRoutinesEffects(action: Action, env: DispatchEnv): void 
                   type: "notice",
                   notice: body.blockedBy === "images"
                     ? { kind: "steer-images", botName: null }
-                    : { kind: "note", botName: null, text: t("composer.queued.roomSteerHeld") },
+                    : { kind: "note", botName: null, text: roomSteerNotice(body.blockedBy) },
                 });
               }
               action.onSettled?.();

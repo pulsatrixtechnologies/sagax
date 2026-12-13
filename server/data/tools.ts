@@ -27,6 +27,7 @@ import {
 import { compileToolSchema, schemaProblems } from "../mcp/mcp-schema-validator.ts";
 import { downloadGuarded } from "./download.ts";
 import type { DataSheetStore } from "./sheet.ts";
+import { materialiseTableCard } from "./table-card.ts";
 import { atExportPath } from "./export-path.ts";
 import { quoteIdent, quoteLiteral, resultRelation, tableIdentifierParts, tableNameFrom } from "./identifiers.ts";
 import { queryRelation, singleStatement, type Token } from "./sql-statements.ts";
@@ -947,9 +948,7 @@ export async function showCard(context: DataContext, input: ShowInput, onCardRea
     let patch: Partial<DataCard>;
     if (kind === "table") {
       const limit = Math.min(Math.max(1, Math.trunc(input.limit ?? DATA_LIMITS.showTableRowsMax)), DATA_LIMITS.showTableRowsMax);
-      const materialised = await ctx.database.materialise(`SELECT * FROM ${from} LIMIT ${limit}`, resultName, runOptions(ctx));
-      // Exactly `limit` rows kept means the source may hold more.
-      const truncated = materialised.rowCount >= limit;
+      const { result: materialised, truncated } = await materialiseTableCard(ctx.database, from, resultName, limit, runOptions(ctx));
       if (truncated) warnings.push(`The card keeps the first ${limit.toLocaleString("en-US")} rows.`);
       patch = { result: resultName, columns: materialised.columns, rowCount: materialised.rowCount, truncated, chart: undefined, vegaLite: undefined, reduction: undefined };
     } else if (input.chart) {

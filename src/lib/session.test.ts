@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  defaultDeviceLabel, BROWSER_SIGN_IN_FAILED, cloudOwnerOf, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
+  BROWSER_SIGN_IN_FAILED, cloudOwnerOf, defaultDeviceLabel, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
   takeBrowserSignInFromLocation, takeInvitedEmailFromLocation, takePairingCodeFromLocation, takeSignInErrorFromLocation, type EnvironmentDescriptor,
 } from "./session";
 import { UNKNOWN_SESSION_RETRIES } from "../../shared/session-refusal";
@@ -414,4 +414,10 @@ it("uses the desktop brand only inside the desktop bridge", () => {
     expect(defaultDeviceLabel(ua)).toBe("Sagax on Windows");
     expect(defaultDeviceLabel("Mac OS X Chrome/123")).toBe("Sagax on Mac");
   } finally { vi.unstubAllGlobals(); }
+});
+
+// Mobile Edge also advertises the underlying browser.
+it("names Edge before matching Chrome or Safari on phones", () => {
+  expect(defaultDeviceLabel("Android Chrome/127 Mobile Safari/538 EdgA/127")).toBe("Edge on Android");
+  expect(defaultDeviceLabel("iPhone EdgiOS/127 Mobile Safari/606")).toBe("Edge on iPhone");
 });

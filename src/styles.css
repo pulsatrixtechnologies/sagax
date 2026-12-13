@@ -432,6 +432,8 @@
   --color-call-hangup: #d32f2f;
   --color-call-hangup-ink: #ffffff;
   --animate-panel-in: panel-in var(--transition-duration-ui) var(--ease-out-quint);
+  /* a side panel leaving (a page's mode panel): one step shorter than its way in */
+  --animate-panel-out: panel-out var(--transition-duration-micro) var(--ease-exit) forwards;
   --animate-workspace-in: workspace-in var(--transition-duration-ui) var(--ease-out-quint);
   /* menus and popovers (MenuMotion.tsx): in at `fast`, out at `instant` */
   --animate-pop-in: pop-in var(--transition-duration-fast) var(--ease-out-quint);
@@ -3462,8 +3464,10 @@ body {
    its controls keep their own rings (#2136). The keyboard shortcuts sheet's
    list takes focus the same way, so the arrows scroll it (#4097), and so
    does a modal of the bot page when it opens (#4470), and the mascot picker
-   under the mascot (#5369). The Inbox tray takes focus as a whole on a
-   keyboard open: its open request wears the ring instead (D-20261212-052). */
+   under the mascot (#5369), and the side panel of an open page's mode.
+   The Inbox tray takes focus as a whole on a keyboard open: its open
+   request wears the ring instead (D-20261212-052). */
+[data-page-side]:focus-visible,
 [data-bot-profile-page]:focus-visible,
 [data-bot-page-modal]:focus-visible,
 [data-mascot-picker-popover]:focus-visible,
@@ -3864,6 +3868,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   from { transform: translateX(28px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
+@keyframes panel-out {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(28px); opacity: 0; }
+}
 /* A page's detail panel (DetailPanel.tsx) slides in, never under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   .detail-panel { animation: none; }
@@ -3982,7 +3990,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
     animation: motion-fade-in var(--transition-duration-fade) linear both !important;
   }
-  :is(.animate-pop-out, .animate-card-fade-out, .hover-card-out) {
+  :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
     animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
   }
   :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
@@ -4543,7 +4551,7 @@ html[data-animations-paused] *::after {
 :root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
   animation: motion-fade-in var(--transition-duration-fade) linear both !important;
 }
-:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-card-fade-out, .hover-card-out) {
+:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
   animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
 }
 :root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
@@ -6533,4 +6541,32 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 :root[data-reduced-motion="true"] .read-aloud-loading { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .read-aloud-loading { animation: none; }
+}
+
+/* Direct chat keeps its touch controls visible. Put both kinds of bar
+   below the bubble so neither the buttons nor the time take text width. */
+@media (max-width: 767.98px) {
+  [data-transcript-viewport] [data-chat-bubble],
+  [data-exchange-chrome] [data-chat-bubble] {
+    min-width: 0;
+    max-width: 100%;
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end > [data-chat-bubble] {
+    max-width: min(88%, calc(100% - 44px));
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) :is(.justify-start, .justify-end):has(> [data-chat-bubble]) {
+    flex-direction: column;
+    align-items: flex-start;
+    row-gap: 2px;
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end:has(> [data-chat-bubble]) {
+    align-items: flex-end;
+  }
+  [data-exchange-chrome] [data-side] > :has(> [data-chat-bubble]) > span,
+  [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
+    order: 1;
+    align-self: auto;
+    flex-direction: row;
+    align-items: center;
+  }
 }

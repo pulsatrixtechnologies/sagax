@@ -89,7 +89,7 @@ async function world() {
     await expect.poll(() => existsSync(file), { timeout: 20_000 }).toBe(true);
     return JSON.parse(readFileSync(file, "utf8"));
   };
-  return { org, api, base, a, b, chief, shared, newBot, botsOf, messages, reads, incidentsOf, crash, dump, close: async () => { await org.close(); removeTempDir(dir); } };
+  return { org, api, base, a, b, chief, shared, beck, crashNext: () => writeFileSync(flag, "1"), newBot, botsOf, messages, reads, incidentsOf, crash, dump, close: async () => { await org.close(); removeTempDir(dir); } };
 }
 
 it.skipIf(process.platform === "win32")("a failed run in a person's conversation with a shared bot is reported to that person's Primary Bot, never the owner's", async () => {
@@ -171,3 +171,33 @@ it.skipIf(process.platform === "win32")("a person without a Primary Bot is told 
     await w.close();
   }
 }, 120_000);
+
+// The owner places the shared bot, then leaves. A real failing room turn
+// must still carry the admitted writer through to the report (#7396).
+it.skipIf(process.platform === "win32")("the writer hears of the room failure after the bot owner leaves", async () => {
+  const w = await world();
+  try {
+    const { api, a, b, shared, chief } = w;
+    const helper = await w.newBot(b, "Helper", true);
+    const name = "Moon harbor";
+    const made = await api("POST", "/api/groups", a, {
+      name, memberIds: [shared.id], humanIds: [w.beck.principalId],
+      setup: { defaultResponder: { kind: "member", botId: shared.id } },
+    });
+    expect(made.status).toBe(201);
+    const room = made.body.group;
+    expect((await api("POST", `/api/groups/${room.id}/leave`, a, {})).status).toBe(200);
+    w.crashNext();
+    expect((await api("POST", `/api/groups/${room.id}/messages`, b, {
+      threadId: room.threadId, text: REQUEST, sendId: randomUUID(),
+    })).status).toBe(202);
+    await expect.poll(() => w.incidentsOf(b, helper.id), { timeout: 20_000 }).toBeTruthy();
+    const incidents = (await w.incidentsOf(b, helper.id))!;
+    expect((await w.messages(b, incidents)).some((line) => line.threadRef?.threadId === room.threadId)).toBe(true);
+    expect(await w.incidentsOf(a, chief.id)).toBeUndefined();
+    const outside = await w.reads(a);
+    for (const detail of [name, room.threadId, REQUEST]) expect(outside.includes(detail)).toBe(false);
+  } finally {
+    await w.close();
+  }
+}, 60_000);

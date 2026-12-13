@@ -147,7 +147,7 @@ describe("configuration boundaries", () => {
   });
 
   it("accepts only known Fish Audio speech models", () => {
-    for (const fishModel of ["s2.1-pro", "s2.1-pro-free"]) {
+    for (const fishModel of ["s2.1-pro", "s2.1-pro-free", "s3-pro-free"]) {
       expect(parseConfigPatch({ tts: { fishModel } }).tts).toEqual({ fishModel });
     }
     expect(() => parseConfigPatch({ tts: { fishModel: "s1" } })).toThrow("fishModel");
@@ -2585,14 +2585,24 @@ describe("loadConfig with an unusable config.json", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("names the file and the failing field when one schema error drops the whole file", () => {
-    // threads without maxConcurrentPerBot fails the stored schema, which drops
-    // every other section (here: the Claude instance) along with it.
+  // Startup recovery must preserve valid siblings without rewriting the source file.
+  it("ignores only a malformed voice setting on disk", () => {
+    const raw = JSON.stringify({ tts: { provider: "fish", fishModel: "missing-model" }, threads: { maxConcurrentPerBot: 4 } });
+    writeFileSync(path, raw);
+    expect(loadConfig()).toMatchObject({ tts: { provider: "fish" }, threads: { maxConcurrentPerBot: 4 } });
+    expect(loadConfig().tts?.fishModel).toBeUndefined();
+    expect(readFileSync(path, "utf8")).toBe(raw);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain("missing-model");
+  });
+
+  it("names the missing field and preserves unrelated instances", () => {
+    // A missing required field still invalidates its section.
     writeFileSync(path, JSON.stringify({
       instances: { claude: { driver: "claudeAgent", displayName: "Claude (work)" } },
       threads: { eventLogMaxBytes: 1_000_000 },
     }));
-    expect(loadConfig().instances).toBeUndefined();
+    expect(loadConfig().instances?.claude?.driver).toBe("claudeAgent");
     expect(warn).toHaveBeenCalledTimes(1);
     const message = String(warn.mock.calls[0]?.[0]);
     expect(message).toContain(path);

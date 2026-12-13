@@ -10,6 +10,7 @@ import type { BotUpdatePatch } from "../bot-patch-queue";
 import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
+import type { EngineDiagnostic } from "../../../shared/engine-cli-reason";
 import type { ModelListIssue } from "../../../shared/azure-openai";
 import type { TurnDigest } from "../../../shared/digest";
 import type { MessageReaction } from "../../../shared/reactions";
@@ -943,7 +944,7 @@ export interface ConfigStatus {
     baseUrl?: string;
     model?: string;
     /** Fish Audio speech model; present only while Fish is the provider. */
-    fishModel?: "s2.1-pro" | "s2.1-pro-free";
+    fishModel?: import("../../../shared/fish-models").FishTtsModel;
     /** ElevenLabs voice comes with Cloud Pro; no key is saved. */
     included?: boolean;
     /** Which voice keys are saved, whatever the engine (2026-10-14). Grok
@@ -1185,9 +1186,8 @@ export interface InstanceInfo {
   /** The enrolled organisation's desktop policy does not allow bots to run on
    * this instance: shown, but disabled, with the server's reason. */
   policy?: { organizationName: string; reason: string };
-  snapshot: {
+  snapshot: EngineDiagnostic & {
     state: "available" | "unavailable";
-    reason?: string;
     authenticated?: boolean;
     chatgptPlan?: boolean;
     authenticationUnavailableReason?: string;
@@ -1213,16 +1213,11 @@ export interface InstanceInfo {
     keyPaid?: boolean;
     /** Per-model reasoning levels and default (shared/model-capabilities.ts). */
     effortLevels?: EffortLevel[]; defaultEffort?: EffortLevel }> };
-  capabilities?: {
-    computerMcp?: boolean;
-    agentsMcp?: boolean;
-    browserMcp?: boolean;
-    images?: boolean;
+  capabilities?: import("../../../shared/recovery-compatibility").RecoveryCapabilities & {
     effortLevels?: readonly EffortLevel[];
     modelVariants?: boolean;
     /** the engine keeps a live session and takes a message mid-turn */
     queueing?: boolean;
-    localComputerMcp?: boolean;
     /** This engine can answer a bounded review prompt without changing the
      * bot's active conversation. */
     approvalReview?: boolean;

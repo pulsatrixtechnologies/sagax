@@ -51,3 +51,12 @@ describe("openExternalLink (Manage on Grok, Connect cards)", () => {
     warn.mockRestore();
   });
 });
+
+it("checks browser destinations while retaining local pages, calls and mail", async () => {
+  const open = vi.fn();
+  vi.stubGlobal("window", { open, location: { href: "https://studio.example/chat" } });
+  for (const url of [" java\nscript:void(0)", "data:text/plain,note", "file:///draft", "https://alias@studio.example", "tel:abc", "/notes", "tel:555-0147", "mailto:desk@example.org"]) {
+    await openExternalLink(url);
+  }
+  expect(open.mock.calls.map(([url]) => url)).toEqual(["https://studio.example/notes", "tel:5550147", "mailto:desk@example.org"]);
+});

@@ -187,6 +187,19 @@ describe("CodexDriver turns (fake app-server)", () => {
     scratch = mkdtempSync(join(tmpdir(), "omb-codex-test-"));
   });
 
+  it("keeps the clock out of the Codex title", async () => {
+    const { turnClockNote } = await import("../turns/turn-clock.ts");
+    await create();
+    const dump = join(scratch, "title-input.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    const clock = turnClockNote(new Date(0), "UTC");
+    await instance.adapter.sendTurn({ threadId: "orchard", text: `${clock}\n\nPlan a garden` });
+    await recorder.until((event) => event.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    const start = seen.calls.find((call: { method: string }) => call.method === "turn/start");
+    expect(start.params.input).toEqual([{ type: "text", text: `Plan a garden\n\n${clock}` }]);
+  });
+
   it("refuses native selection before a Codex prompt, including resumed Full-access turns", async () => {
     const dump = join(scratch, "scope-refused.json"); process.env.FAKE_CODEX_DUMP = dump;
     await create({ fullAuto: true, environment: { HOME: scratch, CODEX_HOME: join(scratch, ".codex") } });
@@ -759,8 +772,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       input: 7,
       output: 3,
       cachedInput: 4,
-      // the last call's prompt and the window it sat in
-      contextTokens: 7,
+      // The last call's answer fills the window too: 7 of prompt plus 3 of answer is 10.
+      contextTokens: 10,
       contextWindow: 272000,
     });
     expect(recorder.events.filter((event) => event.itemId === "w1")).toMatchObject([

@@ -6,6 +6,8 @@
 // never learns this computer's connection. No file, environment variable or
 // HTTP route supplies it.
 
+import { desktopParent } from "../parent-port.ts";
+
 export const LOCAL_COMPUTER_MESSAGE = "sagax:local-computer";
 
 type ParentPort = {
@@ -38,7 +40,7 @@ function receive(raw: unknown): boolean {
 export function listenForDesktopComputer(
   // SAFETY: Electron's utility-process runtime is the only environment that
   // supplies parentPort; plain Node intentionally leaves it absent.
-  port: ParentPort | undefined = (process as NodeJS.Process & { parentPort?: ParentPort }).parentPort,
+  port: ParentPort | undefined = desktopParent,
 ): boolean {
   if (!port) return false;
   listening = true;

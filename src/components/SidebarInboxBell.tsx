@@ -2,8 +2,7 @@
 // before Connect apps and the same round button (FootRoundButton).
 // [D-20261212-052] It opens the Inbox as a tray above it, on Waiting, and
 // closes it again (src/lib/inbox-tray.ts; the tray is approvals/InboxTray.tsx).
-// A keyboard press moves focus into the tray; a click moves none. Its badge, in the
-// iOS manner (a filled pill at the top right, bold digits, "99+" above 99,
+// Its badge, in the iOS manner (a filled pill at the top right, bold digits, "99+" above 99,
 // nothing at zero), is the Waiting tab's own number: the requests waiting on
 // the person (the server's count) and the notices (inboxWaitingTotal). The
 // digits roll to a new count (RollingNumber, #7265).
@@ -52,8 +51,7 @@ export function SidebarInboxBell({ bare = false }: { bare?: boolean }) {
       aria-haspopup="true"
       aria-expanded={open}
       title={label}
-      // a click that comes from Enter or Space carries no pointer detail
-      onClick={(event) => toggleInboxTray({ focus: event.detail === 0 })}
+      onClick={() => toggleInboxTray()}
     >
       <Bell size={18} strokeWidth={2} aria-hidden="true" />
       <InboxBadge count={count} />

@@ -93,6 +93,8 @@ const support: AcpSupport = {
   // A live resume retains the original MCP registrations.
   restartOnMcpChange: true,
   resumeMethod: "resume",
+  // A new process resuming a session opened under an older app bearer still sends that bearer.
+  freshSessionOnBearerChange: true,
   clientFileSystem: true,
   redactStderr: true,
   sanitizeToolPayload: true,
@@ -249,7 +251,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
         // A failed first install has no promoted executable yet. Preserve
         // why it failed across closing/reopening setup in this app session.
         return snapshot.state === "unavailable" && installFailure
-          ? { ...snapshot, reason: installFailure }
+          ? { ...snapshot, reason: installFailure, reasonCode: undefined }
           : snapshot;
       },
       ...(antigravityManagedInstallAvailable()

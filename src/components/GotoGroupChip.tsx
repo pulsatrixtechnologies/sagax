@@ -20,17 +20,7 @@ import { ConversationLink } from "./ConversationLink";
 import { useMenuMotion } from "./MenuMotion";
 import { AnchoredPopover } from "./AnchoredPopover";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE } from "./menu-look";
-
-/** The top of the composer docked over this chat, when there is one: the
- * list opens above it instead of under it (2026-11-02, cut off by the
- * composer). Found from the chip itself, so each pane uses its own. */
-function composerFloor(anchor: HTMLElement): number | null {
-  for (let node: HTMLElement | null = anchor.parentElement; node; node = node.parentElement) {
-    const dock = node.querySelector<HTMLElement>("[data-composer-dock]");
-    if (dock && !dock.contains(anchor)) return dock.getBoundingClientRect().top;
-  }
-  return null;
-}
+import { composerFloor } from "@/lib/composer-floor";
 
 const MAX_FACES = 3;
 

@@ -89,7 +89,7 @@ export async function writeUploadPart(req: IncomingMessage, file: string, offset
 export function uploadPartOf(req: IncomingMessage, maxBytes: number): { offset: number; total: number; length: number } {
   const query = new URL(req.url ?? "/", "http://localhost").searchParams;
   const offset = Number(query.get("offset")), total = Number(query.get("total")), length = Number(req.headers["content-length"]);
-  if (!Number.isSafeInteger(total) || total <= 0 || total > maxBytes) throw failure("Select a backup containing no more than 10 GB of workspace data.", 413);
+  if (!Number.isSafeInteger(total) || total <= 0 || total > maxBytes) throw failure("Select a backup containing no more than 50 GB of workspace data.", 413);
   if (!query.has("offset") || !Number.isSafeInteger(offset) || offset < 0 || offset >= total) throw failure("Invalid backup upload.");
   if (!Number.isSafeInteger(length) || length <= 0 || length > MAX_UPLOAD_PART_BYTES || offset + length > total) throw failure("Invalid backup upload.", 413);
   return { offset, total, length };

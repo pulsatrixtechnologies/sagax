@@ -51,7 +51,7 @@ import { providerIconPatchSchema, withInstanceIcon } from "../engines/provider-i
 import { isLoopbackHost, isProxied, type RequestAuth } from "../auth/request-auth.ts";
 import { permissionRefusal, type PermissionKey } from "../../shared/permissions.ts";
 import { providerIconError } from "../../shared/provider-icon.ts";
-import { PASS, type RouteHandler } from "./table.ts";
+import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 type BusyBot = {
   id: string;
@@ -332,12 +332,26 @@ export async function instancesInView(
     organization ? deps.memberInstanceView(instance, viewer) : deps.clientInstanceView(instance));
 }
 
+/** The click updates only the registered tool. The body cannot supply a command or path. */
+async function updateInstanceTool(deps: InstancesRouteDeps, instanceId: string, { req, res, readBody, json }: RouteContext) {
+  if (!isJsonContentType(req)) {
+    return json(res, 415, { error: "content-type must be application/json" });
+  }
+  await readBody(req);
+  if (!deps.cliToolUpdate) return json(res, 404, { error: "no such provider instance" });
+  const outcome = await deps.cliToolUpdate.start(instanceId, true);
+  if (!outcome.ok) return json(res, outcome.status, { error: outcome.error });
+  deps.registry.forgetSnapshots();
+  return json(res, 200, { ok: true, version: outcome.version });
+}
+
 export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
   const proxied = deps.isProxied ?? isProxied;
   const loopbackHost = deps.isLoopbackHost ?? isLoopbackHost;
   const runClaudeUpdate = deps.updateClaudeCli ?? updateClaudeCli;
 
-  return async ({ req, res, url, path, method, auth, json, readBody }) => {
+  return async (context) => {
+    const { req, res, url, path, method, auth, json, readBody } = context;
     if (path !== "/api/instances" && !path.startsWith("/api/instances/")) return PASS;
 
     // ── provider instances (model picker) ──
@@ -636,21 +650,8 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
       }
     }
 
-    // A command-line tool the person installed. The POST is the click.
-    // The body cannot name a command or a path. Claude and the engines
-    // Sagax already updates stay on their own routes.
     const cliToolUpdate = /^\/api\/instances\/([\w.-]+)\/cli-tool-update$/.exec(path);
-    if (method === "POST" && cliToolUpdate) {
-      if (!isJsonContentType(req)) {
-        return json(res, 415, { error: "content-type must be application/json" });
-      }
-      await readBody(req);
-      if (!deps.cliToolUpdate) return json(res, 404, { error: "no such provider instance" });
-      const outcome = await deps.cliToolUpdate.start(cliToolUpdate[1], true);
-      if (!outcome.ok) return json(res, outcome.status, { error: outcome.error });
-      deps.registry.forgetSnapshots();
-      return json(res, 200, { ok: true, version: outcome.version });
-    }
+    if (method === "POST" && cliToolUpdate) return updateInstanceTool(deps, cliToolUpdate[1], context);
 
     // ── per-instance settings (CLI/account or API tool support) ──
     // PATCH /api/instances/:id {cli: "/path/to/cli" | ""} — "" reverts to the

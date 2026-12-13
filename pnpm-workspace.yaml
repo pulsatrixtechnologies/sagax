@@ -20,6 +20,9 @@ onlyBuiltDependencies:
   - esbuild
 overrides:
   cross-spawn: 7.1.1
+  # asar 3 promisifies the old glob callback. asar 4 awaits the new API.
+  "@electron/asar": 4.3.4
+  glob: 14.0.6
   "tar@<8.0.4": 8.0.4
   # 7.30.1 closes the open undici advisories. undici 6 stays on its own line.
   "undici@>=7.0.0 <7.30.1": 7.30.1

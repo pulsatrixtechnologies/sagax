@@ -1,9 +1,9 @@
 // The pinned agent-browser release the harness downloads for the bots'
-// browser (docs/plans/browser-engine.md). Digests were computed from the
-// official GitHub assets on 2026-10-03, except the explicitly versioned Windows
+// browser (docs/plans/browser-engine.md). Digests were read from the official
+// GitHub release on 2026-12-12, except the explicitly versioned Windows
 // vendor build below. Update pins through a reviewed native end-to-end run.
 // The Dockerfile retains the official Linux version.
-export const AGENT_BROWSER_VERSION = "0.38.2";
+export const AGENT_BROWSER_VERSION = "0.45.0";
 export const WINDOWS_BROWSER_VERSION = "0.36.0-patched.1";
 
 export interface AgentBrowserReleaseAsset {
@@ -22,33 +22,33 @@ export interface AgentBrowserReleaseAsset {
 const RELEASES = new Map<string, AgentBrowserReleaseAsset>([
   [
     "darwin-arm64",
-    { target: "darwin-arm64", asset: "agent-browser-darwin-arm64", sha256: "8168b86ab5d94be8f670992dfe4fe1445016518a864b48bda105e64142e7cbf9", bytes: 15570496 },
+    { target: "darwin-arm64", asset: "agent-browser-darwin-arm64", sha256: "bdd665cddefcc61488e0ffe383d7aee33d47b7a6b5b36dc75ae10d1e827826f7", bytes: 20087232 },
   ],
   [
     "darwin-x64",
-    { target: "darwin-x64", asset: "agent-browser-darwin-x64", sha256: "787cb40e086a188d0bb13ff29a99a0b2380aff3aa5e8600b8f8131a0b98ca69c", bytes: 17210352 },
+    { target: "darwin-x64", asset: "agent-browser-darwin-x64", sha256: "4696167af4c90394c1cd1da78d461f39bd074d3e0d686ac57cf67b29e28b2171", bytes: 22157960 },
   ],
   [
     "linux-arm64",
-    { target: "linux-arm64", asset: "agent-browser-linux-arm64", sha256: "690c02d952de8497bba4f8cc58b59acbf27dc27b346755869b518f4b411c7f40", bytes: 15633664 },
+    { target: "linux-arm64", asset: "agent-browser-linux-arm64", sha256: "dcdab91ae7ce8ee3bd6a189e3e5ce41b8f713e4b07c25cb18506b984960cd224", bytes: 20192928 },
   ],
   [
     "linux-musl-arm64",
-    { target: "linux-musl-arm64", asset: "agent-browser-linux-musl-arm64", sha256: "eafeca9ca0fdb2fa2aa60c4554723348c739656b0ddba0d82ff654d4d33311b1", bytes: 15418440 },
+    { target: "linux-musl-arm64", asset: "agent-browser-linux-musl-arm64", sha256: "d219949cf44801cc9146fd346849970d858458eec8f49bcfe53c475f7c392fb3", bytes: 19941768 },
   ],
   [
     "linux-musl-x64",
-    { target: "linux-musl-x64", asset: "agent-browser-linux-musl-x64", sha256: "993d462f4dcfc19860d93a6521a452eba4502bfc449fe0120303c2ccb998e675", bytes: 17863544 },
+    { target: "linux-musl-x64", asset: "agent-browser-linux-musl-x64", sha256: "2f546d64dcf5faca94b8b98effa78233ffe25de1d7b78c8392ac444e6e9858b3", bytes: 22935512 },
   ],
   [
     "linux-x64",
-    { target: "linux-x64", asset: "agent-browser-linux-x64", sha256: "a54b765192db774666f0513fa8b545a298753b6f29e73bcdf4a1e78f18e7c0e1", bytes: 18084048 },
+    { target: "linux-x64", asset: "agent-browser-linux-x64", sha256: "5eff2baaabb337ec728e4571ccfb228ad1fb6babce529fcaf7a6062fcdec6087", bytes: 23180784 },
   ],
   [
     "win32-x64",
     {
-      // Upstream 0.38.2 still lacks PR #1781 (open on 2026-10-03)'s Windows cold-start fix.
-      // Retain the native-verified revision until its replacement is tested.
+      // The Windows cold-start fix was closed unmerged, and no release through
+      // 0.45.0 notes it. Keep the reviewed vendor build until a replacement is tested.
       // Hosted on our own vendor release (docs/browser-packaging.md).
       target: "win32-x64", version: WINDOWS_BROWSER_VERSION,
       asset: `agent-browser-win32-x64-${WINDOWS_BROWSER_VERSION}.exe`,

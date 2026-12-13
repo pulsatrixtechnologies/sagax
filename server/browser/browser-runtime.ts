@@ -1,6 +1,6 @@
 import { killCliTree, spawnCli } from "../procs.ts";
 import { scrubHeldSecrets } from "../../shared/redact.ts";
-import { DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, isPageBlockNote, OBSERVE_PAGE_SCRIPT, pageBlock, pageBlockNote, parsePageState, READ_OPEN_PAGE_ONLY, readsAroundBrowser, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
+import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, isPageBlockNote, OBSERVE_PAGE_SCRIPT, pageBlock, pageBlockNote, parsePageState, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
 import { randomBytes } from "node:crypto";
 import { aimOf, FILL_CREDENTIAL_TOOL, FILL_CREDENTIAL_TOOL_SPEC, formPostsOnly, formStaysOnOrigin, LOGIN_MODE, parseEvalArray, parseEvalObject, parseFillArguments, parseProbe, parseWrite, probeScript, problemText, SecretRedactor, writeScript, type FillRequest, type LoginRequest } from "../vault/credential-fill.ts";
 import { noteFilledSecret } from "../vault/filled-secret-guard.ts";
@@ -770,9 +770,9 @@ export class BrowserRuntime {
     if (method === "tools/call" && toolNameOf(params) === "agent_browser_set_headers" && signatureHeaderSet(params)) {
       return toolText("The visit signature is not a header a tool sets. A saved login uses request_login, and the value stays hidden.", true);
     }
-    // agent_browser_read with a `url` fetches around the browser and its
-    // egress gate; it reads the open page only (upstream port).
-    if (method === "tools/call" && readsAroundBrowser(params)) return toolText(READ_OPEN_PAGE_ONLY, true);
+    // A read of another address, or a saved flow, leaves the browser and its
+    // egress gate. Both are refused; a read stays on the open page.
+    const aroundBrowser = method === "tools/call" ? aroundBrowserRefusal(params) : null; if (aroundBrowser) return toolText(aroundBrowser, true);
     // A call that arrives while its idle browser closes waits, then reopens
     // it. Without one, nothing is awaited: the call is counted in the same
     // turn of the event loop, so no idle close can start under it.

@@ -544,6 +544,7 @@ import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./us
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
 import { billsEachUse, LimitFailoverStore, personOwnAccount, staysOnComputerModel } from "./usage/limit-failover.ts";
+import { createLimitFailoverStore, limitAfterResetMs } from "./usage/limit-failover-store.ts";
 import { createLimitFailoverHost, limitBackupRefusedText, type AccountRetry } from "./usage/limit-failover-host.ts";
 import { sendBlockFor } from "../shared/send-state.ts";
 import { repeatsShownFailure } from "../shared/failure-dedup.ts";
@@ -16284,15 +16285,7 @@ function turnFailureCause(event: { threadId: string; turnId?: string; ok: boolea
 // An engine whose usage limit refuses a turn hands the same message to
 // another engine this speaker really has, at once, with one line in the
 // thread; the thread goes back after the reset. Off with SAGAX_LIMIT_FAILOVER=0.
-/** The test clock (#3120): a fixture that isolated HOME may shorten the
- * wait after a reset; nothing else may. */
-function limitAfterResetMs(): number | undefined {
-  const raw = process.env.SAGAX_TEST_LIMIT_AFTER_RESET_MS;
-  if (!raw || !process.env.SAGAX_DATA_DIR || process.env.SAGAX_DATA_DIR !== process.env.HOME) return undefined;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-const limitFailoverStore = new LimitFailoverStore({ file: join(DATA_DIR, "limit-failovers.json"), now: () => Date.now(), afterResetMs: limitAfterResetMs() });
+const limitFailoverStore = createLimitFailoverStore(DATA_DIR, coordinator);
 /** A usage-limit row. A switch to another engine and the return after the
  * reset are transparent (the maintainer, 2026-10-29): a hidden `notice:` row the server
  * still reads back, and a line in the Events lens. A wait the person must

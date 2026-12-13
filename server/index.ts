@@ -1582,6 +1582,7 @@ import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
 import { createSidebarSectionsRoutes } from "./routes/sidebar-sections.ts";
 import { createTeamComputersRoutes } from "./routes/team-computers.ts";
 // IMPORT-ANCHOR:routines-http
+import { routineShares } from "./routines/routine-shares.ts";
 import { createRoutinesHttpRoutes } from "./routes/routines-http.ts";
 import { createCalendarCallsRoutes } from "./routes/calendar-calls.ts";
 import { createWebhooksRoutes } from "./routes/webhooks.ts";
@@ -35662,7 +35663,7 @@ ROUTES.push(resourceUsage.route);
 function liveBotFor(botId: string): LiveBot {
   const bot = store.bot(botId);
   if (!bot) throw new LiveSessionError("That bot no longer exists.", 404);
-  return { name: bot.name, title: bot.title, description: bot.description };
+  return { name: bot.name, title: bot.title, description: bot.description, callHistoryMessages: bot.callHistoryMessages };
 }
 /** The chat's text so far, so the voice can follow "and the other one?". */
 function liveHistoryFor(threadId: string): LiveHistoryMessage[] {
@@ -36022,6 +36023,7 @@ ROUTES.push(createTeamComputersRoutes({
 }));
 // ROUTES-ANCHOR:routines-http
 ROUTES.push(createRoutinesHttpRoutes({
+  shares: routineShares(DATA_DIR),
   listRoutines: () => routines!.listRoutines(),
   // Serialize immediately; skip the cloneRun pass listRuns() does for mutable callers.
   listRuns: (from, to) => [...routines!.listRunsRaw(from, to)] as ReturnType<NonNullable<typeof routines>["listRuns"]>,

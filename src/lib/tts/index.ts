@@ -20,6 +20,7 @@ import { prepareVoiceModeText, refreshVoiceMode, requestVoiceClip, voiceModeChec
 import { readVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import type { VoiceModeSettings } from "../../../shared/voice-mode";
 import { readableError } from "../plain-error";
+import { readingSpeed } from "./reading-speed";
 import { ClipReadAloud, type ReadAloudPlayback } from "./read-aloud-playback";
 import { SystemReadAloud } from "./read-aloud-system";
 import { readSpeechClip, type SpeechClip } from "./speech-clip";
@@ -115,7 +116,6 @@ export class Speaker {
     this.externalClaim = null;
     external?.pause();
     if (this.snapshot.reader) {
-      this.rememberReadAloudSpeed(this.snapshot.messageId, this.snapshot.reader);
       this.snapshot.reader.stop();
     }
     this.request?.abort();
@@ -264,21 +264,32 @@ export class Speaker {
     if (this.request === controller) this.request = null;
   }
 
-  private rememberReadAloudSpeed(messageId: string | undefined, reader: ReadAloudPlayback) {
-    if (!messageId) return;
+  private rememberReadAloudSpeed({ botId, messageId }: Pick<SpeakOptions, "botId" | "messageId">, reader: ReadAloudPlayback) {
     const speed = reader.getSnapshot().speed;
+    if (botId) {
+      readingSpeed(botId, speed);
+      return;
+    }
+    if (!messageId) return;
     if (speed === 1) this.readAloudSpeeds.delete(messageId);
     else this.readAloudSpeeds.set(messageId, speed);
   }
 
   private async read(reader: ReadAloudPlayback, opts: SpeakOptions, live: () => boolean) {
-    const speed = opts.messageId ? this.readAloudSpeeds.get(opts.messageId) : undefined;
+    const speed = opts.botId ? readingSpeed(opts.botId) : opts.messageId ? this.readAloudSpeeds.get(opts.messageId) : undefined;
     if (speed !== undefined) reader.changeSpeed(speed);
     this.set({ status: "speaking", botId: opts.botId, messageId: opts.messageId, reader });
+    let previous = reader.getSnapshot().speed;
+    const unsubscribe = reader.subscribe(() => {
+      const rate = reader.getSnapshot().speed;
+      if (rate === previous) return;
+      previous = rate;
+      this.rememberReadAloudSpeed(opts, reader);
+    });
     reader.start(opts.readAloud === true ? undefined : opts.readAloud);
     const error = await reader.finished;
+    unsubscribe();
     if (live()) {
-      this.rememberReadAloudSpeed(opts.messageId, reader);
       this.set(error ? { ...IDLE, messageId: opts.messageId, error } : IDLE);
     }
   }

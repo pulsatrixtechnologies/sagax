@@ -78,6 +78,19 @@ describe("deleteWhenFinished (#1648)", () => {
     expect(once.deleteWhenFinished).toBe(true);
   });
 
+  it("keeps the alert line with the run after its one-time definition is deleted", async () => {
+    const h = harness(start);
+    h.manager.create({ name: "Morning", prompt: "Report", botId: "finch", phoneLine: "  Brief\nready ",
+      schedule: { type: "once", at: start + 60_000 }, deleteWhenFinished: true });
+    h.setNow(start + 60_000);
+    await h.manager.tick();
+    const id = h.manager.listRuns()[0]!.id;
+    expect(h.manager.phoneLineForRun(id)).toBeUndefined();
+    h.manager.handleRuntimeEvent({ eventId: "brief", provider: "fake", threadId: h.started[0]!, createdAt: new Date(start).toISOString(), type: "item.completed", itemType: "assistant_text", itemId: "result", text: "All clear." });
+    h.finish(h.started[0]!);
+    expect(h.manager.phoneLineForRun(id)).toBe("Brief ready");
+  });
+
   it("deletes a one-time routine after its scheduled run settles, including a failed run", async () => {
     const h = harness(start);
     const routine = h.manager.create({

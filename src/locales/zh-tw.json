@@ -3479,6 +3479,9 @@
   "skills.scanWarning.base64Blob": "包含可能隱藏指令或程式碼的長 Base64 資料區塊。",
   "skills.scanWarning.curlPipeSh": "將下載內容直接傳給 shell (curl|sh)。啟用前請確認原因。",
   "skills.scanWarning.invisibleUnicode": "包含不可見的 Unicode 字元（零寬字元或雙向控制字元）。",
+  "voiceMode.callHistory": "通話開始時的訊息數",
+  "routines.phoneLine": "手機通知內容",
+  "routines.shareRuns": "受邀者可以查看執行紀錄並啟動此例行工作。",
   "providers.account.remaining": "剩餘 {percent}%",
   "providers.account.noBalance": "餘額未知",
   "chat.step.noProgress": "已連線，但沒有新輸出"

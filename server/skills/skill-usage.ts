@@ -1,4 +1,17 @@
 import type { WireMessage } from "../../shared/wire.ts";
+import { markWorkspaceUse } from "../workspace/workspace-usage.ts";
+
+export function skillUsagePath(name: string, origin = "private") {
+  const folder = origin === "me" ? "capability-skills/me/skills"
+    : origin === "library" ? "skill-library"
+    : origin === "native" ? "native-skills" : "skills";
+  return `${folder}/${name}/SKILL.md`;
+}
+
+/** Use the same per-bot clock and path as workspace_read. */
+export function recordUses(bot: string, names: string[], origin: (name: string) => string) {
+  markWorkspaceUse(bot, names.map(name => skillUsagePath(name, origin(name))));
+}
 
 type Activity = Pick<WireMessage, "kind" | "tool">;
 

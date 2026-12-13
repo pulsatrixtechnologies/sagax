@@ -169,6 +169,8 @@ export function renderSkillInstructions(
 export type LibraryReviewState = "approved" | "disabled";
 
 export interface SkillLibraryEntry {
+  template?: boolean;
+  links?: { mode: "only" | "except"; bots: string[] };
   name: string;
   description: string;
   source: string;
@@ -195,6 +197,7 @@ export interface SkillLibraryEntry {
  * assignment resolution composes the two without adapters. */
 export interface LibrarySkillListing {
   disableModelInvocation?: true;
+  template?: boolean;
   name: string;
   description: string;
   enabled: boolean;
@@ -212,6 +215,8 @@ export interface LibrarySkillListing {
 }
 
 const skillLibraryEntrySchema = z.object({
+  template: z.boolean().optional(),
+  links: z.object({ mode: z.enum(["only", "except"]), bots: z.array(z.string()) }).optional(),
   name: z.string(),
   description: z.string(),
   source: z.string(),
@@ -329,6 +334,29 @@ function writeSkillLibraryIndex(root: string, index: Record<string, SkillLibrary
   writeFileAtomic(libraryIndexPath(root), `${JSON.stringify(index, null, 2)}\n`, { mode: 0o600 });
 }
 
+export function setPersonalLink(root: string, name: string, change: { bot: string; attach: boolean } | "all") {
+  const state = readSkillLibraryIndexState(root);
+  if ("error" in state) return state;
+  const entry = state.index[name];
+  if (!entry || !libraryContentMatches(root, entry)) {
+    return { error: change !== "all" && change.attach
+      ? "Cannot attach this skill because its library files are missing or have changed."
+      : "Missing or changed library skill." };
+  }
+  if (change === "all") {
+    delete entry.links;
+  } else {
+    const links = entry.links ?? { mode: "except", bots: [] };
+    const bots = new Set(links.bots);
+    if ((links.mode === "only") === change.attach) bots.add(change.bot);
+    else bots.delete(change.bot);
+    entry.links = { mode: links.mode, bots: [...bots].sort() };
+  }
+  writeSkillLibraryIndex(root, state.index);
+  skillLibraryEvents.emit("invalidate", { kind: "review-state", name });
+  return { ok: true };
+}
+
 function sha256Hex(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -357,6 +385,7 @@ function librarySkillListing(root: string, entry: SkillLibraryEntry): LibrarySki
     source: entry.source,
     sha256: entry.sha256,
     importedAt: entry.importedAt,
+    ...(entry.template ? { template: true } : {}),
     ...(entry.license ? { license: entry.license } : {}),
     ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),
     tags: entry.tags ?? [],
@@ -380,6 +409,8 @@ export function listLibrarySkills(root: string = skillsLibraryRoot()): LibrarySk
  * with different bytes is refused, mirroring the per-bot import rule.
  * Every failure returns `{ error }` — callers fall back. */
 type LibrarySkillInstallInput = {
+  template?: boolean;
+  links?: SkillLibraryEntry["links"];
   name: string;
   description?: string;
   instructions: string;
@@ -424,6 +455,8 @@ function addLibrarySkillToIndex(root: string, index: Record<string, SkillLibrary
     sha256,
     importedAt: new Date().toISOString(),
     reviewState: input.reviewState ?? "disabled",
+    ...(input.template ? { template: true } : {}),
+    ...(input.links ? { links: input.links } : {}),
     ...(input.license ? { license: input.license } : {}),
     ...(input.compatibility ? { compatibility: input.compatibility } : {}),
     ...(tags?.length ? { tags } : {}),

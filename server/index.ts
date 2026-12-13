@@ -831,6 +831,7 @@ import { cardSignalEnding, createTellPerson, settleCardSignals, settleKeyed, Sig
 import { alwaysChoiceOn, alwaysChoices, answeredCardText, answerHistory, answerLearningNote, answersOnKind, forgetAlwaysChoice, learnFromAnsweredCard, migrateAlwaysLines, type AnswerScope } from "./proactive/answer-learning.ts";
 import { clipReadable } from "../shared/routine-result.ts";
 import { createHeadlessTaskRunner } from "./headless-task-runner.ts";
+import { claimResearchOnBoot } from "./research/boot.ts";
 import * as vps from "./computer/vps-computer.ts";
 import { runAsRefusal } from "./routines/routine-run-as.ts";
 import { recordRoutineChange, recordRoutineToggle, routineToggleForViewer } from "./routines/routine-chat-events.ts";
@@ -13400,7 +13401,7 @@ function personalSkillInputs(bot: { id: string; ownerUserId?: unknown }, princip
   const person = IDENTITY.kind === "perspicax" ? principal ?? effectiveBotOwner(bot) : localPrincipalId();
   if (!person) return [];
   const organizationNames = new Set(listBotSkills(store.bot(bot.id)!).filter((skill) => skill.enabled && skill.source.startsWith("org:")).map((skill) => skill.name));
-  return personalSkills.list(person).map((skill) => ({ ...skill, shadowed: organizationNames.has(skill.name) }));
+  return personalSkills.list(person, bot.id).map((skill) => ({ ...skill, shadowed: organizationNames.has(skill.name) }));
 }
 /** The capability a selected plugin folder belongs to, by the same keys as
  * the resolved list: the organization's Flow is one capability whatever its
@@ -36870,7 +36871,7 @@ ROUTES.push(createBotsContentRoutes({
   effectiveBotOwner,
   localPrincipalId,
   samePerson,
-  personalSkillsList: (person) => personalSkills.list(person),
+  personalSkills, skillAuthor: inboxPersonName,
   listBotSkills,
   listNativeBotSkills,
   listStagedSkillWrites,
@@ -38737,6 +38738,7 @@ const onListening = async () => {
   routines!.start();
   botWaits.start();
   headlessTasks.start();
+  try { claimResearchOnBoot(DATA_DIR); } catch (error) { reportBackgroundError(error); }
   limitFailover.start();
   limitReset.start();
   memoryUpkeep.start();

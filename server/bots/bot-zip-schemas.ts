@@ -26,6 +26,7 @@ export const settingsSchema = z.object({
   voice: z.string().max(200).optional(),
   voiceNotes: z.boolean().optional(),
   voiceSpeed: z.number().finite().min(VOICE_MODE_MIN_SPEED).max(VOICE_MODE_MAX_SPEED).optional(),
+  callHistoryMessages: z.number().int().min(0).max(128).optional(),
   voiceLanguage: z.string().refine(isVoiceModeLanguage).optional(),
   emailDrafts: z.boolean().optional(),
   grokAccountConnectors: z.boolean().optional(),

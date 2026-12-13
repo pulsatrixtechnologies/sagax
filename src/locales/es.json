@@ -1826,5 +1826,6 @@
   "usage.headline.renews": "Se renueva el {date}",
   "skills.scanWarning.base64Blob": "Contiene un bloque Base64 largo que puede ocultar instrucciones o código.",
   "skills.scanWarning.curlPipeSh": "Envía una descarga directamente al intérprete de comandos (curl|sh). Comprueba el motivo antes de activar.",
-  "skills.scanWarning.invisibleUnicode": "Contiene caracteres Unicode invisibles (ancho cero o controles bidireccionales)."
+  "skills.scanWarning.invisibleUnicode": "Contiene caracteres Unicode invisibles (ancho cero o controles bidireccionales).",
+  "voiceMode.callHistory": "Mensajes al iniciar la llamada"
 }

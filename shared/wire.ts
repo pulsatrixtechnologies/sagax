@@ -607,6 +607,7 @@ export interface WireBot {
   voice?: string;
   /** #2125: this bot's voice chat speed (0.7 to 1.5). Absent = 1x. */
   voiceSpeed?: number;
+  callHistoryMessages?: number;
   /** #2125: this bot's voice chat language code, or "auto". Absent = auto-detect. */
   voiceLanguage?: string;
   /** Whether this bot may send voice notes. Absent/true = allowed; false

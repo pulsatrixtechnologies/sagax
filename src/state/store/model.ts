@@ -610,6 +610,7 @@ export interface Bot {
   voice?: string;
   /** #2125: voice chat speed; absent = 1x */
   voiceSpeed?: number;
+  callHistoryMessages?: number;
   /** #2125: voice chat language code or "auto"; absent = auto-detect */
   voiceLanguage?: string;
   /** whether this bot may send voice notes (on unless switched off) */

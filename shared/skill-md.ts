@@ -17,7 +17,6 @@ export function isSkillName(name: string): boolean {
 }
 
 export interface ParsedSkill {
-  disableModelInvocation?: true;
   name: string;
   description: string;
   license?: string;
@@ -37,14 +36,6 @@ export function parseSkillTags(raw: string | undefined): string[] | undefined {
     raw.split(",").map((tag) => tag.trim().toLowerCase()).filter((tag) => TAG_PATTERN.test(tag)),
   )].slice(0, SKILL_TAGS_MAX);
   return tags.length > 0 ? tags : undefined;
-}
-
-export function manualSkill(raw: string): boolean {
-  return manualFlag(readSkillFrontmatter(raw)?.fields);
-}
-
-function manualFlag(fields?: Record<string, string>): boolean {
-  return /^(true|yes|1)$/i.test(fields?.["disable-model-invocation"] ?? "");
 }
 
 /** The single-line `key: value` fields of a SKILL.md's frontmatter, keys lowercased; null without a frontmatter block. */
@@ -119,7 +110,6 @@ export function parseSkillMd(raw: string): ParsedSkill | { error: string } {
   return {
     name,
     description,
-    ...(manualFlag(fields) ? { disableModelInvocation: true as const } : {}),
     license: fields.license || undefined,
     compatibility: fields.compatibility || undefined,
     tags: parseSkillTags(fields.tags),

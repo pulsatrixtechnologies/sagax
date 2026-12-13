@@ -1,4 +1,3 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // Single stream (thread mode off) against the real server: a send from a
 // client showing one conversation marks the thread a stream segment, "New
 // topic" opens a fresh context whose turn carries a digest of the earlier
@@ -43,7 +42,7 @@ it("merges topics into one stream: digest, recall_topic, privacy exclusions, thr
     return `${sent.systemPrompt ?? ""}\n${JSON.stringify(sent.prompt ?? "")}`;
   };
   const stored = (botId: string, threadId: string): Json =>
-    JSON.parse(savedRoster(fixture.info.dataDir)).find((b: Json) => b.id === botId).tasks.find((t: Json) => t.threadId === threadId);
+    JSON.parse(readFileSync(join(fixture.info.dataDir, "bots.json"), "utf8")).find((b: Json) => b.id === botId).tasks.find((t: Json) => t.threadId === threadId);
   try {
     // SAFETY: control-omb returns the created bot record under `bot`
     const { bot } = await runControlOmb(["new-bot", "--name", "Streamer"], { env }) as { bot: { id: string; activeTaskId: string } };

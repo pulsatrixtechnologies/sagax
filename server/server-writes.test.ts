@@ -13,7 +13,7 @@ const fs = await import("node:fs");
 const { DATA_DIR } = await import("./config.ts");
 const { batchSaves } = await import("./save-batch.ts");
 const { Store } = await import("./store.ts");
-const { DEFERRED_GAP_MS, flushOwnedFiles, flushOwnedFilesSync } = await import("./atomic.ts");
+const { DEFERRED_GAP_MS, flushOwnedFiles } = await import("./atomic.ts");
 const { RoutineManager } = await import("./routines/routines.ts");
 type RuntimeEvent = import("./contracts.ts").RuntimeEvent;
 
@@ -21,13 +21,9 @@ const selection = () => ({ instanceId: "claude", model: "claude-sonnet-5" });
 // By file name, not by a "/" suffix: a Windows path ends with "\bots.json" (#4175).
 const writesOf = (name: string) => vi.mocked(fs.renameSync).mock.calls.filter(([, to]) => basename(String(to)) === name).length;
 const reads = (name: string) => vi.mocked(fs.readFileSync).mock.calls.filter(([path]) => basename(String(path)) === name).length;
-const { REGISTRY_DB, registrySnapshot } = await import("./bots/bot-registry.ts");
-const bots = () => JSON.stringify(registrySnapshot(DATA_DIR));
-// The connection spans saves, so count the one write access check per transaction.
-const transactions = () => vi.mocked(fs.accessSync).mock.calls.filter(([path]) => basename(String(path)) === REGISTRY_DB).length;
+const bots = () => readFileSync(join(DATA_DIR, "bots.json"), "utf8");
 
-describe("bot registry saves", () => {
-  afterEach(flushOwnedFilesSync);
+describe("bots.json saves", () => {
   beforeEach(() => {
     rmSync(DATA_DIR, { recursive: true, force: true });
     vi.mocked(fs.renameSync).mockClear();
@@ -39,20 +35,20 @@ describe("bot registry saves", () => {
     expect(bots()).not.toContain("\n");
     store.patchTask(bot.id, bot.threadId, { lastContextModel: "claude:claude-sonnet-5" });
     await flushOwnedFiles();
-    const writes = transactions();
+    const writes = writesOf("bots.json");
     const before = reads("bots.json");
     store.patchTask(bot.id, bot.threadId, { lastContextModel: "claude:claude-sonnet-5" });
     store.setResumeCursor(bot.id, "claude", "session-1", bot.threadId);
     store.setResumeCursor(bot.id, "claude", "session-1", bot.threadId);
     await flushOwnedFiles();
-    expect(transactions()).toBe(writes + 1);
+    expect(writesOf("bots.json")).toBe(writes + 1);
     expect(reads("bots.json")).toBe(before);
   });
 
   it("land once for a turn's many changes, after the changes and off the event loop", async () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "Pepper" });
-    const writes = transactions();
+    const writes = writesOf("bots.json");
     const syncWrites = vi.mocked(fs.writeFileSync).mock.calls.length;
     store.titleTaskFromFirstMessage(bot.id, "Plan the offsite", bot.threadId);
     store.setTaskAskedAt(bot.id, bot.threadId, 1_000);
@@ -61,9 +57,9 @@ describe("bot registry saves", () => {
     store.markTaskDispatched(bot.id, bot.threadId, "claude");
     store.addTaskUsage(bot.id, bot.threadId, { input: 10, output: 5, costUsd: 0.01 });
     store.patchTask(bot.id, bot.threadId, { unread: true });
-    expect(transactions()).toBe(writes);
+    expect(writesOf("bots.json")).toBe(writes);
     await flushOwnedFiles();
-    expect(transactions()).toBe(writes + 1);
+    expect(writesOf("bots.json")).toBe(writes + 1);
     expect(vi.mocked(fs.writeFileSync).mock.calls.length).toBe(syncWrites);
     const task = new Store(selection).taskByThread(bot.id, bot.threadId)!;
     expect(task).toMatchObject({ title: "Plan the offsite", askedAt: 1_000, unread: true, lastInstanceId: "claude", resumeCursors: { claude: "session-1" } });
@@ -86,7 +82,7 @@ describe("bot registry saves", () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "Pepper" });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(fs.accessSync).mockImplementationOnce(() => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); });
+    vi.mocked(fs.renameSync).mockImplementationOnce(() => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); });
     store.setTaskAskedAt(bot.id, bot.threadId, 2_000);
     await flushOwnedFiles();
     expect(error).toHaveBeenCalled();

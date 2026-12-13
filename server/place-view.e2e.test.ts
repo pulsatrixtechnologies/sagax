@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 // A cloud computer that can't start, end to end: what a failed turn's row
 // says and stores (shared/place-view.ts). Each refusal is the one the Admin's
 // relay sends today (server/cloud-services.ts in openmaus-cloud), read into
@@ -8,7 +7,7 @@ import { savedRoster } from "./testing/saved-roster.ts";
 // journey sets; a restartable home so a test can seed an automatic pin.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,10 +70,10 @@ describe("a cloud computer that can't start, against the real server", () => {
     async () => (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.id === botId),
     (bot: any) => bot && !bot.busy, "idle bot");
   const savedTask = (botId: string, threadId: string) =>
-    (JSON.parse(savedRoster(data)) as any[])
+    (JSON.parse(readFileSync(join(data, "bots.json"), "utf8")) as any[])
       .find((bot: any) => bot.id === botId)?.tasks.find((task: any) => task.threadId === threadId);
   const editSavedBot = (botId: string, edit: (bot: any) => void) => {
-    const bots = JSON.parse(savedRoster(data)) as any[];
+    const bots = JSON.parse(readFileSync(join(data, "bots.json"), "utf8")) as any[];
     edit(bots.find((bot: any) => bot.id === botId));
     writeFileSync(join(data, "bots.json"), JSON.stringify(bots, null, 2));
   };

@@ -474,15 +474,7 @@ export function validateAntigravityCallbackUrl(
   if (callbackUrl.length > 16_384) throw new Error("The sign-in response URL is too long.");
   let callback: URL;
   try { callback = new URL(callbackUrl); }
-  catch {
-    const pair = /^([\w./~+=%-]+)\s+(\S+)$/u.exec(callbackUrl.trim());
-    if (!pair || callbackUrl.length > 2048 || pair[2] !== pending.state) {
-      throw new Error("Paste the complete Google redirect URL or the code followed by the state from this sign-in link.");
-    }
-    callback = new URL(pending.redirectUri);
-    callback.searchParams.set("code", pair[1]!);
-    callback.searchParams.set("state", pending.state);
-  }
+  catch { throw new Error("Paste the complete redirect URL from Google."); }
   const expected = new URL(pending.redirectUri);
   const states = callback.searchParams.getAll("state");
   const codes = callback.searchParams.getAll("code");

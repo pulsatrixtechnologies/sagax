@@ -5,11 +5,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { brotliCompressSync, gzipSync, zstdCompressSync } from "node:zlib";
 import { Header } from "tar";
-import { botRegistry, REGISTRY_DB } from "./bots/bot-registry.ts";
 import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
 import { SessionRegistry } from "./auth/sessions.ts";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup,
   readLastWorkspaceRestore, readPendingWorkspaceRestoreMetadata, readStagedWorkspaceBackup,
@@ -349,26 +348,6 @@ describe("encrypted full workspace backups", () => {
     // Export is read-only: the original login stores and webhook hash remain.
     for (const path of authPaths) expect(readFileSync(join(source, path), "utf8")).toBe("SOURCE_SAVED_SECRET");
     expect(readJson(join(source, "webhooks.json")).webhooks[0].secretHash).toBe("a".repeat(64));
-  });
-
-  it("exports the current SQLite roster as scrubbed portable JSON", async () => {
-    const source = directory();
-    const file = join(source, "bots.json");
-    json(file, [{ id: "old" }]);
-    vi.stubEnv("SAGAX_REGISTRY_STORAGE", "sqlite");
-    const registry = botRegistry(file);
-    try {
-      registry.read();
-      registry.write(JSON.stringify([{ id: "fern", tasks: [{ threadId: "leaf", confidential: true, title: "Private sprout" }] }]));
-    } finally { vi.unstubAllEnvs(); }
-    // Export with a live WAL, then release the database before Windows removes the fixture.
-    const exported = await createWorkspaceBackup(source, { password: PASSWORD }).finally(() => registry.close());
-    const staged = await stageWorkspaceBackup(source, exported.path, { password: PASSWORD });
-    const data = join(source, ".backups", staged.id, "staged", "data");
-    expect(readdirSync(data).some((name) => name.startsWith(REGISTRY_DB))).toBe(false);
-    const bots = readJson(join(data, "bots.json"));
-    expect(bots[0].id).toBe("fern");
-    expect(bots[0].tasks[0].title).not.toBe("Private sprout");
   });
 
   it("never lists a per-turn hook token directory in a backup manifest", async () => {

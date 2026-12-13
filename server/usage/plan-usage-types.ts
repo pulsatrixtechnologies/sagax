@@ -39,7 +39,6 @@ export interface PlanWindows {
 export type PlanRowState = "windows" | "no-windows" | "signed-out" | "error";
 
 export interface PlanProviderRow {
-  directPlan?: boolean;
   id: string;
   name: string;
   driver: string;
@@ -54,7 +53,7 @@ export interface PlanProviderRow {
   instanceId: string | null;
   /** Every engine instance this row stands for: `instanceId` first, then the
    * instances folded into it because they read the same login (a second
-   * Claude without its own config dir).
+   * Claude without its own config dir, the ChatGPT plan on the Codex login).
    * A bot on any of them shows this row's limits. Always set by baseRow;
    * optional for rows built elsewhere (tests, older history). */
   instanceIds?: string[];

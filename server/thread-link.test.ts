@@ -1,5 +1,5 @@
-import { savedRoster } from "./testing/saved-roster.ts";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
@@ -18,7 +18,7 @@ describe("thread link through an isolated HTTP fixture", () => {
     return { status: response.status, body: await response.json() as any };
   };
   // A thread's flags are bookkeeping: written off the event loop, within a second of the answer (#3663).
-  const persistedTask = (botId: string, threadId: string) => JSON.parse(savedRoster(fixture.info.dataDir))
+  const persistedTask = (botId: string, threadId: string) => JSON.parse(readFileSync(join(fixture.info.dataDir, "bots.json"), "utf8"))
     .find((bot: any) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId);
 
   beforeAll(async () => {

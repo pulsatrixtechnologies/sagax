@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +13,7 @@ const selection = (): ModelSelection => ({ instanceId: "claude", model: "default
 // What the store saved, its waiting bookkeeping saves included (server/atomic.ts).
 const readSaved = <T>(name: string): T => {
   flushOwnedFilesSync();
-  return JSON.parse(name === "bots.json" ? savedRoster(DATA_DIR) : readFileSync(join(DATA_DIR, name), "utf8"));
+  return JSON.parse(readFileSync(join(DATA_DIR, name), "utf8"));
 };
 const savedBots = (): BotRecord[] => readSaved("bots.json");
 const savedGroups = (): GroupRecord[] => readSaved("groups.json");
@@ -631,10 +630,10 @@ describe("independent bot task state", () => {
     const bot = store.createBot({}, { seedMessages: false });
     const task = store.createTask(bot.id, "Pinned later")!;
     flushOwnedFilesSync();
-    const before = savedRoster(DATA_DIR);
+    const before = readFileSync(join(DATA_DIR, "bots.json"));
     const message = store.appendMessage(task.threadId, { role: "user", kind: "text", text: "still here" });
     expect(store.taskByThread(bot.id, task.threadId)?.updatedAt).toBe(message.at);
-    expect(savedRoster(DATA_DIR)).toEqual(before);
+    expect(readFileSync(join(DATA_DIR, "bots.json"))).toEqual(before);
     expect(store.patchTask(bot.id, task.threadId, { pinned: true })?.pinned).toBe(true);
     expect(savedBots().find((entry) => entry.id === bot.id)!.tasks!.find((entry) => entry.threadId === task.threadId)!.pinned).toBe(true);
     expect(store.patchTask(bot.id, task.threadId, { pinned: false })?.pinned).toBeUndefined();

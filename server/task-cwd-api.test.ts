@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -39,7 +38,7 @@ it("pins an explicitly chosen new-thread folder without moving existing sessions
     expect(explicit.body.task.cwd).toBe(chosen);
     expect(explicit.body.bot.cwd).toBe(original);
     const threadId = explicit.body.task.threadId;
-    const persisted = () => JSON.parse(savedRoster(fixture.info.dataDir)).find((item: any) => item.id === bot.id);
+    const persisted = () => JSON.parse(readFileSync(join(fixture.info.dataDir, "bots.json"), "utf8")).find((item: any) => item.id === bot.id);
     expect(persisted().tasks.find((task: any) => task.threadId === threadId).cwd).toBe(chosen);
 
     const beforeInvalid = persisted().tasks.length;

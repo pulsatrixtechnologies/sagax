@@ -1,4 +1,3 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // #4632 through the real server: the member API's `POST bots/{id}/messages`
 // takes files (an image, a PDF) on send_prompt's own path: staged in the bot's
 // workspace inbox, named in the line the engine reads, once per sendId, gone
@@ -90,7 +89,7 @@ const member = (method: string, sub: string, user: FakeOidcUser, body?: unknown,
     }),
   }, body);
 /** The stored bots, as the server last saved them. */
-const storedBots = (): Array<any> => JSON.parse(savedRoster(join(home, ".sagax"))) as Array<any>;
+const storedBots = (): Array<any> => JSON.parse(readFileSync(join(home, ".sagax", "bots.json"), "utf8")) as Array<any>;
 
 async function start() {
   child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {

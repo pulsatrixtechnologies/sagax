@@ -14,7 +14,7 @@ import { DATA_DIR } from "../config.ts";
 import { installationCapabilityBridge, type InstallationCapabilityBridge } from "../capabilities/installation-capability-bridge.ts";
 import { entryExistsWithoutFollowing, githubSkillOriginSchema, skillFolderDigest, skillFolderRecordSchema, writeSkillFolder } from "./skill-folder.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
-import { manualSkill, isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
+import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
 import type { SkillPackageStamp } from "./skill-package-stamp.ts";
 import { beginSkillRename, endSkillRenames, pendingSkillRenames, type SkillRename } from "./skill-rename-pending.ts";
 
@@ -194,7 +194,6 @@ export interface SkillLibraryEntry {
 /** A library skill projected the way per-bot `SkillListing` reads, so
  * assignment resolution composes the two without adapters. */
 export interface LibrarySkillListing {
-  disableModelInvocation?: true;
   name: string;
   description: string;
   enabled: boolean;
@@ -333,12 +332,10 @@ function sha256Hex(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-function libraryContentMatches(root: string, entry: SkillLibraryEntry, flags?: { disableModelInvocation?: true }): boolean {
+function libraryContentMatches(root: string, entry: SkillLibraryEntry): boolean {
   try {
     const file = join(librarySkillDirectory(root, entry.name), "SKILL.md");
-    const text = readFileSync(file, "utf8");
-    if (sha256Hex(text) !== entry.sha256) return false;
-    if (flags && manualSkill(text)) flags.disableModelInvocation = true;
+    if (!existsSync(file) || sha256Hex(readFileSync(file, "utf8")) !== entry.sha256) return false;
     return !entry.filesSha256 || skillFolderDigest(librarySkillDirectory(root, entry.name), entry.files ?? []) === entry.filesSha256;
   } catch {
     return false;
@@ -346,10 +343,8 @@ function libraryContentMatches(root: string, entry: SkillLibraryEntry, flags?: {
 }
 
 function librarySkillListing(root: string, entry: SkillLibraryEntry): LibrarySkillListing {
-  const flags: Pick<LibrarySkillListing, "disableModelInvocation"> = {};
-  const intact = libraryContentMatches(root, entry, flags);
+  const intact = libraryContentMatches(root, entry);
   return {
-    ...flags,
     name: entry.name,
     description: entry.description,
     enabled: entry.reviewState === "approved" && intact,

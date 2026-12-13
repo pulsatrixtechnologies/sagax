@@ -171,11 +171,9 @@ export function servingAccounts(input: {
     const ids = idsOf(row);
     return ids.length ? Boolean(input.engine) && ids.includes(input.engine!) : Boolean(input.driver) && row.driver === input.driver;
   });
-  const unavailable = input.rows.some((row) => row.state === "no-windows" && row.access === "subscription" && idsOf(row).includes(input.engine ?? ""));
   const pool = input.serves?.length ? [...new Set([...(input.engine ? [input.engine] : []), ...input.serves])] : null;
   let rows: PlanRow[];
   if (pool) rows = metered.filter((row) => own.includes(row) || idsOf(row).some((id) => pool.includes(id)));
-  else if (unavailable) rows = [];
   else {
     const drivers = new Set([...own.map((row) => row.driver), ...(input.driver ? [input.driver] : [])]);
     rows = metered.filter((row) => own.includes(row) || drivers.has(row.driver));
@@ -186,7 +184,7 @@ export function servingAccounts(input: {
   const accounts = rows.map((row) => accountOfRow(row, input.engine, limits, now, row === lone ? [input.engine!] : []));
   const covered = new Set(rows.flatMap(idsOf));
   // a key's row: the plan report says it has no window, so it has no limit
-  const keys = new Set(input.rows.filter((row) => row.state === "no-windows" && row.access === "api-key").flatMap(idsOf));
+  const keys = new Set(input.rows.filter((row) => row.state === "no-windows").flatMap(idsOf));
   const unmetered = (engine: string) => {
     const limit = limits.find((candidate) => candidate.engine === engine);
     return accountOfEngine(engine, limit?.name ?? input.engineName?.(engine) ?? engine, engine === input.engine, limit, now, keys.has(engine));
@@ -197,7 +195,7 @@ export function servingAccounts(input: {
     // the pool is not known and the plan report has no window for the serving
     // engine: its own limit answers once it is near (no data, no account)
     const account = unmetered(input.engine);
-    if (unavailable || account.blocked || account.fiveHour !== null || account.weekly !== null) accounts.push(account);
+    if (account.blocked || account.fiveHour !== null || account.weekly !== null) accounts.push(account);
   }
   return accounts;
 }

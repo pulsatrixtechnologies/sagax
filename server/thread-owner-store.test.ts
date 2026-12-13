@@ -1,7 +1,7 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 // Private threads in the store: a thread's owner is set with the thread and
 // the one-time migration writes owners once (server/threads/thread-privacy.ts).
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
@@ -14,7 +14,7 @@ const selection = (): ModelSelection => ({ instanceId: "claude", model: "default
 // What the store saved, its writes still running off the event loop included (server/atomic.ts).
 const savedBots = (): BotRecord[] => {
   flushOwnedFilesSync();
-  return JSON.parse(savedRoster(DATA_DIR));
+  return JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
 };
 const ALICE = "pr_00000000-0000-4000-8000-000000000001";
 const BOB = "pr_00000000-0000-4000-8000-000000000002";

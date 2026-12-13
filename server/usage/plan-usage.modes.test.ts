@@ -133,20 +133,18 @@ afterEach(() => {
 });
 
 describe("one row per provider", () => {
-  it("solo: Codex and the ChatGPT plan have separate rows, the API-key row only with a key", () => {
+  it("solo: Codex and the ChatGPT plan are one row, the API-key row only with a key", () => {
     const without = planAccountsFromInstances(FLEET);
     expect(without.map((row) => [row.id, row.name, row.driver, row.access ?? "subscription"])).toEqual([
       ["grok", "Grok", "grok", "subscription"],
       ["claude", "Claude", "claude", "subscription"],
       ["codex", "Codex", "codex", "subscription"],
-      ["chatgpt", "ChatGPT plan", "codex", "subscription"],
     ]);
     const withKey = planAccountsFromInstances(FLEET, { apiKeyConfigured: (driver, id) => driver === "claude" && id === "claudeApi" });
     expect(withKey.map((row) => [row.id, row.name, row.access ?? "subscription"])).toEqual([
       ["grok", "Grok", "subscription"],
       ["claude", "Claude", "subscription"],
       ["codex", "Codex", "subscription"],
-      ["chatgpt", "ChatGPT plan", "subscription"],
       ["claudeApi", "Claude (API key)", "api-key"],
     ]);
   });
@@ -167,7 +165,6 @@ describe("one row per provider", () => {
       ["grok", "grok", "grok", true, true],
       ["claude", "claude", "claude", false, true],
       ["codex", "codex", "codex", true, true],
-      ["chatgpt", "codex", "chatgpt", false, undefined],
     ]);
     const dir = logins().loginDir(ALICE, "claudeAgent");
     expect(rows[1]).toMatchObject({ configDir: dir, environment: { CLAUDE_CONFIG_DIR: dir, HOME: dir } });
@@ -219,7 +216,6 @@ describe("organization server: the person's own subscription", () => {
       ["grok", "windows", null, true],
       ["claude", "windows", "max", true],
       ["codex", "windows", "pro", true],
-      ["chatgpt", "no-windows", null, true],
     ]);
     const tokens = fetchImpl.mock.calls.map((call) => call[1].headers.Authorization);
     expect(tokens).toContain("Bearer alice-claude");
@@ -236,7 +232,6 @@ describe("organization server: the person's own subscription", () => {
       ["grok", "signed-out", NOT_SIGNED_IN, "grok"],
       ["claude", "signed-out", NOT_SIGNED_IN, "claude"],
       ["codex", "signed-out", NOT_SIGNED_IN, "codex"],
-      ["chatgpt", "no-windows", null, "chatgpt"],
     ]);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -253,7 +248,7 @@ describe("organization server: the person's own subscription", () => {
     signIn(BOB, "claudeAgent", { claudeAiOauth: { accessToken: "bob-claude", expiresAt: NOW + 3_600_000 } });
     const fetchImpl = fakeFetch();
     const report = await fetchPlanUsage(orgAccounts(ALICE), { fetch: fetchImpl, credentials: reader(), now: () => NOW });
-    expect(report.providers.every((row) => row.state === (row.id === "chatgpt" ? "no-windows" : "signed-out"))).toBe(true);
+    expect(report.providers.every((row) => row.state === "signed-out")).toBe(true);
     expect(fetchImpl).not.toHaveBeenCalled();
     const bob = await fetchPlanUsage(orgAccounts(BOB), { fetch: fetchImpl, credentials: reader(), now: () => NOW });
     expect(bob.providers.find((row) => row.id === "claude")?.state).toBe("windows");
@@ -271,7 +266,6 @@ describe("organization server: the person's own subscription", () => {
       ["grok", "signed-out", null],
       ["claude", "error", "renewing"],
       ["codex", "error", "renewing"],
-      ["chatgpt", "no-windows", null],
     ]);
     expect(report.providers[1]?.error).toBe("Could not reach Claude: the sign-in token expired and renews on the next turn; refresh after it");
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -297,11 +291,10 @@ describe("organization server: the person's own subscription", () => {
 });
 
 describe("solo: this computer's own logins", () => {
-  it("reads the server's HOME as before and leaves direct plan quota unavailable", async () => {
+  it("reads the server's HOME as before and folds the ChatGPT plan into Codex", async () => {
     const fetchImpl = fakeFetch();
     const report = await fetchPlanUsage(planAccountsFromInstances(FLEET), { fetch: fetchImpl, credentials: reader(), now: () => NOW });
-    expect(report.providers.map((row) => [row.id, row.state])).toEqual([["grok", "windows"], ["claude", "windows"], ["codex", "windows"], ["chatgpt", "no-windows"]]);
-    expect(fetchImpl.mock.calls.filter(([url]) => hostOf(url) === "chatgpt.com")).toHaveLength(1);
+    expect(report.providers.map((row) => [row.id, row.state])).toEqual([["grok", "windows"], ["claude", "windows"], ["codex", "windows"]]);
     expect(fetchImpl.mock.calls.every((call) => call[1].headers.Authorization === `Bearer ${SERVER_TOKEN}`)).toBe(true);
   });
 
@@ -309,7 +302,7 @@ describe("solo: this computer's own logins", () => {
     rmSync(serverHome, { recursive: true, force: true });
     const fetchImpl = fakeFetch();
     const report = await fetchPlanUsage(planAccountsFromInstances(FLEET), { fetch: fetchImpl, credentials: reader(), now: () => NOW });
-    expect(report.providers.map((row) => row.state)).toEqual(["signed-out", "signed-out", "signed-out", "no-windows"]);
+    expect(report.providers.map((row) => row.state)).toEqual(["signed-out", "signed-out", "signed-out"]);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -121,7 +120,7 @@ it("retains empty teams, moves existing bots, and keeps legacy imports additive 
     expect(await control("wait", "--channel", room.id, "--timeout", "30")).toMatchObject({ status: "settled" });
     const roomMessages = (await control("messages", "--channel", room.id, "--limit", "10") as any).messages;
     await waitForExit(restarted, { signal: "SIGTERM" });
-    const legacyBots = JSON.parse(savedRoster(dataDir));
+    const legacyBots = JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"));
     const legacyGroups = JSON.parse(readFileSync(join(dataDir, "groups.json"), "utf8"));
     const legacyBot = legacyBots.find((bot: any) => bot.id === a.id);
     const legacyGroup = legacyGroups.find((group: any) => group.id === room.id);
@@ -138,7 +137,7 @@ it("retains empty teams, moves existing bots, and keeps legacy imports additive 
     expect(recovered.groups.find((group: any) => group.id === room.id)).toMatchObject({ section: "Recovered group team", defaultResponder: { kind: "member", botId: a.id } });
     expect(await messages()).toEqual(transcript);
     expect((await control("messages", "--channel", room.id, "--limit", "10") as any).messages).toEqual(roomMessages);
-    expect(JSON.parse(savedRoster(dataDir)).find((bot: any) => bot.id === a.id).tasks).toHaveLength(1);
+    expect(JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8")).find((bot: any) => bot.id === a.id).tasks).toHaveLength(1);
     expect(JSON.parse(readFileSync(join(dataDir, "groups.json"), "utf8")).find((group: any) => group.id === room.id).tasks).toHaveLength(1);
     await api("/api/sidebar-sections", "POST", { name: "Must not overwrite recovery data" }, 500);
     await api("/api/section-context?section=Recovered%20bot%20team", "PUT", { text: "Must not replace the damaged file" }, 500);

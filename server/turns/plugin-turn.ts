@@ -8,7 +8,7 @@ import { closeSync, lstatSync, openSync, opendirSync, readSync, type Dirent } fr
 import { join, posix, relative, sep } from "node:path";
 
 import { redactSecretsInText } from "../../shared/redact.ts";
-import { manualSkill, parseSkillMd } from "../../shared/skill-md.ts";
+import { parseSkillMd } from "../../shared/skill-md.ts";
 import { loadPluginMetaForTurn, scheduleMetaRebuild } from "../plugins/plugin-metadata-cache.ts";
 
 export interface PluginTurnFile {
@@ -142,7 +142,6 @@ function consider(dir: string, base: string, folder: "skills" | "commands" | "ag
       if (stat.size > MAX_BYTES || budget.bytes + stat.size > SCAN_MAX_BYTES) { budget.truncated = true; continue; }
       const text = readText(path, budget);
       if (text === null) continue;
-      if (manualSkill(text)) continue;
       const parsed = parseSkillMd(text);
       const parent = rel.split(sep).slice(0, -1).pop() ?? "";
       if (!("error" in parsed)) {
@@ -240,7 +239,6 @@ export function pluginTurnInventory(dirs: readonly string[], pathForDirOrOptions
       unreadable += hot.manifest.unreadable;
       const shown = options.pathForDir?.(dir);
       for (const entry of hot.manifest.files) {
-        if (entry.disableModelInvocation) continue;
         files.push({
           kind: entry.kind,
           name: entry.name,

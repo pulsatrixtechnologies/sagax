@@ -1,4 +1,5 @@
-import { savedRoster } from "./testing/saved-roster.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
@@ -14,8 +15,8 @@ describe("thread archive through an isolated HTTP fixture", () => {
     return { status: response.status, body: await response.json() as any };
   };
   const getBot = async (botId: string) => (await api("GET", "/api/bots?messages=1")).body.bots.find((bot: any) => bot.id === botId);
-  // Flags use deferred saves (#3663). Read committed rows independently because bots.json is only imported.
-  const persistedTask = (botId: string, threadId: string) => JSON.parse(savedRoster(fixture.info.dataDir))
+  // A thread's flags are bookkeeping: written off the event loop, within a second of the answer (#3663).
+  const persistedTask = (botId: string, threadId: string) => JSON.parse(readFileSync(join(fixture.info.dataDir, "bots.json"), "utf8"))
     .find((bot: any) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId);
 
   beforeAll(async () => {
@@ -26,7 +27,7 @@ describe("thread archive through an isolated HTTP fixture", () => {
     await fixture.close();
   });
 
-  it("archives and unarchives a thread over HTTP, and the flag persists in the bot registry", async () => {
+  it("archives and unarchives a thread over HTTP, and the flag persists to bots.json", async () => {
     const bot = (await api("POST", "/api/bots", { name: "Archive fixture" })).body.bot;
     const task = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Old research" })).body.task;
     const at = 1700000000000;

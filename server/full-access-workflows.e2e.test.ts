@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 // Real server + injected MCP tools; only the provider's planning is scripted.
 // Persisted Full grants below belong exclusively to this stopped fixture.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -109,7 +108,7 @@ it("applies requested Full Access workflows through MCP without duplicate approv
     // This is fixture setup, not a production grant endpoint or bypass flag.
     // Stop the exact owned server before changing its disposable persisted data.
     await waitForExit(fixture.child, { signal: "SIGTERM" });
-    const savedBots = JSON.parse(savedRoster(dataDir));
+    const savedBots = JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"));
     const savedChief = savedBots.find((bot: any) => bot.id === chief.id);
     savedChief.approvalMode = "full"; savedChief.autoApprove = false;
     // What older builds stored: a conversation level of its own (approvalOwn
@@ -232,7 +231,7 @@ it("applies requested Full Access workflows through MCP without duplicate approv
     expect((await bots()).find(bot => bot.id === inverse.id)).toMatchObject({ title: "Applied from Full task", approvalMode: "ask" });
     expect(await unanswered(chief.activeTaskId)).toHaveLength(0);
     expect(providerTurns()).toHaveLength(6);
-    const persisted = JSON.parse(savedRoster(dataDir));
+    const persisted = JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"));
     expect(persisted.find((bot: any) => bot.id === chief.id)).toMatchObject({ title: "Monthly reporting Chief", approvalMode: "full" });
     expect(persisted.find((bot: any) => bot.id === chief.id).tasks.find((task: any) => task.threadId === ask.threadId)).not.toHaveProperty("approvalOwn");
     expect(persisted.find((bot: any) => bot.id === inverse.id)).toMatchObject({ title: "Applied from Full task", approvalMode: "ask" });

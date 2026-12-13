@@ -1,4 +1,3 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // Real HTTP runtime, owned temporary home, fake native engines, no provider calls.
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -152,7 +151,7 @@ beforeAll(async () => {
   // Seed a prior release's saved selections only after the owned server exits.
   await waitForExit(child, { signal: "SIGTERM" });
   const botsPath = join(fixture.info.dataDir, "bots.json");
-  const saved = JSON.parse(savedRoster(fixture!.info.dataDir)) as SavedBot[];
+  const saved = JSON.parse(readFileSync(botsPath, "utf8")) as SavedBot[];
   // A prior release copied the bot's model onto every thread and had not run
   // the one-time cleanup of those copies yet.
   rmSync(join(fixture.info.dataDir, "thread-model-copies-cleared"), { force: true });
@@ -238,7 +237,7 @@ describe.skipIf(!enterpriseAdapterPresent)("hosted model policy in the full runt
     expect(JSON.parse(persisted).defaultModelSelection).toEqual({ instanceId: "opencode", model: INITIAL.openrouter[1] });
     expect(persisted).not.toContain(TOKEN);
     expect(persisted).not.toContain("/api/gateway/");
-    const migrated = JSON.parse(savedRoster(fixture!.info.dataDir)) as SavedBot[];
+    const migrated = JSON.parse(readFileSync(join(fixture!.info.dataDir, "bots.json"), "utf8")) as SavedBot[];
     for (const bot of migrated.filter((candidate) => candidate.id !== ids["Default hosted bot"])) {
       for (const task of bot.tasks) {
         expect(task.resumeCursors).toEqual({});
@@ -268,7 +267,7 @@ describe.skipIf(!enterpriseAdapterPresent)("hosted model policy in the full runt
     expect(after.messages.filter((message: { id: string }) => originalIds.has(message.id))).toEqual(history.messages);
     expect(after.messages.length).toBeGreaterThan(history.messages.length);
     history = after;
-    const persisted = JSON.parse(savedRoster(fixture!.info.dataDir)) as SavedBot[];
+    const persisted = JSON.parse(readFileSync(join(fixture!.info.dataDir, "bots.json"), "utf8")) as SavedBot[];
     const task = persisted.find((bot) => bot.id === primary.id)!.tasks.find((item) => item.threadId === primary.threadId)!;
     expect(task.modelSelection).toEqual({ instanceId: "claude", model: INITIAL.anthropic[1] });
     expect(task.resumeCursors.claude).toBeTruthy();
@@ -324,13 +323,14 @@ describe.skipIf(!enterpriseAdapterPresent)("hosted model policy in the full runt
     ]) {
       await control(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Remember this synthetic message before switching models."]);
       expect(await control(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "15"])).toMatchObject({ status: "settled" });
-      const before = JSON.parse(savedRoster(fixture!.info.dataDir)) as SavedBot[];
+      const botPath = join(fixture!.info.dataDir, "bots.json");
+      const before = JSON.parse(readFileSync(botPath, "utf8")) as SavedBot[];
       expect(before.find(row => row.id === bot.id)!.tasks[0].resumeCursors.claude).toBeTruthy();
       const messages = (await api("GET", `/api/threads/${bot.threadId}/messages?limit=50`)).body;
       const modelSelection = { instanceId: "claude", model };
       const result = await api("PATCH", path, path.endsWith("/model") ? modelSelection : { modelSelection });
       expect(result.status, JSON.stringify(result.body)).toBe(200);
-      const after = JSON.parse(savedRoster(fixture!.info.dataDir)) as SavedBot[];
+      const after = JSON.parse(readFileSync(botPath, "utf8")) as SavedBot[];
       const task = after.find(row => row.id === bot.id)!.tasks[0];
       // The thread follows the bot onto its new model: it keeps none of its own.
       expect(task.modelSelection).toBeUndefined();
@@ -355,14 +355,14 @@ describe.skipIf(!enterpriseAdapterPresent)("hosted model policy in the full runt
     // A later managed session must survive an unchanged policy restart.
     await waitForExit(child, { signal: "SIGTERM" });
     const botsPath = join(fixture!.info.dataDir, "bots.json");
-    const persisted = JSON.parse(savedRoster(fixture!.info.dataDir)) as SavedBot[];
+    const persisted = JSON.parse(readFileSync(botsPath, "utf8")) as SavedBot[];
     const validTask = persisted.find((bot) => bot.id === ids["Valid choice"])!.tasks[0];
     validTask.resumeCursors = { codex: "synthetic-current-managed-session" };
     validTask.lastInstanceId = "codex";
     writeFileSync(botsPath, JSON.stringify(persisted));
     await restart(changed);
     expect(await bots()).toEqual(first);
-    const restarted = JSON.parse(savedRoster(fixture!.info.dataDir)) as SavedBot[];
+    const restarted = JSON.parse(readFileSync(botsPath, "utf8")) as SavedBot[];
     expect(restarted.find((bot) => bot.id === ids["Valid choice"])!.tasks[0]).toMatchObject({
       resumeCursors: { codex: "synthetic-current-managed-session" }, lastInstanceId: "codex",
     });

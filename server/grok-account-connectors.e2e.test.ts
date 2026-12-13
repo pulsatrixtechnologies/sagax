@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 // The grok.com connectors of a person's own Grok sign-in (Outlook, Teams,
 // calendar) on a solo server and on an organization server, through the
 // real server and the fake Grok CLI only (2026-10-30, the operator: "Oui,
@@ -15,7 +14,7 @@ import { savedRoster } from "./testing/saved-roster.ts";
 //   Always allow  the card's rule is kept; the same send then goes with no card
 //   Full access   a send goes with no card
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -298,7 +297,7 @@ posixOnly("solo server: the operator's own Grok sign-in", () => {
     fullBot = created.body.bot;
     expect((await fetchCall(base, "PATCH", `/api/bots/${fullBot!.id}`, { computer: "off", browser: false, grokAccountConnectors: true })).status).toBe(200);
     await waitForExit(child, { signal: "SIGTERM" });
-    const saved = JSON.parse(savedRoster(data));
+    const saved = JSON.parse(readFileSync(join(data, "bots.json"), "utf8"));
     const row = saved.find((bot: { id: string }) => bot.id === fullBot!.id);
     Object.assign(row, { approvalMode: "full", autoApprove: false });
     for (const task of row.tasks ?? []) { delete task.approvalMode; delete task.autoApprove; delete task.approvalOwn; }

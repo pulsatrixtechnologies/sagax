@@ -1,4 +1,3 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // A bot's main thread is the open thread a person last wrote in
 // (server/threads/main-thread.ts). The stamp it reads, askedAt, comes from a
 // person's own line only: work that merely lands in a thread (a routine, a
@@ -7,7 +6,7 @@ import { savedRoster } from "../testing/saved-roster.ts";
 // answer (WireBot.mainThreadId), never the stamp. Real server, scripted
 // fake engine.
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../../scripts/control-omb.ts";
@@ -30,7 +29,7 @@ async function launch() {
   const wire = async (botId: string) => (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === botId);
   const tasks = async (botId: string) => (await wire(botId)).tasks as any[];
   /** The stamps as the server keeps them, written as each one is made. */
-  const stamps = (botId: string) => Object.fromEntries((JSON.parse(savedRoster(dataDir)) as any[])
+  const stamps = (botId: string) => Object.fromEntries((JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8")) as any[])
     .find((bot) => bot.id === botId).tasks.filter((task: any) => task.askedAt !== undefined).map((task: any) => [task.threadId, task.askedAt]));
   const thread = async (botId: string, title: string) => {
     await expect.poll(async () => (await tasks(botId)).some((task) => task.title === title), { timeout: 20_000 }).toBe(true);

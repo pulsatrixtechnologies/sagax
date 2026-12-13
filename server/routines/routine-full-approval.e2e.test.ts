@@ -1,4 +1,3 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // Actual disposable server, webhook ingress, routine dispatcher and Claude
 // approval broker. Only the engine and the inbound mail transport are fixtures.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -83,7 +82,7 @@ it("runs owner-authorized email and webhook routines at the chosen level while t
     await waitForExit(fixture.child, { signal: "SIGTERM" });
     // Full consent and a relayed mail event are seeded only while this owned
     // fixture is stopped. There is no production bypass flag or live data.
-    const bots = JSON.parse(savedRoster(dataDir));
+    const bots = JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"));
     const fullBot = bots.find((bot: any) => bot.id === full.id);
     Object.assign(fullBot, { approvalMode: "full", autoApprove: false });
     // 08a13adf0b preserves explicit thread permissions. This consent fixture

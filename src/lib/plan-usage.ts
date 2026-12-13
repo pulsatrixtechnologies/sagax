@@ -44,7 +44,6 @@ export type PlanFailure =
 /** What the server sends. `state`, `access`, `instanceId` and `failure` are
  * absent from servers older than this card; planRows derives them. */
 export interface PlanProvider {
-  directPlan?: boolean;
   id: string;
   name: string;
   driver?: string;
@@ -74,7 +73,6 @@ export interface PlanUsageReport {
 
 /** One row as the card draws it. */
 export interface PlanRow {
-  directPlan?: boolean;
   id: string;
   name: string;
   driver: string;
@@ -130,8 +128,7 @@ export function accountRowParts(row: Pick<PlanRow, "driver" | "name">): { provid
  * limits and the account menu's Usage both draw it. A name that already
  * starts with its provider ("Claude", "Claude (API key)") and a row whose
  * provider is not known stay as they are. */
-export function accountRowName(row: Pick<PlanRow, "driver" | "name" | "directPlan">): string {
-  if (row.directPlan) return row.name;
+export function accountRowName(row: Pick<PlanRow, "driver" | "name">): string {
   const provider = PRODUCT[row.driver];
   if (!provider) return row.name;
   const lead = provider.toLowerCase();
@@ -247,7 +244,6 @@ function rowOf(provider: PlanProvider): PlanRow {
   else if (state === "error" && failure?.kind === "http" && failure.status === 429) message = failureNote(name, failure);
   return {
     id: provider.id,
-    ...(provider.directPlan ? { directPlan: true } : {}),
     aliasIds: [provider.id],
     note: failedNow ? message : null,
     asOf: failedNow ? provider.staleSince ?? null : null,
@@ -268,7 +264,6 @@ function rowOf(provider: PlanProvider): PlanRow {
 }
 
 function sameOutcome(a: PlanRow, b: PlanRow): boolean {
-  if (a.directPlan || b.directPlan) return a.id === b.id;
   const outcome = (row: PlanRow) => JSON.stringify([row.state, row.message, row.plan, row.fiveHour, row.weekly, row.extra, row.models]);
   return a.driver === b.driver && a.access === b.access && outcome(a) === outcome(b);
 }
@@ -327,7 +322,6 @@ export function rowAccountKeys(row: PlanRow, identity: RowIdentity = {}): string
   const ids = row.instanceIds?.length ? row.instanceIds : [row.instanceId ?? row.id];
   const named = row.name.includes("@") ? row.name : null;
   return ids.map((instanceId) => {
-    if (row.directPlan) return `direct:${instanceId}`;
     if (row.access === "api-key") return `${row.driver}|key:${instanceId}`;
     const known = identity.of?.(instanceId);
     return `${row.driver}|${accountIdentityKey({ instanceId, email: known?.email ?? named, sharesSignInWith: known?.sharesSignInWith, orgMode: identity.orgMode })}`;

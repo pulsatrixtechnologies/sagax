@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 // Surface-pin provenance end to end: a person's pin survives a Works on
 // change, Auto records no pin at all (owner 2026-10-16: Auto picks each turn),
 // the boot repair clears the auto pins an older build left, and it preserves
@@ -74,10 +73,10 @@ describe("surface pin provenance against the real server", () => {
   const idle = (botId: string, threadId: string) => until(() => threadState(botId, threadId), task => !task?.busy);
   // A thread's pin fields are bookkeeping: written off the event loop, within a second (#3663).
   const savedTask = (botId: string, threadId: string) =>
-    (JSON.parse(savedRoster(data)) as any[])
+    (JSON.parse(readFileSync(join(data, "bots.json"), "utf8")) as any[])
       .find((bot: any) => bot.id === botId)?.tasks.find((task: any) => task.threadId === threadId);
   const editSavedBot = (botId: string, edit: (bot: any) => void) => {
-    const bots = JSON.parse(savedRoster(data)) as any[];
+    const bots = JSON.parse(readFileSync(join(data, "bots.json"), "utf8")) as any[];
     edit(bots.find((bot: any) => bot.id === botId));
     writeFileSync(join(data, "bots.json"), JSON.stringify(bots, null, 2));
   };

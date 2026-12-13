@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,7 +34,7 @@ async function setup(hang: boolean, fakeEnv: NodeJS.ProcessEnv) {
     const plan = join(session.info.dataDir, "room-plan.json");
     writeFileSync(plan, JSON.stringify({ [bot.id]: { reply: "Acknowledged" } }));
     const messages = async () => (await api(`/api/threads/${thread}/messages`)).messages as any[];
-    const botsFile = () => savedRoster(session.info.dataDir);
+    const botsFile = () => readFileSync(join(session.info.dataDir, "bots.json"), "utf8");
     const task = () => JSON.parse(botsFile())
       .find((b: any) => b.id === bot.id).tasks.find((t: any) => t.threadId === thread);
     // A thread's engine session, folds and usage are bookkeeping: written off

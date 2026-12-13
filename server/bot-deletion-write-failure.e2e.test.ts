@@ -1,4 +1,3 @@
-import { REGISTRY_DB } from "./bots/bot-registry.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,8 +7,8 @@ import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.
 it("preserves conversations and scheduled work when deletion cannot save, then safely retries", async () => {
   const fixture = await launchVerificationServer();
   const { url, dataDir, logPath } = fixture.info;
-  const botsFile = join(dataDir, REGISTRY_DB);
-  const retainedBotsFile = join(dataDir, "bots.before-delete-fixture.db");
+  const botsFile = join(dataDir, "bots.json");
+  const retainedBotsFile = join(dataDir, "bots.before-delete-fixture.json");
   let faultInstalled = false;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const api = async (method: string, path: string, body?: unknown, expected = 200) => {
@@ -59,7 +58,7 @@ it("preserves conversations and scheduled work when deletion cannot save, then s
     expect(before.webhooks.find((item: any) => item.id === webhook.id)?.enabled).toBe(true);
     const beforeBot = (await api("GET", "/api/bots?messages=0")).bots.find((item: any) => item.id === bot.id);
     const beforeDisk = scheduleDiskHashes();
-    const originalBots = readFileSync(botsFile);
+    const originalBots = readFileSync(botsFile, "utf8");
 
     // An existing directory at the atomic replacement target makes rename
     // fail on the real filesystem, without production fault-injection hooks
@@ -74,7 +73,7 @@ it("preserves conversations and scheduled work when deletion cannot save, then s
     const afterFailure = await schedules();
     expect(afterFailure).toEqual(before);
     expect(scheduleDiskHashes()).toEqual(beforeDisk);
-    expect(readFileSync(retainedBotsFile)).toEqual(originalBots);
+    expect(readFileSync(retainedBotsFile, "utf8")).toBe(originalBots);
     evidence.push({ failedDelete: failure, before, afterFailure, diskUnchanged: true, conversationUnchanged: true });
 
     restoreBotsFile();

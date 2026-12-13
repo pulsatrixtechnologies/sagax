@@ -1,4 +1,3 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // Actual authenticated HTTP and local connector relay, all under the shared
 // disposable launcher. Synthetic sessions, local stub, fake engine only.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -82,7 +81,7 @@ beforeAll(async () => {
   fullBot = (await created.json() as any).bot;
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   const botsFile = join(fixture.info.dataDir, "bots.json");
-  const bots = JSON.parse(savedRoster(fixture.info.dataDir));
+  const bots = JSON.parse(readFileSync(botsFile, "utf8"));
   const saved = bots.find((row: any) => row.id === fullBot.id);
   saved.approvalMode = "full";
   saved.autoApprove = false;

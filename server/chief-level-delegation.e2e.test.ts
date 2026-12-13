@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 // Real server; only the provider's planning is scripted. A Chief of Staff's
 // level flows down to the threads it opens with teammates, so the person
 // stops switching each one off "Ask for approval" by hand.
@@ -23,7 +22,7 @@ it("starts a thread a Chief opens with a teammate at the Chief's level, and a Ch
   };
   const cli = (...args: string[]) => runControlOmb([...args, "--url", url]) as Promise<any>;
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
-  const persistedTask = (botId: string, threadId: string) => JSON.parse(savedRoster(dataDir))
+  const persistedTask = (botId: string, threadId: string) => JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"))
     .find((bot: any) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId);
   /** The Chief brings `teammate` in from `threadId` (coordinate_bots opens a
    * thread with them); resolves with the teammate's provider turn. */

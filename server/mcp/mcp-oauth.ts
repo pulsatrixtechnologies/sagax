@@ -25,7 +25,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
-import { discoverMcpAuth, registrationMethod, withOfflineAccess } from "./mcp-oauth-discovery.ts";
+import { discoverMcpAuth, withOfflineAccess } from "./mcp-oauth-discovery.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
 import { addressRefusal, guardedFetch } from "../public-fetch.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
@@ -793,7 +793,6 @@ export class McpOAuthManager {
   }
 
   private async register(record: McpOAuthRecord, redirectUri: string, signal: AbortSignal): Promise<NonNullable<McpOAuthRecord["client"]>> {
-    const requested = registrationMethod(record.tokenAuthMethods);
     let response: Response;
     try {
       response = await this.fetcher(record.registrationEndpoint!, {
@@ -804,7 +803,7 @@ export class McpOAuthManager {
           redirect_uris: [redirectUri],
           grant_types: ["authorization_code", "refresh_token"],
           response_types: ["code"],
-          token_endpoint_auth_method: requested,
+          token_endpoint_auth_method: "none",
           ...(record.scope ? { scope: record.scope } : {}),
         }),
         signal,
@@ -821,7 +820,7 @@ export class McpOAuthManager {
     const declared = body.token_endpoint_auth_method;
     const authMethod = !secret ? "none"
       : declared === "client_secret_post" || declared === "client_secret_basic" ? declared
-        : requested === "none" ? "client_secret_basic" : requested;
+        : "client_secret_basic";
     return { id: body.client_id, ...(secret ? { secret } : {}), kind: "dynamic", redirectUri, authMethod };
   }
 
@@ -1098,7 +1097,9 @@ export class McpOAuthManager {
 
 function chooseSecretMethod(supported: string[] | undefined): "client_secret_post" | "client_secret_basic" {
   // RFC 8414: an absent list means client_secret_basic.
-  return !supported || supported.includes("client_secret_basic") ? "client_secret_basic" : "client_secret_post";
+  if (!supported) return "client_secret_basic";
+  if (supported.includes("client_secret_basic")) return "client_secret_basic";
+  return "client_secret_post";
 }
 
 function hostOf(value: string): string | undefined {

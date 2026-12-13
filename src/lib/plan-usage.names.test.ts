@@ -3,22 +3,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import { accountLimitRows, accountRowName, humanPlanName, planRows } from "./plan-usage";
+import { accountRowName, humanPlanName, planRows } from "./plan-usage";
 
 beforeEach(() => setLocale("en"));
 
 // #5342 [D-20261125-015]: an account row names its provider with the address,
 // so the same address signed in at two providers reads as two accounts.
 describe("accountRowName", () => {
-  it("keeps direct plans separate even at the same address", () => {
-    const base = { driver: "codex", name: "Codex", ok: true, error: null, state: "no-windows" as const };
-    const rows = accountLimitRows({ providers: [
-      { ...base, id: "fern", instanceId: "fern" },
-      { ...base, id: "mint", instanceId: "mint", name: "ChatGPT plan", directPlan: true },
-    ] }, { of: () => ({ email: "fern@example.test" }) });
-    expect(rows.map(accountRowName)).toEqual(["Codex", "ChatGPT plan"]);
-  });
-
   it("puts the provider before the name the account goes by", () => {
     expect(accountRowName({ driver: "claude", name: "ada@acme.example" })).toBe("Claude · ada@acme.example");
     expect(accountRowName({ driver: "codex", name: "ada@acme.example" })).toBe("Codex · ada@acme.example");

@@ -1,10 +1,9 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // Threads follow their bot's model: a thread keeps a model of its own only
 // when a person picks one there. These tests cover
 // the store's half (what a thread stores, the one-time cleanup of the copies
 // older builds made, and moving threads back onto the bot's model) and the
 // rule a turn's start applies to a thread's own model (threadModelFallback).
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -53,7 +52,7 @@ describe("threads follow their bot's model", () => {
     expect(ownModel(reloaded, bot.id, second.threadId)).toBeUndefined();
     reloaded.patchBot(bot.id, { modelSelection: opus });
     expect(runsOn(reloaded, bot.id, second.threadId)).toEqual(opus);
-    expect(JSON.parse(savedRoster(DATA_DIR))[0].tasks
+    expect(JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"))[0].tasks
       .every((task: TaskRecord) => !("modelSelection" in task))).toBe(true);
   });
 
@@ -135,7 +134,7 @@ describe("threads follow their bot's model", () => {
     expect(ownModel(store, "legacy", "different")).toEqual(codex);
     expect(ownModel(store, "legacy", "other-effort")).toEqual({ ...sonnet, effort: "high" });
     flushOwnedFilesSync();
-    const saved = JSON.parse(savedRoster(DATA_DIR))[0].tasks as TaskRecord[];
+    const saved = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"))[0].tasks as TaskRecord[];
     expect(saved.map((entry) => entry.modelSelection)).toEqual([undefined, codex, { ...sonnet, effort: "high" }]);
 
     // A later bot model change clears all historical picks, including a

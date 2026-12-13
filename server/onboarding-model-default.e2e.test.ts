@@ -1,4 +1,3 @@
-import { savedRoster } from "./testing/saved-roster.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
@@ -37,7 +36,7 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>)
   const configPath = join(dataDir, "config.json");
   const botsPath = join(dataDir, "bots.json");
   const lateCli = join(dataDir, "late-claude.mjs");
-  const starterId = JSON.parse(savedRoster(dataDir))[0].id;
+  const starterId = JSON.parse(readFileSync(botsPath, "utf8"))[0].id;
   let server: ChildProcess | undefined;
   const request: Fixture["request"] = async (method, path, body) => {
     const response = await fetch(url + path, { method,
@@ -51,7 +50,7 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>)
     expect(result.status >= 200 && result.status < 300, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result.body;
   };
-  const saved = (): any[] => JSON.parse(savedRoster(dataDir));
+  const saved = (): any[] => JSON.parse(readFileSync(botsPath, "utf8"));
   const restart: Fixture["restart"] = async (options = {}) => {
     await waitForExit(server ?? fixture.child, { signal: "SIGTERM" });
     if (options.clearStarter) {

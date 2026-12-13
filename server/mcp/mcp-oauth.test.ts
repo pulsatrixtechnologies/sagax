@@ -199,15 +199,6 @@ describe("probe and discovery", () => {
 });
 
 describe("client registration", () => {
-  it("requests form authentication when public registration is unavailable", async () => {
-    fake = await startFakeOAuthMcp();
-    const oauth = manager();
-    await oauth.probe("notes", remote(fake.mcpUrl));
-    oauth.vault.set("notes", { ...oauth.vault.get("notes")!, tokenAuthMethods: ["client_secret_basic", "client_secret_post"] });
-    await oauth.start("notes", remote(fake.mcpUrl), { redirectUri: REDIRECT });
-    expect(fake.registrations[0]).toMatchObject({ token_endpoint_auth_method: "client_secret_post" });
-  });
-
   it("registers dynamically as a public client with the loopback redirect", async () => {
     fake = await startFakeOAuthMcp();
     const oauth = manager();

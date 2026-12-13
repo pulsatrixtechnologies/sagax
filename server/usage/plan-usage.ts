@@ -10,7 +10,8 @@
 //     their own subscription login in ${DATA_DIR}/principals/<id>/<engine>
 //     (principal-engine-logins.ts). Never the server's own login, never the
 //     organization's key, never another person's directory.
-// Direct ChatGPT plans have no CLI quota source. An API key has no
+// One row per credential source: the ChatGPT plan instance reads the same
+// Codex login as Codex, so it folds into the Codex row. An API key has no
 // plan windows: it gets its own row only when a key is configured.
 //
 // Each row is in one state: windows, no-windows (API key, or a plan that
@@ -33,10 +34,7 @@ import type { PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, Pl
 
 export type { PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanRowState, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
 
-import { apiKeyRow, directPlanRow } from "./plan-account-rows.ts";
-
 export interface PlanAccount {
-  directPlan?: boolean;
   id: string;
   name: string;
   driver: PlanDriver;
@@ -139,7 +137,7 @@ export interface PlanInstanceOptions {
   apiKeyConfigured?: (driver: PlanDriver, instanceId: string) => boolean;
 }
 
-export interface PlanInstance {
+interface PlanInstance {
   id: string;
   driver: PlanDriver;
   displayName: string | null;
@@ -181,6 +179,18 @@ function credentialSource(entry: PlanInstance): string {
   return `grok\u0000${env.GROK_HOME ?? ""}\u0000${env.HOME ?? ""}`;
 }
 
+function apiKeyRow(entry: PlanInstance): PlanAccount {
+  return {
+    id: entry.id,
+    name: `${PRODUCT_NAME[entry.driver]} (API key)`,
+    driver: entry.driver,
+    environment: {},
+    instanceId: entry.id,
+    instanceIds: [entry.id],
+    access: "api-key",
+  };
+}
+
 /** Solo: one row per login this computer's engines read (the default fleet
  * gives one Claude, one Codex, one Grok), plus an API-key row only for a
  * key that is configured. */
@@ -189,9 +199,8 @@ export function planAccountsFromInstances(instances: InstanceConfigMap, options:
   const seen = new Map<string, PlanAccount>();
   const keys: PlanAccount[] = [];
   for (const entry of planInstances(instances)) {
-    if (entry.chatgptPlan) { accounts.push(directPlanRow(entry)); continue; }
     if (entry.apiKey) {
-      if (options.apiKeyConfigured?.(entry.driver, entry.id)) keys.push(apiKeyRow(entry, PRODUCT_NAME[entry.driver]));
+      if (options.apiKeyConfigured?.(entry.driver, entry.id)) keys.push(apiKeyRow(entry));
       continue;
     }
     const source = credentialSource(entry);
@@ -201,7 +210,7 @@ export function planAccountsFromInstances(instances: InstanceConfigMap, options:
     if (folded) { folded.instanceIds!.push(entry.id); continue; }
     const account: PlanAccount = {
       id: entry.id,
-      name: entry.displayName || PRODUCT_NAME[entry.driver],
+      name: entry.chatgptPlan || !entry.displayName ? PRODUCT_NAME[entry.driver] : entry.displayName,
       driver: entry.driver,
       environment: entry.environment,
       instanceId: entry.id,
@@ -234,12 +243,11 @@ export function orgPlanAccounts(instances: InstanceConfigMap, options: OrgPlanOp
   const seen = new Map<string, PlanAccount>();
   const drivers = new Set<PlanDriver>();
   for (const entry of planInstances(instances)) {
-    if (entry.chatgptPlan) { accounts.push(directPlanRow(entry)); continue; }
     if (entry.apiKey) {
       if (!options.apiKeyConfigured?.(entry.driver, entry.id)) continue;
       const key = keys.find((candidate) => candidate.driver === entry.driver);
       if (key) key.instanceIds!.push(entry.id);
-      else keys.push(apiKeyRow(entry, PRODUCT_NAME[entry.driver]));
+      else keys.push(apiKeyRow(entry));
       continue;
     }
     const login = LOGIN_DRIVER[entry.driver];
@@ -761,7 +769,7 @@ function planUsageCacheKey(accounts: PlanAccount[]): string {
       .map(([name, value]) => `${name}=${value}`)
       .join("\n");
     return [
-      account.id, account.driver, account.name, account.directPlan ? "direct" : "", account.configDir ?? "", environment,
+      account.id, account.driver, account.name, account.configDir ?? "", environment,
       account.access ?? "subscription", account.instanceId ?? "", (account.instanceIds ?? []).join(","), account.signedOut ? "out" : "", account.isolated ? "isolated" : "",
     ].join("\u0000");
   }).join("\n");
@@ -986,7 +994,6 @@ function okRow(account: PlanAccount, windows: PlanWindows): PlanProviderRow {
 }
 
 async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise<PlanProviderRow> {
-  if (account.directPlan) return { ...baseRow(account), directPlan: true, plan: null, ok: true, error: null, state: "no-windows", failure: null };
   if (account.access === "api-key") return apiKeyResultRow(account);
   if (account.signedOut) return signedOutRow(account);
   let credential: PlanCredential;

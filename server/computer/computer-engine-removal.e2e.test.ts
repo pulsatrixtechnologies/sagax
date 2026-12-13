@@ -1,4 +1,3 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // The Computer engine is gone (decision D5). It ran a whole turn on Boat's own
 // agent through /boxes/{id}/prompt, and that agent has no AI sign-in on a
 // Cloud: the hosted-desktop bug. Settings saved on it move, once, to the
@@ -54,10 +53,9 @@ function install(home: string, boatPort: () => number) {
   }).then(response => response.status);
   const bots = async (): Promise<any[]> => (await api("GET", "/api/bots?messages=0")).bots;
   const bot = async (botId: string) => (await bots()).find(entry => entry.id === botId);
-  // Several edits between restarts belong to the same legacy restore.
-  let pendingRestore: any[] | undefined;
+  const savedBots = (): any[] => JSON.parse(readFileSync(join(data, "bots.json"), "utf8"));
   const editSavedBot = (botId: string, edit: (bot: any) => void) => {
-    const saved = pendingRestore ??= JSON.parse(savedRoster(data)) as any[];
+    const saved = savedBots();
     edit(saved.find(entry => entry.id === botId));
     writeFileSync(join(data, "bots.json"), JSON.stringify(saved, null, 2));
   };
@@ -87,7 +85,6 @@ function install(home: string, boatPort: () => number) {
     return dump();
   };
   async function start() {
-    pendingRestore = undefined;
     const port = await freePortBlock([0, 1]);
     base = `http://127.0.0.1:${port}`;
     output = "";

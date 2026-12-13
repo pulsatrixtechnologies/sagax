@@ -78,9 +78,8 @@ export function effectiveOwnerCatalog<T extends { instanceId: string; driverKind
 /** True when this engine can write a one-off summary. No writer lookup on
  * the host means the catalog row itself is the fact. */
 function engineWritesSummary(host: Host, instance: { instanceId: string; enabled?: boolean; generateText?: unknown }): boolean {
-  const lookup = host.registry?.get ?? host.instance;
-  if (typeof lookup !== "function") return instance.enabled !== false;
-  const live = lookup.call(host.registry ?? host, instance.instanceId) ?? instance;
+  if (typeof host.registry?.get !== "function") return instance.enabled !== false;
+  const live = host.registry.get(instance.instanceId) ?? instance;
   return live.enabled !== false && typeof live.generateText === "function";
 }
 

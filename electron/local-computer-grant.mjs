@@ -1,8 +1,7 @@
 // Hands this computer's driver connection to the server the app launched,
 // and only to it: over each utility-process child's private parent port
 // (server/computer/desktop-computer.ts). Only this main process can write to that
-// port. It is sent when the child spawns, again once that child can read a
-// message (the spawn post races its listener), and again on every driver change,
+// port. It is sent when the child spawns and again on every driver change,
 // so the server never reads the connection from a file or the environment.
 
 export const LOCAL_COMPUTER_MESSAGE = "sagax:local-computer";

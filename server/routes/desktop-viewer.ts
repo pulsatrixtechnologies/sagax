@@ -111,12 +111,13 @@ export function createDesktopViewer(deps: {
     if (!match) return PASS;
     res.setHeader("cache-control", "private, no-store");
     if (method !== "GET") return json(res, 405, { error: "method not allowed" });
-    // A person's own server environment is theirs alone, and (2026-10-26) a
-    // bot's VPS desktop is its owner's. A per-bot Local VM screen is too:
-    // the target's allows decides. Shared and pool seats stay an administrator's.
+    // Also enforce at this boundary; the central gate defaults these paths
+    // to admin, like the existing Local VM status and control endpoints. A
+    // person's own server environment is theirs alone, and (2026-10-26) a
+    // bot's VPS desktop is its owner's: their target decides (target.allows).
+    // The Local VM desktops (shared, pooled, per bot) stay admin.
     const sandbox = match[1] === SANDBOX_VIEWER_TARGET;
-    const perBotScreen = /^local\/bot-[a-f0-9]{64}$/.test(match[1]);
-    const ownerServed = sandbox || match[1].startsWith("vps/") || perBotScreen;
+    const ownerServed = sandbox || match[1].startsWith("vps/");
     if ((!ownerServed && !auth.scopes.includes("admin")) || !isSameOrigin(req)) return json(res, 403, { error: "forbidden" });
     // A viewer bound to a control lease: both names or neither, well formed,
     // and holding before anything is inspected. Checked again with every
@@ -138,16 +139,12 @@ export function createDesktopViewer(deps: {
     if (botId !== null && (match[1] === "local/shared" || match[1].startsWith("local/pool-"))) {
       return json(res, 409, { error: "Phone control requires a per-bot Local VM. Select per-bot mode in Settings → Computers." });
     }
-    // Who may open a screen that exists is decided before a missing lease, so
-    // someone else's bot answers forbidden rather than "take control". A
-    // desktop that is not there still answers the lease refusal first.
-    const target = deps.target(match[1], auth);
-    const permitted = () => (target!.allows ?? ((who: RequestAuth) => who.scopes.includes("admin")))(auth);
-    if (target && !permitted()) return json(res, 403, { error: "forbidden" });
     const bound = botId === null ? undefined : deps.lease!(match[1], botId, controlLeaseId!, threadId);
     if (botId !== null && !bound) return json(res, 409, { error: "Take control of this computer first" });
     const holds = () => bound?.() ?? true;
+    const target = deps.target(match[1], auth);
     if (!target) return json(res, 404, { error: "Desktop not found" });
+    if (!(target.allows ?? ((who: RequestAuth) => who.scopes.includes("admin")))(auth)) return json(res, 403, { error: "forbidden" });
     let control = false;
     try { control = new URL(req.url ?? "", "http://localhost").searchParams.get("control") === "1"; } catch { /* no query */ }
     const upgrade = upgrades.get(req);
@@ -168,7 +165,7 @@ export function createDesktopViewer(deps: {
     }
     // Inspection may outlive a closed tab or the handshake deadline.
     if (res.destroyed || upgrade?.socket.destroyed) return;
-    const live = () => deps.live(auth) && permitted() && deps.target(match[1], auth)?.key === target.key && (connection.live?.() ?? true);
+    const live = () => deps.live(auth) && deps.target(match[1], auth)?.key === target.key && (connection.live?.() ?? true);
     if (!live()) return json(res, 401, { error: "Viewer access expired" });
     if (!holds()) return json(res, 409, { error: "Take control of this computer first" });
     if (!connection.stream && (!Number.isInteger(connection.port) || connection.port < 1 || connection.port > 65535)) {

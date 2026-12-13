@@ -199,17 +199,6 @@ describe("scopes", () => {
       ["POST", "/api/bots"], ["DELETE", "/api/bots/x"], // a member's own bots: the handler checks role and owner
       ["POST", "/api/teams/import"], // 2026-10-26: a team file for oneself; the handler checks the right to create bots
       ["GET", "/api/desktop-viewer/vps/b1"], ["GET", "/api/desktop-viewer/vps/b1/websockify"], // 2026-10-26: the owner's own bot VPS; the target decides
-      // The owner of a bot opens that bot's own Local VM screen: its status,
-      // wake, capture, join, and the viewer. The route's owner check (and the
-      // viewer's allows) still refuses anyone else. Shared desktops, and
-      // run, stop and remove, stay an administrator's: they are the machine
-      // the server runs on.
-      ["GET", "/api/bots/x/local-computer"],
-      ["POST", "/api/bots/x/local-computer/start"],
-      ["POST", "/api/bots/x/local-computer/screenshot"],
-      ["POST", "/api/bots/x/local-computer/join"],
-      ["GET", `/api/desktop-viewer/local/bot-${"ab".repeat(32)}`],
-      ["GET", `/api/desktop-viewer/local/bot-${"ab".repeat(32)}/websockify`],
       ["POST", "/api/bots/x/primary"], ["DELETE", "/api/bots/x/primary"], // the owner's own Primary Bot, both ways
       ["POST", "/api/org/invites/tok/accept"],
       ["GET", "/api/org"],
@@ -252,8 +241,7 @@ describe("scopes", () => {
       ["POST", "/api/local-computer/run"],
       ["POST", "/api/bots/x/browser/live"], ["GET", "/api/bots/x/browser/action"],
       ["POST", "/api/bots/x/browser/restart"], ["POST", "/api/browser-engine/install"],
-      ["POST", "/api/bots/x/local-computer/run"], ["POST", "/api/bots/x/local-computer/stop"], ["POST", "/api/bots/x/local-computer/remove"],
-      ["GET", "/api/desktop-viewer/local/shared"], ["GET", "/api/desktop-viewer/local/pool-1/websockify"],
+      ["POST", "/api/bots/x/local-computer/join"], ["POST", "/api/bots/x/local-computer/screenshot"],
       ["GET", "/api/computers/boxes"], ["POST", "/api/computers/boxes/bx_23456789/delete"],
       ["POST", "/api/bots/x/skills"], ["PATCH", "/api/bots/x/skills/s"],
       // #4471: a bot's model (PATCH .../model) and a thread's events are the

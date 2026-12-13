@@ -236,7 +236,6 @@ export type StartTurnHost = {
   latestCompaction: any,
   lightenColdPrompt: any,
   limitBackupRefusedInThread: any,
-  limitScopeFor: (principalId: string, instanceId: string) => string,
   limitFailover: any,
   limitResumeText: any,
   limitTakeovers: any,

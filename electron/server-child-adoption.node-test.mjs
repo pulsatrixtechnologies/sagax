@@ -6,30 +6,6 @@ import { adoptWhenReady } from "./server-child-adoption.mjs";
 const listening = { heard: () => false };
 const capability = { token: "a".repeat(43), companionToken: "b".repeat(43) };
 
-test("a slow child that answers as ours hands this computer again when it can read", async () => {
-  const proc = { pid: 4242 };
-  const granted = [];
-  let seen = null;
-  const outcome = await adoptWhenReady({
-    proc, port: 8799, listening,
-    bootTimeoutMs: 10, listeningGraceMs: 20,
-    capability,
-    isCurrent: () => true,
-    isShuttingDown: () => false,
-    onChildReadable: () => granted.push("grant"),
-    adopt: () => true,
-    poll: async () => ({ outcome: "ready" }),
-    authorize: async (options) => {
-      seen = options.onChildReadable;
-      options.onChildReadable?.(proc);
-      return { outcome: "ready" };
-    },
-  });
-  assert.equal(outcome, "adopted");
-  assert.equal(typeof seen, "function");
-  assert.deepEqual(granted, ["grant"]);
-});
-
 test("a slow child that answers as ours is adopted once, on the port it answered (#6833)", async () => {
   const proc = { pid: 4242 };
   const adopted = [];

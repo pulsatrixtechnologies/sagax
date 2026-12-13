@@ -142,16 +142,10 @@ export function confirmDesktopAuthorization(proc, { token, companionToken, timeo
 async function confirmDesktopAuthorizationWhileChildLives({
   proc, port, capability, isCurrent, shuttingDown, log, confirm,
   sleep = defaultSleep, intervalMs = DESKTOP_AUTH_RETRY_INTERVAL_MS,
-  onChildReadable = () => {},
 }) {
   let reported = false;
   while (isCurrent() && !shuttingDown()) {
-    if (await confirm(proc, capability)) {
-      // The child just proved it can read a private message. The spawn-time
-      // grant of this computer races that same listener and is lost until now.
-      onChildReadable(proc);
-      return;
-    }
+    if (await confirm(proc, capability)) return;
     if (!reported) {
       reported = true;
       log(`port ${port}: the server has not confirmed desktop authorization; the window may ask to pair`);
@@ -199,14 +193,10 @@ export async function authorizeDesktopServerBoot({
   proc, port, probe, identity, capability, isCurrent,
   shuttingDown = () => false, log = () => {}, confirm = confirmDesktopAuthorization,
   sleep = defaultSleep, retryIntervalMs = DESKTOP_AUTH_RETRY_INTERVAL_MS,
-  onChildReadable = () => {},
 }) {
   if (identity.outcome !== "ready" || !isCurrent()) return identity;
   if (!identity.earlyListener) {
-    if (await confirm(proc, capability)) {
-      onChildReadable(proc);
-      return identity;
-    }
+    if (await confirm(proc, capability)) return identity;
     return shuttingDown() ? identity : { outcome: "owner-auth-unavailable", waitedMs: identity.waitedMs };
   }
   void (async () => {
@@ -216,7 +206,6 @@ export async function authorizeDesktopServerBoot({
     if (late?.outcome === "exited") return;
     await confirmDesktopAuthorizationWhileChildLives({
       proc, port, capability, isCurrent, shuttingDown, log, confirm, sleep, intervalMs: retryIntervalMs,
-      onChildReadable,
     });
   })();
   return identity;

@@ -163,45 +163,27 @@ describe("createLocalComputerRoutes", () => {
   // read (on mount, then every few seconds) and the answer of an action are routine: none of them carries it.
   describe("the screen's address stays out of routine answers", () => {
     const VIEWER = "http://127.0.0.1:1/vnc.html#password=demo-invented-password";
-    const withViewer = (over: Partial<LocalComputerRouteDeps> = {}) => baseDeps({
+    const withViewer = () => baseDeps({
       sharedPayload: vi.fn(async () => ({ ready: true, mode: "shared", viewer_port: 1, viewer_url: VIEWER })),
       botPayload: vi.fn(async () => ({ ready: true, mode: "per-bot", viewer_port: 1, viewer_url: VIEWER })),
       runSharedAction: vi.fn(async () => ({ ready: true, runtime: "podman", commands: [], viewer_url: VIEWER })),
       runBotAction: vi.fn(async () => ({ ready: true, runtime: "podman", commands: [], viewer_url: VIEWER })),
-      ...over,
     });
     const json = { "content-type": "application/json" };
-    const withoutAddress = (body: unknown) => {
-      expect(body).toMatchObject({ ready: true });
-      expect(body).not.toHaveProperty("viewer_url");
-      expect(JSON.stringify(body)).not.toContain("password");
-    };
 
     it.each([
       ["GET", "/api/local-computer", {}],
+      ["GET", "/api/bots/b1/local-computer", {}],
       ["POST", "/api/local-computer/start", json],
+      ["POST", "/api/bots/b1/local-computer/start", json],
     ] as const)("%s %s answers without it, for the person's own computer and for a session", async (method, path, headers) => {
       for (const auth of [loopback, sessionClient]) {
         const result = await call(withViewer(), { method, path, headers, auth });
         expect(result.sent?.status).toBe(200);
-        withoutAddress(result.sent?.body);
+        expect(result.sent?.body).toMatchObject({ ready: true });
+        expect(result.sent?.body).not.toHaveProperty("viewer_url");
+        expect(JSON.stringify(result.sent?.body)).not.toContain("password");
       }
-    });
-
-    // A bot's desktop stays closed to a session while the seat is shared.
-    // The same answer, once the mode isolates that bot, still omits the address.
-    it.each([
-      ["GET", "/api/bots/b1/local-computer", {}],
-      ["POST", "/api/bots/b1/local-computer/start", json],
-    ] as const)("%s %s answers without it on this computer, and for a session only while the desktop is that bot's", async (method, path, headers) => {
-      const own = await call(withViewer(), { method, path, headers, auth: loopback });
-      expect(own.sent?.status).toBe(200);
-      withoutAddress(own.sent?.body);
-      const shared = await call(withViewer(), { method, path, headers, auth: sessionClient });
-      expect(shared.sent?.status).toBe(403);
-      const isolated = await call(withViewer({ mode: () => "per-bot" }), { method, path, headers, auth: sessionClient });
-      expect(isolated.sent?.status).toBe(200);
-      withoutAddress(isolated.sent?.body);
     });
 
     it("answers with it only when the open is asked for, and that answer is never stored", async () => {

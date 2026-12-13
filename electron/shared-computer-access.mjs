@@ -111,36 +111,6 @@ function killTree(child) {
 }
 
 /** No inherited API keys, model-provider credentials or shell startup files.
- * This is still UNRESTRICTED host execution when the user enables terminal.
- * On Windows a child without SystemRoot cannot start Winsock, and scripts
- * that expect LOCALAPPDATA, APPDATA, ProgramData or ComSpec fail when a
- * service session never set them. Rebuild those from USERPROFILE and
- * SystemRoot, and keep any value the session already provided. */
-export function standardHostEnvironment(env = process.env, platform = process.platform) {
-  const kept = Object.fromEntries(
-    ["PATH", "PATHEXT", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP", "LANG", "LOCALAPPDATA", "APPDATA", "ProgramData", "SystemDrive", "windir", "ComSpec"]
-      .filter(key => env[key]).map(key => [key, env[key]]),
-  );
-  if (platform !== "win32") return kept;
-  const profile = kept.USERPROFILE || kept.HOME;
-  if (profile) {
-    kept.LOCALAPPDATA ||= path.win32.join(profile, "AppData", "Local");
-    kept.APPDATA ||= path.win32.join(profile, "AppData", "Roaming");
-  }
-  const drive = (kept.SystemDrive || "C:").replace(/\\+$/u, "");
-  kept.ProgramData ||= `${drive}\\ProgramData`;
-  kept.ComSpec ||= `${kept.SystemRoot || `${drive}\\Windows`}\\System32\\cmd.exe`;
-  return kept;
-}
-
-/** Windows console output is UTF-8, so accents survive the pipe. The child
- * still runs the original command text, not a ScriptBlock. */
-export function windowsCommandScript(command) {
-  const encoded = Buffer.from(command, "utf16le").toString("base64");
-  return `try { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = [Text.Encoding]::UTF8 } catch { }; $env:PSModulePath = "$PSHOME\\Modules;$env:PSModulePath"; if ($env:SystemRoot -and [IO.File]::Exists("$env:SystemRoot\\System32\\chcp.com")) { $null = & "$env:SystemRoot\\System32\\chcp.com" 65001 2>$null }; & "$PSHOME\\powershell.exe" -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand '${encoded}'; exit $LASTEXITCODE`;
-}
-
-/** No inherited API keys, model-provider credentials or shell startup files.
  * This is still UNRESTRICTED host execution when the user enables terminal. */
 export function sharedCommand(command, cwd, signal) {
   if (typeof command !== "string" || !command.trim() || command.length > 8000) throw new Error("Give a command of at most 8000 characters");
@@ -153,11 +123,13 @@ export function sharedCommand(command, cwd, signal) {
     // the path, preserving every existing module location. A child CLI executes
     // the original text unchanged: a ScriptBlock wrapper loses native failure
     // status. The existing process-tree cancellation covers both shells.
-    const script = windows ? windowsCommandScript(command) : command;
+    const script = windows
+      ? `$env:PSModulePath = "$PSHOME\\Modules;$env:PSModulePath"; & "$PSHOME\\powershell.exe" -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand '${Buffer.from(command, "utf16le").toString("base64")}'; exit $LASTEXITCODE`
+      : command;
     const child = spawn(windows ? "powershell.exe" : "/bin/sh", windows ? ["-NoProfile", "-NonInteractive", "-Command", script] : ["-c", script], {
       cwd, detached: !windows, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
       // Without PATHEXT, PowerShell treats even .exe files as documents.
-      env: standardHostEnvironment(),
+      env: Object.fromEntries(["PATH", "PATHEXT", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP", "LANG"].filter(key => process.env[key]).map(key => [key, process.env[key]])),
     });
     const chunks = []; let bytes = 0; let reason;
     const stop = message => { reason = message; killTree(child); };

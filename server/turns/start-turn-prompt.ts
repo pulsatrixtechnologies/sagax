@@ -20,6 +20,17 @@ import { peerLimitRetryFor } from "./peer-limit-retry.ts";
 import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
+function fitCompactPrompt(state: TurnState): void {
+  // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
+  // prompt and the agents schemas the compact list would send) is past the fold, the list uses the chat-turn core.
+  // The driver measures the mounted tools again, for the servers this estimate cannot see.
+  if (state.compactPrompt) {
+    const fixed = Buffer.byteLength(state.prompt.stable) + Buffer.byteLength(state.prompt.volatile)
+      + compactListedSchemaBytes(state.integrations.agents?.env, state.compactPrompt.agents);
+    state.compactPrompt = narrowCompactForWindow(state.compactPrompt, fixed, state.contextWindow);
+  }
+}
+
 function fillToolPurposes(state: TurnState): void {
   const listingEnv = agentsListingEnv({
     env: state.integrations.agents.env ?? {},
@@ -331,14 +342,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     });
     state.compactPrompt = wantsCompact ? compactForBot : undefined;
     state.agentsKnownUse = !state.compactPrompt && needsAgentsUse && compactForBot.agents.core === "used" ? compactForBot.agents : undefined;
-    // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
-    // prompt and the agents schemas the compact list would send) is past the fold, the list uses the chat-turn core.
-    // The driver measures the mounted tools again, for the servers this estimate cannot see.
-    if (state.compactPrompt) {
-      const fixed = Buffer.byteLength(state.prompt.stable) + Buffer.byteLength(state.prompt.volatile)
-        + compactListedSchemaBytes(state.integrations.agents?.env, state.compactPrompt.agents);
-      state.compactPrompt = narrowCompactForWindow(state.compactPrompt, fixed, state.contextWindow);
-    }
+    fitCompactPrompt(state);
     // #4527 lot C: an engine with no tool search of its own lists the agents
     // tools but the ones this session leaves out (server/tools/tool-keep-listing.ts);
     // what the turn offers is recorded in the session

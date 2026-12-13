@@ -58,57 +58,61 @@ final class CarPlaySceneTests: XCTestCase {
         XCTAssertTrue(predicate(), file: file, line: line)
     }
 
-    func testRefusedPopAtDepthLimitNeverPushesAndNextTapCanRetry() async throws {
+    func testRefusedPresentNeverPushesAndNextTapRetriesPresent() async throws {
         let (scene, car) = try connected()
-        car.templates += [CPListTemplate(title: "A", sections: []), CPListTemplate(title: "B", sections: [])]
         scene.follow()
         scene.alert("Next")
-        let refuse = try car.take("pop to root", apply: false)
+        let refuse = try car.take("present", apply: false)
         refuse(false, nil)
-        try await waitFor { car.requests.last == "present" }
-        XCTAssertEqual(car.requests, ["set root", "pop to root", "present"])
-        XCTAssertEqual(car.templates.count, 3)
+        try await waitFor { car.requests.count == 3 }
+        XCTAssertEqual(car.requests, ["set root", "present", "present"])
+        XCTAssertFalse(car.requests.contains("push"))
         _ = try car.take("present")
         scene.reconcilePendingChange()
         scene.call(bot)
-        _ = try car.take("pop to root")
+        _ = try car.take("dismiss")
         scene.reconcilePendingChange()
-        _ = try car.take("push")
+        _ = try car.take("present")
         scene.reconcilePendingChange()
-        XCTAssertEqual(car.templates.count, 2)
-        XCTAssertTrue(car.templates.last is CPVoiceControlTemplate)
+        XCTAssertEqual(car.templates.count, 1)
+        XCTAssertTrue(car.presentedTemplate is CPVoiceControlTemplate)
+        XCTAssertFalse(car.requests.contains("push"))
     }
 
-    func testPopAcknowledgedWithAStillFullStackDoesNotPush() async throws {
+    func testPresentAcknowledgedButNotVisibleDoesNotPush() async throws {
         let (scene, car) = try connected()
-        car.templates += [CPListTemplate(title: "A", sections: []), CPListTemplate(title: "B", sections: [])]
         scene.follow()
         scene.alert("Next")
-        let acknowledged = try car.take("pop to root", apply: false)
+        let acknowledged = try car.take("present", apply: false)
         acknowledged(true, nil)
-        try await waitFor { car.requests.last == "present" }
-        XCTAssertEqual(car.requests, ["set root", "pop to root", "present"])
+        try await waitFor { car.requests.count == 3 }
+        XCTAssertEqual(car.requests, ["set root", "present", "present"])
+        XCTAssertFalse(car.requests.contains("push"))
     }
 
     func testBackThenRetapIsConsumedByAnAlreadyQueuedFollow() throws {
         let (scene, car) = try connected()
         scene.follow()
-        _ = try car.take("push")
+        _ = try car.take("present")
         scene.reconcilePendingChange()
-        car.templates.removeLast() // The driver's Back.
+        car.presentedTemplate = nil // The driver's Cancel.
         scene.alert("Waiting")
         scene.follow() // A call-state notification is waiting behind the alert.
         scene.call(bot)
         scene.call(bot)
         _ = try car.take("present")
         scene.reconcilePendingChange()
-        XCTAssertEqual(car.requests, ["set root", "push", "present", "push"])
-        _ = try car.take("push")
+        XCTAssertEqual(car.requests, ["set root", "present", "present", "dismiss"])
+        _ = try car.take("dismiss")
         scene.reconcilePendingChange()
-        XCTAssertTrue(car.templates.last is CPVoiceControlTemplate)
+        _ = try car.take("present")
+        scene.reconcilePendingChange()
+        XCTAssertTrue(car.presentedTemplate is CPVoiceControlTemplate)
+        XCTAssertEqual(car.templates.count, 1)
+        XCTAssertFalse(car.requests.contains("push"))
     }
 
-    func testSlowPushHoldsTheLineUntilVisibleAndLateRefusalIsIgnored() async throws {
+    func testSlowPresentHoldsTheLineUntilVisibleAndLateRefusalIsIgnored() async throws {
         let (scene, car) = try connected()
         scene.follow()
         scene.call(bot)
@@ -117,58 +121,54 @@ final class CarPlaySceneTests: XCTestCase {
         // Fire the same check as the four-second watchdog, with no state change.
         scene.reconcilePendingChange()
         scene.reconcilePendingChange()
-        XCTAssertEqual(car.requests, ["set root", "push"])
-        let late = try car.take("push")
-        scene.reconcilePendingChange() // The stack changed, the acknowledgment is still missing.
-        XCTAssertEqual(car.requests, ["set root", "push", "present"])
+        XCTAssertEqual(car.requests, ["set root", "present"])
+        let late = try car.take("present")
+        scene.reconcilePendingChange() // The voice screen is visible, so the alert dismisses it first.
+        XCTAssertEqual(car.requests, ["set root", "present", "dismiss"])
         late(false, nil)
+        _ = try car.take("dismiss")
+        scene.reconcilePendingChange()
         let complete = try car.take("present")
         complete(true, nil)
         call = (nil, CallState(phase: .ended))
         scene.follow()
-        try await waitFor { car.requests.last == "pop to root" }
-        XCTAssertEqual(car.requests.filter { $0 == "push" }.count, 1)
-    }
-
-    func testCallEndingDuringPopDoesNotPushItsVoiceScreen() throws {
-        let (scene, car) = try connected()
-        car.templates += [CPListTemplate(title: "A", sections: []), CPListTemplate(title: "B", sections: [])]
-        scene.follow()
-        call = (nil, CallState(phase: .ended))
-        scene.follow()
-        _ = try car.take("pop to root")
-        scene.reconcilePendingChange()
-        XCTAssertEqual(car.requests, ["set root", "pop to root"])
+        await withCheckedContinuation { resumed in DispatchQueue.main.async { resumed.resume() } }
+        XCTAssertFalse(car.requests.contains("push"))
+        XCTAssertEqual(car.requests.filter { $0 == "present" }.count, 2)
+        XCTAssertTrue(car.presentedTemplate is CPAlertTemplate)
         XCTAssertEqual(car.templates.count, 1)
     }
 
-    func testCallEndingDuringPushClosesTheScreenWhenItLands() throws {
+    func testCallEndingWhileTheVoiceScreenIsOnTheWayDismissesItWhenItLands() throws {
         let (scene, car) = try connected()
         scene.follow()
         call = (nil, CallState(phase: .ended))
         scene.follow()
-        _ = try car.take("push")
+        _ = try car.take("present")
         scene.reconcilePendingChange()
-        _ = try car.take("pop to root")
+        _ = try car.take("dismiss")
         scene.reconcilePendingChange()
-        XCTAssertEqual(car.requests, ["set root", "push", "pop to root"])
+        XCTAssertEqual(car.requests, ["set root", "present", "dismiss"])
+        XCTAssertNil(car.presentedTemplate)
         XCTAssertEqual(car.templates.count, 1)
+        XCTAssertFalse(car.requests.contains("push"))
     }
 
-    func testOldCarsPopCompletionCannotPushInEitherCarAfterReconnect() async throws {
+    func testOldCarsPresentCompletionCannotPresentInEitherCarAfterReconnect() async throws {
         let (scene, old) = try connected()
-        old.templates += [CPListTemplate(title: "A", sections: []), CPListTemplate(title: "B", sections: [])]
         scene.follow()
-        let late = try old.take("pop to root")
+        let late = try old.take("present")
         let fresh = Car()
         scene.installRoot(on: fresh)
         scene.follow()
         late(true, nil)
         let rootReady = try fresh.take("set root")
         rootReady(true, nil)
-        try await waitFor { fresh.requests.last == "push" }
-        XCTAssertEqual(old.requests, ["set root", "pop to root"])
-        XCTAssertEqual(fresh.requests, ["set root", "push"])
+        try await waitFor { fresh.requests.last == "present" }
+        XCTAssertEqual(old.requests, ["set root", "present"])
+        XCTAssertEqual(fresh.requests, ["set root", "present"])
+        XCTAssertFalse(old.requests.contains("push"))
+        XCTAssertFalse(fresh.requests.contains("push"))
     }
 
     func testReplacementConnectionReceivesOneAlertAfterTheOldCarDisconnects() async throws {
@@ -195,18 +195,52 @@ final class CarPlaySceneTests: XCTestCase {
         XCTAssertEqual((fresh.presentedTemplate as? CPAlertTemplate)?.titleVariants, ["Call ended"])
     }
 
-    func testRepeatedAsksKeepOneScreenBelowTheCall() throws {
+    func testRepeatedAsksKeepOneScreenAndTheCallIsPresentedOverIt() throws {
         let (scene, car) = try connected()
         let ask = CarApproval(requestId: "ask", threadId: "thread", botId: bot.id, botName: bot.name, title: "Continue?", detail: "", at: 0)
         scene.showAsk(ask)
         scene.showAsk(ask)
         scene.follow()
-        for expected in ["push", "pop to root", "push", "push"] {
+        for expected in ["push", "pop to root", "push", "present"] {
             _ = try car.take(expected)
             scene.reconcilePendingChange()
         }
-        XCTAssertEqual(car.templates.count, 3)
+        XCTAssertEqual(car.templates.count, 2)
         XCTAssertTrue(car.templates[1] is CPInformationTemplate)
-        XCTAssertTrue(car.templates[2] is CPVoiceControlTemplate)
+        XCTAssertTrue(car.presentedTemplate is CPVoiceControlTemplate)
+        XCTAssertEqual(car.requests.filter { $0 == "push" }.count, 2)
+    }
+
+    func testAskWhileTheVoiceScreenIsUpDismissesItAndStaysAtDepthTwo() throws {
+        let (scene, car) = try connected()
+        scene.follow()
+        _ = try car.take("present")
+        scene.reconcilePendingChange()
+        let ask = CarApproval(requestId: "ask", threadId: "thread", botId: bot.id, botName: bot.name, title: "Continue?", detail: "", at: 0)
+        scene.showAsk(ask)
+        _ = try car.take("dismiss")
+        scene.reconcilePendingChange()
+        _ = try car.take("push")
+        scene.reconcilePendingChange()
+        XCTAssertEqual(car.templates.count, 2)
+        XCTAssertTrue(car.templates[1] is CPInformationTemplate)
+        XCTAssertNil(car.presentedTemplate)
+        XCTAssertEqual(car.requests.filter { $0 == "push" }.count, 1)
+    }
+
+    func testRefusedDismissDoesNotPushTheAsk() async throws {
+        let (scene, car) = try connected()
+        scene.follow()
+        _ = try car.take("present")
+        scene.reconcilePendingChange()
+        let ask = CarApproval(requestId: "ask", threadId: "thread", botId: bot.id, botName: bot.name, title: "Continue?", detail: "", at: 0)
+        scene.showAsk(ask)
+        let refuse = try car.take("dismiss", apply: false)
+        refuse(false, nil)
+        await withCheckedContinuation { resumed in DispatchQueue.main.async { resumed.resume() } }
+        await withCheckedContinuation { resumed in DispatchQueue.main.async { resumed.resume() } }
+        XCTAssertEqual(car.requests, ["set root", "present", "dismiss"])
+        XCTAssertTrue(car.presentedTemplate is CPVoiceControlTemplate)
+        XCTAssertEqual(car.templates.count, 1)
     }
 }

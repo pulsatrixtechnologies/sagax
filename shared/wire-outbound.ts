@@ -79,6 +79,10 @@ export interface OutboundCard {
   instructions?: string;
   maxMinutes?: number;
   voicemail?: string;
+  voicemailUnavailable?: boolean;
+  callRefusal?: "organization" | "recipient";
+  /** Owning thread, for the copy action after a failed call. */
+  conversationId?: string;
   /** A conversation call once it ended. Placed without a result yet: the
    * call is under way. */
   result?: OutboundCallResult;

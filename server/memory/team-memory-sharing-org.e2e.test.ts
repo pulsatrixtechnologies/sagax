@@ -1,3 +1,4 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 // Per-bot team memory sharing on a Perspicax organization server, through
 // the real server, the fake provider (server/testing/fake-oidc-provider.ts)
 // and the fake Claude CLI. #4439: a bot saves team memory itself, at once,
@@ -6,7 +7,7 @@
 // and a member outside never reads it. A stored value the API never writes
 // reads as private and never breaks export, import or a console clone.
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -251,7 +252,7 @@ posixOnly("Perspicax organization: per-bot team memory sharing", () => {
     child.kill("SIGTERM");
     await waitForExit(child);
     const file = join(home, ".sagax", "bots.json");
-    const records = JSON.parse(readFileSync(file, "utf8")) as Array<Record<string, unknown>>;
+    const records = JSON.parse(savedRoster(join(home, ".sagax"))) as Array<Record<string, unknown>>;
     const record = records.find((bot) => bot.id === botId)!;
     expect(record).toBeDefined();
     record.teamMemorySharing = "everyone";

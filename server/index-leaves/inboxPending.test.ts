@@ -1,3 +1,4 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 // #3542: what waits for a person (GET /api/approvals, its ?waiting=1 list
 // that the pinned row asks for each time a card opens or closes, Today and
 // the organization's connector, all read from inboxPending) was built by
@@ -6,7 +7,7 @@
 // thread again. On an organization server that is every row of the history,
 // decoded on the main thread, per person and per call. It now reads what is
 // known to be open, through the store's indexes, and answers the same.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -82,7 +83,7 @@ function fixture(bots: number, topics: number, perConversation: number): Fixture
   // each bot's conversations, saved at once (one by one is a save each)
   const botsFile = join(DATA_DIR, "bots.json");
   flushOwnedFilesSync();
-  const saved = JSON.parse(readFileSync(botsFile, "utf8")) as Array<{ id: string; tasks?: Array<{ threadId: string; title?: string }> }>;
+  const saved = JSON.parse(savedRoster(DATA_DIR)) as Array<{ id: string; tasks?: Array<{ threadId: string; title?: string }> }>;
   for (const bot of saved) {
     const template = bot.tasks?.[0];
     if (template) bot.tasks = Array.from({ length: topics }, (_, t) => ({ ...template, threadId: `${template.threadId}-${t}`, title: `Topic ${t}` }));

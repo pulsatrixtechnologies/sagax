@@ -75,6 +75,14 @@ afterEach(async () => {
 });
 
 describe("personal skills replace lower-scope native discovery", () => {
+  it("keeps manual skills enabled without offering them in the prompt", () => {
+    const content = SKILL("mint-leaf").replace("description:", "disable-model-invocation: true\ndescription:");
+    installSkill(bot, "local:test", [{ path: "SKILL.md", content }]);
+    setSkillEnabled(bot, "mint-leaf", true);
+    expect(listSkills(bot)).toContainEqual(expect.objectContaining({ name: "mint-leaf", enabled: true }));
+    expect(skillsSystemPrompt(bot)).not.toContain("mint-leaf");
+  });
+
   it("removes only the managed bot link and index row, then restores them when the personal skill is off", () => {
     expect(installSkill(bot, "local:test", [{ path: "SKILL.md", content: SKILL("packing-list") }])).not.toHaveProperty("error");
     expect(setSkillEnabled(bot, "packing-list", true)).not.toHaveProperty("error");

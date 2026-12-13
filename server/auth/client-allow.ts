@@ -526,15 +526,15 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+\/steer$/ },
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/tasks$/ },
   { methods: ["POST", "PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/tasks\/[\w-]+$/ },
-  // the folders of a conversation with a person's threads, its two people's
-  // (server/routes/group-folders.ts; a room has none)
-  // the folders of a bot's threads: the handler lets only the bot's owner
-  // (or an admin) organize them, never another person's bot
+  // Only the bot's owner or an admin organizes its folders. Conversation folders
+  // belong to both people in a direct chat (group-folders.ts). Rooms have none.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/projects$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/bots\/[\w-]+\/projects\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/projects$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/projects\/[\w-]+$/ },
   { methods: ["PATCH"], path: /^\/api\/groups\/[\w-]+$/ }, // display fields only: see clientGroupPatchViolation
+  // Room members can read the plan. The handler checks visibility and posting rights before saving.
+  { methods: ["GET", "POST"], path: /^\/api\/groups\/[\w-]+\/plan$/ },
   // a group's shared memory: its people read, its owner edits (server/routes/group-memory.ts)
   { methods: ["GET", "PUT"], path: /^\/api\/groups\/[\w-]+\/memory$/ },
   // a direct conversation with another person of the organization (server/people/people-dms.ts)

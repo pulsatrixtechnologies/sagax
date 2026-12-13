@@ -134,7 +134,7 @@ export function RoomPlanPanel({
         />
       </label>
       {canEdit && (
-        <button type="button" onClick={() => void save()} className="self-start rounded-full bg-accent px-3 py-1 text-[12.5px] text-white">
+        <button type="button" onClick={() => void save()} className="self-start rounded-full bg-accent px-3 py-1 text-[12.5px] text-accent-ink">
           {t("room.plan.save")}
         </button>
       )}

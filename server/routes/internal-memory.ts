@@ -26,6 +26,7 @@ import { WorkspacePathError, readWorkspaceSourceFile, workspaceReadPath } from "
 import type { InternalCapabilityView, InternalRouteContext, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
+import { answerMemoryRecord } from "./internal-memory-records.ts";
 
 const MAX_MEMORY_REFUSALS_PER_TURN = 3;
 
@@ -634,6 +635,9 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         tool: "save_team_memory", summary, decision: "auto-approved", source: "team-memory",
       });
       return json(res, 201, { status: "saved", entryId: entry.id, summary, ...(saved.replaced ? { replaced: true } : {}) });
+    }
+    if (method === "POST" && (path === "/api/internal/memory/record" || path === "/api/internal/memory/record/add")) {
+      return answerMemoryRecord(deps, ctx, sender, path.endsWith("/add") ? "add" : "read");
     }
     return PASS;
   };

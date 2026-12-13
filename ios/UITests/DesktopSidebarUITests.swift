@@ -197,9 +197,7 @@ final class DesktopSidebarUITests: XCTestCase {
         try eventually("the team renamed") { try bot(named: "Aurora")["section"] as? String == renamed }
     }
 
-    /// A double tap on the sidebar's edge folds it to the rail and back
-    /// (there is no collapse button any more); ⌘1 and ⌘⇧] select bots in
-    /// the roster's order.
+    /// ⌘1 and ⌘⇧] select bots in the roster's order.
     @MainActor
     func testRailAndKeyboardShortcuts() throws {
         let visible = try bots().filter { $0["hidden"] as? Bool != true }
@@ -209,14 +207,6 @@ final class DesktopSidebarUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["desktop-sidebar-search"].exists, "the round search button")
         XCTAssertTrue(app.buttons["desktop-sidebar-new"].exists, "the round New button")
-        XCTAssertFalse(app.buttons["desktop-sidebar-collapse"].exists, "no collapse button")
-        let edge = app.otherElements["desktop-sidebar-edge"].firstMatch
-        XCTAssertTrue(edge.waitForExistence(timeout: 5), "the sidebar's edge")
-        edge.doubleTap()
-        XCTAssertTrue(app.otherElements["desktop-sidebar-rail"].waitForExistence(timeout: 5), "the rail")
-        app.otherElements["desktop-sidebar-edge"].firstMatch.doubleTap()
-        XCTAssertTrue(app.otherElements["desktop-sidebar-full"].waitForExistence(timeout: 5), "the full sidebar")
-
         app.typeKey("1", modifierFlags: .command)
         try eventually("bot 1 selected") { self.isSelected(first, in: app) }
         app.typeKey("]", modifierFlags: [.command, .shift])
@@ -232,7 +222,9 @@ final class DesktopSidebarUITests: XCTestCase {
         app.buttons["desktop-sidebar-new"].firstMatch.tap()
         XCTAssertTrue(app.textFields["desktop-compose-field"].waitForExistence(timeout: 5), "the To: field")
         XCTAssertTrue(app.buttons["desktop-compose.create-bot"].exists)
-        XCTAssertTrue(app.buttons["desktop-compose.create-bot-wizard"].exists, "the wizard beside the quick creation")
+        // The Mac's picker lists the quick creation only since 2026-11-06 (#2092);
+        // the wizard is offered by New bot, which Create new Bot opens [M-20261209-044].
+        XCTAssertFalse(app.buttons["desktop-compose.create-bot-wizard"].exists, "the wizard stays in New bot, as on the Mac")
         let group = app.buttons["desktop-compose.create-group"].firstMatch
         XCTAssertTrue(group.exists)
         group.tap()
@@ -330,5 +322,40 @@ final class DesktopSidebarUITests: XCTestCase {
         if tile.exists { return tile.isSelected }
         let row = app.buttons["desktop-row.\(id)"].firstMatch
         return row.exists && row.isSelected
+    }
+}
+
+/// Folding is local. Exercise it even when no parity server is running.
+final class DesktopSidebarFoldingUITests: XCTestCase {
+    @MainActor
+    func testButtonsAndEdgeFoldAndRestoreTheSidebar() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchArguments = ["-store-preview", "-open-thread-preview",
+                               "-companion.onboarding.welcomeSeen", "YES",
+                               "-companion.onboarding.notificationsSeen", "YES"]
+        app.launch()
+
+        // A launch argument for density would override every toggle on reload.
+        let expand = app.buttons["desktop-sidebar-expand"].firstMatch
+        if expand.waitForExistence(timeout: 3) { expand.tap() }
+
+        // The wide header regained Collapse alongside Search and New (#5017).
+        let collapse = app.buttons["desktop-sidebar-collapse"].firstMatch
+        XCTAssertTrue(collapse.waitForExistence(timeout: 30))
+        collapse.tap()
+        XCTAssertTrue(app.otherElements["desktop-sidebar-rail"].waitForExistence(timeout: 5))
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        expand.tap()
+        XCTAssertTrue(app.otherElements["desktop-sidebar-full"].waitForExistence(timeout: 5))
+
+        let edge = app.otherElements["desktop-sidebar-edge"].firstMatch
+        XCTAssertTrue(edge.waitForExistence(timeout: 5), "the sidebar's edge")
+        edge.doubleTap()
+        XCTAssertTrue(app.otherElements["desktop-sidebar-rail"].waitForExistence(timeout: 5), "the rail")
+        app.otherElements["desktop-sidebar-edge"].firstMatch.doubleTap()
+        XCTAssertTrue(app.otherElements["desktop-sidebar-full"].waitForExistence(timeout: 5), "the full sidebar")
     }
 }

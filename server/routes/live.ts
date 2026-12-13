@@ -34,6 +34,7 @@ const id = z.string().regex(/^[\w-]{1,120}$/);
 const sessionBody = z.object({
   botId: id,
   threadId: id.optional(),
+  resumeVoice: z.string().regex(/^[a-z]{2,40}$/).optional(),
   // Not trimmed: the SDP offer goes to OpenAI byte for byte.
   sdp: z.string().min(1).refine((sdp) => Buffer.byteLength(sdp) <= MAX_SDP_BYTES),
   client: z.enum(["desktop", "web", "ios", "android"]),
@@ -85,7 +86,7 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
       try {
         // A phone's call is bound to the phone, so unpairing it ends the call.
         const device = companionDevice(req);
-        const { call, sdp } = await deps.calls.start({ auth, ...(device ? { device } : {}), ...target, client: parsed.data.client, sdp: parsed.data.sdp });
+        const { call, sdp } = await deps.calls.start({ auth, ...(device ? { device } : {}), ...target, ...(parsed.data.resumeVoice ? { resumeVoice: parsed.data.resumeVoice } : {}), client: parsed.data.client, sdp: parsed.data.sdp });
         return json(res, 201, { call, transport: { type: "webrtc", sdp } });
       } catch (error) {
         // #5147: the running call is named to its own people only

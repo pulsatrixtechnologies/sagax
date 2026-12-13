@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadLocale } from "./i18n";
 import { currentCall } from "./call";
 import {
-  applyCaption, checkLiveSignIn, configureLiveMedia, dismissStartPrompt, endNotice, handleLiveCallKey, hangUpLiveCall, isLiveCallRunning, liveCallShortcut,
+  applyCaption, checkLiveSignIn, configureLiveMedia, dismissStartPrompt, endSignedOut, endNotice, handleLiveCallKey, hangUpLiveCall, isLiveCallRunning, liveCallShortcut,
   liveMedia, onLiveStreamConnected, onServerCall, resetLiveMedia, setLiveMuted, startLiveCall, subscribeLiveMedia, takeLiveCallAction,
 } from "./live-call-media";
 import { ApiError } from "@/state/store";
@@ -963,4 +963,67 @@ describe("a blocked microphone", () => {
     await starting;
     expect(liveMedia()).toMatchObject({ phase: "idle", notice: null, action: null });
   });
+});
+
+describe("call recovery", () => {
+  async function drop() {
+    await startLiveCall(call);
+    onServerCall({ ...call, status: "live" });
+    setLiveMuted(true);
+    for (const [side, delta] of [["output", "Saved"], ["input", "and then"]]) {
+      peer.channel.onmessage?.({ data: JSON.stringify({ type: `session.${side}_transcript.delta`, delta }) });
+    }
+    onServerCall({ ...call, status: "ended", endReason: "connection-lost" });
+  }
+
+  it("resumes once before playback without replaying speech or accepting old audio", async () => {
+    const playRemote = vi.fn();
+    configureLiveMedia({ ...fakes(), playRemote });
+    await drop();
+    const old = peer;
+    peer = new FakePeer();
+    track = new FakeTrack();
+    request.mockResolvedValueOnce({ call: { ...call, callId: "c2", status: "live" }, transport: { sdp: "answer" } });
+    takeLiveCallAction();
+    takeLiveCallAction();
+    await vi.waitFor(() => expect(liveMedia().phase).toBe("live"));
+    old.ontrack?.({ track: new FakeTrack() });
+    expect(playRemote).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(liveMedia()).toMatchObject({ muted: true, caption: "Saved", heard: "and then" });
+    expect(track.enabled).toBe(false);
+    expect(JSON.parse(request.mock.calls[1][1].body)).toMatchObject({ threadId: "t1", resumeVoice: "marin" });
+    expect(peer.channel.sent).toEqual([]);
+    await hangUpLiveCall();
+    expect(liveMedia()).toMatchObject({ caption: "", heard: "", action: null });
+  });
+
+  it("forgets a dropped call on sign-out", async () => {
+    await drop();
+    endSignedOut();
+    expect(liveMedia().action).toBeNull();
+  });
+
+  it.each([403, 404])("clears recovery when access fails with %i", async (status) => {
+    await drop();
+    request.mockRejectedValueOnce(new ApiError("Unavailable", status));
+    takeLiveCallAction();
+    await vi.waitFor(() => expect(liveMedia().phase).toBe("failed"));
+    expect(liveMedia()).toMatchObject({ caption: "", heard: "", action: null });
+  });
+});
+
+it("retains a partial turn after the caption timeout when only the channel reports the drop", async () => {
+  vi.useFakeTimers();
+  await startLiveCall(call);
+  onServerCall({ ...call, status: "live" });
+  peer.channel.onmessage?.({ data: JSON.stringify({ type: "session.input_transcript.delta", delta: "next" }) });
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(liveMedia().heard).toBe("");
+  peer.channel.onmessage?.({ data: JSON.stringify({ type: "session.closed", reason: "connection_lost" }) });
+  await vi.advanceTimersByTimeAsync(3100);
+  expect(liveMedia()).toMatchObject({ action: "retry", heard: "next" });
+  request.mockRejectedValueOnce(new ApiError("Unavailable", 401));
+  await checkLiveSignIn();
+  expect(liveMedia()).toMatchObject({ action: null, heard: "" });
 });

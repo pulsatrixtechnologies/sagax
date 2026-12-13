@@ -83,9 +83,18 @@ describe("buildApplicationMenu", () => {
     // The role is kept for its native "File" label, and its own items are listed
     // here: a role with an explicit submenu would otherwise drop them.
     expect(fileMenu.label).toBeUndefined();
-    expect(fileMenu.submenu.map((entry) => entry.role ?? entry.label)).toEqual(["quit", "Settings…"]);
+    // Open settings file and Reload settings sit with Settings. The hidden
+    // Settings entry keeps the shortcut; the two new items are visible.
+    expect(fileMenu.submenu.map((entry) => entry.role ?? entry.label)).toEqual(["quit", "Settings…", "Open settings file", "Reload settings"]);
     expect(fileMenu.submenu[0]).toEqual({ role: "quit" });
     expect(fileMenu.submenu[1]).toMatchObject({ accelerator: "CmdOrCtrl+,", visible: false });
+    const onOpenSettingsFile = vi.fn();
+    const onReloadSettings = vi.fn();
+    const wired = build(platform, { onOpenSettings: vi.fn(), onOpenSettingsFile, onReloadSettings }).find((entry) => entry.role === "fileMenu");
+    wired.submenu.find((entry) => entry.label === "Open settings file").click();
+    wired.submenu.find((entry) => entry.label === "Reload settings").click();
+    expect(onOpenSettingsFile).toHaveBeenCalledTimes(1);
+    expect(onReloadSettings).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the one Settings shortcut in the macOS app menu, and the File menu as the plain role", () => {

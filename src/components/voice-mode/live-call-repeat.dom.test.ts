@@ -162,6 +162,8 @@ function Harness({ bot, messages, live, dispatch, onCall }: HarnessProps) {
     lastCut, pendingSpeak, timers, messages,
   });
   useLiveCallEngineTurns({
+    // The replay must use the session's call id to reject cards from older calls.
+    callId: callIdRef.current,
     bot, call, state, messages, approval: undefined, question: undefined, live, fence, openerOwner, progress, askedApproval,
     askedQuestion, spokenIds, lastCut, pendingSpeak, failure, messagesRef, botRef, restSaidFor, callLineLocale, setInterrupted, setUnheard,
   });
@@ -515,4 +517,30 @@ describe("a text is said once, and again only when the person asks (M-20261207-0
     expect(call.player.heard).toEqual(["The migration is on track.", "The last batch moves on Thursday night.", "The migration is on track.", "The last batch moves on Thursday night."]);
     await call.end();
   });
+});
+
+it("hands each product to the local voice once when the same card renders again", async () => {
+  const call = new ReplayedCall(["Find the two Nimbus lamps"]);
+  await call.start();
+  try {
+    await call.talk(1_100);
+    await call.quiet(544);
+    await call.sent(1);
+    call.messages = [...call.messages, {
+      id: "products", role: "bot", kind: "widget", text: "RAW WIDGET", at: call.clock, requestMessageId: "user-1",
+      widget: { v: 1, root: { type: "Card", id: "root", children: [
+        { id: "a", type: "Product", title: "Nimbus lamp", price: "25.00", currency: "CAD", inStock: true },
+        { id: "b", type: "Product", title: "Nimbus lamp Mini", price: "19.00", currency: "USD", inStock: false },
+      ] } },
+    }];
+    await call.server({ busy: true });
+    await call.settle();
+    await call.voiceToTheEnd();
+    call.messages = [...call.messages];
+    await call.server({ busy: false });
+    await call.voiceToTheEnd();
+    expect(call.spoken.join(" ")).toBe("Nimbus lamp, 25 CAD, In stock. Nimbus lamp Mini, 19 USD, Out of stock.");
+  } finally {
+    await call.end();
+  }
 });

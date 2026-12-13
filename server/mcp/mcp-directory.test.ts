@@ -469,14 +469,3 @@ describe("describe_tool's last resort, whatever the names", () => {
     for (const field of JSON.parse(text(outline)).fields) expect(field.path.length).toBeLessThanOrEqual(200);
   });
 });
-
-// The directory wrapper itself never advertises task support. Only the selected target can opt in.
-it("requests a task only for a capable target with a chat delivery channel", () => {
-  const directory = new ToolDirectory([
-    { name: "report", execution: { taskSupport: "optional" } },
-    { name: "read" },
-  ]);
-  expect(directory.call({ name: "report" }, true)).toEqual({ name: "report", arguments: {}, task: {} });
-  expect(directory.call({ name: "report" })).not.toHaveProperty("task");
-  expect(directory.call({ name: "read" }, true)).not.toHaveProperty("task");
-});

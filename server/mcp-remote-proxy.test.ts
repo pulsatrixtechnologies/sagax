@@ -362,26 +362,6 @@ describe("remote MCP tool directory", () => {
     await fake?.close(); fake = undefined;
   });
 
-  // The selected server's wait and target capability must survive directory dispatch.
-  it("uses the requested timeout and task mode for a remote directory target", async () => {
-    fake = await startFakeHttpMcp({
-      tools: [...catalog, { name: "report", execution: { taskSupport: "required" }, inputSchema: { type: "object" } }],
-      callDelayMs: 200,
-      callResult: params => ({ content: [], structuredContent: params }),
-    });
-    start(mcpStdioServer(spec(fake.url), { directory: { name: "nimbus" } })!);
-    await initialize();
-    await request("tools/list");
-    const run = (sagaxTimeoutMs: number) => {
-      const id = nextId++;
-      const params = { name: CALL_TOOL, arguments: { name: "report", arguments: {} } };
-      child!.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params, sagaxBackground: true, sagaxTimeoutMs }) + "\n");
-      return take(frame => frame.id === id);
-    };
-    expect((await run(25)).error?.code).toBe(-32800);
-    expect((await run(240_000)).result.structuredContent).toEqual({ name: "report", arguments: {}, task: {} });
-  });
-
   it("answers a big catalog with three tools that search, describe and run it", async () => {
     fake = await startFakeHttpMcp({
       tools: catalog, instructions: `Manage a Whop business.\n${"More detail. ".repeat(400)}`,

@@ -1,6 +1,5 @@
 // #1388 wave 4 step 3: host bag for startTurn phases. Never imports server/index.ts.
 // Injected from index.ts. Loose field types keep the phase split mechanical.
-import type { TurnSpeaker } from "../engines/engine-access.ts";
 import type { AccountPick } from "../../shared/account-switch.ts";
 
 export type StartTurnHost = {
@@ -265,7 +264,6 @@ export type StartTurnHost = {
   markUnattended: any,
   markWorkspaceUse: any,
   mcpCallTimeoutMinutes: any,
-  deliverMcpResult?: (botId: string, threadId: string, speaker: TurnSpeaker, text: string) => void,
   messageFileRootsForThread: any,
   routineApprovalWaitMs?: any,
   mcpServersAsPerson: any,

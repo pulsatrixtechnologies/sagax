@@ -8,7 +8,6 @@ import { RESERVED_MCP_PREFIX, reservedMcpName } from "../../shared/mcp-reserved-
  * stored entry: a command this machine runs, or a URL to connect to. */
 export interface StoredStdioMcpServer extends StdioMcpSpec {
   enabled: boolean;
-  callTimeoutMinutes?: number;
   /** Characters of one tool result allowed into a model's context; 0 = never
    * trim. Absent = the app default (SAGAX_MCP_RESULT_BUDGET, else 8,000). */
   resultBudget?: number;
@@ -31,10 +30,8 @@ export interface McpOAuthClientConfig {
 }
 export interface StoredRemoteMcpServer extends RemoteMcpSpec {
   enabled: boolean;
-  redirectUri?: string;
   oauth?: McpOAuthClientConfig;
   /** as on StoredStdioMcpServer */
-  callTimeoutMinutes?: number;
   resultBudget?: number;
   disabledTools?: string[];
   source?: string;
@@ -50,7 +47,6 @@ export interface StdioMcpServerListing {
   args: string[];
   envKeys: string[];
   enabled: boolean;
-  callTimeoutMinutes?: number;
   resultBudget?: number;
   disabledTools?: string[];
   source?: string;
@@ -62,9 +58,7 @@ export interface RemoteMcpServerListing {
   url: string;
   headerKeys: string[];
   enabled: boolean;
-  callTimeoutMinutes?: number;
   resultBudget?: number;
-  redirectUri?: string;
   /** present when a pre-registered sign-in app is set */
   oauth?: { clientId: string; scopes: string[]; clientSecretConfigured: boolean };
   disabledTools?: string[];
@@ -191,7 +185,6 @@ const stdioEntrySchema = z.object({
   args: z.array(z.string().max(4_096)).max(MAX_ARGS).optional(),
   env: z.record(z.string(), z.string().max(16_384)).optional(),
   enabled: z.boolean().optional(),
-  callTimeoutMinutes: z.number().int().min(1).max(60).optional(),
   resultBudget: resultBudgetSchema.optional(),
   disabledTools: disabledToolsSchema.optional(),
   source: sourceSchema.optional(),
@@ -216,25 +209,13 @@ const oauthClientSchema = z.object({
   scopes: z.array(z.string().max(256).regex(SCOPE, "Scopes are single words, like offline_access or api://my-app/mcp.read.")).max(32).optional(),
 }).strict();
 
-export const returnAddressSchema = z.string().trim().max(2048).refine(value => {
-  if (!value) return true;
-  try {
-    const uri = new URL(value);
-    return (uri.protocol === "https:" || (uri.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(uri.hostname)))
-      && !uri.username && !uri.password && !value.includes("?") && !value.includes("#")
-      && uri.pathname === "/api/mcp-oauth/callback";
-  } catch { return false; }
-}, "Use the HTTPS address of this installation ending in /api/mcp-oauth/callback.");
-
 const remoteEntrySchema = z.object({
-  redirectUri: returnAddressSchema.optional(),
   /** Streamable HTTP unless the entry says the older SSE transport. */
   type: z.enum(["http", "sse"]).optional(),
   url: z.string().trim().min(1).max(2_048),
   headers: z.record(z.string(), z.string().max(16_384)).optional(),
   oauth: oauthClientSchema.optional(),
   enabled: z.boolean().optional(),
-  callTimeoutMinutes: z.number().int().min(1).max(60).optional(),
   resultBudget: resultBudgetSchema.optional(),
   disabledTools: disabledToolsSchema.optional(),
   source: sourceSchema.optional(),
@@ -400,7 +381,6 @@ function parseStdio(raw: unknown, mutation: boolean, existing?: StoredMcpServer)
       args: parsed.data.args ?? [],
       env: env.values,
       enabled: enabledFor(parsed.data.enabled, mutation, existing),
-      ...(parsed.data.callTimeoutMinutes !== undefined ? { callTimeoutMinutes: parsed.data.callTimeoutMinutes } : {}),
       ...(parsed.data.resultBudget !== undefined ? { resultBudget: parsed.data.resultBudget } : {}),
       ...disabledToolsFor(parsed.data.disabledTools, existing),
       ...sourceFor(parsed.data.source, existing),
@@ -437,10 +417,8 @@ function parseRemote(raw: unknown, mutation: boolean, existing?: StoredMcpServer
       type: parsed.data.type ?? "http",
       url: parsed.data.url,
       headers: headers.values,
-      ...(parsed.data.redirectUri ? { redirectUri: parsed.data.redirectUri } : {}),
       ...(oauth.value ? { oauth: oauth.value } : {}),
       enabled: enabledFor(parsed.data.enabled, mutation, existing),
-      ...(parsed.data.callTimeoutMinutes !== undefined ? { callTimeoutMinutes: parsed.data.callTimeoutMinutes } : {}),
       ...(parsed.data.resultBudget !== undefined ? { resultBudget: parsed.data.resultBudget } : {}),
       ...disabledToolsFor(parsed.data.disabledTools, existing),
       ...sourceFor(parsed.data.source, existing),
@@ -535,10 +513,8 @@ export function listMcpServers(raw: Record<string, unknown> | undefined): McpSer
         name,
         type: server.type,
         url: server.url,
-        ...(server.redirectUri ? { redirectUri: server.redirectUri } : {}),
         headerKeys: Object.keys(server.headers).sort(),
         enabled: server.enabled,
-        ...(server.callTimeoutMinutes !== undefined ? { callTimeoutMinutes: server.callTimeoutMinutes } : {}),
         ...(server.resultBudget !== undefined ? { resultBudget: server.resultBudget } : {}),
         ...(server.oauth ? {
           oauth: { clientId: server.oauth.clientId, scopes: server.oauth.scopes ?? [], clientSecretConfigured: Boolean(server.oauth.clientSecret) },
@@ -554,7 +530,6 @@ export function listMcpServers(raw: Record<string, unknown> | undefined): McpSer
       args: server.args,
       envKeys: Object.keys(server.env).sort(),
       enabled: server.enabled,
-      ...(server.callTimeoutMinutes !== undefined ? { callTimeoutMinutes: server.callTimeoutMinutes } : {}),
       ...(server.resultBudget !== undefined ? { resultBudget: server.resultBudget } : {}),
       ...(server.disabledTools?.length ? { disabledTools: server.disabledTools } : {}),
       ...(server.source ? { source: server.source } : {}),
@@ -709,8 +684,8 @@ export function parseMcpServersImport(
     // A remote entry keeps its transport and headers; `enabled` from the
     // paste is deliberately dropped so nothing runs before it was tested.
     const result = parseMcpServerMutation(name, looksRemote(record)
-      ? pickEntry(record, ["type", "url", "headers", "resultBudget", "callTimeoutMinutes"])
-      : pickEntry(record, ["command", "args", "env", "resultBudget", "callTimeoutMinutes"]));
+      ? pickEntry(record, ["type", "url", "headers", "resultBudget"])
+      : pickEntry(record, ["command", "args", "env", "resultBudget"]));
     if (!result.ok) return { ok: false, error: `"${rawName}": ${result.error}` };
     servers[name] = result.server;
   }

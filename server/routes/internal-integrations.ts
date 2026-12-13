@@ -159,8 +159,6 @@ export interface InternalIntegrationsDeps {
   permissionRefusal(key: string): { error: string; permission: string; message: string };
   addPersonalMcpServer(principalId: string, input: PersonalMcpInput): Promise<void>;
   sourceApprovalMode(botId: string, threadId: string): string;
-  installService?(person: string | null, name: string, spec: string): { text: string } | { error: string };
-  clearPersonalRedirect?(principalId: string, name: string): boolean;
   setPersonalMcpEnabled(principalId: string, name: string, enabled: boolean): void;
   closePersonalStdio(principalId: string, name: string): void;
   /** Acquire the shared MCP config lock. false means another writer holds it. */
@@ -273,16 +271,6 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
     const sender = deps.bot(capability.botId);
     if (!sender) return PASS;
 
-    const fromSpec = (person: string | null, name: string, body: unknown) => {
-      const owner = deps.ownsThread(sender.id, capability.threadId);
-      if (!owner || owner.group) return json(res, 403, { error: "Connect a personal service in your own conversation." });
-      if (!name || !body || typeof body !== "object" || !("spec" in body) || typeof body.spec !== "string") {
-        return json(res, 400, { error: "Send name and spec." });
-      }
-      const result = deps.installService?.(person, name, body.spec);
-      if (!result) return json(res, 403, { error: "No personal account for this connection." });
-      return json(res, "error" in result ? 400 : 201, result);
-    };
     if (method === "POST" && path === "/api/internal/mcp-servers" && deps.isPerspicax()) {
       // 2026-10-28 (a member does everything in their own
       // environment): on an organization server add_mcp_server adds to the
@@ -298,11 +286,6 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         return json(res, 403, deps.permissionRefusal("apps.ownIntegrations"));
       }
       const asked = mcpAction(await readBody());
-      if (asked.action === "from_spec") return fromSpec(principalId, asked.name, asked.body);
-      if (asked.action === "clear_redirect") {
-        if (!deps.clearPersonalRedirect?.(principalId, asked.name)) return json(res, 404, { error: "Personal remote server not found." });
-        return json(res, 200, { text: "Sign-in will use the default return address." });
-      }
       if (asked.action === "restart") {
         // The person's own command runs through their relay: closing it makes the next call start the new code.
         const server = deps.personalMcpServer?.(principalId, asked.name);
@@ -344,7 +327,6 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
 
     if (method === "POST" && path === "/api/internal/mcp-servers") {
       const asked = mcpAction(await readBody());
-      if (asked.action === "from_spec") return fromSpec(null, asked.name, asked.body);
       if (asked.action === "restart") {
         // Restart runs what is already on, as the next turn would anyway: no secretRef is spent and the saved keys,
         // sign-in included, stay as they are.
@@ -368,17 +350,6 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
       // not interleave a read of cfg.mcpServers with a save.
       if (!deps.tryBeginMcpConfigUpdate()) return json(res, 409, { error: "MCP servers are already being updated." });
       try {
-        if (asked.action === "clear_redirect") {
-          const servers = deps.mcpServers();
-          const saved = servers[asked.name];
-          if (!saved || typeof saved !== "object" || !("url" in saved)) return json(res, 404, { error: "Remote server not found." });
-          if ("bot" in saved && saved.bot !== sender.id) return json(res, 403, { error: "This server belongs to another bot." });
-          const next = { ...saved } as Record<string, unknown>;
-          delete next.redirectUri;
-          deps.persistMcpServers({ ...servers, [asked.name]: next });
-          deps.healthChanged?.(asked.name);
-          return json(res, 200, { text: "Sign-in will use the default return address." });
-        }
         if (asked.action !== "add") return json(res, 400, { error: RESTART_UNKNOWN_ACTION });
         let body = asked.body;
         let commitRedeem: (() => void) | undefined;

@@ -61,7 +61,6 @@ export function chatToolsFingerprint(
     computerUse: opts.computerUse,
     toolScope: opts.toolScope ?? null,
     toolLimit: opts.toolLimit,
-    customTimeouts: integrations?.customTimeouts,
     callTimeoutMs: opts.callTimeoutMs ?? null,
     schemaProfile: opts.schemaProfile ?? null,
     // #4527 lot D: a new session's kept listing mounts its connectors again

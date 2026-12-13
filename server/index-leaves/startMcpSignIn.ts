@@ -20,7 +20,7 @@ async function startMcpSignIn(req: IncomingMessage, auth: RequestAuth, name: str
   if (returnTo !== undefined && !phoneOAuthReturns().includes(returnTo)) {
     return { status: 400, body: { error: "returnTo is not an app address this server returns to.", code: "return_not_allowed" } };
   }
-  let redirectUri = server.redirectUri || host.mcpOAuthRedirectUri(req);
+  let redirectUri = host.mcpOAuthRedirectUri(req);
   if (callbackOrigin !== undefined) {
     const origin = host.companionRequest(req, auth) && returnTo ? host.phoneCallbackOrigin(callbackOrigin) : null;
     if (!origin) return { status: 400, body: { error: "callbackOrigin is only for a paired phone's sign-in, as an https origin.", code: "callback_origin" } };

@@ -384,9 +384,11 @@ export interface SendTurnInput {
      * A server is either a command this machine runs (stdio) or a server
      * reached at a URL; a driver that cannot speak to one kind skips it. */
     custom?: Record<string, McpServerSpec>;
-    /** Per-server call timeout in milliseconds. Missing entries use the turn default. */
-    customTimeouts?: Record<string, number>;
-    /** Result characters per server, 0 for unlimited. Missing entries use the app default. */
+    /** Per-server result budget for `custom` (config.json
+     * `mcpServers.<name>.resultBudget`): characters of one tool result
+     * allowed into context, 0 = never trim. A name missing here uses the app
+     * default (mcp-gate-config.ts resultBudget). Kept apart from the specs so
+     * a server mounted as it is never carries a field its engine rejects. */
     customResultBudgets?: Record<string, number>;
     /** #4527 lot D: each `custom` server's kept listing for this turn's
      * session (server/tools/tool-keep-listing.ts keptConnectors): the tools
@@ -410,7 +412,6 @@ export interface SendTurnInput {
   /** Per-call ceiling (ms) for this turn's MCP tools, from the server config
    * `mcp.callTimeoutMinutes`. Absent = the driver's default (10 min). */
   mcpCallTimeoutMs?: number;
-  onMcpResult?: (text: string) => void;
   /** Times an API-model turn that answers after a failed tool call is sent
    * back to re-run it (`loopGuard.correctiveRounds`); never after a denial. */
   toolErrorCorrectiveRounds?: number;

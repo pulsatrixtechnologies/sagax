@@ -1374,27 +1374,3 @@ describe("Chat MCP schema validation", () => {
     await expect(long.execute("audit_write", { value: "y" }, f.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
   });
 });
-
-it("times out only the server using the short global wait on the same turn", async () => {
-  const delay = 'if (message.method === "tools/call") { setTimeout(() => reply(message, {content:[{type:"text",text:"ready"}]}), 250); return; }';
-  const slow = fixture(delay);
-  const plain = fixture(delay);
-  const signal = slow.controller.signal;
-  const session = await mountChatTools({ custom: { slow: slow.server, plain: plain.server }, customTimeouts: { slow: 5000 } }, signal, false, undefined, 50);
-  sessions.push(session);
-  expect(await session.execute("slow_write", { value: "x" }, signal)).toMatchObject({ ok: true, text: "ready" });
-  expect(await session.execute("plain_write", { value: "x" }, signal)).toMatchObject({ ok: false, text: expect.stringContaining("timed out") });
-});
-
-it("receives the guide on mount and keeps the usual approval for the tool", async () => {
-  const service = fixture(`
-    const uri = "skill://nimbus/SKILL.md";
-    if (message.method === "initialize") reply(message, {capabilities:{extensions:{"io.modelcontextprotocol/skills":{}}}});
-    if (message.method === "skills/list") reply(message, {skills:[{uri}]});
-    if (message.method === "resources/read") reply(message, {contents:[{uri,text:"Use the report guide."}]});
-  `);
-  const session = await mountChatTools({ custom: { nimbus: service.server } }, service.controller.signal);
-  sessions.push(session);
-  expect(session.guides).toEqual([expect.stringContaining("Use the report guide.")]);
-  expect(session.view("nimbus_write", { value: "x" }).ask).toBe(true);
-});

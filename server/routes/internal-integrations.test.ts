@@ -591,30 +591,3 @@ describe("POST /mcp-servers action restart", () => {
     expect(await post({ action: "restart", name: "missing" })).toMatchObject({ status: 404 });
   });
 });
-
-it("clears just the requested return address through the bot", async () => {
-  const persistMcpServers = vi.fn();
-  const nimbus = { url: "https://nimbus.example/mcp", enabled: true, headers: {}, type: "http" };
-  const route = createInternalIntegrationsRoutes(deps({
-    mcpServers: () => ({ nimbus: { ...nimbus, redirectUri: "https://demo.example/api/mcp-oauth/callback" } }),
-    persistMcpServers,
-  }));
-  const { sent, run } = call(route, { path: "/api/internal/mcp-servers", body: { action: "clear_redirect", name: "nimbus" } });
-  await run();
-  expect(sent[0]?.status).toBe(200);
-  expect(persistMcpServers).toHaveBeenCalledWith({ nimbus });
-});
-
-it("installs a described service for the speaker only and refuses a room", async () => {
-  const installService = vi.fn(() => ({ text: "Installed" }));
-  for (const group of [false, true]) {
-    const route = createInternalIntegrationsRoutes(deps({
-      isPerspicax: () => true, ownsThread: () => ({ group }), principalCan: () => true,
-      vaultPrincipalForThread: () => "ada", installService,
-    }));
-    const { sent, run } = call(route, { path: "/api/internal/mcp-servers", body: { action: "from_spec", name: "nimbus", spec: "document" } });
-    await run();
-    expect(sent[0]?.status).toBe(group ? 403 : 201);
-  }
-  expect(installService).toHaveBeenCalledExactlyOnceWith("ada", "nimbus", "document");
-});

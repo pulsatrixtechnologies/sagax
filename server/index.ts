@@ -383,7 +383,6 @@ import { applySignedBrowserHeaders } from "./auth/web-bot-auth-apply.ts";
 import { browserOwner, signBrowserVisit, signatureStillCovers, visitTarget, WebBotAuthStore, webBotAuthScope } from "./auth/web-bot-auth.ts";
 import { createOpenApiRoutes } from "./routes/openapi-connector.ts";
 import { createOpenApiInternalRoutes } from "./routes/openapi-internal.ts";
-import { personalIntegrationDeps } from "./index-leaves/personalIntegrationDeps.ts";
 import { OpenApiStore, openApiScope } from "./mcp/openapi-connector.ts";
 import { createWorkflowRoutes, resumeDueWorkflows } from "./routes/workflows.ts";
 import { WorkflowStore, workflowScope } from "./workflows.ts";
@@ -559,7 +558,6 @@ import { addDisabledMcpServer, MAX_MCP_SERVERS, isRemoteMcpServer, listMcpServer
 import { withDisabledTools } from "./mcp/mcp-tool-filter.ts";
 import { createMcpToolNameRoutes } from "./routes/mcp-tool-names.ts";
 import { createMcpServerRenameRoutes } from "./routes/mcp-server-rename.ts";
-import { createDeliverMcpResult } from "./index-leaves/deliverMcpResult.ts";
 import { attachCustomMcp } from "./mcp/mcp-result-budget.ts";
 import { callbackPage, isMcpAccountId, McpOAuthManager, McpOAuthVault, parseMcpAccountChoices, phoneReturnLocation, resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
 
@@ -24140,10 +24138,6 @@ function connectorSetupContext(...args: any[]) {
 // The coordinate_bots route, also reached by start_thread on a teammate
 // (internal-rooms-threads.ts), which the rooms routes answer through it.
 let internalBotChatRoute: InternalRouteHandler | undefined;
-const personalRoutes = personalIntegrationDeps({
-  organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
-  openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
-});
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
@@ -24311,7 +24305,15 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     }
   }),
   imageRoute,
-  createOpenApiInternalRoutes(personalRoutes.openApi),
+  createOpenApiInternalRoutes({
+    organization: () => IDENTITY.kind === "perspicax",
+    record: (capability) => {
+      if (!openApiToolsEnv(capability.botId, capability.threadId)) return null;
+      const organization = IDENTITY.kind === "perspicax";
+      const scope = openApiScope(organization, organization ? vaultPrincipalForThread(capability.threadId) : null);
+      return scope ? openApiStore.read(scope) : null;
+    }
+  }),
   // sagax_help (server/routes/self-knowledge-internal.ts)
   createSelfKnowledgeInternalRoutes({
     index: bundledKnowledgeIndex,
@@ -25264,7 +25266,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     permissionRefusal: (key) => permissionRefusal(key as Parameters<typeof permissionRefusal>[0]),
     addPersonalMcpServer,
     sourceApprovalMode,
-    ...personalRoutes.integrations,
+    setPersonalMcpEnabled: (principalId, name, enabled) => personConnections.setEnabled(principalId, name, enabled),
+    closePersonalStdio: (principalId, name) => stdioRelay.closePerson(principalId, name),
     tryBeginMcpConfigUpdate: () => {
       if (mcpConfigBusy) return false;
       mcpConfigBusy = true;
@@ -25281,6 +25284,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     persistMcpServers,
     healthChanged: (name) => mcpServersHost.health.changed(name),
     restartMcpServer: (name, botId) => mcpServersHost.restart(name, botId),
+    personalMcpServer: (person, name) => {
+      try { return personConnections.servers(person)[name]; } catch { return undefined; }
+    },
     turnSpeaker: (threadId) => turnSpeakers.get(threadId),
     turnIsRoutine: (threadId) => turnRoutineLineage.has(threadId),
     turnIsInternal: (threadId) => isInternalTurn(threadId),
@@ -38049,10 +38055,6 @@ const startTurnRunner = createStartTurn({
   markInternalTurn,
   markUnattended,
   markWorkspaceUse,
-  deliverMcpResult: createDeliverMcpResult({
-    exists: (bot, thread) => Boolean(store.taskByThread(bot, thread)),
-    busy: threadBusy, startTurn,
-  }),
   mcpCallTimeoutMinutes,
   messageFileRootsForThread,
   mcpServersAsPerson,

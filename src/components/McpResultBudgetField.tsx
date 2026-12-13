@@ -14,7 +14,6 @@ export interface McpMessage {
 /** The limit as a server listing carries it. */
 export interface McpResultBudgetListing {
   /** characters of one tool result allowed into context; absent = app default */
-  callTimeoutMinutes?: number;
   resultBudget?: number;
 }
 

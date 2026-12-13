@@ -1423,8 +1423,6 @@
   "mcp.fixKeys.hint": "請重新貼上每個值。已儲存的值不會顯示，留空的項目會保留已儲存的值。",
   "mcp.fixKeys.placeholder": "貼上新的值",
   "mcp.editorEdit": "編輯 {name}",
-  "mcp.field.callTimeout": "工具逾時時間 · 分鐘",
-  "mcp.field.defaultWait": "使用全域逾時時間",
   "mcp.field.name": "伺服器名稱",
   "mcp.field.command": "可執行指令",
   "mcp.field.args": "引數 · 每行一個",

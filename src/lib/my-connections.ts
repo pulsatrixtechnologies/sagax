@@ -67,8 +67,8 @@ export function personalServerError(failure: unknown): string {
 // address is out of the turns, with the reason; absent: nothing to say, the
 // row shows its sign-in state.
 export type PersonalServer =
-  | { callTimeoutMinutes?: number; name: string; kind: "remote"; type: "http" | "sse"; url: string; redirectUri?: string; domain: string; tailnet: boolean; ownComputer: boolean; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
-  | { callTimeoutMinutes?: number; name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState; /** Technical status and scrubbed stderr from the last failed start. */ startError?: { status: string; tail?: string } };
+  | { name: string; kind: "remote"; type: "http" | "sse"; url: string; domain: string; tailnet: boolean; ownComputer: boolean; pathState?: PersonalMcpPathState; auth: "none" | "token" | "oauth" | "github"; headerName?: string; tokenConfigured: boolean; enabled: boolean; addedAt: number; authState: PersonalAuthState; authError?: string; authPending?: boolean; authClient?: "needed" }
+  | { name: string; kind: "stdio"; command: string; args: string[]; envKeys: string[]; runsIn: "environment"; enabled: boolean; addedAt: number; authState: PersonalAuthState; /** Technical status and scrubbed stderr from the last failed start. */ startError?: { status: string; tail?: string } };
 
 export interface MyConnections {
   github: GithubStatus;
@@ -85,8 +85,8 @@ export const connectGithubToken = (token: string) => api<{ github: GithubStatus 
 export const disconnectGithub = () => api<{ github: GithubStatus }>("/api/me/github", { method: "DELETE" });
 
 export type NewPersonalServer =
-  | { callTimeoutMinutes?: number; name: string; url: string; redirectUri?: string; auth: "none" | "token" | "oauth" | "github"; token?: string; headerName?: string }
-  | { callTimeoutMinutes?: number; name: string; command: string; args: string[]; env: Record<string, string> };
+  | { name: string; url: string; auth: "none" | "token" | "oauth" | "github"; token?: string; headerName?: string }
+  | { name: string; command: string; args: string[]; env: Record<string, string> };
 
 export const addPersonalServer = (server: NewPersonalServer) => api<{ servers: PersonalServer[] }>("/api/me/mcp/servers", { method: "POST", body: JSON.stringify(server) });
 /** Plugins > Me > Add > Paste config: every server of the block is the person's own. */

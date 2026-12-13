@@ -1046,8 +1046,6 @@
   "mcp.fixKeys.hint": "Füge jeden Wert erneut ein. Gespeicherte Werte werden nie angezeigt; ein leeres Feld behält den gespeicherten Wert.",
   "mcp.fixKeys.placeholder": "Neuen Wert einfügen",
   "mcp.editorEdit": "{name} bearbeiten",
-  "mcp.field.callTimeout": "Zeitlimit für Tools · Minuten",
-  "mcp.field.defaultWait": "Globales Zeitlimit verwenden",
   "mcp.field.name": "Servername",
   "mcp.field.command": "Ausführbarer Befehl",
   "mcp.field.args": "Argumente · eines pro Zeile",

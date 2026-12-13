@@ -3597,6 +3597,9 @@
   "skills.scanWarning.base64Blob": "指示やコードを隠す可能性がある長い Base64 ブロックが含まれています。",
   "skills.scanWarning.curlPipeSh": "ダウンロードを直接シェルに渡します (curl|sh)。有効にする前に理由を確認してください。",
   "skills.scanWarning.invisibleUnicode": "不可視の Unicode 文字（ゼロ幅文字または双方向制御文字）が含まれています。",
+  "voiceMode.callHistory": "通話開始時のメッセージ数",
+  "routines.phoneLine": "スマホの通知文",
+  "routines.shareRuns": "招待した人は実行履歴を確認し、このルーチンを開始できます。",
   "providers.account.remaining": "残り{percent}%",
   "providers.account.noBalance": "残量不明",
   "chat.step.noProgress": "接続中ですが新しい出力はありません"

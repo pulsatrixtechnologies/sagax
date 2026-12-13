@@ -54,7 +54,7 @@ export type BotPatch = Partial<
     | "memoryEnabled"
     | "loopGuard"
     | "voice"
-    | "voiceSpeed"
+    | "callHistoryMessages" | "voiceSpeed"
     | "voiceLanguage"
     | "emailDrafts"
     | "grokAccountConnectors"

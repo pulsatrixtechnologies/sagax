@@ -110,6 +110,7 @@ export function callBrainEffort(chosen: EffortLevel | undefined): EffortLevel {
 }
 
 export interface CallBrainBot {
+  callHistoryMessages?: number;
   name: string;
   title?: string;
   description?: string;
@@ -196,9 +197,9 @@ export function callBrainRequest(input: {
     if (last?.role === role) last.content = `${last.content}\n${text}`;
     else history.push({ role, content: text });
   };
-  // eight lines in all, as the live call's history (its own budget per line)
-  const earlier = liveInitialInput(lines.slice(0, newest));
-  for (const item of earlier.slice(Math.max(0, earlier.length - Math.max(0, CALL_BRAIN_HISTORY_LINES - (lines.length - newest))))) {
+  // Keep the original total when unset. An explicit choice counts prior messages only.
+  const count = input.bot.callHistoryMessages ?? Math.max(0, CALL_BRAIN_HISTORY_LINES - (lines.length - newest));
+  for (const item of liveInitialInput(lines.slice(0, newest), count)) {
     add(item.role, item.content[0]!.text);
   }
   for (const line of lines.slice(newest)) if (line.text.trim()) add("user", line.text.trim());

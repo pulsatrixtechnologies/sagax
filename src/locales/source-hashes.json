@@ -2,6 +2,9 @@
   "version": 1,
   "locales": {
     "de": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
       "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
@@ -1878,6 +1881,9 @@
       "chat.step.noProgress": "d28a3fa736e8cf77bc3f211285f5164a3dc9f5044f574832a13f15dffefccd59"
     },
     "es": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
       "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
@@ -3736,6 +3742,9 @@
       "chat.step.noProgress": "d28a3fa736e8cf77bc3f211285f5164a3dc9f5044f574832a13f15dffefccd59"
     },
     "fr": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "quickBar.heading": "61edde517dd0ff31c719c5ba88850c5beab5ab1a02bc6892a7173566609aaad8",
       "quickBar.unavailable": "0126f9b49c56484054eb89aaa9e515a68732a73d0fb5128f858572cc0d998c80",
       "quickBar.permission.deviceControl": "687a0cc4e2ba22b4f637597047aa7c167d57234a33624496279df43330930ee5",
@@ -21101,6 +21110,9 @@
       "chat.step.noProgress": "d28a3fa736e8cf77bc3f211285f5164a3dc9f5044f574832a13f15dffefccd59"
     },
     "hi": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
       "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
@@ -22949,6 +22961,9 @@
       "chat.step.noProgress": "d28a3fa736e8cf77bc3f211285f5164a3dc9f5044f574832a13f15dffefccd59"
     },
     "ja": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
       "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
@@ -26575,6 +26590,9 @@
       "chat.step.noProgress": "d28a3fa736e8cf77bc3f211285f5164a3dc9f5044f574832a13f15dffefccd59"
     },
     "pt-br": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "quickBar.name": "bd136c9105c9336f4ee9cb78556fa3e3fa18ef161878ad7dc9063d1cb07bea7a",
       "quickBar.message": "cc92a2c4499c5ee92b728ab56986e44ea0cb29a522bd6a1a9f740bbba1c51935",
       "quickBar.follow": "66de40ffd131ca704850fdeda6f214f5707b898b7e7e1743ccce7f6ecf22f6c8",
@@ -29232,6 +29250,9 @@
       "chat.step.noProgress": "d28a3fa736e8cf77bc3f211285f5164a3dc9f5044f574832a13f15dffefccd59"
     },
     "uk": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
       "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
@@ -31564,6 +31585,9 @@
       "chat.step.noProgress": "d28a3fa736e8cf77bc3f211285f5164a3dc9f5044f574832a13f15dffefccd59"
     },
     "zh": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
       "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",
@@ -34153,6 +34177,9 @@
       "chat.step.noProgress": "d28a3fa736e8cf77bc3f211285f5164a3dc9f5044f574832a13f15dffefccd59"
     },
     "zh-tw": {
+      "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
+      "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
+      "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
       "skills.scanWarning.base64Blob": "1f40077cd1fe5174a4ce37e1fa1365568cea09e95badc604e3def481263d3a72",
       "skills.scanWarning.curlPipeSh": "1d18c8c93555df756af769ded47f4c97edb0140e503613095256095f856651f2",
       "skills.scanWarning.invisibleUnicode": "c007c0b754195b31d6d06388c1390b3eb0dc30862f6a96ce45c66cfcbb95ee6f",

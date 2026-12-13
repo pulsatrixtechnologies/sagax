@@ -98,9 +98,8 @@ export function uploadPartOf(req: IncomingMessage, maxBytes: number): { offset: 
 /** `stageWorkspaceBackup` off the request thread: it decrypts, unpacks and hashes every file of the backup, which for a
  * large one would hold the server's only thread (and every other request) for minutes. */
 export async function stageWorkspaceBackupInWorker(dataDir: string, archivePath: string, options: { password: string; currentAppVersion?: string }): Promise<{ id: string; summary: WorkspaceBackupSummary }> {
-  // The bundle emits both entry points in the same directory.
   const source = new URL("../workspace-backup.worker.ts", import.meta.url);
-  const worker = new Worker(existsSync(source) ? source : new URL("./workspace-backup.worker.js", import.meta.url), {
+  const worker = new Worker(existsSync(source) ? source : new URL("../workspace-backup.worker.js", import.meta.url), {
     workerData: { task: "stage", dataDir, archivePath, options }, execArgv: [],
   });
   try {

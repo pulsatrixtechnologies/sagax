@@ -941,7 +941,7 @@ import { environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
 import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
-import { createWorkspaceBackupRoutes, isWorkspaceRestoreRoute, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
+import { createWorkspaceBackupRoutes, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
 import { forgetThreadLogs } from "./threads/forgotten-threads.ts";
 import { ENGINE_PURGE_DONE, eventLogSessionIds, readPendingPurges, taskEngineKeys, threadKeys } from "./engines/engine-transcripts.ts";
@@ -23916,7 +23916,7 @@ const workspaceBackupAccess = {
     // 2026-10-19: a person an admin gave backup.workspace exports, never
     // restores (upload, preview, restore stay an admin's).
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    const restoring = isWorkspaceRestoreRoute(path);
+    const restoring = /^\/api\/workspace-backup\/(?:uploads?|preview(?:-jobs)?|restore)(?:\/|$)/.test(path);
     const delegate = !restoring && current?.kind === "session" && !current.scopes.includes("admin")
       && IDENTITY.kind === "perspicax" && sessionPermits(current.session, "backup.workspace");
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&

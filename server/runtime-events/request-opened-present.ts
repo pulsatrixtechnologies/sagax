@@ -15,7 +15,7 @@ import { cardRefusalText, nativeCardRuleBreak } from "../../shared/card-rules.ts
 import { cardRefusalTurns } from "../approvals/card-refusal-turns.ts";
 import { formatQuestionAnswers, parseAskFacts, type AskQuestion } from "../../shared/ask-question.ts";
 import { questionNotificationWords } from "./question-notification-words.ts";
-import { repeatsWaitingCard } from "../approvals/repeats-waiting-card.ts";
+import { supersedeRaisedWaiting } from "../approvals/supersede-waiting-cards.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
 
 /** M-20261210-001: the linked copy of an approval's arguments that are the
@@ -316,8 +316,26 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
         }
       });
       if (event.requestId) host.askMessageByRequest.set(`${event.threadId}:${event.requestId}`, message.id);
-      // A repeat gets its own banner and answer. Only its sound is redundant.
-      const silentRepeat = asker && repeatsWaitingCard(host, asker, event.threadId, message);
+      // A repeat still needs a banner targeting its new request.
+      let silentRepeat = false;
+      try {
+        if (asker && message?.card?.requestId && !message.card.answered && !message.card.expired) {
+          const personId = host.cardAnswererId?.(asker, event.threadId, message.card);
+          const waitingRun = routineRun && typeof host.routines?.runForThread === "function" ? host.routines.runForThread(event.threadId) : null;
+          const routineId = (typeof waitingRun?.routineId === "string" && waitingRun.routineId) || message.card.answerLearning?.routineId;
+          const superseded = supersedeRaisedWaiting(host, {
+            threadId: event.threadId,
+            messageId: message.id,
+            at: typeof message.at === "number" ? message.at : Date.now(),
+            botId: asker.id,
+            personId: typeof personId === "string" ? personId : "",
+            ...(typeof routineId === "string" && routineId ? { routineId } : {}),
+            question: typeof event.summary === "string" ? event.summary : "",
+            locale: host.languageOfPerson?.(typeof personId === "string" ? personId : undefined),
+          });
+          silentRepeat = superseded.quiet;
+        }
+      } catch { /* one raise that cannot close never blocks the new one */ }
       // 2026-10-19: a card in a bot-to-bot conversation refreshes the bot's
       // waitingApprovals, even when the conversation already waited on an
       // earlier card (no activity change, so no bot frame otherwise).

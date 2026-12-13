@@ -26,16 +26,14 @@ function host(rows: Array<Record<string, unknown>>) {
 describe("settleInputRequests (#3438)", () => {
   it("marks the input request answered and the hand-off's card of the same ask handled", () => {
     const { value, messages } = host([
-      { id: "card", at: 10, attention: { kind: "question", botId: "b", threadId: "work-1", items: [{ text: "Which site?" }] } },
-      { id: "other", attention: { kind: "question", botId: "b", threadId: "work-2", items: [{ text: "Unrelated" }] } },
-      { id: "ir", at: 11, inputRequest: { botId: "b", threadId: "work-1", botName: "B", question: "Which site?" } },
-      { id: "older", at: 5, attention: { kind: "question", botId: "b", threadId: "work-1", items: [{ text: "Which site?" }] } },
+      { id: "card", attention: { kind: "question", threadId: "work-1", items: [{ text: "Which site?" }] } },
+      { id: "other", attention: { kind: "question", threadId: "work-2", items: [{ text: "Unrelated" }] } },
+      { id: "ir", inputRequest: { botId: "b", threadId: "work-1", botName: "B", question: "Which site?" } },
     ]);
     createSettleInputRequests(() => value)("work-1");
     const rows = messages.get("conv")!;
     expect((rows[0]!.attention as { handledAt?: number }).handledAt).toBeGreaterThan(0);
     expect((rows[1]!.attention as { handledAt?: number }).handledAt).toBeUndefined();
-    expect((rows[3]!.attention as { handledAt?: number }).handledAt).toBeUndefined();
     expect((rows[2]!.inputRequest as { answered?: boolean }).answered).toBe(true);
   });
 });

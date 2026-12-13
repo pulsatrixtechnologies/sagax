@@ -8,7 +8,6 @@ import { useState } from "react";
 
 import { bulkPlan, type InboxApproval, type InboxBulkRefusal } from "../../../shared/approvals-inbox";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { WaitingCardFold } from "../WaitingCardFold";
 import { EmptyState } from "../EmptyState";
 import { SkeletonInbox } from "../Skeleton";
 import { inboxTitle } from "@/lib/approvals-inbox";
@@ -18,10 +17,7 @@ import { InboxAvatar } from "./ApprovalRow";
 import { HeldSignalsGroup } from "./HeldSignalsGroup";
 import { InboxOpenCard, InboxOutcomeCard, TRAY_ICON_BUTTON, TRAY_PILL, TRAY_PILL_PRIMARY } from "./InboxTrayCard";
 import { InboxIgnoredList, InboxNoticeItem, InboxRequestRow } from "./InboxTrayRows";
-import type { InboxBulk, InboxStackItem, InboxTrayList } from "./useInboxTrayList";
-
-/** The line that opens a group, in the tray's own quiet words. */
-const TRAY_FOLD_LINE = "flex min-h-[26px] items-center gap-1.5 self-start rounded-full px-2.5 text-[12.5px] leading-[18px] text-ink-secondary transition-colors hover:bg-ink/[0.05] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+import type { InboxBulk, InboxTrayList } from "./useInboxTrayList";
 
 const REFUSAL_KEY: Record<InboxBulkRefusal | "gone", Parameters<typeof t>[0]> = {
   question: "approvals.bulk.skip.question",
@@ -135,24 +131,6 @@ function EmptyCalm({ filtered, onClear, onHistory }: { filtered: boolean; onClea
   );
 }
 
-/** One waiting request: its card when it is open, its row otherwise. A request that heads a
- * group is followed by the line that opens it; an older request of that group sits under it,
- * set in, with its own row, its own card and its own answer [D-20261212-104]. */
-function InboxRequest({ item, list }: { item: Extract<InboxStackItem, { kind: "request" }>; list: InboxTrayList }) {
-  const card = list.selected === item.key
-    ? <InboxOpenCard entry={item.entry} list={list} />
-    : <InboxRequestRow entry={item.entry} list={list} />;
-  if (item.under) return <div data-waiting-folded="" className="ps-5">{card}</div>;
-  if (!item.fold) return card;
-  const { head, count, open } = item.fold;
-  return (
-    <div data-waiting-group={head} className="flex flex-col gap-1">
-      {card}
-      <WaitingCardFold count={count} open={open} onToggle={() => list.toggleGroup(head)} className={TRAY_FOLD_LINE} />
-    </div>
-  );
-}
-
 export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
   const clear = () => list.patch({ scope: "all", bot: "", kind: "", risky: false });
   const history = () => list.patch({ tab: "history" });
@@ -179,7 +157,9 @@ export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
         ? <InboxOutcomeCard key={item.key} outcome={item.outcome} list={list} />
         : item.kind === "notice"
           ? <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={list.selected === item.key} onOpen={() => list.setSelected(item.key)} />
-          : <InboxRequest key={item.key} item={item} list={list} />)}
+          : list.selected === item.key
+            ? <InboxOpenCard key={item.key} entry={item.entry} list={list} />
+            : <InboxRequestRow key={item.key} entry={item.entry} list={list} />)}
       {list.filtered && list.shown.length === 0 && list.all.length > 0 && <EmptyCalm filtered onClear={clear} onHistory={history} />}
       {held}
     </>

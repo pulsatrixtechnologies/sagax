@@ -2,15 +2,10 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { api, type AppState, type Bot } from "@/state/store";
 import { loadBotActivity, type BotActivityList } from "@/lib/bot-activity";
-import { pendingApprovals, type Pending } from "@/components/PendingApproval";
+import { pendingApprovals } from "@/components/PendingApproval";
 import { buildTray, type TrayApproval, type TrayTarget } from "./tray";
 import { t } from "@/lib/i18n";
 import type { FloatingSnapshot } from "./protocol";
-
-/** A tray row with its message: the shared rule reads the question off it. The row still shows `detail`. */
-function trayApproval(threadId: string, pending: Pending): TrayApproval {
-  return { threadId, requestId: pending.requestId, tool: pending.tool, detail: pending.detail ?? "", message: pending.message };
-}
 
 export interface FloatingTrayState {
   trayFor: string | null;
@@ -38,10 +33,10 @@ export function useFloatingTray(stateRef: MutableRefObject<Pick<AppState, "bots"
       const bot = stateRef.current.bots.find((candidate) => candidate.id === trayFor);
       if (!bot) return;
       // approvals on the thread on screen (already loaded), then the other threads that wait on the person
-      const approvals: TrayApproval[] = pendingApprovals(bot.messages).map((pending) => trayApproval(bot.threadId, pending));
+      const approvals: TrayApproval[] = pendingApprovals(bot.messages).map((pending) => ({ threadId: bot.threadId, requestId: pending.requestId, tool: pending.tool, detail: pending.detail ?? "" }));
       const waiting = (bot.tasks ?? []).filter((task) => task.activity === "waiting-on-you" && task.threadId !== bot.threadId).slice(0, 4);
       const pages = await Promise.all(waiting.map((task) => api<{ messages?: Parameters<typeof pendingApprovals>[0] }>(`/api/threads/${encodeURIComponent(task.threadId)}/messages?limit=60`).then(
-        (page) => pendingApprovals(page.messages ?? []).map((pending) => trayApproval(task.threadId, pending)),
+        (page) => pendingApprovals(page.messages ?? []).map((pending) => ({ threadId: task.threadId, requestId: pending.requestId, tool: pending.tool, detail: pending.detail ?? "" })),
         () => [] as TrayApproval[],
       )));
       const list = await loadBotActivity(api, trayFor, { limit: 50 }).catch(() => null);

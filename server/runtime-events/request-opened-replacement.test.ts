@@ -6,8 +6,7 @@ import { presentRequestOpened } from "./request-opened-present.ts";
 
 vi.mock("../decision-log.ts", () => ({ appendDecision: vi.fn() }));
 
-// D-20261213-013: even an exact repeat keeps its own address and remains open.
-it.each([[true, true], [true, false], [false, true], [false, false]])("keeps both requests (repeat %s, same thread %s)", (repeat, sameThread) => {
+it.each([true, false])("delivers the new request and silences only repeated wording (repeat %s)", repeat => {
   const asker = { id: "bot", name: "Ada" };
   const rows: { threadId: string; message: Message }[] = [];
   const notify = vi.fn();
@@ -31,7 +30,7 @@ it.each([[true, true], [true, false], [false, true], [false, false]])("keeps bot
     routineApprovalWaitMs: vi.fn(), languageOfPerson: () => "en", showWaitingOnPersonChip: vi.fn(),
   };
   for (const at of [1, 2]) {
-    const threadId = sameThread ? "run-1" : "run-" + at;
+    const threadId = "run-" + at;
     const pushMessage = (data: Message) => {
       const message = { ...data, id: "card-" + at, at };
       rows.push({ threadId, message });
@@ -44,8 +43,7 @@ it.each([[true, true], [true, false], [false, true], [false, false]])("keeps bot
       summary, choices, questions: [{ question: summary, options: choices.map(label => ({ label })) }],
     }, { pushMessage, bot: asker }, host, { asker, permission: false, cardAnswerer: "person" });
   }
-  expect(rows.map(row => row.message.card?.expired)).toEqual([undefined, undefined]);
-  expect(host.askMessageByRequest.size).toBe(2);
+  expect(rows[0]?.message.card?.expired).toBe(true);
   expect(notify).toHaveBeenCalledTimes(2);
   expect(notify.mock.calls[0]?.[0].silent).toBeUndefined();
   const notification = notify.mock.calls[1]?.[0];
@@ -57,6 +55,6 @@ it.each([[true, true], [true, false], [false, true], [false, false]])("keeps bot
   expect(message).toMatchObject({ requestId: "ask-2", cardId: "card-2" });
   const body = JSON.parse(buildApnsRequest({ message: message!, bundleId: "app", nowMs: 2 }).body);
   expect(body).toMatchObject({ requestId: "ask-2", cardId: "card-2", choices: ["Enter", "Skip"] });
-  expect(body.aps.sound).toBe(repeat && sameThread ? undefined : "default");
+  expect(body.aps.sound).toBe(repeat ? undefined : "default");
   expect(body.aps.alert).toBeDefined();
 });

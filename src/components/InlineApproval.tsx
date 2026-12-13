@@ -20,7 +20,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const { message } = pending;
   const dispatch = useStoreDispatch();
   const ref = useRef<HTMLDivElement>(null);
-  const key = approvalSurfaceKey(message, pending.threadId ?? threadId);
+  const key = approvalSurfaceKey(message);
   const { locations, staticMarkup } = useApprovalLocations();
   const surface = fallback?.source ?? ref.current;
   const canAnswer = staticMarkup || Boolean(surface && locations.get(key)?.element === surface);

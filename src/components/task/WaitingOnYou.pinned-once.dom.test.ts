@@ -16,15 +16,8 @@ import type { WaitingItem } from "@/lib/use-waiting-cards";
 vi.mock("../OptionCard", () => ({
   OptionCard: (props: { message: Message }) => createElement("div", { "data-test-option-card": props.message.id }),
 }));
-vi.mock("../QuestionCard", () => ({
-  QuestionCard: (props: { message: Message }) => createElement("div", { "data-test-option-card": props.message.id }),
-}));
 vi.mock("../PendingApproval", () => ({
   PendingApprovalBox: (props: { approvals: Pending[] }) => createElement("div", { "data-test-approvals": props.approvals.map((pending) => pending.message.id).join(",") }),
-  stepperIndex: (approvals: { requestId: string }[], requestId: string | undefined) => {
-    const at = requestId ? approvals.findIndex((pending) => pending.requestId === requestId) : -1;
-    return at >= 0 ? at : 0;
-  },
 }));
 
 const { WaitingOnYou } = await import("./WaitingOnYou");

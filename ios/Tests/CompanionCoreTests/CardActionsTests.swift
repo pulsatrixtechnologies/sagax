@@ -113,10 +113,6 @@ final class CardActionsTests: XCTestCase {
         XCTAssertEqual(ApprovalDockRules.stepperIndex(list, requestId: nil), 0)
         XCTAssertEqual(ApprovalDockRules.stepperIndex(list, requestId: "c"), 2)
         XCTAssertEqual(ApprovalDockRules.stepperIndex(list, requestId: "gone"), 0)
-        var parallel = list[0]
-        parallel.threadId = "parallel"
-        XCTAssertNotEqual(parallel.id, list[0].id)
-        XCTAssertEqual(ApprovalDockRules.stepperIndex(list + [parallel], requestId: parallel.id), 3)
         let after = Array(list.dropFirst())
         XCTAssertEqual(ApprovalDockRules.stepperIndex(after, requestId: "c"), 1)
     }

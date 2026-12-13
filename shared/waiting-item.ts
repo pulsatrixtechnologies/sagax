@@ -52,11 +52,6 @@ export interface WaitingItem {
   /** #4440: a routine run's form: the routine that drew it (its card says so). */
   routineName?: string;
   confidential?: boolean;
-  /**
-   * Set on an older card that asks the same thing as a newer one (D-20261212-104).
-   * The value is the newer card's id. The card stays open. Absent when the card is on its own.
-   */
-  groupHead?: string;
 }
 
 /** #3543: an item as the pinned row receives it (GET /api/approvals?waiting=1):

@@ -5,7 +5,7 @@ import { createProjectMessages } from "../index-leaves/projectMessages.ts";
 import { closePersonRequest } from "./waiting-card-skip.ts";
 import type { Message } from "../store.ts";
 import { filterInbox, DEFAULT_INBOX_FILTERS } from "../../shared/approvals-inbox.ts";
-import { groupWaitingCards, inboxWaitingFace, servedWaitingItems, waitingEntriesFrom, waitingItemOf, withWaitingGroups } from "../../shared/waiting-items.ts";
+import { waitingItemOf } from "../../shared/waiting-items.ts";
 
 const card = (over: Partial<PersonAttentionCard> = {}): PersonAttentionCard => ({
   kind: "needs", items: [{ text: "Approve the invoice" }], botId: "b1", botName: "Ember", threadId: "work", sourceMessageId: "src", ...over,
@@ -91,7 +91,7 @@ describe("todayRows (#2689)", () => {
 
 /** The host's one close (waiting-card-skip.ts) on in-memory rows: what was
  * patched, and the line the waiting work heard. */
-function settleDeps(messages: Record<string, TodayMessage[]>, over: Partial<TodayDeps> = {}, kind: "handled" | "answered" = "handled") {
+function settleDeps(messages: Record<string, TodayMessage[]>, over: Partial<TodayDeps> = {}) {
   const patched: Array<{ id: string; patch: Partial<TodayMessage> }> = [];
   const told: Array<{ work: string; text: string }> = [];
   const base = deps(messages, over);
@@ -107,29 +107,12 @@ function settleDeps(messages: Record<string, TodayMessage[]>, over: Partial<Toda
         answerWork: (work, text) => { if (!quiet) told.push({ work, text }); return true; },
         noteWork: () => {},
         now: () => 500,
-      }, threadId, message as unknown as Message, { kind }),
+      }, threadId, message as unknown as Message, { kind: "handled" }),
     },
   };
 }
 
 describe("settlePersonRequestCard: marked handled (#2689, #3543)", () => {
-  it.each(["answered", "handled"] as const)("keeps the other request served after the head is %s", (kind) => {
-    const conv: TodayMessage[] = [1, 2, 3].map((n) => ({
-      id: `a${n}`, at: 490 + n, role: "bot", kind: "text", text: "Approve the invoice?",
-      attention: card({ kind: "human", sourceMessageId: `s${n}` }),
-    }));
-    const work: TodayMessage[] = [];
-    const host = settleDeps({ conv, work }, {}, kind).deps;
-    const served = () => withWaitingGroups(servedWaitingItems(waitingEntriesFrom(todayRows(host), 510)))
-      .map((item) => [item.id, item.groupHead]);
-    expect(served()).toEqual([["attention:a1", "attention:a3"], ["attention:a2", "attention:a3"], ["attention:a3", undefined]]);
-    if (kind === "answered") work.push({ id: "reply", role: "user", kind: "text", text: "Yes", at: 499, sendId: "card-reply-123456789" });
-    expect(settlePersonRequestCard(host, "b1", "conv", "a3")).toBe(true);
-    expect(served()).toEqual([["attention:a1", "attention:a2"], ["attention:a2", undefined]]);
-    expect(settlePersonRequestCard(host, "b1", "conv", "a1")).toBe(true);
-    expect(served()).toEqual([["attention:a2", undefined]]);
-  });
-
   it("stamps handledAt once, on the viewer's own card only, and tells the waiting work", () => {
     const rows: Record<string, TodayMessage[]> = { conv: [{ id: "m1", at: 100, attention: card() }] };
     const { deps: base, patched, told } = settleDeps(rows);
@@ -159,22 +142,8 @@ describe("#3512: an input request row is a question in words of Today too", () =
     }
   });
 
-  // D-20261213-013: the previous paired fixture used another bot and
-  // unrelated words. Only matching representations share settlement.
-  const handoff = () => card({ kind: "question", botId: "b2", botName: "Ada", items: [{ text: "Which host?" }] });
-
-  it("never pairs another bot, choice or changed detail just because it arrived nearby", () => {
-    for (const change of [{ botId: "b3" }, { choices: ["Host A"] }, { items: [{ text: "Which host? " }] }, { items: [{ text: "Which host?", ticketId: 9 }] }]) {
-      const rows = { conv: [{ id: "c1", at: 100, attention: { ...handoff(), ...change } }, { id: "r1", at: 105, inputRequest: request() }] };
-      const host = settleDeps(rows).deps;
-      expect(todayRows(host)).toHaveLength(2);
-      expect(settlePersonRequestCard(host, "b1", "conv", "r1")).toBe(true);
-      expect(todayRows(host).map((row) => row.messageId)).toEqual(["c1"]);
-    }
-  });
-
   it("the hand-off's card and the input request of the same ask are one item, and leave together", () => {
-    const ask = handoff();
+    const ask = card({ kind: "question", threadId: "work" });
     const both: TodayMessage[] = [{ id: "c1", at: 100, attention: ask }, { id: "r1", at: 105, inputRequest: request() }];
     const rows = todayRows(deps({ conv: both }));
     expect(rows.map((row) => row.requestId)).toEqual(["attention:c1"]);
@@ -185,7 +154,7 @@ describe("#3512: an input request row is a question in words of Today too", () =
   });
 
   it("marking an input request handled closes it, tells the work once, and closes the card of the same ask", () => {
-    const fresh = (): Record<string, TodayMessage[]> => ({ conv: [{ id: "c1", at: 100, attention: handoff() }, { id: "r1", at: 105, inputRequest: request() }] });
+    const fresh = (): Record<string, TodayMessage[]> => ({ conv: [{ id: "c1", at: 100, attention: card({ kind: "question", threadId: "work" }) }, { id: "r1", at: 105, inputRequest: request() }] });
     const first = settleDeps(fresh());
     expect(settlePersonRequestCard(first.deps, "b1", "conv", "r1")).toBe(true);
     expect(first.patched.map((row) => row.id)).toEqual(["r1", "c1"]);
@@ -228,39 +197,9 @@ describe("a routine run's form (#4234)", () => {
     // a form without words is named by its routine
     expect(waitingItemOf(todayRows(deps(open, { forms: () => forms }))[0]!, 600)!.title).toBe("Evening drafts");
   });
-
-  it("groups two identical open forms under the newer one, and keeps a changed one apart (D-20261212-104)", () => {
-    // The eighth review of #7536: two forms of one routine with the same
-    // tree and the same words were listed apart, in the Inbox and in the
-    // served list the phone and the tablet read.
-    const tree = (second: string) => ({ v: 1, root: { type: "Card", id: "n0", children: [
-      { type: "Checkbox", id: "n1", name: "draft-1", label: "Reply to the supplier", defaultChecked: true },
-      { type: "Checkbox", id: "n2", name: "draft-2", label: second, defaultChecked: false },
-    ], confirm: { label: "Send", action: { type: "submit" } } } });
-    const both = [...forms, { ...forms[0]!, widgetId: "w2" }];
-    const listed = (second: string, settle = false) => {
-      const messages = { conv: [
-        { id: "w1", at: 500, role: "bot", kind: "widget", text: "Tonight's drafts", widget: tree("Thank the team") },
-        { id: "w2", at: 501, role: "bot", kind: "widget", text: "Tonight's drafts", widget: { ...tree(second), ...(settle ? { settled: { ref: "confirm", label: "Send", tone: "confirm", at: 550 } } : {}) } },
-      ] };
-      const rows = todayRows(deps(messages, { forms: () => both }));
-      const served = withWaitingGroups(servedWaitingItems(waitingEntriesFrom(rows, 600)));
-      return {
-        inbox: groupWaitingCards(rows, inboxWaitingFace).map((group) => [group.visible.requestId, ...group.folded.map((row) => row.requestId)]),
-        marks: served.map((item) => [item.id, item.groupHead]),
-      };
-    };
-    expect(listed("Thank the team")).toEqual({ inbox: [["form:w2", "form:w1"]], marks: expect.arrayContaining([["form:w1", "form:w2"], ["form:w2", undefined]]) });
-    expect(listed("Thank the client").inbox.map((group) => group.length)).toEqual([1, 1]);
-    expect(listed("Thank the client").marks.every(([, head]) => head === undefined)).toBe(true);
-    // answering the newer form leaves the older one open, on its own
-    expect(listed("Thank the team", true)).toEqual({ inbox: [["form:w1"]], marks: [["form:w1", undefined]] });
-  });
 });
 
-// D-20261213-013 supersedes the old one-row expectation. Separate
-// conversations can have independent answers even with identical words.
-describe("questions stay in their own conversation", () => {
+describe("M-20261211-008: one question is one row", () => {
   const bots = [{ id: "kiro", name: "Kiro" }, { id: "orla", name: "Orla" }, { id: "lead", name: "Lead" }];
   const ask = (id: string, at: number, question = "Which account should I bill?") => ({
     id, at, role: "bot", kind: "activity",
@@ -274,18 +213,18 @@ describe("questions stay in their own conversation", () => {
     ...over,
   });
 
-  it("keeps both conversations in either traversal order", () => {
+  it("the same ask in the asking bot's conversation and its sender's is one row, on the asking bot", () => {
     const messages = { "kiro-main": [ask("in-kiro", 100)], "orla-main": [ask("in-orla", 100)] };
     for (const order of [bots, [...bots].reverse()]) {
       const rows = todayRows(world(messages, {}, order));
-      expect(rows.map((row) => row.messageId).sort()).toEqual(["in-kiro", "in-orla"]);
-      expect(rows.find((row) => row.botId === "orla")).toMatchObject({ botId: "orla", messageId: "in-orla", threadTitle: "@Kiro · work" });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ botId: "orla", messageId: "in-orla", threadTitle: "@Kiro · work" });
     }
   });
 
-  it("keeps the older question in another conversation", () => {
+  it("copies in two other conversations (a requester's and the one the work started in) keep the newest", () => {
     const rows = todayRows(world({ "kiro-main": [ask("parent", 100)], "lead-main": [ask("root", 101)] }));
-    expect(rows.map((row) => row.messageId)).toEqual(["parent", "root"]);
+    expect(rows.map((row) => row.messageId)).toEqual(["root"]);
   });
 
   it("two different questions of the same work stay two rows", () => {

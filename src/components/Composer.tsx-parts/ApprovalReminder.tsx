@@ -1,14 +1,11 @@
 import { CornerLeftUp } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { approvalSurfaceKey, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
-import { pinnedWaitingFace } from "@/lib/waiting-card-face";
 import { useStoreDispatch } from "@/state/store-selector";
 import type { Bot } from "@/state/store";
-import { groupWaitingCards } from "../../../shared/waiting-items";
 import { InlineApproval } from "../InlineApproval";
-import { WaitingCardFold } from "../WaitingCardFold";
 import type { PinnedWaiting } from "./PinnedWaitingCard";
 
 export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId, onCancelTurn }: {
@@ -20,8 +17,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   onCancelTurn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
-  const items = new Map(pinned.approvalItems.map((item) => [approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId), item]));
+  const items = new Map(pinned.approvalItems.map((item) => [approvalSurfaceKey(item.pending.message), item]));
   useApprovalSurface(ref, [...items.keys()], true);
   const { locations, destinations, jumps } = useApprovalLocations();
   const dispatch = useStoreDispatch();
@@ -45,38 +41,19 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
           {t("approval.card.reviewPending")}
         </button>
       )}
-      {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
-        const draw = (item: typeof group.visible) => {
-          const { pending } = item;
-          const botId = pending.message.from?.botId ?? item.item.botId;
-          const bot = storeBots.find((candidate) => candidate.id === botId);
-          const askedIn = pending.threadId ?? item.item.threadId;
-          const cancel = askedIn === threadId ? onCancelTurn : () => {
-            if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
-            else if (botId && pending.parallelTitle !== undefined) dispatch({ type: "stopParallelTask", botId, threadId: askedIn });
-            else if (botId) dispatch({ type: "interrupt", botId, threadId: askedIn });
-          };
-          return (
-            <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
-              fallback={{ cancel, source }} />
-          );
+      {fallback.map(([, item]) => {
+        const { pending } = item;
+        const botId = pending.message.from?.botId ?? item.item.botId;
+        const bot = storeBots.find((candidate) => candidate.id === botId);
+        const askedIn = pending.threadId ?? item.item.threadId;
+        const cancel = askedIn === threadId ? onCancelTurn : () => {
+          if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
+          else if (botId && pending.parallelTitle !== undefined) dispatch({ type: "stopParallelTask", botId, threadId: askedIn });
+          else if (botId) dispatch({ type: "interrupt", botId, threadId: askedIn });
         };
-        const head = group.visible.key;
-        const expanded = openGroups.has(head);
         return (
-          <div key={head} data-waiting-group={head}>
-            {draw(group.visible)}
-            <WaitingCardFold count={group.folded.length} open={expanded} onToggle={() => {
-              setOpenGroups((was) => {
-                const next = new Set(was);
-                if (next.has(head)) next.delete(head);
-                else next.add(head);
-                return next;
-              });
-            }}>
-              {group.folded.map((item) => <div key={item.key} data-waiting-folded="">{draw(item)}</div>)}
-            </WaitingCardFold>
-          </div>
+          <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
+            fallback={{ cancel, source }} />
         );
       })}
     </div>

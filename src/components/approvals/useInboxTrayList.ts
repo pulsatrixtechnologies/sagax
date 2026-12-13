@@ -18,7 +18,6 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { openNotificationTarget, type Bot } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { selectionAfterRemoval } from "./inbox-keys";
-import { placeInboxGroups, type InboxFoldLine } from "./inbox-tray-groups";
 
 /** An answered card stays hidden this long while the server catches up;
  * still listed after that, the answer did not go through and it returns. */
@@ -36,11 +35,9 @@ export interface InboxOutcome {
   detail?: string;
 }
 
-/** One line of the Waiting stack: a request, its outcome once answered, or one of the app's notices.
- * A request that heads a group carries the line that opens it (`fold`); an older request of an
- * open group is listed under it (`under`) [D-20261212-104]. */
+/** One line of the Waiting stack: a request, its outcome once answered, or one of the app's notices. */
 export type InboxStackItem =
-  | { key: string; kind: "request"; entry: InboxApproval; fold?: InboxFoldLine; under?: string }
+  | { key: string; kind: "request"; entry: InboxApproval }
   | { key: string; kind: "outcome"; outcome: InboxOutcome }
   | { key: string; kind: "notice"; notice: InboxNotice };
 
@@ -123,8 +120,6 @@ export interface InboxTrayList {
   ignored: readonly InboxApproval[];
   shown: readonly InboxApproval[];
   stack: readonly InboxStackItem[];
-  /** opens or closes the group a request heads [D-20261212-104] */
-  toggleGroup: (head: string) => void;
   /** the requests that were not there on the previous read: their row slides in */
   arrived: ReadonlySet<string>;
   /** the keys J and K walk: the waiting requests, then the notices */
@@ -194,7 +189,6 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
   const bots = useMemo(() => new Map(state.bots.map((bot) => [bot.id, bot])), [state.bots]);
 
   const [answered, setAnswered] = useState<Map<string, number>>(new Map());
-  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [outcomes, setOutcomes] = useState<Map<string, InboxOutcome>>(new Map());
   const active = useMemo(() => sortInbox((data?.pending ?? []).filter((entry) => {
     const at = answered.get(entry.key);
@@ -210,12 +204,8 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     const requests = sortInbox([...shown, ...done]).map((entry): InboxStackItem => live.has(entry.key)
       ? { key: entry.key, kind: "request", entry }
       : { key: entry.key, kind: "outcome", outcome: outcomes.get(entry.key)! });
-    // D-20261212-104: requests that ask the same thing sit under the newest one; none leaves the list for good
-    const placed = placeInboxGroups(requests, (item) => (item.kind === "request" ? item.entry : null), openGroups, selected)
-      .map(({ item, fold, under }): InboxStackItem => (item.kind === "request" && (fold || under) ? { ...item, ...(fold ? { fold } : {}), ...(under ? { under } : {}) } : item));
-    return [...placed, ...notices.map((notice): InboxStackItem => ({ key: noticeKey(notice), kind: "notice", notice }))];
-  }, [shown, outcomes, notices, filters, viewingIgnored, openGroups, selected]);
-  const listed = useMemo(() => stack.flatMap((item) => (item.kind === "request" ? [item.entry] : [])), [stack]);
+    return [...requests, ...notices.map((notice): InboxStackItem => ({ key: noticeKey(notice), kind: "notice", notice }))];
+  }, [shown, outcomes, notices, filters, viewingIgnored]);
   const keys = useMemo(() => stack.filter((item) => item.kind !== "outcome").map((item) => item.key), [stack]);
   const keysRef = useRef(keys);
   keysRef.current = keys;
@@ -260,20 +250,7 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     setNote(t("approvals.answerFailed"));
     void refresh();
   }, [refresh]);
-  // a tick sits only on a request that is listed: an older request of a closed group is not answered unseen
-  const bulk = useInboxBulk(viewingIgnored ? [] : listed, settle, refresh, setNote);
-  const toggleGroup = useCallback((head: string) => {
-    const line = stack.find((item) => item.kind === "request" && item.key === head);
-    const closing = line?.kind === "request" && line.fold?.open;
-    setOpenGroups((was) => {
-      const next = new Set(was);
-      if (closing) next.delete(head);
-      else next.add(head);
-      return next;
-    });
-    // closing a group from one of its older requests goes back to the newest: the open request is never hidden
-    if (closing) setSelected((was) => (stack.some((item) => item.kind === "request" && item.under === head && item.key === was) ? head : was));
-  }, [stack]);
+  const bulk = useInboxBulk(viewingIgnored ? [] : shown, settle, refresh, setNote);
 
   const [changingIgnore, setChangingIgnore] = useState<string | null>(null);
   const changeIgnored = async (entry: InboxApproval, hide: boolean) => {
@@ -329,7 +306,7 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     journalError: Boolean(journal.error),
     now, bots,
     scopes: data?.scopes ?? { org: false, team: false },
-    all, ignored, shown, stack, toggleGroup, arrived, keys, selected, setSelected,
+    all, ignored, shown, stack, arrived, keys, selected, setSelected,
     current: shown.find((entry) => entry.key === selected) ?? null,
     pendingCount: inboxWaitingTotal(waiting, notices),
     note, held,

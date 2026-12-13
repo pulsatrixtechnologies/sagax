@@ -288,14 +288,6 @@ export interface PersonAttentionCard extends PersonAttention {
   feedback?: "up" | "down" | "less" | "never";
 }
 
-/** A relayed question can represent a parked request only when it asks
- * exactly the same thing. Proximity alone cannot identify an answer. */
-export function sameInputQuestion(card: PersonAttentionCard, request: { threadId: string; botId: string; question: string }): boolean {
-  return card.kind === "question" && card.threadId === request.threadId && card.botId === request.botId
-    && !card.choices?.length && card.items.length === 1 && card.items[0]?.text === request.question
-    && Object.keys(card.items[0]).every((name) => name === "text");
-}
-
 /** Older run rows can still carry statements projected as questions. */
 export function isRoutineStatementAttention(card: PersonAttentionCard): boolean {
   return Boolean(card.routineRunId && (card.kind === "question" || card.kind === "failure")

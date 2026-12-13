@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { pairedAsks } from "../approvals/today-rows.ts";
 /** settleInputRequests (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -11,16 +10,20 @@ function settleInputRequests(threadId: string, how: "answered" | "handled" | "ex
   if (!rows) return;
   host.openInputRequests.delete(threadId);
   const now = Date.now();
-  const pairs = new Map();
+  const swept = new Set<string>();
   for (const row of rows) {
     const path = host.store.activePath(row.threadId);
-    // Only the hand-off paired to this input request shares its answer.
-    if (!pairs.has(row.threadId)) pairs.set(row.threadId, pairedAsks(path).cardOf);
-    const candidate = pairs.get(row.threadId).get(row.messageId);
-    const attention = candidate?.attention;
-    if (attention && !attention.handledAt) host.store.patchMessage(row.threadId, candidate.id, {
-      attention: { ...attention, handledAt: now, ...(how === "skipped" || how === "expired" ? { closed: how } : {}) },
-    });
+    // #3438: the hand-off's card that asks the same thing in that
+    // conversation settles with it, so the chat, the pinned card over the
+    // composer and Today never keep asking a question already answered.
+    if (!swept.has(row.threadId)) {
+      swept.add(row.threadId);
+      for (const candidate of path) {
+        const attention = candidate.attention;
+        // #3471: one closed without the person says how
+        if (attention && attention.threadId === threadId && !attention.handledAt) host.store.patchMessage(row.threadId, candidate.id, { attention: { ...attention, handledAt: now, ...(how === "skipped" || how === "expired" ? { closed: how } : {}) } });
+      }
+    }
     const message = path.find((candidate) => candidate.id === row.messageId);
     if (!message?.inputRequest || message.inputRequest.answered || message.inputRequest.expired) continue;
     // #3543: one the person marked handled reads settled, as answered

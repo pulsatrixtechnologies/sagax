@@ -48,7 +48,7 @@ import type { JournalChain } from "../action-journal.ts";
 import { isCustomRuleBehavior, isRiskClass, MAX_RULE_TEXT } from "../../shared/custom-rules.ts";
 import { liveDecisionRefusal } from "../../shared/live-approval.ts";
 import { approvalTypeOf } from "../approvals/approval-type.ts";
-import { servedWaitingItems, waitingEntriesFrom, waitingItemsOfBot, withWaitingGroups } from "../../shared/waiting-items.ts";
+import { servedWaitingItems, waitingEntriesFrom, waitingItemsOfBot } from "../../shared/waiting-items.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { PersonRequestSettle } from "../approvals/waiting-card-skip.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -191,7 +191,7 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       if (url.searchParams.get("waiting") === "1") {
         const items = servedWaitingItems(waitingEntriesFrom(active, (deps.now ?? Date.now)()));
         const botId = url.searchParams.get("botId");
-        payload.waiting = withWaitingGroups(botId ? waitingItemsOfBot(items, botId) : items);
+        payload.waiting = botId ? waitingItemsOfBot(items, botId) : items;
       }
       return json(res, 200, payload);
     }

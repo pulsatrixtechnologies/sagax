@@ -210,8 +210,6 @@ describe("Today through the store's reads keeps its rules (#3542)", () => {
     messageDb.insertMessage(other!, attention("ask-card", OPEN_AT + 300, "work-z", "question"));
     messageDb.insertMessage(other!, { id: "ask-row", at: OPEN_AT + 310, role: "bot", kind: "activity", inputRequest: { botId: "b", threadId: "work-z", botName: "Bot", question: "q", answered: true } } as unknown as Message);
     messageDb.insertMessage(other!, attention("still-open", OPEN_AT + 400, "work-w"));
-    messageDb.insertMessage("work-w", { id: "targeted", at: OPEN_AT + 401, role: "user", kind: "text", text: "Yes", sendId: "card-reply-123456789" } as Message);
-    expect(messageDb.personWroteAfter("work-w", OPEN_AT)).toBe(false);
     const keys = todayRows(todayDepsFor(host, AUTH, VIEWER)).map((row) => row.messageId);
     expect(keys).not.toContain("by-words");
     expect(keys).not.toContain("by-source");

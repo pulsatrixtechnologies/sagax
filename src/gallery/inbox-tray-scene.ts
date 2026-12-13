@@ -10,7 +10,6 @@
 //      =closed  three wait, the tray stays closed (the bell and its count)
 //      =history | journal   the tray on that tab
 //      =ignored the Ignored view, one request set aside
-//      =groups  one bot asked the same thing three times, and two near copies beside it [D-20261212-104]
 // &n=0|3|40 &scope=org &today=1 &routine=1 &xpost=1 &held=1 &notices=1 keep
 // the meaning they had on the Approvals screen's page.
 import type { InboxApproval, InboxHeldSignal, InboxHistoryEntry, InboxLostAccess, InboxPayload, InboxTab } from "../../shared/approvals-inbox";
@@ -93,20 +92,7 @@ function mockFixtures(n: number): InboxApproval[] {
   return n >= 2 ? [ask, command] : n === 1 ? [command] : [];
 }
 
-/** [D-20261212-104] One bot, one conversation, the same answers. The same question raised three
- * times is one group. A move and its reverse are two questions: they stay side by side. */
-function groupFixtures(): InboxApproval[] {
-  const title = FR ? "Ménage des dossiers" : "Folder cleanup";
-  const options = FR ? [["Oui"], ["Non"]] : [["Yes"], ["No"]];
-  const same = FR ? "Remplacer le gabarit Alpha par le gabarit Beta ?" : "Replace the Alpha template with the Beta template?";
-  const there = FR ? "Déplacer les fichiers de Paris vers Québec ?" : "Move the files from Paris to Québec?";
-  const back = FR ? "Déplacer les fichiers de Québec vers Paris ?" : "Move the files from Québec to Paris?";
-  const asked = [[same, 41], [there, 33], [same, 22], [back, 14], [same, 3]] as const;
-  return asked.map(([text, age], i) => ({ ...question(i, 0, age, { title, text, options }), threadId: "t-groups", key: `t-groups:req-${i}` }));
-}
-
 function fixtures(n: number): InboxApproval[] {
-  if (TRAY === "groups") return groupFixtures();
   if (MOCK) return mockFixtures(n);
   const out: InboxApproval[] = [];
   const base = [

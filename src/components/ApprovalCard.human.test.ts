@@ -172,8 +172,6 @@ describe("composer panel and stepper", () => {
 
   it("follows the picked request by id and falls back to the oldest", () => {
     const approvals = pendingApprovals(messages);
-    const same = ["A", "B"].map((threadId) => ({ ...approvals[2]!, threadId }));
-    expect(stepperIndex(same, JSON.stringify(["B", "req-c"]))).toBe(1);
     expect(stepperIndex(approvals, "req-c")).toBe(2);
     expect(stepperIndex(approvals, "req-gone")).toBe(0);
     expect(stepperIndex(approvals, undefined)).toBe(0);

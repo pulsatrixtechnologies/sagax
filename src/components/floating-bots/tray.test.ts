@@ -61,57 +61,6 @@ describe("buildTray", () => {
     expect(tray.loading).toBe(false);
   });
 
-  it("folds a strict repeat and leaves a reverse move and a rewording as their own rows (D-20261212-104)", () => {
-    // Reason: a rewording used to fold into the newer row. That also folded
-    // a move under its reverse. Only a strict repeat shares a row. The
-    // folded card stays open. Allow still answers the visible card.
-    // The rows now carry the card's message: the shared rule reads the
-    // question off it, as on every other list. A row without a message is
-    // never grouped.
-    // Reason (seventh review of #7536): the repeat was written in capitals
-    // with spaces around. Text is compared as it is written now (an id
-    // "Ab" is not "ab"), so the repeat is the same sentence, and the copy
-    // in capitals is a row of its own at the end.
-    const row = (requestId: string, at: number, sentence: string, toolInput: unknown) => ({
-      threadId: "t", requestId, tool: "files", detail: sentence.trim(),
-      message: { id: `m-${requestId}`, at, card: { title: sentence, subtitle: "", options: ["Allow", "Deny"], requestId, tool: "files", toolInput: JSON.stringify(toolInput) } },
-    });
-    const approvals = [
-      row("old", 1, "Move files from Alpha to Beta?", { from: "Alpha", to: "Beta" }),
-      row("new", 2, "Move files from Alpha to Beta?", { from: "Alpha", to: "Beta" }),
-      row("back", 3, "Move files from Beta to Alpha?", { from: "Beta", to: "Alpha" }),
-      row("reword", 4, "Please move the files from Alpha to Beta now?", { from: "Alpha", to: "Beta" }),
-      row("same-words", 5, "Move files from Alpha to Beta?", { from: "Beta", to: "Alpha" }),
-      row("capitals", 6, "  MOVE FILES FROM ALPHA TO BETA?  ", { from: "Alpha", to: "Beta" }),
-    ];
-    const { tray, targets } = buildTray({ botId: "ada", list: null, approvals, loading: false, now: 0, title });
-    expect(tray.items.map((item) => item.id)).toEqual(["a0", "a1", "a2", "a3", "a4"]);
-    expect(targets.get("a4")).toMatchObject({ requestId: "capitals" });
-    expect(targets.get("a0")).toMatchObject({ requestId: "new" });
-    expect(tray.items[0]?.detail).toContain("1 similar question");
-    expect(targets.get("a1")).toMatchObject({ requestId: "back" });
-    expect(tray.items[1]?.detail).toBe("Move files from Beta to Alpha?");
-    expect(targets.get("a2")).toMatchObject({ requestId: "reword" });
-    expect(targets.get("a3")).toMatchObject({ requestId: "same-words" });
-    // two rows that say the same and carry no message stay two rows
-    const bare = [{ threadId: "t", requestId: "one", tool: "files", detail: "Move files" }, { threadId: "t", requestId: "two", tool: "files", detail: "Move files" }];
-    expect(buildTray({ botId: "ada", list: null, approvals: bare, loading: false, now: 0, title }).tray.items).toHaveLength(2);
-  });
-
-  it("never cuts the count of folded cards off a long detail", () => {
-    // The eighth review of #7536: the count was joined to the detail and
-    // the whole line was cut, so a long detail lost it.
-    const long = `Move ${"the quarterly archive ".repeat(12)}to Beta?`;
-    const row = (requestId: string, at: number) => ({
-      threadId: "t", requestId, tool: "files", detail: long,
-      message: { id: `m-${requestId}`, at, card: { title: long, subtitle: "", options: ["Allow", "Deny"], requestId, tool: "files" } },
-    });
-    const { tray } = buildTray({ botId: "ada", list: null, approvals: [row("old", 1), row("new", 2), row("newest", 3)], loading: false, now: 0, title });
-    expect(tray.items).toHaveLength(1);
-    expect(tray.items[0]?.detail.endsWith("… · 2 similar questions")).toBe(true);
-    expect(tray.items[0]?.detail.length).toBeLessThanOrEqual(140);
-  });
-
   it("long texts are cut", () => {
     const { tray } = buildTray({ botId: "ada", list: null, approvals: [{ threadId: "t", requestId: "r", tool: "x".repeat(200), detail: "y ".repeat(200) }], loading: false, now: 0, title });
     expect(tray.items[0].title.length).toBeLessThanOrEqual(80);

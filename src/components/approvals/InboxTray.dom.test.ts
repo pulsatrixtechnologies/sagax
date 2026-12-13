@@ -577,27 +577,3 @@ it("shows one count on the bell and the Waiting tab, notices included, and an ig
   // nothing is shown at zero
   expect([badge(), tabCount()]).toEqual([null, "Waiting"]);
 });
-
-// D-20261212-104: requests that ask the same thing sit under the newest one; each keeps its own answer
-it("lists a request raised twice as one row with a line that opens the older one, and answers only the card pressed", async () => {
-  const push = (id: string, ageMin: number, command: string) => permission(id, "b1", "Nova", ageMin, command, { threadId: "t-g", key: `t-g:req-${id}` });
-  fixture.payload = { ...fixture.payload, pending: [push("old", 30, "git push origin main"), push("near", 20, "git push origin next"), push("new", 10, "git push origin main")] };
-  await open();
-  const listed = () => all("[data-key]").map((node) => node.dataset.key);
-  // every open request is counted; the older twin is behind the line, the near copy has its own place
-  expect(tabCount()).toContain("3");
-  expect(listed()).toEqual(["t-g:req-near", "t-g:req-new"]);
-  expect(all("[data-waiting-group-toggle]").map((node) => [node.textContent, node.getAttribute("aria-expanded")])).toEqual([["1 similar question", "false"]]);
-  await click(q("[data-waiting-group-toggle]"));
-  expect(listed()).toEqual(["t-g:req-near", "t-g:req-new", "t-g:req-old"]);
-  expect(q("[data-waiting-folded] [data-key]")?.dataset.key).toBe("t-g:req-old");
-  // the older request opens as its own card, with its own answer
-  await click(q("[data-waiting-folded] [data-approval-row]"));
-  expect(opened()?.dataset.key).toBe("t-g:req-old");
-  // answering the newest answers that one request only
-  await click(q("[data-key='t-g:req-new'] [data-approval-row]"));
-  await click(opened()!.querySelector("[data-decision=allow]"));
-  expect(decided().map((action) => action.requestId)).toEqual(["req-new"]);
-  expect(rows().map((row) => row.closest<HTMLElement>("[data-key]")?.dataset.key).concat(opened()?.dataset.key)).toContain("t-g:req-old");
-  expect(all("[data-waiting-group-toggle]")).toHaveLength(0);
-});

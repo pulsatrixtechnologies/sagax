@@ -930,7 +930,7 @@ private struct OptionsCardBody: View {
             QuestionCardView(chat: chat, message: message, splitHead: splitForms)
         } else if let approvalVisibility, let pending = ApprovalDockRules.pendingApprovals([message]).first {
             ApprovalDock(chat: chat, approvals: [pending], inline: true)
-                .modifier(InlineApprovalVisibility(id: "\(chat.threadId):\(pending.requestId)", update: approvalVisibility))
+                .modifier(InlineApprovalVisibility(id: message.id, update: approvalVisibility))
         } else if let card = message.card, ProactiveChoiceCardView.draws(card) {
             // #3465: a watch domain's choice card, in the compact look (#3457)
             ProactiveChoiceCardView(chat: chat, message: message)

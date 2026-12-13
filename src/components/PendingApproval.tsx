@@ -169,12 +169,8 @@ export function readOnlyApprovals(approvals: Pending[]): Pending[] {
 /** Which of several pending approvals is on screen: the one picked by id,
  * else the oldest. Following the id (not a number) keeps the same request
  * in view when another one is answered and leaves the list. */
-function stepperKey(pending: Pending): string {
-  return pending.threadId === undefined ? pending.requestId : JSON.stringify([pending.threadId, pending.requestId]);
-}
-
 export function stepperIndex(approvals: Pending[], requestId: string | undefined): number {
-  const at = requestId ? approvals.findIndex((pending) => stepperKey(pending) === requestId) : -1;
+  const at = requestId ? approvals.findIndex((pending) => pending.requestId === requestId) : -1;
   return at >= 0 ? at : 0;
 }
 
@@ -368,7 +364,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
                 </pre>
               )}
               {view && (view.args || pending.tool) && (
-                <TechnicalDetails key={stepperKey(pending)} tool={view.tool ?? pending.tool} server={view.server} args={view.args} argsLabel={t("approval.aria.reviewDetails")} defaultOpen />
+                <TechnicalDetails key={pending.requestId} tool={view.tool ?? pending.tool} server={view.server} args={view.args} argsLabel={t("approval.aria.reviewDetails")} defaultOpen />
               )}
             </>
           )}
@@ -379,7 +375,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
         // #2946: a short summary in the interface font; the
         // complete text and a skill's SKILL.md behind one disclosure
         <ProposalBody
-          key={stepperKey(pending)}
+          key={pending.requestId}
           text={visibleText}
           skillRequest={card?.skillRequest}
           ariaLabel={
@@ -800,7 +796,6 @@ export function PendingApprovalBox({
   onCancelTurn,
   locale,
   initialRequestId,
-  onActiveRequest,
 }: {
   approvals: Pending[];
   threadId: string;
@@ -808,34 +803,27 @@ export function PendingApprovalBox({
   onCancelTurn: () => void;
   locale?: string;
   initialRequestId?: string;
-  /** The request the stepper just showed. Called in the same click as the
-   * box's own state, so a host can follow without a later effect. */
-  onActiveRequest?: (requestId: string) => void;
 }) {
   const dispatch = useStoreDispatch();
   const [requestId, setRequestId] = useState<string | undefined>(initialRequestId);
   const index = stepperIndex(approvals, requestId);
   const pending = approvals[index];
   if (!pending) return null;
-  const key = approvalSurfaceKey(pending.message, pending.threadId ?? threadId);
+  const key = approvalSurfaceKey(pending.message);
   // Task and routine heads use this box while their composer has no copy.
   // A stale click on this box yields as soon as that composer owns the card.
   const reserve = () => reserveApproval(key);
   const settle = () => settleApproval(key);
   const release = () => reopenApproval(key);
   const readOnly = readOnlyApprovals(approvals);
-  const go = (to: number) => {
-    const next = approvals[to] && stepperKey(approvals[to]);
-    setRequestId(next);
-    if (next !== undefined) onActiveRequest?.(next);
-  };
+  const go = (to: number) => setRequestId(approvals[to]?.requestId);
   return (
     // #3414: the compact surface every ask of the chat shares (AskCard)
     <div className="mb-2 overflow-hidden rounded-3xl menu-edge bg-composer">
       {/* locale: the panel is memoized and its other props do not
           change with the language (see MessagesList in ChatView) */}
       <PendingApprovalPanel
-        key={stepperKey(pending)}
+        key={`${pending.requestId}-panel`}
         pending={pending}
         count={approvals.length}
         index={index}
@@ -853,7 +841,7 @@ export function PendingApprovalBox({
               count: readOnly.length,
               onAllow: () => {
                 for (const each of readOnly) {
-                  const id = approvalSurfaceKey(each.message, each.threadId ?? threadId);
+                  const id = approvalSurfaceKey(each.message);
                   if (!reserveApproval(id)) continue;
                   settleApproval(id);
                   dispatch({ type: "decideRequest", threadId: each.threadId ?? threadId, requestId: each.message.card?.approvalOrigin?.requestId ?? each.requestId, behavior: "allow", onError: () => reopenApproval(id) });
@@ -863,7 +851,7 @@ export function PendingApprovalBox({
           : undefined}
       />
       <PendingApprovalActions
-        key={`${key}-actions`}
+        key={`${pending.requestId}-actions`}
         pending={pending}
         threadId={threadId}
         bot={botFor(pending)}

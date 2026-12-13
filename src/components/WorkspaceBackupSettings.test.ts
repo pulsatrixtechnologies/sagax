@@ -152,10 +152,16 @@ describe("Settings full backups", () => {
     render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [file] } });
     let view = render();
     change(view.nodes.filter((node) => node.props.type === "password")[0], "correct horse battery");
-    fixture.api.mockResolvedValueOnce({ id: "upload-id" }).mockResolvedValueOnce({ id: "stage-id", summary });
+    fixture.api.mockResolvedValueOnce({ received: file.size, total: file.size, complete: true }).mockResolvedValueOnce({ state: "ready", id: "stage-id", summary });
     submit(render().nodes.filter((node) => node.type === "form")[0]); await flush();
-    expect(fixture.api.mock.calls[1]).toEqual(["/api/workspace-backup/upload", { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file }]);
-    expect(JSON.parse(fixture.api.mock.calls[2][1].body)).toEqual({ id: "upload-id", password: "correct horse battery" });
+    // The raw bytes now travel in a PUT. Only the job gets the password.
+    const [path, part] = fixture.api.mock.calls[1];
+    expect(path).toMatch(/^\/api\/workspace-backup\/uploads\/[a-f0-9-]{36}\?offset=0&total=/);
+    expect(part).toMatchObject({ method: "PUT", headers: { "content-type": "application/octet-stream" } });
+    expect(await part.body.text()).toBe(await file.text());
+    expect(fixture.api.mock.calls[2][0]).toContain("/preview-jobs/");
+    const uploadId = path.split("?")[0].split("/").at(-1);
+    expect(JSON.parse(fixture.api.mock.calls[2][1].body)).toEqual({ id: uploadId, password: "correct horse battery" });
     view = render();
     const replace = () => render().nodes.find((node) => node.type === "button" && node.props.children === "Replace installation")!;
     expect(replace().props.disabled).toBe(true);
@@ -172,9 +178,10 @@ describe("Settings full backups", () => {
   it("does not offer a replacement after failed password validation", async () => {
     await ready();
     openForm("import");
-    render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [new File(["archive"], "file.ombbackup")] } });
+    const file = new File(["archive"], "sample.sagaxbackup");
+    render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [file] } });
     change(render().nodes.filter((node) => node.props.type === "password")[0], "wrong password");
-    fixture.api.mockResolvedValueOnce({ id: "upload" }).mockRejectedValueOnce(new Error("Wrong password"));
+    fixture.api.mockResolvedValueOnce({ received: file.size, total: file.size, complete: true }).mockResolvedValueOnce({ state: "failed", error: "Wrong password" });
     submit(render().nodes.filter((node) => node.type === "form")[0]); await flush();
     const html = render().html;
     expect(html).toContain('role="alert"'); expect(html).toContain("Wrong password"); expect(html).not.toContain("Replace installation");
@@ -187,17 +194,17 @@ describe("Settings full backups", () => {
     render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [file] } });
     const validate = async () => { change(render().nodes.filter((node) => node.props.type === "password")[0], "correct horse battery"); submit(render().nodes.filter((node) => node.type === "form")[0]); await flush(); };
     const expired = Object.assign(new Error("Backup expired; upload again"), { status: 404 });
-    fixture.api.mockResolvedValueOnce({ id: "upload-old" }).mockRejectedValueOnce(expired);
+    fixture.api.mockResolvedValueOnce({ received: file.size, total: file.size, complete: true }).mockRejectedValueOnce(expired);
     await validate();
-    fixture.api.mockResolvedValueOnce({ id: "upload-new" }).mockResolvedValueOnce({ id: "stage-old", summary });
+    fixture.api.mockResolvedValueOnce({ received: file.size, total: file.size, complete: true }).mockResolvedValueOnce({ state: "ready", id: "stage-old", summary });
     await validate();
     change(render().nodes.find((node) => node.type === "input" && !node.props.type)!, "REPLACE");
     fixture.api.mockRejectedValueOnce(expired);
     render().nodes.find((node) => node.type === "button" && node.props.children === "Replace installation")!.props.onClick!(); await flush();
     expect(render().html).not.toContain("Validated backup");
-    fixture.api.mockResolvedValueOnce({ id: "upload-final" }).mockResolvedValueOnce({ id: "stage-final", summary });
+    fixture.api.mockResolvedValueOnce({ received: file.size, total: file.size, complete: true }).mockResolvedValueOnce({ state: "ready", id: "stage-final", summary });
     await validate();
-    expect(fixture.api.mock.calls.filter(([path]) => path.endsWith("/upload"))).toHaveLength(3);
+    expect(fixture.api.mock.calls.filter(([path]) => path.includes("/uploads/"))).toHaveLength(3);
     expect(render().html).toContain("Validated backup");
   });
 

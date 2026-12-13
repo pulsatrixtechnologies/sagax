@@ -6,7 +6,7 @@
 // Wired into shared/redact.ts via addHeldSecretScrubber (Lot A0 / upstream tip)
 // so every redactSecretsInText pass scrubs filled values without a second
 // parallel list of scrubbers.
-import { addHeldSecretScrubber } from "../../shared/redact.ts";
+import { addHeldSecretScrubber, openValueAt, type OpenValue } from "../../shared/redact.ts";
 import { REDACTED_CREDENTIAL, variants } from "./credential-fill.ts";
 
 // A value is kept while it was used within the last day, whoever filled it:
@@ -16,11 +16,24 @@ import { REDACTED_CREDENTIAL, variants } from "./credential-fill.ts";
 const RETAIN_MS = 24 * 60 * 60 * 1000;
 const MAX_SECRETS = 4096;
 const noted = new Map<string, number>();
+/** Each noted value's variants, worked out once: the event log reads them several times for one streamed text. */
+const forms = new Map<string, string[]>();
+
+function formsOf(value: string): string[] {
+  let known = forms.get(value);
+  if (!known) forms.set(value, (known = variants(value)));
+  return known;
+}
+
+function forget(value: string): void {
+  noted.delete(value);
+  forms.delete(value);
+}
 let clock: () => number = Date.now;
 
 function expire(now: number): void {
   for (const [value, at] of noted) {
-    if (now - at > RETAIN_MS) noted.delete(value);
+    if (now - at > RETAIN_MS) forget(value);
     else break; // insertion order is last-use order
   }
 }
@@ -33,7 +46,7 @@ export function noteFilledSecret(value: string): void {
   noted.delete(value);
   noted.set(value, now);
   expire(now);
-  while (noted.size > MAX_SECRETS) noted.delete(noted.keys().next().value as string);
+  while (noted.size > MAX_SECRETS) forget(noted.keys().next().value as string);
 }
 
 /** Tests only: a fake clock. */
@@ -49,7 +62,7 @@ export function redactFilledSecrets(text: string): string {
   if (noted.size === 0) return text;
   let out = text;
   for (const value of noted.keys()) {
-    for (const variant of variants(value)) {
+    for (const variant of formsOf(value)) {
       if (!variant || !out.includes(variant)) continue;
       out = out.split(variant).join(REDACTED_CREDENTIAL);
     }
@@ -60,8 +73,15 @@ export function redactFilledSecrets(text: string): string {
 /** Tests only. */
 export function resetFilledSecrets(): void {
   noted.clear();
+  forms.clear();
   clock = Date.now;
 }
 
+/** The end of `text` that starts a filled value, or an encoding of it, without finishing it (openValueAt). */
+function openFilledSecret(text: string): OpenValue {
+  expire(clock());
+  return openValueAt(text, noted.size === 0 ? [] : Array.from(noted.keys()).flatMap(formsOf));
+}
+
 // One registration for the process: shared redactSecretsInText runs this first.
-addHeldSecretScrubber(redactFilledSecrets);
+addHeldSecretScrubber(redactFilledSecrets, openFilledSecret);

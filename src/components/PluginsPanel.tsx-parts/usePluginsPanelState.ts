@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch, useStoreCommands } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
@@ -36,7 +37,9 @@ import type { FeaturedListing, MarketplaceListing, Page } from "./types";
 
 /** Navigation, scope, catalog loads and derived item lists for PluginsPanel. */
 export function usePluginsPanelState() {
-  const { state, dispatch, flushBotPatches } = useStore();
+  const state = useStoreFields("pluginsSurface", "config", "pluginsBotId", "selectedId", "bots", "pluginsPage", "botCatalogTarget", "instances", "pluginsFocusApps");
+  const dispatch = useStoreDispatch();
+  const { flushBotPatches } = useStoreCommands();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const dialogRef = useRef<HTMLDivElement>(null);
   const mcp = useMcpServers();

@@ -2,7 +2,8 @@
 // (server/cache-keepwarm.ts). On by default; a bot override or enabled:false turns it off.
 // Port of upstream 445fb7ac2 (Cache Tax design; see NOTICE).
 import { useRef, useState } from "react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { DescribedRow, PillSelect, SettingsGroup, Switch } from "./SettingsPrimitives";
 
@@ -12,7 +13,8 @@ type KeepWarm = NonNullable<ConfigStatus["cacheKeepWarm"]>;
 export const KEEP_WARM_WINDOWS = [60, 120, 180, 360, 720] as const;
 
 export function CacheKeepWarmSettings() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);

@@ -11,7 +11,8 @@
 import { useMemo, useState } from "react";
 import { CalendarPlus } from "lucide-react";
 
-import { useStore, type Bot, type Group } from "@/state/store";
+import { type Bot, type Group } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { appendComposerDraft } from "@/lib/drafts";
 import { useShowSuggestions } from "@/lib/panel-visibility";
@@ -37,7 +38,8 @@ export function GroupDetailsTab({ group, members, ownBots, leadBotId, canEdit, c
   canAddBot: boolean;
   onOpenTab: (tab: GroupPanelTab) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("routines");
+  const dispatch = useStoreDispatch();
   const shown = useShowSuggestions();
   const [newRoutine, setNewRoutine] = useState(0);
   const routines = useMemo(() => groupRoutines(state.routines, group), [state.routines, group]);

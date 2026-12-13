@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, Upload } from "lucide-react";
 import { WORKSPACE_BACKUP_RECONNECT, type WorkspaceBackupReconnect, type WorkspaceBackupSummary } from "../../shared/workspace-backup";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { canManageBackups } from "@/lib/viewer";
 import { t, activeLocale } from "@/lib/i18n";
 import { DANGER_PILL, DescribedRow, HelpTip, PILL, SettingsGroup } from "./SettingsPrimitives";
@@ -54,7 +55,7 @@ export function WorkspaceBackupSummaryView({ summary }: { summary: WorkspaceBack
 }
 
 export function WorkspaceBackupSettings() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   // Status, export and import are admin routes. A member never starts the retry loop.
   if (!canManageBackups(state.config)) return null;
   return <WorkspaceBackupForm />;

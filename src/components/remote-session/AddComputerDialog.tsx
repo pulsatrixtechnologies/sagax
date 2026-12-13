@@ -20,7 +20,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { readableError } from "@/lib/plain-error";
-import { useStore, useStoreOptional, type Bot } from "@/state/store";
+import { useStoreOptional, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { CopyBlock } from "./CopyBlock";
 import { HostBotsPicker, useHostBotChoices } from "./HostSharingControls";
 import { createHostInstallCode, setRemoteHostBots, type HostInstallCode } from "./remote-hosts-client";
@@ -159,7 +160,8 @@ export function AddComputerDialog({ available = true, hosts = [], initialOs, onC
   /** A code was issued, or the dialog waits for the computer: the page refreshes its list. */
   onIssued?: () => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalDialog(dialogRef, onClose);
   const [step, setStep] = useState<Step>(initialOs ? "mode" : "os");

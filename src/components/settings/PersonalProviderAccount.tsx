@@ -1,6 +1,7 @@
 import { LocalServerChoice } from "./OpenAiCompatServers";
 import { useState } from "react";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreCommands } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { PROVIDER_ACCOUNTS_PATH, providerAccountsChanged, useProviderAccounts } from "@/lib/provider-accounts";
 import type { PersonalProviderServer, ProviderAccountsView } from "../../../shared/provider-accounts";
@@ -8,7 +9,7 @@ import { FIELD, PILL, PillSelect } from "../SettingsPrimitives";
 
 /** Secret input is local to this one provider; metadata alone returns. */
 export function PersonalProviderKey({ provider, name, onDone }: { provider: string; name: string; onDone?(): void }) {
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   const { view, unavailable, error } = useProviderAccounts();
   const current = view?.keys.find((key) => key.provider === provider);
   const [value, setValue] = useState("");
@@ -57,7 +58,7 @@ export async function removePersonalServer(instanceId: string): Promise<void> {
 }
 
 export function PersonalProviderServerForm({ server, onDone }: { server?: PersonalProviderServer; onDone(): void }) {
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   const { unavailable } = useProviderAccounts();
   const [name, setName] = useState(server?.name ?? "");
   const [local, setLocal] = useState(server?.local === true);

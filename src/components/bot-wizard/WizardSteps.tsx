@@ -7,7 +7,8 @@
 import { useEffect, useId, useState } from "react";
 import { Loader2, Sparkles, Wand2 } from "lucide-react";
 
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
 import { BOT_ROLES, botRole } from "@/lib/bot-roles";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -67,8 +68,8 @@ const textArea = "w-full resize-y rounded-lg border-[0.5px] border-border bg-ins
 
 export function IdentityStep({ bot, draft, patch }: StepProps) {
   const derived = useBotSettingsDerived(bot);
-  const { dispatch } = useStore();
-  const { state } = useStore();
+  const dispatch = useStoreDispatch();
+  const state = useStoreFields("config");
   const [primaryError, setPrimaryError] = useState<string | null>(null);
   const chooseRole = (roleId: string) => {
     void patch({ roleId });
@@ -382,7 +383,7 @@ function ToolsQuestion({ draft, patch }: Pick<StepProps, "draft" | "patch">) {
 
 export function ToolsStep({ bot, suggestions, compact }: StepProps) {
   const derived = useBotSettingsDerived(bot);
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [all, setAll] = useState(false);
   const tools: readonly WizardTool[] = all ? WIZARD_TOOLS : suggestions.tools;
   const openApps = () => dispatch({ type: "togglePlugins", open: true, surface: "apps", botId: bot.id, ...(suggestions.apps.length ? { focusApps: suggestions.apps } : {}) });

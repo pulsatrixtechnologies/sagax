@@ -87,6 +87,26 @@ describe("QuickComposer lost-answer recovery (#1753)", () => {
     expect(host.textContent).not.toContain("499");
   });
 
+  it("excludes a matching routine received after opening and before saving", async () => {
+    const lost = Object.assign(new Error("499 Unknown Status Code"), { status: 499, body: {} });
+    fixture.api
+      .mockRejectedValueOnce(lost)
+      .mockResolvedValueOnce({ routines: [created] });
+    const onSavedRoutine = vi.fn();
+    const onClose = vi.fn();
+    flushSync(() => root.render(createElement(ConfirmProvider, null, createElement(QuickComposer, {
+      seed: { kind: "routine", at: Date.UTC(2026, 9, 10, 9), durationMinutes: 30, botIds: [bot.id], name: "Check inbox", description: "Read new mail" },
+      bots: [bot], routinesOnly: true, onClose, onMore: vi.fn(), onSavedRoutine, onSavedCall: vi.fn(),
+    }))));
+    fixture.state.routines = [created];
+    flushSync(() => button("Save")!.click());
+    await settle();
+    expect(fixture.api).toHaveBeenCalledTimes(2);
+    expect(onSavedRoutine).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(t("routineCalendar.saveAnswerLost"));
+  });
+
   it("shows the readable lost-answer line when the routine is not found", async () => {
     const lost = Object.assign(new Error("499 Unknown Status Code"), { status: 499, body: {} });
     fixture.api

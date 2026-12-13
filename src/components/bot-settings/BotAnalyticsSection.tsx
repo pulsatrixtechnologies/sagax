@@ -15,7 +15,8 @@ import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { botUsage, costCaption, formatMoney, formatTokens, hasFiniteCost } from "@/lib/usage";
 import type { LocaleKey } from "@/locales";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { analyticsRange, BOT_ANALYTICS_DAYS, type BotAnalytics, type BotAnalyticsDays, type BotAnalyticsUser } from "../../../shared/bot-analytics";
 import { RollingNumber } from "../RollingNumber";
 import { CompactRow, DescribedRow, HelpTip, PILL, SettingsGroup } from "../SettingsPrimitives";
@@ -352,7 +353,8 @@ export function BotAnalyticsView({ data, days, onDays, sort, onSort, loading = f
 interface Loaded { attempt: number; data: BotAnalytics | null; error: string | null }
 
 export function BotAnalyticsSection({ bot }: { bot: Bot }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
   const [days, setDays] = useState<BotAnalyticsDays>(7);
   const [sort, setSort] = useState<BotAnalyticsSort>("messages");
   const [attempt, setAttempt] = useState(0);

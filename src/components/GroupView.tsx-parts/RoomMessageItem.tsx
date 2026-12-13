@@ -105,7 +105,7 @@ export function RoomMessageItem({
   runGoalAgain: (goal: string) => void;
   showToolCalls: boolean;
   memberOf: (id?: string) => Bot | undefined;
-  state: ReturnType<typeof useStore>["state"];
+  state: Pick<ReturnType<typeof useStore>["state"], "config" | "bots" | "routines" | "instances">;
   dispatch: ReturnType<typeof useStore>["dispatch"];
 }): ReactNode {
   const user = m.role === "user";

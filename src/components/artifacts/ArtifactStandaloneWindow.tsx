@@ -11,7 +11,8 @@
 import { Columns2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { StoreProvider, useStore } from "@/state/store";
+import { StoreProvider } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
 import { setLocale, t } from "@/lib/i18n";
@@ -50,7 +51,7 @@ export function windowPageId(windowId: string): string | null {
 }
 
 function ArtifactStandaloneBody() {
-  const { state } = useStore();
+  const state = useStoreFields("hydrated", "config");
   const hash = useSyncExternalStore(subscribeHash, currentHash);
   const target = readArtifactWindowTarget(hash);
   const ready = state.hydrated === true && state.config != null;

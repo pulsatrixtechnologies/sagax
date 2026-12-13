@@ -1,3 +1,4 @@
+import { useStore } from "@/state/store";
 import { Children, createElement, isValidElement, type EffectCallback, type ReactElement, type ReactNode, type KeyboardEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,12 @@ vi.mock("react", async importOriginal => {
 });
 vi.mock("@/lib/create-configured-bot", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/create-configured-bot")>(), createConfiguredBot: fixture.create,
+}));
+// This fixture calls the component directly to inspect its returned handlers.
+vi.mock("@/state/store-selector", async original => ({
+  ...await original<typeof import("@/state/store-selector")>(),
+  useStoreDispatch: () => fixture.dispatch,
+  useStoreFields: () => useStore().state,
 }));
 vi.mock("@/state/store", async importOriginal => {
   const store = await importOriginal<typeof import("@/state/store")>();

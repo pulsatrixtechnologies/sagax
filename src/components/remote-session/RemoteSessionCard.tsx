@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowUpRight, Cpu, HardDrive, MemoryStick, Rocket, Shiel
 import { publicText, type RemoteSessionView } from "../../../shared/remote-session";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { RemoteSessionActions } from "./RemoteSessionActions";
 import { RemoteSessionFacts } from "./RemoteSessionFacts";
 import { RemoteScreenCard, remoteHasScreen } from "./RemoteScreenCard";
@@ -50,7 +50,7 @@ export function remoteSuggestionText(id: string, host: string): string | null {
  * (@container/remote), so it reflows with the chat, not the window. A server without a desktop has no screen: its
  * facts card says shell only. Suggestions send a short prompt. */
 export function RemoteSessionCard({ botId, threadId, view, detailsOpen = false }: { botId: string; threadId: string; view: RemoteSessionView; detailsOpen?: boolean }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const host = publicText(view.hostname) || view.code;
   const ask = (id: string) => {
     const text = remoteSuggestionText(id, host);

@@ -5,7 +5,7 @@ import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
 import { Square } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { useStore, type Bot, type Group, type Message } from "@/state/store";
+import { type Bot, type Group, type Message } from "@/state/store";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
 import type { ThreadReads } from "@/lib/read-receipts";
 import { BotAvatar } from "../Avatar";
@@ -21,7 +21,7 @@ import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.t
 import { CitationSelectionToolbar } from "../CitationUI";
 import { appendDraftAttachments } from "@/lib/drafts";
 import { roomThreadWorking } from "@/lib/room-threads";
-import { useStoreSelector } from "@/state/store-selector";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { groupResponseHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { TranscriptSnapshot } from "@/lib/transcript-announcer";
 import type { ConfigStatus } from "@/state/store";
@@ -118,7 +118,7 @@ export function GroupRoomTranscriptPane({
   stateConfig: ConfigStatus | null | undefined;
   threadSpeaker?: Bot;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const chatColumnClassName = useChatColumnClass();
   // #3681: the room's composer tells its transcript what its pinned card holds
   const [pinnedHold] = useState(createPinnedHold);

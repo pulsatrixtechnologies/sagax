@@ -6,6 +6,14 @@ import { describe, expect, it } from "vitest";
 const here = dirname(fileURLToPath(import.meta.url));
 
 describe("Routines page opens the same routine page as the bot chat (D-20261127-005)", () => {
+  it("keeps a single configuration signature for editor remounts", () => {
+    // Two implementations can drift on which live updates should preserve a draft.
+    const page = readFileSync(join(here, "../RoutineCalendarPage.tsx"), "utf8");
+    const helpers = readFileSync(join(here, "helpers.ts"), "utf8");
+    const definitions = (page + "\n" + helpers).match(/\bfunction\s+routineConfigSignature\s*\(/g);
+    expect(definitions).toHaveLength(1);
+  });
+
   it("mounts RoutinePanelPage for an existing routine, not EventDetails", () => {
     // The page's panels live in their own part (#6181), mounted by the page and by its look inside My profile.
     expect(readFileSync(join(here, "RoutinesPageView.tsx"), "utf8")).toContain("<RoutinesPagePanels");

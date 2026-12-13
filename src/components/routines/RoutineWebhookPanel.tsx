@@ -12,7 +12,8 @@ import { copyText, useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import type { Routine } from "@/lib/routines";
 import type { WebhookCredential, WebhookTrigger } from "@/lib/webhooks";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { canManageBotWebhooks } from "@/components/bot-settings/BotWebhooks";
 import { maskedToken, statusFor } from "@/components/WebhooksPanel";
 import { whenLabel } from "@/lib/schedule-label";
@@ -45,7 +46,7 @@ export function routineWebhookFor(webhooks: WebhookTrigger[], routineId: string 
 /** The address's Copy on the routine page's webhook line (#4357): the same
  * address the panel's "POST to" copies, without opening the panel. */
 export function RoutineWebhookCopyButton({ routine, className }: { routine: Routine; className?: string }) {
-  const { state } = useStore();
+  const state = useStoreFields("webhooks", "webhookIngress");
   const webhook = routineWebhookFor(state.webhooks, routine.id);
   const url = webhook ? routineWebhookUrl(state.webhookIngress?.baseUrl, webhook) : "";
   const { state: result, copy } = useCopyFeedback(url);
@@ -57,7 +58,8 @@ export function RoutineWebhookCopyButton({ routine, className }: { routine: Rout
 
 export function RoutineWebhookPanel({ routine, bot }: { routine?: Routine; bot?: Bot }) {
   const confirm = useConfirm();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("webhooks", "config", "webhookIngress");
+  const dispatch = useStoreDispatch();
   const webhook = routineWebhookFor(state.webhooks, routine?.id);
   const [credential, setCredential] = useState<WebhookCredential | null>(null);
   const [shown, setShown] = useState(false);

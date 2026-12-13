@@ -6,7 +6,8 @@
 // not listed: "Connect a provider" opens Settings > Providers.
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Check, ChevronRight, Monitor, Search, Sparkles, Star } from "lucide-react";
-import { api, useStore, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
+import { api, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { canEditConfig } from "@/lib/viewer";
@@ -91,7 +92,7 @@ export function ModelManager({
   /** The picker's menu ref: its click-outside guard must see the window as inside. */
   frameRef?: React.Ref<HTMLDivElement>;
 }) {
-  const { state } = useStore();
+  const state = useStoreFields("config", "instances");
   const titleId = useId();
   const [engine, setEngine] = useState<string | null>(null);
   const [query, setQuery] = useState("");

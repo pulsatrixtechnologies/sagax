@@ -17,7 +17,7 @@ import {
   type OrgMemoryState,
 } from "@/lib/org-memory";
 import type { LocaleKey } from "@/locales";
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { DescribedRow, PILL } from "./SettingsPrimitives";
 
 type OpenProblem = "not_installed" | "add_vault" | "failed";
@@ -56,7 +56,7 @@ export function OrgMemorySettings() {
 }
 
 export function OrgMemoryPanel({ bridge, orgName: _orgName, initial = null, initialOpenProblem = null }: { bridge: OrgMemoryBridge; orgName: string | null; initial?: OrgMemoryState | null; initialOpenProblem?: OpenProblem | null }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const { state, running } = useOrgMemoryState(bridge, initial);
   const [opening, setOpening] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

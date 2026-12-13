@@ -41,7 +41,7 @@ import {
 } from "@/lib/person-avatars";
 import { storeAvatarImage } from "../appearance/AvatarSources";
 import { managedProfile } from "@/lib/profile-management";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { InitialsAvatar } from "../Avatar";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { PILL, PRIMARY_PILL } from "../SettingsPrimitives";
@@ -163,7 +163,8 @@ export function OwnAvatarField({ principalId, avatarUrl, initials, size = 36, on
   /** Saving, done or what went wrong, for the line under the account row. */
   onStatus: (status: OwnAvatarStatus) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const fileRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuElRef = useRef<HTMLElement | null>(null);
@@ -294,7 +295,8 @@ export function OwnAvatarStatusLine({ status }: { status: OwnAvatarStatus }) {
 /** Crop inside Settings > Account, not a second window. */
 export function AvatarCropPage() {
   const session = useCropSession();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   useEffect(() => {
     cropHolders += 1;
     return () => {

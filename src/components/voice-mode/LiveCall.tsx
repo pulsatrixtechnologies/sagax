@@ -3,7 +3,8 @@
 // runs the engine once. The call pill and desktop mascot display its state.
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useStore, useStreaming, visibleMessages, type Bot } from "@/state/store";
+import { useStreaming, visibleMessages, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { currentCall, endCall } from "@/lib/call";
 import { resetCallBarFolded, useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { useVoiceCallMark } from "@/lib/voice-mode/call-mark";
@@ -40,7 +41,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
   route: Extract<CallVoiceRoute, { kind: "local" }>;
   onLocalUnavailable(): void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const { streaming } = useStreaming();
   const [call, setCall] = useState<VoiceCall | null>(null);
   const [state, setState] = useState<CallState | null>(null);

@@ -13,7 +13,8 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { simpleHidesSettingsSection } from "@/lib/interface-visibility";
 import { applySettingsSearch, clearSettingsSearch, settingsSearchLabels } from "@/lib/settings-search";
 import { requestSettingsCard, takeRequestedSettingsCard } from "@/components/SettingsPrimitives";
-import { useStore, type AppSettingsSection } from "@/state/store";
+import { type AppSettingsSection } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useRetroSkin } from "../RetroChromeHost";
 import { useServerMode } from "../ServerModeSettings";
 import { workspacesAvailable } from "../WorkspacesSection";
@@ -34,7 +35,8 @@ import { resolveSubPage } from "./settings-sub-pages";
 import type { SettingsPageScope } from "../SettingsSubPage";
 
 export function useSettingsModal() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("appSettingsSection", "config", "appSettingsSubPage");
+  const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const retroSkin = useRetroSkin();
   const remoteActive = window.ogb?.remoteClient?.active === true;

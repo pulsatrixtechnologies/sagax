@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AudioLines, PhoneOff } from "lucide-react";
 
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
 import { endCall, startCall, useOnCall } from "@/lib/call";
@@ -60,7 +60,7 @@ export function VoiceModeCallButton({ targetId, targetName, botId, group, onStar
   /** The open bot's color for the fill (src/lib/voice-cta.ts). */
   tone?: BotCtaColors | null;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const check = useVoiceModeCheck(botId ?? "");
   const active = useOnCall() === targetId;
   const settings = useVoiceModeSettings();

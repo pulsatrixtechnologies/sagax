@@ -11,7 +11,8 @@ import { Loader2, Play } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { Routine, RoutineRun } from "@/lib/routines";
-import { useStore, type Bot, type ConfigStatus } from "@/state/store";
+import { type Bot, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 const IN_FLIGHT = new Set(["queued", "running", "waiting"]);
 
@@ -46,7 +47,8 @@ export function RunNowButton({ routine, bot, className, labelClassName, panelLab
   onStarted?: (run: RoutineRun) => void;
   onError?: (error: unknown) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "routineRuns");
+  const dispatch = useStoreDispatch();
   const pending = useRef(false);
   const [starting, setStarting] = useState(false);
   if (!canRunRoutineNow(state.config, routine, bot)) return null;

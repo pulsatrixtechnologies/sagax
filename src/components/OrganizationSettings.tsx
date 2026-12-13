@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
-import { api, ApiError, useStore } from "@/state/store";
+import { api, ApiError } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { ConnectedWorkspacesSettings } from "./ConnectedWorkspacesSettings";
 import { RemoteComputerSection } from "./RemoteComputerSection";
 import { CustomDomainSettings } from "./CustomDomainSettings";
@@ -83,7 +84,7 @@ function ServerInvitesDirectory() {
  * (OrgBand + read-only rules). Solo: Server, people, bot rules (advanced),
  * memory. "This computer" access moved to Computer. */
 export function OrganizationSettings({ memoryShown = false }: { advanced?: boolean; memoryShown?: boolean } = {}) {
-  const { state: store } = useStore();
+  const store = useStoreFields("config");
   const remoteActive = window.ogb?.remoteClient?.active === true;
   const [orgReady, setOrgReady] = useState(false);
   const [directoryError, setDirectoryError] = useState("");

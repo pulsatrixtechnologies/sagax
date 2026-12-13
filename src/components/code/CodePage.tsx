@@ -20,7 +20,7 @@ import {
 import { runStats } from "../../../shared/cloud-agents.ts";
 import { t, activeLocale } from "@/lib/i18n";
 import { readableErrorMessage } from "@/lib/readable-error";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 const POLL_ACTIVE_MS = 5_000;
 const POLL_IDLE_MS = 30_000;
@@ -159,7 +159,8 @@ function RunsList({ consoleUrl, onOpen }: { consoleUrl?: string; onOpen: (id: st
 }
 
 export function CodePage() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("codeFocus");
+  const dispatch = useStoreDispatch();
   const status = useCodeStatus();
   const runId = state.codeFocus.runId;
   // A Perspicax without the agents API: no Code page at all (the sidebar

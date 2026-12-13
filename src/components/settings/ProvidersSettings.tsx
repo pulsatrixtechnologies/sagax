@@ -9,7 +9,7 @@ import { SHOW_CLOUD_AGENT_KEYS } from "./provider-settings-visibility";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, KeyRound, Plus, Search } from "lucide-react";
 
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -106,7 +106,7 @@ const SOLO_SERVER_ADDRESS_KEYS: readonly KeyRowId[] = ["openaiCompat", "azureFou
 /** "Another server" on a solo server: the person's server form, and in its
  * Advanced the server's own address and its Azure resource, one at a time. */
 function AnotherServerStep({ list, onClose }: { list: ProviderList; onClose: () => void }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const [key, setKey] = useState<KeyRowId | null>(null);
   const keys = list.organization ? [] : SOLO_SERVER_ADDRESS_KEYS.filter((id) => !keyRowSaved(id, state.config));
   if (key) return <ProviderKeyEditor id={key} onClose={onClose} />;
@@ -185,7 +185,8 @@ function ChoiceLogo({ choice, list }: { choice: AddChoice; list: ProviderList })
 
 /** "Add a provider" (#4329 B2): one list, two columns, a search; pick, then one step. */
 function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<AddChoice | null>(null);
   const choices = addChoices(list, state.config);
@@ -264,7 +265,8 @@ const SERVICES_CARDS = new Set(["providers.services", "connections.image", "conn
 
 
 export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const list = useProviderList();
   const { tests } = useToolTests();
   const [adding, setAdding] = useState(false);

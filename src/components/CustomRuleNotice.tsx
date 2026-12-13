@@ -13,7 +13,7 @@ import { Lock, ShieldCheck, ShieldX, ShieldAlert } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { humanizeToolIds } from "../../shared/tool-display-name";
 import { ruleTextDiff, type CustomRuleNotice as Notice, type RiskClass } from "../../shared/custom-rules";
 
@@ -46,7 +46,7 @@ export function customRuleNoticeLine(notice: Notice): string {
 }
 
 export function EditCustomRuleLink({ botId }: { botId?: string | null }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   return (
     <button
       type="button"

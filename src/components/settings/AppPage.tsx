@@ -8,7 +8,8 @@
 // here keeps one discreet link to it.
 import { useState, type ReactNode } from "react";
 
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { withTourReset } from "@/lib/guided-tour";
 import { completionPatch } from "@/lib/onboarding";
@@ -38,7 +39,8 @@ const SHOW_MASCOTS = false;
 /** Guided tours: one row, two actions kept (app tour and welcome). Mounted
  * on About so Account stays identity-only. */
 export function GuidedToursRow() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const replayAppTour = () => {
@@ -75,7 +77,7 @@ export function GuidedToursRow() {
 }
 
 function LanguageRow() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   // Follows the account: anyone can switch, including a chat-only teammate,
   // and nobody changes another person's screen. The server's language is
   // the default until this person picks one.
@@ -104,7 +106,7 @@ function LanguageRow() {
  * so the bot rules stay here under Advanced; a remote client keeps people's
  * tool access here. */
 export function GeneralPage({ remoteActive = false, updates }: { remoteActive?: boolean; updates?: ReactNode }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const scope = useSettingsPage();
   const editConfig = canEditConfig(state.config);
   const solo = isSoloDesktop(state.config);

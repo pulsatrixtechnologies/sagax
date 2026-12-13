@@ -49,6 +49,7 @@ describe("streaming media dialog", () => {
     await act(async () => {
       root.render(createElement(MediaPreviewDialog, { threadId: "thread-1", file: clip, kind: "video", onClose }));
     });
+    // The preview loads on demand. Wait for its module before checking the first media frame.
     // First open starts a dynamic import. Await that same load before reading the DOM.
     await act(async () => { await AttachmentPreviewDialog.preload(); });
     const video = document.querySelector("video");

@@ -200,6 +200,8 @@ function safeSegment(value: string): boolean {
   return /^[A-Za-z0-9._-]+$/.test(value) && value !== "." && value !== "..";
 }
 
+const GITHUB_LINK_HELP = "Paste a GitHub repository, Markdown playbook, or legacy JSON team link";
+
 /** Resolve only public GitHub Markdown playbooks and legacy JSON team files.
  * Other hosts never reach server fetch. */
 export function githubManifestUrls(input: string): string[] {
@@ -212,7 +214,12 @@ export function githubManifestUrls(input: string): string[] {
   if (url.protocol !== "https:" || url.username || url.password || url.port) {
     throw new Error("Only public HTTPS GitHub links are supported");
   }
-  const parts = url.pathname.split("/").filter(Boolean).map((part) => decodeURIComponent(part));
+  let parts: string[];
+  try {
+    parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  } catch {
+    throw new Error(GITHUB_LINK_HELP);
+  }
   if (!parts.every(safeSegment)) throw new Error("That GitHub path is not supported");
 
   if (url.hostname === "github.com" || url.hostname === "www.github.com") {
@@ -239,7 +246,7 @@ export function githubManifestUrls(input: string): string[] {
     return [`https://raw.githubusercontent.com/${parts.join("/")}`];
   }
 
-  throw new Error("Paste a GitHub repository, Markdown playbook, or legacy JSON team link");
+  throw new Error(GITHUB_LINK_HELP);
 }
 
 export async function fetchGithubTeam(input: string, fetcher: Fetcher = fetch): Promise<ParsedShareableTeam> {

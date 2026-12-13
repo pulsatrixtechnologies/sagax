@@ -270,3 +270,12 @@ describe("launch bundle", () => {
     expect(deferred.filter((file) => reached.has(file))).toEqual([]);
   });
 });
+
+// Speculative downloads compete with the first conversation on constrained connections.
+it.each([{ saveData: true }, { effectiveType: "2g" }, { effectiveType: "slow-2g" }])("skips idle downloads for %o", (connection) => {
+  vi.stubGlobal("navigator", { connection });
+  const idle = vi.fn();
+  vi.stubGlobal("requestIdleCallback", idle);
+  preloadScreens();
+  expect(idle).not.toHaveBeenCalled();
+});

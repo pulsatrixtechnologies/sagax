@@ -59,6 +59,8 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).has(
  * a later click renders it at once. Returns a cancel for the effect cleanup.
  * Failures are logged by preload and shown when that screen is opened. */
 export function preloadScreens(): () => void {
+  const connection = (globalThis.navigator as { connection?: { saveData?: boolean; effectiveType?: string } } | undefined)?.connection;
+  if (connection?.saveData || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g") return () => {};
   const run = () => {
     for (const screen of SCREENS) void screen.preload().catch(() => {});
   };

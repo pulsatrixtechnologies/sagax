@@ -30,13 +30,22 @@ export function ComputerSharingSettings({ workspace, onClose }: { workspace: { i
     panel.current?.scrollIntoView({ block: "start" });
     void bridge?.state(workspace.id).then(next => { if (mounted.current) apply(next); })
       .catch(() => { if (mounted.current) setError(t("settings.share.loadFail")); });
-    const refresh = () => {
-      void bridge?.state(workspace.id).then(next => { if (mounted.current) setState(next); }).catch(() => {});
+    const activity = () => {
       void bridge?.activity?.(workspace.id).then(next => { if (mounted.current) setActivity(next); }).catch(() => {});
     };
-    refresh();
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      void bridge?.state(workspace.id).then(next => { if (mounted.current) setState(next); }).catch(() => {});
+      activity();
+    };
+    activity();
     const timer = setInterval(refresh, 3000);
-    return () => { mounted.current = false; clearInterval(timer); };
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      mounted.current = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [bridge, workspace.id]);
   const perform = async (action: () => Promise<void>) => {
     if (pending.current) return;

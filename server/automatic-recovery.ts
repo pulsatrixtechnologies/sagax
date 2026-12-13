@@ -1,5 +1,5 @@
 import type { ProviderAdapter } from "./contracts.ts";
-import { supportsWorkspaceFiles } from "./workspace/workspace.ts";
+import { recoveryCapabilityProblem } from "../shared/recovery-compatibility.ts";
 
 type Engine = { driverKind: string; capabilities: ProviderAdapter["capabilities"] };
 
@@ -10,12 +10,9 @@ type Engine = { driverKind: string; capabilities: ProviderAdapter["capabilities"
  * every desktop, and no Cloud has a USB port, so counting it left a limited
  * Claude bot with no backup but those two. */
 export function recoveryCapabilityError(from: Engine, to: Engine): string | undefined {
-  if (supportsWorkspaceFiles(from.driverKind) !== supportsWorkspaceFiles(to.driverKind)) {
-    return "The backup cannot use the same workspace.";
-  }
-  const tools = ["agentsMcp", "computerMcp", "dataMcp",
-    "browserMcp", "localComputerMcp", "customMcp", "images"] as const;
-  if (tools.some(key => from.capabilities[key] === true && to.capabilities[key] !== true)) {
-    return "The backup does not support all of this engine's tools and attachments.";
+  switch (recoveryCapabilityProblem(from, to)) {
+    case "backupChatOnly": return "The backup is chat-only and cannot continue work in the same project folder.";
+    case "primaryChatOnly": return "The primary engine is chat-only and cannot share a project folder with this backup.";
+    case "missingTools": return "The backup lacks tools or attachment support required by the primary engine.";
   }
 }

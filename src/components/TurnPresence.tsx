@@ -5,6 +5,7 @@
 // D-20261204-015: the line holds the conversation's small Stop, shown while
 // the pointer is over the line or it has the keyboard focus, always on a touch
 // screen; the chat bar has no Stop of its own.
+import { useSharedClock } from "@/lib/shared-clock";
 import { useEffect, useRef, useState } from "react";
 import { Square } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -27,12 +28,7 @@ const STREAM_BUBBLE = Symbol("bubble");
 
 /** 2026-10-29: "last output 2 min ago" once a named step runs a while. */
 function QuietAge({ since }: { since: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, [since]);
+  const now = useSharedClock(15_000);
   const label = quietAgeLabel(since, now);
   if (!label) return null;
   return <span data-testid="turn-quiet-age" className="text-[11.5px] text-ink-tertiary">· {label}</span>;

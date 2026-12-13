@@ -258,6 +258,9 @@ describe("naming", () => {
   it("keeps an instance name to a single valid label", () => {
     // a dot would silently split the name into two labels
     expect(dnsLabel("Dr. Smith's computer")).toBe("Dr  Smith's computer");
+    // A split surrogate becomes a replacement character in the advertised name.
+    const prefix = "é".repeat(30);
+    expect(dnsLabel(prefix + "🌙")).toBe(prefix);
     expect(dnsLabel("x".repeat(200)).length).toBeLessThanOrEqual(63);
     expect(Buffer.byteLength(dnsLabel("é".repeat(60)), "utf8")).toBeLessThanOrEqual(63);
     expect(dnsLabel("")).toBe("Sagax");

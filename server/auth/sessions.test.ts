@@ -958,3 +958,21 @@ describe("why a session token stopped working", () => {
     }
   });
 });
+
+// Pairing names the sender independently of the hardware, even after a restart.
+it("uses a named client code for local chat and keeps the device label", async () => {
+  const { createMessageSender } = await import("../index-leaves/messageSender.ts");
+  const sender = createMessageSender(() => ({ IDENTITY: { kind: "local" }, actorKey: () => "reader" }));
+  const pair = (label: string, admin = false) => {
+    const { code } = registry.openPairing({ label, scopes: admin ? ["admin"] : ["client"] });
+    const result = registry.exchange({ code, label: "Pocket", source: "fixture" });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.session.label).toBe("Pocket");
+    const restored = new SessionRegistry({ file: file(), now: () => clock });
+    return sender({ kind: "session", session: restored.authenticate(result.token) }).name;
+  };
+  expect(pair("  Luma  ")).toBe("Luma");
+  expect(pair("")).toBe("Pocket");
+  expect(pair("Luma\u0007")).toBe("Pocket");
+  expect(pair("Luma", true)).toBe("Pocket");
+});

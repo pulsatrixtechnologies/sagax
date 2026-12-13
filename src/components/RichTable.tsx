@@ -16,7 +16,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximiz
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
-import { isTableNumber, tableCsv, tableRowOrder, type TableSort } from "@/lib/table-data";
+import { isTableNumber, tableCsv, tableRowOrder, type TableSort } from "@/lib/table-helpers";
 import { columnMinimums, fitsColumns } from "@/lib/table-fit";
 import {
   nextSort,

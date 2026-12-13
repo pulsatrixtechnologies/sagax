@@ -21178,7 +21178,7 @@ routines = new RoutineManager({
     pendingDelegationWakes.has(threadId),
   handedOffWorkLive: (threadId) => coordinator.outstandingDirect(threadId).length > 0 ||
     [...delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) || pendingDelegationWakes.has(threadId),
-  botState: unattendedDispatchState,
+  botState: unattendedDispatchState, botPresent: (botId) => Boolean(store.bot(botId)),
   // A bot run's failed turn, read by the usage-limit failover before the run
   // fails (server/limit-failover-host.ts routineLimit): which engine really
   // refused, and who takes the run over now.

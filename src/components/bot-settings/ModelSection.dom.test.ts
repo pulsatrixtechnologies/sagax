@@ -400,3 +400,22 @@ describe("Bot > Model, Context size", () => {
     expect($('[data-settings-row="botModel.contextSize"]')).toBeNull();
   });
 });
+
+it("keeps both recovery settings unchanged when a backup cannot use the project folder", async () => {
+  fixture.instances[1]!.driverKind = "openai-compat";
+  await render(bot());
+  await pick($('[data-settings-row="botBackup.add"] [data-pill-select]'), "Backup engine");
+  expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateBot" }));
+  expect(patched()).toEqual([]);
+  expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/project folder/);
+});
+
+it("refuses a backup missing a required tool even when both engines support files", async () => {
+  fixture.instances[0]!.capabilities = { dataMcp: true };
+  fixture.instances[1]!.capabilities = { dataMcp: false };
+  await render(bot());
+  await pick($('[data-settings-row="botBackup.add"] [data-pill-select]'), "Backup engine");
+  expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/tools/);
+  expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateBot" }));
+  expect(patched()).toEqual([]);
+});

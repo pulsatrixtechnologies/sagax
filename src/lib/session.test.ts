@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  BROWSER_SIGN_IN_FAILED, cloudOwnerOf, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
+  BROWSER_SIGN_IN_FAILED, cloudOwnerOf, defaultDeviceLabel, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
   takeBrowserSignInFromLocation, takeInvitedEmailFromLocation, takePairingCodeFromLocation, takeSignInErrorFromLocation, type EnvironmentDescriptor,
 } from "./session";
 import { UNKNOWN_SESSION_RETRIES } from "../../shared/session-refusal";
@@ -404,4 +404,10 @@ it.each([true, false])("bounds startup retries on a persistent refusal (remote c
     expect(await resolveSessionState({ fetchImpl })).toMatchObject({ kind: "unauthenticated" });
     expect(fetchImpl).toHaveBeenCalledTimes(active ? 1 : 2);
   } finally { vi.unstubAllGlobals(); }
+});
+
+// Mobile Edge also advertises the underlying browser.
+it("names Edge before matching Chrome or Safari on phones", () => {
+  expect(defaultDeviceLabel("Android Chrome/127 Mobile Safari/538 EdgA/127")).toBe("Edge on Android");
+  expect(defaultDeviceLabel("iPhone EdgiOS/127 Mobile Safari/606")).toBe("Edge on iPhone");
 });

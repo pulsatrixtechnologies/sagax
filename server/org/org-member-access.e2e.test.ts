@@ -501,9 +501,11 @@ posixOnly("Perspicax organization: a member's own engines and read-only bots", (
     // a member reads their own
     const bob = await signIn(BOB);
     const bobs = await rowsOf(bob);
+    // D-20261212-034: direct plans report unknown usage separately, never the CLI account quota.
     expect(bobs.map((row) => [row.id, row.state, row.failure?.kind ?? null])).toEqual([
       ["claude", "signed-out", null],
       ["codex", "error", "renewing"],
+      ["chatgpt", "no-windows", null],
       ["claudeApi", "no-windows", null],
     ]);
     expect(bobs.find((row) => row.id === "claude")?.instanceId).toBe("claude");
@@ -512,6 +514,7 @@ posixOnly("Perspicax organization: a member's own engines and read-only bots", (
     expect(alices.map((row) => [row.id, row.state])).toEqual([
       ["claude", "signed-out"],
       ["codex", "signed-out"],
+      ["chatgpt", "no-windows"],
       ["claudeApi", "no-windows"],
     ]);
   }, 60_000);

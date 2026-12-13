@@ -339,8 +339,8 @@ describe("#4250: a run's needs-you ring goes through tellPerson", () => {
   });
 });
 
-// A plain success may have no new chat row. Only the earlier report question expires.
-it("retires a superseded routine question without answering any open card", () => {
+// A plain success may have no new chat row. D-20261212-056 keeps the earlier question until explicit settlement.
+it("keeps a superseded routine question without answering any open card", () => {
   const w = world("normal", { routineId: "digest", scheduledFor: 80, output: "All clear" });
   const prior = (id: string, routineId: string, scheduledFor: number, kind = "question") => ({
     id, kind: "routine.run", routineRun: { runId: id, routineId, scheduledFor, status: "completed" },
@@ -350,7 +350,7 @@ it("retires a superseded routine question without answering any open card", () =
     { ...prior("choice", "digest", 60), kind: "options", card: { requestId: "choose" } }];
   w.rows.push(prior("old", "digest", 30), ...keep);
   w.sync();
-  expect(w.rows[0]?.attention).toMatchObject({ handledAt: expect.any(Number) });
+  expect(w.rows[0]?.attention).not.toHaveProperty("handledAt");
   expect(w.rows.slice(1)).toEqual(keep);
 });
 

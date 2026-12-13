@@ -125,6 +125,7 @@ export function pushesForFrame(payload: Record<string, unknown>, deps: FramePush
       ...(note.requestId ? { requestId: note.requestId } : {}),
       ...(note.kind === "approval" || note.kind === "question" ? { prompt: note.kind as "approval" | "question" } : {}),
       ...(note.kind === "approval" && note.needsKey ? { needsKey: true } : {}),
+      ...(note.routineRunId && note.kind === "done" ? { routineReport: true } : {}),
       ...(note.routineRunId ? { routineRunId: note.routineRunId } : {}),
       ...(note.routineName ? { routineName: note.routineName } : {}),
       ...(note.ask && (note.kind === "approval" || note.kind === "question") ? { ask: note.ask } : {}),

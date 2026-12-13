@@ -96,6 +96,22 @@ describe("push hub", () => {
     expect(sent).toHaveLength(3);
   });
 
+  it("mutes only reports on the chosen phone, even during the grace period", async () => {
+    const { store, hub, sent, fire } = setup();
+    const phone = { token: TOKEN_A, platform: "ios", environment: "production", appVersion: "", deviceName: "" } as const;
+    store.register("pr_bob", phone);
+    store.register("pr_bob", { ...phone, token: TOKEN_B });
+    hub.submit(message({ routineRunId: "digest", routineReport: true }));
+    store.register("pr_bob", { ...phone, settings: { routineReports: false } });
+    await fire();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.path).toContain(TOKEN_B);
+    hub.submit(message({ threadId: "chat" }));
+    hub.submit(message({ kind: "approval", routineRunId: "digest", threadId: "ask" }));
+    await fire();
+    expect(sent).toHaveLength(5);
+  });
+
   it("pushes a message nobody saw after the grace, to each device in its environment", async () => {
     const { store, hub, sent, fire } = setup();
     store.register("pr_bob", { token: TOKEN_A, platform: "ios", environment: "production", appVersion: "0.4.15", deviceName: "Bob" });

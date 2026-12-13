@@ -35,7 +35,7 @@ export function createRoutineWatchCallTool(getHost: () => Host): any {
 
   }
 
-  async function list(routine, tool, signal) {
+  async function list(routine, tool, signal, inspect) {
     const host = getHost();
     const bot = host.store.bot(routine.botId);
     if (!bot) throw new Error("The bot of this routine is gone");
@@ -53,7 +53,8 @@ export function createRoutineWatchCallTool(getHost: () => Host): any {
       const client = new host.RemoteMcpClient(spec);
       try {
         await client.initialize("Sagax routine watch", signal);
-        const listed = await watchCatalog(params => client.request("tools/list", params, signal));
+        const listed = await watchCatalog(params => client.request("tools/list", params, signal),
+          (name, schema) => inspect?.(server + "__" + name, schema));
         const disabled = host.mcpDisabledTools(host.cfg)[server] ?? [];
         for (const name of listed) {
           const qualified = server + "__" + name;
@@ -67,7 +68,7 @@ export function createRoutineWatchCallTool(getHost: () => Host): any {
     }
     if (host.IDENTITY.kind === "perspicax" && !(parsed.server && candidates.includes(parsed.server) && "url" in servers[parsed.server])) {
       const answer = await host.perspicaxSessionAlone({ botId: bot.id, principalId: principal,
-        threadId: `routine-watch-catalog-${host.randomUUID()}`, clientName: "Sagax routine watch" }, (_call, listTools) => listTools());
+        threadId: `routine-watch-catalog-${host.randomUUID()}`, clientName: "Sagax routine watch" }, (_call, listTools) => listTools(inspect));
       if ("error" in answer) throw new Error(answer.error);
       names.push(...answer);
     }

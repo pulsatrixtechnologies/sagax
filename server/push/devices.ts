@@ -79,6 +79,7 @@ export const registrationSchema = z.object({
     badge: z.boolean().optional(),
     nudgeSound: z.boolean().optional(),
     approvalChime: z.boolean().optional(),
+    routineReports: z.boolean().optional(),
   }).strict().optional(),
 }).strict();
 
@@ -98,6 +99,7 @@ const fileSchema = z.object({
       badge: z.boolean(),
       nudgeSound: z.boolean(),
       approvalChime: z.boolean().optional(),
+      routineReports: z.boolean().optional(),
     }),
     mutedBots: z.array(z.string()).optional(),
     registeredAt: z.number(),

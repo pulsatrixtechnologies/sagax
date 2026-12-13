@@ -520,6 +520,8 @@ describe("cronDayRuns (calendar performance, 2026-11-02)", () => {
     expect(asked).toBeLessThanOrEqual(28);
     const again = cronDayRuns(schedule, day, preview);
     expect(again).toBe(first);
+    const ended = { ...schedule, endDate: "2026-11-03" };
+    expect(cronDayRuns(ended, day, () => createCronRunPreview(ended))?.runs).toEqual([]);
     expect(asked).toBeLessThanOrEqual(28);
   });
 

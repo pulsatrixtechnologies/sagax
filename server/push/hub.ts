@@ -337,6 +337,7 @@ export class PushHub {
     const personSoundChoice = this.deps.personSoundChoice?.(message.personId);
     for (const device of this.devicesToSend(message.personId)) {
       if (message.botId && device.mutedBots?.includes(message.botId)) continue;
+      if (message.routineReport && device.settings.routineReports === false) continue;
       const request = buildApnsRequest({ message, bundleId: this.bundleId, settings: device.settings, personSound, personSoundChoice, nowMs: this.now() });
       const outcome = await sender.send(device, request);
       if (!outcome.ok && outcome.prune) {

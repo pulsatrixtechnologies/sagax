@@ -6,6 +6,7 @@
 // (shared/routine-watch.ts, server/routines/routine-watch.ts). The person sets it on
 // their own bots; nothing here asks for an admin. "Check now" reads it once
 // where the routine would (POST /api/routines/watch-check), keeping nothing.
+import { mailKeys, calendarKeys, checksMail, checksCalendar } from "../../../shared/watch-targets";
 import { useState } from "react";
 
 import { api } from "@/state/store";
@@ -31,6 +32,10 @@ export interface WatchDraft {
   command: string;
   tool: string;
   args: string;
+  mailbox?: string;
+  calendar?: string;
+  mailboxKey?: string;
+  calendarKey?: string;
   condition: WatchConditionChoice;
   conditionPath: string;
   conditionOp: RoutineWatchOp;
@@ -47,6 +52,24 @@ export interface WatchDraft {
   whenAsleep: "skip" | "wake";
 }
 
+// These are read arguments, never a change of principal or engine account.
+// Preserve a connector's spelling when reopening its saved arguments.
+function watchArguments(source: RoutineWatchPrecheck["source"] | undefined) {
+  if (source?.type !== "tool") return { args: "" };
+  const other = { ...source.args };
+  const take = (keys: string[]) => {
+    const key = keys.find(name => typeof other[name] === "string" && other[name]);
+    if (!key) return;
+    const value = other[key] as string;
+    delete other[key];
+    return { key, value };
+  };
+  const mail = checksMail(source.tool) ? take(mailKeys) : undefined;
+  const calendar = checksCalendar(source.tool) ? take(calendarKeys) : undefined;
+  return { args: Object.keys(other).length ? JSON.stringify(other, null, 2) : "",
+    mailbox: mail?.value, mailboxKey: mail?.key, calendar: calendar?.value, calendarKey: calendar?.key };
+}
+
 export function draftFromWatch(watch: RoutineWatchPrecheck | undefined | null): WatchDraft {
   const source = watch?.source;
   const condition = watch?.condition;
@@ -60,7 +83,7 @@ export function draftFromWatch(watch: RoutineWatchPrecheck | undefined | null): 
     trackWholeResult: Boolean(watch?.track && !Object.keys(watch.track).length),
     command: source?.type === "command" ? source.command : "",
     tool: source?.type === "tool" ? source.tool : "",
-    args: source?.type === "tool" && source.args && Object.keys(source.args).length ? JSON.stringify(source.args, null, 2) : "",
+    ...watchArguments(source),
     condition: condition?.test ?? "none",
     conditionPath: condition?.test === "json_path" ? condition.path : "",
     conditionOp: condition?.test === "json_path" ? condition.op : "eq",
@@ -109,6 +132,14 @@ export function watchFromDraft(draft: WatchDraft): { watch: RoutineWatchPrecheck
       } catch {
         return { error: "routineWatch.errorArgs" };
       }
+    }
+    if (checksMail(draft.tool) && draft.mailbox?.trim()) {
+      if (mailKeys.some(key => Object.hasOwn(args ?? {}, key))) return { error: "routineWatch.errorArgs" };
+      args = { ...args, [draft.mailboxKey ?? "userId"]: draft.mailbox.trim() };
+    }
+    if (checksCalendar(draft.tool) && draft.calendar?.trim()) {
+      if (calendarKeys.some(key => Object.hasOwn(args ?? {}, key))) return { error: "routineWatch.errorArgs" };
+      args = { ...args, [draft.calendarKey ?? "calendarId"]: draft.calendar.trim() };
     }
     source = { type: "tool", tool: draft.tool.trim(), ...(args ? { args } : {}) };
   }
@@ -206,8 +237,16 @@ export function WatchFields({ draft, onChange, botId, routineId, runOn, viewing 
         {draft.type === "tool" && <div className="space-y-2">
           <label className="block text-[12px] text-ink">
             <span className="mb-1 block">{t("routineWatch.tool")}</span>
-            <input aria-label={t("routineWatch.tool")} value={draft.tool} onChange={(event) => set({ tool: event.target.value })} placeholder="server__search_items" className={cn(INPUT, "w-full font-mono")} />
+            <input aria-label={t("routineWatch.tool")} value={draft.tool} onChange={(event) => set({ tool: event.target.value, mailbox: "", calendar: "", mailboxKey: undefined, calendarKey: undefined })} placeholder="server__search_items" className={cn(INPUT, "w-full font-mono")} />
           </label>
+          {checksMail(draft.tool) && <label className="block text-[12px] text-ink">
+            <span className="mb-1 block">{t("routineWatch.mailbox")}</span>
+            <input className={cn(INPUT, "w-full")} value={draft.mailbox ?? ""} onChange={event => set({ mailbox: event.target.value })} />
+          </label>}
+          {checksCalendar(draft.tool) && <label className="block text-[12px] text-ink">
+            <span className="mb-1 block">{t("connectApps.capabilities.calendar")}</span>
+            <input className={cn(INPUT, "w-full")} value={draft.calendar ?? ""} onChange={event => set({ calendar: event.target.value })} />
+          </label>}
           <label className="block text-[12px] text-ink">
             <span className="mb-1 block">{t("routineWatch.args")}</span>
             <textarea aria-label={t("routineWatch.args")} value={draft.args} onChange={(event) => set({ args: event.target.value })} rows={3} placeholder={'{ "status": "open" }'} className={cn(INPUT, "w-full font-mono")} />

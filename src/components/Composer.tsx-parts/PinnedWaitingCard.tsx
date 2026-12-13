@@ -44,7 +44,7 @@ import { PendingApprovalActions, PendingApprovalPanel, readOnlyApprovals, Steppe
 import { XHeldDraft, heldXDraftOf } from "../XHeldDraft";
 import { QuestionCard } from "../QuestionCard";
 import { PersonRequestCard, ServedItemCard, skipPersonRequest, skipPlace } from "../InputRequestCard";
-import { CardCloseButton } from "../AskCard";
+import { PinnedCardAction } from "./PinnedCardAction";
 import { CardMarkdown } from "../CardMarkdown";
 import { OptionCard } from "../OptionCard";
 import { WidgetMessage } from "../widget/WidgetMessage";
@@ -215,7 +215,8 @@ export function PinnedWaitingCard({
   const skip = adminPin
     ? () => pinned.hide(current.key)
     : pinnedItemSkip(current, askedIn, cardBotId, dispatch, groupId);
-  const skipButton = skip ? <CardCloseButton label={t(adminPin ? "common.close" : "waitingCard.skipAria")} onClick={skip} className="ms-0" /> : null;
+  const skipButton = <PinnedCardAction key={current.key} item={current} threadId={askedIn}
+    onAnswered={() => pinned.answered(current.key)} onSkip={skip} />;
   const controls = <>{jumpButton}{stepper}{foldButton}{skipButton}</>;
   // the chat's ask surface (AskCard): no outline, no shadow at rest
   const frame = "mb-2 overflow-hidden rounded-3xl menu-edge bg-composer";

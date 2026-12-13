@@ -194,7 +194,9 @@ struct PinnedWaitingDock: View {
                 card: card,
                 tint: MausPalette.color(chat.color),
                 reply: { text in try await session.answerAttention(card, text: text, message: message, in: place) },
-                skip: { await session.skipAttention(message, in: place) },
+                skip: card.routineRunId == nil ? { await session.skipAttention(message, in: place) } : nil,
+                markDone: card.routineRunId != nil && message.attention != nil && message.inputRequest == nil
+                    ? { try await session.markReportHandled(message, in: place) } : nil,
                 messageId: message.id
             )
         } else if let card = entry.wordsCard {

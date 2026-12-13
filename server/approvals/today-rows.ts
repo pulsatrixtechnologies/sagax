@@ -129,10 +129,11 @@ function mayWait(message: TodayMessage): boolean {
 
 /** An attention card is settled once handled, or once the person wrote
  * after it, in that conversation or in the thread the bot asked in (the
- * card's reply goes there): their words are the answer. */
+ * card's reply goes there). Routine reports need an explicit card action. */
 export function attentionSettled(message: TodayMessage, rows: readonly TodayMessage[], sourceRows: readonly TodayMessage[] = []): boolean {
   if (!message.attention) return true;
   if (message.attention.handledAt) return true;
+  if (message.attention.routineRunId) return false;
   return [...rows, ...sourceRows].some((row) => ordinaryReply(row, message.at));
 }
 
@@ -140,6 +141,7 @@ export function attentionSettled(message: TodayMessage, rows: readonly TodayMess
  * #4098: also what settles a routine's open items for its outcome. */
 export function attentionSettledBy(read: Pick<TodayReader, "wroteAfter">, threadId: string, message: TodayMessage): boolean {
   if (!message.attention || message.attention.handledAt) return true;
+  if (message.attention.routineRunId) return false;
   if (read.wroteAfter(threadId, message.at)) return true;
   const source = message.attention.threadId;
   return Boolean(source && source !== threadId && read.wroteAfter(source, message.at));

@@ -15,6 +15,7 @@ enum AttentionPrefs {
     static let badgeKey = "companion.prefs.appBadge"
     static let nudgeSoundKey = "companion.prefs.nudgeSound"
     static let nudgeHapticKey = "companion.prefs.nudgeHaptic"
+    static let routineReportsKey = "companion.prefs.routineReports"
     static let approvalChimeKey = "companion.prefs.approvalChime"
 
     static var settings: AttentionSettings {
@@ -24,7 +25,8 @@ enum AttentionPrefs {
             badge: defaults.object(forKey: badgeKey) as? Bool ?? true,
             nudgeSound: defaults.object(forKey: nudgeSoundKey) as? Bool ?? true,
             nudgeHaptic: defaults.object(forKey: nudgeHapticKey) as? Bool ?? true,
-            approvalChime: defaults.object(forKey: approvalChimeKey) as? Bool ?? true
+            approvalChime: defaults.object(forKey: approvalChimeKey) as? Bool ?? true,
+            routineReports: defaults.object(forKey: routineReportsKey) as? Bool ?? true
         )
     }
 }
@@ -76,6 +78,7 @@ final class AttentionCenter {
     /// An APNs push that arrived while the app is in front.
     func presentation(for push: PushPayload, appActive: Bool) -> UNNotificationPresentationOptions {
         let sound: UNNotificationPresentationOptions = NotificationSounds.isEnabled ? [.sound] : []
+        if push.kind == .message, push.routineRunId != nil, !AttentionPrefs.settings.routineReports { return [] }
         switch push.kind {
         case .nudge:
             // the stream already shook and rang for it: nothing more
@@ -175,6 +178,7 @@ struct NotificationsSettingsView: View {
     @AppStorage(AttentionPrefs.badgeKey) private var badge = true
     @AppStorage(AttentionPrefs.nudgeSoundKey) private var nudgeSound = true
     @AppStorage(AttentionPrefs.nudgeHapticKey) private var nudgeHaptic = true
+    @AppStorage(AttentionPrefs.routineReportsKey) private var routineReports = true
     @AppStorage(AttentionPrefs.approvalChimeKey) private var approvalChime = true
     @AppStorage(LiveActivityPrefs.key) private var liveActivities = false
     @AppStorage(ConnectionNoticePrefs.key) private var connectionNotices = ConnectionNoticePrefs.defaultValue
@@ -199,6 +203,15 @@ struct NotificationsSettingsView: View {
                         }
                     })),
                     identifier: "settings-notification-sounds"
+                )
+                CardHairline(leadingInset: SettingsMetrics.rowInset)
+                SettingsRow(
+                    title: "Routine reports",
+                    accessory: .toggle(Binding(get: { routineReports }, set: { value in
+                        routineReports = value
+                        Task { await PushRegistrar.shared.sync() }
+                    })),
+                    identifier: "settings-routine-reports"
                 )
                 CardHairline(leadingInset: SettingsMetrics.rowInset)
                 SettingsRow(

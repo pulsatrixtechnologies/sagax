@@ -68,6 +68,9 @@ never shows on another's.
 
 ## Switching accounts is instant and never signs out (2026-10-27)
 
+For the planned extension to several sign-ins per server and concurrent local
+profiles, see [Several accounts in one window](../plans/several-accounts.md).
+
 Decision: "passer du compte personnel à un serveur d'organisation, ou d'un
 serveur à un autre, ne doit JAMAIS déconnecter", instant like a chat app's
 workspace switch.

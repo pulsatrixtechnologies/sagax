@@ -51,6 +51,9 @@ vi.mock("../dev-pods/DevPods", () => ({ DevPodsPanel: () => null }));
 vi.mock("../OptionCard", () => ({
   OptionCard: (props: { message: Message }) => createElement("div", { "data-test-option-card": props.message.id }),
 }));
+vi.mock("../QuestionCard", () => ({
+  QuestionCard: (props: { message: Message }) => createElement("div", { "data-test-option-card": props.message.id }),
+}));
 
 const { setLocale } = await import("@/lib/i18n");
 const { CodingChat } = await import("./CodingChat");

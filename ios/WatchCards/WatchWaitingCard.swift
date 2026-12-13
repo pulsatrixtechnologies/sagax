@@ -110,11 +110,11 @@ struct WatchWaitingCard: View {
                 try await client.answerChatCard(botId: item.botId, messageId: entry.message.id, threadId: item.threadId, answer: text)
                 _ = try await client.send(text: text, toBot: item.botId, threadId: item.threadId)
             } else {
-                _ = try await client.send(text: text, toBot: item.workBotId ?? item.botId, threadId: item.workThreadId ?? item.threadId)
+                _ = try await client.send(text: text, to: .bot(id: item.workBotId ?? item.botId, threadId: item.workThreadId ?? item.threadId), sendId: "card-reply-\(UUID().uuidString)")
                 if let place = entry.formPlace {
                     try? await client.markFormAnswered(botId: place.botId, threadId: place.threadId, messageId: place.messageId, answer: text)
                 } else if entry.message.attention != nil {
-                    try? await client.markAttentionHandled(botId: item.botId, threadId: item.threadId, messageId: entry.message.id)
+                    try? await client.markFormAnswered(botId: item.botId, threadId: item.threadId, messageId: entry.message.id, answer: text)
                 }
             }
             return true

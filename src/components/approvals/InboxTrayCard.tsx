@@ -9,6 +9,7 @@ import { ArrowUpRight, Check, Cloud, EyeOff, Globe, HardDrive, KeyRound, Laptop,
 import { useMemo, useState, type ReactNode } from "react";
 
 import type { InboxApproval, InboxDestination } from "../../../shared/approvals-inbox";
+import { answerPersonRequest } from "@/components/InputRequestCard";
 import { AttentionCard } from "@/components/AttentionCard";
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "@/components/PendingApproval";
 import { QuestionCard, settledQuestionLine } from "@/components/QuestionCard";
@@ -170,7 +171,7 @@ function CardBody({ entry, bot, list }: { entry: InboxApproval; bot?: Bot; list:
     return (
       <div className="mt-2" data-inbox-x-post="">
         <XHeldDraft
-          key={pending.requestId}
+          key={entry.key}
           message={pending.message}
           threadId={pending.threadId ?? entry.threadId}
           requestId={pending.message.card?.approvalOrigin?.requestId ?? pending.requestId}
@@ -186,7 +187,7 @@ function CardBody({ entry, bot, list }: { entry: InboxApproval; bot?: Bot; list:
       <div className="-mx-4 -mb-3" data-inbox-approval="">
         <PendingApprovalPanel pending={pending} count={1} index={0} bot={bot} locale={activeLocale()} inline hostNamesAsker />
         <PendingApprovalActions
-          key={pending.requestId}
+          key={entry.key}
           pending={pending}
           threadId={entry.threadId}
           answerAddress={entry.chatTarget && card?.approvalOrigin && card.requestId
@@ -277,7 +278,8 @@ function TrayAttention({ entry, bot, onDecided, onDecideFailed }: {
         card={card}
         bot={bot}
         onReply={async (text) => {
-          await api(`/api/bots/${card.botId}/messages`, { method: "POST", body: JSON.stringify({ text, threadId: card.threadId, sendId: crypto.randomUUID() }) });
+          const messageId = entry.messageId ?? entry.requestId.slice("attention:".length);
+          await answerPersonRequest(card, text, { botId: entry.botId, threadId: entry.threadId, messageId });
           onDecided("answer");
         }}
       />

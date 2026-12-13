@@ -147,7 +147,7 @@ struct WatchWaitingInbox: View {
         do {
             let result = try await WatchWaitingList.read(using: client, botId: botId)
             guard identity == session.identity, reloadID == request, !Task.isCancelled else { return }
-            entries = PinnedWaiting.entries(result) { _ in nil }
+            entries = PinnedWaiting.reachable(PinnedWaiting.entries(result) { _ in nil })
             errorLine = nil
         } catch {
             guard identity == session.identity, reloadID == request, !Task.isCancelled else { return }

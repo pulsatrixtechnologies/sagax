@@ -11,24 +11,27 @@ extension ChatView {
 
     var earlierApprovals: [PendingApproval] {
         guard streamReadBackKey, case let .bot(bot) = current, let stored = session.state.bot(bot.id) else { return [] }
-        let transcript = earlierTopics.prefix(earlierTopicsShown).flatMap { topic in
-            guard stored.projected(forThread: topic.threadId) != nil else { return [Message]() }
-            return session.visibleTranscript(forThread: topic.threadId)
+        return earlierTopics.prefix(earlierTopicsShown).flatMap { topic -> [PendingApproval] in
+            guard stored.projected(forThread: topic.threadId) != nil else { return [] }
+            return ApprovalDockRules.pendingApprovals(session.visibleTranscript(forThread: topic.threadId)).map { pending in
+                var copy = pending
+                copy.threadId = topic.threadId
+                return copy
+            }
         }
-        return ApprovalDockRules.pendingApprovals(transcript)
     }
 
     @ViewBuilder
     var approvalDock: some View {
         let entries = pinnedEntries
         let approvals = session.pinnedEntries(for: current).filter { $0.approval != nil }
-        let currentTargets = Set(ApprovalDockRules.pendingApprovals(messages).map { $0.message.id })
-        let targets = currentTargets.union(earlierApprovals.map { $0.message.id })
-        if let next = approvals.first(where: { targets.contains($0.message.id) && !visibleApprovalIds.contains($0.message.id) }) {
+        let currentTargets = Set(ApprovalDockRules.pendingApprovals(messages).map { "\(threadId):\($0.requestId)" })
+        let targets = currentTargets.union(earlierApprovals.map(\.id))
+        let pending = PinnedWaiting.reachable(approvals)
+        if let next = pending.first(where: { targets.contains($0.id) && !visibleApprovalIds.contains($0.id) }) {
             Button {
                 Task {
-                    let targetThread = currentTargets.contains(next.message.id) ? threadId : next.threadId
-                    await session.jump(to: next.message.id, inThread: targetThread)
+                    await session.jump(to: next.message.id, inThread: next.threadId)
                 }
             } label: {
                 Label("Review pending approval", systemImage: "arrow.turn.left.up")
@@ -37,19 +40,9 @@ extension ChatView {
             .buttonStyle(.bordered)
             .accessibilityIdentifier("approval-reminder")
         }
-        let fallback = approvals.filter { !targets.contains($0.message.id) && !visibleApprovalIds.contains($0.message.id) }
+        let fallback = PinnedWaiting.stillWaiting(approvals, shown: targets.union(visibleApprovalIds))
         if !fallback.isEmpty {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(fallback) { entry in
-                        if let approval = entry.approval {
-                            ApprovalDock(chat: current, approvals: [approval], inline: true)
-                        }
-                    }
-                }
-            }
-            .frame(maxHeight: 220)
-            .accessibilityIdentifier("approval-fallback")
+            PinnedFoldedApprovals(chat: current, entries: fallback)
         }
         if !entries.isEmpty {
             PinnedWaitingDock(chat: current, entries: entries)
@@ -110,6 +103,7 @@ struct PinnedWaitingDock: View {
     /// (answered, skipped, expired) the one after it moves into its place.
     @State private var placeKey: String?
     @State private var placeAt = 0
+    @State private var openFolded = Set<String>()
 
     var body: some View {
         let index = PinnedWaiting.index(entries, key: placeKey, at: placeAt)
@@ -137,6 +131,15 @@ struct PinnedWaitingDock: View {
             }
             .padding(.horizontal, 4)
             item(entry)
+            if !entry.folded.isEmpty {
+                waitingFoldButton(entry)
+                if openFolded.contains(entry.id) {
+                    ForEach(entry.folded) { folded in
+                        item(folded)
+                            .accessibilityIdentifier("waiting-folded")
+                    }
+                }
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pinned-waiting")
@@ -145,6 +148,21 @@ struct PinnedWaitingDock: View {
             // the captures open on one item of each kind
             if placeKey == nil, let at = session.previewPinnedAt { placeAt = at }
         }
+    }
+
+    @ViewBuilder
+    private func waitingFoldButton(_ entry: PinnedWaitingEntry) -> some View {
+        let open = openFolded.contains(entry.id)
+        Button {
+            if open { openFolded.remove(entry.id) } else { openFolded.insert(entry.id) }
+        } label: {
+            Text(PinnedFoldLabel.text(count: entry.folded.count, open: open))
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("waiting-group-toggle")
+        .accessibilityValue(open ? "expanded" : "collapsed")
     }
 
     /// "Ara is waiting for your answer".
@@ -195,6 +213,47 @@ struct PinnedWaitingDock: View {
     }
 }
 
+
+enum PinnedFoldLabel {
+    static func text(count: Int, open: Bool) -> String {
+        if open { return String(localized: "waitingGroup.hide", defaultValue: "Hide the similar questions") }
+        if count == 1 { return String(localized: "waitingGroup.showOne", defaultValue: "1 similar question") }
+        return String(format: String(localized: "waitingGroup.showMany", defaultValue: "%lld similar questions"), count)
+    }
+}
+
+/// Approvals the transcript is not showing. Alike ones fold under the newest. Opening the fold shows the rest.
+private struct PinnedFoldedApprovals: View {
+    let chat: Chat
+    let entries: [PinnedWaitingEntry]
+    @State private var open = Set<String>()
+
+    var body: some View {
+        let shown = PinnedWaiting.listed(entries, open: open)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(shown) { entry in
+                    if let approval = entry.approval {
+                        ApprovalDock(chat: chat, approvals: [approval], inline: true)
+                    }
+                    if !entry.folded.isEmpty {
+                        let opened = open.contains(entry.id)
+                        Button {
+                            if opened { open.remove(entry.id) } else { open.insert(entry.id) }
+                        } label: {
+                            Text(PinnedFoldLabel.text(count: entry.folded.count, open: opened))
+                                .font(.system(size: 12))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("waiting-group-toggle")
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: 220)
+        .accessibilityIdentifier("approval-fallback")
+    }
+}
 
 private struct InlineApprovalVisibilityKey: EnvironmentKey {
     static let defaultValue: ((String, Bool) -> Void)? = nil

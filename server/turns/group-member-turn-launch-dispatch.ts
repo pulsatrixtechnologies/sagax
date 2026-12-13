@@ -9,6 +9,7 @@ import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
 import { roomSubagentModel } from "./group-member-turn-room-model.ts";
 import { dispatchedConnectorPlan } from "../connectors/turn-plan.ts";
 import { soloPiTurnAccess } from "../pi-own-model-servers-access.ts";
+import { turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
 import { stablePromptSections } from "../system-prompt.ts";
 import { toolKeepBindTurn } from "../tools/tool-keep.ts";
 
@@ -222,7 +223,7 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     ctx.providerDispatched = true;
     host.clearHeldReplay(group.id, bot.id, ctx.heldReplayIds ?? []);
     if (roomConsumedId) noteBotRead(readyBot.id, threadId, [roomConsumedId]);
-    turnPromptBytes.set(threadId, { stable: Buffer.byteLength(roomSystem.stable), volatile: Buffer.byteLength(roomSystem.volatile) });
+    turnPromptBytes.set(threadId, turnPromptMetadata(roomSystem));
     markWorkspaceUse(bot.id, promptSectionPaths(roomSystem.sections));
     runningTurnEngines.set(threadId, instance);
     idleEngines.noteBusy(threadId);

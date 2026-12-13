@@ -1867,5 +1867,12 @@
   "Voice options": "composer.voice.menu",
   "Dictation": "composer.voice.dictation",
   "Voice conversation": "composer.voice.conversation",
-  "Cost this month": "sidebar.account.monthCost"
+  "Cost this month": "sidebar.account.monthCost",
+  "Page": "pages.label",
+  "Page proposed: %@": "pages.cardAria",
+  "Page deleted": "pages.card.deleted",
+  "Open the page %@": "pages.cardOpen",
+  "Untitled page": "pages.untitled",
+  "Page: %@": "rich.artifact.aria",
+  "Files and pages from this chat show up here.": "botPanel.library.empty"
 }

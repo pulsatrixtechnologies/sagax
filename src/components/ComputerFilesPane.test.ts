@@ -186,9 +186,10 @@ describe("recent file actions", () => {
     const messages = [reply("shared", "[report](/workspace/report.md)"), digest(["/workspace/report.md"])];
     render(bot(messages));
     saveButton("report.md")!.click();
-    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("outside this chat's working folder"));
+    // #7299 announces file refusals as a polite status alongside the file.
+    await vi.waitFor(() => expect(container.querySelector('[role="status"]')?.textContent).toContain("outside this chat's working folder"));
     render(bot(messages, { threadId: "thread-2" }));
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[role="status"]')).toBeNull();
     expect(saveButton("report.md")).not.toBeNull();
   });
 });

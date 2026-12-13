@@ -63,6 +63,14 @@ describe("connections/test for a stdio MCP server", () => {
     expect(await gone(Number(readFileSync(pidFile, "utf8")))).toBe(true);
   });
 
+  it("counts one tools/list answer that carries U+2028 and U+2029 as a single frame", async () => {
+    // #6093: the handshake reads through the shared frame reader, which
+    // splits on "\n" only. A reader that also ended a line at either
+    // separator would cut this answer in three and count two broken frames.
+    const result = await testStdioMcpCommand(server("separators"), { timeoutMs: 4_000 });
+    expect(result).toEqual({ ok: true, reason: null, label: "The server answered with 1 tool." });
+  });
+
   it("reports the exit code of a command that stops before the handshake", async () => {
     const answer = await routes({ local: server("exit") }).call("POST", "connections/test", { body: { kind: "mcp", id: "local" } });
     expect(answer.body).toMatchObject({ ok: false, reason: "exited", label: expect.stringContaining("exit code 3") });

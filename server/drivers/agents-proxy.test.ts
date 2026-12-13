@@ -226,7 +226,10 @@ beforeAll(async () => {
       // #5657: a JSON answer large enough to be cut, so the notice has to say
       // how to read it back (a roster of machines, not a formatted roster).
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify(Array.from({ length: 60 }, (_, i) => ({ id: `host-${i}`, name: `Machine-${i}`, note: "n".repeat(400) }))));
+      // Match the route's object envelope. A bare array fails the harness
+      // contract before this test can exercise retention and pagination.
+      const computers = Array.from({ length: 60 }, (_, i) => ({ id: `host-${i}`, name: `Machine-${i}`, note: "n".repeat(400) }));
+      return res.end(JSON.stringify({ computers }));
     }
     if (req.method === "GET" && req.url?.startsWith("/api/internal/agents")) {
       res.writeHead(200, { "content-type": "application/json" });
@@ -728,19 +731,19 @@ describe("agents-proxy MCP surface", () => {
     expect(preview).toContain("and a JMESPath query");
     const id = /id "(r-[0-9a-f-]{36})"/.exec(preview)![1];
     const asked = async (args: Record<string, unknown>) => (await callTool("tool_result_read", args)).result;
-    const narrow = await asked({ id, query: "[0:2].{id: id, name: name}" });
+    const narrow = await asked({ id, query: "computers[0:2].{id: id, name: name}" });
     expect(narrow.isError).toBeFalsy();
     expect(narrow.content[0].text).toContain('[{"id":"host-0","name":"Machine-0"}');
     expect(narrow.content[0].text.length).toBeLessThan(500);
     expect(narrow.content[0].text).toContain("End of this query's answer");
-    expect((await asked({ id, query: "length(@)" })).content[0].text).toContain("60");
+    expect((await asked({ id, query: "length(computers)" })).content[0].text).toContain("60");
     // A wide answer still pages, and its next page carries the query with it.
-    const wide = await asked({ id, query: "[].note" });
+    const wide = await asked({ id, query: "computers[].note" });
     expect(wide.isError).toBeFalsy();
     expect(wide.content[0].text.length).toBeLessThan(17_000);
-    expect(wide.content[0].text).toContain('query "[].note" and offset 16000');
+    expect(wide.content[0].text).toContain('query "computers[].note" and offset 16000');
     // A query that cannot run says what to pass, in the tool's own words.
-    const bad = await asked({ id, query: "[?name" });
+    const bad = await asked({ id, query: "computers[?name" });
     expect(bad.isError).toBe(true);
     expect(bad.content[0].text).toContain("Invalid JMESPath query");
     expect(bad.content[0].text).toContain("60 items");
@@ -794,13 +797,11 @@ describe("agents-proxy MCP surface", () => {
       "update_widget",
       "show_html",
       "update_html",
-      "save_artifact",
-      "update_artifact",
-      "list_artifacts",
-      "delete_artifact",
       "claude_artifact",
       "task_list",
       "propose_page",
+      "list_pages",
+      "delete_page",
       "page_comments",
       "page_records",
       "sagax_help",
@@ -989,7 +990,7 @@ describe("agents-proxy MCP surface", () => {
       "list_shared_computers",
       "list_bots", "list_rooms", "check_delegation", "wait_delegation",
       "list_coding_sessions", "read_coding_session_reply", "list_threads",
-      "list_artifacts",
+      "list_pages",
       "sagax_help",
       "list_waits",
       "list_team_setup",
@@ -2464,7 +2465,10 @@ describe("agents-proxy MCP surface", () => {
     const list = await rpc("tools/list");
     const manage = list.result.tools.find((t: { name: string }) => t.name === "skill_manage");
     expect(JSON.stringify(manage.inputSchema)).not.toMatch(/"(oneOf|anyOf|allOf|const|format)":/);
-    expect(manage.inputSchema.required).toEqual(["action", "skill_md", "source"]);
+    // Requiring single fields unconditionally forces a batch to repeat its first skill.
+    expect(manage.inputSchema.required).toBeUndefined();
+    expect(manage.inputSchema.if.required).toEqual(["items"]);
+    expect(manage.inputSchema.else.required).toEqual(["action", "skill_md", "source"]);
     expect(manage.inputSchema.properties.action.enum).toEqual(["create", "update"]);
 
     const listed = await callTool("skills_list", {});

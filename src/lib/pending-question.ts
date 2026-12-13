@@ -143,20 +143,22 @@ export type PinnedItem =
   | { kind: "offer"; key: string; at: number; item: ServedWaitingItem; message: Message; threadId?: string }
   | { kind: "other"; key: string; at: number; item: ServedWaitingItem; threadId?: string };
 
-/** The pinned item the composer answers with what the person types: one
- * free-text question (a question with a fixed set of options, or a page
- * target choice, is answered from its rows). `threadId` is set for a
- * question of an earlier topic: the answer goes to that topic's thread. */
-export function pinnedQuestionAnswer(item: PinnedItem | undefined, text: string): { requestId: string; answer: string; threadId?: string } | null {
-  if (!item || item.kind !== "question") return null;
+/** The pinned question that accepts words typed into the composer. */
+export function pinnedFreeTextQuestion(item: PinnedItem | undefined) {
+  if (item?.kind !== "question") return null;
   const card = item.message.card;
-  const questions = card?.questionRequest?.questions ?? [];
-  if (!card?.requestId || questions.length !== 1 || card.pageTargetChoice) return null;
-  const question = questions[0]!;
-  if (question.custom === false) return null;
+  const questions = card?.questionRequest?.questions;
+  if (!card?.requestId || card.pageTargetChoice || questions?.length !== 1 || questions[0]?.custom === false) return null;
+  return { requestId: card.requestId, questions, threadId: item.threadId };
+}
+
+/** A question from an earlier topic receives its answer in that topic. */
+export function pinnedQuestionAnswer(item: PinnedItem | undefined, text: string): { requestId: string; answer: string; threadId?: string } | null {
+  const question = pinnedFreeTextQuestion(item);
   const typed = text.trim();
-  if (!typed) return null;
+  if (!question || !typed) return null;
+  const { requestId, questions, threadId } = question;
   const answer = formatQuestionAnswers(questions, [[typed]]);
   if (!answer) return null;
-  return item.threadId ? { requestId: card.requestId, answer, threadId: item.threadId } : { requestId: card.requestId, answer };
+  return threadId ? { requestId, answer, threadId } : { requestId, answer };
 }

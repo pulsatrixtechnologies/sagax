@@ -1,3 +1,5 @@
+import { externalOpenUrl } from "../../electron/app-permissions.mjs";
+
 // The handful of outward links the app offers from the profile menu and the
 // About dialog. They are collected here so "where does Help go?" has one
 // answer rather than one per call site.
@@ -40,7 +42,7 @@ export function appVersion(): string {
   return typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 }
 
-/** Official OpenMausBot (upstream) release this fork is based on. Stays on that line. */
+/** Official upstream release this fork is based on. Stays on that line. */
 export function baseVersion(): string {
   return typeof __BASE_VERSION__ === "string" ? __BASE_VERSION__ : "dev";
 }
@@ -62,6 +64,19 @@ export function platformLabel(platform?: string): string | null {
   return (platform && PLATFORM_NAMES[platform]) ?? null;
 }
 
+/** A link the server hands the page, kept only when it is a web address: an
+ * address with another scheme (`javascript:`, `data:`, an app's own scheme)
+ * could run in this page or start something else than the page it names. */
+export function safeHttpUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Hands a link to the default browser through the preload bridge, falling
  * back to a new tab when the app runs in a plain browser. A bridge the main
  * process refuses for this page (desktopUiOnly) used to end in a silent
@@ -78,8 +93,18 @@ export async function openExternalLink(url: string): Promise<void> {
       console.warn("desktop:open-external refused the link; trying the window's link path", error);
     }
   }
+  if (!url.trim()) return;
+  let destination: string;
   try {
-    window.open(url, "_blank", "noopener,noreferrer");
+    // Resolve local paths first. Keep raw mail and phone input for the desktop
+    // policy so URL parsing cannot strip forbidden control characters.
+    const resolved = new URL(url, window.location?.href);
+    destination = externalOpenUrl(["http:", "https:"].includes(resolved.protocol) ? resolved.href : url);
+  } catch {
+    return;
+  }
+  try {
+    window.open(destination, "_blank", "noopener,noreferrer");
   } catch (error) {
     console.warn("The link could not be opened", error);
     throw new Error(`The link could not be opened: ${url}`, { cause: error });

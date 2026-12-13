@@ -8,9 +8,11 @@
 // are the Routines table's own (RoutineGroupedTable), so folders, drag and
 // drop and every menu behave as they do there.
 import { useCallback, useMemo, useRef, type ReactNode } from "react";
-import { ChevronRight, Plus, Video } from "lucide-react";
+import { ChevronRight, Video } from "lucide-react";
 
 import { PAGE_PRIMARY_SMALL_BUTTON, PageEmpty, PageSection } from "@/components/content-page";
+import { EmptyState } from "@/components/EmptyState";
+import { RollingNumber } from "@/components/RollingNumber";
 import { CardRow, ProfileCard } from "@/components/profile-card";
 import type { CalendarCall } from "@/lib/calendar-calls";
 import { t } from "@/lib/i18n";
@@ -40,17 +42,17 @@ export function RoutineFigures({ runs, now, period, loading, onFailedRuns }: { r
       className="grid grid-cols-3 rounded-2xl border border-hairline/50 bg-card @max-[560px]/profile:grid-cols-2">
       <div data-routines-figure="total" className={FIGURE}>
         <span className={FIGURE_LABEL}>{t(`routinesProfile.runs.${period}`)}</span>
-        <strong className={FIGURE_VALUE}>{loading ? <span role="status" data-routines-figures-loading="" aria-label={t("routines.loading")}>…</span> : figures.total}</strong>
+        <strong className={FIGURE_VALUE}>{loading ? <span role="status" data-routines-figures-loading="" aria-label={t("routines.loading")}>…</span> : <RollingNumber value={figures.total} />}</strong>
       </div>
       <div data-routines-figure="rate" className={`${FIGURE} border-l border-hairline/50`}>
         <span className={FIGURE_LABEL}>{t("routinesProfile.succeeded")}</span>
-        <strong className={FIGURE_VALUE}>{loading ? "…" : figures.rate === null ? "-" : `${figures.rate}%`}</strong>
+        <strong className={FIGURE_VALUE}>{loading ? "…" : <RollingNumber value={figures.rate === null ? "-" : `${figures.rate}%`} />}</strong>
         {!loading && figures.total > 0 && <span className="block text-[12px] leading-4 text-ink-tertiary">{figures.total === 1 ? t("routinesProfile.succeededOfOne", { succeeded: figures.succeeded }) : t("routinesProfile.succeededOf", { succeeded: figures.succeeded, total: figures.total })}</span>}
       </div>
       <div data-routines-figure="failed" className={`${FIGURE} border-l border-hairline/50 @max-[560px]/profile:col-span-2 @max-[560px]/profile:border-l-0 @max-[560px]/profile:border-t`}>
         <span className={FIGURE_LABEL}>{t("routinesProfile.failed")}</span>
         <span className="flex items-baseline gap-2">
-          <strong className={`${FIGURE_VALUE} ${!loading && figures.failed > 0 ? "text-danger" : ""}`}>{loading ? "…" : figures.failed}</strong>
+          <strong className={`${FIGURE_VALUE} ${!loading && figures.failed > 0 ? "text-danger" : ""}`}>{loading ? "…" : <RollingNumber value={figures.failed} />}</strong>
           {!loading && figures.failed > 0 && <button type="button" data-routines-failed-runs title={t("routineCalendar.openProblemLogs")} aria-label={t("routinesOverview.viewFailed")} onClick={() => onFailedRuns(period)}
             className="inline-flex items-center gap-0.5 rounded-md text-[13px] leading-5 text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{t("routinesProfile.view")}<ChevronRight size={13} aria-hidden="true" /></button>}
         </span>
@@ -138,7 +140,7 @@ export function RoutinesProfileList(props: RoutinesProfileListProps) {
                 renamingId={renamingId} onRenameStart={stable.onRenameStart} onRenameSave={stable.onRenameSave} onRenameCancel={stable.onRenameCancel} /></div>
             : table(t("routineCalendar.scheduledRoutines"), rows, "all")
         : !loading && !error && (routines.length === 0
-          ? <PageEmpty title={t("routines.empty")} action={<button type="button" data-routines-empty-new="" onClick={onCreate} className={PAGE_PRIMARY_SMALL_BUTTON}><Plus size={13} aria-hidden="true" />{t("routinesOverview.new")}</button>}>{t("routinesProfile.emptyLine")}</PageEmpty>
+          ? <EmptyState pageEmpty art="routine" title={t("routines.empty")} action={{ label: t("routinesOverview.new"), onClick: onCreate, className: PAGE_PRIMARY_SMALL_BUTTON, "data-routines-empty-new": "" }}>{t("routinesProfile.emptyLine")}</EmptyState>
           : <PageEmpty title={t("routinesOverview.noMatch")}>{t("routinesProfile.noMatchLine")}</PageEmpty>)}
     </div>
     {calls.length > 0 && <div data-routines-calls=""><ProfileCard title={t("routineCalendar.scheduledCalls")} groupId="routines-calls">

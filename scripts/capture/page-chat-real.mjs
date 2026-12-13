@@ -114,7 +114,7 @@ try {
       await page.waitForSelector("[data-page-panel] iframe");
       await page.waitForTimeout(400);
       if (shot.open === "beside") {
-        // the top bar's chat toggle (#4099); an older tree has it in « ⋯ »
+        // Older captures used a direct button. Options now holds the toggle.
         const toggle = page.locator("[data-page-header] [data-page-chat-toggle]:not([disabled])");
         if (await toggle.count()) {
           note.besideOffered = true;
@@ -122,7 +122,7 @@ try {
           await page.waitForSelector("main[data-page-beside]");
         } else {
           await page.click("button[data-page-more]");
-          const item = page.getByRole("menuitem", { name: /Show conversation|Afficher la conversation/ });
+          const item = page.locator("[role=menu] [data-page-chat-toggle]");
           note.besideOffered = (await item.count()) > 0;
           if (note.besideOffered) {
             await item.click();

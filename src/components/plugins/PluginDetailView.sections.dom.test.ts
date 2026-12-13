@@ -114,10 +114,13 @@ describe("plugin detail sections (#4154)", () => {
     expect(page.querySelector("[data-plugin-details]")?.textContent).toContain("release-kit@example-market");
   });
 
-  it("only tools: Tools without Accounts; both: Accounts then Tools", () => {
-    expect(titles(detail(toolsOnly))).toEqual(["Tools", "Details"]);
+  // [M-20261211-003, D-20261206-088] was "only tools: Tools...; both: Accounts then Tools": the reference's
+  // page stacks what a plugin brings as its Skills and Connectors cards (each with its count) in place of one
+  // Tools list of everything it brought; still nothing drawn for what does not apply
+  it("only a skill: Skills without Accounts; both: Accounts, then Connectors and Skills", () => {
+    expect(titles(detail(toolsOnly))).toEqual(["Skills1", "Details"]);
     act(() => root?.unmount());
-    expect(titles(detail(both))).toEqual(["Accounts", "Tools", "Details"]);
+    expect(titles(detail(both))).toEqual(["Accounts", "Connectors1", "Skills1", "Details"]);
   });
 
   it("only an account: a connector with keys that lists no tool draws Accounts, not Tools", () => {
@@ -131,7 +134,8 @@ describe("plugin detail sections (#4154)", () => {
     act(() => root?.unmount());
     expect(titles(detail(mcpItem("open-api"), { mcp: mcp({ "open-api": { ok: true, tools: [] } }) }))).toEqual(["Details"]);
     act(() => root?.unmount());
-    expect(titles(detail(mcpItem("open-api"), { mcp: mcp({ "open-api": { ok: true, tools: [{ name: "search" }] } }) }))).toEqual(["Tools", "Details"]);
+    // [M-20261211-003] its tools listed, they are its Tool permissions (the reference's card)
+    expect(titles(detail(mcpItem("open-api"), { mcp: mcp({ "open-api": { ok: true, tools: [{ name: "search" }] } }) }))).toEqual(["Tool permissions", "Details"]);
     // a refused key: an account (its keys) applies again
     act(() => root?.unmount());
     expect(titles(detail(mcpItem("open-api"), { mcp: mcp({ "open-api": { ok: false, reason: "keys", status: 401, error: "refused" } }) }))).toEqual(["Accounts", "Tools", "Details"]);
@@ -142,7 +146,8 @@ describe("plugin detail sections (#4154)", () => {
     const githubCard = card(githubPage, "Accounts")!;
     expect(githubCard.querySelector("[data-accounts-github]")).not.toBeNull();
     expect(boxesIn(githubCard)).toEqual([]);
-    expect(boxesIn(card(githubPage, "Tools")!)).toEqual([]);
+    // [M-20261211-003] its server is a row of the Connectors card (was the Tools card): no box but its mark's tile
+    expect(boxesIn(card(githubPage, "Connectors1")!).filter((node) => !node.matches("[data-neutral-tile], [data-glyph-tile]"))).toEqual([]);
     act(() => root?.unmount());
 
     const usesPage = detail(usesGithub);
@@ -161,7 +166,9 @@ describe("plugin detail sections (#4154)", () => {
   });
 });
 
-describe("the plugin page's tabs and its quiet Details block (#4453)", () => {
+// [M-20261211-003, D-20261206-088] was "the plugin page's tabs": the reference's page has no tabs; Skills and
+// Connectors are stacked cards with their count, the grey line that says how they are used under their rows
+describe("the plugin page's stacked cards and its quiet Details block (#4453)", () => {
   const skills = [{ name: "code-review", description: "Reviews a pull request", onOpen: vi.fn() }];
   const connectors = [{ key: "mcp:notes", name: "Notes", item: { kind: "mcp" as const, name: "Notes" }, state: { tone: "fix" as const, text: "Needs sign-in", onFix: vi.fn() }, word: "needsSignIn" as const, onOpen: vi.fn() }];
   const withParts = (parts: Partial<PluginDetailProps>) => {
@@ -170,30 +177,29 @@ describe("the plugin page's tabs and its quiet Details block (#4453)", () => {
     return render({ item: items[0]!, subtitle: "", busy: false, details: [], ...parts });
   };
 
-  it("draws tabs only for what has content: none for a plugin that brings nothing", () => {
+  it("draws no tabs at all, and no card for a plugin that brings nothing", () => {
     const page = withParts({});
     expect(page.querySelector('[role="tablist"]')).toBeNull();
+    expect(titles(page)).toEqual(["Details"]);
   });
 
-  it("draws Overview, Skills · N and Connectors · N, underlined, only for the parts it has", () => {
+  it("draws Connectors and Skills as cards with their count, only for the parts it has", () => {
     const page = withParts({ skills, connectors });
-    expect([...page.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["Overview", "Skills1", "Connectors1"]);
-    expect(page.querySelector('[role="tab"]')?.className).toContain("border-b-2");
-    expect(withParts({ skills }).querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(page.querySelector('[role="tab"]')).toBeNull();
+    expect(titles(page)).toEqual(["Connectors1", "Skills1", "Details"]);
+    expect(titles(withParts({ skills }))).toEqual(["Skills1", "Details"]);
   });
 
-  it("Skills: one grey line on how they are used, then a card per skill with \"/name\" and its line", () => {
+  it("Skills: a row per skill with \"/name\" and its line, then one grey line on how they are used", () => {
     const page = withParts({ skills, connectors });
-    act(() => { (page.querySelector('[data-plugin-detail-tab="skills"]') as HTMLElement).click(); });
     const panel = page.querySelector("[data-plugin-detail-panel='skills']")!;
     expect(panel.textContent).toContain("Invoke by typing / in chat");
     expect(panel.querySelector("li")?.textContent).toContain("/code-review");
     expect(panel.querySelector("li")?.textContent).toContain("Reviews a pull request");
   });
 
-  it("Connectors: a line, then rows with the name, its state in words and the action that fixes it", () => {
+  it("Connectors: rows with the name, its state in words and the action that fixes it, then a line", () => {
     const page = withParts({ skills, connectors });
-    act(() => { (page.querySelector('[data-plugin-detail-tab="connectors"]') as HTMLElement).click(); });
     const panel = page.querySelector("[data-plugin-detail-panel='connectors']")!;
     expect(panel.textContent).toContain("Tools and data sources this connects to.");
     expect(panel.querySelector("li")?.textContent).toContain("Notes");

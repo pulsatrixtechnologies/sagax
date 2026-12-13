@@ -6,7 +6,8 @@ import { readableError } from "@/lib/plain-error";
 import { routineScheduleState, routineState } from "@/lib/routine-display";
 import type { Routine } from "@/lib/routines";
 import { flipRoutine } from "@/lib/routine-toggle";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { plainTimeZone } from "../../../shared/plain-time-zone";
 import { actionButtonClass } from "../ActionBar";
 import { RunNowButton } from "../routines/RunNowButton";
@@ -24,7 +25,8 @@ export function RoutineScheduleWidget({ routineId, fallbackText, receipt }: {
   fallbackText: string;
   receipt?: ReactNode;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("routines", "bots");
+  const dispatch = useStoreDispatch();
   const listed = state.routines.find(item => item.id === routineId);
   const [detail, setDetail] = useState<ScheduleDetail>();
   const [revision, refresh] = useState(0);

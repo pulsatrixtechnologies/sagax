@@ -38,7 +38,7 @@ it("opens the model menu only when a send calls the published hold gate", () => 
 
 // [M-20261210-005] a model of a computer listed under an engine whose account
 // is held or signed out: no hold, so a send is never stopped for that account
-const LOCAL = "demo-desk::demo-local-7b";
+const LOCAL = "deskab12cd::demo-local-7b";
 const CLOUD = "demo-cloud";
 function engine(signedIn: boolean): InstanceInfo {
   return {

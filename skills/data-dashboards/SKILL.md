@@ -12,20 +12,20 @@ description: "Build a fast, good-looking data dashboard as a Sagax page the pers
 | A quick answer or one chart | No page. Use the Data tools (`data_sql`, then `data_show`) or a markdown table. |
 | A dashboard they keep in Sagax (they may say app, page or artifact) | `propose_page`, kind html: the self-contained dashboard page. It is a Sagax page, private to them until they share or publish it. |
 | A link to share with other people | The same page: they share or publish it from its card. Proposing never publishes. |
-| "Keep it up to date" | `save_artifact` with a `source` (a read tool such as `workspace_read` of a JSON file you keep, or a read-only command that prints JSON) and `interval_seconds`: a private page Sagax re-runs on the interval with no turn of yours. |
+| "Keep it up to date" | `propose_page`, kind html, with a `source` (a read tool such as `workspace_read` of a JSON file you keep, or a read-only command that prints JSON) and `interval_seconds`: a private page Sagax re-runs on the interval with no turn of yours. |
 
 A page can be shared later: never put secrets, personal details, or rows the person did not ask to share in it.
 
 ## Start from the template
 
 `dashboard.html` sits next to this guide, in the folder named by this skill's `root`. It is tested in the artifact
-sandbox, in light and dark, at phone and desktop widths. Copy it as the page's content (`html` for `save_artifact`) and change only what the
+sandbox, in light and dark, at phone and desktop widths. Copy it as the page's content (`content` for `propose_page`) and change only what the
 data needs:
 
 1. `CONFIG`: `source`, `updated` (ISO time the data was refreshed), `currency`.
 2. `QUERIES` and the `render*` functions: your columns and your questions. The sample has `date`, `region`, `category`, `units`, `revenue`.
 3. Headings, notes and KPI labels in the HTML.
-4. Paste your rows as JSON between the `embedded-data` tags, or leave them out and feed a `save_artifact` page through its `source`.
+4. Paste your rows as JSON between the `embedded-data` tags, or leave them out and feed the page through its `source`.
 
 Keep the rest: the colour tokens, the inline SVG charts, the `Intl` formatting, the loading and error states, the
 aria labels and the "Show the numbers" tables. Cut a card rather than adding a fifth chart.
@@ -39,14 +39,14 @@ stays blank.
 
 The page reads its data two ways, in this order:
 
-- `window.sagax.data` is the latest JSON from a `save_artifact` page's `source`, and `window.sagax.onData(fn)` calls
+- `window.sagax.data` is the latest JSON from the page's `source`, and `window.sagax.onData(fn)` calls
   `fn` with each refresh. A refreshing dashboard reads these.
 - When there is no source, it reads the JSON embedded between the `embedded-data` tags.
 
 ## Data
 
 - **Aggregate first.** Ship the smallest table that answers the questions: one row per day and dimension, not raw events. Do the heavy work with `data_sql`, then embed or export the slice.
-- **Size.** A `save_artifact` page is at most 200 KB including the template (about 20 KB), so embed at most about 150 KB of rows; `data_export` a larger slice and keep only the aggregate.
+- **Size.** A page with a `source` is at most 200 KB including the template (about 20 KB), so embed at most about 150 KB of rows; `data_export` a larger slice and keep only the aggregate.
 - **Types.** Dates as `YYYY-MM-DD`. Keep sums and counts as plain numbers.
 - Check one or two numbers on the page against a direct `data_sql` query before you show it.
 

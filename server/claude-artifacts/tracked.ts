@@ -2,6 +2,10 @@
  * The claude.ai artifacts a person's bots published with that person's own
  * account (#2018), and the person's "Commentaires des artefacts" routine.
  * One small JSON file under the data dir.
+ *
+ * [D-20261210-015] A page published (seenAt) and last commented
+ * (commentedAt) more than 14 days ago is forgotten: its comments are no
+ * longer read. Publishing it again tracks it again.
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -13,6 +17,8 @@ export interface TrackedArtifact {
   url: string;
   title: string;
   seenAt: string;
+  /** the newest comment or reply the routine read on it */
+  commentedAt?: string;
 }
 
 interface TrackedFile {
@@ -22,6 +28,15 @@ interface TrackedFile {
 }
 
 const MAX_PER_PERSON = 200;
+/** [D-20261210-015] idle this long, a page is forgotten */
+export const CLAUDE_ARTIFACT_FORGET_MS = 14 * 24 * 60 * 60_000;
+
+/** When the page was last published or commented; NaN when neither is readable. */
+function lastActivity(row: TrackedArtifact): number {
+  const seen = Date.parse(row.seenAt);
+  const commented = row.commentedAt ? Date.parse(row.commentedAt) : Number.NaN;
+  return Number.isNaN(commented) ? seen : Number.isNaN(seen) ? commented : Math.max(seen, commented);
+}
 
 export class TrackedArtifactStore {
   private data: TrackedFile;
@@ -76,6 +91,30 @@ export class TrackedArtifactStore {
   forPrincipal(principalId: string): TrackedArtifact[] {
     const key = principalId.trim().toLowerCase();
     return this.data.artifacts.filter((item) => item.principalId === key);
+  }
+
+  /** The person's pages the routine still reads; the ones idle for 14 days are forgotten here. */
+  watched(principalId: string): TrackedArtifact[] {
+    const key = principalId.trim().toLowerCase();
+    const cutoff = this.now().getTime() - CLAUDE_ARTIFACT_FORGET_MS;
+    const stale = new Set(this.data.artifacts.filter((item) => item.principalId === key && !(lastActivity(item) >= cutoff)));
+    if (stale.size) {
+      this.data.artifacts = this.data.artifacts.filter((item) => !stale.has(item));
+      this.save();
+    }
+    return this.forPrincipal(key);
+  }
+
+  /** The newest comment read on a page; an older one changes nothing. */
+  noteCommented(principalId: string, url: string, at: string): void {
+    const key = principalId.trim().toLowerCase();
+    const row = this.data.artifacts.find((item) => item.principalId === key && item.url === url);
+    const time = Date.parse(at);
+    if (!row || Number.isNaN(time)) return;
+    const when = new Date(Math.min(time, this.now().getTime())).toISOString();
+    if (row.commentedAt && Date.parse(row.commentedAt) >= Date.parse(when)) return;
+    row.commentedAt = when;
+    this.save();
   }
 
   routineFor(principalId: string): string | undefined {

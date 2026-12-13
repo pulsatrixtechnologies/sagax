@@ -43,10 +43,12 @@ afterEach(() => {
 });
 
 describe("QuestionCard skips only on the person's tap", () => {
-  // #3471: one quiet X skips it; no Ignore, no countdown, nothing by itself
+  // #3471: one quiet X skips it; no Ignore, no countdown, nothing by itself.
+  // D-20261206-088: Something else also names itself, because choosing it
+  // moves the caret to the composer. The only skip control is still the X.
   it("offers only the skip X, no Ignore or countdown, and never answers by itself", () => {
     mount([plan]);
-    expect([...host.querySelectorAll("button[aria-label]")].every((button) => button.hasAttribute("data-card-skip"))).toBe(true);
+    expect(host.querySelectorAll("button[data-card-skip]")).toHaveLength(1);
     expect(host.textContent).not.toMatch(/Ignore|closes automatically/);
     act(() => { vi.advanceTimersByTime(600_000); });
     expect(dispatch).not.toHaveBeenCalled();

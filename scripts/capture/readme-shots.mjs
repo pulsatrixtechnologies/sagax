@@ -311,7 +311,7 @@ const CLIPS = {
     prepare: async (_page, ui) => { await ui.openBot("quill"); },
     act: async (page, _ui, info) => {
       await writeScene(info, streamedScene("Here is this week in five lines: the new onboarding shipped, signups are up 12 %, two bugs are fixed and one waits for review, and the pricing page goes live Friday. Want me to post it in the Launch room?"));
-      await page.locator("[data-composer] textarea, textarea").last().click();
+      await page.locator("[data-composer] textarea:not([aria-hidden]), textarea:not([aria-hidden])").last().click();
       await page.keyboard.type("Sum up this week for the team in five lines.", { delay: 28 });
       await sleep(300);
       await page.keyboard.press("Enter");
@@ -326,7 +326,7 @@ const CLIPS = {
     prepare: async (_page, ui) => { await ui.openBot("quill"); },
     act: async (page, _ui, info) => {
       await writeScene(info, streamedScene("Here is the draft for Friday: a faster signup, the new pricing page and three fixes. I kept it to five lines so it fits the email. Want me to post it in the Launch room?"));
-      await page.locator("[data-composer] textarea, textarea").last().click();
+      await page.locator("[data-composer] textarea:not([aria-hidden]), textarea:not([aria-hidden])").last().click();
       await page.keyboard.type("Draft the release notes for Friday from the merged pull requests.", { delay: 28 });
       await sleep(300);
       await page.keyboard.press("Enter");
@@ -360,7 +360,7 @@ const CLIPS = {
     prepare: async (_page, ui) => { await ui.openBot("quill"); await ui.openPanel(); },
     act: async (page, _ui, info) => {
       await writeScene(info, streamedScene("Done: the guide now opens with the three steps people ask about most.", 3200));
-      await page.locator("[data-composer] textarea, textarea").last().click();
+      await page.locator("[data-composer] textarea:not([aria-hidden]), textarea:not([aria-hidden])").last().click();
       await page.keyboard.type("Put the three most asked questions at the top of the guide.");
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.body.innerText.includes("the three steps people ask about most"), null, { timeout: 60_000 });

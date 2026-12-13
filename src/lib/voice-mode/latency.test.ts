@@ -24,7 +24,10 @@ describe("a turn's timeline", () => {
   it("takes nearest-rank percentiles", () => {
     expect(percentile([5, 1, 4, 2, 3], 50)).toBe(3);
     expect(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 90)).toBe(9);
-    expect(percentile([], 50)).toBeUndefined();
+    // Empty is null, the same contract as the org overview and the
+    // qualification report, so one helper serves all three. This copy
+    // used to return undefined for an empty list.
+    expect(percentile([], 50)).toBeNull();
   });
 });
 

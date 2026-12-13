@@ -63,7 +63,7 @@ export function cancelWaitFromCard(
   return false;
 }
 
-export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "sourceAlive" | "botBusy" | "post" | "followUp" | "showCard" | "settleCard"> {
+export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "sourceAlive" | "botBusy" | "post" | "followUp" | "showCard" | "findCard" | "settleCard"> {
   const { store } = deps;
   const now = deps.now ?? Date.now;
   return {
@@ -118,6 +118,9 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
         },
       });
       return message.id;
+    },
+    findCard(threadId, waitId) {
+      return store.messagesFor(threadId).find((message) => message.card?.waitRequest?.waitId === waitId)?.id;
     },
     settleCard(wait, how) {
       if (wait.cardMessageId) settleWaitCard(store, wait.threadId, wait.cardMessageId, how);

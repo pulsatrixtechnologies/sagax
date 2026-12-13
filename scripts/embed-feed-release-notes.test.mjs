@@ -57,6 +57,11 @@ describe("embed-feed-release-notes", () => {
     expect(() => embedReleaseNotes(FEED, "   ")).toThrow(/empty/);
   });
 
+  it("keeps an optional highlight comment in the notes the feed carries", () => {
+    const notes = `${NOTES.trim()}\n<!-- une\ntitle: Tools\nline: One.\nline: Two.\nimage: images/0.5.4/tools.svg\n-->\n`;
+    expect(embeddedReleaseNotes(embedReleaseNotes(FEED, notes))).toBe(notes.trim());
+  });
+
   it("embeds into every feed of the release, then --check passes", () => {
     const root = project();
     const feeds = [join(root, "release", "latest-mac.yml"), join(root, "release", "latest.yml")];

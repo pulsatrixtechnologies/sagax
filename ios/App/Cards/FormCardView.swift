@@ -34,7 +34,12 @@ struct FormCardView: View {
 
     private var contextLine: String? { FormCardPieces.contextLine(message) }
 
+    // M-20261210-001: the card's words drawn with the linked copies it carries (CardRecordText.swift)
     var body: some View {
+        cardBody.cardRecordTexts(message.card)
+    }
+
+    @ViewBuilder private var cardBody: some View {
         if let card, !questions.isEmpty {
             if FormCardPieces.isSettled(message, state: state) {
                 settledCard(card)

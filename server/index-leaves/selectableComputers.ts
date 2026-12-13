@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** selectableComputers (#1388). Pure move from server/index.ts. */
+import { desktopUnavailable } from "../computer/desktop-unavailable.ts";
+
 export type Host = Record<string, any>;
 
 export function createSelectableComputers(getHost: () => Host): any {
@@ -58,8 +60,11 @@ async function selectableComputers(bot: BotRecord) {
         if (ready || canCreate) host.noteLocalVmSeen(target, status);
         reason = status.problem ?? reason;
       } else if (surface === "local") {
-        ready = host.shouldMountLocalComputer({ requested: "local", hostPlatform: process.platform,
-          providerSupportsLocal: caps?.localComputerMcp === true }) && Boolean(host.readCuaConnection());
+        const supported = host.shouldMountLocalComputer({ requested: "local", hostPlatform: process.platform,
+          providerSupportsLocal: caps?.localComputerMcp === true });
+        ready = supported && Boolean(host.readCuaConnection());
+        if (!ready) reason = supported ? desktopUnavailable(host)
+          : caps?.localComputerMcp ? "Local computer control is unavailable on this platform." : "This model cannot control this computer.";
       } else if (surface === "browser") {
         ready = caps?.browserMcp === true && builtInBrowserEnabled(host.cfg) && bot.browser !== false && browserEngineStatus().kind === "ready";
         reason = "The built-in browser is disabled, not installed, or unsupported by this model.";

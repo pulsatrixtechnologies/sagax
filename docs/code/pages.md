@@ -92,10 +92,9 @@ the list `inert` under it, so its scroll is kept). What needs the
 conversation it was opened from is not given (`chat`, `footer`, `ask`): no
 chat toggle, no docked composer, no ask about a passage. « ⋯ » ends with the
 conversation's Open in a window (`PageOpenWindowItem`, one entry for both).
-It follows the bot's new versions as the app's own window did
-(`follow="quiet"`: the page asked every `PAGE_FOLLOW_MS`, a new version drawn
-in place, at the same place), without the own window's last-refresh line, so
-the bar stays the conversation's.
+It follows the page's new versions and data as every open page does (see
+"An open page updates itself, live" below; `follow="quiet"`), without the own
+window's last-refresh line, so the bar stays the conversation's.
 The X ("Back to My apps", `closeLabel`) and Escape come back to the list,
 the focus on the card; Cmd/Ctrl+[ does nothing there, as over a
 conversation (M-20261207-006). Its "⋯" holds Open,
@@ -207,9 +206,16 @@ A page a bot proposes shows in the conversation as a card with a live,
 scaled-down drawing of its top and its icon, title and "Page"
 (`PagePublishCard`). A click opens it in the conversation frame
 (`PageSurface` in src/components/PageViewer.tsx, src/lib/open-page.ts,
-src/lib/page-chat-layout.ts): Back to chat (×) top left, the title pill
-(click to rename, Enter saves), and top right the chat toggle, the pin,
-« ⋯ » (Download lives there), Full screen and Share (#4099, M-20261207-079). Default surface
+src/lib/page-chat-layout.ts). The header shows the title, Options and Close
+(D-20261211-020). Click the title to rename the page and press Enter to save.
+The menu scrolls in short windows. Standalone windows keep their title and
+Options visible at rest, with the last refresh time in Options. Choose
+Customize the bar to show actions, drag rows or press Up or Down on a switch.
+Done returns to Options. The order and switches follow the viewer through
+`sagax.uiLayout.v1` (`pageBar`). Only available actions that fit appear next
+to Options. Each mode shows its pressed icon and a Done check, with names in
+tooltips and accessible labels (M-20261212-002, M-20261212-003).
+Default surface
 for published HTML pages is **stage** (measured reference design 0.78.1 HTML/file
 artifacts and Sagax 0.8.23 iOS): the page covers the mounted conversation and
 the composer docks on the page (`data-page-stage-chat=docked`). The chat
@@ -218,8 +224,8 @@ to the same scroll. The waiting card overlays the page above the dock, as
 it does over the conversation. The preview adds its measured height to the
 end of the scroll range without resizing the frame. If the card shrinks or
 closes while the reader is in that extra space, the preview trims it as the
-reader scrolls back up. The top bar's chat toggle (`data-page-chat-toggle`,
-`aria-pressed`) switches to beside when the ChatView host is wide enough
+reader scrolls back up. The Options menu's chat toggle (`data-page-chat-toggle`,
+`aria-checked`) switches to beside when the ChatView host is wide enough
 (host ResizeObserver, not the window; Sagax richer control / Grok canvas
 chat-pane analogue; not drawn on a narrow host, where the page can only
 cover, unless the conversation is still beside) and back to stage. A page in
@@ -227,10 +233,9 @@ a window of its own has no toggle. Download (`data-page-download-item`) saves
 the shown version through the existing export
 (`GET /api/pages/:id/versions/:n/export`). It is a row of « ⋯ » on every
 width (M-20261207-079), never an icon of the bar, and the row is absent
-until a version is shown. The pin stays the bar icon (`data-page-pin-bar`)
-and is not repeated in « ⋯ ». Split-view side chats never host
-the panel. Every other earlier tool (versions, annotate, present, edit,
-comments, decline) is in « ⋯ ». The app's own preview takes `bare=1` (no banner inside the
+until a version is shown. The same menu holds Pin or Unpin
+(`data-page-pin-bar`), Full screen, Share and other available actions.
+Split-view side chats never host the panel. The app's own preview takes `bare=1` (no banner inside the
 app), `theme=light|dark` and `y=<n>`: its frame runs a small script that
 scrolls to `y` and posts `sagax-page-scroll` with a number to the app, so a
 new version the bot proposes is drawn in place at the same place. A reading
@@ -262,7 +267,8 @@ sharing is chosen (open page, Settings > Published pages, the Library):
 Add people or groups (directory people and teams, `POST /api/pages/:id/invite`
 `{ people, teams }`), who has access (Owner, invited), General access
 (People you invite = `private`, Anyone in your organization = `org`, Anyone
-with the link = `link` while the organization's `linkSharing` allows it),
+with the link = `link` only while the organization's `linkSharing` allows it:
+hidden otherwise),
 expiry, Unpublish, Copy link, Open in browser. A `private` page reads for its
 person and the invited people and teams' people (`pageReadable`,
 `teamsOf`). A page not shared yet is published by the person's gesture there.
@@ -354,7 +360,7 @@ explicit side and system window options.
 The open page's « ⋯ » > Open in a window uses the artifact window bridge
 (`src/lib/page-windows.ts`) with the id `page:<pageId>`. Each page gets its
 own system window and keeps its place. A browser gets a new tab. That window draws the same PageSurface (×, title, Share, « ⋯ »)
-and asks the page again every 5 s for the bot's new version. On desktop it
+and follows the page's new versions and data like every open page (below). On desktop it
 auto-fits to the page content (#2051: `src/lib/page-window-fit.ts`,
 `electron/artifact-window.mjs` + `artifact-window-preload.cjs`) until the
 person resizes it; that size is remembered per page id (`personSized`). Tests:
@@ -636,6 +642,22 @@ The reference design parity, chat rows 31 to 34. Covered by
   Present, Edit, Comments, Share. The page is always the preview wrapper and
   its frame, never a srcdoc. Shared controls: `src/components/page-controls.tsx`.
   ChatView is untouched (the card renders the dialog itself).
+- Mode panels (`src/components/page-mode-panels/`): Comments, Annotate,
+  Versions, Edit and Design system open beside the page in one shell
+  (`PageModePanel.tsx`): a header with the mode's icon, its name and its
+  count, a scrolling body, a foot for the actions, one width. The panel has
+  no close of its own (M-20261212-007): the page's bar ends the mode with its
+  Done, Escape and the ways that already exist.
+  `PageModeSide.tsx` is where `PageSurface` mounts it; a change of mode swaps
+  the content in place. The shell takes the focus when it opens and gives it
+  back to Options when it leaves. A leaving panel stays mounted for
+  `PAGE_PANEL_EXIT_MS` as a picture only (`animate-panel-out`, inert, hidden,
+  no longer `data-page-side`). Each read of a panel has a loading shape and a
+  failed state with Try again; a mode with nothing in it says so. The shapes
+  and pure helpers both sides use are in `page-mode-data.ts`. Tests:
+  `src/components/page-mode-panels/PageModePanels.dom.test.ts`; captures:
+  `node scripts/capture/page-mode-panels.mjs` (gallery
+  `src/gallery/page-viewer.html`, `&rich=1`, `&empty=1`, `&load=slow|fail`).
 - Rename: `PATCH /api/pages/:id { title }` in any state (`page.title`, used by
   the summary, the wrapper and the frame `<title>`). Access and expiry still
   need a published page.
@@ -667,14 +689,33 @@ The reference design parity, chat rows 31 to 34. Covered by
   our escaper into full-height sections with scroll snapping and Previous /
   Next as in-page anchors: no script at all, same sandbox and CSP as
   Markdown. Present asks the frame element for full screen; the banner stays.
-- Public-link switch: `GET /api/pages/policy` (any person),
-  `GET|PUT /api/admin/pages/policy { linkSharing }` (admins, audited
-  `page.policy`), stored in `published-pages.json` (`policy`, absent = on).
-  Off: publish or PATCH to `link` is 403 `link_sharing_off`, and a page
-  already shared by link reads as `org` (signed-in people only) until it is on
-  again; the link itself is kept. Settings action `org.pagesLinkSharing`
-  (class org: a card at every level). On by default (the page itself still
-  starts private and asks a second press for a link).
+- Public-link switch ("Sagax pages can be public", M-20261210-018):
+  `GET /api/pages/policy` (any person) and `GET /api/admin/pages/policy`.
+  On an organization server the app shows the switch read-only ("Managed in
+  Perspicax") and `PUT /api/admin/pages/policy` with `linkSharing` answers
+  403 `managed_in_perspicax` (D-20261210-031): only the Perspicax console's
+  Politiques writes it (`POST settings` `pagesLinkSharing`, audited
+  `org.settings`). A one-person server keeps the switch, so its admin `PUT`
+  still writes `linkSharing` (audited `page.policy`). `readerComments` stays
+  on that `PUT` either way. One value, stored in `published-pages.json` (`policy`,
+  only what an admin set; server/pages/pages-policy.ts). On an
+  organization server it is off until an admin turns it on (D-20261210-027),
+  existing organizations included: only a choice saved since
+  (`linkSharingChosen`) reads as on. A one-person server keeps it on by
+  default. Off: the result of `propose_page`, and of a bot act that publishes
+  a page or changes who can see it, starts with "Public links are turned off
+  by your organization: share with My organization or keep the page private."
+  (D-20261210-032). Nothing is added while public links are on, and no tool
+  description grows. Publish or PATCH to `link` is still 403 `link_sharing_off` (a bot
+  acting for its person gets the same words), the share dialogs (web, the
+  reader's bar, iPhone and iPad) do not offer Anyone with the link (hidden,
+  not greyed; a page already shared by link keeps its row and the note), and
+  a page already shared by link reads as `org`: signed-in people read it, a
+  reader who is not signed in gets "This page is no longer available" with no
+  title or content (D-20261210-028). The link itself is kept, so turning it
+  on again makes the same links work. Settings action `org.pagesLinkSharing`
+  (class org: a card at every level). The page itself still starts private
+  and asks a second press for a link.
 - Review of #952: every PATCH field is checked before anything changes (no
   rename kept behind a refused access); switching a published page to a link
   asks the same second press as a first publish; a refusal for a closed link
@@ -702,6 +743,51 @@ The reference design parity, chat rows 31 to 34. Covered by
   `reader-comment-approve`, `reader-comment-remove`.
 - Not done here: iOS (C11, annotation is desktop only on Grok too; #937 holds
   the phone screens), multi-file pages.
+
+## An open page updates itself, live (M-20261210-015, D-20261210-026)
+
+One frame of the app's live stream (`/api/events`), never a timer and never a
+second channel: `page.changed` (`shared/page-changed.ts`). `{ change:
+"version", version, published }` comes from the page store's `onVersion` (a
+bot's revision, the person's own edit, a publish, Keep updated); `{ change:
+"data", sources, connectors, audience }` from every refresher through
+`pageDataChanged` (today the published pages' data schedule,
+`server/index-leaves/pageDataRefreshHost.ts`, on an interval run). Each stream
+hears it only when its reader may read the page
+(`server/pages/page-changed-audience.ts`, `pageReader` set on the stream from
+`pageReaderFor`, judged before the admin short-circuit): the person and their
+editors every version and their own data; the organization, invited people and
+teams and the bot's Library a published version only; a page shared by link
+alone names nobody else. An open page (`usePageLiveUpdates`,
+`src/lib/page-live-updates.ts`; iOS `PageSurfaceView` through
+`.sagaxPageChanged`) asks the page again with its own rights on a version, and
+draws it in place without a flash (`PageFrameSwap`: the old drawing stays over
+the new one until it loaded). New data goes into the frame when the page
+watches it (its bridge names its subscriptions in its hello, `watch`), else the
+page is drawn again at the same place. The app's preview frame posts
+`sagax-page-typing` while a field differs from what the page drew: a new
+drawing then waits behind the quiet line (`PageUpdatedLine`, Reload). No
+model call: a live update re-reads only what the page reads. Tests:
+`server/pages/page-changed.test.ts`, `src/components/PageViewer.live.dom.test.ts`,
+iOS `PageLiveUpdateTests`.
+
+A page that refreshes itself raises the same frame (D-20261211-001,
+D-20261211-002): each run that stores new data is one `{ change: "data",
+audience }` for its person (`server/pages/page-source-store.ts`
+`onPageChanged`), a new document one `{ change: "version" }`. Its person's
+open reader reads the data with their own rights and hands it to the page's
+wrapper (`src/components/PageSource.tsx`), which relays it to the frame
+(`sagax-artifact-data`); the frame is not drawn again. Its reading link
+follows it on the link's own stream, scoped to that one page, for whoever
+may read the link, signed in or not: `GET /pages/live/<token>` (an
+`event: page.changed` with `{ change: "data" }` only, no id, no person;
+`PageLive.joinLink`) and `GET /pages/data/<token>` (the stored last data,
+D-20261210-033), both before the gate with the wrapper's own checks
+(`server/routes/published-page-link-live.ts`). The bar of the reading link
+(`src/page-reader/source-data.ts`) reads the data on each change and hands
+it to the frame. Nothing runs for a reader. Tests:
+`server/pages/page-source-live.test.ts`, `src/components/PageSource.dom.test.ts`,
+`src/page-reader/source-data.test.ts`.
 
 ## Pages: audience, pin, co-edit, kept up to date
 
@@ -780,8 +866,55 @@ words mean the same thing, and `propose_page` is the tool. Rules:
 - The words (`src/locales/apps-naming.test.ts`): what a bot makes in Sagax is
   a "page" ("Sagax page" beside a Claude artifact); strings that say "app"
   stay; no string calls it an "Artifact".
-- Next lots: move the stored artifacts into the page registry, one refresh
-  mechanism, the same bar and share on every entry, the native surfaces.
+- 2026-12-10 (M-20261210-003, "only pages"): one store, the page registry.
+  - A page that refreshes itself is a record of `published-pages.json` under
+    an `art_` id, private to its person (draft, no link), with `selfRefresh`
+    (source, interval), `pinned` (the favorite) and `window` (popped,
+    bounds). `server/pages/page-source-store.ts` answers the artifact store's
+    interface over the registry, so the routes of older clients
+    (`/api/artifacts`, `/api/bots/:id/artifacts/...`), the chat card, the
+    stills and the refresher read and write pages. Its last run and data sit
+    beside the index (`page-sources.json`).
+  - One refresher: `server/pages/page-source-refresh.ts` (moved from
+    `server/artifacts/artifact-refresh.ts`), the artifact store's pause after
+    three failures; its pass also runs the published pages' declared data
+    (`page-data-refresh.ts` has no timer of its own).
+  - A self-refreshing page's frame carries the data bridge
+    (`window.sagax.data`, `onData`). Shared (a link, the organization, an
+    invitation, the bot's Library), its readers read the source's stored
+    last data, read only, as of its last refresh (D-20261210-033, "Les
+    dernières données"): nothing runs for them. Its wrapper relays the new
+    data its parent app posts (`sagax-artifact-data`) down to the frame
+    (`WRAPPER_DATA_RELAY_SOURCE`).
+  - One place for every page (D-20261211-001): on desktop and web a page
+    that refreshes itself opens in the page reader like any page (the chat
+    card, the Library, My apps, the palette, a window: `ArtifactsHost` and
+    `openPage`), with Share, Refresh now, its refresh state and its versions
+    there (`src/components/PageSource.tsx`); its reader holds the refresh
+    lease and feeds the wrapper's relay. The artifact side panel, its own
+    Library surface and its own window body are gone; a window a bot popped
+    out under the page's id draws the page reader too.
+  - One cap (D-20261210-034, "Un seul plafond", `server/pages/page-room.ts`):
+    a self-refreshing page counts in the person's, the bot's and the
+    server's pages and bytes like any page; there is no cap of its own. A
+    store moved in above the cap keeps every page; only a new page is
+    refused.
+  - The catalogue (`?catalog=1`, `GET /api/pages/art_...`) gives a person's
+    own self-refreshing page as the page list gives any of their pages
+    (the registry's version numbers, its sharing), with its `artifact`
+    beside it; iPhone and iPad draw its row as the page card and list it in
+    the Library from the catalogue.
+  - At start, `server/pages/page-source-migration.ts` moves `artifacts.json`
+    into the registry once (same ids, owner, every kept document as a
+    version, data, refresh state, pin, window), then renames it
+    `artifacts.json.moved`. Idempotent and resumable.
+  - Tools: `propose_page` takes `source`, `interval_seconds`, `paused` (and
+    revises an `art_` page by its `page_id`); `list_pages` and `delete_page`
+    reach this bot's pages for this conversation's person only
+    (`server/routes/page-list-tools.ts`). `save_artifact`, `update_artifact`,
+    `list_artifacts` and `delete_artifact` left the list and stay callable
+    (`RETIRED_AGENT_TOOLS`). In a room, `propose_page` (html) makes the page
+    with the page store, private to whoever asked.
 
 ## Artifacts: saved widgets that refresh without a turn (2026-10-16)
 
@@ -801,27 +934,26 @@ A bot saves a widget as an artifact (`save_artifact`, `update_artifact`,
   `SagaxArtifactChatCard`, `server/artifacts/artifact-chat-card.ts`). A later
   update patches title and rev on that row; never a second card for the same
   id. Open on the side uses `openArtifact`; Window uses `openArtifactWindow`.
-  Share and Open in tab stay disabled until a publish path exists. Live
+  Share is the page reader's (D-20261211-001): the card draws no greyed
+  Share or Open in tab. Live
   `show_html` rows (`AppMessage`) keep a capped `history` and the same kind of
   compact toolbar (versions, Updated flash).
-- 2026-10-28 / 2026-11-27: an artifact opens beside the chat in the shared
-  docked panel (`ArtifactSidePanel`, `openArtifact`) or in its own system
-  window (`openArtifactInOwnWindow` / `openArtifactWindow`,
-  electron/artifact-window.mjs, one per artifact); browser: a new tab on
-  `/artifact-window#bot=…&artifact=…`. Detach and Dock to side switch between
-  them. No internal floating panel (removed 2026-10-28; floating-windows.ts
-  stays for the terminal). `popped` = open in its window; reconcile reopens
-  them at start with `focus: false`. Window ids `page:<id>` on the same bridge
+- 2026-12-11 (D-20261211-001): `openArtifact` and `openArtifactWindow` open
+  the page reader (`openPage`): over its conversation, else the page's own
+  window. The docked `ArtifactSidePanel` and the artifact window body are
+  gone. `popped` still reopens, at start with `focus: false`, a window a bot
+  set, which draws the page reader. Window ids `page:<id>` on the same bridge
   are page windows: `isPageWindowId`, ignored on close and by reconcile.
   Tests: `src/components/artifacts/artifact-windows.test.ts`,
-  `SagaxArtifactChatCard.dom.test.ts`, `server/artifacts/artifact-chat-card.test.ts`.
+  `ArtifactsHost.dom.test.ts`, `SagaxArtifactChatCard.dom.test.ts`,
+  `server/artifacts/artifact-chat-card.test.ts`.
 - A bot reaches only its own artifacts: the bot is the turn capability's,
   never the body's. On a server with private threads a member sees only the
   artifacts saved from their own conversations.
 - The widget renders in the chat widgets' sandbox (`allow-scripts` only,
   opaque origin, the no-network CSP). Data reaches it by `postMessage`
   (`sagax-artifact-data`); the bridge accepts only its parent.
-- A refresh is never a model turn. `server/artifacts/artifact-refresh.ts` re-runs a
+- A refresh is never a model turn. `server/pages/page-source-refresh.ts` re-runs a
   source only while the artifact is open (a watch lease) or a favorite, two
   at once, 30 seconds each, and pauses it after 3 failures in a row.
 - `server/artifacts/artifact-sources.ts` decides what may run with nobody there, on
@@ -872,10 +1004,11 @@ id, from `artifacts.json`. `published-pages.json` never holds it.
   without the catalogue it joins the two lists itself). The Library tab
   reads that one list (`usePagesWhere`), draws a former artifact with the
   page mark and its own menu, and opens it through the Library page path
-  (`setLibraryPage`, kind `artifact`, `ArtifactPageSurface`). My apps shows
-  the person's own under "Not published yet" (one someone else asked the
-  bot for stays in that bot's Library) and opens it in place on the same
-  surface.
+  (`setLibraryPage`, kind `artifact`) in the page reader (D-20261211-001).
+  My apps shows the person's own under "Not published yet" (one someone
+  else asked the bot for stays in that bot's Library) and opens it in place
+  in the page reader. iPhone and iPad Settings > Pages lists them from the
+  catalogue too (`PublishedPagesRules.myPages`).
 
 Tests: `server/routes/page-catalog.test.ts`, `src/lib/page-catalog.test.ts`,
 `src/lib/library-items.test.ts`,
@@ -908,11 +1041,16 @@ in the conversation (`claudeAccountForPrincipal`). Rules:
   text (tags dropped), cached 60 s per (person, url); a publish drops it.
 - A published owned page is tracked per person (`DATA_DIR/claude-artifacts.json`)
   and creates, once and lazily, the person's ACTIVE routine "Commentaires des
-  artefacts" (every 15 min, runAs that person). Its pre-check is code
+  artefacts" (every 60 min, runAs that person). Its pre-check is code
   (`{kind: "code", check: "claude_artifact_comments"}`,
-  server/routines/routine-precheck.ts): it reads the comment threads and wakes
-  the bot only on `sent_to_claude` or `awaiting_reply` threads, with their
-  text in the untrusted watch fence.
+  server/routines/routine-precheck.ts): it reads the comment threads of every
+  watched page in one `claude -p` (server/claude-artifacts/comments-check.ts),
+  books that session as the routine's usage, and wakes the bot only on
+  `sent_to_claude` or `awaiting_reply` threads, with their text in the
+  untrusted watch fence. A page published and last commented more than 14 days
+  ago is forgotten; publishing it again tracks it again. A routine still on
+  the 15 minutes the product first set moves to the hour on its next run; a
+  schedule the person changed stays [D-20261210-015].
 
 
 ## Private page actions

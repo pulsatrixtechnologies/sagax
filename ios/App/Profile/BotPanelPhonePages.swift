@@ -533,7 +533,7 @@ struct BotPermissionsSection: View {
             }
         }
         // #2048: remembered publish target (page / artifact surface).
-        if edits("pageTargetDefault") {
+        if edits("pageTargetDefault") && PageTargetDefaultChoice.offersChoice {
             Section {
                 Picker("Publish target", selection: Binding(get: { current.pageTargetDefault ?? "" }, set: { value in
                     guard value != (current.pageTargetDefault ?? "") else { return }

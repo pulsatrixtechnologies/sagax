@@ -37,6 +37,7 @@ import {
   type CallBrainEndpoint,
 } from "../server/voice/call-brain.ts";
 import type { EffortLevel } from "../shared/model-selection.ts";
+import { percentile } from "../shared/percentile.ts";
 
 /** Call lines a person says to a bot, English and French. */
 export const CALL_LINES = [
@@ -138,12 +139,6 @@ export interface TurnTiming {
   /** what the call says of the answer */
   answer?: string;
 }
-
-const percentile = (values: number[], p: number) => {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)]!;
-};
 
 export function summary(values: number[]) {
   return { median: percentile(values, 50), p90: percentile(values, 90), worst: values.length ? Math.max(...values) : null };

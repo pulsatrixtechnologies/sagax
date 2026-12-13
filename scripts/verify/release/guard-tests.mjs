@@ -38,6 +38,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * mascots drawn in every surface (#4131). */
 export const UI_GUARD_TESTS = [
   "src/lib/motion.test.ts",
+  "scripts/testing/motion-tokens.guard.test.ts",
   "src/components/touch-actions.test.ts",
   "src/components/window-drag.layout.test.ts",
   "src/components/settings/settingsPlacement.test.ts",

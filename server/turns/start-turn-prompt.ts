@@ -3,7 +3,9 @@
 // Never imports server/index.ts.
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { turnTracePayloadHash } from "./turn-trace.ts";
-import { FEEDBACK_PROMPT, IMAGE_PROMPT, routineExecutionPromptFor } from "../system-prompt.ts";
+import { agentsListingEnv } from "../drivers/agents-listing.ts";
+import { toolPurposeLines } from "../drivers/agents-tool-cues.ts";
+import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { compactBotLast, localModelPrompt } from "../context/compact-prompt.ts";
@@ -15,6 +17,8 @@ import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { peerLimitRetryFor } from "./peer-limit-retry.ts";
+import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-suggestions.ts";
+import { appMentionPrompt } from "../../shared/app-mentions.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
 export function createPromptStartTurn(host: StartTurnHost) {
@@ -49,7 +53,6 @@ export function createPromptStartTurn(host: StartTurnHost) {
     computerSkippedNote,
     coordinationSystemInstructions,
     coordinator,
-    customMcpPrompt,
     mcpServersOff,
     devPodsPrompt,
     devPodsThreads,
@@ -64,6 +67,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     isLocalModelId,
     lightenColdPrompt,
     limitFailover,
+    limitScopeFor,
     localVmMode,
     longCommandsPrompt,
     markWorkspaceUse,
@@ -92,6 +96,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     refreshStreamDigests,
     resolveComputerPromptKind,
     richOutputPrompt,
+    followUpPreference,
     roomHandoffProblem,
     rulesSystemPrompt,
     runningTurnEngines,
@@ -199,7 +204,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "cloud-home", label: "OMB Cloud", text: "" },
       // gated on the integration, not the key: the hint only goes to a
       // bot whose driver actually mounted the tools
-      { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(state.integrations.custom ?? {}), mcpServersOff(state.bot), state.mcpLeftOut ?? []) + githubWithheldPrompt(state.githubWithheld) + mcpStartingPrompt(state.mcpStarting) },
+      // every server named by name in "mcp"; what holds for this turn only (a
+      // server starting, off or left out) in "mcp-state" (D-20261210-015)
+      ...mcpPromptParts(Object.keys(state.integrations.custom ?? {}), { off: mcpServersOff(state.bot), leftOut: state.mcpLeftOut ?? [], starting: state.mcpStarting, notes: githubWithheldPrompt(state.githubWithheld) + mcpStartingPrompt(state.mcpStarting) }),
       { id: "perspicax", label: "Perspicax", text: state.perspicaxPrompt },
       // #3351: the one connector list, the same for this person on every engine
       { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(state.liveBot ?? state.bot, state.instance, state.speaker, { level: promptApprovalLevel, perspicaxConventions: hasPerspicaxConventions(state.perspicaxPrompt), threadId: state.threadId, agents: Boolean(state.integrations.agents), toolScope: state.toolScope, ...(state.connectorPlan ? { plan: state.connectorPlan } : {}) }) },
@@ -235,6 +242,12 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "profile", label: "Profile changes", text: state.profilePrompt },
       { id: "learn", label: "Skill authoring", text: state.learnPrompt },
       { id: "rich-output", label: "Rich output", text: richOutputPrompt((state.liveBot ?? state.bot).emailDrafts !== false) },
+      // Filled once the turn's listing is known. Guessing deferral here named
+      // tools the listing loads whole, and dropped the rest.
+      { id: "tool-cues", label: "Tool purposes", text: "" },
+      followUpPromptPart(!state.coldPrompt && !state.opts?.unattended && !state.userMessage?.aiClient &&
+        (state.speaker?.origin === "operator" || (state.speaker?.origin === "person" && Boolean(state.speaker.principalId))) &&
+        followUpPreference?.enabled(state.speaker.principalId) === true),
       { id: "dev-pods", label: "Coding view", text: devPodsPrompt(devPodsThreads.isOn(state.threadId)) },
       { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(state.bot.section) },
       { id: "team-memory", label: "Team memory", text: teamMemoryPromptFor(state.bot) + (state.integrations.agents ? teamMemoryToolPrompt() : "") },
@@ -258,6 +271,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "playbooks", label: "Playbooks", text: state.coldPrompt ? "" : state.packagePlaybooks },
       { id: "webhook", label: "Webhook provenance", text: state.opts?.automationSource === "webhook" ? WEBHOOK_PROMPT : "" },
       { id: "mentions", label: "Mentions", text: state.boundedCoordination && state.tagged.length ? `The user named these existing teammates: ${state.tagged.map((b: any) => uniquePeerName(b, state.sectionPeers) ? peerName(b.name) : `${peerName(b.name)} (${b.id})`).join(", ")}. Use coordinate_bots when their contribution is needed (a unique name works as its bot_ids entry), with relay=true when the user only wants one teammate's own answer passed back; do not substitute native helper agents for these bots.` : mentionPrompt(state.tagged) },
+      { id: "app-mentions", label: "Preferred apps", text: appMentionPrompt(state.preferredApps ?? []) },
       // #4901: a Heavy turn's team found this; the Leader (this turn) writes the one answer
       { id: "heavy-team", label: "Team of Experts", text: state.heavyNotes ?? "" },
       // a voice call: the phone-call instruction (server/voice/voice-call-prompt.ts)
@@ -271,19 +285,22 @@ export function createPromptStartTurn(host: StartTurnHost) {
     if (!state.warmOnly) turnTrace(state.threadId, "prompt-sections");
     const localRoutes = localModelPrompt({ compact: wantsCompact, driverKind: state.instance.driverKind, model: state.model });
     const promptRefs = promptReferencesAvailable(Boolean(state.integrations.agents), state.toolScope);
+    const publishPrompt = () => {
+      state.builtPrompt = buildSystemPrompt(state.persona, state.liveBot?.soul ?? state.bot.soul ?? "", state.coldPrompt ? lightenColdPrompt(state.promptParts) : state.promptParts, state.stablePrompt || state.instance.driverKind === "claudeAgent"
+        ? new Set([
+          ...(state.instance.driverKind === "claudeAgent" ? CLAUDE_REUSE_VOLATILE_SECTIONS : []),
+          ...(state.stablePrompt ? COMPACT_VOLATILE_SECTIONS : []),
+        ])
+        : undefined);
+      // #6572: the long standing rules and the connector rules leave the fixed
+      // prompt for a route. The security policy stays inline.
+      if (localRoutes && promptRefs) state.builtPrompt = localStandingRoutes(state.builtPrompt);
+      const ordered = state.stablePrompt ? compactVolatileOrder(state.builtPrompt) : state.builtPrompt;
+      // #1276: on a local model a new bot shares the cache of the others
+      state.prompt = wantsCompact && state.instance.driverKind === "piAgent" ? compactBotLast(ordered) : ordered;
+    };
     state.promptParts = onDemandPromptParts(state.promptParts, promptRefs, { local: localRoutes });
-    state.builtPrompt = buildSystemPrompt(state.persona, state.liveBot?.soul ?? state.bot.soul ?? "", state.coldPrompt ? lightenColdPrompt(state.promptParts) : state.promptParts, state.stablePrompt || state.instance.driverKind === "claudeAgent"
-      ? new Set([
-        ...(state.instance.driverKind === "claudeAgent" ? CLAUDE_REUSE_VOLATILE_SECTIONS : []),
-        ...(state.stablePrompt ? COMPACT_VOLATILE_SECTIONS : []),
-      ])
-      : undefined);
-    // #6572: the long standing rules and the connector rules leave the fixed
-    // prompt for a route. The security policy stays inline.
-    if (localRoutes && promptRefs) state.builtPrompt = localStandingRoutes(state.builtPrompt);
-    const ordered = state.stablePrompt ? compactVolatileOrder(state.builtPrompt) : state.builtPrompt;
-    // #1276: on a local model a new bot shares the cache of the others
-    state.prompt = wantsCompact && state.instance.driverKind === "piAgent" ? compactBotLast(ordered) : ordered;
+    publishPrompt();
     // #4527: every engine's turn is counted in its conversation's session
     // (server/tools/tool-keep.ts) for the person it acts for; the verdict is
     // the session's, frozen. A tool the prompt, the tool selection or a rule
@@ -316,6 +333,21 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // what the turn offers is recorded in the session
     const listingEngine = { driverKind: state.instance.driverKind, compactPrompt: Boolean(state.compactPrompt) };
     if (state.integrations.agents) state.integrations.agents = withKeptAgentsListing(state.integrations.agents, sessionLeftOut ?? [], listingEngine);
+    // Purposes follow the listing this turn mounts. The first pass stays
+    // empty so those names do not change what is left out or pinned.
+    if (state.integrations.agents) {
+      const listingEnv = agentsListingEnv({
+        env: state.integrations.agents.env ?? {},
+        driverKind: state.instance.driverKind,
+        compact: state.compactPrompt?.agents,
+        knownUse: state.agentsKnownUse,
+        guestConfined: state.guestConfined,
+        tools: state.instance.config?.tools,
+      });
+      const cues = toolPurposeLines(listingEnv);
+      state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);
+      publishPrompt();
+    }
     // lot D: each connector's gate lists every tool but the ones this
     // session leaves out, and notes what it offered for the next count
     if (state.integrations.custom) state.integrations.connectorsKept = keptConnectors(state.bot.id, state.toolKeepPerson, Object.keys(state.integrations.custom), sessionLeftOut ?? [], listingEngine);
@@ -323,7 +355,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       offerAgentsCatalog(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.agents);
       offerConnectorCatalogs(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.connectorsKept);
     }
-    turnPromptBytes.set(state.threadId, { stable: Buffer.byteLength(state.prompt.stable), volatile: Buffer.byteLength(state.prompt.volatile) });
+    turnPromptBytes.set(state.threadId, turnPromptMetadata(state.prompt));
     const catalogBytes = toolDefinitionBytes(state.integrations.agents?.env);
     const buckets = measureContextBuckets({
       sections: state.prompt.sections,
@@ -368,17 +400,21 @@ export function createPromptStartTurn(host: StartTurnHost) {
       });
     }
     runningTurnEngines.set(state.threadId, state.instance);
-    if (!state.warmOnly) limitFailover.noteDispatch(state.threadId, {
-      botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
-      payer: autoPayerKey(state.bot, state.speaker), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
-      // A `host::model` row, or an engine pointed at a server on this network
-      // ("Another server"): neither has a usage limit, so its 429 is a busy
-      // queue and the failover must never put the person's message off (#5933).
-      ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
-      ...(state.fastDetour ? { detour: true as const } : {}),
-      ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
-      ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
-    });
+    if (!state.warmOnly) {
+      const payer = autoPayerKey(state.bot, state.speaker);
+      const scope = limitScopeFor(payer, state.instance.instanceId);
+      limitFailover.noteDispatch(state.threadId, {
+        botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
+        payer, ...(scope ? { scope } : {}), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
+        // A `host::model` row, or an engine pointed at a server on this network
+        // ("Another server"): neither has a usage limit, so its 429 is a busy
+        // queue and the failover must never put the person's message off (#5933).
+        ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
+        ...(state.fastDetour ? { detour: true as const } : {}),
+        ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
+        ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
+      });
+    }
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,
     // decide again from what is actually sent — except on a continuation

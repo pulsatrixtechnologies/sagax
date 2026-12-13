@@ -338,3 +338,37 @@ describe("#4250: a run's needs-you ring goes through tellPerson", () => {
     }
   });
 });
+
+// A plain success may have no new chat row. Only the earlier report question expires.
+it("retires a superseded routine question without answering any open card", () => {
+  const w = world("normal", { routineId: "digest", scheduledFor: 80, output: "All clear" });
+  const prior = (id: string, routineId: string, scheduledFor: number, kind = "question") => ({
+    id, kind: "routine.run", routineRun: { runId: id, routineId, scheduledFor, status: "completed" },
+    attention: { kind, routineRunId: id, sourceMessageId: `run:${id}`, items: [{ text: "Which draft?" }] },
+  });
+  const keep = [prior("other", "weekly", 40), prior("future", "digest", 90), prior("manual", "digest", 50, "human"),
+    { ...prior("choice", "digest", 60), kind: "options", card: { requestId: "choose" } }];
+  w.rows.push(prior("old", "digest", 30), ...keep);
+  w.sync();
+  expect(w.rows[0]?.attention).toMatchObject({ handledAt: expect.any(Number) });
+  expect(w.rows.slice(1)).toEqual(keep);
+});
+
+// A quiet check supersedes its old notice, never a question or a newer run.
+it("settles only an older statement from the same routine on a quiet success", () => {
+  const w = world("normal", { routineId: "garden", scheduledFor: 80, startedAt: 80, quiet: true, output: "" });
+  function notice(id: string, text: string, routineId = "garden", startedAt = 40) {
+    const routineRun = { runId: id, routineId, startedAt };
+    return { id, kind: "routine.run", routineRun, attention: { routineRunId: id, kind: "failure", items: [{ text }] } };
+  }
+  const question = {
+    ...notice("question", "Which folder?"),
+    routineRun: { runId: "question", routineId: "garden", scheduledFor: 1, status: "completed" },
+    attention: { kind: "question", sourceMessageId: "run:question", items: [{ text: "Which folder?" }] },
+  };
+  w.rows.push(notice("old", "Connection unavailable"), notice("ask", "Which folder?"), question,
+    notice("different", "Disconnected", "forest"), notice("future", "Disconnected", "garden", 90));
+  w.sync();
+  expect(w.rows[0]?.attention).toHaveProperty("handledAt");
+  for (const row of w.rows.slice(1)) expect(row.attention).not.toHaveProperty("handledAt");
+});

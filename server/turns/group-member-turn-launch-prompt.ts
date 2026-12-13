@@ -1,14 +1,16 @@
 // @ts-nocheck
 // #1383: room-member launch, system prompt. Never imports server/index.ts.
+import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { picturesNotAttached } from "../media/office-media.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
-import { IMAGE_PROMPT } from "../system-prompt.ts";
+import { IMAGE_PROMPT, mcpPromptParts } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, onDemandPromptText, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { roomPeopleLine } from "../rooms/room-ask-cards.ts";
+import { currentRoomPlan, roomPlanExcerpt } from "../rooms/room-plan-versions.ts";
 import { localModelPrompt } from "../context/compact-prompt.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
@@ -42,7 +44,6 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     compactVolatileOrder,
     computerPrompt,
     coordinator,
-    customMcpPrompt,
     mcpServersOff,
     docsIndexPrompt,
     effectiveBotOwner,
@@ -57,6 +58,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     githubWithheldPrompt,
     mcpStartingPrompt,
     groupMemorySystemPrompt,
+    followUpPreference,
     groupMemoryWritable,
     groupTurnCwd,
     holdBotMemoryPlain,
@@ -106,6 +108,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     workspaceCwdPrompt,
     workspaceLocationsPrompt,
     cfg,
+    DATA_DIR,
   } = host;
 
   return async function buildRoomMemberPrompt(ctx: GroupMemberTurnCtx) {
@@ -143,6 +146,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     roomPeopleLine(roomPeopleOf(readyGroup)),
     readyGroup.bulletin.trim() && `Room bulletin (shared instructions for everyone):\n${readyGroup.bulletin.trim()}`,
     `Reply as yourself, briefly and conversationally. To bring a teammate in, mention them like @Name  -  they'll see the conversation and respond.`,
+    DATA_DIR && groupId ? roomPlanExcerpt(currentRoomPlan(DATA_DIR, groupId)) : "",
     outsideRoom.length > 0 && referenceText(roomPeerRosterSystemPrompt(outsideRoom)),
     integrations.agents && referenceText(CREDENTIAL_PROMPT + REACTION_PROMPT + (bot.memeReplies !== "off" ? MEME_PROMPT : "") + IMAGE_PROMPT + (orchestration && !orchestration.roomHandoffId && !roomPeerHop ? THREADS_PROMPT : "")).trim(),
     integrations.agents && (!orchestration || orchestration.roomHandoffId) && "For actual Sagax teamwork, discover IDs with list_room_targets and use coordinate_bots for advice or work in this or another room. Do not substitute native coding helpers for these named bots. Consult only when needed to make a decision; no discussion step is mandatory. Give concrete responsibilities, exact accessible paths and acceptance checks. End your turn after assigning; busy teammates queue and results automatically resume you. When they return, finish the requested verification and give the user one final answer. Native helper names are not evidence that a Sagax teammate participated. Plain @mentions are only for conversational replies in this room.",
@@ -281,7 +285,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     { id: "files", label: "File locations", text: workspace ? workspaceLocationsPrompt(bot.id, cwd, readyBot.cwd, { attachFile: Boolean(integrations.agents) && !HOSTED_WORKSPACE, ...(roomStable ? { cwdElsewhere: true } : {}), serverFiles: roomServerFiles, environmentFolder: roomEnvironmentFolder }) : "" },
     { id: "files-cwd", label: "Current working folder", text: roomStable && workspace && roomServerFiles ? workspaceCwdPrompt(cwd) : "" },
     { id: "shell", label: "Long-running commands", text: workspace ? longCommandsPrompt(roomComputerPromptKind) : "" },
-    { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}), mcpServersOff(bot), roomMcpLeftOut ?? []) + githubWithheldPrompt(roomGithubWithheld) + mcpStartingPrompt(roomMcpStarting) },
+    ...mcpPromptParts(Object.keys(integrations.custom ?? {}), { off: mcpServersOff(bot), leftOut: roomMcpLeftOut ?? [], starting: roomMcpStarting, notes: githubWithheldPrompt(roomGithubWithheld) + mcpStartingPrompt(roomMcpStarting) }),
     { id: "perspicax", label: "Perspicax", text: roomPerspicaxPrompt },
     // #3351: the one connector list, the same text as the person's direct turn
     { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(readyBot, instance, roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" }, { level: roomPromptLevel, perspicaxConventions: hasPerspicaxConventions(roomPerspicaxPrompt), agents: Boolean(integrations.agents), toolScope: roomToolScope, ...(ctx.roomConnectorPlan ? { plan: ctx.roomConnectorPlan } : {}) }) },
@@ -298,6 +302,8 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     { id: "browser", label: "Browser", text: integrations.browser ? BUILT_IN_BROWSER_SYSTEM_PROMPT + myChromePromptFor(bot, threadId) : "" },
     { id: "data", label: "Data", text: integrations.data ? BUILT_IN_DATA_SYSTEM_PROMPT : "" },
     { id: "recall", label: "Recall", text: integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" },
+    followUpPromptPart(!roomRoutineSpeaker(threadId) && !orchestration?.roomHandoffId &&
+      followUpPreference?.enabled(roomSpeakerId) === true),
     teamAvailabilityPart(outsideRoom),
     { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
     { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },

@@ -1,24 +1,22 @@
 import { useEffect, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { DescribedRow, FoldRow, PILL, PillSelect, SettingsGroup } from "../SettingsPrimitives";
 import { ExternalLinkPill, StatusText } from "./SettingsPatterns";
 
-const FISH_MODELS = [
-  { value: "s2.1-pro", label: "voice.fish.modelPro" },
-  { value: "s2.1-pro-free", label: "voice.fish.modelFree" },
-] as const;
-type FishModel = (typeof FISH_MODELS)[number]["value"];
+import { FISH_TTS_MODELS, type FishTtsModel as FishModel } from "../../../shared/fish-models";
 
 const INPUT_CLASS = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none";
 const SAVE_CLASS = cn(PILL, "shrink-0 disabled:cursor-not-allowed");
 
 /** Non-secret options of voice providers, independent of the person's choice. */
 export function VoiceProviderOptions({ installation = false, children }: { installation?: boolean; children?: React.ReactNode }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const tts = state.config?.tts;
   const [serverUrl, setServerUrl] = useState("");
   const [model, setModel] = useState("");
@@ -76,7 +74,10 @@ export function VoiceProviderOptions({ installation = false, children }: { insta
             ariaLabel={t("voice.fish.model")}
             disabled={savingFishModel}
             onChange={(next) => saveFishModel(next)}
-            options={FISH_MODELS.map((option) => ({ value: option.value, label: t(option.label) }))}
+            options={FISH_TTS_MODELS.map(value => ({
+              value,
+              label: value === "s2.1-pro" ? t("voice.fish.modelPro") : t("voice.fish.modelFree").replace("s2.1-pro-free", value),
+            }))}
           />
         </DescribedRow>
 

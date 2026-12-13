@@ -47,7 +47,7 @@ export type ClaudePermissionBroker = {
   socketPath: string;
   close: () => void;
   pause: () => void;
-  answer: (id: string, behavior: "allow" | "deny" | "answer", message?: string, always?: boolean) => boolean;
+  answer: (id: string, behavior: "allow" | "deny" | "answer", message?: string, always?: boolean, source?: "auto") => boolean;
   /** In-process ask (stdio can_use_tool). Same card path as the socket. */
   hostAsk: (ask: Ask) => Promise<{
     behavior: AskBehavior;

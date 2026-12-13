@@ -55,6 +55,7 @@ describe("AboutDialog", () => {
     setLocale("fr");
     const fr = renderToStaticMarkup(createElement(AboutDialog, { open: true, onClose: () => {} }));
     expect(fr).toContain(">Licence<");
+    // The About credit stays, so the French line shows it.
     expect(fr).toContain("Basé sur OpenMausBot");
     expect(renderToStaticMarkup(createElement(AboutDialog, { open: false, onClose: () => {} }))).toBe("");
   });

@@ -55,6 +55,14 @@ public struct IncomingAsker: Hashable, Sendable {
     }
 }
 
+/// What a names line says before its names: a request this bot received
+/// ("Asked by"), or the answer to one whose request is not on this page
+/// ("Answer from", the desktop's `answerFrom`, src/lib/incoming-line.ts).
+public enum IncomingVerb: String, Hashable, Sendable {
+    case askedBy
+    case answerFrom
+}
+
 /// One request the line folds, with what came back.
 public struct IncomingExchange: Hashable, Sendable, Identifiable {
     public var id: String
@@ -70,6 +78,10 @@ public struct IncomingExchange: Hashable, Sendable, Identifiable {
     /// it as data: said in the reader's language (HandoffOutcomeWords),
     /// never the row's stored English name.
     public var outcome: HandoffOutcome? = nil
+    /// [M-20261210-002] The bot that did the work, as its result row names
+    /// it (`from`), else the work thread's bot; nil for a copy or a phone line.
+    public var worker: IncomingAsker? = nil
+    public var verb: IncomingVerb = .askedBy
 }
 
 /// The names line of a burst of received requests.
@@ -107,6 +119,21 @@ public struct IncomingLine: Hashable, Sendable {
     /// so as data (a request that says it keeps a line of its own).
     public var outcome: HandoffOutcome? {
         exchanges.count == 1 ? exchanges[0].outcome : nil
+    }
+
+    public var verb: IncomingVerb { exchanges[0].verb }
+
+    /// The bot whose work a single request was.
+    public var worker: IncomingAsker? {
+        exchanges.count == 1 ? exchanges[0].worker : nil
+    }
+
+    /// [D-20261210-007] A single request that expired on a question nobody
+    /// answered, with the bot that asked that question: the line quotes the
+    /// question and offers Answer now (HandoffQuestion).
+    public var awaited: (outcome: HandoffOutcome, worker: IncomingAsker)? {
+        guard let outcome, HandoffQuestion.isAwaited(outcome), let worker, worker.botId != nil else { return nil }
+        return (outcome, worker)
     }
 
     /// The state said after a single request that left no answer.
@@ -198,6 +225,33 @@ public enum IncomingLines {
         return out
     }
 
+    /// [M-20261210-002] The result a teammate's work brought back to a
+    /// conversation (a direct one: its work thread named by `threadRef`,
+    /// never a room's). Whose receipt is not on the page reads as its own
+    /// line, "Answer from [face] Beta" (the desktop's `answerFrom`).
+    public static func isHandoffResult(_ message: Message) -> Bool {
+        message.kind == .activity && message.threadRef != nil && message.roomRequest?.phase == "result" && message.roomRequest?.id != nil
+    }
+
+    /// How a result row says its work ended: its record, for work that did
+    /// not complete; nil for a completed one and a row stored before it.
+    static func unfinished(_ result: Message?) -> HandoffOutcome? {
+        guard result?.tool?.ok == false, let outcome = result?.tool?.outcome, outcome.isUnfinished else { return nil }
+        return outcome
+    }
+
+    /// The exchange of an answer whose request is not on this page: named by
+    /// the bot that did the work, its record said in the reader's words.
+    public static func answer(_ message: Message) -> IncomingExchange {
+        let worker = IncomingAsker(botId: message.from?.botId ?? message.threadRef?.botId, name: message.from?.name ?? "", agent: false)
+        let outcome = unfinished(message)
+        return IncomingExchange(
+            id: message.id, asker: worker, at: message.at, request: nil,
+            reply: outcome == nil ? message.tool?.output ?? message.tool?.name : nil,
+            trace: message.tool?.ok == false ? "failed" : nil, outcome: outcome, worker: worker, verb: .answerFrom
+        )
+    }
+
     /// The exchange one row stands for.
     public static func exchange(_ message: Message, replies: [String: Message]) -> IncomingExchange {
         if let phone = phoneSource(message) {
@@ -212,11 +266,15 @@ public enum IncomingLines {
             let reply = message.tool?.handoffId.flatMap { replies[$0] }
             // work that did not complete and says so as data: no reply, and
             // the outcome in the reader's words instead of the English name
-            let outcome = reply?.tool?.ok == false ? reply?.tool?.outcome.flatMap { $0.isUnfinished ? $0 : nil } : nil
+            let outcome = unfinished(reply)
             let words = outcome == nil ? reply.flatMap { $0.tool?.output ?? $0.tool?.name } : nil
+            // who did the work: the result names it, else the work thread's bot
+            let worker = (reply?.from?.botId ?? message.threadRef?.botId).map {
+                IncomingAsker(botId: $0, name: reply?.from?.name ?? "", agent: false)
+            }
             return IncomingExchange(
                 id: message.id, asker: asker, at: message.at, request: message.tool?.input,
-                reply: words, trace: reply?.tool?.ok == false ? "failed" : nil, outcome: outcome
+                reply: words, trace: reply?.tool?.ok == false ? "failed" : nil, outcome: outcome, worker: worker
             )
         }
         let ask = message.relayAsk

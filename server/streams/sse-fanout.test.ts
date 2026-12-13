@@ -21,7 +21,7 @@ import {
 } from "./sse-fanout.ts";
 
 /** A fake client plus a handle on the drain listeners it queued. */
-type TestClient = SseFanoutClient & { drains: (() => void)[]; closes: number };
+type TestClient = SseFanoutClient & { drains: (() => void)[]; closes: number; aborts: number };
 
 function fakeClient(resOverrides: Partial<SseFanoutClient["res"]> = {}): TestClient {
   const drains: (() => void)[] = [];
@@ -29,7 +29,9 @@ function fakeClient(resOverrides: Partial<SseFanoutClient["res"]> = {}): TestCli
     backpressured: false,
     drains,
     closes: 0,
+    aborts: 0,
     close: () => { client.closes += 1; },
+    abort: () => { client.aborts += 1; },
     res: {
       writableLength: 0,
       write: () => true,
@@ -224,10 +226,26 @@ describe("deliverSseFrame", () => {
     expect(written).toEqual(["screen-1", "message-1"]);
   });
 
-  it("closes a client once buffered bytes exceed the bound, even for a durable event", () => {
+  it("cuts a client off once buffered bytes exceed the bound, even for a durable event", () => {
+    // The assertion changed: a gentle end left the stalled socket's queued
+    // bytes in memory. Past the bound the transport is destroyed instead.
     const client = fakeClient({ writableLength: SSE_MAX_BUFFERED_BYTES + 1 });
     expect(deliverSseFrame(client, "message", "message-1")).toBe("disconnected");
-    expect(client.closes).toBe(1);
+    expect(client.aborts).toBe(1);
+    expect(client.closes).toBe(0);
+  });
+
+  it("destroys the transport when the write itself crosses the bound", () => {
+    const client = fakeClient();
+    let buffered = SSE_MAX_BUFFERED_BYTES;
+    Object.defineProperty(client.res, "writableLength", { configurable: true, get: () => buffered });
+    client.res.write = () => {
+      buffered += 1;
+      return true;
+    };
+    expect(deliverSseFrame(client, "message", "message-1")).toBe("disconnected");
+    expect(client.aborts).toBe(1);
+    expect(client.closes).toBe(0);
   });
 
   it("resumes screen frames once the socket drains", () => {
@@ -268,6 +286,8 @@ describe("deliverSseFrame", () => {
       },
     });
     expect(deliverSseFrame(client, "message", "message-1")).toBe("disconnected");
+    expect(client.aborts).toBe(1);
+    expect(client.closes).toBe(0);
   });
 });
 
@@ -297,7 +317,17 @@ describe("openSseHeartbeat", () => {
       if (res.writableEnded) writesAfterEnd.push(chunk);
       return write(chunk);
     }) as typeof res.write;
-    return { res, errors, writesAfterEnd, recordErrors: () => res.on("error", (error) => errors.push(error)) };
+    // A paused socket's real queue is up to the OS. These tests report a
+    // chosen length so a liveness check is not cut off by the bound.
+    let buffered = 0;
+    Object.defineProperty(res, "writableLength", { configurable: true, get: () => buffered });
+    return {
+      res,
+      errors,
+      writesAfterEnd,
+      setBuffered: (bytes: number) => { buffered = bytes; },
+      recordErrors: () => res.on("error", (error) => errors.push(error)),
+    };
   }
 
   it("stops, and leaves, before ending the response when the session stops being live", async () => {
@@ -346,40 +376,100 @@ describe("openSseHeartbeat", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("ends a client past the buffer bound only after it left the fan-out and its heartbeat stopped", async () => {
+  it("destroys a client past the buffer bound only after it left the fan-out and its heartbeat stopped", async () => {
     const stream = await stalledStream();
     const fanout = new Set<SseFanoutClient>();
     let liveChecks = 0;
     const onClose = vi.fn(() => fanout.delete(client));
-    const atEnd: { inFanout: boolean; closes: number; liveChecks: number }[] = [];
-    const end = stream.res.end.bind(stream.res) as () => ServerResponse;
-    stream.res.end = (() => {
-      atEnd.push({ inFanout: fanout.has(client), closes: onClose.mock.calls.length, liveChecks });
-      return end();
-    }) as typeof stream.res.end;
+    const atDestroy: { inFanout: boolean; closes: number; liveChecks: number }[] = [];
+    const destroy = stream.res.destroy.bind(stream.res);
+    stream.res.destroy = ((error?: Error) => {
+      atDestroy.push({ inFanout: fanout.has(client), closes: onClose.mock.calls.length, liveChecks });
+      return destroy(error);
+    }) as typeof stream.res.destroy;
+    const lifecycle = openSseHeartbeat(stream.res, { everyMs: 10, live: () => ++liveChecks > 0, onClose });
     const client: SseFanoutClient = {
       res: stream.res,
       backpressured: false,
-      close: openSseHeartbeat(stream.res, { everyMs: 10, live: () => ++liveChecks > 0, onClose }),
+      close: lifecycle,
+      abort: () => lifecycle.abort(),
     };
     fanout.add(client);
     stream.recordErrors();
     await vi.waitFor(() => expect(liveChecks).toBeGreaterThan(1));
-    // How much of a stalled socket's queue stays in writableLength is up to
-    // the OS, so the response reports past the bound.
-    Object.defineProperty(stream.res, "writableLength", { value: SSE_MAX_BUFFERED_BYTES + 1 });
+    stream.setBuffered(SSE_MAX_BUFFERED_BYTES + 1);
 
     expect(deliverSseFrame(client, "message", "data: durable\n\n")).toBe("disconnected");
 
-    expect(atEnd).toEqual([{ inFanout: false, closes: 1, liveChecks }]);
+    expect(atDestroy).toEqual([{ inFanout: false, closes: 1, liveChecks }]);
+    expect(stream.res.destroyed).toBe(true);
     const checksAtEnd = liveChecks;
     client.close();
     client.close();
     await sleep(60);
-    expect(atEnd).toHaveLength(1);
+    expect(atDestroy).toHaveLength(1);
     expect(onClose).toHaveBeenCalledOnce();
     expect(liveChecks).toBe(checksAtEnd);
     expect(stream.writesAfterEnd).toEqual([]);
     expect(stream.errors).toEqual([]);
   });
+
+  it("still destroys the transport after a gentle close has started", async () => {
+    const stream = await stalledStream();
+    const onClose = vi.fn();
+    const close = openSseHeartbeat(stream.res, { everyMs: 60_000, live: () => true, onClose });
+    close();
+    expect(stream.res.writableEnded).toBe(true);
+    expect(stream.res.destroyed).toBe(false);
+    close.abort();
+    expect(stream.res.destroyed).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+// Both cadence tests need the same stream contract, including backpressure and teardown.
+function openTestHeartbeat(everyMs: number) {
+  const write = vi.fn(() => true);
+  const close = openSseHeartbeat({
+    write, end: vi.fn(), destroy: vi.fn(), writableLength: 0, destroyed: false, writableEnded: false, on: vi.fn(),
+  }, { everyMs, live: () => true, onClose: vi.fn() });
+  return { write, close };
+}
+
+it("only schedules heartbeat delays that Node can represent in whole milliseconds", () => {
+  vi.useFakeTimers();
+  const interval = vi.spyOn(globalThis, "setInterval");
+  try {
+    for (const [everyMs, expected] of [[2 ** 31, 15_000], [0.4, 15_000], [1, 1], [27.8, 27], [2 ** 31 - 1, 2 ** 31 - 1]] as const) {
+      const { close } = openTestHeartbeat(everyMs);
+      close();
+      expect(interval.mock.calls.at(-1)?.[1]).toBe(expected);
+    }
+  } finally {
+    interval.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it("shares an interval per cadence until the last stream closes", () => {
+  vi.useFakeTimers();
+  const a = openTestHeartbeat(32), b = openTestHeartbeat(32), c = openTestHeartbeat(64);
+  try {
+    expect(vi.getTimerCount()).toBe(2);
+    vi.advanceTimersByTime(32);
+    a.close();
+    vi.advanceTimersByTime(32);
+    expect(a.write).toHaveBeenCalledTimes(1);
+    expect(b.write).toHaveBeenCalledTimes(2);
+    expect(c.write).toHaveBeenCalledTimes(1);
+    b.close();
+    expect(vi.getTimerCount()).toBe(1);
+    c.close();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    a.close();
+    b.close();
+    c.close();
+    vi.useRealTimers();
+  }
 });

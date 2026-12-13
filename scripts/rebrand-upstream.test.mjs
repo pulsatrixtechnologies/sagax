@@ -106,6 +106,8 @@ describe("rebrand-upstream narrow rules", () => {
         expect(`${file}:${index + 1}: ${after[index]}`).toBe(`${file}:${index + 1}: ${line}`);
       });
     }
+    // The About credit stays in the locale catalogs. LICENSE and NOTICE stay
+    // off this list and still carry the legal credit.
     expect(creditLines).toBeGreaterThan(0);
   });
 });

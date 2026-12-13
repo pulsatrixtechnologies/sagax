@@ -19,9 +19,11 @@ import { engineLabel, personLabel } from "@/lib/human-label";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 import { formatMoney, formatMoneyCompact, formatTokens, hasFiniteCost } from "@/lib/usage";
 import type { LocaleKey } from "@/locales";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { BOT_USAGE_PERIODS, type BotUsagePeriod } from "../../../shared/bot-analytics";
 import type { BotUsageBreakdown, UsageStatsGroup } from "../../../shared/telemetry";
+import { RollingNumber } from "../RollingNumber";
 import { HelpTip, PILL, SettingsGroup } from "../SettingsPrimitives";
 import { OTHER_COLOR, SERIES_SLOTS, TextToggle, UsageChartCard, UsageChartControls, formatTileShare, seriesColor, type ChartSeries } from "../usage-chart/UsageChartCard";
 
@@ -441,12 +443,12 @@ export function BotUsageBreakdownView({ data, period, onPeriod, unit, onUnit, ac
       <div className="grid gap-3 sm:grid-cols-3">
         <div data-bot-usage-card="cost" className={STAT_CARD}>
           <div className="text-[13px] leading-[18px] text-ink-secondary">{t("botProfile.usage.cost")}</div>
-          <div className="mt-1 tabular-nums text-[20px] leading-7 text-ink">{totals ? usd(totals.turns === 0 ? 0 : totals.costUsd) : PENDING}</div>
+          <div className="mt-1 tabular-nums text-[20px] leading-7 text-ink">{totals ? <RollingNumber value={usd(totals.turns === 0 ? 0 : totals.costUsd)} /> : PENDING}</div>
           <div className="text-[12px] leading-4 text-ink-secondary">{periodCaption}</div>
         </div>
         <div data-bot-usage-card="tokens" className={STAT_CARD}>
           <div className="text-[13px] leading-[18px] text-ink-secondary">{t("botProfile.usage.tokens")}</div>
-          <div className="mt-1 tabular-nums text-[20px] leading-7 text-ink">{totals ? formatTokens(tokens) : PENDING}</div>
+          <div className="mt-1 tabular-nums text-[20px] leading-7 text-ink">{totals ? <RollingNumber value={formatTokens(tokens)} /> : PENDING}</div>
           {totals && (
             <div className="text-[12px] leading-4 text-ink-secondary">
               {t("botProfile.usage.tokensSplit", { input: formatTokens(totals.inputTokens), output: formatTokens(totals.outputTokens), cached: formatTokens(totals.cachedInputTokens) })}
@@ -455,7 +457,7 @@ export function BotUsageBreakdownView({ data, period, onPeriod, unit, onUnit, ac
         </div>
         <div data-bot-usage-card="calls" className={STAT_CARD}>
           <div className="text-[13px] leading-[18px] text-ink-secondary">{t("botProfile.usage.calls")}</div>
-          <div className="mt-1 tabular-nums text-[20px] leading-7 text-ink">{totals ? formatTokens(totals.turns) : PENDING}</div>
+          <div className="mt-1 tabular-nums text-[20px] leading-7 text-ink">{totals ? <RollingNumber value={formatTokens(totals.turns)} /> : PENDING}</div>
           {perMillion !== null && <div className="text-[12px] leading-4 text-ink-secondary">{t("botProfile.usage.perMillion", { cost: formatMoney(perMillion, currency) })}</div>}
         </div>
       </div>
@@ -491,7 +493,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 interface Loaded { attempt: number; data: BotUsageBreakdown | null; error: string | null }
 
 export function BotUsageBreakdownSection({ bot }: { bot: Bot }) {
-  const { state } = useStore();
+  const state = useStoreFields("instances");
   const [period, setPeriod] = useState<BotUsagePeriod>(30);
   const [unit, setUnit] = useState<BotUsageUnit>("usd");
   const [offset, setOffset] = useState(0);

@@ -37,3 +37,12 @@ describe("cliVersionProbe", () => {
     expect(run).toHaveBeenCalledOnce();
   });
 });
+
+it("distinguishes empty, denied and unsuccessful version checks", async () => {
+  for (const [failure, code] of [[null, "cli-version-empty"], ["EPERM", "cli-version-permission"], [19, "cli-version-no-report"]] as const) {
+    const run: typeof import("./procs.ts").execCli = (_cli, _args, _opts, reply) => {
+      reply(failure ? Object.assign(new Error("fixture"), { code: failure }) : null, "", "");
+    };
+    expect(await cliVersionProbe("orchard", run)({ PATH: "" })).toMatchObject({ reasonCode: { code, params: { cli: "orchard" } } });
+  }
+});

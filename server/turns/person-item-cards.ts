@@ -30,9 +30,9 @@
 // a late answer is not a later run). #4238: the items of a teammate's
 // exchange take this same path under the peer scope, with retire false (an
 // exchange is not a run that lists them all): the tagged items the relay
-// reads there, and the ones the server raises from the bot's words
-// (server/turns/peer-outcome-relay.ts, its fallback and its start-up
-// back-fill).
+// reads there. [D-20261211-016] Nothing else: the server raises no item
+// from the sentences of a bot's reply (the cards it raised that way before
+// close at start, server/turns/composed-card-cleanup.ts).
 import { createHash } from "node:crypto";
 
 import { textLanguage } from "../../shared/looks-french.ts";

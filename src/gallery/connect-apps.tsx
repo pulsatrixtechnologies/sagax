@@ -1,6 +1,7 @@
 /** Isolated gallery for Playwright screenshots of Connect apps and Browse
  * bots in their window (no server). Not shipped in the app.
  * ?view=manage|org-settings|bots|bots-in-apps&skin=<id>&lang=<code>&role=member|admin&app=none
+ *   &mac=1 the desktop app on macOS (This Mac in the catalog and the manage page)
  *   &page=bots|pages opens Plugins on that tab (#2104: a deep link to Bots or Pages)
  * manage: the real Connect apps panel (PluginsPanel) on a stand-in /api
  * shaped like an organization member's (2026-10-26): GitHub added by hand
@@ -39,6 +40,29 @@ const params = new URLSearchParams(location.search);
 const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "fr");
+
+// &mac=1 ([M-20261211-003]): the desktop app on macOS, so Connections shows
+// This Mac (Notes, Reminders, Calendar and Contacts on; the others to set up)
+let galleryMac: unknown = null;
+if (params.has("mac")) {
+  const on = new Set(["notes", "reminders", "calendar", "contacts"]);
+  let mac = { available: true, onThisMac: true, apps: (["messages", "mail", "calendar", "contacts", "reminders", "notes", "photos", "music"] as const).map((id) => ({
+    id, enabled: on.has(id), permissions: { automation: on.has(id) ? "granted" as const : "notAsked" as const },
+    actions: id === "messages"
+      ? [{ tool: "mac_messages_read", kind: "read" as const, needs: "fullDiskAccess" as const, granted: false }, { tool: "mac_messages_send", kind: "send" as const, needs: "automation" as const, granted: false }]
+      : [{ tool: `mac_${id}_search`, kind: "read" as const, needs: "automation" as const, granted: on.has(id) }, { tool: `mac_${id}_read`, kind: "read" as const, needs: "automation" as const, granted: on.has(id) }],
+  })) };
+  (window as unknown as { ogb: unknown }).ogb = {
+    platform: "darwin",
+    macApps: {
+      status: async () => mac,
+      set: async (id: string, enabled: boolean) => { mac = { ...mac, apps: mac.apps.map((row) => row.id === id ? { ...row, enabled } : row) }; return mac; },
+      test: async () => ({ ok: true, count: 3, names: ["Ada Example", "Bea Example", "Cara Example"] }),
+      openSettings: async () => {},
+    },
+  };
+  galleryMac = mac;
+}
 
 /** Capabilities gallery chrome: the panel brings its own centred modal. */
 function Frame({ children }: { children: React.ReactNode }) {
@@ -98,6 +122,9 @@ const ORG: PerspicaxOrg = {
   },
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+let galleryRules: Array<{ id: string; botId: null; tool: string; scope: Record<string, string>; behavior: "allow" | "ask" | "deny"; description: string }> = [
+  { id: "rule-1", botId: null, tool: "twilio-docs__send_feedback", scope: {}, behavior: "ask", description: "send_feedback" },
+];
 const MANAGE_API: Record<string, unknown> = {
   "/api/instances": { instances: [
     { instanceId: "claude-main", driverKind: "claudeAgent", displayName: "Claude", access: "subscription", snapshot: { state: "available", authenticated: true, account: { email: "person@example.com", method: "login" } } },
@@ -448,6 +475,7 @@ if (params.has("bot") && params.has("products")) {
   })];
 }
 MANAGE_API["/api/me/skills-library"] = MANAGE_API["/api/skills-library"];
+if (galleryMac) MANAGE_API["/api/mac-apps"] = galleryMac;
 
 // Connect apps > Tailscale (synthetic gallery). ?tailscale=disconnected|ready|waiting|connected
 // seeds the public view; POSTs mutate it in memory. Secrets never appear in answers.
@@ -629,6 +657,17 @@ if (["manage", "org-settings", "settings-subpage"].includes(params.get("view") ?
     }
     // &solo=1: a server with no organization: the person is the installation (the workspace scope, where a plugin lists what it brought)
     if (params.has("solo") && url.pathname === "/api/org") return json({ error: "no organization" }, 404);
+    // [M-20261211-003] a connector's tools (its test) and the person's rules for them, in memory
+    const tested = /^\/api\/mcp\/servers\/([^/]+)\/test$/.exec(url.pathname);
+    if (tested && method === "POST") return json({ ok: true, tools: ["search_docs", "get_page", "list_products", "list_changes", "send_feedback", "create_snippet"].map((name) => ({ name, description: `Example tool ${name}` })) });
+    if (url.pathname === "/api/approval-rules" && method === "GET") return json({ rules: galleryRules });
+    if (url.pathname === "/api/approval-rules" && method === "POST") {
+      const sent = JSON.parse(String(init?.body ?? "{}")) as { behavior: "allow" | "ask" | "deny"; tool: string };
+      galleryRules = [...galleryRules.filter((rule) => rule.tool !== sent.tool), { id: `rule-${galleryRules.length + 9}`, botId: null, tool: sent.tool, scope: {}, behavior: sent.behavior, description: sent.tool }];
+      return json({ rule: galleryRules.at(-1) }, 201);
+    }
+    const ruleId = /^\/api\/approval-rules\/([\w-]+)$/.exec(url.pathname);
+    if (ruleId && method === "DELETE") { galleryRules = galleryRules.filter((rule) => rule.id !== ruleId[1]); return json({ ok: true }); }
     const body = MANAGE_API[url.pathname];
     if (body !== undefined && method === "GET") return json(body);
     if (url.pathname.startsWith("/api/bots/") && url.pathname.endsWith("/plugins")) return json({ error: "not here" }, 404);

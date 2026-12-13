@@ -4,7 +4,7 @@ import { THREAD_IDLE_MS, ThreadCache } from "./thread-cache.ts";
 
 const message = (id: string, parentId?: string | null): Message => ({ id, role: "user", text: id, at: 0, ...(parentId !== undefined ? { parentId } : {}) } as Message);
 
-describe("ThreadCache (port de OpenMausBot #3132)", () => {
+describe("ThreadCache (port de l'amont)", () => {
   it("chains legacy rows and defaults the active leaf to the newest message", () => {
     const cache = new ThreadCache(() => new Set());
     const state = cache.load("t1", { messages: [message("a"), message("b"), message("c", "a")], activeLeafId: null });

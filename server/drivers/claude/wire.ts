@@ -133,7 +133,7 @@ const settle = (
   // An authentication failure can leave the CLI alive while it retries
   // its shared OAuth refresh: a pooled process kept around would block
   // other Claude bots refreshing their own turn. Like an incompatible
-  // update, it needs a fresh process next time (port de OpenMausBot #2867).
+  // update, it needs a fresh process next time (port de l'amont).
   if (stopReason === "update_required" || stopReason === "auth_required") {
     closeSession(threadId, stopReason === "auth_required" ? "authentication required" : "update required");
   } else if (session.customMcpFailed?.length) {

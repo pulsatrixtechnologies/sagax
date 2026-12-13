@@ -5,6 +5,7 @@
 // Stream. The shapes and names are kept so the two codebases stay mutually
 // readable.
 
+import type { EngineDiagnostic } from "../shared/engine-cli-reason.ts";
 import type { ApprovalMode } from "../shared/approval-mode.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
 import type { EffortLevel } from "../shared/wire.ts";
@@ -311,9 +312,9 @@ export interface SendTurnInput {
    * reuses it. Drivers that cannot start without a prompt leave
    * `warmSession` unset and the harness does not send them this flag. */
   warmOnly?: boolean;
-  /** With warmOnly, on a voice call: after the session exists, send one
-   * background prompt of the system prefix so the first spoken turn can
-   * read it from the provider cache. Not awaited, and not a turn. */
+  /** With warmOnly, on a voice call: after the session exists, send one background prompt of the system prefix so the
+   * first spoken turn can read it from the provider cache. Not awaited, and not a turn. A chat engine on a model server of
+   * this network reads the request a first turn would send, once per prefix (D-20261210-013); a hosted one, nothing. */
   cachePrime?: boolean;
   /** With cachePrime: how long the first real turn waits for that prime
    * before it cancels it (default VOICE_CACHE_PRIME_JOIN_MS). A typed turn
@@ -607,11 +608,10 @@ export interface ProviderAdapter {
     decision: {
       behavior: "allow" | "deny" | "answer";
       message?: string;
-      /** "Always allow this session": hand the provider its own remembered
-       * approval (Claude's suggested permission rules, ACP `allow_always`)
+      /** "Always allow this session": hand the provider its own remembered approval (Claude's suggested permission rules, ACP `allow_always`)
        * so it stops asking about this operation for the rest of the
-       * session. The app keeps no grant of its own. */
-      always?: boolean;
+       * session. The app keeps no grant of its own. source "auto": Sagax itself (an approval rule); absent: the person. */
+      always?: boolean; source?: "auto";
     },
   ): Promise<RequestOutcome>;
   /** Deliver a user message into the RUNNING turn on this thread. Only
@@ -645,6 +645,7 @@ export interface ProviderAdapter {
   releaseWarmSession?(threadId: ThreadId): void;
   /** Drop what is kept in memory of what the thread's turns sent: it was deleted or its sessions are forgotten ("thread"), or one of its messages was removed ("message"). */
   forgetThread?(threadId: ThreadId, gone: "thread" | "message"): void;
+  /** Once the prefix reads asked by `cachePrime` warms are over, how the last ended: `read`, `not-read` (failed, or a turn took its place) or `unwanted` (the server keeps no prefix). Only an engine on a model server of this network has it (drivers/openai-chat-prefix-warm.ts). */ prefixRead?(): Promise<"read" | "not-read" | "unwanted">;
   /** Size on disk of the saved session a resume of this cursor would load
    * (Claude's session file), for server/auth/stale-session.ts. Undefined when the
    * engine cannot tell, or when a live process already holds that session
@@ -678,12 +679,11 @@ export type CacheWarmPingResult =
 export type SteerOutcome = "steered" | "refused" | "indeterminate";
 
 // ── provider snapshot (upstream ServerProviderShape, reduced) ────────────
-export interface ProviderSnapshot {
+export interface ProviderSnapshot extends EngineDiagnostic {
   /** Separate, explicitly authorized ChatGPT-plan billing (not Codex login). */
   chatgptPlan?: boolean;
   authenticationUnavailableReason?: string;
   state: "available" | "unavailable";
-  reason?: string;
   authenticated?: boolean;
   /** Vetted display identity from the provider CLI, never credentials.
    * `method` says how it is signed in when the CLI reports it: a personal
@@ -884,11 +884,11 @@ export interface TextGenerationUsage {
 export interface TextGenerationOptions {
   signal?: AbortSignal;
   onUsage?: (usage: TextGenerationUsage) => void;
-  /** Override the helper's own model. The voice opener uses the engine's
-   * smallest fast row for the first sentence only. */
+  /** Explicit override, including the voice opener's fast first sentence. */
   model?: string;
-  /** A stable system prefix. Kept out of the user message so a provider
-   * can cache it across openers. */
+  /** Same-engine bot selection when the helper has no preferred model. */
+  botModel?: string;
+  /** Stable system prefix kept separate for provider caching across openers. */
   system?: string;
   /** Streamed assistant text, when the driver can stream this call. */
   onDelta?: (delta: string) => void;
@@ -997,3 +997,4 @@ export type AnyProviderDriver = ProviderDriver<any>;
 let eventCounter = 0;
 export const newEventId = () => `ev-${Date.now().toString(36)}-${(eventCounter++).toString(36)}`;
 export const newId = () => crypto.randomUUID();
+export const harnessAnswerSource = (decision: { source?: string | undefined }): "user" | "auto" => decision.source === "auto" ? "auto" : "user";

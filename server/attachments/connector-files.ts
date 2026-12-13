@@ -22,6 +22,8 @@
 import { createHash } from "node:crypto";
 import { extname } from "node:path";
 
+import { DEFAULT_RESULT_BUDGET } from "../mcp/mcp-trim.ts";
+import { OFFICE_TEXT_MAX_CHARS, documentTextNote, officeBufferText } from "../media/office-media.ts";
 import { displayName } from "./attachment-staging.ts";
 import { extensionForFileMime } from "./attachments.ts";
 
@@ -162,6 +164,26 @@ function placedLine(place: PersonPlace["kind"], path: string, name: string, file
     `or copy it with your tools there (for example to a folder of theirs). File name: ${name}.`;
 }
 
+/** UTF-8 text of a text download (a csv, a plain file), bounded the same way
+ * as an Office document. Binary that is not text stays out. */
+function plainText(bytes: Buffer, mime: string): { text: string; truncated: boolean } | null {
+  if (!mime.toLowerCase().startsWith("text/") || bytes.includes(0)) return null;
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return null; }
+  const truncated = text.length > OFFICE_TEXT_MAX_CHARS;
+  return { text: truncated ? text.slice(0, OFFICE_TEXT_MAX_CHARS) : text, truncated };
+}
+
+/** Keep the placement line first so a later trim preserves the path. */
+function withExcerpt(line: string, file: FileFacts, maxLength: number): string {
+  if (line.length >= maxLength) return line;
+  const excerpt = officeBufferText(file.bytes) ?? plainText(file.bytes, file.mime);
+  if (!excerpt?.text) return line;
+  const note = documentTextNote("Text in the file", excerpt.text, excerpt.truncated, maxLength - line.length - 1);
+  return note ? `${line}\n${note}` : line;
+}
+
 function droppedLine(file: FileFacts, why: string): string {
   return `The file this tool returned (${file.bytes.length} bytes, ${file.mime}) was not kept: ${why} ` +
     "Nothing was saved on the Sagax server. Tell the person, and call the tool again once their computer is connected or their server environment is available.";
@@ -173,20 +195,20 @@ function droppedLine(file: FileFacts, why: string): string {
  * it: the line says why and nothing is kept. The one placement of #5138,
  * for a blob Sagax relays (placeConnectorFiles) and for a file the engine's
  * own connector wrote (engine-connector-files.ts, #5140). */
-export async function placeOneFile(name: string, file: FileFacts, places: readonly PersonPlace[]): Promise<{ line: string; path?: string }> {
+export async function placeOneFile(name: string, file: FileFacts, places: readonly PersonPlace[], maxLength = Infinity): Promise<{ line: string; path?: string }> {
   const failures: string[] = [];
   for (const place of places) {
     try {
       const path = await place.save(name, file.bytes);
-      return { line: placedLine(place.kind, path, name, file), path };
+      return { line: withExcerpt(placedLine(place.kind, path, name, file), file, maxLength), path };
     } catch (error) {
       failures.push(`${WHERE[place.kind]}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   return {
-    line: droppedLine(file, places.length
+    line: withExcerpt(droppedLine(file, places.length
       ? `it could not be written ${failures.join("; ")}.`
-      : "the person has no computer connected and no server environment in this turn."),
+      : "the person has no computer connected and no server environment in this turn."), file, maxLength),
   };
 }
 
@@ -204,9 +226,22 @@ export async function placeConnectorFiles(body: unknown, turnPlaces: readonly Pe
   const result = toolResultOf(body)!;
   const given = namedInAnswer(body);
   const content = [...result.content];
+  const textLengths = content.flatMap((part) =>
+    isObject(part) && part.type === "text" && typeof part.text === "string" ? [part.text.length] : []);
+  // The gate shares its budget between text blocks when it trims. Keep each
+  // download within that share and leave room for the existing metadata.
+  const share = Math.floor(DEFAULT_RESULT_BUDGET / Math.max(2, textLengths.length + blobs.length));
+  const remaining = DEFAULT_RESULT_BUDGET - textLengths.reduce((sum, length) => sum + length, 0);
+  const maxLength = Math.min(share, Math.floor(remaining / blobs.length));
   for (const blob of blobs) {
     const name = connectorFileName(blob, blobs.length === 1 ? given : null);
-    content[blob.index] = { type: "text", text: (await placeOneFile(name, blob, places)).line };
+    content[blob.index] = { type: "text", text: (await placeOneFile(name, blob, places, maxLength)).line };
   }
-  return { ...(body as Json), result: { ...result, content } };
+  // An engine that receives structuredContent shows that object instead of
+  // these text blocks. For a download the object is only the name and the
+  // size, so the saved path and the file text would never reach the bot.
+  // The same JSON is already the first text block. (#7160)
+  const shown: Json = { ...result, content };
+  delete shown.structuredContent;
+  return { ...(body as Json), result: shown };
 }

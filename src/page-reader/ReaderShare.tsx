@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Globe, Link2, Loader2, Lock, Users, X } from "lucide-react";
 
 import { copyText } from "@/lib/copy-text";
-import { initialsOf, needsLinkConfirm, pageReadingUrl, sharePlan, teamCandidates, withInvite, type ShareChange } from "@/lib/page-share-plan";
+import { accessOffered, initialsOf, needsLinkConfirm, pageReadingUrl, sharePlan, teamCandidates, withInvite, type ShareChange } from "@/lib/page-share-plan";
 import { groupPeopleCandidates } from "@/lib/private-threads";
 import type { OrgDirectory, OrgDirectoryPerson } from "@/lib/perspicax-org";
 import { readerText, type ReaderBoot, type ReaderStringKey } from "../../shared/page-reader";
@@ -209,15 +209,14 @@ export function ReaderShare({ boot, pageId, onClose }: { boot: ReaderBoot; pageI
 
       <fieldset className="sr-access" disabled={busy || !page}>
         <legend className="sr-label">{text("general")}</legend>
-        {ACCESS_ROWS.map((row) => {
-          const off = row.access === "link" && linkOff && access !== "link";
+        {ACCESS_ROWS.filter((row) => accessOffered(row.access, linkOff, access)).map((row) => {
           const Icon = row.icon;
           const checked = access === row.access;
           const label = organization || row.access !== "private" ? text(row.label) : text("onlyYou");
-          const hint = off ? text("linkOff") : organization || row.access !== "private" ? text(row.hint) : text("onlyYouHint");
+          const hint = organization || row.access !== "private" ? text(row.hint) : text("onlyYouHint");
           return (
-            <label key={row.access} className={`sr-choice${off ? " sr-off" : ""}`}>
-              <input type="radio" name={`page-access-${pageId}`} value={row.access} checked={checked} disabled={off} onChange={() => choose(row.access)} />
+            <label key={row.access} className="sr-choice">
+              <input type="radio" name={`page-access-${pageId}`} value={row.access} checked={checked} onChange={() => choose(row.access)} />
               <span className={`sr-choice-icon${checked ? " sr-on" : ""}`}><Icon size={13} /></span>
               <span className="sr-row-text"><span>{label}</span><small>{hint}</small></span>
               {checked && <Check size={14} className="sr-check" aria-hidden="true" />}

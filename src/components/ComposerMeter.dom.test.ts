@@ -103,7 +103,7 @@ const second = (over: Partial<PlanProvider> = {}) => provider({ id: "work", name
 describe("the usage pill of the message bar", () => {
   it("shows one pill: three circles and a named percentage read without a hover, and no dot", async () => {
     await mount();
-    expect(pillText()).toBe("wk 89%");
+    expect(pillText()).toBe("ctx 42% · wk 89%");
     const pill = half("usage")!.querySelector<HTMLElement>("[data-usage-pill]")!;
     expect(pill.dataset.shape).toBe("circles");
     // three measures: the week, the session, the context
@@ -114,12 +114,30 @@ describe("the usage pill of the message bar", () => {
     expect(host.querySelector('[data-testid="engine-limit-indicator"]')).toBeNull();
   });
 
+  // #7162: one unlabeled percentage was trading the conversation's context
+  // for the account limit as plan figures arrived. Each figure keeps its name.
+  // M-20261212-005 keeps #7162's visible names on the combined pill.
+  // The standalone ring now names context through its accessible name and tooltip.
+  it("#7162: names the context beside the account limit, and names the context when it is the only figure", async () => {
+    await mount();
+    expect(pillText()).toBe("ctx 42% · wk 89%");
+    expect(half("context")).toBeNull();
+    fixture.plan = [provider({ access: "api-key", state: "no-windows", fiveHour: window(null), weekly: window(null) })];
+    engineLimits([]);
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(half("usage")).toBeNull();
+    expect(half("context")?.textContent).toBe("42%");
+    expect(half("context")?.getAttribute("aria-label")).toBe("Context: 42% used");
+  });
+
   it("M-20261126-096: the serving account full is not 100% while another account can take over", async () => {
     fixture.plan = [provider({ weekly: window(100) }), second()];
     fixture.serves = ["claude", "work"];
     engineLimits([limit(100)]);
     await mount();
-    expect(pillText()).toBe("wk 56%");
+    expect(pillText()).toBe("ctx 42% · wk 56%");
     expect(half("usage")?.dataset.tone).toBe("quiet");
     await click(half("usage"));
     // nothing is blocked: no action, no sentence
@@ -130,13 +148,13 @@ describe("the usage pill of the message bar", () => {
   it("an older server names no pool: the accounts of the serving engine's provider are summed", async () => {
     fixture.plan = [provider({ weekly: window(100) }), second(), provider({ id: "codex", driver: "codex", instanceId: "codex", instanceIds: ["codex"], weekly: window(1) })];
     await mount();
-    expect(pillText()).toBe("wk 56%");
+    expect(pillText()).toBe("ctx 42% · wk 56%");
   });
 
   it("an answer without its lists (an older or partial server) still draws the pill", async () => {
     fixture.api.mockImplementation(async (path: unknown) => (typeof path === "string" && path.includes("/auto-model") ? {} : answer(path, () => ({ providers: fixture.plan }), [limit(89)])));
     await mount();
-    expect(pillText()).toBe("wk 89%");
+    expect(pillText()).toBe("ctx 42% · wk 89%");
   });
 
   it("M-20261126-099: says the return only when every account is blocked, in danger, and then offers the actions", async () => {
@@ -145,7 +163,7 @@ describe("the usage pill of the message bar", () => {
     // the server's limit report blocks both (#5421 review H1: its verdict, not the windows')
     engineLimits([limit(100, true), { ...limit(100, true), engine: "work", name: "Claude (work)" }]);
     await mount();
-    expect(pillText()).toMatch(/^wk 100% · back /);
+    expect(pillText()).toMatch(/^ctx 42% · wk 100% · back /);
     expect(half("usage")?.dataset.tone).toBe("danger");
     await click(half("usage"));
     expect(detailOf().querySelector('[data-testid="engine-limit-continue"]')?.textContent).toContain("Continue at");
@@ -161,7 +179,7 @@ describe("the usage pill of the message bar", () => {
     fixture.plan = [provider({ weekly: window(100) })];
     engineLimits([{ ...limit(100), blocked: false }]);
     await mount();
-    expect(pillText()).toBe("wk 100%");
+    expect(pillText()).toBe("ctx 42% · wk 100%");
     expect(half("usage")?.dataset.tone).toBe("warning");
     expect(half("usage")?.querySelector("[data-usage-pill]")?.className).not.toContain("text-danger");
     await click(half("usage"));
@@ -197,9 +215,9 @@ describe("the usage pill of the message bar", () => {
     it("the detail opens while the pool is read again: the same figure, both accounts, no limit action but Try again now", async () => {
       pool(["answer", "pending"]);
       await mount();
-      expect(pillText()).toBe("wk 55%");
+      expect(pillText()).toBe("ctx 42% · wk 55%");
       await click(half("usage"));
-      expect(pillText()).toBe("wk 55%");
+      expect(pillText()).toBe("ctx 42% · wk 55%");
       expect(half("usage")?.dataset.tone).not.toBe("danger");
       // each provider has its group; Claude is held but still there
       expect(accountIds()).toEqual(["claude", "codex"]);
@@ -217,7 +235,7 @@ describe("the usage pill of the message bar", () => {
       pool(["answer", "fail"]);
       await mount();
       await click(half("usage"));
-      expect(pillText()).toBe("wk 55%");
+      expect(pillText()).toBe("ctx 42% · wk 55%");
       expect(detailOf().querySelector("[data-usage-free]")?.getAttribute("aria-label")).toBe("Available accounts: 1 of 2");
       expect(detailOf().querySelector("[data-usage-free]")?.textContent).toMatch(/Available accounts\s*1 of 2/);
     });
@@ -225,7 +243,7 @@ describe("the usage pill of the message bar", () => {
     it("before the first answer, what the app knows shows, never called blocked", async () => {
       pool(["pending"]);
       await mount();
-      expect(pillText()).toBe("wk 100%");
+      expect(pillText()).toBe("ctx 42% · wk 100%");
       expect(half("usage")?.dataset.tone).toBe("warning");
       await click(half("usage"));
       expect(detailOf().querySelector('[data-testid="engine-limit-continue"]')).toBeNull();
@@ -249,6 +267,7 @@ describe("the usage pill of the message bar", () => {
     await mount();
     expect(half("usage")).toBeNull();
     expect(half("context")?.textContent).toBe("42%");
+    expect(half("context")?.getAttribute("aria-label")).toBe("Context: 42% used");
     await mount({ bot: bot({ tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context: { tokens: 84_000 } } }] }) });
     expect(half("context")).toBeNull();
     expect(host.querySelector("[data-composer-meter]")).toBeNull();
@@ -261,7 +280,7 @@ describe("the usage pill of the message bar", () => {
   it("with the plan read rejected, an engine at its limit and held still shows the pill, its line, Try again now, Switch engine and See usage", async () => {
     engineLimits([{ ...limit(100, true), held: true }], () => { throw new Error("plan report unreachable"); });
     await mount();
-    expect(pillText()).toMatch(/^wk 100% · back /);
+    expect(pillText()).toMatch(/^ctx 42% · wk 100% · back /);
     expect(half("usage")?.dataset.tone).toBe("danger");
     await click(half("usage"));
     expect(detailOf().querySelector("[data-composer-meter-limit]")?.textContent).toContain("Claude: at its limit");
@@ -276,7 +295,7 @@ describe("the usage pill of the message bar", () => {
     fixture.plan = [provider({ access: "api-key", state: "no-windows", fiveHour: window(null), weekly: window(null) })];
     engineLimits([limit(93)]);
     await mount();
-    expect(pillText()).toBe("wk 93%");
+    expect(pillText()).toBe("ctx 42% · wk 93%");
     expect(half("usage")?.dataset.tone).toBe("warning");
     await click(half("usage"));
     expect(detailOf().querySelector("[data-composer-meter-limit]")?.textContent).toContain("Claude: 93% used");
@@ -291,7 +310,9 @@ describe("the usage pill of the message bar", () => {
     engineLimits([{ ...limit(0, true), usedPercent: null, window: null, resetsAt: null, held: true }]);
     await mount();
     expect(half("usage")).not.toBeNull();
-    expect(pillText()).toBe("");
+    // #7162: the hold still invents no usage figure; the context keeps its name
+    expect(pillText()).toBe("ctx 42%");
+    expect(pillText()).not.toMatch(/wk|5h/);
     expect(half("usage")?.dataset.tone).toBe("danger");
     await click(half("usage"));
     expect(detailOf().querySelector('[data-testid="engine-limit-release"]')).not.toBeNull();
@@ -421,12 +442,12 @@ describe("the usage pill of the message bar", () => {
     await click(half("usage"));
     expect(planCalls()).toBe(before + 1);
     expect(pools()).toBe(poolsBefore + 1);
-    expect(pillText()).toBe("wk 93%");
+    expect(pillText()).toBe("ctx 42% · wk 93%");
     fixture.plan = [provider({ weekly: window(95) })];
     await act(async () => { vi.advanceTimersByTime(60_000); });
     await settle();
     expect(planCalls()).toBe(before + 2);
-    expect(pillText()).toBe("wk 95%");
+    expect(pillText()).toBe("ctx 42% · wk 95%");
     // closed: no read every minute any more
     await click(half("usage"));
     const closed = planCalls();
@@ -467,9 +488,103 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
         expect([...pill().querySelectorAll("[data-measure]")].map((node) => node.textContent)).toEqual(["ctx 42%", "5h 31%", "wk 89%"]);
       } else {
         expect(pill().querySelector("svg")).not.toBeNull();
-        expect(pillText()).toBe("wk 89%");
+        expect(pillText()).toBe("ctx 42% · wk 89%");
       }
     }
+  });
+
+  const showContext = async (tokens: number, size = 256_000, busy = false) => {
+    act(() => prefs.usagePillInBar.set("off"));
+    const usage = { turns: 4, input: 100, output: 50, context: { tokens, window: size } };
+    await mount({ bot: bot({ busy, tasks: [{ threadId: "t-1", usage }] }) });
+    return half("context")!;
+  };
+
+  it.each([[28, "quiet"], [49, "quiet"], [50, "warning"], [74, "warning"], [79, "warning"], [80, "danger"], [93, "danger"]] as const)(
+    "context indicator at %i percent has the %s tone and names the reading", async (percent, tone) => {
+      const trigger = await showContext(percent * 1000, 100_000);
+      expect(trigger.dataset.tone).toBe(tone);
+      expect(trigger.getAttribute("aria-label")).toBe(`Context: ${percent}% used`);
+      expect(trigger.title).toBe(trigger.getAttribute("aria-label"));
+      expect(trigger.querySelector("[data-rolling-number]")?.textContent).toBe(`${percent}%`);
+    },
+  );
+
+  // Happy DOM dispatches key events without the browser's native button activation.
+  const pressKey = (key: string, repeat = false, type = "keydown") => {
+    const target = document.activeElement!;
+    const event = new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true });
+    act(() => {
+      if (!target.dispatchEvent(event) || !(target instanceof HTMLButtonElement)) return;
+      if ((key === "Enter" && type === "keydown") || (key === " " && type === "keyup")) target.click();
+    });
+  };
+
+  // #7467: focusing the action let the next space in a message request compaction.
+  it("opens on the panel, ignores typing after a pointer click and restores focus on Escape", async () => {
+    const trigger = await showContext(71_400);
+    await click(trigger);
+    const panel = document.querySelector('[data-composer-meter-detail="context"]')!;
+    expect(panel.textContent).toContain("71.4k / 256k");
+    // Keep the raw subtraction and round only for display, like the accounts panel.
+    expect(panel.textContent).toContain("28% used · 185k left");
+    for (const key of "ok go") {
+      pressKey(key);
+      pressKey(key, false, "keyup");
+    }
+    expect(fixture.api.mock.calls.some(([path]) => path === "/api/bots/scout/compact")).toBe(false);
+    expect(document.activeElement).toBe(panel);
+    act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it.each(["Enter", " "])("opening with %j and repeating it never chooses Compact now", async (key) => {
+    const trigger = await showContext(71_400);
+    trigger.focus();
+    pressKey(key);
+    pressKey(key, true);
+    pressKey(key, false, "keyup");
+    const panel = document.querySelector('[data-composer-meter-detail="context"]')!;
+    expect(panel.getAttribute("role")).toBe("dialog");
+    expect(panel.getAttribute("aria-label")).toBe("Context: 28% used");
+    expect(document.activeElement).toBe(panel);
+    pressKey(key, true);
+    pressKey(key, false, "keyup");
+    const action = panel.querySelector("button")!;
+    action.focus();
+    pressKey(key, true);
+    expect(fixture.api.mock.calls.some(([path]) => path === "/api/bots/scout/compact")).toBe(false);
+    pressKey("Escape");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("context indicator compacts once and reports the pending request", async () => {
+    const trigger = await showContext(71_400);
+    await click(trigger);
+    const action = document.querySelector<HTMLButtonElement>("[data-composer-meter-compact]")!;
+    const request = Promise.withResolvers<unknown>();
+    fixture.api.mockImplementationOnce(() => request.promise);
+    await click(action);
+    // The trigger and disabled action share the same pending label.
+    expect(trigger.getAttribute("aria-label")).toBe("Compacting…");
+    expect(trigger.textContent).toBe("…");
+    expect(action.disabled).toBe(true);
+    await click(action);
+    expect(fixture.api.mock.calls.filter(([path]) => path === "/api/bots/scout/compact")).toEqual([
+      ["/api/bots/scout/compact", { method: "POST", body: JSON.stringify({ threadId: "t-1" }) }],
+    ]);
+    await act(async () => { request.resolve({}); });
+    expect(action.disabled).toBe(false);
+  });
+
+  it("context indicator keeps a busy turn disabled and focuses the panel", async () => {
+    await click(await showContext(120_000, 100_000, true));
+    const panel = document.querySelector('[data-composer-meter-detail="context"]')!;
+    expect(panel.textContent).toContain("120% used · 0 left");
+    expect(panel.querySelector("button")?.disabled).toBe(true);
+    expect(document.activeElement).toBe(panel);
   });
 
   it("the pill switched off leaves the context's own ring and its detail", async () => {
@@ -477,9 +592,12 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     await mount();
     expect(half("usage")).toBeNull();
     expect(half("context")?.textContent).toBe("42%");
+    expect(half("context")?.getAttribute("aria-label")).toBe("Context: 42% used");
     await click(half("context"));
     const detail = document.querySelector('[data-composer-meter-detail="context"]')!;
-    expect(detail.textContent).toContain("Context 84k (42% of 200k)");
+    // M-20261212-005 splits the old sentence between the header and caption.
+    expect(detail.textContent).toContain("Context84k / 200k");
+    expect(detail.textContent).toContain("42% used · 116k left");
     expect(detail.querySelector("[data-composer-meter-compact]")).not.toBeNull();
   });
 
@@ -487,6 +605,8 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     act(() => prefs.contextIndicator.set("off"));
     await mount();
     expect(half("usage")!.querySelectorAll("svg g")).toHaveLength(2);
+    // the context figure stays out of the line; only the account limit is named
+    expect(pillText()).toBe("wk 89%");
     expect(half("usage")?.getAttribute("aria-label")).toBe("Usage of every account that can serve this bot: 5h 31% · wk 89%");
     await click(half("usage"));
     const context = detailOf().querySelector("[data-composer-meter-context]")!;
@@ -504,6 +624,7 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     act(() => prefs.usagePillInBar.set("off"));
     await mount({ bot: bot({ tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context: { tokens: 170_000, window: 200_000 } } }] }) });
     expect(half("context")?.textContent).toBe("85%");
+    expect(half("context")?.getAttribute("aria-label")).toBe("Context: 85% used");
     await click(half("context"));
     expect(document.querySelector('[data-composer-meter-detail="context"] [data-composer-meter-compact]')?.textContent).toBe("Compact now");
   });
@@ -527,7 +648,7 @@ describe("Settings > Appearance: the pill, its shape, the context indicator (M-2
     fixture.serves = ["claude", "work"];
     engineLimits([{ ...limit(100, true), held: true }]);
     await mount();
-    expect(pillText()).toBe("wk 56%");
+    expect(pillText()).toBe("ctx 42% · wk 56%");
     await click(half("usage"));
     expect(detailOf().querySelector('[data-testid="engine-limit-release"]')).not.toBeNull();
     expect(detailOf().querySelector('[data-testid="engine-limit-switch"]')).toBeNull();

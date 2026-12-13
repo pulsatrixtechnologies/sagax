@@ -57,6 +57,16 @@ describe("createSendReceipts (#3246)", () => {
     expect(receipt().resumed).toBe(true);
   });
 
+  it("M-20261211-008: a reply ending on a request for the sender wakes it with that request, once, even without reply resume", () => {
+    const { receipts, receipt, host } = setup({ reply: "Read it.\nNEEDS INPUT: Kiro, can you restart the import thread?" });
+    receipts.settled(node("completed"), undefined, false, "Kiro, can you restart the import thread?");
+    receipts.settled(node("completed"), undefined, false, "Kiro, can you restart the import thread?");
+    expect(host.resume).toHaveBeenCalledTimes(1);
+    expect(host.resume).toHaveBeenCalledWith(expect.objectContaining({ senderId: "sender", senderThreadId: "t-sender", replierId: "peer",
+      text: expect.stringContaining('with a request for you: "Kiro, can you restart the import thread?"') }));
+    expect(receipt()).toMatchObject({ state: "done", resumed: true });
+  });
+
   it("reports a failed send as failed", () => {
     const { receipts, receipt } = setup();
     receipts.settled(node("cancelled", { result: "Stopped by the person." }));

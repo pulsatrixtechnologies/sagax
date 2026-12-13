@@ -5,7 +5,7 @@
 // separate jobs even when they share a thread. The per-turn breakdown is the
 // trace itself; the job totals are time and cost rolled up.
 //
-// Adapted from OpenMausBot #3316 (usage as traces) but rebuilt on OUR ledger:
+// Adapted from upstream (usage as traces) but rebuilt on OUR ledger:
 // no Cloud, no team, no credit or lending plumbing. Everything here is pure
 // and offline, reads what the ledger already settled (counters, time, cost
 // from server/models/model-prices.ts), and never any message text or secret.

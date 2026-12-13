@@ -174,7 +174,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps) {
           const requestId = newId();
           const finish = (
             behavior: string,
-            source: "user" | "timeout" | "system" = "user",
+            source: "user" | "auto" | "timeout" | "system" = "user",
             message?: string,
             always?: boolean,
           ): RequestOutcome => {
@@ -241,7 +241,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps) {
               behavior: optionId && isQuestion ? "answer" : optionId && behavior === "allow" ? "allow" : "deny",
               // a timeout stays a timeout even when the engine offered no
               // reject option to pick: the run says nobody answered it
-              source: optionId || source === "timeout" ? source : "system",
+              source: optionId || source === "timeout" || source === "auto" ? source : "system",
               approvalScope: current.controlsHost ? "local-computer" : undefined,
             });
             return !optionId ? "rejected" : isQuestion ? "answered" : behavior === "allow" ? "allowed-once" : "rejected";

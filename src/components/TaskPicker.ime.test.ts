@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@/lib/i18n";
+import { REDUCED_FADE_MS } from "./MenuMotion";
 import type { Group } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({
@@ -73,7 +74,7 @@ beforeEach(() => {
   fixture.showThreads = true;
   fixture.location = "header";
   fixture.dispatch.mockClear();
-  // the pop-in and pop-out last one frame, so a closed menu is really gone
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   document.documentElement.dataset.reducedMotion = "true";
   host = document.createElement("div");
   document.body.append(host);
@@ -85,34 +86,50 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
   delete document.documentElement.dataset.reducedMotion;
 });
 
+function expectDismissed(): void {
+  // Reduced motion keeps an inert picture until the fade ends, even
+  // without animation events in happy-dom. [D-20261206-089]
+  const input = search()!;
+  expect(input.closest('[inert][aria-hidden="true"]')).not.toBeNull();
+  expect(document.activeElement).not.toBe(input);
+  flushSync(() => vi.advanceTimersByTime(REDUCED_FADE_MS));
+  expect(search()).toBeNull();
+}
+
 describe("the thread picker with an input method open", () => {
   it.each(composing)("a composing search Enter picks no thread and closes nothing: %j", (init) => {
+    search()!.focus();
     type(search()!, "Other");
     expect(press(search()!, "Enter", init).defaultPrevented).toBe(false);
     expect(search()?.value).toBe("Other");
+    expect(search()!.closest("[inert]")).toBeNull();
     expect(fixture.dispatch).not.toHaveBeenCalled();
     // the same key without the input method still works
     expect(press(search()!, "Enter").defaultPrevented).toBe(true);
     expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "switchGroupTask", groupId: "team", threadId: "other" });
-    expect(search()).toBeNull();
+    expectDismissed();
   });
 
   describe.each(["", "Other"])("with the search query %j open", (query) => {
     it.each(composing)("a composing search Escape clears nothing and dismisses nothing: %j", (init) => {
+      search()!.focus();
       type(search()!, query);
       expect(press(search()!, "Escape", init).defaultPrevented).toBe(false);
       expect(search()?.value).toBe(query);
       // the picker's own window-level Escape listener never sees the key
-      expect(search()).not.toBeNull();
+      expect(search()!.closest("[inert]")).toBeNull();
+      expect(fixture.dispatch).not.toHaveBeenCalled();
       expect(press(search()!, "Escape").defaultPrevented).toBe(true);
       if (query) {
         expect(search()?.value).toBe("");
+        expect(search()!.closest("[inert]")).toBeNull();
         press(search()!, "Escape");
       }
-      expect(search()).toBeNull();
+      expectDismissed();
     });
   });
 

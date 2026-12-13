@@ -1,4 +1,4 @@
-// Marks a built folder as ES modules (port of OpenMausBot #2800).
+// Marks a built folder as ES modules (port of upstream).
 //
 // The packaged server and companion are ESM `.js` files with no package.json
 // of their own. Node decides module or CommonJS from the NEAREST package.json,

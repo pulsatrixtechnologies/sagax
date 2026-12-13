@@ -48,7 +48,7 @@ try {
       const inbox = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
       await inbox.goto(`${origin}/approvals-page.html?skin=${id}&lang=${lang}&n=3&routine=1`, { waitUntil: "domcontentloaded" });
       await inbox.waitForSelector("[data-approval-row]", { timeout: 60_000 });
-      await inbox.waitForSelector("[data-approval-detail]", { timeout: 60_000 });
+      await inbox.waitForSelector("[data-inbox-open]", { timeout: 60_000 });
       await new Promise((r) => setTimeout(r, 400));
       const inboxFile = join(outDir, `approvals-${lang}-${label}.png`);
       await inbox.screenshot({ path: inboxFile });

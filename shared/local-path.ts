@@ -12,6 +12,13 @@ export function normalizeLocalPath(value: string): string {
   return path.replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
+/** A path the desktop app's own file calls take (electron/save-file.mjs
+ * localTarget): absolute, or under the home folder (`~/…`, which it expands).
+ * A UNC share or a relative name is refused there. */
+export function desktopOpensPath(path: string): boolean {
+  return /^(?:\/(?!\/)|~[\\/]|[a-zA-Z]:[\\/])/.test(path);
+}
+
 /** Home or drive root on this computer (not an API path like `/api/bots`). */
 function looksLikeHomeOrDrivePath(path: string): boolean {
   return /^(?:~[\\/]|\/(?:Users|home)(?:[\\/]|$)|[a-zA-Z]:[\\/])/i.test(path);

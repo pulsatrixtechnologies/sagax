@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Message } from "@/state/store";
-import { awaitedMemberId, showWorkingDots } from "./turn-tail";
+import { awaitedMemberId, awaitingTurn, showWorkingDots } from "./turn-tail";
 
 const msg = (m: Partial<Message>): Message => ({ id: "m1", role: "bot", kind: "text", at: 1, ...m });
 
@@ -30,6 +30,16 @@ describe("showWorkingDots", () => {
     expect(showWorkingDots(true, fromA, "b")).toBe(true);
     // no attribution (older data) — fail toward showing the indicator
     expect(showWorkingDots(true, msg({}), "a")).toBe(true);
+  });
+});
+
+describe("awaitingTurn", () => {
+  it("is the person's send while only its optimistic stand-in is there", () => {
+    expect(awaitingTurn(msg({ id: "optimistic-s1", role: "user", sendId: "s1" }))).toBe(true);
+    expect(awaitingTurn(msg({ id: "m9", role: "user", sendId: "s1" }))).toBe(false);
+    expect(awaitingTurn(msg({ id: "m9", role: "user" }))).toBe(false);
+    expect(awaitingTurn(msg({}))).toBe(false);
+    expect(awaitingTurn(undefined)).toBe(false);
   });
 });
 

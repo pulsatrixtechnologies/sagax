@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../contracts.ts";
 import { EventBus } from "./bus.ts";
-import { SpecialTokenFilter } from "./special-token-filter.ts";
+import { SpecialTokenFilter, followUpSuggestionsOf } from "./special-token-filter.ts";
 
 const base = { provider: "acp", providerInstanceId: "grok", threadId: "t1", turnId: "turn-1", createdAt: "2026-11-06T21:02:00.000Z" };
 const delta = (text: string, n = 0): RuntimeEvent => ({ ...base, eventId: `d${n}`, type: "content.delta", streamKind: "assistant_text", itemId: "i1", delta: text }) as RuntimeEvent;
@@ -10,7 +10,7 @@ const completed = (text: string): RuntimeEvent => ({ ...base, eventId: "c", type
 const turnDone = (): RuntimeEvent => ({ ...base, eventId: "end", type: "turn.completed" }) as RuntimeEvent;
 
 const run = (events: RuntimeEvent[]) => {
-  const filter = new SpecialTokenFilter();
+  const filter = new SpecialTokenFilter(() => true);
   return events.flatMap((event) => filter.filter(event));
 };
 const text = (events: RuntimeEvent[]) => events.map((e) => (e.type === "content.delta" ? e.delta : "")).join("");
@@ -42,6 +42,46 @@ describe("SpecialTokenFilter", () => {
     const out = run([delta(block), completed(block), turnDone()]);
     expect(text(out)).toBe(block);
     expect(out.find((e) => e.type === "item.completed")).toMatchObject({ text: block });
+  });
+
+  // An unfinished tag is indistinguishable from a literal example. The former
+  // truncation assertion lost the rest of the reply even with no closing tag.
+  it.each([
+    "The ticket is open.\n<next>\nLog the time",
+    "Use <next> then continue.",
+    "Use <next>one\ntwo</next>",
+    "Partial\n<nex",
+    "Sample\n<next>page-2</next>",
+    "Sample\n<next>one\ntwo</next>\nMore text",
+    "Sample\n<next>one\ntwo\n<xml/></next>",
+    "Sample\n<next>\n</next>",
+    "```xml\n<next>page-2</next>\n```",
+    "````xml\n```\n<next>one\ntwo</next>",
+    "<next>\n~~~xml\nexample\n</next>",
+    "~~~xml\n<next>one\ntwo</next>",
+    "    <next>one\ntwo</next>",
+  ])("preserves literal text across every split and a notice: %s", (raw) => {
+    for (let i = 1; i < raw.length; i++) {
+      const notice = { ...base, eventId: "n", type: "runtime.notice", message: "Working" } as RuntimeEvent;
+      const out = run([delta(raw.slice(0, i)), notice, delta(raw.slice(i)), completed(raw), turnDone()]);
+      expect(text(out)).toBe(raw);
+      expect(out.find((event) => event.type === "item.completed")).toMatchObject({ text: raw });
+    }
+  });
+
+  it("resumes streaming when prose follows a closed block", () => {
+    const sample = "Example\n<next>one\ntwo</next>\n";
+    expect(text(run([delta(sample), delta("More")]))).toBe(sample + "More");
+  });
+
+  it("extracts only the last trailer after literal markers and a split fence", () => {
+    const body = "Use <next> then continue.\n<next>sample\n~~~xml\n<next>a\nb</next>\n~~~";
+    const raw = body + "\r\n<next>First\r\nSecond</next>  \n";
+    const out = run([...Array.from(raw, (char, i) => delta(char, i)), completed(raw)]);
+    expect(text(out)).toBe(body + "\r\n");
+    const item = out.find((event) => event.type === "item.completed")!;
+    expect(item).toMatchObject({ text: body });
+    expect(followUpSuggestionsOf(item)).toEqual(["First", "Second"]);
   });
 
   it("the bus delivers no assistant text for a reply of only <|eos|>", () => {

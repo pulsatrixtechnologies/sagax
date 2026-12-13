@@ -254,3 +254,27 @@ test("electron/paired-workspace-access.mjs is the packaged copy (no shared/ .ts 
     "shared/paired-workspace-access.ts must not remain: the desktop package does not ship shared/",
   );
 });
+
+// File existence alone missed a renamed stop export (#6833). Node links the
+// whole graph before evaluating it. Stop at the native Electron boundary so
+// this test never runs desktop startup or needs a display.
+test("main links every named import before desktop startup", async () => {
+  const { registerHooks } = await import("node:module");
+  const boundary = "desktop link complete";
+  const stub = `export let app, autoUpdater, BrowserWindow, Notification, Tray,
+    WebContentsView, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain,
+    Menu, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen,
+    session, shell, systemPreferences, utilityProcess;
+    throw new Error("${boundary}");`;
+  const hooks = registerHooks({
+    resolve(name, context, next) {
+      if (name === "electron") return { shortCircuit: true, url: "data:text/javascript," + encodeURIComponent(stub) };
+      return next(name, context);
+    },
+  });
+  try {
+    await assert.rejects(import("./main.mjs"), { message: boundary });
+  } finally {
+    hooks.deregister();
+  }
+});

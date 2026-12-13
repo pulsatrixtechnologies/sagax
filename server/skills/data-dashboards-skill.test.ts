@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The bundled data-dashboards skill (parity adoption of OpenMausBot #3279,
+// The bundled data-dashboards skill (parity adoption of upstream,
 // adapted to our fork): a grouped guide plus a self-contained dashboard.html
 // the bot copies into a save_artifact or propose_page. Our artifact sandbox
 // has no network, so the template draws its charts with inline SVG, not a
@@ -44,7 +44,11 @@ describe("the data-dashboards skill is present and well-formed", () => {
     const guide = skill!.instructions;
     expect(guide.split("\n").length).toBeLessThanOrEqual(150);
     expect(guide).toContain("dashboard.html");
-    for (const tool of ["save_artifact", "propose_page", "data_sql"]) expect(guide).toContain(tool);
+    // M-20261210-003: save_artifact left the tool list (still callable); a
+    // page that refreshes itself is propose_page with a source and an
+    // interval, so the guide names those instead
+    for (const tool of ["propose_page", "source", "interval_seconds", "data_sql"]) expect(guide).toContain(tool);
+    expect(guide).not.toContain("save_artifact");
     for (const upstream of ["mausbot", "openmaus", "ECharts", "DuckDB", "show_html", "publish_page"]) {
       expect(guide.toLowerCase(), upstream).not.toContain(upstream.toLowerCase());
     }

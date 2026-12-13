@@ -63,9 +63,11 @@ public struct ChatUpdate: Identifiable, Hashable, Codable {
         guard !card.isPermission, card.options.count >= 2 else { return "" }
         let described = card.questionRequest?.questions.first?.options ?? []
         return card.options.map { option -> String in
-            let detail = described.first { $0.label == option }?.detail?
-                .split(whereSeparator: \.isWhitespace).joined(separator: " ") ?? ""
-            return detail.isEmpty || detail == option ? "• \(option)" : "• \(option): \(detail)"
+            // M-20261210-001: a line of plain words: a record link reads as its label, never its address
+            let detail = RecordLinks.withoutLinks(described.first { $0.label == option }?.detail ?? "")
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let label = RecordLinks.withoutLinks(option)
+            return detail.isEmpty || detail == label ? "• \(label)" : "• \(label): \(detail)"
         }.joined(separator: "\n")
     }
 

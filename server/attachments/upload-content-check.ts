@@ -60,7 +60,7 @@ export function sniff(head: Buffer): SniffedKind {
 
 const EXECUTABLE: ReadonlySet<SniffedKind> = new Set(["elf", "pe", "macho", "wasm"]);
 
-/** Port of OpenMausBot #5800: every type the app does not know is kept as an
+/** Port of upstream: every type the app does not know is kept as an
  * inert `.bin` download under this type (attachments.ts `storedFileType`). */
 export const GENERIC_FILE_MIME = "application/octet-stream";
 
@@ -94,13 +94,16 @@ const ALLOWED: Readonly<Record<string, readonly SniffedKind[]>> = {
   "text/x-powershell": ["text", "shebang"], "text/x-powershell-module": ["text", "shebang"], "text/x-powershell-data": ["text", "shebang"],
   "text/x-bat": ["text", "shebang"], "text/x-cmd": ["text", "shebang"], "text/x-shellscript": ["text", "shebang"],
   "text/x-python": ["text", "shebang"], "text/x-vbs": ["text", "shebang"], "text/x-reg": ["text", "shebang"], "text/x-kix": ["text", "shebang"],
+  // A draw.io diagram is text; a compressed one is still the inert download
+  // it claims to be (zip bytes are allowed).
+  "application/x-drawio": ["text", "zip"],
   "application/json": ["text"],
   "audio/ogg": ["ogg"], "audio/opus": ["ogg"], "audio/flac": ["flac"], "audio/x-flac": ["flac"],
   "audio/wav": ["wav"], "audio/x-wav": ["wav"], "audio/wave": ["wav"],
   "audio/webm": ["webm"], "video/webm": ["webm"],
   "audio/mp4": ["mp4"], "audio/x-m4a": ["mp4"], "video/mp4": ["mp4"], "video/quicktime": ["mp4"],
   "audio/mpeg": ["mp3"], "audio/aac": ["aac", "mp4"],
-  // port of OpenMausBot #5800: any other type, kept as an inert download; an
+  // port of upstream: any other type, kept as an inert download; an
   // executable is still refused above, in every mode (#4963)
   // Every kind the sniffer can name is fine as an inert download, the three
   // archives the app types only for a bot (rar, bzip2, xz) included: an upload of

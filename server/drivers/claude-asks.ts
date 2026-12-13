@@ -11,7 +11,7 @@ export interface Ask {
   disclosure?: string;
 }
 export type AskBehavior = "allow" | "deny" | "answer";
-export type AskResolutionSource = "user" | "timeout" | "system";
+export type AskResolutionSource = "user" | "auto" | "timeout" | "system";
 
 export const DENY_TIMEOUT_NOTE =
   "Sagax: nobody answered this permission request in time. Skip this action and finish what you can without it.";

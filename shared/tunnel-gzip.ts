@@ -1,4 +1,4 @@
-// Port of OpenMausBot #3009, rewritten: gzip large JSON replies on the phone
+// Port of upstream, rewritten: gzip large JSON replies on the phone
 // tunnel listeners only (the hop up the home connection to Cloudflare). Other
 // listeners are untouched. One copy for the harness and the companion.
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from "node:http";

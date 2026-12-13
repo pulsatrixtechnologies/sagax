@@ -66,7 +66,8 @@ function harness(overrides: Partial<BrowserEngineRouteDeps> = {}) {
 }
 
 describe("GET /api/health", () => {
-  it("answers app openmausbot beside product sagax, ready or shutting down", async () => {
+  // The title names the field. A bare package word in a sentence is prose.
+  it("answers the app field beside product sagax, ready or shutting down", async () => {
     const { sent } = await harness().call("/api/health", {
       auth: { kind: "loopback", scopes: ["client"], trust: "service" } as RequestAuth,
     });

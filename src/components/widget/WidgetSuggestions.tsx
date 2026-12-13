@@ -1,7 +1,43 @@
+import { useContext, useState, type CSSProperties } from "react";
+import { CornerDownRight } from "lucide-react";
+import { FollowUpComposer } from "@/lib/follow-up-composer";
+import { t } from "@/lib/i18n";
+import type { Message } from "@/state/store";
 import { widgetString, type WidgetNode } from "../../../shared/widget";
 import { WidgetButton } from "./WidgetControls";
 
-export function WidgetSuggestions({ root }: { root: WidgetNode }) {
+export function WidgetSuggestions(props: { root: WidgetNode } | { reply: Message }) {
+  return "reply" in props ? <ReplySuggestions reply={props.reply} /> : <SuggestionWidget root={props.root} />;
+}
+
+function ReplySuggestions({ reply }: { reply: Message }) {
+  const composer = useContext(FollowUpComposer);
+  if (!composer || composer.replyId !== reply.id || !reply.followUpSuggestions?.length) return null;
+  return <SuggestionChips choices={reply.followUpSuggestions} fill={composer.fill} />;
+}
+
+function SuggestionChips({ choices, fill }: { choices: readonly string[]; fill: (text: string) => void }) {
+  const [selected, setSelected] = useState<string>();
+  return (
+    <div role="group" aria-label={t("widget.aria.suggestions")} className="follow-up-choices mt-2 flex min-w-0 flex-wrap gap-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto">
+      {choices.slice(0, 3).map((choice, index) => (
+        <button
+          key={choice}
+          type="button"
+          aria-pressed={selected === choice}
+          className="follow-up-choice inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border-[0.5px] border-hairline bg-transparent px-3 text-[13px] text-ink hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:h-9 max-sm:shrink-0 max-sm:text-sm"
+          style={{ "--follow-up-index": index } as CSSProperties}
+          onClick={() => { setSelected(choice); fill(choice); }}
+        >
+          <CornerDownRight size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+          <span dir="auto" className="truncate">{choice}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SuggestionWidget({ root }: { root: WidgetNode }) {
   const children = root.children ?? [];
   const button = (node: WidgetNode) => (
     <WidgetButton

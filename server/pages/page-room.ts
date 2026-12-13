@@ -1,0 +1,40 @@
+// The one cap of pages (D-20261210-034, "Un seul plafond"): every page
+// counts, one that refreshes itself (page-source-store.ts) included, in the
+// server's, the person's and the bot's count and in the bytes. One rule for
+// every way a page is made: a bot's proposal, a person's edit, a page a bot
+// makes with a source. A store moved in above the cap
+// (page-source-migration.ts) keeps every page: only what is new is refused,
+// a new page by the counts, a new version by the bytes. Pure.
+import { PAGE_LIMITS } from "../../shared/published-pages.ts";
+import { sameOwner } from "./page-reach.ts";
+import type { PageRecord } from "./page-record-types.ts";
+
+export interface PageRoomRefusal {
+  ok: false;
+  status: 409;
+  code: string;
+  error: string;
+}
+
+/** Null when there is room for `bytes` more: a new version of `page`, or a
+ * new page of `ownerId` by `botId`. */
+export function pageRoom(pages: readonly PageRecord[], input: { page?: PageRecord | undefined; ownerId?: string | undefined; botId: string; bytes: number }, keptBytes: (pageId: string) => number): PageRoomRefusal | null {
+  const refuse = (code: string, error: string): PageRoomRefusal => ({ ok: false, status: 409, code, error });
+  const sizeOf = (entry: PageRecord) => entry.versions.reduce((inner, version) => inner + version.bytes, 0) + keptBytes(entry.id);
+  const total = pages.reduce((sum, entry) => sum + sizeOf(entry), 0);
+  if (total + input.bytes > PAGE_LIMITS.totalBytes) return refuse("server_full", "Published pages are full on this server; the person must delete some first.");
+  // The person's own share, for a new page and for a new version alike
+  // (a new version counts against the page's person).
+  const person = input.page ? input.page.ownerId : input.ownerId;
+  const theirs = pages.filter((entry) => sameOwner(entry.ownerId, person)).reduce((sum, entry) => sum + sizeOf(entry), 0);
+  if (theirs + input.bytes > PAGE_LIMITS.bytesPerOwner) return refuse("owner_full", "This person's pages are full; they must delete some first.");
+  if (input.page) return null;
+  if (pages.length >= PAGE_LIMITS.pages) return refuse("too_many", `This server keeps at most ${PAGE_LIMITS.pages} pages; the person must delete one first.`);
+  if (pages.filter((entry) => sameOwner(entry.ownerId, input.ownerId)).length >= PAGE_LIMITS.pagesPerOwner) {
+    return refuse("too_many_owner", `This person has ${PAGE_LIMITS.pagesPerOwner} pages; they must delete one first.`);
+  }
+  if (pages.filter((entry) => entry.botId === input.botId).length >= PAGE_LIMITS.pagesPerBot) {
+    return refuse("too_many_bot", `This bot already proposed ${PAGE_LIMITS.pagesPerBot} pages; the person must delete one first.`);
+  }
+  return null;
+}

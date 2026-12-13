@@ -30,6 +30,7 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import type { LocaleKey } from "@/locales";
 import { achievementIcon } from "../achievements/icons";
 import { BotAvatar } from "../Avatar";
+import { EmptyState } from "../EmptyState";
 import { PAGE_PRIMARY_SMALL_BUTTON, PageEmpty } from "../content-page";
 import { CardRow, PROFILE_CARD_BOX, ProfileCard, ProfileCardLink } from "../profile-card";
 import { deviceKind, devicePresence, groupDevices, numberSameNames } from "../remote-session/MyDevicesList";
@@ -166,9 +167,9 @@ export function RoutinesSection({ onOpen, now = Date.now() }: { onOpen: OpenProf
       <Section id="routines" title={t("sidebar.nav.automations")} view="routines" onOpen={onOpen} plain={recent.length === 0}
         link={pill(figures.total > 0 ? count(figures.total, "myProfile.routines.runOne", "myProfile.routines.runs") : null, t("myProfile.section.open"))}>
         {recent.length === 0 ? (
-          <PageEmpty title={t("routines.empty")} action={<button type="button" data-my-profile-new-routine="" onClick={() => onOpen("routines")} className={PAGE_PRIMARY_SMALL_BUTTON}><Plus size={13} aria-hidden="true" />{t("routinesOverview.new")}</button>}>
+          <EmptyState pageEmpty art="routine" title={t("routines.empty")} action={{ label: t("routinesOverview.new"), onClick: () => onOpen("routines"), className: PAGE_PRIMARY_SMALL_BUTTON, "data-my-profile-new-routine": "" }}>
             {t("myProfile.routines.emptyHint")}
-          </PageEmpty>
+          </EmptyState>
         ) : (
           <>
             {figures.rate !== null && (

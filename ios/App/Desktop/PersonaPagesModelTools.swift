@@ -364,7 +364,7 @@ struct PersonaPermissionsPage: View {
             // #3465: « Ce que ce bot suit pour toi », beside Proactive
             PersonaFollowsRows(bot: bot, tint: tint, model: follows)
             // #2048: remembered publish target (page / artifact surface).
-            if edits("pageTargetDefault") {
+            if edits("pageTargetDefault") && PageTargetDefaultChoice.offersChoice {
                 DesktopDescribedRow(
                     Text("Publish target"),
                     description: Text(PageTargetDefaultChoice.summary(for: bot.pageTargetDefault)),

@@ -46,10 +46,17 @@ final class ProactiveModeTests: XCTestCase {
         XCTAssertEqual(try JSONSerialization.jsonObject(with: data) as? [String: String], ["proactiveMode": "proactive"])
     }
 
-    /// #2048: publish-target picker ids stay stable; labels come from the catalog.
+    /// #2048, M-20261210-003 (the list had four ids, "Sagax artifact" among
+    /// them): one Sagax target, the page, as desktop `rememberablePageTargets()`;
+    /// a Claude artifact is asked for by name, never remembered. With one
+    /// target the settings row is not drawn, and a remembered
+    /// `sagax_artifact` reads as the Sagax page.
     func testPageTargetDefaultChoiceIds() {
-        XCTAssertEqual(PageTargetDefaultChoice.all.map(\.id), ["", "sagax_page", "sagax_artifact", "claude_artifact"])
+        XCTAssertEqual(PageTargetDefaultChoice.all.map(\.id), ["sagax_page"])
+        XCTAssertFalse(PageTargetDefaultChoice.offersChoice)
         XCTAssertFalse(PageTargetDefaultChoice.label(for: "sagax_page").isEmpty)
+        XCTAssertEqual(PageTargetDefaultChoice.label(for: "sagax_artifact"), PageTargetDefaultChoice.label(for: "sagax_page"))
+        XCTAssertFalse(PageTargetDefaultChoice.all.contains { $0.label == String(localized: "Sagax artifact") })
         XCTAssertFalse(PageTargetDefaultChoice.summary(for: nil).isEmpty)
         XCTAssertFalse(PageTargetDefaultChoice.summary(for: "sagax_artifact").isEmpty)
     }
@@ -75,6 +82,8 @@ final class ProactiveModeTests: XCTestCase {
         XCTAssertEqual(localized[0].options.map(\.id), ["sagax_page", "sagax_artifact"])
         XCTAssertEqual(localized[0].options[0].label, PageTargetCopy.name(id: "sagax_page", fallback: "x"))
         XCTAssertEqual(localized[0].options[1].detail, PageTargetCopy.detail(id: "sagax_artifact", fallback: "x"))
+        // an older card's second Sagax choice reads as the page
+        XCTAssertEqual(localized[0].options[1].label, PageTargetCopy.name(id: "sagax_page", fallback: "x"))
         XCTAssertEqual(localized[0].options[1].icon, "layout-dashboard")
         XCTAssertFalse(PageTargetCopy.alwaysUse.isEmpty)
     }

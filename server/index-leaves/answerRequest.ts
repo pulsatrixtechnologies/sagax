@@ -2,6 +2,7 @@
 /** answerRequest (#1388). Pure move from server/index.ts. */
 import { cardStandingGrants } from "../exec-target.ts";
 import { ANSWER_NOT_DELIVERED } from "../../shared/restart-words.ts";
+import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { deliverLatePermission } from "./deliverLatePermission.ts";
 export type Host = Record<string, any>;
 
@@ -9,6 +10,10 @@ export function createAnswerRequest(getHost: () => Host): any {
 async function answerRequest(   threadId: string,   instanceId: string,   requestId: string,   behavior: "allow" | "deny" | "answer",   message?: string,   decidedFor?: { id: string; name: string },   /** "Always allow this session": the provider keeps the allow, not the app */   always?: boolean,   rememberCommand?: boolean,   /** Who answers: the late turn a permission card starts speaks for them (#4528). */   auth?: RequestAuth, ) {
   const host = getHost();
   const { DATA_DIR, appendDecision } = host;
+  // A card a newer question replaced is closed. Nothing is delivered and
+  // the card is not marked answered (M-20261210-023).
+  const replaced = supersededAnswerRefusal(host.store.messagesFor(threadId).find((row) => row.card?.requestId === requestId)?.card);
+  if (replaced) return "unavailable";
 
   // The engine is on the owner's computer, including a channel thread that
   // has no bot of its own. Record the decision for that worker. This server

@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 
 import type { RoutineRun } from "@/lib/routines";
 import { api } from "./store/api";
-import { useStore } from "./store";
-import { useStoreDispatch, useStoreSelector } from "./store-selector";
+
+import { useStoreFields, useStoreDispatch, useStoreSelector } from "./store-selector";
 
 /** Loads the runs scheduled from `start` up to where the app's window begins, once a view shows dates before it. */
 export function useRoutineRunsFrom(start: number): void {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("routineRunsSince");
+  const dispatch = useStoreDispatch();
   const since = state.routineRunsSince;
   useEffect(() => {
     if (since === null || start >= since) return;
@@ -26,7 +27,8 @@ export function useRoutineRunsFrom(start: number): void {
  * Asked once per `start` (the caller rounds it to the day); a failure is not retried until `start` changes.
  * Returns "loading" until the answer lands. */
 export function useRoutineTrendRuns(start: number, perRoutine: number): "loading" | "ready" | "failed" {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("routineRunsSince");
+  const dispatch = useStoreDispatch();
   const since = state.routineRunsSince;
   const done = useRef<{ key: string; result: "ready" | "failed" } | null>(null);
   const key = `${start}:${since}`;

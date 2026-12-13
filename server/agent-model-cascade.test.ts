@@ -25,8 +25,8 @@ describe("modelCascadeFacts", () => {
   });
 
   it("a local model is the Local provider, under its server or the person who shares it", () => {
-    expect(modelCascadeFacts(claude, { id: "studio::flash", local: true, server: "Studio" }, "anthropic")).toEqual({ provider: { id: "local", label: "Local" }, server: "Studio" });
-    expect(modelCascadeFacts(claude, { id: "studio::flash", sharedBy: "Ada", server: "Studio" }, "anthropic").server).toBe("Ada");
+    expect(modelCascadeFacts(claude, { id: "deskab12cd::flash", local: true, server: "Studio" }, "anthropic")).toEqual({ provider: { id: "local", label: "Local" }, server: "Studio" });
+    expect(modelCascadeFacts(claude, { id: "deskab12cd::flash", sharedBy: "Ada", server: "Studio" }, "anthropic").server).toBe("Ada");
   });
 
   it("a model with no reasoning control says so with an empty list", () => {

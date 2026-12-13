@@ -86,7 +86,8 @@ describe("For <bot> on a plugin's page", () => {
     // the card's own title, on the card's left edge (the page's): one label style, no padded title
     expect(html).toMatch(/<h3 class="min-w-0 text-\[13px\] font-normal leading-5 text-ink-secondary">What this plugin brings<\/h3>/);
     expect(html).not.toContain("px-[14px] mb-2.5");
-    expect(html.indexOf("What this plugin brings")).toBeLessThan(html.indexOf("rounded-[14px]"));
+    // [M-20261211-003] the card is the reference's (12px corners): the title still comes before it
+    expect(html.indexOf("What this plugin brings")).toBeLessThan(html.indexOf("data-plugin-card"));
     expect(html).not.toMatch(/justify-between gap-x-3 gap-y-2 px-\[14px\]/);
   });
 

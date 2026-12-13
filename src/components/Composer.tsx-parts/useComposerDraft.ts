@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { api, type Bot, type Group, type Message } from "@/state/store";
 import {
   appendDraftAttachments,
+  commitDraftText,
+  currentDraftText,
   markDraftEdited,
   recoverFailedComposerSend,
   useComposerDraft as useDraftStore,
@@ -9,6 +11,7 @@ import {
   useDraftAttachmentPending,
   useFailedComposerSends,
 } from "@/lib/drafts";
+import { currentComposerChrome, refreshComposerChrome, subscribeComposerChrome } from "./composer-chrome";
 import { cancelAttachmentUpload } from "@/lib/attachment-uploads";
 import {
   appendPastedText,
@@ -41,10 +44,20 @@ export function useComposerDraftState({
 }) {
   // Per-thread draft: switching bots unmounts this component, so both the
   // text and its attachment chips have to outlive it (see lib/drafts).
-  const [text, setText, attachments, setAttachments] = useDraftStore(
+  // Text state stays mounted so a restore or a cleared send still renders the
+  // shell. A keystroke writes the store only: the shell subscribes to the
+  // chrome key, which is quiet while the letters do not move a menu.
+  const [, setText, attachments, setAttachments] = useDraftStore(
     draftId,
     !group && bot ? `bot:${bot.id}` : undefined,
   );
+  const chrome = useSyncExternalStore(
+    (listener) => subscribeComposerChrome(draftId, listener),
+    () => currentComposerChrome(draftId),
+    () => "",
+  );
+  void chrome;
+  const text = currentDraftText(draftId);
   const pendingUploads = useDraftAttachmentPending(draftId);
   const attachmentPending = pendingUploads || attachments.some((attachment) =>
     (attachment.kind === "file" || attachment.kind === "image") && Boolean(attachment.uploading || attachment.uploadError));
@@ -62,10 +75,11 @@ export function useComposerDraftState({
   const editText = useCallback(
     (next: string) => {
       markDraftEdited(draftId);
-      setText(next);
+      commitDraftText(draftId, next);
+      refreshComposerChrome(draftId);
       if (next.trim()) prewarmConversation(api, warmBotId, warmThreadId, Date.now(), true);
     },
-    [draftId, setText, warmBotId, warmThreadId],
+    [draftId, warmBotId, warmThreadId],
   );
   const editAttachments = useCallback(
     (next: SetStateAction<Attachment[]>) => {
@@ -100,7 +114,7 @@ export function useComposerDraftState({
   const displayPasteInChatBox = useCallback(
     /** Moves one pasted attachment into the editable draft and restores focus. */
     function displayPasteInChatBox(attachment: PasteAttachment) {
-      const nextText = appendPastedText(text, attachment.text);
+      const nextText = appendPastedText(currentDraftText(draftId), attachment.text);
       editText(nextText);
       editAttachments((prev) => prev.filter((a) => a.id !== attachment.id));
       setCaret(nextText.length);
@@ -112,7 +126,7 @@ export function useComposerDraftState({
         input.setSelectionRange(nextText.length, nextText.length);
       });
     },
-    [text, editText, editAttachments],
+    [draftId, editText, editAttachments, setCaret, setDismissedAt, inputRef],
   );
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;

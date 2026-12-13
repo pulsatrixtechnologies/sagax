@@ -7,11 +7,12 @@ import { requestProviderRow, takeProviderRow } from "./provider-row-request";
 import * as rowRequest from "./provider-row-request";
 
 describe("openClaudeEngineSettings", () => {
-  it("opens Providers and asks for the Claude row", () => {
+  // Updated for D-20261211-004: the provider list is Account > Connected accounts
+  it("opens Account (Connected accounts) and asks for the Claude row", () => {
     const spy = vi.spyOn(rowRequest, "requestProviderRow");
     const dispatch = vi.fn();
     openClaudeEngineSettings(dispatch);
-    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "providers" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "account" });
     expect(spy).toHaveBeenCalledWith("claude");
     takeProviderRow();
   });

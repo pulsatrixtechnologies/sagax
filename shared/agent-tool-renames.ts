@@ -16,6 +16,12 @@ export const RETIRED_AGENT_TOOLS: Readonly<Record<string, string>> = Object.free
   // D-20261209-036: Sagax has one destination, the page; nothing is chosen
   // any more, and the call answers with the Sagax page
   choose_page_target: "propose_page",
+  // M-20261210-003: one store, the page; a page that refreshes itself is a
+  // propose_page with a source, listed and deleted with the page tools
+  save_artifact: "propose_page",
+  update_artifact: "propose_page",
+  list_artifacts: "list_pages",
+  delete_artifact: "delete_page",
 });
 
 /** A name that is not listed is still callable: a retired tool, where the

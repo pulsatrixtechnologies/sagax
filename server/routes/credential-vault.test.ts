@@ -170,7 +170,7 @@ describe("credential vault routes", () => {
     expect(vault.granted(LOCAL_VAULT_PRINCIPAL, id, "bot-a", "t1")).toBe(false);
   });
 
-  it("adds the asked site to a login only when the person ticks it, with Always, for another address of its own site (port of OpenMausBot #2929's card save target)", async () => {
+  it("adds the asked site to a login only when the person ticks it, with Always, for another address of its own site (port of upstream's card save target)", async () => {
     const { call, cards, vault, audits, resumed } = await serve();
     const id = (await call("POST", "/api/me/credentials", login)).body.item.id as string;
     const card = (key: string, domain: string) => cards.set(`t1:${key}`, vaultRequestCard({ principalId: LOCAL_VAULT_PRINCIPAL, botName: "Ada", domain }));

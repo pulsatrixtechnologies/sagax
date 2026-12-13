@@ -5,7 +5,7 @@
 // (server/vault/credential-fill.ts). When the login it picks is saved for another
 // address of the site, "Also fill it on ..." (unticked) adds the asked one.
 // The person may also sign in themselves in the bot's browser and press
-// Done (port of OpenMausBot #2707 and #2929, on Sagax's vault card). Once
+// Done (port of upstream, on Sagax's vault card). Once
 // answered the card folds into one line.
 // 2026-10-21 (parité R10, ligne 82): the card also offers the person's
 // 1Password items for the site ("Dans 1Password", the item's name and vault,
@@ -17,7 +17,8 @@ import { Check, Globe, KeyRound, Loader2, LockKeyhole, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { createCredentialDraft, dismissCard, grantFromCard, loadCardOnePassword, loadCredentials, matchingItems, onePasswordChoiceKey, parseDomains, selfStartFromCard, selfStatusFromCard, signedInFromCard, type CardOnePasswordItem, type VaultItemListing } from "@/lib/credential-vault";
 import { t } from "@/lib/i18n";
-import { useStore, type Message } from "@/state/store";
+import { type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { siteAddable, type VaultGrantMode } from "../../shared/credential-vault";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_PICKED, ASK_FIELD, ASK_PRIMARY_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { readableError } from "@/lib/plain-error";
@@ -25,7 +26,8 @@ import { readableError } from "@/lib/plain-error";
 const NEW = "__new__";
 
 export function VaultRequestCard({ botId, threadId, message }: { botId: string; threadId: string; message: Message }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const secret = message.secret!;
   const request = secret.vault;
   const site = request?.domain ?? request?.name ?? "";

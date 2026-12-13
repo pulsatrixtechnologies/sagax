@@ -9,6 +9,8 @@
 // the server default, labelled; the Backup model picker stays editable and
 // "Customize" copies the chain into the bot without changing it.
 // "Advanced", a closed fold: the prompt cache.
+import { useState } from "react";
+import { recoveryCapabilityProblem } from "../../../shared/recovery-compatibility";
 import { ModelPicker } from "../ModelPicker";
 import { ChevronDown, ChevronUp, Sparkles, X } from "lucide-react";
 import { canEditBotField } from "@/lib/bot-capabilities";
@@ -17,7 +19,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
 import { fallbackWithModel } from "../../../shared/handoff-model";
-import { currentTaskBot, useStore, visibleMessages, type Bot } from "@/state/store";
+import { currentTaskBot, visibleMessages, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { pendingApprovals } from "../PendingApproval";
 import { engineOfferContext, useOfferedInstances } from "@/lib/offered-instances";
 import { engineHidden, engineOffer } from "../../../shared/offered-engines";
@@ -33,7 +36,8 @@ import { ContextSize, contextSizeShown, useBotContextSizes } from "../ContextSiz
 type Backup = NonNullable<Bot["fallback"]>[number];
 
 export function ModelSection({ bot }: { bot: Bot }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const { draft, bulk } = useBotEditor();
   const viewerLocal = viewerLocalBotSettings(state.config, bot);
   const override = useViewerBotOverride(bot.id, viewerLocal);
@@ -164,7 +168,7 @@ export function modelTurnLock(bot: Bot): ModelTurnLock {
 /** Says why the model is locked, with the way out: back to the selected
  * conversation, where the card waits (or the turn can be stopped). */
 function ModelLockLine({ bot, lock }: { bot: Bot; lock: ModelTurnLock }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const plain = useSettingsSurface() === "plain";
   const open = () => {
     dispatch({ type: "toggleSettings", open: false });
@@ -203,8 +207,11 @@ const swap = (chain: readonly Backup[], from: number, to: number): Backup[] => {
  * are some, so every change to the list also rewrites the single backup
  * as its first entry. Only the failed thread's model changes. */
 function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: boolean; canOrder: boolean }) {
-  const { state, dispatch } = useStore();
-  const { shown, save, saving, error } = useBotRuntimeSettings(bot);
+  const state = useStoreFields("config", "instances");
+  const dispatch = useStoreDispatch();
+  const { shown, save, saving, error: saveError } = useBotRuntimeSettings(bot);
+  const [problem, setProblem] = useState<ReturnType<typeof recoveryCapabilityProblem>>();
+  const error = problem ? t(`botModel.ifFails.${problem}`) : saveError;
   const offered = useOfferedInstances();
   const org = usePerspicaxOrg();
   const mine = useMyEngines();
@@ -239,21 +246,27 @@ function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: bool
   const nameOf = (instanceId: string) => engineLabel(state.instances.find((instance) => instance.instanceId === instanceId)?.displayName, instanceId);
 
   const commit = (next: Backup[]) => {
+    setProblem(undefined);
     dispatch({ type: "updateBot", botId: bot.id, patch: { fallback: next } });
     if (canSwitch) void save({ automaticRecovery: recoveryFor(next, recovery.enabled) });
   };
+  const primary = state.instances.find(candidate => candidate.instanceId === bot.modelSelection.instanceId);
   const add = (instanceId: string) => {
     const instance = state.instances.find((candidate) => candidate.instanceId === instanceId);
     if (!instance || !instance.models.default.trim() || chain.length >= 5 || !available.includes(instance)) return;
+    const issue = primary && recoveryCapabilityProblem(primary, instance);
+    if (issue) return setProblem(issue);
     commit([...chain, { instanceId, model: instance.models.default }]);
   };
   const toggle = () => {
     if (saving) return;
+    setProblem(undefined);
     void save({ automaticRecovery: recoveryFor(chain, !recovery.enabled) });
   };
 
   const customize = () => {
     if (saving) return;
+    setProblem(undefined);
     dispatch({ type: "updateBot", botId: bot.id, patch: { fallback: chain } });
     if (canSwitch) void save({ automaticRecovery: recoveryFor(chain, recovery.enabled) });
   };
@@ -279,12 +292,15 @@ function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: bool
             aria-label={switchLabel} onClick={toggle} />
         </DescribedRow>
         {chain.map((entry, index) => {
-          const models = state.instances.find((instance) => instance.instanceId === entry.instanceId)?.models.options ?? [];
+          const backup = state.instances.find(instance => instance.instanceId === entry.instanceId);
+          const issue = primary && backup && recoveryCapabilityProblem(primary, backup);
+          const models = backup?.models.options ?? [];
           const allowed = models.map((model) => model.id);
           const name = nameOf(entry.instanceId);
           const modelLabel = models.find((model) => model.id === entry.model)?.label ?? entry.model;
           return (
-            <CompactRow key={entry.instanceId} label={`${index + 1}. ${name}`} rowId={`botBackup.${index + 1}`}>
+            <DescribedRow key={entry.instanceId} label={`${index + 1}. ${name}`} rowId={`botBackup.${index + 1}`}
+              description={issue && <span className="text-warning">{t(`botModel.ifFails.${issue}`)}</span>}>
               {editable ? (
                 <>
                   <PillSelect
@@ -316,7 +332,7 @@ function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: bool
               ) : (
                 <span className="truncate text-[13px] leading-[18px] text-ink-secondary">{modelLabel}</span>
               )}
-            </CompactRow>
+            </DescribedRow>
           );
         })}
         {fromServer && (

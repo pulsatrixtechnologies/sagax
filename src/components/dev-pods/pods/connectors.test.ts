@@ -68,7 +68,9 @@ describe("connectors card", () => {
     expect(container.querySelector('[data-connector-source="plugin"]')).not.toBeNull();
     expect(container.textContent).toContain(t("devPods.connectors.grokAccount"));
     await act(async () => { container.querySelector<HTMLButtonElement>("[data-connector-reconnect]")!.click(); });
-    expect(dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, botId: "dev" });
+    // [M-20261211-003, D-20261206-088] Connections opens on the catalog now: the pod's link asks for the
+    // manage page, where the connector and its Reconnect are (was a plain open, which landed there before)
+    expect(dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, botId: "dev", page: "manage" });
   });
 
   // #3357: the connectors this conversation called through call_connector, with their counters

@@ -1,10 +1,11 @@
-// The routine editor's schedule fields (2026-10-29): times with the native
-// time picker (12 h or 24 h as the language has it), the days, the day of
+// The routine editor's schedule fields (2026-10-29): times with the time
+// field (the app's language, not the operating system's), the days, the day of
 // the month, the zone by its city, a live sentence and the next three runs.
 // Cron is never shown: a schedule no model fits stays under Advanced, said
 // in words, with a way back to a simple schedule.
 import { useMemo } from "react";
 import { Plus, X } from "lucide-react";
+import { TimeField } from "@/components/TimeField";
 import { PillSelect } from "../SettingsPrimitives";
 import { PANEL_TEXT_ACTION, PanelRow, PanelRows } from "./PanelRows";
 import { cn } from "@/lib/cn";
@@ -14,7 +15,6 @@ import { CronRunDates } from "./CronScheduleFields";
 import { timeZoneChoices } from "@/components/settings/TimeZoneSettings";
 import type { ScheduleDraft, ScheduleEditorValue } from "./schedule-editor";
 
-const FIELD = "min-w-0 rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus:border-border-strong";
 const LABEL = "text-[12px] font-medium text-ink-secondary";
 /** Monday first, as a week reads (Sunday = 0 in the model). */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -124,13 +124,13 @@ export function HumanScheduleFields({ draft, value, onChange, paused = false, mo
 
     {showShape && timed && mode === "essentials" && <div className="flex flex-wrap items-center gap-2">
       <span className={LABEL}>{t("scheduleEditor.at")}</span>
-      <input data-schedule-time type="time" step={60} value={firstTime} aria-label={t("scheduleEditor.timeN", { n: 1 })} aria-invalid={Boolean(value.error)} onChange={(event) => setTime(0, event.target.value)} className={cn(FIELD, "tabular-nums")} />
+      <TimeField data-schedule-time value={firstTime} ariaLabel={t("scheduleEditor.timeN", { n: 1 })} ariaInvalid={Boolean(value.error)} onChange={(time) => setTime(0, time)} />
       {model.times.length > 1 && <span data-schedule-more-times className="text-[11.5px] text-ink-secondary">{t("scheduleEditor.moreTimesAdvanced", { count: model.times.length - 1 })}</span>}
     </div>}
 
     {timed && mode === "advanced" && <PanelRow data-schedule-extra-times="" label={t("scheduleEditor.alsoAt")} below={model.times.length > 1 ? <div className="flex flex-wrap items-center gap-1.5">
       {model.times.map((time, index) => index === 0 ? null : <span key={index} data-schedule-time-pill="" className="inline-flex h-7 items-center gap-0.5 rounded-full bg-inset pl-2.5 pr-1">
-        <input data-schedule-time type="time" step={60} value={time} aria-label={t("scheduleEditor.timeN", { n: index + 1 })} aria-invalid={Boolean(value.error)} onChange={(event) => setTime(index, event.target.value)} className="w-[72px] bg-transparent text-[12.5px] tabular-nums text-ink outline-none [color-scheme:light_dark] [&::-webkit-calendar-picker-indicator]:hidden" />
+        <TimeField chrome="bare" data-schedule-time value={time} ariaLabel={t("scheduleEditor.timeN", { n: index + 1 })} ariaInvalid={Boolean(value.error)} onChange={(next) => setTime(index, next)} />
         <button type="button" aria-label={t("scheduleEditor.removeTime")} title={t("scheduleEditor.removeTime")} onClick={() => update({ times: model.times.filter((_, at) => at !== index) })} className="flex size-5 items-center justify-center rounded-full text-ink-tertiary hover:bg-hover hover:text-ink"><X size={11} /></button>
       </span>)}
     </div> : undefined}>
@@ -140,7 +140,7 @@ export function HumanScheduleFields({ draft, value, onChange, paused = false, mo
     {timed && mode === "all" && <div data-schedule-times="" className="flex flex-wrap items-center gap-1.5">
       <span className={cn(LABEL, "mr-1")}>{t("scheduleEditor.at")}</span>
       {model.times.map((time, index) => <span key={index} data-schedule-time-pill="" className="inline-flex h-7 items-center gap-0.5 rounded-full bg-inset pl-2.5 pr-1">
-        <input data-schedule-time type="time" step={60} value={time} aria-label={t("scheduleEditor.timeN", { n: index + 1 })} aria-invalid={Boolean(value.error)} onChange={(event) => setTime(index, event.target.value)} className="w-[72px] bg-transparent text-[12.5px] tabular-nums text-ink outline-none [color-scheme:light_dark] [&::-webkit-calendar-picker-indicator]:hidden" />
+        <TimeField chrome="bare" data-schedule-time value={time} ariaLabel={t("scheduleEditor.timeN", { n: index + 1 })} ariaInvalid={Boolean(value.error)} onChange={(next) => setTime(index, next)} />
         {model.times.length > 1 ? <button type="button" aria-label={t("scheduleEditor.removeTime")} title={t("scheduleEditor.removeTime")} onClick={() => update({ times: model.times.filter((_, at) => at !== index) })} className="flex size-5 items-center justify-center rounded-full text-ink-tertiary hover:bg-hover hover:text-ink"><X size={11} /></button> : <span className="w-1.5" />}
       </span>)}
       {model.times.length < 12 && <button type="button" data-schedule-add-time onClick={addTime} className={PANEL_TEXT_ACTION}><Plus size={13} aria-hidden="true" />{t("scheduleEditor.addTime")}</button>}

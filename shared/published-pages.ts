@@ -456,6 +456,8 @@ export interface PublishedPageSummary {
    * (D-20261209-036, shared/page-catalog.ts): the page keeps its artifact
    * id; its document, refresh and window are the artifact's own. */
   artifact?: ArtifactSummary;
+  /** This viewer opens the document through the existing artifact route. */
+  artifactPreview?: true;
 }
 
 /** The message field a proposal writes on its bot row (`pagePublish`). */

@@ -1,7 +1,6 @@
 // This person's Mac models (GET/PUT /api/me/local-models). Both switches
-// start off. The list is loopback bases the desktop probes; the server
-// does not call them.
-import { normalizeLoopbackBase, type LoopbackEndpoint, type LoopbackProbe } from "../../shared/desktop-local-models";
+// use the server transport on solo installations and the desktop on an organization.
+import { normalizeEndpointBase, normalizeLoopbackBase, type LoopbackEndpoint, type LoopbackProbe } from "../../shared/desktop-local-models";
 
 export interface LocalModelRecipients { people: string[]; teams: string[] }
 
@@ -17,6 +16,9 @@ export interface LocalModelSettings {
   /** The desktop's last probe outcome per endpoint (Settings panel only). */
   probes: LoopbackProbe[];
   connected: boolean;
+  /** Endpoint ids that have a sealed key. Never the secret. */
+  keyed?: string[];
+  transport?: "server" | "desktop";
 }
 
 export async function loadLocalModels(fetchImpl: typeof fetch = fetch): Promise<LocalModelSettings | null> {
@@ -26,7 +28,7 @@ export async function loadLocalModels(fetchImpl: typeof fetch = fetch): Promise<
   return await response.json() as LocalModelSettings;
 }
 
-export async function saveLocalModels(patch: { expose?: boolean; share?: boolean; shareWith?: LocalModelRecipients; endpoints?: LoopbackEndpoint[] }, fetchImpl: typeof fetch = fetch): Promise<LocalModelSettings> {
+export async function saveLocalModels(patch: { expose?: boolean; share?: boolean; shareWith?: LocalModelRecipients; endpoints?: LoopbackEndpoint[]; keys?: Record<string, string | null> }, fetchImpl: typeof fetch = fetch): Promise<LocalModelSettings> {
   const response = await fetchImpl("/api/me/local-models", {
     method: "PUT",
     credentials: "same-origin",
@@ -44,4 +46,4 @@ export function localModelKeyBridge(): NonNullable<Window["ogb"]>["localModels"]
   return (typeof window !== "undefined" && window.ogb?.localModels) || null;
 }
 
-export { normalizeLoopbackBase };
+export { normalizeEndpointBase, normalizeLoopbackBase };

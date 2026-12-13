@@ -145,8 +145,11 @@
   /* Match the native textarea's direction independently for each paragraph. */
   unicode-bidi: plaintext;
   /* Must match the composer textarea exactly (px-1 py-1.5, and the size of
-     .chat-input-text below), or the visible text drifts from the caret. */
-  padding: 6px 4px;
+     .chat-input-text below), or the visible text drifts from the caret.
+     A classic bar narrows the textarea; --mention-bar-* is that width. */
+  padding: var(--mention-editor-pad-y) 4px;
+  padding-inline-end: calc(4px + var(--mention-bar-end, 0px));
+  padding-inline-start: calc(4px + var(--mention-bar-start, 0px));
   white-space: pre-wrap;
   overflow-wrap: break-word;
   color: var(--color-ink);
@@ -162,13 +165,15 @@
    mirror is in the same rule so it can never drift from the textarea it
    paints over. */
 .chat-input-text,
-.mention-editor-mirror {
+.mention-editor-mirror,
+.mention-editor-sizer {
   font-size: 14px;
   line-height: 20px;
 }
 @media (pointer: coarse) {
   .chat-input-text,
-  .mention-editor-mirror {
+  .mention-editor-mirror,
+  .mention-editor-sizer {
     font-size: 16px;
     line-height: 24px;
   }
@@ -212,18 +217,35 @@
     min-height: 36px;
   }
 }
+/* The visible input's intrinsic size stays inside the editor. */
+.mention-editor {
+  --mention-editor-pad-y: 0.375rem;
+  contain: inline-size layout;
+}
 .mention-editor textarea {
   position: relative;
   color: transparent;
   caret-color: var(--color-ink);
+  padding-block: var(--mention-editor-pad-y);
+  contain: size layout;
+  min-height: calc(1lh + 2 * var(--mention-editor-pad-y));
+  max-height: calc(6lh + 2 * var(--mention-editor-pad-y));
 }
-/* The field grows with its text up to six lines, then scrolls: sized by the
-   browser, so typing never forces a layout from script (MentionTextarea.tsx
-   FIELD_SIZING; without support the script measures it as before). */
+.mention-editor textarea.mention-editor-sizer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  visibility: hidden;
+  overflow: hidden;
+}
 @supports (field-sizing: content) {
-  .mention-editor textarea {
+  .mention-editor textarea.mention-editor-sizer {
+    contain: inline-size layout;
     field-sizing: content;
-    max-height: 6lh;
+    height: auto;
+    min-height: calc(1lh + 2 * var(--mention-editor-pad-y));
   }
 }
 /* On a phone the composer's buttons leave the field narrow, and a wrapped
@@ -232,19 +254,26 @@
    ellipsize a textarea's own placeholder), and the native one keeps to one
    line, unseen, so the field stays one line tall. Typed text wraps as before.
    The hint is drawn in the message bar's placeholder ink (#4152), so
-   "Message Name · Role" reads in the reference's quaternary text. */
+   "Message Name · Role" reads in the reference's quaternary text.
+   The mirror keeps the draft's own text node and line break ahead of the
+   hint, so a key can write that node without a render. In flow, the hint
+   started under that line: one line too low, cut by the field's edge. It is
+   laid over the mirror's box with the mirror's padding, on the first line. */
 .mention-editor-placeholder {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
   display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--composer-placeholder);
 }
-.mention-editor > textarea:placeholder-shown {
+.mention-editor textarea:placeholder-shown {
   white-space: nowrap;
   overflow: hidden;
 }
-.mention-editor > textarea:placeholder-shown::placeholder {
+.mention-editor textarea:placeholder-shown::placeholder {
   white-space: nowrap;
   color: transparent !important;
 }
@@ -257,12 +286,13 @@
    the native editor and its mention mirror at the same readable touch size. */
 @media (pointer: coarse) {
   .mention-editor textarea,
-  .mention-editor-mirror { font-size: 16px; }
+  .mention-editor-mirror,
+  .mention-editor-sizer { font-size: 16px; }
 }
 @media (forced-colors: active) {
   .mention-editor-mirror { display: none; }
   .mention-editor textarea { color: CanvasText; caret-color: CanvasText; }
-  .mention-editor > textarea:placeholder-shown::placeholder { color: GrayText !important; }
+  .mention-editor textarea:placeholder-shown::placeholder { color: GrayText !important; }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -328,6 +358,67 @@
   --transition-duration-enter: 0.01ms;
 }
 
+/* One sheen for every skeleton on the screen. The root keeps the only sweep
+   clock while a zone is up, and every bar inherits that --sweep (five enters,
+   1.6s). A hold stays invisible until the slow delay in JS; a record card
+   only hides its bars, so the head stays. Content that replaces a skeleton
+   fades in over 120ms. That fade is not a motion token: reduced motion keeps
+   it, and the rule outranks the global animation kill below. */
+@property --sweep {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: -50%;
+}
+@keyframes skeleton-sweep {
+  from { --sweep: -50%; }
+  to { --sweep: 150%; }
+}
+@keyframes skeleton-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes skeleton-arrive {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+:root:has(.skeleton-zone) {
+  animation: skeleton-sweep calc(var(--transition-duration-enter) * 5) linear infinite;
+}
+.skeleton-hold[data-skeleton-shown="true"] {
+  animation: skeleton-fade var(--transition-duration-micro) linear;
+}
+.skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar {
+  animation: skeleton-fade var(--transition-duration-micro) linear;
+}
+.skeleton-arrive {
+  animation: skeleton-arrive var(--transition-duration-micro) linear both;
+}
+.skeleton-bar {
+  background-image: linear-gradient(100deg, transparent 0%, transparent calc(var(--sweep) - 12%), color-mix(in srgb, var(--color-ink) 9%, transparent) var(--sweep), transparent calc(var(--sweep) + 12%), transparent 100%);
+  background-attachment: fixed;
+  background-size: 100vw 100vh;
+}
+.skeleton-hold:not([data-skeleton-shown="true"]) { opacity: 0; }
+.skeleton-zone:not(.skeleton-hold):not([data-skeleton-shown="true"]) .skeleton-bar { visibility: hidden; }
+.empty-art { width: 132px; height: 88px; color: var(--color-ink-tertiary); }
+.empty-art .s { stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.empty-art .a { stroke: var(--color-accent); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.empty-art .af { fill: var(--color-accent); }
+.empty-art .fw { fill: color-mix(in srgb, var(--color-ink) 5%, transparent); }
+.empty-art .d { stroke-dasharray: 3 4; }
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.skeleton-zone) { animation: none; }
+  .skeleton-hold[data-skeleton-shown="true"],
+  .skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar { animation: none; }
+  .skeleton-bar { background-image: none; }
+  .skeleton-arrive { animation: skeleton-arrive var(--transition-duration-fade) linear both !important; }
+}
+:root[data-reduced-motion="true"]:has(.skeleton-zone) { animation: none; }
+:root[data-reduced-motion="true"] .skeleton-hold[data-skeleton-shown="true"],
+:root[data-reduced-motion="true"] .skeleton-zone:not(.skeleton-hold)[data-skeleton-shown="true"] .skeleton-bar { animation: none; }
+:root[data-reduced-motion="true"] .skeleton-bar { background-image: none; }
+:root[data-reduced-motion="true"] .skeleton-arrive { animation: skeleton-arrive var(--transition-duration-fade) linear both !important; }
+
 @theme {
   /* Confidential thread classification band (ConfidentialBanner.tsx): one
      fixed color in every skin and theme, like a printed classification
@@ -336,15 +427,21 @@
   --color-confidential: #0a3a8c;
   --color-confidential-ink: #ffffff;
   --color-confidential-edge: #f2c14e;
-  --animate-panel-in: panel-in 240ms var(--ease-out-quint);
-  --animate-workspace-in: workspace-in 180ms var(--ease-out-quint);
-  /* menus and popovers (MenuMotion.tsx): in at `fast`, out quicker still */
+  /* Hang up on the call bar: the reference's deep red and a white
+     phone-down icon, the same in every skin. */
+  --color-call-hangup: #d32f2f;
+  --color-call-hangup-ink: #ffffff;
+  --animate-panel-in: panel-in var(--transition-duration-ui) var(--ease-out-quint);
+  /* a side panel leaving (a page's mode panel): one step shorter than its way in */
+  --animate-panel-out: panel-out var(--transition-duration-micro) var(--ease-exit) forwards;
+  --animate-workspace-in: workspace-in var(--transition-duration-ui) var(--ease-out-quint);
+  /* menus and popovers (MenuMotion.tsx): in at `fast`, out at `instant` */
   --animate-pop-in: pop-in var(--transition-duration-fast) var(--ease-out-quint);
-  --animate-pop-out: pop-out 75ms var(--ease-exit) forwards;
+  --animate-pop-out: pop-out var(--transition-duration-instant) var(--ease-exit) forwards;
   --animate-caret: caret-blink 1s step-end infinite;
-  --animate-msg-in: msg-in 180ms var(--ease-out-quint);
-  --animate-call-dock-in: call-dock-in 220ms var(--ease-out-quint);
-  --animate-call-dock-out: call-dock-out 180ms var(--ease-out-quint) forwards;
+  --animate-msg-in: msg-in var(--transition-duration-ui) var(--ease-out-quint);
+  --animate-call-dock-in: call-dock-in var(--transition-duration-ui) var(--ease-out-quint);
+  --animate-call-dock-out: call-dock-out var(--transition-duration-micro) var(--ease-exit) forwards;
   --animate-card-fade-in: card-fade-in var(--transition-duration-moderate) var(--ease-out-quint) both;
   --animate-card-fade-out: card-fade-out var(--transition-duration-moderate) var(--ease-out-quint) forwards;
   --animate-shimmer: shimmer 2s linear infinite;
@@ -352,12 +449,12 @@
   /* onboarding: a block of copy or a row arriving in a beat; `.stagger`
      spaces siblings out. Rare, first-time motion, so it may run past the
      300ms UI ceiling. */
-  --animate-rise: rise 320ms var(--ease-out-quint) both;
+  --animate-rise: rise var(--transition-duration-enter) var(--ease-out-quint) both;
   /* onboarding: a spotlight card or a first-sight hint scaling in from its
      anchor. Never from zero; nothing appears from nothing. */
-  --animate-spot-in: spot-in 240ms var(--ease-out-quint) both;
+  --animate-spot-in: spot-in var(--transition-duration-ui) var(--ease-out-quint) both;
   /* onboarding: a surface reacting once to an event (a routine firing) */
-  --animate-ripple: ripple 0.9s var(--ease-out-quint) both;
+  --animate-ripple: ripple 0.9s var(--ease-out-quint) both; /* motion: art */
   /* onboarding: a bolt travelling from a webhook address to the bot */
   --animate-bolt: bolt 0.9s var(--ease-in-out-strong) infinite;
 
@@ -466,19 +563,28 @@
    jumps to its end state. `static`: emitted whether or not a utility uses
    them yet, so CSS and JS can always read them. */
 @theme static {
+  /* One scale (D-20261207-071, M-20261210-020): short `micro` (a hover, a
+     press, a colour, a menu or popover arriving), medium `ui` (a modal, a
+     panel, the sidebar, a tab, a record window, a toast leaving, a card
+     landing in the conversation), long `enter` (a sheet, a page, a toast
+     arriving). A way out is one step
+     shorter than its way in; `instant` is the way out of a menu or popover.
+     `fast`, `base`, `moderate` and `slow` are the older names of the same
+     steps, kept so nothing cites a second value. */
   --transition-duration-instant: 50ms;
-  --transition-duration-fast: 100ms;
-  --transition-duration-base: 150ms;
-  --transition-duration-moderate: 200ms;
-  --transition-duration-slow: 300ms;
-  /* The finish pass (D-20261207-071): one set of durations for the shared
-     controls and everything that lands. `micro` is a hover, a press, a colour;
-     `ui` is a menu, a tab, a switch, a window, a notice; `enter` is a row or a
-     card arriving. The five above stay while the pass runs, for the pieces
-     that have not moved yet; new code cites only these three. */
   --transition-duration-micro: 120ms;
   --transition-duration-ui: 200ms;
   --transition-duration-enter: 320ms;
+  --transition-duration-fast: 120ms;
+  --transition-duration-base: 120ms;
+  --transition-duration-moderate: 200ms;
+  --transition-duration-slow: 320ms;
+  /* The short fade reduced motion keeps in place of a move (a menu, a
+     popover, a card, a panel appearing): never collapsed, never a move. */
+  --transition-duration-fade: 120ms;
+  /* Tailwind's bare `transition`, `transition-colors`... take the scale too. */
+  --default-transition-duration: var(--transition-duration-micro);
+  --default-transition-timing-function: var(--ease-standard);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
@@ -596,6 +702,7 @@
      column keeps at least its minimum width while a panel is docked; the
      panel gives way instead of running past the window's right edge. */
   --app-topbar-height: 56px;
+  --call-header-pad: calc(2.5 * var(--spacing)); /* ChatHeaderBar py-2.5 */
   --app-frame-gap: 8px;
   --app-chat-min-width: 360px;
   /* Mascot shadow: a drop shadow that follows the character's silhouette on light
@@ -1092,6 +1199,7 @@
    pnpm check:contrast and src/lib/midnight-skin.test.ts.
    ───────────────────────────────────────────────────────────────────────── */
 [data-skin="midnight"] {
+  --reading-word-strength: 26%;
   --skin-swatch: #9a9a9a;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: dark;
   --glyph-ripple-tint: #4d8dff;  /* Midnight's accent is grey: the glyph ring takes a blue */
@@ -1632,6 +1740,7 @@
    desaturated: it marks actions and focus without making the chrome glow.
    ───────────────────────────────────────────────────────────────────────── */
 [data-skin="graphite"] {
+  --reading-word-strength: 30%;
   --skin-swatch: #8a9bb3;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: dark;
   --color-app: #111214;
@@ -2418,6 +2527,59 @@
   color-scheme: var(--code-color-scheme);
 }
 
+/* Numbered rows of a chat code block. The number sticks to the left while
+   the code scrolls inside the block, never the page. Shiki writes a newline
+   between row spans. With .line { display:block } that newline is an empty
+   line, so the fence collapses whitespace and each row keeps its own pre. */
+.code-fence {
+  min-width: 0;
+  font-family: var(--font-mono);
+  white-space: normal;
+}
+.code-fence code {
+  white-space: normal;
+}
+.code-fence .line {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
+  padding-inline-end: 0.875rem;
+}
+.code-fence.is-wrap .line {
+  width: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* A wrapped row stays in the code column, past the gutter. */
+  padding-inline-start: calc(var(--code-gutter, 2.75rem) + 0.75rem);
+  text-indent: calc(-1 * (var(--code-gutter, 2.75rem) + 0.75rem));
+}
+.code-fence .code-gutter {
+  display: inline-block;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--code-gutter, 2.75rem);
+  margin-inline-end: 0.75rem;
+  padding-inline-end: 0.75rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-secondary);
+  opacity: 0.75;
+  user-select: none;
+  background: var(--color-inset);
+}
+.code-fence .line.hl {
+  background: color-mix(in srgb, var(--color-accent) 13%, transparent);
+}
+.code-fence .line.hl .code-gutter {
+  color: var(--color-accent-text);
+  opacity: 1;
+  background: color-mix(in srgb, var(--color-accent) 13%, var(--color-inset));
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
 /* Heading anchors in rendered messages: hidden until the heading is hovered
    or the anchor itself has keyboard focus; headings leave room above them
    when an in-message link scrolls to them. */
@@ -2426,7 +2588,7 @@
 }
 .chat-md .chat-heading-anchor {
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--transition-duration-micro) var(--ease-standard);
 }
 .chat-md [role="heading"]:hover > .chat-heading-anchor {
   opacity: 0.6;
@@ -2517,6 +2679,12 @@
    never pushes the panel past the window's right edge. */
 .content-topbar {
   min-height: var(--app-topbar-height);
+}
+/* The absolute call center cannot size the row. Keep the header's inset
+   around CallBarRow and align the sidebar buttons with its center. */
+[data-chat-header-bar]:has([data-voice-pill]),
+.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > div:has(button) {
+  min-height: calc(68px + 2 * var(--call-header-pad));
 }
 @media (min-width: 1024px) {
   .app-docked-panel {
@@ -2687,7 +2855,7 @@
   width: 2px;
   border-radius: 1px;
   background-color: transparent;
-  transition: background-color 120ms ease-out;
+  transition: background-color var(--transition-duration-micro) var(--ease-standard);
 }
 .app-resize-handle:hover::after,
 .app-resize-handle:active::after,
@@ -2985,7 +3153,7 @@ body {
     height: 28px;
     border-radius: 6px;
     color: var(--color-ink-secondary);
-    transition: background-color 120ms ease, color 120ms ease;
+    transition: background-color var(--transition-duration-micro) var(--ease-standard), color var(--transition-duration-micro) var(--ease-standard);
   }
   /* Control scale (from upstream): `.ui-button` stays the 30px pill above;
      the size classes step it down for dense rows and inline actions. */
@@ -3022,7 +3190,7 @@ body {
     font-size: 13px;
     font-weight: 500;
     line-height: 1.25rem;
-    transition: background-color 120ms ease, color 120ms ease;
+    transition: background-color var(--transition-duration-micro) var(--ease-standard), color var(--transition-duration-micro) var(--ease-standard);
   }
   button.ui-pill:enabled:hover,
   a.ui-pill:hover {
@@ -3296,10 +3464,14 @@ body {
    its controls keep their own rings (#2136). The keyboard shortcuts sheet's
    list takes focus the same way, so the arrows scroll it (#4097), and so
    does a modal of the bot page when it opens (#4470), and the mascot picker
-   under the mascot (#5369). */
+   under the mascot (#5369), and the side panel of an open page's mode.
+   The Inbox tray takes focus as a whole on a keyboard open: its open
+   request wears the ring instead (D-20261212-052). */
+[data-page-side]:focus-visible,
 [data-bot-profile-page]:focus-visible,
 [data-bot-page-modal]:focus-visible,
 [data-mascot-picker-popover]:focus-visible,
+[data-inbox-tray]:focus-visible,
 [data-shortcut-columns]:focus-visible {
   outline: none;
 }
@@ -3495,19 +3667,20 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   opacity: 0;
   pointer-events: none;
   touch-action: none;
-  transition: opacity 240ms ease-out;
+  transition: opacity var(--transition-duration-ui) var(--ease-exit);
 }
 .overlay-scrollbar-thumb[data-visible="true"] {
   opacity: 1;
   pointer-events: auto;
-  transition-duration: 80ms;
+  transition-duration: var(--transition-duration-instant);
+  transition-timing-function: var(--ease-out-quint);
 }
 .overlay-scrollbar-thumb::before {
   content: "";
   position: absolute;
   border-radius: 9999px;
   background: color-mix(in srgb, var(--overlay-scrollbar-ink, var(--color-ink)) 28%, transparent);
-  transition: width 120ms ease-out, height 120ms ease-out, background-color 120ms ease-out;
+  transition: width var(--transition-duration-micro) var(--ease-standard), height var(--transition-duration-micro) var(--ease-standard), background-color var(--transition-duration-micro) var(--ease-standard);
 }
 .overlay-scrollbar-thumb[data-axis="y"]::before { top: 0; bottom: 0; width: 6px; }
 .overlay-scrollbar-thumb[data-axis="y"][data-side="right"]::before { right: 0; }
@@ -3684,7 +3857,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
 /* Drop zones above/below while rearranging the usage pill. */
 [data-composer-drop] {
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: border-color var(--transition-duration-micro) var(--ease-standard), background-color var(--transition-duration-micro) var(--ease-standard);
 }
 [data-composer-drop][data-composer-drop-active="1"] {
   border-color: color-mix(in oklab, var(--color-accent) 70%, var(--color-hairline));
@@ -3694,6 +3867,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 @keyframes panel-in {
   from { transform: translateX(28px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
+}
+@keyframes panel-out {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(28px); opacity: 0; }
 }
 /* A page's detail panel (DetailPanel.tsx) slides in, never under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
@@ -3705,7 +3882,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
    the bot page (src/lib/open-motion.ts puts `data-open-motion` on the root
    while it opens, then drops it). The panel (`sheet`) slides in from the
    right on a light spring, as an iOS sheet: it passes its place by 4px, then
-   settles, in 340ms (a 96px travel beside the chat, the whole width where it
+   settles, in `enter` (a 96px travel beside the chat, the whole width where it
    covers the chat at phone width), while it fades in (`card-fade-in`). The
    spring's curve is on the element's `animation`, so it drives each leg of
    the keyframes (a var() timing function inside `@keyframes` is ignored).
@@ -3739,14 +3916,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-open-motion-cascade] > :last-child { --open-motion-at: var(--open-motion-i); }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduced-motion="true"]) [data-open-motion="sheet"] {
-    animation: open-motion-sheet 340ms var(--ease-spring-out) both, card-fade-in 140ms var(--ease-out-quint) both;
+    animation: open-motion-sheet var(--transition-duration-enter) var(--ease-spring-out) both, card-fade-in var(--transition-duration-micro) var(--ease-out-quint) both;
   }
   :root:not([data-reduced-motion="true"]) [data-open-motion="page"] {
-    animation: pop-in 320ms var(--ease-out-quint) both;
+    animation: pop-in var(--transition-duration-enter) var(--ease-emphasized) both;
   }
   :root:not([data-reduced-motion="true"]) [data-open-motion] [data-open-motion-cascade] > :not([data-open-motion-still]),
   :root:not([data-reduced-motion="true"]) [data-open-motion] [data-open-motion-cascade] > :last-child:not(:first-child) > :not([data-open-motion-still]) {
-    animation: rise 200ms var(--ease-out-quint) both;
+    animation: rise var(--transition-duration-ui) var(--ease-out-quint) both;
     animation-delay: calc(30ms + 20ms * min(var(--open-motion-at) + var(--open-motion-i), 6));
   }
   /* the tab's body stays; its children rise (more specific than the first rule above) */
@@ -3784,27 +3961,45 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* The opened card's one scroller (#5053): the fade at its foot only (its tab
    row sticks at the top), and a long read never snaps to a row. */
 .record-scroll[data-record-scroll] { --fade-top: 0px; scroll-snap-type: none; }
-/* A record card (HoverCard `motion`): it fades in over 160ms with a 4px rise
-   from the side of its chip and a scale from 0.98, and out over 120ms; a
-   card that opens right after another closed only fades (90ms); under
-   reduced motion, a 150ms fade and nothing moves. The side is set on the card
-   (`data-side`) when it is placed. */
+/* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale
+   from 0.98, and out over `instant` (50ms). A card that opens right after
+   another closed only fades (`instant`). A pinned record window opens like
+   a window: it grows from its card or chip in `ui` (200ms) and fades out in
+   `micro` (120ms) (D-20261210-044). The side
+   is set on the card (`data-side`) when it is placed. Under reduced motion
+   every one of these fades over `--transition-duration-fade`. */
 @keyframes hover-card-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes hover-card-in-below { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes hover-card-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes hover-card-fade-out { from { opacity: 1; } to { opacity: 0; } }
-.hover-card-in { animation: hover-card-in 160ms var(--ease-out-quint) both; }
+.hover-card-in { animation: hover-card-in var(--transition-duration-micro) var(--ease-out-quint) both; }
 .hover-card-in[data-side="below"] { animation-name: hover-card-in-below; }
-.hover-card-warm { animation: hover-card-fade 90ms var(--ease-out-quint) both; }
-.hover-card-out { animation: hover-card-fade-out 120ms var(--ease-exit) forwards; pointer-events: none; }
+.hover-card-warm { animation: hover-card-fade var(--transition-duration-instant) var(--ease-out-quint) both; }
+.hover-card-out { animation: hover-card-fade-out var(--transition-duration-instant) var(--ease-exit) forwards; pointer-events: none; }
+.hover-card-in[data-pinned] { animation: none; }
+.hover-card-out[data-pinned] { animation-duration: var(--transition-duration-micro); }
+/* Reduced motion (the system setting or the in-app switch, M-20261210-020):
+   nothing moves, and a surface that used to move in or out fades instead,
+   short (`--transition-duration-fade`, never collapsed): menus and popovers,
+   record and link cards, panels, cards and replies arriving in the
+   conversation, the approval rows, windows. The global reduced-motion rule
+   stops every other animation; these outrank it on purpose. */
+@keyframes motion-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes motion-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .hover-card-in, .hover-card-in[data-side="below"], .hover-card-warm { animation: hover-card-fade 150ms linear both; }
-  .hover-card-out { animation: hover-card-fade-out 150ms linear forwards; }
+  :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+    animation: motion-fade-in var(--transition-duration-fade) linear both !important;
+  }
+  :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
+    animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
+  }
+  :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
+    transition-property: opacity !important;
+    transition-duration: var(--transition-duration-fade) !important;
+  }
 }
-:root[data-reduced-motion="true"] .hover-card-in,
-:root[data-reduced-motion="true"] .hover-card-in[data-side="below"],
-:root[data-reduced-motion="true"] .hover-card-warm { animation: hover-card-fade 150ms linear both; }
-:root[data-reduced-motion="true"] .hover-card-out { animation: hover-card-fade-out 150ms linear forwards; }
+/* The in-app switch's short fades follow the onboarding preview's block
+   below, which they must outrank (same weight, so later). */
 /* A panel revealed under the edge above it (MenuMotion.tsx useReveal): a
    one-row grid whose row grows from 0fr to 1fr while it fades in, and folds
    back quicker. The browser interpolates the track; no height is measured or
@@ -3888,15 +4083,15 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 }
 .turn-mascot-in {
   transform-origin: 10px 50%;
-  animation: turn-mascot-in 0.38s var(--ease-emphasized) both;
+  animation: turn-mascot-in var(--transition-duration-enter) var(--ease-emphasized) both;
 }
 .turn-mascot-out {
   transform-origin: 10px 50%;
-  animation: turn-mascot-out 0.28s var(--ease-emphasized) both;
+  animation: turn-mascot-out var(--transition-duration-ui) var(--ease-exit) both;
 }
 .turn-answer {
   transform-origin: 18px 100%;
-  animation: turn-answer-in 0.48s var(--ease-emphasized) both;
+  animation: turn-answer-in var(--transition-duration-enter) var(--ease-emphasized) both;
 }
 @keyframes rise {
   from { transform: translateY(10px); opacity: 0; }
@@ -3935,13 +4130,124 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 ::view-transition-group(welcome-card),
 ::view-transition-group(welcome-maus),
 ::view-transition-group(welcome-title) {
-  animation-duration: 0.42s;
+  animation-duration: var(--transition-duration-enter);
   animation-timing-function: var(--ease-out-quint);
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 0.28s;
+  animation-duration: var(--transition-duration-ui);
   animation-timing-function: var(--ease-out-quint);
+}
+/* A card grows into its window and shrinks back (D-20261210-041). The group
+   moves and resizes. The title and the image keep one picture, so they do
+   not cross-fade. The root fades on the same duration, or the rest of the
+   page would finish early. Names are per open item (view-transition-class). */
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-group(*),
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-old(root),
+html[data-morph="open"]:not([data-morph-kind="record"])::view-transition-new(root) {
+  animation-duration: var(--transition-duration-enter);
+  animation-timing-function: var(--ease-emphasized);
+}
+html[data-morph="open"][data-morph-kind="record"]::view-transition-group(*),
+html[data-morph="open"][data-morph-kind="record"]::view-transition-old(root),
+html[data-morph="open"][data-morph-kind="record"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-ui);
+  animation-timing-function: var(--ease-emphasized);
+}
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-group(*),
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-old(root),
+html[data-morph="close"]:not([data-morph-kind="record"])::view-transition-new(root) {
+  animation-duration: var(--transition-duration-ui);
+  animation-timing-function: var(--ease-exit);
+}
+html[data-morph="close"][data-morph-kind="record"]::view-transition-group(*),
+html[data-morph="close"][data-morph-kind="record"]::view-transition-old(root),
+html[data-morph="close"][data-morph-kind="record"]::view-transition-new(root) {
+  animation-duration: var(--transition-duration-micro);
+  animation-timing-function: var(--ease-exit);
+}
+/* Without a returning card, only the old profile snapshot fades. */
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-group(*),
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-old(*),
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-new(*) {
+  animation-duration: var(--transition-duration-fade);
+  animation-timing-function: linear;
+}
+html[data-morph="fade"][data-morph-kind="bot"]::view-transition-old(.morph-image) {
+  visibility: visible;
+}
+/* The Team Map action popover repeats the same name as its bot card. */
+html[data-morph="open"][data-morph-kind="bot"] [data-team-map-popover] {
+  visibility: hidden;
+}
+/* Keep the bot card's secondary text from stretching into the profile. */
+html[data-morph="open"][data-morph-kind="bot"]::view-transition-old(.morph-surface) {
+  visibility: hidden;
+}
+html[data-morph="open"]::view-transition-image-pair(.morph-surface),
+html[data-morph="close"]::view-transition-image-pair(.morph-surface) {
+  overflow: clip;
+  border-radius: var(--radius-xl);
+}
+html[data-morph="open"]::view-transition-image-pair(.morph-image),
+html[data-morph="close"]::view-transition-image-pair(.morph-image) {
+  overflow: clip;
+  border-radius: var(--radius-xl);
+}
+html[data-morph="open"]::view-transition-old(root),
+html[data-morph="open"]::view-transition-new(root),
+html[data-morph="close"]::view-transition-old(root),
+html[data-morph="close"]::view-transition-new(root) {
+  overflow: clip;
+}
+html[data-morph="open"]::view-transition-old(.morph-title),
+html[data-morph="open"]::view-transition-new(.morph-title),
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="open"]::view-transition-new(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-title),
+html[data-morph="close"]::view-transition-new(.morph-title),
+html[data-morph="close"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-new(.morph-image) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-morph="open"]::view-transition-old(.morph-image),
+html[data-morph="open"]::view-transition-new(.morph-image),
+html[data-morph="close"]::view-transition-old(.morph-image),
+html[data-morph="close"]::view-transition-new(.morph-image) {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+html[data-morph]::view-transition-old(.morph-title),
+html[data-morph]::view-transition-old(.morph-image) {
+  visibility: hidden;
+}
+html[data-morph]::view-transition-old(.morph-title):only-child,
+html[data-morph="close"]::view-transition-old(.morph-image):only-child {
+  visibility: visible;
+}
+/* A document can start with the same heading as its card. Move the
+   title into the toolbar before revealing it over the document. */
+html[data-morph="open"][data-morph-kind="page-card"]::view-transition-new(.morph-title) {
+  animation: morph-title-in var(--transition-duration-enter) linear both;
+}
+@keyframes morph-title-in {
+  0%, 17% { opacity: 0; }
+  32%, 100% { opacity: 1; }
+}
+/* The card behind the window gets its stationary title and image back
+   as the shared snapshots settle. */
+html[data-morph]::view-transition-old(.morph-resting) {
+  animation: none;
+  visibility: hidden;
+}
+html[data-morph]::view-transition-new(.morph-resting) {
+  animation-name: morph-resting-in;
+}
+@keyframes morph-resting-in {
+  0%, 85% { opacity: 0; }
+  100% { opacity: 1; }
 }
 /* Legacy background-position sheen (RoutineRunCard bar and similar). */
 @keyframes shimmer {
@@ -3984,9 +4290,54 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   }
   :root:not([data-reduced-motion="true"]) .live-call-dots {
     transform: scaleY(var(--live-call-dot-stretch, 1));
-    transition: transform 100ms ease-out;
+    transition: transform var(--transition-duration-micro) var(--ease-out-quint);
     will-change: transform;
   }
+}
+/* Tool calls inside the latest reply. The folded subtree stays inert during its transition. */
+.tool-call-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--transition-duration-ui) var(--ease-out-quint);
+}
+.tool-call-fold[data-open="true"] { grid-template-rows: 1fr; }
+.tool-call-card { --sheen-period: calc(10 * var(--transition-duration-ui)); }
+.tool-call-line {
+  display: grid;
+  grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto auto 14px;
+  grid-template-areas: "icon label target source time chevron";
+  min-height: 34px;
+}
+.tool-call-line [data-step-icon] { grid-area: icon; }
+.tool-call-line [data-step-label] { grid-area: label; color: var(--color-ink); }
+.tool-call-line [data-step-target] { grid-area: target; }
+.tool-call-line [data-step-source] { grid-area: source; max-width: 10ch; }
+.tool-call-line [data-step-duration] { grid-area: time; min-width: 4ch; text-align: end; }
+.tool-call-line [data-step-chevron] { grid-area: chevron; }
+[data-step-tone="tool-call"][data-phase="failed"] [data-step-label] { color: var(--color-danger); }
+[data-step-tone="tool-call"][data-phase="unverified"] [data-step-label] { color: var(--color-ink-secondary); }
+.tool-call-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
+  border-block-start-color: var(--color-accent);
+  animation: tool-call-spin calc(4 * var(--transition-duration-ui)) linear infinite;
+}
+@keyframes tool-call-spin { to { transform: rotate(1turn); } }
+:root[data-reduced-motion="true"] .tool-call-spinner { border-color: var(--color-accent); }
+:root[data-reduced-motion="true"] .tool-call-card .thinking-sheen { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tool-call-spinner { border-color: var(--color-accent); }
+}
+@container (max-width: 28rem) {
+  .tool-call-line {
+    grid-template-columns: 18px minmax(0, 1fr) auto 14px;
+    grid-template-areas: "icon label time chevron" "icon target time chevron";
+    row-gap: 0;
+    min-height: 44px;
+  }
+  .tool-call-line [data-step-source] { display: none; }
 }
 .thinking-shimmer {
   position: relative;
@@ -4009,7 +4360,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   inset: 0;
   -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%);
   mask-image: linear-gradient(90deg, transparent 30%, #000 50%, transparent 70%);
-  animation: sheen-band var(--sheen-period) linear var(--sheen-delay) infinite;
+  animation: sheen-band var(--sheen-period) linear var(--sheen-delay, 0s) infinite;
 }
 .thinking-sheen > span::before {
   content: attr(data-text) / "";
@@ -4019,7 +4370,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--color-ink);
-  animation: sheen-letters var(--sheen-period) linear var(--sheen-delay) infinite;
+  animation: sheen-letters var(--sheen-period) linear var(--sheen-delay, 0s) infinite;
 }
 
 /* Ultracode effort: Claude-console purple, theme-aware and subdued in every skin. */
@@ -4195,6 +4546,17 @@ html[data-animations-paused] *::after {
 :root[data-reduced-motion="true"] .welcome-card * {
   animation: none !important;
   transition: none !important;
+}
+/* The in-app switch keeps the short fades of reduced motion (above). */
+:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+  animation: motion-fade-in var(--transition-duration-fade) linear both !important;
+}
+:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
+  animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
+}
+:root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
+  transition-property: opacity !important;
+  transition-duration: var(--transition-duration-fade) !important;
 }
 
 /* Sidebar shortcuts (SidebarPlaces): the row's icon plays once on hover or
@@ -4752,6 +5114,10 @@ html[data-animations-paused] *::after {
 .bg-danger {
   color: var(--color-danger-ink);
 }
+.bg-call-hangup {
+  background-color: var(--color-call-hangup);
+  color: var(--color-call-hangup-ink);
+}
 .bg-success {
   color: var(--color-success-ink);
 }
@@ -5245,10 +5611,10 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduced-motion="true"]) .sidebar-update-pill [data-update-text] {
-    transition: max-width 240ms var(--ease-out-quint), opacity 200ms var(--ease-out-quint), padding-inline-end 240ms var(--ease-out-quint);
+    transition: max-width var(--transition-duration-ui) var(--ease-out-quint), opacity var(--transition-duration-ui) var(--ease-out-quint), padding-inline-end var(--transition-duration-ui) var(--ease-out-quint);
   }
   :root:not([data-reduced-motion="true"]) .sidebar-update-pill {
-    transition: width 240ms var(--ease-out-quint), flex-grow var(--transition-duration-moderate) ease, margin var(--transition-duration-moderate) ease, opacity var(--transition-duration-moderate) ease, filter 150ms ease-out;
+    transition: width var(--transition-duration-ui) var(--ease-out-quint), flex-grow var(--transition-duration-ui) var(--ease-standard), margin var(--transition-duration-ui) var(--ease-standard), opacity var(--transition-duration-ui) var(--ease-standard), filter var(--transition-duration-micro) var(--ease-standard);
   }
 }
 
@@ -5341,26 +5707,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   background-color: color-mix(in srgb, #000000 35%, var(--color-bubble-user));
   color: #ffffff;
 }
-@keyframes approval-row-out {
-  0% { opacity: 1; transform: translateX(0); max-height: 96px; }
-  60% { opacity: 0; transform: translateX(28px); max-height: 96px; }
-  100% { opacity: 0; transform: translateX(28px); max-height: 0; padding-top: 0; padding-bottom: 0; }
-}
-@keyframes approval-mark-in {
-  0% { opacity: 0; transform: scale(0.6); }
-  70% { opacity: 1; transform: scale(1.08); }
-  100% { opacity: 1; transform: scale(1); }
-}
-.approval-row-enter { animation: approval-row-in 220ms var(--ease-emphasized) both; }
-.approval-row-leave { animation: approval-row-out 320ms var(--ease-exit) both; overflow: hidden; pointer-events: none; }
-.approval-mark-in { animation: approval-mark-in 320ms var(--ease-emphasized) both; }
+.approval-row-enter { animation: approval-row-in var(--transition-duration-ui) var(--ease-emphasized) both; }
 @media (prefers-reduced-motion: reduce) {
-  .approval-row-enter, .approval-mark-in { animation: none; }
-  .approval-row-leave { animation: none; display: none; }
+  .approval-row-enter { animation: none; }
 }
-:root[data-reduced-motion="true"] .approval-row-enter,
-:root[data-reduced-motion="true"] .approval-mark-in { animation: none; }
-:root[data-reduced-motion="true"] .approval-row-leave { animation: none; display: none; }
+:root[data-reduced-motion="true"] .approval-row-enter { animation: none; }
 
 /* ── Colour tints (2026-10-19) ─────────────────────────────────────────────
    Decision: « des variantes pour chacun : la couleur de base, rouge, rose, bleu,
@@ -5849,7 +6200,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 
 /* Electron uses layout coordinates for the close button's window drag exclusion. */
-.connection-notice { position: relative; animation: connection-notice-in 260ms var(--ease-out-soft) both; }
+.connection-notice { position: relative; animation: connection-notice-in var(--transition-duration-ui) var(--ease-out-soft) both; }
 @keyframes connection-notice-in {
   from { opacity: 0; top: -12px; }
   to { opacity: 1; top: 0; }
@@ -5921,6 +6272,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   min-height: 0;
   height: 52px;
 }
+.bot-chat-window [data-chat-header-bar]:has([data-voice-pill]) {
+  /* The detached center is in flow, so its row supplies the height. */
+  height: auto;
+  padding-block: var(--call-header-pad);
+}
 .bot-chat-window[data-inset="true"] [data-chat-header-bar] {
   padding-left: 84px;
 }
@@ -5951,7 +6307,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   to { opacity: 1; transform: scale(1); }
 }
 .page-selection-composer {
-  animation: page-selection-in 0.16s ease-out both;
+  animation: page-selection-in var(--transition-duration-micro) var(--ease-out-quint) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .page-selection-composer { animation: none; }
@@ -5994,7 +6350,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 @media (prefers-reduced-motion: no-preference) {
   .x-stack-card {
-    transition: transform 0.32s var(--ease-out-soft), opacity 0.2s ease-out;
+    transition: transform var(--transition-duration-enter) var(--ease-out-soft), opacity var(--transition-duration-ui) var(--ease-out-quint);
   }
 }
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"]) .x-post {
@@ -6062,4 +6418,155 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 :root {
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
+}
+
+/* M-20261211-002, D-20261211-004: the Settings window as the reference app draws it, measured on its
+   screenshots (2x): cards with a large corner (the skin's xl corner x 1.5, so 18px on the default skin
+   and square where the skin is square), a hairline between the rows of a card inset by the rows' text
+   margin, 14px row text in rows about 60px tall, 14px section labels, the dropdown and button pills 32px
+   tall, the switch 40 x 24. Scoped to the window ([data-settings-window], SettingsModal.tsx): the bot
+   panel and the other dialogs that share SettingsPrimitives keep their own measures. */
+:root {
+  --settings-card-radius: calc(var(--radius-xl) * 1.5);
+}
+[data-settings-window] [data-settings-surface] {
+  border-radius: var(--settings-card-radius);
+}
+[data-settings-window] [data-settings-surface] > :not(:empty):not(:nth-child(1 of :not(:empty))),
+[data-settings-window] [data-settings-surface] [data-settings-rowkind] + [data-settings-rowkind] {
+  background-image: linear-gradient(var(--settings-card-line), var(--settings-card-line));
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: calc(100% - 28px) 1px;
+}
+[data-settings-window] [data-settings-group] > div > h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-settings-window] [data-settings-surface] .text-\[13px\] {
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-settings-window] [data-settings-surface] :is(.text-\[12px\], .text-\[12\.5px\]) {
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-settings-window] [data-settings-surface] :is([data-settings-rowkind="setting"], [data-settings-rowkind="described"]) {
+  padding-block: 14px;
+}
+[data-settings-window] [data-settings-surface] [data-settings-rowkind="compact"] {
+  min-height: 60px;
+}
+[data-settings-window] [data-settings-surface] [data-settings-subpage-row] > button {
+  padding-block: 14px;
+}
+[data-settings-window] [data-settings-surface] [data-pill-select].border {
+  height: 32px;
+  padding-inline: 10px;
+  border-radius: var(--radius-xl);
+  font-size: 14px;
+}
+[data-settings-window] [data-settings-surface] .ui-button {
+  height: 32px;
+  padding-inline: 14px;
+  font-size: 14px;
+}
+[data-settings-window] .ui-switch {
+  width: 40px;
+  height: 24px;
+}
+[data-settings-window] .ui-switch-thumb {
+  width: 20px;
+  height: 20px;
+}
+[data-settings-window] .ui-switch[aria-checked="true"] > .ui-switch-thumb {
+  --tw-translate-x: 16px;
+}
+
+/* Follow-up choices arrive under the last settled answer. */
+.follow-up-choice {
+  transition:
+    background-color var(--transition-duration-micro) var(--ease-standard),
+    border-color var(--transition-duration-micro) var(--ease-standard),
+    opacity var(--transition-duration-micro) var(--ease-standard) var(--follow-up-delay),
+    transform var(--transition-duration-micro) var(--ease-out-quint) var(--follow-up-delay);
+  --follow-up-delay: calc(var(--follow-up-index) * var(--transition-duration-micro) / 3);
+}
+
+.follow-up-choice[aria-pressed="true"] {
+  background-color: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
+}
+
+@starting-style {
+  .follow-up-choice { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    :where(:root:not([data-reduced-motion="true"])) .follow-up-choice { transform: translateY(0.25rem); }
+  }
+}
+/* Read-aloud highlights follow the audio clock. Both motion settings collapse
+   the shared transition duration while keeping the current word visible. */
+.read-aloud-text [data-read-aloud-word] {
+  border-radius: var(--radius-sm);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: pointer;
+  transition: background-color var(--transition-duration-micro) var(--ease-standard),
+    box-shadow var(--transition-duration-micro) var(--ease-standard);
+}
+.read-aloud-text a [data-read-aloud-word] { cursor: inherit; }
+.read-aloud-text [data-reading-sentence] {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+.read-aloud-text [aria-current="true"][data-read-aloud-word] {
+  --reading-word-fill: color-mix(in srgb, var(--color-accent) var(--reading-word-strength, 42%), transparent);
+  background: var(--reading-word-fill);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 2px var(--reading-word-fill);
+}
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
+  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"]) {
+  --reading-word-strength: 24%;
+}
+/* Bright accent tints on dark skins need a softer fill to keep the word legible. */
+:is([data-skin="pulsatrix"], [data-skin="midnight"], [data-skin="foundry"],
+  [data-skin="graphite"], [data-skin="dusk"])[data-skin-tint] {
+  --reading-word-strength: 26%;
+}
+.read-aloud-text [data-read-aloud-word]:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.read-aloud-loading { animation: var(--animate-spin); }
+:root[data-reduced-motion="true"] .read-aloud-loading { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .read-aloud-loading { animation: none; }
+}
+
+/* Direct chat keeps its touch controls visible. Put both kinds of bar
+   below the bubble so neither the buttons nor the time take text width. */
+@media (max-width: 767.98px) {
+  [data-transcript-viewport] [data-chat-bubble],
+  [data-exchange-chrome] [data-chat-bubble] {
+    min-width: 0;
+    max-width: 100%;
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end > [data-chat-bubble] {
+    max-width: min(88%, calc(100% - 44px));
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) :is(.justify-start, .justify-end):has(> [data-chat-bubble]) {
+    flex-direction: column;
+    align-items: flex-start;
+    row-gap: 2px;
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end:has(> [data-chat-bubble]) {
+    align-items: flex-end;
+  }
+  [data-exchange-chrome] [data-side] > :has(> [data-chat-bubble]) > span,
+  [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
+    order: 1;
+    align-self: auto;
+    flex-direction: row;
+    align-items: center;
+  }
 }

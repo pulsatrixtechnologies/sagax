@@ -109,7 +109,8 @@ export function resolveSubPage(id: string | null | undefined, scope: () => Setti
     return { section: info.section, gate: info.gate, title: () => t(info.titleKey), render: () => SUB_PAGE_CONTENT[key].render(scope()) };
   }
   const provider = providerIdOfPage(id);
-  if (provider) return { section: "providers", title: () => <ProviderPageTitle providerId={provider} />, render: () => <ProviderPage providerId={provider} /> };
+  // D-20261211-004: a provider's page is one page further on Account > Connected accounts
+  if (provider) return { section: "account", title: () => <ProviderPageTitle providerId={provider} />, render: () => <ProviderPage providerId={provider} /> };
   return null;
 }
 

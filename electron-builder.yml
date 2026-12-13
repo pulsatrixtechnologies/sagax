@@ -7,7 +7,7 @@ appId: com.openmausbot.app
 productName: Sagax
 artifactName: Sagax-${version}-${arch}.${ext}
 # Drives the Windows exe's VERSIONINFO LegalCopyright and (with package.json
-# "author") CompanyName; see NOTICE for the retained upstream OpenMausBot
+# "author") CompanyName; see NOTICE for the retained upstream
 # attribution, which this packaging metadata does not replace.
 copyright: Copyright © 2026 Pulsatrix Technologies Inc.
 

@@ -1,4 +1,4 @@
-// Bringing a shared Grok Bot into Sagax (port of OpenMausBot #3073). A public
+// Bringing a shared Grok Bot into Sagax (port of upstream). A public
 // x.ai/bot/<id> page shows only the name, creator and description, so the full
 // setup comes from the person's own Grok Bot: they paste GROK_EXPORT_PROMPT
 // into it and paste the JSON it writes back here (or drop the .json file). Both

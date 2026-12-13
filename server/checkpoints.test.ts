@@ -15,6 +15,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 // Shadow repos live under DATA_DIR, which server/testing/setup.ts points at a
 // disposable test home before any test module imports config.ts.
 import { CHECKPOINTS_DIR, GC_EVERY_COMMITS, diffWorkingTree, refusalReason, release, snapshot } from "./checkpoints.ts";
+import * as spawnHelper from "./process/spawn-helper.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const scratchDirs: string[] = [];
@@ -486,4 +487,21 @@ describe("diffWorkingTree", () => {
     expect(await diffWorkingTree(bot, cwd, hash!)).toEqual({ changed: [], added: [], deleted: [] });
     expect(await diffWorkingTree(bot, homedir(), hash!)).toBeNull();
   });
+});
+
+it("keeps two bots' git operations together in a shared workspace", async () => {
+  const { bot, cwd } = workspace();
+  writeFileSync(join(cwd, "note.txt"), "draft");
+  const sibling = bot + "-peer";
+  const shadows = [bot, sibling].map((id) => join(shadowOf(id, cwd), ".git"));
+  const git = vi.spyOn(spawnHelper, "execChild");
+  try {
+    const hashes = await Promise.all([snapshot(bot, cwd, "first"), snapshot(sibling, cwd, "second")]);
+    expect(hashes.every(Boolean)).toBe(true);
+    const order = git.mock.calls.map(([, , opts]) => shadows.indexOf(opts.env?.GIT_DIR ?? ""))
+      .filter((index) => index >= 0);
+    expect(order.filter((id, i) => id !== order[i - 1])).toHaveLength(2);
+  } finally {
+    git.mockRestore();
+  }
 });

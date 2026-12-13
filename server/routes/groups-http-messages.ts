@@ -93,6 +93,7 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   if (!ownsThread) {
     return json(res, 409, { error: "the channel switched tasks before it could receive the message" });
   }
+  deps.followUpPreference?.note(groupSpeaker, body.followUpSuggestions);
   // "stop" alone while this room thread works: POST /interrupt for that
   // thread (shared/stop-intent.ts), never a queued follow-up.
   if (isStopIntent(text) && groupThreadIsWorking(group.id, threadId)) {

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import type { Message } from "@/state/store";
 import { composerShouldRefocus, replyTargetTakesFocus } from "@/lib/composer-attachments";
 import { DESKTOP_WINDOW_FOCUS_EVENT, focusComposerAutomatically } from "@/lib/composer-focus";
+import { refreshComposerChrome } from "./composer-chrome";
 import type { ComposerModelMenuControl } from "../ModelPicker";
 
 export function useComposerFocus({
@@ -13,15 +14,18 @@ export function useComposerFocus({
   focusOnOpen: boolean;
   replyTo?: Message | null;
 }) {
-  const [caret, setCaret] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null); // Esc'd this @
   const [dismissedSlashAt, setDismissedSlashAt] = useState<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const draftIdRef = useRef(draftId);
   draftIdRef.current = draftId;
-  // the latest caret, readable from callbacks without re-creating them
+  // The caret lives on the ref. Writing it into state rendered the shell on
+  // every key, including keys that do not move a menu.
   const caretRef = useRef(0);
-  caretRef.current = caret;
+  const setCaret = useCallback((next: SetStateAction<number>) => {
+    caretRef.current = typeof next === "function" ? next(caretRef.current) : next;
+    refreshComposerChrome(draftId);
+  }, [draftId]);
   /** Returns keyboard focus to the draft, keeping the caret where it was. */
   const refocusInput = useCallback(() => {
     requestAnimationFrame(() => {
@@ -79,7 +83,7 @@ export function useComposerFocus({
   const composerRowRef = useRef<HTMLDivElement>(null);
 
   return {
-    caret, setCaret,
+    caret: caretRef.current, setCaret,
     dismissedAt, setDismissedAt,
     dismissedSlashAt, setDismissedSlashAt,
     inputRef, draftIdRef, caretRef, refocusInput,

@@ -10,7 +10,8 @@
 // where the bot panel draws it (after Suggested): GroupComputerSection.
 import { useState } from "react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { canEditBotField } from "@/lib/bot-capabilities";
 import { PillSelect } from "../SettingsPrimitives";
@@ -28,7 +29,8 @@ export function GroupComputerSection({ bots, leadBotId }: {
   bots: Bot[];
   leadBotId?: string;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const bot = bots.find((candidate) => candidate.id === picked) ?? bots.find((candidate) => candidate.id === leadBotId) ?? bots[0];
   if (!bot) return null;
@@ -53,7 +55,8 @@ export function GroupComputerTab({ bots, leadBotId }: {
   bots: Bot[];
   leadBotId?: string;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const bot = bots.find((candidate) => candidate.id === picked) ?? bots.find((candidate) => candidate.id === leadBotId) ?? bots[0];
   if (!bot) return null;

@@ -1,8 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import { ArrowRight, MessageCircle, Monitor, UserRound, X } from "lucide-react";
-import { openBot, useStore, type Bot } from "@/state/store";
+import { openBot, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openBotProfile } from "@/lib/open-bot-profile";
+import { botRowSource } from "@/lib/morph-transition";
 import { cn } from "@/lib/cn";
 import { effectivePlace, placeLabelKey } from "@/lib/place";
 import { t } from "@/lib/i18n";
@@ -35,7 +37,8 @@ export function TeamMapBotPopover({ bot, state, last, teamName, side, top, left,
   handoffCount?: number;
   inline?: boolean;
 }) {
-  const { state: store, dispatch } = useStore();
+  const store = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
   const profile = useProfileLook();
   const showThreads = useShowThreads();
   const model = useModelLabel(bot);
@@ -47,6 +50,15 @@ export function TeamMapBotPopover({ bot, state, last, teamName, side, top, left,
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, profile]);
+  const openProfile = (event: MouseEvent<HTMLButtonElement>) => {
+    const control = event.currentTarget;
+    const map = control.closest("[data-team-map]");
+    const opener = botRowSource(bot.id, map);
+    openBotProfile(dispatch, bot.id, control, opener, () => {
+      const currentMap = map?.isConnected ? map : control.ownerDocument.querySelector("[data-team-map]");
+      return botRowSource(bot.id, currentMap);
+    });
+  };
   const tone = state === "working" ? "text-success" : state === "waiting" ? "text-warning" : state === "noSignal" ? "text-danger" : "text-ink-secondary";
   return (
     <div ref={root} role="dialog" aria-label={bot.name} data-team-map-popover="" data-side={inline ? undefined : side}
@@ -82,7 +94,7 @@ export function TeamMapBotPopover({ bot, state, last, teamName, side, top, left,
           <div className="my-0.5 border-t border-hairline/50" />
           <button type="button" className={PROFILE_POPOVER_ROW} aria-label={t("canvas.openBotChat", { name: bot.name })}
             onClick={() => openBot(dispatch, bot, showThreads)}><MessageCircle size={14} />{t("canvas.openChat")}</button>
-          <button type="button" className={PROFILE_POPOVER_ROW} onClick={() => openBotProfile(dispatch, bot.id)}><UserRound size={14} />{t("teamMap.org.openPage")}</button>
+          <button type="button" className={PROFILE_POPOVER_ROW} onClick={openProfile}><UserRound size={14} />{t("teamMap.org.openPage")}</button>
         </div>
       ) : <>
       <div className="mt-2 text-[12px]"><span className={cn("font-medium", tone)}>{orgStateLabel(state)}</span></div>
@@ -100,7 +112,7 @@ export function TeamMapBotPopover({ bot, state, last, teamName, side, top, left,
       <div className="mt-2 flex gap-2">
         <button type="button" className={cn(PAGE_ACTION_BUTTON, "min-w-0 flex-1 justify-center whitespace-nowrap px-2")} aria-label={t("canvas.openBotChat", { name: bot.name })}
           onClick={() => openBot(dispatch, bot, showThreads)}><MessageCircle size={14} />{t("canvas.openChat")}</button>
-        <button type="button" className={cn(PAGE_ACTION_BUTTON, "min-w-0 flex-1 justify-center whitespace-nowrap px-2")} onClick={() => openBotProfile(dispatch, bot.id)}><UserRound size={14} />{t("teamMap.org.openPage")}</button>
+        <button type="button" className={cn(PAGE_ACTION_BUTTON, "min-w-0 flex-1 justify-center whitespace-nowrap px-2")} onClick={openProfile}><UserRound size={14} />{t("teamMap.org.openPage")}</button>
       </div>
       </>}
     </div>

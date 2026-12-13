@@ -586,7 +586,7 @@ final class Session: ObservableObject {
         }
         if (arguments.contains("-store-preview") || arguments.contains("-computer-switcher-preview")),
            let url = Bundle.main.url(
-               forResource: arguments.contains("-record-cards-preview") ? "RecordCardPreview" : arguments.contains("-form-cards-preview") ? "FormCardsPreview" : arguments.contains("-ask-facts-preview") ? "AskFactsPreview" : arguments.contains("-chat-relevant-preview") ? "ChatRelevantPreview" : arguments.contains("-phone-line-preview") ? "PhoneLinePreview" : arguments.contains("-outbound-preview") ? "OutboundPreview" : arguments.contains("-cards-preview") ? "CardsPreview" : arguments.contains("-images-preview") ? "ImagePreview" : arguments.contains("-chat-update-preview") ? "ChatUpdatePreview" : arguments.contains("-chat-presentation-preview") ? "ChatPresentationPreview" : arguments.contains("-roster-preview") ? "RosterPreview" : arguments.contains("-threads-preview") ? "ThreadPreview" : arguments.contains("-open-thread-preview") ? "OpenThreadPreview" : arguments.contains("-bot-conversation-preview") ? "BotConversationPreview" : "StorePreview",
+               forResource: arguments.contains("-record-cards-question") ? "RecordCardQuestionPreview" : arguments.contains("-record-cards-preview") ? "RecordCardPreview" : arguments.contains("-form-cards-preview") ? "FormCardsPreview" : arguments.contains("-ask-facts-preview") ? "AskFactsPreview" : arguments.contains("-chat-relevant-preview") ? "ChatRelevantPreview" : arguments.contains("-phone-line-preview") ? "PhoneLinePreview" : arguments.contains("-handoff-outcome-preview") ? "HandoffOutcomePreview" : arguments.contains("-outbound-preview") ? "OutboundPreview" : arguments.contains("-cards-preview") ? "CardsPreview" : arguments.contains("-images-preview") ? "ImagePreview" : arguments.contains("-chat-update-preview") ? "ChatUpdatePreview" : arguments.contains("-chat-presentation-preview") ? "ChatPresentationPreview" : arguments.contains("-roster-preview") ? "RosterPreview" : arguments.contains("-threads-preview") ? "ThreadPreview" : arguments.contains("-open-thread-preview") ? "OpenThreadPreview" : arguments.contains("-bot-conversation-preview") ? "BotConversationPreview" : "StorePreview",
                withExtension: "json"
            ),
            let data = try? Data(contentsOf: url),
@@ -633,6 +633,11 @@ final class Session: ObservableObject {
                 let config = URLSessionConfiguration.ephemeral
                 config.protocolClasses = [BotConversationPreviewProtocol.self]
                 client = CompanionClient(connection: preview, token: "conversation-fixture-token", session: URLSession(configuration: config))
+            }
+            if arguments.contains("-handoff-outcome-preview") {
+                let config = URLSessionConfiguration.ephemeral
+                config.protocolClasses = [HandoffOutcomePreviewProtocol.self]
+                client = CompanionClient(connection: preview, token: "handoff-fixture-token", session: URLSession(configuration: config))
             }
             if arguments.contains("-voice-preview") {
                 let config = URLSessionConfiguration.ephemeral
@@ -1237,6 +1242,7 @@ final class Session: ObservableObject {
         )
         self.state = CompanionState()
         ScreenStore.shared.clear()
+        HandoffQuestions.shared.clear()
         // A fresh pairing settles any restore that was still waiting on the
         // keychain — the token is in hand, so there is nothing left to retry.
         restorePending = false
@@ -1653,6 +1659,7 @@ final class Session: ObservableObject {
         rotation = CandidateRotation(hosts: [])
         state = CompanionState()
         ScreenStore.shared.clear()
+        HandoffQuestions.shared.clear()
         resetAvatarCache()
         sendBadge(0)
         restoreSelectedConnection()
@@ -1706,6 +1713,7 @@ final class Session: ObservableObject {
         rotation = CandidateRotation(hosts: [])
         state = CompanionState()
         ScreenStore.shared.clear()
+        HandoffQuestions.shared.clear()
         forgetParkedStates()
         showAccount(of: nil)
         resetAvatarCache()
@@ -1753,6 +1761,7 @@ final class Session: ObservableObject {
         token = nil
         state = CompanionState()
         ScreenStore.shared.clear()
+        HandoffQuestions.shared.clear()
         if keepingAvatars { cancelAvatarFetches() } else { resetAvatarCache() }
         resetAttachmentCache()
         attachmentSendIDs.removeAll()
@@ -2014,6 +2023,10 @@ final class Session: ObservableObject {
                     // a bot's task list changed: its Tasks card reads it again
                     if case let .botTasks(botId) = frame.frame {
                         NotificationCenter.default.post(name: .sagaxBotTasksChanged, object: botId)
+                    }
+                    // a page changed (D-20261210-026): its open view draws it again or tells its frame
+                    if case let .pageChanged(change) = frame.frame {
+                        NotificationCenter.default.post(name: .sagaxPageChanged, object: change)
                     }
                     // a nudge addressed to this person: wizz, buzz and a
                     // notification that opens its conversation (#222)
@@ -2680,7 +2693,8 @@ final class Session: ObservableObject {
         } catch is CancellationError {
             return nil
         } catch {
-            actionError = error.localizedDescription
+            // M-20261210-026: why in the person's words, never the server's.
+            actionError = FileLinkFailure(error).message
             return nil
         }
     }

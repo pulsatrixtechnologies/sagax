@@ -5,6 +5,16 @@
 
 import { activeLocale, t } from "./i18n";
 
+/** FNV-1a as base 36. One hash for the highlight cache and the diagram cache. */
+export function hash(value: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
 /** Known language identifier mappings for user-friendly display labels. */
 const KNOWN_LANGUAGES: Record<string, string> = {
   // JavaScript & TypeScript
@@ -311,4 +321,143 @@ export function downloadSnippetFile(filename: string, code: string): void {
     // save/cancel feedback; a click is not evidence that the file was saved.
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+}
+
+const FENCE_TITLE = /(?:^|\s)title=(?:"([^"]*)"|'([^']*)'|(\S+))/;
+const HIGHLIGHT_GROUP = /\{([0-9,\-\s]+)\}/g;
+const MAX_HIGHLIGHT_SPAN = 2000;
+const MAX_HIGHLIGHTED_LINES = 400;
+
+function withoutControls(value: string): string {
+  let out = "";
+  for (const char of value) {
+    const code = char.charCodeAt(0);
+    if (code >= 32 && code !== 127) out += char;
+  }
+  return out;
+}
+
+function cleanFenceTitle(raw: string): string | undefined {
+  const cleaned = withoutControls(raw).trim();
+  if (!cleaned) return undefined;
+  return cleaned.length > 180 ? cleaned.slice(0, 180) : cleaned;
+}
+
+/**
+ * Whole line index the highlight loop can still step past.
+ * Past the safe integer range, `n += 1` stays put and the range never finishes.
+ */
+function acceptedHighlightLine(raw: string): number | undefined {
+  if (!/^\d+$/.test(raw)) return undefined;
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n < 1) return undefined;
+  return n;
+}
+
+/** Line numbers named in a fence info string (`{9-12}`, `{1,3-5}`). */
+export function parseHighlightedLines(meta: string | null | undefined): number[] {
+  if (!meta) return [];
+  const lines = new Set<number>();
+  HIGHLIGHT_GROUP.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = HIGHLIGHT_GROUP.exec(meta))) {
+    if (lines.size >= MAX_HIGHLIGHTED_LINES) break;
+    for (const part of match[1].split(",")) {
+      if (lines.size >= MAX_HIGHLIGHTED_LINES) break;
+      const piece = part.trim();
+      if (!piece) continue;
+      const range = /^(\d+)\s*-\s*(\d+)$/.exec(piece);
+      if (range) {
+        const start = acceptedHighlightLine(range[1]);
+        const end = acceptedHighlightLine(range[2]);
+        if (start === undefined || end === undefined) continue;
+        const lo = Math.min(start, end);
+        const hi = Math.max(start, end);
+        if (hi - lo > MAX_HIGHLIGHT_SPAN) continue;
+        for (let n = lo; n <= hi && lines.size < MAX_HIGHLIGHTED_LINES; n += 1) lines.add(n);
+      } else {
+        const n = acceptedHighlightLine(piece);
+        if (n !== undefined) lines.add(n);
+      }
+    }
+  }
+  return [...lines];
+}
+
+/**
+ * File name and highlighted lines from a fence info string
+ * (`title="refresh-tickets.ts" {9-12}`).
+ */
+export function parseCodeFenceMeta(meta: string | null | undefined): { title?: string; lines: number[] } {
+  if (!meta) return { lines: [] };
+  const titleMatch = FENCE_TITLE.exec(meta);
+  const title = titleMatch ? cleanFenceTitle(titleMatch[1] ?? titleMatch[2] ?? titleMatch[3] ?? "") : undefined;
+  const rest = titleMatch ? `${meta.slice(0, titleMatch.index)} ${meta.slice(titleMatch.index + titleMatch[0].length)}` : meta;
+  return { ...(title ? { title } : {}), lines: parseHighlightedLines(rest) };
+}
+
+/** Download name from the fence title: the last path segment, else the language's snippet name. */
+export function snippetDownloadName(title: string | undefined, lang?: string | null): string {
+  if (title) {
+    const base = withoutControls(title.split(/[\\/]/).pop() ?? "").trim();
+    const safe = base.replace(/^\.+/, "");
+    if (safe && safe.length <= 180 && !/[<>:"|?*]/.test(safe)) return safe;
+  }
+  return getSnippetFileName(lang);
+}
+
+interface FenceTree {
+  type: string;
+  meta?: string | null;
+  children?: FenceTree[];
+  data?: { hProperties?: Record<string, unknown> };
+}
+
+/** Copies `title="…"` and `{9-12}` from a fence onto the code element. */
+export function remarkCodeFenceInfo() {
+  return (tree: FenceTree) => {
+    const visit = (node: FenceTree) => {
+      for (const child of node.children ?? []) visit(child);
+      if (node.type !== "code" || !node.meta) return;
+      const parsed = parseCodeFenceMeta(node.meta);
+      if (!parsed.title && parsed.lines.length === 0) return;
+      const hProperties: Record<string, unknown> = { ...node.data?.hProperties };
+      if (parsed.title) hProperties["data-code-title"] = parsed.title;
+      if (parsed.lines.length > 0) hProperties["data-code-highlight"] = parsed.lines.join(",");
+      node.data = { ...node.data, hProperties };
+    };
+    visit(tree);
+  };
+}
+
+function propString(props: Record<string, unknown> | null | undefined, key: string): string | undefined {
+  const value = props?.[key] ?? props?.[key.replace(/-([a-z])/g, (_all, letter: string) => letter.toUpperCase())];
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+/** Title and highlighted lines carried on the rendered fence element. */
+export function codeFenceChrome(props: Record<string, unknown> | null | undefined): { title?: string; highlightedLines: number[] } {
+  const title = propString(props, "data-code-title");
+  const raw = propString(props, "data-code-highlight");
+  const highlightedLines = raw
+    ? raw.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0)
+    : [];
+  return { ...(title ? { title } : {}), highlightedLines };
+}
+
+/**
+ * Marks highlighted rows on Shiki HTML, which wraps each line in
+ * `<span class="line">`, and puts the line number in the row. HTML without
+ * those rows is returned unchanged.
+ */
+export function decorateCodeLines(html: string, highlighted: readonly number[]): string {
+  if (!html.includes('class="line"')) return html;
+  const marks = new Set(highlighted);
+  let n = 0;
+  return html.replace(/<span\b([^>]*\bclass="line"[^>]*)>/g, (_open, attrs: string) => {
+    n += 1;
+    const next = marks.has(n) ? attrs.replace('class="line"', 'class="line hl"') : attrs;
+    const withData = next.includes("data-line=") ? next : ` data-line="${n}"${next}`;
+    return `<span${withData}><span class="code-gutter" aria-hidden="true">${n}</span>`;
+  });
 }

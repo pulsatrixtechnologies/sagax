@@ -15,6 +15,8 @@ const MAX_CLOCKS = 500;
 interface TurnClock {
   queuedAt?: number;
   startedAt?: number;
+  wakeAt?: number;
+  toolsAt?: number;
   sentAt?: number;
   firstAt?: number;
   queueMs?: number;
@@ -68,6 +70,11 @@ export function turnTimingOf(row: TurnClock): TurnTiming {
     from === undefined || to === undefined ? undefined : Math.max(0, Math.round(to - from));
   const origin = row.queuedAt ?? row.startedAt;
   const timing: TurnTiming = {};
+  if (row.wakeAt !== undefined && row.engineAt === undefined && row.firstAt === undefined && row.settledAt === undefined) {
+    timing.wakeAt = row.wakeAt;
+    if (row.toolsAt !== undefined) timing.toolsAt = row.toolsAt;
+    if (row.sentAt !== undefined) timing.launchingAt = row.sentAt;
+  }
   if (row.queueMs !== undefined) timing.queueMs = row.queueMs;
   if (row.firstResponseMs !== undefined) timing.firstResponseMs = row.firstResponseMs;
   const firstWordMs = ms(origin, row.firstAt);
@@ -312,6 +319,16 @@ export function turnTrace(threadId: string, step: string, first = false): void {
   const marks = row.marks ??= [];
   marks.push([step, now]);
   if (marks.length > MAX_MARKS) marks.splice(0, marks.length - MAX_MARKS);
+  // Publish only admitted turns. A rejected send or a background warm
+  // must never take over the conversation's working line.
+  if (step === "admitted" && row.wakeAt === undefined) {
+    row.wakeAt = row.startedAt ?? now;
+    publish(threadId, row);
+  }
+  if (step === "tools-start" && row.wakeAt !== undefined && row.toolsAt === undefined) {
+    row.toolsAt = now;
+    publish(threadId, row);
+  }
   if (step === "send" && row.sentAt === undefined) {
     row.sentAt = now;
     if (row.loopAtStart) row.queueBusyMs = Math.round(performance.eventLoopUtilization(row.loopAtStart).active);

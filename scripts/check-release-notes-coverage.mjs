@@ -62,6 +62,25 @@ export function pullRequestOfSubject(subject) {
   return tail ? Number(tail[1]) : null;
 }
 
+/** The merge queue's squash subject: "Integrate approved Sagax changes (#a #b) (#n)". */
+const QUEUE_BATCH = /^Integrate approved\b.*\(((?:#\d+\s*)+)\)\s*\(#\d+\)\s*$/;
+
+/**
+ * Every pull request a commit brought in. A merge queue batch carries the
+ * approved pull requests in its first parenthetical and its own integration
+ * pull request last; the notes describe the approved ones, never the batch.
+ * Any other commit brings in the one pull request of pullRequestOfSubject.
+ * @param {string} subject
+ * @returns {number[]}
+ */
+export function pullRequestsOfSubject(subject) {
+  const text = String(subject || "");
+  const batch = QUEUE_BATCH.exec(text);
+  if (batch) return [...batch[1].matchAll(/#(\d+)/g)].map((hit) => Number(hit[1]));
+  const one = pullRequestOfSubject(text);
+  return one == null ? [] : [one];
+}
+
 /**
  * True when the commit is tests, docs or internal tooling, or the version cut.
  * @param {string} subject
@@ -186,19 +205,20 @@ export function checkReleaseNotesCoverage({ version, notes, commits, from, to })
   const seen = new Set();
   for (const commit of commits || []) {
     const subject = String(commit && commit.subject ? commit.subject : "");
-    const pr = pullRequestOfSubject(subject);
-    if (pr == null || seen.has(pr)) continue;
-    seen.add(pr);
-    if (marked.has(pr)) {
-      internal.push({ pr, subject, marked: true });
-      continue;
+    for (const pr of pullRequestsOfSubject(subject)) {
+      if (seen.has(pr)) continue;
+      seen.add(pr);
+      if (marked.has(pr)) {
+        internal.push({ pr, subject, marked: true });
+        continue;
+      }
+      if (isInternalSubject(subject)) {
+        internal.push({ pr, subject, marked: false });
+        continue;
+      }
+      if (citesPullRequest(french, pr) && citesPullRequest(english, pr)) continue;
+      missing.push({ pr, subject });
     }
-    if (isInternalSubject(subject)) {
-      internal.push({ pr, subject, marked: false });
-      continue;
-    }
-    if (citesPullRequest(french, pr) && citesPullRequest(english, pr)) continue;
-    missing.push({ pr, subject });
   }
 
   if (missing.length) {

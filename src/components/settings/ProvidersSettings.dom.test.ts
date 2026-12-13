@@ -45,6 +45,10 @@ const fixture = vi.hoisted(() => ({
   /** #5742: what the server's own list is given beside the fixture's engines and keys */
   computer: null as null | AnnouncedModels,
   orgMeansForMembers: false,
+  /** #6870: GET /api/plan-usage, the plan report the app already reads */
+  plans: { providers: [] } as import("@/lib/plan-usage").PlanUsageReport,
+  /** #6870: how many times GET /api/plan-usage was read (zero extra reads) */
+  planReads: 0,
 }));
 
 /** The served list from the fixture: its engines, the person's keys, the
@@ -62,6 +66,7 @@ const servedCatalog = () => {
 const answers = (path: string, init?: RequestInit): unknown => {
   const own = fixture.answer?.(path, init);
   if (own !== undefined) return own;
+  if (path === "/api/me/models/tool-tests") return {};
   if (path === "/api/me/models") {
     const body = JSON.parse(String(init?.body ?? "{}")) as { disabledModels?: string[]; harnessByProvider?: Record<string, string>; contextByProvider?: Record<string, number> };
     if (body.harnessByProvider) fixture.harnessByProvider = { ...fixture.harnessByProvider, ...body.harnessByProvider };
@@ -89,6 +94,8 @@ const answers = (path: string, init?: RequestInit): unknown => {
     return { keys: fixture.keys, servers: [] };
   }
   if (path === "/api/me/local-models") return fixture.local;
+  // #6870: the plan report the app reads elsewhere (Settings > Usage)
+  if (path === "/api/plan-usage" || path === "/api/plan-usage?refresh=1") { fixture.planReads += 1; return fixture.plans; }
   // #5742: the served provider list, built as the server builds it
   if (path === "/api/me/providers/catalog") return servedCatalog();
   if (path === "/api/me/pi-model-servers") return { servers: fixture.piServers };
@@ -115,6 +122,7 @@ vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
 vi.mock("@/lib/desktop-local-models", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/desktop-local-models")>(),
   loadLocalModels: vi.fn(async () => fixture.local),
+  saveLocalModels: vi.fn(async () => fixture.local),
 }));
 // #4415: the vendor's sign-in page a browser sign-in opens at once
 const opened = vi.hoisted(() => ({ links: [] as string[] }));
@@ -126,6 +134,14 @@ vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capa
 vi.mock("../HarnessConnectorsSection", () => ({ HarnessConnectorsSection: () => createElement("div", { "data-harness-connectors": "" }) }));
 
 const { ProvidersSettings, addChoices } = await import("./ProvidersSettings");
+const { PlanReports, createPlanReports } = await import("@/state/plan-reports");
+const { PlanUsage } = await import("../PlanUsage");
+const { usePlanRows } = await import("../ChatUsageNotices");
+let reports: ReturnType<typeof createPlanReports>;
+function Meter() {
+  usePlanRows();
+  return null;
+}
 const { api: apiMock } = await import("@/state/store");
 const { forgetContextDefaults } = await import("@/lib/context-size");
 const apiCalls = (method: string) => vi.mocked(apiMock).mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === method).map(([path, init]) => [path, (init as RequestInit).body ?? null]);
@@ -140,7 +156,7 @@ async function settle() {
   for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); });
 }
 async function render(element: Parameters<Root["render"]>[0] = createElement(ProvidersSettings)) {
-  await act(async () => { root.render(element); });
+  await act(async () => { root.render(createElement(PlanReports.Provider, { value: reports }, element)); });
   await settle();
   return host;
 }
@@ -186,6 +202,10 @@ beforeEach(() => {
   fixture.moves = { moves: [], noEngine: false };
   fixture.computer = null;
   fixture.orgMeansForMembers = false;
+  fixture.plans = { providers: [] };
+  fixture.planReads = 0;
+  // #6870: the app's shared plan report starts unread in each test, as at launch
+  reports = createPlanReports();
   forgetContextDefaults();
   if (!("checkVisibility" in Element.prototype)) Object.defineProperty(Element.prototype, "checkVisibility", { configurable: true, value: () => true });
   host = document.createElement("div");
@@ -248,6 +268,63 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     expect(claude.querySelector<HTMLElement>("[data-provider-row-body]")!.className).toContain("pointer-events-none");
     expect(claude.className).toContain("hover:bg-ink/[0.05]");
     expect(claude.querySelector("[aria-expanded]"), "no disclosure").toBeNull();
+  });
+
+  it("reads the account's plan on its own line, in English and in French, and keeps the list's words for the provider (#6870, #6870 review)", async () => {
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
+    fixture.plans = { providers: [{ id: "claude", name: "Claude", driver: "claude", plan: "max_20x", ok: true, error: null, state: "windows", access: "subscription", instanceId: "claude" }] };
+    await render(createElement(PlanUsage));
+    expect(fixture.planReads).toBe(1);
+    await render();
+    // the list's row keeps today's words: the plan belongs to the account's line
+    expect(host.querySelector('[data-provider="anthropic"] [data-provider-summary]')!.textContent).toBe("Connected");
+    await click(host.querySelector('[data-provider="anthropic"] [data-provider-open]'));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.provider:anthropic" });
+    await page("anthropic");
+    expect(host.querySelector('[data-provider-line="account:claude"] [data-provider-account-line]')!.textContent).toBe("Connected · Max 20x");
+    setLocale("fr");
+    await page("anthropic");
+    expect(host.querySelector('[data-provider-line="account:claude"] [data-provider-account-line]')!.textContent).toBe("Connecté · Max 20x");
+    // re-rendering the open list (an update re-renders) never opens another
+    // request: the page's renders are not one request each
+    await render();
+    expect(fixture.planReads).toBe(1);
+  });
+
+  it("never reads the plan report itself: the app shares what it already loaded (#6870 review)", async () => {
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
+    fixture.plans = { providers: [{ id: "claude", name: "Claude", driver: "claude", plan: "max_20x", ok: true, error: null, state: "windows", access: "subscription", instanceId: "claude" }] };
+    // The old assertion allowed Providers to fetch once. Only the existing
+    // meter may read, even on a cold open, a rerender or a remount (#6870).
+    await render();
+    await page("anthropic");
+    expect(fixture.planReads).toBe(0);
+    await render(createElement(Meter));
+    expect(fixture.planReads).toBe(1);
+    await page("anthropic");
+    const status = () => host.querySelector("[data-provider-account-line]")!.textContent;
+    expect(status()).toBe("Connected · Max 20x");
+    setLocale("fr");
+    await page("anthropic");
+    expect(status()).toBe("Connecté · Max 20x");
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    await page("anthropic");
+    expect(status()).toBe("Connecté · Max 20x");
+    expect(fixture.planReads).toBe(1);
+    reports = createPlanReports();
+    await page("anthropic");
+    expect(status(), "another viewer with the same instance id").toBe("Connecté");
+    expect(fixture.planReads).toBe(1);
+  });
+
+  it("keeps today's words when the provider reports no plan (#6870)", async () => {
+    fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
+    fixture.plans = { providers: [{ id: "claude", name: "Claude", driver: "claude", plan: null, ok: true, error: null, state: "windows", access: "subscription", instanceId: "claude" }] };
+    reports.publish(fixture.plans);
+    await render();
+    expect(host.querySelector('[data-provider="anthropic"] [data-provider-summary]')!.textContent).toBe("Connected");
   });
 
   it("shows OpenAI once for its two sign-ins, the xAI group under the owner's label, and no tool name or address on the first level", async () => {
@@ -340,7 +417,10 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     expect(remove.className).not.toContain("text-danger");
     await click(remove);
     expect(remove.getAttribute("data-confirm-pill")).toBe("armed");
-    expect(remove.className).toContain("h-[26px]");
+    // [M-20261211-003, D-20261206-088] was "h-[26px]": Replace and Remove share
+    // Connect apps' action pill, and the reference look draws that pill at h-8.
+    // Armed, only the words turn red; the height stays the pill's.
+    expect(remove.className).toContain("h-8");
     expect(remove.className).toContain("text-danger");
   });
 
@@ -598,6 +678,55 @@ describe("One provider's page (#4329 B3)", () => {
     expect(advanced.querySelector("[data-engine-advanced], [data-provider-copy-id]")).not.toBeNull();
   });
 
+  it("reuses the Models card on computer and personal server pages and restores a dated success", async () => {
+    fixture.piServers = [{ id: "demo", name: "Demo", models: [{ id: "small" }], provider: "px-own-demo", configured: false }];
+    fixture.instances = [instance("pi", "piAgent", "Demo runner", { models: { default: "small", options: [
+      { id: "px-own-demo/small", label: "Small", custom: true, server: "Demo" },
+      { id: "desk::local", label: "Local", local: true },
+    ] } })];
+    fixture.answer = path => path === "/api/me/models/tool-tests" ? {
+      [JSON.stringify(["computer", "desk::local"])]: { outcome: "passed", at: Date.UTC(2025, 5, 10), word: "example" },
+    } : undefined;
+    await page("computer");
+    const local = host.querySelector('[data-provider-models="computer"]')!;
+    await click(local.querySelector("button[aria-expanded]"));
+    expect(local.textContent).toContain("Tools verified");
+    expect(local.textContent).toContain("2025");
+    expect(local.querySelectorAll("[data-tool-test]")).toHaveLength(1);
+    await page("pi-server:demo");
+    const server = host.querySelector('[data-provider-models="pi-server:demo"]')!;
+    await click(server.querySelector("button[aria-expanded]"));
+    expect(server.querySelectorAll("[data-tool-test]")).toHaveLength(1);
+    expect(server.textContent).not.toContain("Tools verified");
+    expect(apiCalls("POST")).toHaveLength(0);
+  });
+
+  it("runs only on click, leaves the switch on and shows the saved warning in the provider list", async () => {
+    fixture.instances = [instance("mistral", "mistral", "Mistral")];
+    const results: Record<string, unknown> = {};
+    fixture.answer = (path, init) => {
+      if (path !== "/api/me/models/tool-tests") return undefined;
+      if (init?.method === "POST") {
+        const { provider, model } = JSON.parse(String(init.body));
+        results[JSON.stringify([provider, model])] = { at: Date.now(), outcome: "unused", word: "sample" };
+      }
+      return { ...results };
+    };
+    await page("mistral");
+    const models = host.querySelector<HTMLElement>('[data-provider-models="mistral"]')!;
+    await click(models.querySelector("button[aria-expanded]"));
+    expect(models.querySelectorAll("[data-tool-test]")).toHaveLength(2);
+    expect(apiCalls("POST")).toHaveLength(0);
+    await click(models.querySelector("[data-tool-test]"));
+    expect(apiCalls("POST")).toHaveLength(1);
+    expect(models.textContent).toContain("sample");
+    expect(models.textContent).toContain("Retry");
+    expect(models.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(apiCalls("PUT")).toHaveLength(0);
+    await render();
+    expect(host.querySelector('[data-provider-summary="mistral"]')?.textContent).toContain("Tool test failed");
+  });
+
   it("unfolds the models in place, one switch each, on the same state Active models reads (#4376)", async () => {
     fixture.instances = [instance("mistral", "mistral", "Mistral")];
     fixture.config = { viewer: { operator: true, role: "admin" }, myDisabledModels: [] };
@@ -717,6 +846,63 @@ describe("One provider's page (#4329 B3)", () => {
     expect(advanced.querySelectorAll("[data-provider-copy-id]")).toHaveLength(2);
   });
 
+  it("on a solo computer page, an offline probe is named and a network server can move into this list", async () => {
+    fixture.local = {
+      // The settings response knows who probes even while organization data loads.
+      transport: "server",
+      expose: true, share: false, connected: true,
+      endpoints: [
+        { id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" },
+        { id: "desk9002", label: "Quiet", baseUrl: "http://demo.local:8081/v1" },
+      ],
+      published: [{ id: "desk9001", label: "Demo", models: ["demo-chat"] }],
+      probes: [{ id: "desk9001", status: "answered" }, { id: "desk9002", status: "offline" }],
+    };
+    fixture.config = {
+      ...fixture.config,
+      openaiCompatServers: [{ instanceId: "compat-lan", name: "Lab box", url: "http://lab.local:8081/v1", configured: false }],
+    };
+    await page("computer");
+    const settings = host.querySelector<HTMLElement>('[data-provider-page="computer"] [data-settings-card="providers.localModels"]')!;
+    expect(settings.textContent).toContain("Not responding");
+    expect(settings.textContent).toContain("1 model");
+    const move = settings.querySelector<HTMLButtonElement>('[data-local-models-takeover="compat-lan"]')!;
+    expect(settings.textContent).toContain("even when the desktop app is closed");
+    expect(move.textContent).toBe("Move Lab box into this computer's list");
+    // A refused move must keep a retry action. A retry uses one server operation.
+    const path = "/api/instances/openai-compat-servers/compat-lan";
+    fixture.answer = (url) => { if (url === path) throw new Error("write failed"); };
+    await click(move);
+    expect(move.isConnected).toBe(true);
+    fixture.answer = (url) => url === path ? fixture.local : undefined;
+    await click(move);
+    expect(settings.querySelector("[data-local-models-takeover]")).toBeNull();
+    expect(apiCalls("PATCH").filter(([url, body]) => url === path && body === JSON.stringify({ takeOver: true }))).toHaveLength(2);
+    expect(apiCalls("DELETE")).toEqual([]);
+  });
+
+  it("saves a solo key on the server even inside Electron", async () => {
+    const { saveLocalModels } = await import("@/lib/desktop-local-models");
+    const setKey = vi.fn();
+    const previous = window.ogb;
+    window.ogb = { localModels: { keyBases: async () => [], setKey } } as unknown as typeof window.ogb;
+    try {
+      fixture.local = { transport: "server", expose: true, share: false, connected: true,
+        endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }],
+        published: [], probes: [], keyed: [] };
+      await page("computer");
+      await click(host.querySelector("[data-loopback-key] button"));
+      const input = host.querySelector<HTMLInputElement>("[data-loopback-key-editing] input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "fixture");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+      expect(saveLocalModels).toHaveBeenCalledWith({ keys: { desk9001: "fixture" } });
+      expect(setKey).not.toHaveBeenCalled();
+    } finally { window.ogb = previous; }
+  });
+
   it("this computer's page holds its full models settings (from Settings > Computer)", async () => {
     fixture.local = { expose: true, share: false, connected: true, endpoints: [], published: [], probes: [] };
     await page("computer");
@@ -757,6 +943,37 @@ describe("A provider's accounts (#4376: named, renamed in place, the key never o
     expect([...ada.querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut", "remove"]);
     expect(ada.querySelector('[data-provider-action="signOut"]')!.getAttribute("aria-label")).toBe("Sign out · Account 1");
     expect(host.querySelector('[data-provider-line="account:chatgpt"] [data-provider-action="signIn"]')).not.toBeNull();
+  });
+
+  it("says each connected account's own plan on its own line when the report carries them; an unknown plan keeps the plain status (#6870, #6870 review)", async () => {
+    // two accounts of one provider, one paid (Pro) and one free (Free)
+    fixture.instances = [
+      instance("codex", "codex", "Codex", signedIn("ada@example.com")),
+      instance("codex-2", "codex", "OpenAI", signedIn("ada.work@example.com")),
+    ];
+    fixture.plans = { providers: [
+      { id: "codex", name: "Codex", driver: "codex", plan: "pro", ok: true, error: null, state: "windows", access: "subscription", instanceId: "codex" },
+      { id: "codex-2", name: "Codex", driver: "codex", plan: "free", ok: true, error: null, state: "windows", access: "subscription", instanceId: "codex-2" },
+    ] };
+    reports.publish(fixture.plans);
+    await page("openai");
+    const paidLine = () => host.querySelector<HTMLElement>('[data-provider-line="account:codex"] [data-provider-account-line]')!.textContent;
+    const freeLine = () => host.querySelector<HTMLElement>('[data-provider-line="account:codex-2"] [data-provider-account-line]')!.textContent;
+    expect(paidLine()).toBe("ada@example.com · Connected · Pro");
+    expect(freeLine()).toBe("ada.work@example.com · Connected · Free");
+    setLocale("fr");
+    await page("openai");
+    expect(paidLine()).toBe("ada@example.com · Connecté · Pro");
+    // A live update must clear a missing plan without remounting. Identical
+    // outcomes must also reach both accounts before one loses its plan.
+    const [first, second] = fixture.plans.providers;
+    act(() => reports.publish({ providers: [{ ...first!, plan: "free" }, second!] }));
+    expect(paidLine()).toBe("ada@example.com · Connecté · Free");
+    expect(freeLine()).toBe("ada.work@example.com · Connecté · Free");
+    setLocale("en");
+    act(() => reports.publish({ providers: [{ ...first!, plan: null }, second!] }));
+    expect(paidLine()).toBe("ada@example.com · Connected");
+    expect(freeLine()).toBe("ada.work@example.com · Connected · Free");
   });
 
   it("calls a lone account 'Your account' when its own name is only the tool's", async () => {
@@ -1231,6 +1448,15 @@ describe("A provider's accounts: sign in, sign out and remove in the row (#4415)
       const steps = add.querySelector<HTMLElement>("[data-sign-in-steps]")!;
       expect(steps.querySelector("[data-sign-in-code]")!.textContent).toContain("WXYZ-1234");
       quietSteps(steps);
+    });
+
+    it("does not give a second login the primary instance's plan (#6870)", async () => {
+      fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+      fixture.mine = [mine("grok", "grokAgent", "Grok", { subscription: { supported: true, signedIn: true }, myTurns: "subscription", accounts: [{ slot: "primary", signedIn: true }, { slot: "second", signedIn: true }] })];
+      reports.publish({ providers: [{ id: "grok", instanceId: "grok", name: "Grok", plan: "pro", ok: true, error: null }] });
+      await page("xai");
+      expect(line("account:grok").querySelector("[data-provider-account-line]")!.textContent).toBe("Connected · Pro");
+      expect(line("account:grok#second").querySelector("[data-provider-account-line]")!.textContent).toBe("Connected");
     });
 
     it("xAI: the person removes their second sign-in, connected or not, after one confirmation", async () => {

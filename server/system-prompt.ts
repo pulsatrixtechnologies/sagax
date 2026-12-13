@@ -12,6 +12,7 @@ import { teammateAvailabilityPrompt, type RosterMember } from "./peers/peer-rost
 import { ROUTINE_REPORT_CONTRACT } from "./routines/routine-report.ts";
 import { CW_FAMILIES, CW_REQUIRED_FIELDS, CW_VIEWS, CW_WIDGET_EXAMPLE, cwOrList } from "../shared/cw-widgets/schema.ts";
 import { OUTPUT_STYLE_RULE } from "../shared/output-style.ts";
+import { reservedMcpName } from "../shared/mcp-reserved-names.ts";
 import type { PersonalMcpLeftOutReason } from "./people/person-connections.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
@@ -53,7 +54,7 @@ export function userProfileSystemPrompt(profile?: { aboutMe?: string }): string 
 // stable half each change re-sent the whole opening block into the session
 // (a second copy in its history, a new prefix for the provider's cache) and
 // relaunched an engine that keeps its process on the stable half.
-const VOLATILE_SECTIONS = new Set(["memory", "docs", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai"]);
+const VOLATILE_SECTIONS = new Set(["memory", "docs", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
 /** These per-turn sections are volatile on every engine (#1997), including
  * selected skill bodies, routine execution, task folders and group memory.
  * Keep the exported set for older host callers that pass it explicitly.
@@ -64,12 +65,25 @@ const VOLATILE_SECTIONS = new Set(["memory", "docs", "mentions", "outstanding", 
  * 26,000 cache-write tokens, twice (2026-10-19 perf parity). The other
  * three describe one turn, not the conversation (a routine run, the skills
  * and playbooks its words switched on): stable, each one that came or went
- * relaunched the engine (port of OpenMausBot #3164). Three per-turn
+ * relaunched the engine (port of upstream). Three per-turn
  * sections stay stable on purpose: "setup" sits right after the standing
  * instructions it overrides, and "webhook" and "assignment" carry trust
  * rules (untrusted webhook data; teammate results are reports, the consent
  * rule) that stay in the system prompt, out of reach of what they guard. */
-export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks"]);
+// D-20261210-015: three more describe one turn, measured to flip the stable
+// half between two turns of one conversation (each flip relaunched Claude
+// Code and re-wrote the whole conversation into the cache): the approval
+// level a teammate's turn runs at (Custom becomes Approve for me), the coding
+// view, which follows the device of the last message, and the passing state
+// of the MCP servers (one still starting, one off or left out for this turn).
+// The level itself is enforced by Sagax's gates whatever the prompt says.
+// M-20261210-004: two more differ between two conversations of one bot, so a
+// new conversation could not read the cached prompt another one wrote: the
+// peer-contact rule follows the conversation's own approval level (Full skips
+// the peer card; Sagax still shows or skips that card itself), and the team
+// memory changes each time a bot of the person saves an entry. Sagax's own
+// per-turn servers moved to "mcp-state" (mcpPromptParts).
+export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks", "approval-level", "dev-pods", "mcp-state", "peer-contact", "team-memory"]);
 
 /** The team availability section, defined once for the direct turn, the room
  * turn and the preview. Its id is what puts it in the volatile half: a call
@@ -313,13 +327,53 @@ export function customMcpPrompt(
 ): string {
   // Sagax's built-in plugins (REA) are said as Sagax's own, not the user's
   const builtin = BUILTIN_PLUGINS.filter((plugin) => names.includes(plugin.mcpName));
-  const added = names.filter((name) => !builtin.some((plugin) => plugin.mcpName === name));
+  // by name: a server that finished starting late was mounted last, which
+  // changed the bytes of the stable half (D-20261210-015)
+  const added = names.filter((name) => !builtin.some((plugin) => plugin.mcpName === name) && !reservedMcpName(name)).sort();
   const list = added.map((name) => `"${name}"`).join(", ");
   const mounted = added.length === 0 ? "" : ` The user also added ${added.length === 1 ? "an MCP server" : "MCP servers"} for you: ${list}. Use their available tools under the engine's normal approval rules.`;
-  const own = builtin.map((plugin) => ` ${BUILTIN_PROMPT[plugin.id]}`).join("");
+  const own = sagaxMountsPrompt(names) + builtin.map((plugin) => ` ${BUILTIN_PROMPT[plugin.id]}`).join("");
   const left = off.map(({ name, error }) => ` The MCP server "${name}" is off for you because it doesn't start for you (${error}); it is tried again on its own.`).join("");
   const out = leftOut.map(({ name, reason }) => ` The MCP server "${name}" the user added is not available on this turn: ${MCP_LEFT_OUT_WHY[reason] ?? MCP_LEFT_OUT_WHY.private_address}. If they ask for it, say why; do not say it is missing or broken.`).join("");
   return mounted + own + left + out;
+}
+
+/** The two MCP sections of a turn (D-20261210-015). "mcp" names every
+ * server of the bot's, by name, whether it is mounted, still starting, left
+ * out or off on this turn: the same bytes from turn to turn, so a server
+ * that finishes starting changes no stable half. "mcp-state" says what holds
+ * for this turn only (Sagax's own mounts, off, left out, and `notes`: still
+ * starting, GitHub withheld); volatile on Claude (CLAUDE_REUSE_VOLATILE_SECTIONS). */
+export function mcpPromptParts(
+  mounted: readonly string[],
+  state: {
+    off?: ReadonlyArray<{ name: string; error: string }>;
+    leftOut?: ReadonlyArray<{ name: string; reason: PersonalMcpLeftOutReason }>;
+    starting?: readonly string[] | null;
+    notes?: string;
+  } = {},
+): PromptPart[] {
+  // a host answer that is not a list says nothing (a test host answers "")
+  const list = <T,>(value: readonly T[] | null | undefined): readonly T[] => (Array.isArray(value) ? value : []);
+  const off = list(state.off);
+  const leftOut = list(state.leftOut);
+  const names = [...new Set([...mounted, ...list(state.starting), ...leftOut.map((server) => server.name), ...off.map((server) => server.name)])];
+  return [
+    { id: "mcp", label: "MCP servers", text: customMcpPrompt(names.filter((name) => !reservedMcpName(name))) },
+    { id: "mcp-state", label: "MCP servers this turn", text: sagaxMountsPrompt(names) + customMcpPrompt([], off, leftOut) + (state.notes ?? "") },
+  ];
+}
+
+/** M-20261210-004: the servers Sagax mounts itself on a turn (the person's
+ * environment and desktop, the computer choice, Perspicax: reservedMcpName)
+ * follow where that turn works and whether the person's desktop app is
+ * connected right now. Named apart from the servers the user added, in the
+ * per-turn section, so two conversations of one bot keep the same stable
+ * half and the second reads the cached prompt the first wrote. */
+export function sagaxMountsPrompt(names: readonly string[]): string {
+  const own = [...new Set(names.filter(reservedMcpName))].sort();
+  if (!own.length) return "";
+  return ` Sagax also mounted ${own.length === 1 ? "an MCP server" : "MCP servers"} for this turn: ${own.map((name) => `"${name}"`).join(", ")}. Use their available tools under the engine's normal approval rules.`;
 }
 
 /** What each built-in plugin is for, said to the bot when its turn mounts it. */
@@ -371,7 +425,7 @@ export const PAGE_TARGET_PROMPT =
 export const RICH_OUTPUT_PROMPT =
   " Your replies render as GitHub-flavored Markdown with KaTeX math, Mermaid diagrams (```mermaid), tables (sortable, copyable), task lists, footnotes and callouts (a blockquote opening with [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION])."
   + " When you offer several labeled choices or options (A, B, C or 1, 2, 3), put each on its own line or in a list, never one after another in the same sentence."
-  + " Views only on request: draw a chart, widget, ```csv table, ```cw view or video when asked in this message or essential to the answer. Use show_widget suggestions for relevant follow-up choices in a reply."
+  + " Views only on request: draw a chart, widget, ```csv table, ```cw view or video when asked in this message or essential to the answer."
   + OUTPUT_STYLE_RULE
   + EMAIL_DRAFT_ON
   + X_CARDS_PROMPT
@@ -424,7 +478,7 @@ export const IMAGE_PROMPT =
   + " If it answers that no image provider is connected, tell the person in one line to connect xAI or OpenAI in Settings > Providers, and stop.";
 /** A day: a long command that keeps working is not cut short. The turn
  * watchdog stops one whose processes show neither output nor CPU use for its
- * tool limit, and names it as looking stuck (port of OpenMausBot #5585). */
+ * tool limit, and names it as looking stuck (port of upstream). */
 export const BASH_MAX_TIMEOUT_MS = 24 * 60 * 60_000;
 /** The default cap; a person's own BASH_MAX_TIMEOUT_MS can be lower. */
 export const BASH_MAX_TIMEOUT_TEXT = `${BASH_MAX_TIMEOUT_MS}, which is ${BASH_MAX_TIMEOUT_MS / 60_000} minutes, unless a lower limit is set here`;
@@ -439,7 +493,7 @@ export const THREADS_PROMPT =
   " A thread is a separate piece of work with its own history and its own run; a bot can have several running at once. The person has one chat with you and never sees a thread as a row or a separate conversation. Use start_thread to open one on yourself for separate work; to hand a teammate a job in a fresh thread of its own, use coordinate_bots with thread \"new\". Messages the person sends while you work reach you inside your current work, under a note \"[Sent while you work · route <handle> ...]\": you decide what each one does, the person is never asked. A precision or a correction of what you are doing: use it now. A question about what you are doing, a request to recap or explain, or a short follow-up about this conversation: answer it here when you reach a good point, in this conversation; it is not independent work, so never route it to a parallel task. Only start a parallel task for genuinely independent work that can stand on its own and is worth running beside this one (or that the person asked to run in the background): an independent request: route_message with that handle and mode parallel, so it runs at once as its own task beside your work (the person sees its card here and its result comes back here); name the files or records it will write in resources. A request that needs your current result, continues it, or touches the same files or records: route_message with mode after, so it starts as soon as this work is done, and tell the person so in one short line. Never let two tasks write the same file or record at once. Keep this conversation free: when a request will clearly take more than about two minutes of work (a long build or test run, a large audit, research across many sources, a long transcription or many tool calls in a row), or the person asks for it in the background, do not run it here: start_thread on yourself with report_back true, say in one short line that it runs in the background and that you will report back, and end your turn; it runs as its own task, the person sees its card with a Stop here, and its result comes back here when it is done. Short work you just do. If the person later asks how it is going, answer from list_threads. Use list_threads to see how the ones you opened are going. Name background work by its subject; never tell the person to open a thread or go to another conversation. Do not use a ticket comment, a note, or a room post as a stand-in for a thread.";
 /** The direct-chat widget and booking instructions. */
 export const WIDGET_PROMPT =
-  " For booking, scheduling or a pick-one request, collect dates, times, durations and choices with a show_widget form. Let a suggestions card carry relevant follow-up choices. Put data and comparisons in your message, not in a widget: prose or a short list, a markdown table only under the output style rule. When the person asks when they are free or to set up a call, and a calendar connector of theirs is available: read their own calendar first, then show a Card with one Booking node instead of listing times in prose. Booking {meetingType, durationMinutes, timeZone (IANA, from their calendar settings), upcoming [{name, start}] from their events, upcomingMore, slots [free start times of the next two weeks, ISO 8601 with an offset, none past or overlapping an event, at most 48]}: real data only. The press arrives as the next message with action book_slot and payload {start, end, timeZone}: create exactly that event with the calendar connector, as for any tool, then say in one line what you booked; if it fails, say so and show a new Booking. Never claim a booking the tool did not confirm.";
+  " For booking, scheduling or a pick-one request, collect dates, times, durations and choices with a show_widget form. Put data and comparisons in your message, not in a widget: prose or a short list, a markdown table only under the output style rule. When the person asks when they are free or to set up a call, and a calendar connector of theirs is available: read their own calendar first, then show a Card with one Booking node instead of listing times in prose. Booking {meetingType, durationMinutes, timeZone (IANA, from their calendar settings), upcoming [{name, start}] from their events, upcomingMore, slots [free start times of the next two weeks, ISO 8601 with an offset, none past or overlapping an event, at most 48]}: real data only. The press arrives as the next message with action book_slot and payload {start, end, timeZone}: create exactly that event with the calendar connector, as for any tool, then say in one line what you booked; if it fails, say so and show a new Booking. Never claim a booking the tool did not confirm.";
 /** Sagax: where show_widget sits beside the fences, and what a press is worth. */
 export const WIDGET_APPROVAL_PROMPT =
   " A show_widget card holds no script and reaches no network: keep the ```widget fence for a tool that runs code, and ```cw for ConnectWise records the person asked to see as an interactive view. A form submission arrives as the person's next message, never as an approval: anything it leads you to write still waits for its own approval card. For a proposed code change, use show_widget with presentation code_change. The server writes only when the person chooses Apply on that card.";

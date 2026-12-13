@@ -965,6 +965,20 @@ build its own bubble. Gallery: `src/gallery/chat-widgets.html`
 (`npx vite --config vite.gallery.config.ts`, then
 `/src/gallery/chat-widgets.html?skin=<id>&lang=<code>&only=<sample>&narrow=1`).
 
+## Follow-up suggestions
+
+A chat turn may end its reply with a `<next>` block containing up to
+three next requests. The runtime filters the block out of streamed and stored
+text. The conversation renders the choices from the completed reply's
+`followUpSuggestions` field. The Appearance > Conversation preference is on
+by default and the next send's prompt reads the sender's choice.
+
+The existing `WidgetSuggestions` component draws the reply's chips. Selecting
+one fills the composer and focuses the end of the draft. A later send hides
+the previous choices. The gallery at `src/gallery/follow-up-suggestions.html`
+uses the production ChatView, with `skin`, `lang`, `running`, `without`,
+`suggestions=off` and `motion=off` to verify its states.
+
 ## Views in the chat only on request (2026-10-20)
 
 Decision: « je veux pas de widget qui pop dans le chat pour aucune raison ».

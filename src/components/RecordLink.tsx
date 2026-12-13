@@ -15,6 +15,7 @@ import { RecordCard, RecordProductMark } from "@/components/RecordCard";
 import { prefetchRecordDetail, useRecordDetail, WINDOW_OPEN_SECTIONS } from "@/components/useRecordDetail";
 import { cn } from "@/lib/cn";
 import { HoverCard } from "@/components/LinkHoverCard";
+import { morphItemId } from "@/lib/morph-transition";
 import { useProjectScheduleDisplay } from "@/lib/project-schedule-display";
 import { REF_PILL_CLASS } from "@/components/ref-pill";
 import { openExternalLink } from "@/lib/app-links";
@@ -25,7 +26,7 @@ import { isGuid } from "@/lib/record-card-format";
 import { signInAgainPath } from "@/lib/sign-in-again";
 import { useSharedPersonProducts } from "@/lib/person-products";
 import { findRecordKind, peekRecordCard, prefetchRecordCard, readRecordCard, recordKindName, SCHEDULE_ENTRY_KIND, useRecordCard } from "@/lib/record-cards";
-import { placeRecordWindow, recordWindowType } from "@/lib/record-window-layout";
+import { placeRecordWindow, readRecordWindow, recordWindowBox, recordWindowType, recordWindowView } from "@/lib/record-window-layout";
 import { RecordSheetHoldContext, useRecordSheetHold } from "@/components/record-window/RecordSheet";
 import { TicketWindow } from "@/components/record-window/ticket/TicketWindow";
 import { accountWindow } from "@/components/record-window/account/AccountWindow";
@@ -34,7 +35,10 @@ import { boardWindow, type BoardView } from "@/components/record-window/board/Bo
 import { invoiceWindow, type InvoiceView } from "@/components/record-window/invoice/InvoiceWindow";
 import { usePluginWindow } from "@/components/record-window/plugins/PluginWindow";
 import { useStoreOptional } from "@/state/store";
-import { recordKey, recordMarkdown, type RecordRef } from "../../shared/record-cards";
+import { recordAskBot } from "@/lib/record-ask-bot";
+import { RecordOwnWindowContext, type RecordOwnWindowScope } from "@/components/record-window/own-window-scope";
+import { canOpenRecordInOwnWindow, recordWindowId, recordWindowPersonId, recordWindowTitle, requestRecordWindowOpen, whenRecordWindowShown } from "@/lib/record-own-windows";
+import { recordKey, recordMarkdown, type RecordCard as Card, type RecordRef } from "../../shared/record-cards";
 
 /** The text a link's children spell (a label is plain text). */
 export function nodeText(node: ReactNode): string {
@@ -52,8 +56,12 @@ async function openRecordInProduct(record: RecordRef): Promise<void> {
 }
 
 /** `draftId` is the composer of the surface the message is on (a bot's chat or
- * a room): "Ask" writes there; without one the action is not offered. */
-export function RecordLink({ record, draftId, children }: { record: RecordRef; draftId?: string; children?: ReactNode }) {
+ * a room): "Ask" writes there; without one the action is not offered.
+ * In the desktop app the chip opens the record outside the app, in its one
+ * record window (D-20261210-023); a browser, iPhone and iPad open it inside.
+ * `openPinned` opens the window inside as the chip's click does there (a record
+ * put back from its own window, M-20261210-006); `onClosed` hears it close. */
+export function RecordLink({ record, draftId, children, openPinned, onClosed }: { record: RecordRef; draftId?: string; children?: ReactNode; openPinned?: boolean; onClosed?: () => void }) {
   const products = useSharedPersonProducts();
   const { product, kind } = findRecordKind(products, record);
   const store = useStoreOptional();
@@ -69,9 +77,9 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
   const chipName = t(product ? "recordCard.chipName" : "recordCard.chipNameBare", { kind: kindName, number: text, product: product?.name ?? "" });
   // Schedule me and Dispatch the ticket go to the conversation the record was named in; in a room, to the
   // person's Primary Bot; with neither, they are not offered (nothing would take them)
-  const [surface, surfaceBot, surfaceThread] = (draftId ?? "").split(":");
-  const askTo = surface === "bot" && surfaceBot ? surfaceBot : store?.state.bots?.find((one) => one.chiefOfStaff && !one.hidden)?.id;
-  const askBot = store && askTo ? (text: string) => store.dispatch({ type: "send", botId: askTo, text, ...(surface === "bot" && surfaceThread ? { threadId: surfaceThread } : {}) }) : undefined;
+  const askBot = recordAskBot(store, draftId);
+  const personId = recordWindowPersonId(store?.state.config?.viewer?.principalId);
+  const openInDesktopWindow = personId !== null && canOpenRecordInOwnWindow();
   // a console that cannot serve cards: the chip reads as plain words. The same
   // button stays mounted, so an open card and the focus are not lost under it.
   const plain = known.miss?.state === "unavailable";
@@ -79,10 +87,20 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
   // it, another record opened in its place or its own cross asks the sheet's question first, and
   // takes the window when the person says so (M-20261129-033)
   const sheetHold = useRecordSheetHold();
+  // the desktop app could not open the record window (too many windows open): that click opens it inside
+  const insideOnce = useRef(false);
+  const openOutside = () => {
+    const kept = peekRecordCard(record).answer;
+    // the first time, the window takes the size this kind's record window has inside the app
+    const box = recordWindowBox(readRecordWindow(recordWindowType(record)), recordWindowView());
+    const title = recordWindowTitle(kept && "card" in kept ? kept.card : null, { kind: kindName, label: text });
+    return requestRecordWindowOpen({ personId: personId!, record, label: text, draftId, title, width: box.width, height: box.height });
+  };
 
   return (
     <HoverCard
       kind="record-card"
+      morphId={morphItemId("record", `${record.product}:${record.kind}:${record.id}`)}
       pinnable
       warm
       motion
@@ -91,6 +109,8 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
       label={t("recordCard.dialogName", { kind: kindName, number: text })}
       disabled={plain}
       guardClose={sheetHold.request}
+      openPinned={openPinned}
+      onClosed={onClosed}
       // the pointer resting on the chip warms what the window opens with: its card, and,
       // for a kind that opens a window, its counts and its first tab (M-20261129-031)
       onIntent={() => {
@@ -111,6 +131,15 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
             onConnect={store ? () => { close(); store.dispatch({ type: "togglePlugins", open: true, surface: "apps" }); } : undefined}
             onSignIn={() => { void signInAgainPath().then((path) => { if (path) window.location.assign(path); }); }}
             onBotAsk={askBot}
+            // the desktop app: « Open in a window » puts the record shown in a window of its own (M-20261210-006)
+            ownWindow={openInDesktopWindow ? {
+              open: (target, size) => {
+                void requestRecordWindowOpen({ personId, record: target.ref, label: target.label, draftId, title: recordWindowTitle(target.card, { kind: target.kindName, label: target.label }), ...size })
+                  // the record inside goes once its window shows it: never an empty screen between the two
+                  .then((result) => result === "created" ? whenRecordWindowShown(recordWindowId(personId)).then(() => true) : result === "focused")
+                  .then((moved) => { if (moved) close(); });
+              },
+            } : undefined}
           />
         </RecordSheetHoldContext.Provider>
       )}
@@ -133,6 +162,18 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
               if (!plain) void openRecordInProduct(record);
               return;
             }
+            // the desktop app: outside the app, in the one record window, brought forward (D-20261210-023)
+            if (!plain && !insideOnce.current && openInDesktopWindow) {
+              event.preventDefault();
+              const chip = event.currentTarget;
+              void openOutside().then((result) => {
+                if (result !== "refused") return;
+                insideOnce.current = true;
+                chip.click();
+              });
+              return;
+            }
+            insideOnce.current = false;
             anchor.onClick(event);
           }}
         >
@@ -143,9 +184,9 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
                 <span className="truncate">{schedule.company}</span>
                 <span>·</span>
               </span>
-              <span className="max-w-[calc(100%-5ch)] shrink-0 truncate">{text}</span>
+              <span data-morph-title="" className="max-w-[calc(100%-5ch)] shrink-0 truncate">{text}</span>
             </span>
-          ) : <span className={plain ? undefined : "min-w-0 truncate"}>{text}</span>}
+          ) : <span data-morph-title="" className={plain ? undefined : "min-w-0 truncate"}>{text}</span>}
         </button>
       )}
     </HoverCard>
@@ -155,13 +196,31 @@ export function RecordLink({ record, draftId, children }: { record: RecordRef; d
 /** The most cards one chip's card keeps to go back through. */
 export const RECORD_TRAIL_MAX = 8;
 
+/** The record a window shows now (a step to another record included), for its own desktop window. */
+export interface RecordWindowTarget {
+  ref: RecordRef;
+  label: string;
+  card: Card | null;
+  kindName: string;
+}
+
+/** Where the record window can go (M-20261210-006): `open` puts the record shown
+ * in a desktop window of its own; in that window, `detached` fills it, `back`
+ * puts it back in the app and `onShown` hears which record it shows. */
+export interface RecordWindowOwnWindow {
+  detached?: boolean;
+  open?: (target: RecordWindowTarget, size: { width: number; height: number }) => void;
+  back?: (target: RecordWindowTarget) => void;
+  onShown?: (target: RecordWindowTarget) => void;
+}
+
 /** The card, reading while it is on screen; a ticket, a board and an invoice
  * become their own window (record-window/). A record the card names (a
  * company, an invoice's agreement, a ticket, a parent agreement: any kind) opens
  * in this card's place (a card from a card: never two stacked), with a back
  * arrow in the head that returns to the one it replaced. A record of a product
  * the person does not hold stays plain words. */
-function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect, onSignIn, onBotAsk }: {
+export function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect, onSignIn, onBotAsk, ownWindow, arrive }: {
   record: RecordRef;
   label: string;
   pinned: boolean;
@@ -172,10 +231,32 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
   onSignIn?: () => void;
   /** a request handed to a bot in the chat (Schedule me, Dispatch the ticket, D-20261127-007; an invoice's Send a reminder) */
   onBotAsk?: (text: string) => void;
+  ownWindow?: RecordWindowOwnWindow;
+  /** a record asked for from outside the card (the app's next record in its one window,
+   * D-20261210-023): it opens in this card's place as a record the card names does, the
+   * one shown before under the back arrow; each new `at` is a new request */
+  arrive?: { ref: RecordRef; label: string; at: number };
 }) {
   const [trail, setTrail] = useState<Array<{ ref: RecordRef; label: string }>>([]);
   // the records left by Back, for a way forward (a folder's ›); opening another record forgets them
   const [ahead, setAhead] = useState<Array<{ ref: RecordRef; label: string }>>([]);
+  /** another record in this card's place: a record already on the way (the root card included)
+   * is gone back to, never pushed again */
+  const stepTo = (ref: RecordRef, words: string) => {
+    setAhead([]);
+    setTrail((steps) => {
+      const way = [{ ref: record, label }, ...steps];
+      const at = way.findIndex((step) => step.ref.product === ref.product && step.ref.kind === ref.kind && step.ref.id === ref.id);
+      if (at >= 0) return steps.slice(0, at);
+      return [...steps, { ref, label: words }].slice(-RECORD_TRAIL_MAX);
+    });
+  };
+  // the next record asked for from outside, taken as the card draws: never a frame of the one before
+  const [arrived, setArrived] = useState(arrive?.at);
+  if (arrive && arrive.at !== arrived) {
+    setArrived(arrive.at);
+    stepTo(arrive.ref, arrive.label);
+  }
   const goBack = trail.length ? () => { setAhead((steps) => [trail.at(-1)!, ...steps]); setTrail((steps) => steps.slice(0, -1)); } : undefined;
   const goForward = ahead.length ? () => { setTrail((steps) => [...steps, ahead[0]!].slice(-RECORD_TRAIL_MAX)); setAhead((steps) => steps.slice(1)); } : undefined;
   // a card opened by a click stays the opened card while it fades out (never the tooltip's layout for its 120 ms)
@@ -244,6 +325,18 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
     }
     return undefined;
   })();
+  // the record shown, for its own desktop window (M-20261210-006)
+  const target: RecordWindowTarget = { ref: current.ref, label: current.label, card: read.card ?? null, kindName: recordKindName(kind) ?? t("recordCard.kindFallback") };
+  const shown = useRef(ownWindow?.onShown);
+  shown.current = ownWindow?.onShown;
+  const targetNow = useRef(target);
+  targetNow.current = target;
+  useEffect(() => { if (read.card) shown.current?.(targetNow.current); }, [read.card, key, arrive?.at]);
+  const scope: RecordOwnWindowScope = ownWindow ? {
+    detached: ownWindow.detached,
+    ...(ownWindow.open ? { open: (size: { width: number; height: number }) => ownWindow.open!(target, size) } : {}),
+    ...(ownWindow.back ? { back: () => ownWindow.back!(target) } : {}),
+  } : {};
   // the way here, from the chip's record to this one (M-20261119-084): a number reads with its kind
   const way = [{ ref: record, label }, ...trail];
   const crumbs = trail.length ? way.map((step, index) => {
@@ -251,6 +344,7 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
     return { label: words, ...(index < way.length - 1 ? { onOpen: () => { setAhead([]); setTrail((steps) => steps.slice(0, index)); } } : {}) };
   }) : undefined;
   return (
+    <RecordOwnWindowContext.Provider value={scope}>
     <RecordCard
       key={`${current.ref.product}/${current.ref.kind}/${current.ref.id}`}
       record={current.ref}
@@ -273,16 +367,10 @@ function OpenRecordCard({ record, label, pinned, pin, onClose, onAsk, onConnect,
       onSignIn={onSignIn}
       onOpenRecord={(ref, words) => {
         pin();
-        setAhead([]);
-        setTrail((steps) => {
-          // a record already on the way (the root card included) is gone back to, never pushed again
-          const way = [{ ref: record, label }, ...steps];
-          const at = way.findIndex((step) => step.ref.product === ref.product && step.ref.kind === ref.kind && step.ref.id === ref.id);
-          if (at >= 0) return steps.slice(0, at);
-          return [...steps, { ref, label: words }].slice(-RECORD_TRAIL_MAX);
-        });
+        stepTo(ref, words);
       }}
       onBack={goBack}
     />
+    </RecordOwnWindowContext.Provider>
   );
 }

@@ -20,7 +20,11 @@ describe("one skills discovery contract", () => {
     const index = skillDiscoveryIndex(rows);
     expect(index.metrics.bytes).toBe(Buffer.byteLength(index.text, "utf8"));
     expect(index.metrics.skills).toBeLessThanOrEqual(30);
-    expect(index.metrics.omitted + index.metrics.skills).toBe(65);
+    // #3295 names every reference past the full-entry budget. omitted counts
+    // only a body that could not be read, so the 65 are skills plus named.
+    expect(index.metrics.omitted).toBe(0);
+    expect(index.metrics.named ?? 0).toBeGreaterThan(0);
+    expect(index.metrics.skills + (index.metrics.named ?? 0)).toBe(65);
     expect(index.text).toContain("omitted");
     expect(index.text).toContain("skills_list");
     expect(index.text).not.toContain("�");

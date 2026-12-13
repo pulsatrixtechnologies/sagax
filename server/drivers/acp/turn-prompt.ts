@@ -5,6 +5,7 @@ import {
   deletePromptSplitReceipt, writePromptSplitReceipt,
 } from "../prompt-split.ts";
 import { lastSeenPhrase } from "./quiet-status.ts";
+import { confirmedSessionModel } from "./session-model-controls.ts";
 import {
   formatQuietLimit, promptIdleTimeoutMs,
 } from "./constants.ts";
@@ -103,7 +104,7 @@ if (overLimit > 0) console.info(`[acp] ${DRIVER_KIND} prompt over the engine's l
 const imageBlocks = support.images === true && runtimeAcceptsImages
   ? await readAcpImageBlocks(turn.images ?? [])
   : [];
-if (support.modelVariants && cliTurn.model && modelOf(session.sessionConfigResult) !== cliTurn.model) {
+if (support.modelVariants && cliTurn.model && confirmedSessionModel(session.sessionConfigResult, support.selectModel) !== cliTurn.model) {
   throw new Error(`${support.displayName} changed model before the prompt`);
 }
 if (variant !== undefined && requestedVariantOption().currentValue !== variant) {
@@ -143,14 +144,14 @@ const promptIdleMs = promptIdleTimeoutMs();
 const quiet = startQuietWatch(threadId, session, current);
 const sendPrompt = (promptText: string = text) => request(
   "session/prompt",
-  { sessionId, prompt: [{ type: "text", text: promptText }, ...imageBlocks] },
+  { sessionId, prompt: [{ type: "text", text: promptText }, ...imageBlocks, ...(support.promptNote ? [{ type: "text", text: support.promptNote }] : [])] },
   undefined,
   undefined,
   promptIdleMs,
   () => {
     const last = quiet.lastState();
     return `${DRIVER_KIND} sent nothing for ${formatQuietLimit(promptIdleMs)} with no tool running, so the turn was stopped as stuck` +
-      `${last ? ` (last seen: ${lastSeenPhrase(last)})` : ""}. ` +
+      `${last ? ` (last seen: ${lastSeenPhrase(last, support.quietConnection)})` : ""}. ` +
       "Send the message again to retry. On a self-hosted server, SAGAX_ACP_PROMPT_IDLE_TIMEOUT_MS sets this limit (0 turns it off).";
   },
   );

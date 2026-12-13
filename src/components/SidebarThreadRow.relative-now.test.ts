@@ -59,6 +59,19 @@ describe("relative clock tick", () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+  // Multiple thread lists can be visible together in split view.
+  it("shares one timer across lists until the last one closes", () => {
+    renderProbe();
+    const first = runEffects();
+    renderProbe();
+    const second = runEffects();
+    expect(intervals).toHaveLength(1);
+    for (const cleanup of first) if (cleanup) cleanup();
+    expect(intervals[0]!.cleared).toBe(false);
+    for (const cleanup of second) if (cleanup) cleanup();
+    expect(intervals[0]!.cleared).toBe(true);
+  });
+
   it("starts at the wall clock, re-ticks every 30 seconds, and clears on unmount", () => {
     const start = Date.now();
     expect(renderProbe()).toBe(`<output>${start}</output>`);

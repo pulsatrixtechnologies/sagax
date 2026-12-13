@@ -4,10 +4,31 @@ import { recordEvents } from "../testing/events.ts";
 import { buildTurnContext, replaysNatively } from "../turns/turn-context.ts";
 import { instanceConfigs } from "../config.ts";
 import { localOnlyEngine, selectDefaultModelSelection } from "../models/default-model-selection.ts";
+import { SEED_ENDPOINTS } from "../../shared/desktop-local-models.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 import { flushNativeLogs } from "./native.ts";
 
 describe("OpenAICompatDriver", () => {
+  it("keeps the public local catalog and its secondary requests anonymous", async () => {
+    const url = SEED_ENDPOINTS.find(row => row.id === "desk8000")!.baseUrl;
+    const seen: boolean[] = [];
+    vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers).has("authorization"));
+      return Response.json({ data: [{ id: "luma" }] });
+    });
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "luma", displayName: "Luma", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url, apiKeyEnv: "DEMO_KEY" }),
+      environment: { DEMO_KEY: "demo-pass" },
+    });
+    try {
+      await instance.refreshModels!();
+      expect(instance.models.options[0]?.id).toBe("luma");
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen).not.toContain(true);
+    } finally { await instance.dispose(); }
+  });
+
   const savedUrl = process.env.OPENAI_COMPAT_URL;
   const savedKey = process.env.OPENAI_COMPAT_API_KEY;
 
@@ -481,6 +502,76 @@ describe("OpenAICompatDriver", () => {
     });
     await inst.refreshModels?.();
     expect(inst.models.options.find((model) => model.id === "vendor/model")).toMatchObject({ contextWindow: 16384 });
+    await inst.dispose();
+  });
+
+  // A compatible server on this network lists chat ids and no window. The
+  // window lives only in the native catalog: the loaded length, else the
+  // model's maximum. The list keeps those ids, including one the native
+  // catalog names under a different key. A window the row already publishes
+  // stays when that catalog does not answer.
+  it("copies a native catalog window onto a local compatible list and keeps its ids", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      seen.push(url);
+      if (url.endsWith("/api/v1/models")) {
+        return new Response(JSON.stringify({ models: [
+          { type: "llm", key: "harbor-chat", loaded_instances: [{ config: { context_length: 12000 } }, { config: { context_length: 6000 } }] },
+          { type: "llm", key: "harbor-internal", id: "harbor-custom", max_context_length: 16000 },
+        ] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.endsWith("/v1/models")) {
+        return new Response(JSON.stringify({ data: [
+          { id: "harbor-chat", name: "Harbor Chat" },
+          { id: "harbor-custom" },
+        ] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response("nope", { status: 404 });
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "compat-native-window", displayName: "Local", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:1234/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true,
+      }),
+      environment: {},
+    });
+    await inst.refreshModels?.();
+    expect(seen.some((url) => url.endsWith("/api/v1/models"))).toBe(true);
+    expect(inst.models.options).toEqual([
+      { id: "harbor-chat", label: "Harbor Chat", custom: true, localNetwork: true, contextWindow: 6000 },
+      { id: "harbor-custom", label: "harbor-custom", custom: true, localNetwork: true, contextWindow: 16000 },
+    ]);
+    await inst.dispose();
+  });
+
+  it("keeps a published window when the native catalog does not answer", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      seen.push(url);
+      if (url.endsWith("/api/v1/models")) return new Response("nope", { status: 404 });
+      if (url.endsWith("/v1/models")) {
+        return new Response(JSON.stringify({ data: [
+          { id: "harbor-chat", name: "Harbor Chat", context_length: 8192 },
+          { id: "harbor-plain" },
+        ] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response("nope", { status: 404 });
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "compat-native-fallback", displayName: "Local", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:1234/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true,
+      }),
+      environment: {},
+    });
+    await inst.refreshModels?.();
+    expect(seen.some((url) => url.endsWith("/api/v1/models"))).toBe(true);
+    expect(inst.models.options).toEqual([
+      { id: "harbor-chat", label: "Harbor Chat", custom: true, localNetwork: true, contextWindow: 8192 },
+      { id: "harbor-plain", label: "harbor-plain", custom: true, localNetwork: true },
+    ]);
     await inst.dispose();
   });
 
@@ -1573,4 +1664,30 @@ it("openai-compat preserves an explicit tools-off connection and rejects ambiguo
   expect(OpenAICompatDriver.decodeConfig({ tools: false })).toMatchObject({ tools: false });
   expect(OpenAICompatDriver.decodeConfig({ tools: true })).toMatchObject({ tools: true });
   expect(() => OpenAICompatDriver.decodeConfig({ tools: "false" })).toThrow("tools must be a boolean");
+});
+
+it("resolves a moved server's current key for its old instance id only at the original endpoint", async () => {
+  const { upsertOwnInjectHost, removeOwnInjectHost } = await import("./local-inject.ts");
+  const url = "http://127.0.0.1:9001/v1";
+  const localEndpoint = "ownfixture";
+  const calls: Array<string | null> = [];
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    calls.push(new Headers(init?.headers).get("authorization"));
+    return Response.json({ data: [{ id: "demo-chat" }] });
+  });
+  try {
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "compat-demo", enabled: true, displayName: "Demo", environment: {},
+      config: OpenAICompatDriver.decodeConfig({ url, localEndpoint, apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY" }),
+    });
+    try {
+      for (const apiKey of ["fixture", "updated"]) {
+        upsertOwnInjectHost({ id: localEndpoint, label: "Demo", baseUrl: url, apiKey });
+        await inst.refreshModels?.();
+        expect(calls.at(-1)).toBe("Bearer " + apiKey);
+      }
+      upsertOwnInjectHost({ id: localEndpoint, label: "Demo", baseUrl: url.replace("9001", "9002"), apiKey: "other" });
+      expect((await inst.snapshot()).state).toBe("unavailable");
+    } finally { await inst.dispose(); }
+  } finally { removeOwnInjectHost(localEndpoint); vi.unstubAllGlobals(); }
 });

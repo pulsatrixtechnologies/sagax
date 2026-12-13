@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { Check, X } from "lucide-react";
 import { botLabel } from "@/lib/human-label";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
@@ -21,8 +22,11 @@ const behaviorLabel = (behavior: Behavior) => t(BEHAVIOR_LABELS[behavior]);
 
 // D-20261208-050: represent the server's recognized fields and require a
 // separate, explicit confirmation of the exact payload that will be saved.
-export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, onSaved }: {
+export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, onSaved, inline = false }: {
   behavior: Behavior;
+  /** M-20261211-002: drawn inside its Exceptions card (no card of its own),
+   * the sentence as the reference's inline field with a check and an X. */
+  inline?: boolean;
   bots: ReadonlyArray<{ id: string; name: string }>;
   onClose: () => void;
   onSaved: (rule: OwnerRuleRow) => void;
@@ -120,18 +124,27 @@ export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, on
       : Object.entries(recognizedScope ?? selected.values).map(([key, entry]) => `${key}: ${Array.isArray(entry) ? JSON.stringify(entry) : entry}`).join(" · ");
   const canReview = botId !== undefined && Boolean(tool.trim() && (target || (argument.trim() && value.trim())));
 
-  return (
-    <SettingsGroup groupId="approval-rule-draft">
-      <form data-add-rule-form="" className="flex min-w-0 flex-col gap-2.5 px-3.5 py-3"
+  const wrap = (form: ReactNode) => inline ? form : <SettingsGroup groupId="approval-rule-draft">{form}</SettingsGroup>;
+  const inlineSentence = inline && phase === "sentence";
+  const iconButton = "flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:opacity-40 motion-reduce:transition-none";
+  return wrap(
+      <form data-add-rule-form={inline ? "inline" : ""} className="flex min-w-0 flex-col gap-2.5 px-3.5 py-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || phase === "review") return;
           if (phase === "sentence" && sentence.trim()) void preview();
           if (phase === "details") void reviewDetails();
         }}>
-        <label htmlFor={id} className="text-[13px] text-ink">{t("botPanel.rules.appliesTo")}</label>
-        <input id={id} className={FIELD} autoFocus required maxLength={500} readOnly={phase !== "sentence" || busy}
-          value={sentence} onChange={(event) => setSentence(event.target.value)} />
+        <label htmlFor={id} className={inlineSentence ? "sr-only" : "text-[13px] text-ink"}>{t("botPanel.rules.appliesTo")}</label>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <input id={id} className={FIELD} autoFocus required maxLength={500} readOnly={phase !== "sentence" || busy}
+            value={sentence} onChange={(event) => setSentence(event.target.value)}
+            onKeyDown={(event) => { if (inlineSentence && event.key === "Escape") { event.preventDefault(); onClose(); } }} />
+          {inlineSentence && <>
+            <button type="submit" data-rule-preview="" className={iconButton} disabled={busy || !sentence.trim()} aria-label={t("approvalRules.draft.preview")} title={t("approvalRules.draft.preview")}><Check size={16} aria-hidden="true" /></button>
+            <button type="button" className={iconButton} disabled={busy} onClick={onClose} aria-label={t("common.cancel")} title={t("common.cancel")}><X size={16} aria-hidden="true" /></button>
+          </>}
+        </div>
         {phase === "sentence" && <p className="text-[13px] text-ink-secondary">{t("approvalRules.draft.hint")}</p>}
         {phase === "details" && (
           <div className="grid min-w-0 gap-2 sm:grid-cols-2">
@@ -182,7 +195,7 @@ export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, on
           </dl>
         )}
         {error && <p role="alert" className="text-[13px] text-danger">{t("botPanel.rules.error", { error })}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
+        {!inlineSentence && <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={PILL} disabled={busy} onClick={onClose}>{t("common.cancel")}</button>
           {phase !== "sentence" && <button type="button" className={PILL} disabled={busy}
             onClick={() => { setError(undefined); setPhase("sentence"); }}>{t("approvalRules.draft.edit")}</button>}
@@ -194,8 +207,7 @@ export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, on
               {t("approvalRules.draft.preview")}
             </button>
           )}
-        </div>
+        </div>}
       </form>
-    </SettingsGroup>
   );
 }

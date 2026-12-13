@@ -17,11 +17,13 @@ import {
   TEXT_ONLY_ATTACHMENT_NOTE,
   noModelLeftMessage,
 } from "./openai-chat-shared.ts";
+import { createChatToolList } from "./openai-chat-tool-list.ts";
 import { createWarmToolSessions } from "./openai-chat-tools-warm.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { turnClockNote, turnClockNow } from "../turns/turn-clock.ts";
 import { effortForTurn } from "../turns/turn-effort.ts";
 import { createSentTurns, emptySentReplay, placeSentTurn, replayedMessages, sentTo, sentTurn, type SentReplay, type SentTurn } from "./openai-chat-replay.ts";
+import { createPrefixWarm } from "./openai-chat-prefix-warm.ts";
 
 export { ModelUnsupportedError } from "./openai-chat-completion.ts";
 
@@ -127,20 +129,27 @@ function replayDelivered(
 
 export { announcesAction, noModelLeftMessage } from "./openai-chat-shared.ts";
 
+/** The key a turn or a one-shot call signs in with (#3519): the account of
+ * an owner or speaker key, else the instance's own. */
+export function resolveOpenAIChatKey<Config>(options: RuntimeOptions<Config>, turn?: SendTurnInput): string {
+  if (turn?.access?.via === "owner-key" || turn?.access?.via === "speaker-key") {
+    if (turn.access.localKeyPrincipal && typeof options.apiKey === "function") return options.apiKey(turn).trim();
+    return turn.access.environment?.SAGAX_PERSONAL_PROVIDER_KEY?.trim() || "";
+  }
+  return (typeof options.apiKey === "function" ? options.apiKey(turn) : options.apiKey).trim();
+}
+
+/** A one-shot call's account (#3519): the key a turn of the same bot on
+ * the same access reads, through the same resolveOpenAIChatKey. */
+export function oneShotOpenAIChatTurn(access: TurnAccessInput | undefined): SendTurnInput | undefined {
+  return access ? { threadId: "one-shot", text: "", access } as SendTurnInput : undefined;
+}
+
 /** Shared runtime for the three providers that speak OpenAI chat completions. */
 export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>): ProviderInstance {
   const { input } = options;
-  const resolveKey = (turn?: SendTurnInput): string => {
-    if (turn?.access?.via === "owner-key" || turn?.access?.via === "speaker-key") {
-      if (turn.access.localKeyPrincipal && typeof options.apiKey === "function") return options.apiKey(turn).trim();
-      return turn.access.environment?.SAGAX_PERSONAL_PROVIDER_KEY?.trim() || "";
-    }
-    return (typeof options.apiKey === "function" ? options.apiKey(turn) : options.apiKey).trim();
-  };
-  /** A one-shot call's account (#3519): the key a turn of the same bot on
-   * the same access reads, through the same resolveKey. */
-  const oneShotTurn = (access: TurnAccessInput | undefined): SendTurnInput | undefined =>
-    access ? { threadId: "one-shot", text: "", access } as SendTurnInput : undefined;
+  const resolveKey = (turn?: SendTurnInput): string => resolveOpenAIChatKey(options, turn);
+  const oneShotTurn = (access: TurnAccessInput | undefined): SendTurnInput | undefined => oneShotOpenAIChatTurn(access);
   const listeners = new Set<RuntimeEventListener>();
   const active = new Map<string, {
     abort: AbortController;
@@ -178,7 +187,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   const pingModels = async (turn?: SendTurnInput) => {
     const apiKey = resolveKey(turn);
     try {
-      const response = await fetch(modelsUrl(), {
+      const response = await (options.fetchCatalog ?? fetch)(modelsUrl(), {
         method: "GET",
         headers: auth(apiKey),
         signal: AbortSignal.timeout(WARM_PING_TIMEOUT_MS),
@@ -254,7 +263,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   /** Models the provider refused for a conversation (ModelUnsupportedError). */
   const unsupportedModels = new Set<string>();
 
-  const { complete } = createChatCompletions(options, auth);
+  /** The list each conversation is sent: short for a server that reads slowly, in a fixed order (openai-chat-tool-list.ts). */
+  const toolList = createChatToolList({ localModel: options.localModel, defaultModel: () => options.models().default });
+  const complete = toolList.measured(createChatCompletions(options, auth).complete);
 
   /** A model refused for conversations leaves the catalog for good (this
    * process); the next one to try is the catalog's default, else its first
@@ -273,7 +284,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
 
   const seesImages = (turn: SendTurnInput) =>
     options.imageInput?.(turn.model || options.models().default) ?? true;
-  const messagesFor = (turn: SendTurnInput, apiKey: string): OpenAIChatMessage[] => {
+  const messagesFor = (turn: SendTurnInput, apiKey: string, readAhead = false): OpenAIChatMessage[] => {
     // The system message is the head of the resent prefix, so only the
     // stable half belongs there: a volatile edit must not re-price the
     // tools, instructions and transcript the provider already cached.
@@ -309,6 +320,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const content = options.computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
     const kept = turn.recalled ? turn.text.replace(`${turn.recalled}\n\n`, "") : turn.text;
     const replayed = textOnly(withContextNote(note, kept));
+    const system = halves.stable ?? turn.system;
+    // A read ahead of the first turn (openai-chat-prefix-warm.ts) is not a delivery: nothing is kept for the thread.
+    if (readAhead) return replayedMessages(system, transcript, replay.content, replay.sent, { role: "user", content });
     const exact = sentTurn({ to, content, replayed });
     const record: DeliveredUserMessage = {
       text: kept,
@@ -321,7 +335,6 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     delivered.delete(turn.threadId);
     delivered.set(turn.threadId, [...replay.matched, record]);
     if (delivered.size > MAX_DELIVERED_THREADS) delivered.delete(delivered.keys().next().value!);
-    const system = halves.stable ?? turn.system;
     const request = sentTurns.sent({ role: "user", content }, exact, replay.matched.length > 0);
     return replayedMessages(system, transcript, replay.content, replay.sent, request);
   };
@@ -340,11 +353,14 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     return { role: "user", content: turnClockNow(now, clock.timeZone) };
   };
 
+  /** Reads of the stable prefix ahead of a first turn: a server on this network only, never a hosted provider (openai-chat-prefix-warm.ts). */
+  const prefixWarm = options.localModel ? createPrefixWarm({ complete, busy: () => active.size > 0 }) : undefined;
   const sendTurn = createOpenAIChatSendTurn({
     resolveKey, options, pingModels, rememberWarm, releaseWarm, active, warmThreads,
-    warmToolSessions,
+    warmToolSessions, forTurn: toolList.forTurn,
     messagesFor, unsupportedModels, nextModel, sessionGrants, emit, base, complete,
-    reasoningReplayRejected, refuseModel, seesImages, clockLine, turnEnded: sentTurns.ended,
+    reasoningReplayRejected, refuseModel, seesImages, clockLine, prefixWarm,
+    turnEnded: (input) => { sentTurns.ended(input); if (input.ok) prefixWarm?.heard(input.cachedInput, input.costUsd); },
   });
 
   return {
@@ -417,7 +433,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         ]);
       },
       respondToRequest: async (threadId, requestId, decision) =>
-        active.get(threadId)?.approval.answer(requestId, decision.behavior, decision.message, decision.always) ?? "unavailable",
+        active.get(threadId)?.approval.answer(requestId, decision.behavior, decision.message, decision.always, decision.source) ?? "unavailable",
       steer: async (threadId, text, steerOptions) => {
         // This engine has no external session to respect — parking the
         // words in the live turn's entry IS delivery into the loop, so a
@@ -433,6 +449,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       hasSession: (threadId) => active.has(threadId),
       releaseWarmSession: (threadId) => releaseWarm(threadId),
       forgetThread: sentTurns.forget,
+      ...(prefixWarm ? { prefixRead: () => prefixWarm.settled() } : {}),
       stopAll: async () => {
         const turns = [...active.values()];
         for (const turn of turns) turn.abort.abort();
@@ -444,8 +461,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         return () => listeners.delete(listener);
       },
     },
-    generateText: async (prompt, { signal, onUsage, model: requested, system, onDelta, maxTokens, access, background } = {}) => {
-      let model = requested ?? options.generateModel?.() ?? options.models().default;
+    generateText: async (prompt, { signal, onUsage, model: requested, botModel, system, onDelta, maxTokens, access, background } = {}) => {
+      let model = requested ?? options.generateModel?.() ?? botModel ?? options.models().default;
       const tried = new Set<string>([model]);
       if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(tried) ?? model;
       const messages: OpenAIChatMessage[] = [

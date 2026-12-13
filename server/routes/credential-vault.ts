@@ -153,7 +153,7 @@ export function grantedNote(item: VaultItemListing, mode: VaultGrantMode): strin
 }
 
 /** What the bot is told after the person signed in themselves in its
- * browser (the card's other answer, from OpenMausBot #2707's sign-in
+ * browser (the card's other answer, from upstream's sign-in
  * request): no handle, no value, only that the session is there. */
 export function signedInNote(site: string): string {
   return `Sagax sign-in update: the person signed in to ${site} themselves, in your browser. Check that you are signed in (a snapshot), then continue the task that paused for it. Never ask them for a password or a one-time code in chat.`;
@@ -196,7 +196,7 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
           return json(res, 200, { dismissed: true });
         }
         // The person signs in themselves in the bot's browser (port of
-        // OpenMausBot #2707). self-start arms that browser first, as a fill
+        // upstream). self-start arms that browser first, as a fill
         // does: refused where the bot ran a script (a page could hold its
         // listener), then scripts, screenshots and preview frames are off
         // until a restart. Done empties the page's password and code fields
@@ -317,7 +317,7 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
         // "Also fill it on <site>": the site the bot asked for joins the
         // login's sites only when the person ticked it on the card (unticked
         // by default: the bot chose that address). Port of the card's save
-        // target of OpenMausBot #2929, on Sagax's own vault.
+        // target of upstream, on Sagax's own vault.
         let addedSite = false;
         if (input.addSite === true) {
           // Only another address of the login's own site: never a wildcard

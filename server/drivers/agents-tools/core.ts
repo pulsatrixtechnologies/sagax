@@ -15,7 +15,7 @@ import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
 import type { Json } from "../agents-client.ts";
 import {
   EXTERNAL_STATUS_GUIDANCE,
-  MOVED_ENTRIES_SHOWN,
+  memoryMovedText,
   ordinal,
   jsonRecord,
   recallSpeaker,
@@ -878,20 +878,12 @@ async function callCoreMessagingTool(name: string, args: Json, context: ToolCall
     });
     if (r.error || r.ok !== true) return { text: String(r.error ?? "Memory update was not confirmed."), isError: true };
     const entry = typeof r.entry === "string" && r.entry ? ` Entry: ${r.entry}` : "";
-    const moved = Array.isArray(r.moved) ? r.moved.filter((line) => typeof line === "string") : [];
     // A write never fails for size: the bot hears where older notes went,
     // and the one case it cannot fix itself, in one plain sentence.
     const full = r.truncated
       ? "\nSaved, but the lines that never move out of MEMORY.md (hand-written ones, health and safety facts) fill what loads each session, so the newest entries do not load. Ask the person to trim MEMORY.md in Settings."
       : "";
-    // Named by their first line, a few at most: a file grown far past the
-    // budget by hand can move hundreds in one write.
-    const shown = moved.slice(0, MOVED_ENTRIES_SHOWN).map((text) => text.split("\n")[0]);
-    const more = moved.length > shown.length ? `\n…and ${moved.length - shown.length} more` : "";
-    const movedNote = moved.length
-      ? `\nTo stay within what loads each session, moved ${moved.length === 1 ? "1 older entry" : `${moved.length} older entries`} to memory/archive.md (session_search finds them):\n${shown.join("\n")}${more}`
-      : "";
-    return { text: `Memory updated.${entry}${full}${movedNote}` };
+    return { text: `Memory updated.${entry}${full}${memoryMovedText(r)}` };
   }
   if (name === "memory_log") {
     if (typeof args.text !== "string" || !args.text.trim()) {
@@ -1042,8 +1034,6 @@ const STATUS_WORDS: Record<string, string> = {
   failed: "failed",
   cancelled: "cancelled",
 };
-/** How much of a result the status answer shows. */
-const RESULT_HEAD = 2_000;
 
 /** One assignment as one line: id, assignee, status, outcome. */
 function assignmentLine(a: Json): string {
@@ -1056,8 +1046,10 @@ function assignmentLine(a: Json): string {
   return `${id} → ${who}: ${STATUS_WORDS[status] ?? status}${outcome}${detail}`;
 }
 
-/** One assignment's line, its parked question, the head of its result and
- * one line per hand-off of its own ({ assignment, children, inbox }). */
+/** One assignment's line, its parked question, its result and one line per
+ * hand-off of its own ({ assignment, children, inbox }). A long result is
+ * returned whole: the agents tool cap saves anything over its limit for
+ * tool_result_read. */
 function renderAssignmentStatus(r: Json, id: string): string {
   const raw = jsonRecord(r.assignment) ? r.assignment as Json : r;
   const a: Json = { id, ...raw };
@@ -1067,7 +1059,7 @@ function renderAssignmentStatus(r: Json, id: string): string {
     lines.push(`It is parked on a question for the person: ${JSON.stringify(question)}. Nothing moves until the person answers it in that thread.`);
   }
   const result = typeof a.result === "string" ? a.result.trim() : "";
-  if (result) lines.push(`Result${result.length > RESULT_HEAD ? " (first part)" : ""}: ${result.slice(0, RESULT_HEAD)}`);
+  if (result) lines.push(`Result: ${result}`);
   const children = Array.isArray(r.children) ? (r.children as unknown[]).filter(jsonRecord) as Json[] : [];
   if (children.length) lines.push("Its own hand-offs:", ...children.map((child) => `- ${assignmentLine(child)}`));
   const settled = a.status === "completed" || a.status === "failed" || a.status === "cancelled";

@@ -1,16 +1,15 @@
-// Chat card of a page the artifact store still holds (#5462, R7): one a bot
-// saved before pages and artifacts became one thing, or one that needs what
-// a page does not do yet (its own refresh from a source: shared/artifacts.ts
-// artifactOnlyNeeds). It reads "Page" (D-20261210-009); a page made the
-// page way has PagePublishCard. Title, Open on the side, Window, and a
-// compact toolbar (versions, Updated flash, Share and Open in tab disabled
-// until a publish path exists). One card per id; the server patches
+// Chat card of a page that refreshes itself (#5462, R7; M-20261210-003): one
+// a bot saved before pages and artifacts became one thing, or one made with
+// a source. It reads "Page" (D-20261210-009); a page made the page way has
+// PagePublishCard. Title, Open on the side, Window, and a compact toolbar
+// (versions, Updated flash). Both opens are the page reader's, like any page
+// (D-20261211-001, ArtifactsHost): Share is there, so the card no longer
+// draws a greyed Share or Open in tab. One card per id; the server patches
 // title/rev in place. Not the ```artifact fence card (ArtifactCard) or
 // ClaudeArtifactCard.
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Columns2, AppWindow, Share2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Columns2, AppWindow } from "lucide-react";
 
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { openArtifact, openArtifactWindow } from "@/lib/artifact-events";
 import { fetchArtifactVersions, restoreArtifactVersion } from "@/lib/artifacts";
@@ -142,24 +141,6 @@ export function SagaxArtifactChatCard({ message, botId }: { message: Message; bo
           <button type="button" data-artifact-chat-window="" className={CHIP} onClick={openWindow}>
             <AppWindow size={14} aria-hidden="true" />
             {t("artifacts.chatCard.window")}
-          </button>
-          <button
-            type="button"
-            className={TOOL}
-            disabled
-            aria-label={t("artifacts.chatCard.share")}
-            title={t("artifacts.chatCard.shareNeedsPublish")}
-          >
-            <Share2 size={15} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={cn(TOOL)}
-            disabled
-            aria-label={t("artifacts.chatCard.openTab")}
-            title={t("artifacts.chatCard.openTabNeedsLink")}
-          >
-            <ArrowUpRight size={15} aria-hidden="true" />
           </button>
         </div>
       </div>

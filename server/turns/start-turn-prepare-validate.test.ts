@@ -107,10 +107,10 @@ afterEach(() => {
 // A routine, webhook or wake keeps the account the remap left it on (a
 // person's turn is the one the remap may move); the note then reads that
 // account and moves the turn onto the bot's fallback.
-function fallbackHost(selectModel: { instanceId: string; model: string }, extra: Record<string, unknown> = {}) {
+function fallbackHost(selectModel: { instanceId: string; model: string }, extra: Record<string, unknown> = {}, spareAlso: string[] = []) {
   const spare = { instanceId: "spare", model: "backup-model" };
   const instances = [selectModel, spare].map(({ instanceId, model }) => ({
-    instanceId, driverKind: "claudeAgent", models: { options: [{ id: model }] }, enabled: true,
+    instanceId, driverKind: "claudeAgent", models: { options: [model, ...(instanceId === spare.instanceId ? spareAlso : [])].map((id) => ({ id })) }, enabled: true,
   }));
   const projectBot = (id: string, modelSelection: { instanceId: string; model: string }) => ({ id, threadId: "home", modelSelection });
   let live: { bot?: { modelSelection: { instanceId: string; model: string } } } = {};
@@ -157,7 +157,7 @@ function fallbackHost(selectModel: { instanceId: string; model: string }, extra:
   const host = new Proxy(values, { get: (target, key: string) => key in target ? target[key] : () => undefined }) as unknown as StartTurnHost;
   const validate = createPrepareValidateStartTurn(host, async (turnState) => {
     live = turnState as unknown as typeof live;
-    return { kind: "return", value: turnState.instance.instanceId };
+    return { kind: "return", value: turnState.instance.instanceId, model: turnState.bot.modelSelection.model };
   });
   const run = () => validate(createTurnState({
     botId: "bot", text: "do the round", opts: { threadId: "thread-routine", automationSource: "schedule" }, startTurn: async () => {},
@@ -187,6 +187,19 @@ it("moves the turn even when the conversation is already pre-warmed (#6786)", as
   const result = await run();
   expect(result.kind).toBe("return");
   expect(notices).toEqual([{ backup: spare.instanceId, cause: "signed_out", engine: "original" }]);
+});
+
+// [D-20261210-016] The move reaches the engine the turn runs on (read right
+// after it), and a routine keeps its own model there when that account lists it.
+it("runs a refused routine on the fallback account, with the routine's model when that account lists it", async () => {
+  const selectModel = { instanceId: "original", model: "chat-model" };
+  const routine = { activeRoutineRunForThread: () => ({ botId: "bot", model: "routine-model" }) };
+  const listed = fallbackHost(selectModel, routine, ["routine-model"]);
+  expect(await listed.run()).toEqual({ kind: "return", value: "spare", model: "routine-model" });
+  expect(listed.notices).toEqual([{ backup: "spare", cause: "signed_out", engine: "original" }]);
+  const unlisted = fallbackHost(selectModel, routine);
+  expect(await unlisted.run()).toEqual({ kind: "return", value: "spare", model: "backup-model" });
+  expect(unlisted.notices).toHaveLength(1);
 });
 
 function withFailover<T>(mode: "on" | "off", run: () => Promise<T>): Promise<T> {

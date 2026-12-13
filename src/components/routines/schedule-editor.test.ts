@@ -62,7 +62,9 @@ describe("human schedule editor", () => {
   it("draws times, days, the zone by its city, the sentence and the next runs, without cron", () => {
     const { draft } = scheduleDraftFor(weekdays, after);
     const markup = renderToStaticMarkup(createElement(HumanScheduleFields, { draft, value: scheduleEditorValue(draft, after), onChange: vi.fn() }));
-    expect(markup.match(/type="time"/g)).toHaveLength(3);
+    // D-20261206-088: each time is the time field (a combobox), not a native time input.
+    expect(markup.match(/data-schedule-time(?:=|[\s>])/g)).toHaveLength(3);
+    expect(markup).not.toContain('type="time"');
     expect(markup).toContain("Add a time");
     expect(markup).toContain("Weekdays, at 8:30 AM, 12:30 PM and 4:30 PM (Toronto time)");
     expect(markup).toContain("Next runs · Toronto");

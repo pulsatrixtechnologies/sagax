@@ -8,6 +8,9 @@ export type AppSettingsSection =
    * their own again). */
   | "account"
   | "general"
+  /** Bot (M-20261211-002, D-20261211-004): the bots' personalization (time
+   * zone, voice) and the bots' computer, as the reference app's Bot page. */
+  | "bot"
   | "memory"
   | "privacy"
   | "notifications"
@@ -48,7 +51,7 @@ export type AppSettingsSection =
   | "mail"
   | "activity"
   | "backups"
-  /** Bring a shared Grok Bot in (port of OpenMausBot #3073). */
+  /** Bring a shared Grok Bot in (port of upstream). */
   | "import"
   | "workspaces"
   /** This app's updates and the pre-release channel (0.5.6; were in General). */

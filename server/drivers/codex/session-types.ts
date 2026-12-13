@@ -105,7 +105,7 @@ export type CodexSession = PreparedCodexLaunch & {
     usage?: { input: number; output: number; cachedInput?: number };
     usageBaseline?: { input: number; output: number; cachedInput: number };
   };
-  asks: Map<string, (behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "timeout" | "system") => void | Promise<RequestOutcome>>;
+  asks: Map<string, (behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "auto" | "timeout" | "system") => void | Promise<RequestOutcome>>;
   nextId: number;
   sensitiveResponseIds: Set<number>;
   rpcPending: Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>;

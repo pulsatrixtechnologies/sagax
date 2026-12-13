@@ -35,7 +35,8 @@ import { loadRoutineReadiness } from "./routine-readiness.ts";
 import { noteEngineRefusal, clearEngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineRequirements, RoutineReadinessAnswer, RoutineReadinessResult } from "../../shared/routine-readiness.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
-import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
+import { type RoutineTargetLookup, targetState, targetMissing, missingTargetMessage } from "./routine-target.ts";
+import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 export type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 import { randomUUID } from "node:crypto";
 import { readableRoutineProblems } from "../../shared/routine-problems.ts";
@@ -49,14 +50,18 @@ import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAu
 import { DATA_DIR } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
+import { trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
+import { updateRoutineRequests, type RoutineRequest } from "./routine-request-waits.ts";
+export { routineAskAction, routineWaitingLine } from "./routine-request-waits.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { flowRunBlockedReason, routineProblemStreakNote, routineReportOutcome, routineRepeatingRule } from "./routine-report.ts";
 import { ROUTINE_PROBLEM_STREAK_TOLD, routineProblemToldAt, routineReportsByStreak, routineRunsSeveralTimesADay } from "../../shared/routine-repeat.ts";
 import { problemReason } from "../org/org-problem-log.ts";
 import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared/routine-result.ts";
 import { stopCause } from "../drivers/engine-errors.ts";
-import { routineFailureText, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
+import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
+import { runHeldById } from "./routine-lookup.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -81,6 +86,8 @@ import { loadRoutineModel, parseRoutineModel } from "../../shared/routine-model.
 import { loadRoutineActAs, parseRoutineActAs } from "../../shared/routine-act-as.ts";
 import { canonicalJson } from "../../shared/canonical-json.ts";
 import { createRunGate } from "./routine-run-gate.ts";
+import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
+export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
 import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
@@ -373,10 +380,11 @@ interface RunTrouble {
   engine?: string;
   /** Flow refused run init / unknown routine: first matching tool output. */
   flowBlocked?: string;
-  /** Open approval asks of the run, by request id: the action as a person reads it. */
-  asks?: Map<string, string>;
+  asks?: RoutineRequest[];
   /** Actions whose approval nobody answered in time: they did not run. */
   unanswered?: string[];
+  /** Steps the gate refused beside the reply the bot had already written: they did not run, the reply stands. */
+  refused?: string[];
   /** #3009: tool steps that failed in the run, settled later or not. */
   failedSteps?: number;
   /** #3009: tool steps that failed after the bot's last words: those words
@@ -402,38 +410,6 @@ export function routineLoopStopProblem(reason: string): string {
   return `The loop guard stopped the run before it finished${why ? `: ${why}` : ""}`;
 }
 
-/** What a run waiting on its person says, in the conversation and the run
- * (2026-11-02: it showed the bare tool id "agents__send_to_bot"). */
-export function routineWaitingLine(
-  event: { requestType?: string; input?: string; mcpTool?: string },
-  action: string | undefined,
-  botName?: (botId: string) => string | undefined,
-): string | undefined {
-  if (event.requestType === "question") return action ? `Waiting for your answer: ${action}` : "Waiting for your answer";
-  let target: string | undefined;
-  try {
-    const args = event.input ? JSON.parse(event.input) as Record<string, unknown> : undefined;
-    const id = typeof args?.bot_id === "string" ? args.bot_id : typeof args?.botId === "string" ? args.botId : undefined;
-    target = id ? botName?.(id) : undefined;
-  } catch { /* not JSON: no target */ }
-  if (target) return `Waiting for your approval to send this to ${target}`;
-  return action ? `Waiting for your approval: ${action}` : "Waiting for your approval";
-}
-
-/** An approval's action as the run's waiting line and outcome name it: an MCP
- * ask titled with the bare tool id (`agents__send_to_bot`) reads as words
- * ("send to bot"), never the id itself. */
-export function routineAskAction(summary: string | undefined, mcpTool?: string): string | undefined {
-  const text = redactSecretsInText(summary ?? "").replace(/\s+/g, " ").trim();
-  const bareId = /^(?:mcp__)?[a-z][\w-]{0,63}__[a-z][a-z0-9_]{0,63}$/i;
-  const id = text && (text === mcpTool || bareId.test(text)) ? text : !text && mcpTool ? mcpTool : undefined;
-  if (id) {
-    const name = id.replace(/^mcp__/i, "").split("__").pop() ?? id;
-    return name.replace(/[_-]+/g, " ").trim() || undefined;
-  }
-  return text.slice(0, 500) || undefined;
-}
-
 export interface RoutineHandedOutOutcome {
   root: { status: string; outcome?: string; detail: string; result: string };
   /** Teammates whose work did not complete, by name when known. */
@@ -453,13 +429,6 @@ export interface RoutineRunStanding {
    * until a later time), this one included. */
   queuedForBot?: number;
   reason?: string;
-}
-
-/** The previous report handed to the next run of a continuity routine. */
-export interface RoutineContinuityCarry {
-  finishedAt: number;
-  output: string;
-  truncated: boolean;
 }
 
 export interface RoutineRequestReceipt {
@@ -616,7 +585,7 @@ export function runTitleDate(at: number, language?: string): string {
   }
 }
 
-export interface RoutineManagerOptions extends RoutineRunInterruptions {
+export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineStartHooks, RoutineTargetLookup {
   /** #3990: this run's routine posts each completed result in the chat
    * (shared/routine-repeat.ts routinePostsEachResult, with the installation
    * default): its run is not told to say nothing. */
@@ -628,8 +597,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
   /** Keyed frames only: every payload on this bus is `{ kind, … }`, which
    * is what lets the server number and replay them. */
   emit?: (payload: Record<string, unknown>) => void;
-  botState: (botId: string) => "ready" | "busy" | "missing";
-  goalState?: (groupId: string, coordinatorBotId: string) => "ready" | "busy" | "missing";
   /** A task for one run (it may name who the run is for). `run.runAs`: the
    * person the run acts for, who owns its thread on an organization server
    * (server/threads/thread-privacy.ts); else the bot owner. */
@@ -675,26 +642,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
   frozenResultsThread?: (botId: string, threadId: string) => boolean;
   /** Compensate an uncommitted allocation, only while still empty. */
   discardResultsThread?: (botId: string, threadId: string) => void;
-  startTurn: (
-    botId: string,
-    threadId: string,
-    prompt: string,
-    runOn: RoutineRunOn,
-    triggerSource: RoutineRunTrigger,
-    onDispatchError: (message: string) => void,
-    /** Slice 6: the run being dispatched (its runAs snapshot). */
-    run?: RoutineRun,
-  ) => Promise<void>;
-  startGoal?: (
-    groupId: string,
-    threadId: string,
-    prompt: string,
-    coordinatorBotId: string,
-    runId: string,
-    onDispatchError: (message: string) => void,
-    /** Slice 6: the run being dispatched (its runAs snapshot). */
-    run?: RoutineRun,
-  ) => Promise<void>;
   /** Projects every durable transition into the source conversation. */
   onRunChanged?: (run: RoutineRun) => void;
   onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;
@@ -788,14 +735,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
   onSuspended?: (routine: Routine, run: RoutineRun | null, reason: RoutineSuspendReason) => void;
   /** Slice 6: raised when a suspension is cleared. */
   onResumed?: (routine: Routine) => void;
-  /** 2026-10-11: asked right before a run's turn starts (organization mode):
-   * similar work the organization memory knows of, and the note the bot
-   * reads with the run's prompt. Fails open: a throw, a null or a slow
-   * answer (ROUTINE_MEMORY_HINT_MAX_MS) starts the run as if not asked. */
-  /** Account selected for refusal memory, resolved with the same worker pick as dispatch. */
-  engineForRun?: (run: RoutineRun) => { engine: string; account?: string } | undefined;
-  /** Apply pre-flight failover before capturing the account that will actually run. */
-  prepareTurn?: (run: RoutineRun) => Promise<void>;
   /** 2026-11-04: why a routine model cannot be saved for this bot (not
    * offered by its engine, turned off), or null. Absent: any id that reads. */
   checkModel?: (botId: string, model: string) => string | null;
@@ -815,7 +754,6 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions {
   evaluateCode?: (routine: Routine, precheck: RoutineCodePrecheck, run: RoutineRun) => Promise<RoutinePrecheckVerdict>;
   /** A routine with a watch was deleted: its kept state goes too. */
   forgetWatch?: (routineId: string) => void;
-  memoryHint?: (run: RoutineRun, prompt: string) => Promise<{ hint: RoutineMemoryHint; note: string } | null>;
   /** #4250 (S7): the person's last answers to this routine's keyed cards,
    * by card kind, as the run's prompt section
    * (server/proactive/answer-learning.ts answerLearningNote). */
@@ -907,16 +845,6 @@ const ROUTINE_DEFINITION_FIELDS = [
 
 /** A run still in flight: auto-delete waits until none of these remain. */
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running", "waiting"]);
-/** 2026-11-08 (QA 0.8.66 F4): a person asked for this run (Run now, a
- * request from their conversation), so the duplicate detector of the
- * organization memory, which only guards automatic runs, is not asked.
- * #2939: only startedBy says so. A rerun the host starts on its own (usage
- * limit failover, resume after the limit resets) goes through runNow too,
- * so it is "manual" without anyone behind it, and still asks memory. */
-export function routineRunStartedByPerson(run: Pick<RoutineRun, "startedBy">): boolean {
-  return run.startedBy === "person";
-}
-
 /** #2939: the host's rerun of a run (usage limit failover, resume after the
  * reset) is still the person's when they started that run, so it never asks
  * the duplicate detector about the very run that hit the limit. */
@@ -1148,10 +1076,6 @@ function cloneSchedule(schedule: RoutineSchedule): RoutineSchedule {
   return { type: "daily", time: schedule.time, weekdays: [...schedule.weekdays], ...storedTiming(schedule) };
 }
 
-function cloneAttachments(attachments: readonly RoutineContextAttachment[] | undefined): RoutineContextAttachment[] {
-  return attachments?.map((attachment) => ({ ...attachment })) ?? [];
-}
-
 function loadTarget(value: unknown): RoutineTarget {
   return value === "room-goal" ? "room-goal" : "bot";
 }
@@ -1187,26 +1111,6 @@ function cloneRoutine(routine: Routine): Routine {
     ...(routine.awaySkips ? { awaySkips: { ...routine.awaySkips } } : {}),
     ...(routine.precheck ? { precheck: { ...routine.precheck } } : {}),
     ...(routine.autoPaused ? { autoPaused: { ...routine.autoPaused } } : {}),
-  };
-}
-
-export function cloneRun(run: RoutineRun): RoutineRun {
-  return {
-    ...run,
-    ...(run.readiness ? { readiness: structuredClone(run.readiness) } : {}),
-    ...(run.requires ? { requires: structuredClone(run.requires) } : {}),
-    attachments: cloneAttachments(run.attachments),
-    denials: run.denials ? [...run.denials] : undefined,
-    ...(run.roomCards ? { roomCards: run.roomCards.map((card) => ({ ...card })) } : {}),
-    ...(run.memoryHint ? { memoryHint: structuredClone(run.memoryHint) } : {}),
-    ...(run.proactive ? {
-      proactive: {
-        ...run.proactive,
-        sources: [...run.proactive.sources],
-        ...(run.proactive.dryRuns ? { dryRuns: run.proactive.dryRuns.map((entry) => ({ ...entry })) } : {}),
-        ...(run.proactive.watches ? { watches: run.proactive.watches.map((entry) => ({ ...entry })) } : {}),
-      },
-    } : {}),
   };
 }
 
@@ -1853,6 +1757,14 @@ export class RoutineManager {
     return this.routines.map(routine => this.routineWithHealth(routine, byRoutine.get(routine.id) ?? []));
   }
 
+  /** One routine as listRoutines() gives it (a copy with its health), without the others worked out: by id, or the
+   * first that passes a test put to it as it is held, which reads only what the routine itself says (routine-lookup.ts). */
+  listedRoutine(id: string): Routine | undefined { return this.listedRoutineWhere(held => held.id === id); }
+  listedRoutineWhere(test: (held: Readonly<Routine>) => boolean): Routine | undefined {
+    const held = this.routines.find(test);
+    return held && this.routineWithHealth(held);
+  }
+
   /** #4527: whether a bot owns any routine, without building every
    * routine's health (server/tools/tool-keep.ts, on every turn). */
   hasRoutineForBot(botId: string): boolean {
@@ -2319,6 +2231,12 @@ export class RoutineManager {
     return this.listRunsRaw(from, to).map(cloneRun);
   }
 
+  /** The run listRuns() lists first under this id, a copy as it gives, without every run sorted and copied to find it. */
+  listedRun(id: string): RoutineRun | undefined {
+    const run = runHeldById(this.runs, id);
+    return run && cloneRun(run);
+  }
+
   /** #3563: the team goal runs only, for the recovery at a start. A settled
    * run still as stored is matched on its stored target and only a match
    * loads: the rest of the history stays for the slices after the start. */
@@ -2503,7 +2421,7 @@ export class RoutineManager {
     }
     const at = this.now();
     const clean = validInput(input, at);
-    if (this.targetState(clean) === "missing") throw new RoutineInputError(this.missingTargetMessage(clean.target));
+    if (targetMissing(this.options, clean)) throw new RoutineInputError(missingTargetMessage(clean.target));
     this.assertModel(clean);
     this.assertModel({ botId: clean.botId, model: clean.subagentModel });
     this.assertEffort(clean);
@@ -2601,7 +2519,7 @@ export class RoutineManager {
         : patch.prompt !== undefined && (patch.target ?? routine.target) === "bot" ? goalOfLines(patch.prompt, routine.goal)
           : routine.goal,
     }, now);
-    if (this.targetState(clean) === "missing") throw new RoutineInputError(this.missingTargetMessage(clean.target));
+    if (targetMissing(this.options, clean)) throw new RoutineInputError(missingTargetMessage(clean.target));
     // Checked when it is chosen or the bot changes; a kept model whose
     // engine moved on is ignored at run start instead (shared/routine-model.ts).
     if (clean.model !== routine.model || clean.botId !== routine.botId) this.assertModel(clean);
@@ -2971,7 +2889,7 @@ export class RoutineManager {
     this.assertWritable();
     const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
     if (existing) return existing;
-    if (this.options.botState(input.botId) === "missing") {
+    if (targetMissing(this.options, { target: "bot", botId: input.botId })) {
       throw Object.assign(new Error("The assigned MAUS no longer exists"), { status: 410 });
     }
     const owned = input.routineId ? this.routines.find((routine) => routine.id === input.routineId && routine.botId === input.botId) : undefined;
@@ -3039,7 +2957,7 @@ export class RoutineManager {
     runAs?: string;
   }): RoutineRun {
     this.assertWritable();
-    if (this.options.botState(input.botId) === "missing") {
+    if (targetMissing(this.options, { target: "bot", botId: input.botId })) {
       throw Object.assign(new Error("The assigned MAUS no longer exists"), { status: 410 });
     }
     const now = this.now();
@@ -3281,6 +3199,8 @@ export class RoutineManager {
     this.timer = null;
     if (this.dueWake) clearTimeout(this.dueWake);
     this.dueWake = null;
+    // A clean stop keeps the steps still waiting for their write (#6069). A crash does not.
+    this.disk.flushSync();
   }
 
   /** The 10 s tick alone starts a run up to 10 s after it is due (5 s on
@@ -3752,7 +3672,7 @@ export class RoutineManager {
             continue;
           }
         }
-        const state = ahead ? "busy" : this.targetState(run);
+        const state = ahead ? "busy" : targetState(this.options, run);
         if (state === "busy") {
           this.defer(run, now, ahead
             ? ahead.status === "running" ? "Waits for the previous run of this routine to finish"
@@ -3772,7 +3692,7 @@ export class RoutineManager {
           continue;
         }
         if (state === "missing") {
-          this.failRun(run, this.missingTargetMessage(run.target));
+          this.failRun(run, missingTargetMessage(run.target));
           continue;
         }
         // The pre-check runs before admission and before any task or turn.
@@ -4093,6 +4013,7 @@ export class RoutineManager {
   handleRuntimeEvent(event: RuntimeEvent): RoutineRun | null {
     const run = this.runs.find((r) => r.threadId === event.threadId && ["running", "waiting"].includes(r.status));
     if (!run) return null;
+    const wasRunning = run.status === "running";
     this.lastRunEvent.set(run.id, this.now());
     // A room goal contains several provider turns. Its orchestrator owns the
     // terminal decision and reports it through finishGoalRun; one member's
@@ -4161,24 +4082,17 @@ export class RoutineManager {
       }
       return null;
     } else if (event.type === "turn.started") {
+      const previous = this.runTrouble.get(run.id);
+      if (previous) delete previous.asks;
       run.status = "running";
       run.attention = undefined;
       delete run.waitingOn;
-    } else if (event.type === "request.opened") {
-      const action = routineAskAction(event.summary, event.mcpTool);
-      if (event.requestId && action && event.requestType !== "question") (this.troubleOf(run.id).asks ??= new Map()).set(event.requestId, action);
-      this.wait(run, routineWaitingLine(event, action, this.options.botName));
-    } else if (event.type === "request.resolved") {
-      run.status = "running";
-      run.attention = undefined;
-      // 2026-11-02: an approval nobody answered in time is the run's outcome
-      // to tell ("that step did not run"), not an engine error.
-      const trouble = this.runTrouble.get(run.id);
-      const action = event.requestId ? trouble?.asks?.get(event.requestId) : undefined;
-      if (event.requestId) trouble?.asks?.delete(event.requestId);
-      if (trouble && action && event.source === "timeout") {
-        const list = (trouble.unanswered ??= []);
-        if (!list.includes(action) && list.length < 10) list.push(action);
+    } else if (event.type === "request.opened" || event.type === "request.resolved") {
+      const attention = updateRoutineRequests(this.troubleOf(run.id), event, this.options.botName);
+      if (attention) this.wait(run, attention);
+      else {
+        run.status = "running";
+        run.attention = undefined;
       }
     } else if (event.type === "item.completed" && event.itemType === "assistant_text") {
       // #3515: the record keeps whole sentences, never a word cut in two
@@ -4204,7 +4118,11 @@ export class RoutineManager {
     } else if (event.type === "turn.completed") {
       if (event.cost != null) run.cost = (run.cost ?? 0) + event.cost;
       if (event.denials?.length) run.denials = [...new Set([...(run.denials ?? []), ...event.denials])];
-      if (!event.ok) {
+      // A reply written beside a step the gate refused (the person's no on a card, or a rule's) stands: nothing ran
+      // there, so the run completes with that step as its problem. Any other failed turn still fails the run.
+      const refused = !event.ok && event.stopReason === "tool_error" && event.refusedAfterReply === true && Boolean(run.output?.trim()) ? event.denials ?? [] : [];
+      if (refused.length) this.noteRefusedSteps(run.id, refused);
+      else if (!event.ok) {
         // A stop reason that is a driver's code (rpc_error, auth_required,
         // error, tool_error...) says nothing to the person: the engine's own
         // words from runtime.error (what refused and what to do) win over
@@ -4240,7 +4158,10 @@ export class RoutineManager {
     } else {
       return null;
     }
-    this.saveLater();
+    // A step of a run that was working and still is rides the file's bookkeeping write, at most one per gap (#6069). Any change of
+    // status, a wait that ends included (an answered card starts a turn with no request.resolved), is on disk before this returns.
+    if (wasRunning && run.status === "running") this.saveProgress();
+    else this.saveLater();
     this.emitRun(run);
     if (event.type === "turn.completed") queueMicrotask(() => this.tickInBackground());
     return cloneRun(run);
@@ -4319,6 +4240,14 @@ export class RoutineManager {
     let trouble = this.runTrouble.get(runId);
     if (!trouble) this.runTrouble.set(runId, trouble = { tools: new Map(), unresolved: new Map() });
     return trouble;
+  }
+
+  /** The steps of a run's turn the gate refused beside its reply: told as the run's problem, each once, and never
+   * also as a step that failed. */
+  private noteRefusedSteps(runId: string, steps: readonly string[]): void {
+    const trouble = this.troubleOf(runId);
+    trouble.refused = [...new Set([...(trouble.refused ?? []), ...steps])];
+    for (const step of steps) trouble.unresolved.delete(troubleToolKey(step));
   }
 
   /** 2026-11-01 (owner report: "most routines make errors and end up showing
@@ -4677,6 +4606,7 @@ export class RoutineManager {
       const one = trouble.unanswered.length === 1;
       problems.push(`Nobody answered the ${one ? "approval" : "approvals"} for ${trouble.unanswered.map((action) => `“${action}”`).join(", ")} in time, so ${one ? "that step" : "those steps"} did not run`);
     }
+    if (trouble?.refused?.length) problems.push(routineRefusedStepsProblem(trouble.refused));
     if (trouble?.engine) problems.push(`The engine reported an error during the run: ${trouble.engine}`);
     // #3990: a run its bot ended with NOTHING_TO_REPORT said it is done,
     // with nothing for the person: its last words announce nothing undone
@@ -5289,20 +5219,6 @@ export class RoutineManager {
       routine.enabled = false;
       routine.updatedAt = Math.max(now, routine.updatedAt + 1);
     }
-  }
-
-  private targetState(target: Pick<RoutineRun, "target" | "groupId" | "botId">): "ready" | "busy" | "missing" {
-    if (target.target === "room-goal") {
-      if (!target.groupId || !this.options.goalState) return "missing";
-      return this.options.goalState(target.groupId, target.botId);
-    }
-    return this.options.botState(target.botId);
-  }
-
-  private missingTargetMessage(target: RoutineTarget): string {
-    return target === "room-goal"
-      ? "The assigned room or coordinator no longer exists"
-      : "The assigned bot no longer exists";
   }
 
   /** The zone this routine's wall-clock rules are read in (timeZoneFor), or
@@ -6011,30 +5927,25 @@ export class RoutineManager {
 
   /** Lands at the end of the running save batch (server/save-batch.ts); what a caller rolls back on failure uses save. */
   private saveLater() { saveSoon(this, () => this.save()); }
+
+  /** The steps of a run that is still working ride the file's bookkeeping write (OwnedFile.writeSoon): at most one
+   * per gap, off the event loop. A save() meanwhile holds them, and the waiting write then finds nothing to do. */
+  private saveProgress() { if (!this.unreadable) this.disk.writeSoon(() => this.fileText()); }
+
   private save() {
     // The file on disk failed to load, so it may still hold routines this
     // process cannot see. Management writes refuse above; background saves
     // (ticks, run events) skip here rather than replacing it with nothing.
     if (this.unreadable) return;
-    // Active receipts own cancellation, timeout, and provider-event routing;
-    // evicting one would strand live work. Treat MAX_RUNS as a soft history
-    // cap and reclaim only the oldest terminal receipts. An unusually large
-    // active queue may exceed it until work settles.
+    mkdirSync(dirname(this.file), { recursive: true });
+    this.disk.write(this.fileText());
+  }
+
+  private fileText(): string {
     // A settled run not loaded yet (#3563) is trimmed or written back as stored.
     const runs = this.runList;
-    let excess = runs.length - MAX_RUNS;
-    for (let index = 0; index < runs.length && excess > 0;) {
-      if (["queued", "running", "waiting"].includes(runs[index]!.status)) {
-        index += 1;
-        continue;
-      }
-      const [trimmed] = runs.splice(index, 1);
-      this.storedRuns.delete(trimmed!);
-      if (index < this.storedCursor) this.storedCursor -= 1;
-      excess -= 1;
-    }
-    mkdirSync(dirname(this.file), { recursive: true });
-    this.disk.write(JSON.stringify({
+    trimSettledRuns(runs, MAX_RUNS, (trimmed, index) => { this.storedRuns.delete(trimmed); if (index < this.storedCursor) this.storedCursor -= 1; });
+    return JSON.stringify({
       version: 1,
       ...(this.frozenPending ? {} : { frozenResultsCleared: true }),
       ...(this.postResultsPending ? {} : { postResultsMigrated: true }),
@@ -6049,6 +5960,6 @@ export class RoutineManager {
       ...this.legacyToldFields(),
       ...(this.folderOrder.size ? { folders: Object.fromEntries(this.folderOrder) } : {}),
       ...(this.outcomesByBot.size ? { outcomes: Object.fromEntries(this.outcomesByBot) } : {}),
-    } satisfies RoutineFile));
+    } satisfies RoutineFile);
   }
 }

@@ -17,7 +17,7 @@ import { emailGateDone } from "@/lib/analytics";
 import { launchBridges, launchDue, serverModeBridge } from "@/lib/launch";
 import { hostedMember, welcomeDue, type WelcomeViewer } from "@/lib/onboarding";
 import type { FirstRunStep } from "@/lib/first-run";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { OrgEngineSetupGate } from "@/components/OrgEngineSetup";
 import { GuidedFirstRun } from "./GuidedFirstRun";
 import { LaunchScreen } from "./LaunchScreen";
@@ -30,7 +30,8 @@ export { localDesktopPage, useWelcomeViewer } from "./welcome-viewer";
  * record says so) or on request from Settings. The decision waits for the
  * config to arrive, so a returning user never sees the tour flash. */
 export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("welcomeOpen", "config", "launchOpen", "launchMode", "appSettingsOpen", "appSettingsSection", "bots");
+  const dispatch = useStoreDispatch();
   const [dismissed, setDismissed] = useState(false);
   // Set when the engines beat's server row opened the launch screen, so
   // choosing no server there brings the person back to that beat rather

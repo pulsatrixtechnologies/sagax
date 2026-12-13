@@ -30,8 +30,13 @@ import { BotWorkplaceSettings, DevicesPageEntry } from "./BotWorkplaceSettings";
 import { ComputerMacControlRow } from "./ComputerMacControlRow";
 import { serverEnvironmentStateText } from "./MyServerEnvironment";
 
-export function OrgComputerSettings({ bridge, initialLocal = null, initialServer = null, confirm = defaultConfirm, localVmAllowed = true, botsExtra, part = "all" }: {
+export function OrgComputerSettings({ bridge, initialLocal = null, initialServer = null, confirm = defaultConfirm, localVmAllowed = true, botsExtra, part = "all", title, devices = true, rows }: {
   bridge: DesktopBridgeStatus;
+  /** D-20261211-004: Permissions draws this group as "This computer", its
+   * devices last on the page (`devices` false) and its own rows after these. */
+  title?: string;
+  devices?: boolean;
+  rows?: ReactNode;
   /** `top`: your computer and the devices; `bots`: where the bots work (the Advanced sub-page, M-20261208-054). */
   part?: "all" | "top" | "bots";
   /** False when the organization's policy turned the Local VM off: no
@@ -48,7 +53,7 @@ export function OrgComputerSettings({ bridge, initialLocal = null, initialServer
     <>
       {part !== "bots" && (<>
         <SettingsGroup
-          title={t("computer.group.yours")}
+          title={title ?? t("computer.group.yours")}
           groupId="yourComputer"
           accessory={(
             <>
@@ -59,8 +64,9 @@ export function OrgComputerSettings({ bridge, initialLocal = null, initialServer
         >
           <BotWorkplaceSettings status={bridge} />
           <ComputerMacControlRow />
+          {rows}
         </SettingsGroup>
-        <DevicesPageEntry />
+        {devices && <DevicesPageEntry />}
       </>)}
       {part !== "top" && (
         <SettingsGroup title={t("computer.group.where")} groupId="botsComputer">

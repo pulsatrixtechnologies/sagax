@@ -11,6 +11,17 @@ export type NotificationSound = (typeof NOTIFICATION_SOUND_CHOICES)[number];
 
 export const notificationSoundChoice = localChoice<NotificationSound>("sagax.notificationSound.v1", NOTIFICATION_SOUND_CHOICES, "system");
 
+/** 0 to 100, stored like the sound choice. 100 is today's loudness (each
+ * note's peak, straight to the output). The default is lower. */
+export const NOTIFICATION_VOLUME_DEFAULT = "40";
+export const NOTIFICATION_VOLUME_LEVELS: readonly string[] = Array.from({ length: 101 }, (_, level) => String(level));
+export const notificationSoundVolume = localChoice("sagax.notificationSoundVolume.v1", NOTIFICATION_VOLUME_LEVELS, NOTIFICATION_VOLUME_DEFAULT);
+
+/** 0 to 1 for the one player. Every tone uses this; nothing else sets a gain. */
+export function notificationSoundLevel(): number {
+  return Number(notificationSoundVolume.get()) / 100;
+}
+
 /** [frequency Hz, start s, length s, peak gain] per note. */
 type Note = readonly [number, number, number, number];
 
@@ -29,6 +40,9 @@ let context: AudioContext | null = null;
 export function playNotificationSound(choice: NotificationSound = notificationSoundChoice.get()): boolean {
   if (choice === "system") return false;
   try {
+    const level = notificationSoundLevel();
+    // Volume 0 is a choice, not a missing device: the notification stays silent.
+    if (level <= 0) return true;
     const Ctor: typeof AudioContext | undefined = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return false;
     if (!context && !webAudioAllowed()) return false;
@@ -36,6 +50,11 @@ export function playNotificationSound(choice: NotificationSound = notificationSo
     const audio = context;
     if (audio.state === "suspended") void audio.resume().catch(() => {});
     const start = audio.currentTime + 0.01;
+    // One gain for every note of this sound. The note peaks stay as written
+    // (full, today's loudness); this stage is the person's volume.
+    const master = audio.createGain();
+    master.gain.value = level;
+    master.connect(audio.destination);
     for (const [frequency, at, length, peak] of NOTIFICATION_TONES[choice]) {
       const oscillator = audio.createOscillator();
       const gain = audio.createGain();
@@ -44,7 +63,7 @@ export function playNotificationSound(choice: NotificationSound = notificationSo
       gain.gain.setValueAtTime(0.0001, start + at);
       gain.gain.exponentialRampToValueAtTime(peak, start + at + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
-      oscillator.connect(gain).connect(audio.destination);
+      oscillator.connect(gain).connect(master);
       oscillator.start(start + at);
       oscillator.stop(start + at + length + 0.02);
     }
@@ -62,8 +81,12 @@ export function toneReady(): boolean {
 }
 
 /** What a notification does about its sound: the platform sound (`system`),
- * or silence from the notification and a tone played here. */
+ * or silence from the notification and a tone played here. A custom tone at
+ * volume 0 is silence too: returning the tone would let a browser play its
+ * own alert before this page's audio is unlocked. */
 export function notificationSoundPlan(soundsOn: boolean, choice: NotificationSound = notificationSoundChoice.get()): { platformSound: boolean; tone: NotificationSound | null } {
   if (!soundsOn) return { platformSound: false, tone: null };
-  return choice === "system" ? { platformSound: true, tone: null } : { platformSound: false, tone: choice };
+  if (choice === "system") return { platformSound: true, tone: null };
+  if (notificationSoundLevel() <= 0) return { platformSound: false, tone: null };
+  return { platformSound: false, tone: choice };
 }

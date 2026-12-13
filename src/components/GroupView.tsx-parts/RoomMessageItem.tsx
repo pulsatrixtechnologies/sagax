@@ -1,3 +1,4 @@
+import { WidgetSuggestions } from "../widget/WidgetSuggestions";
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
 import type { ReactNode } from "react";
 import { formatTime, openRoutineRun, useStore, type Bot, type Group, type Message } from "@/state/store";
@@ -104,7 +105,7 @@ export function RoomMessageItem({
   runGoalAgain: (goal: string) => void;
   showToolCalls: boolean;
   memberOf: (id?: string) => Bot | undefined;
-  state: ReturnType<typeof useStore>["state"];
+  state: Pick<ReturnType<typeof useStore>["state"], "config" | "bots" | "routines" | "instances">;
   dispatch: ReturnType<typeof useStore>["dispatch"];
 }): ReactNode {
   const user = m.role === "user";
@@ -251,9 +252,9 @@ export function RoomMessageItem({
         />
       )
     ) : null;
-  if (!row) return divider && <div key={m.id} className="contents">{divider}</div>;
+  if (!row) return divider && <div key={m.sendId ?? m.id} className="contents">{divider}</div>;
   return (
-    <div key={m.id} className="contents">
+    <div key={m.sendId ?? m.id} className="contents">
       {newDay && <TranscriptDate at={m.at} />}
       {divider}
       <div className="contents" data-mid={m.id}>
@@ -262,6 +263,7 @@ export function RoomMessageItem({
         )}
         {person && newCluster && <RoomPersonLabel name={person.name} initials={person.initials} avatarUrl={person.avatarUrl} personId={person.personId} onOpen={(personId) => dispatch({ type: "openPersonPanel", personId })} />}
         {row}
+        {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
         {seen.has(m.id) && <SeenByRow faces={seen.get(m.id)!} end={mine} time={formatTime} />}
       </div>
     </div>

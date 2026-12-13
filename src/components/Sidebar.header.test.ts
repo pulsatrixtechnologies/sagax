@@ -83,10 +83,13 @@ describe("sidebar header", () => {
     },
   );
 
-  it.each(["comfortable", "compact", "icons"] as const)("mounts the local phone button at %s density", (density) => {
+  it.each(["comfortable", "compact", "icons"] as const)("keeps the phone button out of the foot at %s density", (density) => {
     fixture.density = density;
     Object.assign(window, { ogb: { companion: {} } });
-    expect(render()).toContain('data-phone-status="checking"');
+    const html = render();
+    expect(html).toContain("data-sidebar-inbox-bell");
+    expect(html).toContain("data-sidebar-connect-apps");
+    expect(html).not.toContain("data-phone-status");
 
     Object.assign(window, { ogb: { remoteClient: { active: true } } });
     expect(render()).not.toContain("data-phone-status");

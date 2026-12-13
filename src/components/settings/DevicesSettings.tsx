@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { saveComputerOrder } from "@/lib/desktop-bridge";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { revealPhonePairing } from "@/lib/phone-pairing";
 import { companionBridge, usePhoneSetupController } from "../PhoneSetupFlow";
 import { useCloudPeek } from "../remote-session/computer-order-rows";
@@ -33,7 +33,7 @@ import { RemoteAccessGroup } from "./RemoteAccessGroup";
 import { SubPageEntry } from "./sub-page-entry";
 
 export function DevicesSettings({ listOnly = false }: { /** Only the list (the Computer page, M-20261208-056): pairing and remote access stay on the Devices page. */ listOnly?: boolean } = {}) {
-  const { state } = useStore();
+  const state = useStoreFields("config", "appSettingsPhonePairing");
   const advanced = useAdvancedMode();
   // the account's email, so the pairing starts from it (as the welcome tour does)
   const c = usePhoneSetupController(state.config?.profile?.email ?? "");

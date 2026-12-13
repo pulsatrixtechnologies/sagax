@@ -8,7 +8,8 @@
 // app: the floating windows never hold a session.
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useStore, useStreaming, type Bot } from "@/state/store";
+import { useStreaming, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { activeLocale, t } from "@/lib/i18n";
 import { useRetroSkin } from "@/components/RetroChromeHost";
 import {
@@ -47,7 +48,8 @@ import { FloatingOverlay } from "./FloatingOverlay";
 const CELEBRATE_MS = 1400;
 
 export function FloatingBots() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "instances", "groups", "selectedId");
+  const dispatch = useStoreDispatch();
   const { streaming } = useStreaming();
   const entries = useSyncExternalStore(subscribeFloatingBots, floatingBots, floatingBots);
   const prefs = useSyncExternalStore(subscribeFloatingBots, floatingBotPrefs, floatingBotPrefs);

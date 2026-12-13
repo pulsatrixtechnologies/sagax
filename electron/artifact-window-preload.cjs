@@ -12,6 +12,9 @@
 // and only then the page gets the platform (macOS keeps the traffic lights
 // clear, Windows draws the caption buttons) and the caption controls, the
 // same channels as the main page's: they act on this window only.
+// A record's own window (M-20261210-006) may bring the app's window forward
+// (showMain) and say its record is drawn so the window shows (ready,
+// D-20261210-023): main answers only for a record's window, and nothing else.
 const { contextBridge, ipcRenderer } = require("electron");
 
 // Detached conversations use the same composer as the main window.
@@ -20,6 +23,7 @@ ipcRenderer.on("window:focus", () => {
 });
 
 const PAGE_WINDOW_ARG = "--sagax-page-window=1";
+const chatWindow = Array.isArray(process.argv) && process.argv.includes("--sagax-chat-window=1");
 const pageWindow = Array.isArray(process.argv) && process.argv.includes(PAGE_WINDOW_ARG);
 
 const finite = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
@@ -27,17 +31,13 @@ const finite = (value) => (typeof value === "number" && Number.isFinite(value) ?
 contextBridge.exposeInMainWorld("artifactWindowSelf", {
   isAlwaysOnTop: () => ipcRenderer.invoke("artifact-window:get-top"),
   setAlwaysOnTop: (on) => ipcRenderer.invoke("artifact-window:set-top", { on: on === true }),
-  // The cursor entered (true) or left (false) this window: its content frame
-  // swallows pointer events, so main watches the cursor (#2336).
-  onPointer: (cb) => {
-    const handler = (_event, inside) => cb(inside === true);
-    ipcRenderer.on("artifact-window:pointer", handler);
-    return () => ipcRenderer.removeListener("artifact-window:pointer", handler);
-  },
   fitContent: (size) => ipcRenderer.invoke("artifact-window:fit-content", {
     width: finite(size && size.width),
     height: finite(size && size.height),
   }),
+  showMain: () => ipcRenderer.invoke("artifact-window:show-main"),
+  ...(chatWindow ? { requestRecordOpen: (request) => ipcRenderer.invoke("artifact-window:request-record-open", request) } : {}),
+  ready: () => ipcRenderer.invoke("artifact-window:ready"),
 });
 
 contextBridge.exposeInMainWorld("ogb", {

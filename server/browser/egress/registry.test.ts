@@ -11,7 +11,7 @@ import type { ListenerOwnership } from "./ownership.ts";
 
 const noScans = { streamPorts: () => [], devToolsPorts: () => [] };
 
-describe("OpenMausBot's own listeners", () => {
+describe("Sagax's own listeners", () => {
   it("lists the default ports everywhere, and a server's edge, Caddy admin and fleet ports on servers", () => {
     const desktop = staticOwnPorts("desktop", {});
     for (const port of [8799, 18799, 28799, 8800, 8798, 18798, 28798, 8810, 8811, 8812, 5199, 6080]) expect(desktop.has(port), String(port)).toBe(true);
@@ -81,7 +81,7 @@ describe("one gate per browser session", () => {
     await expect(new BrowserEgress().open("bot-1")).rejects.toThrow(/not set up/);
   });
 
-  it("keeps one port per session, which is OpenMausBot's own", async () => {
+  it("keeps one port per session, which is Sagax's own", async () => {
     const value = egress();
     try {
       const first = await value.open("bot-1");
@@ -134,6 +134,20 @@ describe("one gate per browser session", () => {
     expect(cloud.rules().allowed("10.1.2.3", 80)).toBe(false);
     expect(egress({ localNetwork: false }).rules().localNetwork).toBe(false);
     expect(egress().rules().localNetwork).toBe(true);
+  });
+
+  // The number of one of our own listeners, on another machine the person added: theirs to open (policy.test.ts has
+  // the whole rule). A bare range around it keeps that number shut.
+  it("opens a private host the person named on a port number one of our own listeners uses", async () => {
+    const value = egress({ allow: ["10.0.0.5", "172.18.0.0/16"] });
+    try {
+      const ours = await value.open("bot-1");
+      expect(value.rules().ownPort(ours)).toBe(true);
+      expect(await refusalFor({ host: "10.0.0.5", port: ours }, [{ address: "10.0.0.5" }], value.rules())).toBeNull();
+      expect(await refusalFor({ host: "172.18.0.1", port: ours }, [{ address: "172.18.0.1" }], value.rules())).toBe("omb");
+    } finally {
+      await value.close();
+    }
   });
 
   it("turns a session's refusals into one page-health line, once", async () => {

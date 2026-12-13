@@ -3,6 +3,7 @@
 // between two members.
 import { describe, expect, it } from "vitest";
 
+import { compatServers } from "../openai-compat-servers.ts";
 import type { AppConfig } from "../config.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { createOpenAiCompatServerRoutes, type OpenAiCompatServerRouteDeps } from "./openai-compat-servers.ts";
@@ -139,4 +140,41 @@ describe("named OpenAI-compatible server routes", () => {
     expect((await h.call("GET", "/api/instances/openai-compat-servers")).out).toBe(PASS);
     expect((await h.call("POST", "/api/instances/claude-accounts", {})).out).toBe(PASS);
   });
+});
+
+it.each([true, false])("moves the credential and keeps only referenced instance ids (used=%s)", async (used) => {
+  const calls: string[] = [];
+  const h = harness({ takeOver: async (_auth, url, name, key, persist) => {
+    calls.push(url, name, key ?? "");
+    await persist("ownfixture");
+    return { keyed: ["deskdemo"] };
+  } });
+  const path = "/api/instances/openai-compat-servers";
+  const url = "http://127.0.0.1:9001/v1";
+  const id = (await h.call("POST", path, { displayName: "Demo", url, key: "fixture" })).sent.body.instanceId;
+  const move = () => h.call("PATCH", path + "/" + id, { takeOver: true });
+  // Existing selections must keep working without a duplicate provider or second key.
+  if (used) h.used.add(id);
+  expect((await move()).sent).toEqual({ status: 200, body: { keyed: ["deskdemo"] } });
+  expect(calls).toEqual([url, "Demo", "fixture"]);
+  if (used) expect(h.get().instances[id]?.config).toMatchObject({ localEndpoint: "ownfixture", url });
+  else expect(h.get().instances[id]).toBeUndefined();
+  expect(compatServers({ instances: h.get().instances })).toEqual([]);
+  expect(h.get().keys?.[id]).toBeUndefined();
+});
+
+it("restores the named server if persistence fails after the key write", async () => {
+  const path = "/api/instances/openai-compat-servers/compat-demo";
+  const instances = { "compat-demo": { driver: "openai-compat", config: { url: "http://127.0.0.1:9001/v1" } } };
+  const keys = { "compat-demo": { key: "fixture" } };
+  const writes: unknown[] = [];
+  const h = harness({ instances: () => instances, keys: () => keys,
+    takeOver: async (_auth, _url, _name, _key, persist) => persist("ownfixture"),
+    persist: async (_id, next, nextKeys) => {
+      writes.push([next, nextKeys]);
+      if (writes.length === 1) throw new Error("write failed");
+    },
+  });
+  await expect(h.call("PATCH", path, { takeOver: true })).rejects.toThrow("write failed");
+  expect(writes).toEqual([[{}, {}], [instances, keys]]);
 });

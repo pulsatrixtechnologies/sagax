@@ -1,8 +1,11 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn computer mount half (host/VPS/Boat/browser/agents).
 // Never imports server/index.ts.
+import { customMcpServers } from "../config.ts";
+import { appsTheBotMayUse, taggedAllowedApps } from "../../shared/app-mentions.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState } from "./start-turn-state.ts";
+import { turnTeamPrompts } from "./turn-team-prompt.ts";
 
 export function createComputerMountStartTurn(host: StartTurnHost) {
   const {
@@ -271,31 +274,44 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
           state.sectionPeers,
         )
       : [];
+    // [M-20261211-005] Prefer apps named in this bot's own chat. The mention
+    // does not change state.bot.mcpServers or any grant.
+    const appOnly = Array.isArray(state.bot?.mcpServers) ? state.bot.mcpServers : undefined;
+    const connectedApps = Object.keys(customMcpServers(cfg, appOnly, state.bot?.id)).map((slug) => ({ slug, label: slug }));
+    const takenAppNames = [
+      ...(state.sectionPeers ?? []).map((peer: { name?: string }) => peer?.name).filter(Boolean),
+      state.bot?.name,
+    ];
+    state.preferredApps = store.groupByThread(state.threadId)
+      ? []
+      : taggedAllowedApps(String(state.providerText ?? ""), appsTheBotMayUse(connectedApps, appOnly ?? null, takenAppNames)).map((app) => app.slug);
     // A person's request that names a teammate: its engine starts now, in
     // the work thread coordinate_bots would use, so the delegation does not
     // wait for a cold start (perf round 3).
     if (!state.warmOnly && state.integrations.agents && state.boundedCoordination && !state.commsDepth && !state.opts?.coordination && !store.groupByThread(state.threadId)) {
       prewarmNamedTeammates(state.bot, state.threadId, namedTeammates(state.providerText, state.sectionPeers, state.tagged));
     }
-    state.coordinationPrompt = state.bot.chiefOfStaff
-      ? chiefOfStaffSystemPrompt(
-          state.bot.id,
-          store.bots,
-          Boolean(state.integrations.agents) && !state.peerHop,
-          state.boundedCoordination,
-        )
-      : state.integrations.agents && !state.peerHop && state.sectionPeers.length > 0
-        // Ordinary bots could always CALL the peer tools; until now the
-        // one generic sentence they got never named a teammate, so the
-        // first move of any collaboration was a list_bots round trip the
-        // model mostly did not think to make.
-        ? peerRosterSystemPrompt(state.sectionPeers, state.boundedCoordination, botCreationOffered(state.bot, ownerBotsReadOnly(state.bot)), sameOwnerRosterMember(state.bot))
-        : "";
+    // D-20261210-015: a teammate's turn one hop away gets the same team and
+    // skill-authoring words as the person's turns (turn-team-prompt.ts)
+    const team = turnTeamPrompts({
+      agents: Boolean(state.integrations.agents), chief: Boolean(state.bot.chiefOfStaff), peers: state.sectionPeers.length,
+      boundedCoordination: Boolean(state.boundedCoordination), peerHop: Boolean(state.peerHop), automation: state.opts?.automationSource !== undefined,
+      skillAuthoring: Boolean(state.skillAuthoring), skillAuthoringOffered: Boolean(state.skillAuthoringOffered),
+    }, {
+      chief: (canDelegate, bounded) => chiefOfStaffSystemPrompt(state.bot.id, store.bots, canDelegate, bounded),
+      // Ordinary bots could always CALL the peer tools; until now the one
+      // generic sentence they got never named a teammate, so the first move
+      // of any collaboration was a list_bots round trip the model mostly did
+      // not think to make.
+      roster: (bounded) => peerRosterSystemPrompt(state.sectionPeers, bounded, botCreationOffered(state.bot, ownerBotsReadOnly(state.bot)), sameOwnerRosterMember(state.bot)),
+      learn: LEARN_PROMPT,
+    });
+    state.coordinationPrompt = team.coordination;
     state.credentialPrompt = state.integrations.agents ? CREDENTIAL_PROMPT + (state.boundedCoordination || state.peerHop ? "" : THREADS_PROMPT) + WIDGET_PROMPT + WIDGET_APPROVAL_PROMPT : "";
     state.routinePrompt = state.integrations.agents ? ROUTINE_PROMPT : "";
     state.profilePrompt = state.integrations.agents ? botProfilePrompt(state.bot) : "";
     state.recallPrompt = state.integrations.agents && state.bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "";
-    state.learnPrompt = state.skillAuthoring ? LEARN_PROMPT : "";
+    state.learnPrompt = team.learn;
 
     // Wait immediately before dispatch: resources are already claimed, but
     // the engine cannot edit the project until the snapshot has settled.

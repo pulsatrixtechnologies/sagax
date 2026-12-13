@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
 import { CAP_EVENT_MESSAGE, CAP_HELLO_MESSAGE, CAP_MESSAGE, CAP_READY_MESSAGE, CAP_RESULT_MESSAGE, CAP_TAKEN_MESSAGE, CAP_WAIT_MS, pageCapabilitiesAny, pageCapabilitiesOf, pageCapabilitiesPersonal, pageCapGranted, parsePageCapabilities, type PageCapCall, type PageCapabilities } from "../../shared/page-capabilities.ts";
+import { ARTIFACT_DATA_MESSAGE } from "../../shared/artifacts.ts";
 import { capabilityBridgeSource, pageDocument, PREVIEW_CAP_RELAY_SOURCE, STATE_BRIDGE_SOURCE, stateBridgeSource, wrapperDocument } from "./published-pages-render.ts";
 
 const HTML = `<!doctype html><html><head><title>t</title></head><body><h1>Board</h1><script>document.body.dataset.x="1"</script></body></html>`;
@@ -35,6 +36,27 @@ describe("page capabilities in the frame", () => {
     expect(reading).toContain(bridge);
     const preview = pageDocument({ kind: "html", title: "T", content: html, lang: "en" }, { nonce: "n0nce", font: "", capabilities: caps });
     expect(preview).toContain(capabilityBridgeSource(caps));
+  });
+
+  it.each([false, true])("composes live source data with approved APIs (reading frame: %s)", (reportSize) => {
+    const capabilities: PageCapabilities = { data: ["team-board"], viewer: true, open: false, files: [], propose: true };
+    const sourceData = { value: 12, at: 100 };
+    const doc = pageDocument({ kind: "html", title: "Board", content: HTML }, { reportSize, capabilities, sourceData });
+    const scripts = [...doc.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const definitions = scripts.filter(([, script]) => script?.includes(',"sagax",{'));
+    expect(definitions).toHaveLength(1);
+    const bridge = runBridge(definitions[0]![1]!);
+    const api = bridge.win.sagax as Record<string, unknown> & { onData(fn: (value: unknown) => void): void };
+    expect(api).toMatchObject({ data: 12, updatedAt: 100, capabilities: { viewer: true }, dataSources: { read: expect.any(Function) }, page: { propose: expect.any(Function) } });
+    expect(api.page).toMatchObject(reportSize ? { get: expect.any(Function) } : {});
+    expect(Object.isFrozen(api)).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(bridge.win, "sagax")).toMatchObject({ configurable: false, writable: false });
+
+    const onData = vi.fn();
+    api.onData(onData);
+    bridge.deliver(bridge.parent, { type: ARTIFACT_DATA_MESSAGE, data: null, at: 200 });
+    expect(onData.mock.calls).toEqual([[12, 100], [null, 200]]);
+    expect(api).toMatchObject({ data: null, updatedAt: 200 });
   });
 
   it("ignores a wildcard or an unknown name", () => {

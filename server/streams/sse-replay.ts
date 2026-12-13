@@ -1,4 +1,4 @@
-// Port de OpenMausBot #3127 (réécrit pour Sagax) : the replay buffer of the
+// Port de l'amont (réécrit pour Sagax) : the replay buffer of the
 // event stream is capped by size as well as by count.
 
 export interface ReplayFrame {

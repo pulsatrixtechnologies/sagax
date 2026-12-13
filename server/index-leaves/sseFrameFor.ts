@@ -13,6 +13,7 @@ import { notifyHeldFor } from "../notify.ts";
 import { dataFrameAllowed } from "../data/scope.ts";
 import { screenVisibleToPrincipal } from "../sandbox/user-sandbox-routing.ts";
 import { liveCallHeardBy } from "../voice/live-call-controller.ts";
+import { pageChangedFrameAllowed } from "../pages/page-changed-audience.ts";
 export type Host = Record<string, any>;
 
 export function createSseFrameFor(getHost: () => Host): any {
@@ -92,6 +93,8 @@ function sseFrameFor(   client: SseClient,   seq: number,   payload: Record<stri
   // A Data sheet reaches the person whose scope it is (data/scope.ts).
   // This is before the admin short-circuit: an admin does not see it.
   if (payload?.kind === "data" && !dataFrameAllowed(payload, client.viewerId, host.localPrincipalId())) return null;
+  // a page changed (shared/page-changed.ts): only the people who may read it, before the admin short-circuit
+  if (payload && !pageChangedFrameAllowed(payload, client.pageReader ?? undefined, host.publishedPageRouteDeps)) return null;
   // a bot's task list changed: that person's streams only (shared/bot-task-list.ts)
   if (payload && !host.botTasksFrameAllowed(payload, client.viewerId || undefined, host.localPrincipalId())) return null;
   // an orchestrator's team work changed: that person's streams only (shared/team-work.ts)

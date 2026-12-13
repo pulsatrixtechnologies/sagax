@@ -83,6 +83,10 @@ export type RuntimeEvent = RuntimeEventBase &
         stopReason?: string | null;
         cost?: number | null;
         denials?: string[];
+        /** With `stopReason: "tool_error"`: every call that failed was refused by the turn's own gate (the person's
+         * no on a card, or a rule's) and the reply was sent beside it, so none of them ran. A routine run that ends
+         * so completes with the refused step as its problem; the reply stands. */
+        refusedAfterReply?: boolean;
         /** THIS turn's token total, as the provider reports it at the end.
          * The one figure the harness accumulates — thread.token-usage.updated
          * is a live indicator whose meaning differs per driver (a per-call
@@ -225,8 +229,8 @@ export type RuntimeEvent = RuntimeEventBase &
          * reaches the bot as the person's next message (the late answer), so
          * no level answers it here and nothing is sent to an adapter. */
         harnessAsk?: true;
-        /** #4238: a harness ask raised quiet (the start-up back-fill of a
-         * teammate's exchanges): the card shows and waits, nothing rings. */
+        /** #4238: a harness ask raised quiet (a server card that must not
+         * ring): the card shows and waits, nothing rings. */
         quietAsk?: true;
         /** #4490: the title a harness form or checklist was given (what is
          * asked and by which routine); absent, the card's usual title. */

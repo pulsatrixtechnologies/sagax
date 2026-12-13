@@ -112,7 +112,7 @@ export function QuickCreate({
               data-wizard-quick-color={id}
               onClick={() => setColor(id)}
               className={cn(
-                "size-7 rounded-full border-2 transition-transform duration-150 hover:scale-110 active:scale-95",
+                "size-7 rounded-full border-2 transition-transform duration-micro hover:scale-110 active:scale-95",
                 color === id ? "border-ink" : "border-transparent",
               )}
               style={swatchStyle(id)}

@@ -680,6 +680,10 @@
 }
 [data-skin="retro98"] [data-tour="composer"] .mention-editor .mention-editor-mirror {
   inset: 2px 3px !important;
+  /* The shorthand above resets every side. Put the classic bar's width
+     back on the end the bar sits, or the highlight wraps wider than the caret. */
+  padding-inline-end: calc(2px + var(--mention-bar-end, 0px)) !important;
+  padding-inline-start: calc(2px + var(--mention-bar-start, 0px)) !important;
 }
 /* the model picker: a 98 combo box, white field and bevelled arrow */
 [data-skin="retro98"] [data-tour="model"] {

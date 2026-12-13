@@ -1,13 +1,15 @@
-/** The real ChatView during a voice call with its bot (#6317): the header
- * pill, the round lock beside it and the call bar under it, threads off
- * (the single stream, default) or on (&threads=1).
- * ?skin=<id>&lang=en|fr&threads=1. Synthetic names only. */
+/** The real ChatView during a voice call with its bot (#6317). While the
+ * call bar is up it takes the name pill's place; reduced or idle, the
+ * name returns. The lock stays on the right when threads are on.
+ * ?skin=<id>&lang=en|fr&threads=1&phase=idle|live|reduced&name=Nova.
+ * Synthetic names only. */
 import { StrictMode, useCallback, useMemo, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ChatView } from "../components/ChatView";
 import { loadLocale } from "../lib/i18n";
 import { startCall } from "../lib/call";
+import { setCallBarFolded } from "../lib/voice-mode/call-bar-fold";
 import { publishLiveCall, type CallControls } from "../lib/voice-mode/live-call-store";
 import type { CallState } from "../lib/voice-mode/call-machine";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -20,6 +22,8 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "en");
 localStorage.setItem(SHOW_THREADS_KEY, params.get("threads") === "1" ? "1" : "0");
+const phase = params.get("phase") === "idle" || params.get("phase") === "reduced" ? params.get("phase") : "live";
+const botName = (params.get("name") ?? "Scout").trim().slice(0, 40) || "Scout";
 
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -37,7 +41,7 @@ const messages: Message[] = [
   { id: "b1", role: "bot", kind: "text", text: "Yes, I am here.", at: at + 60_000, parentId: "u1" } as Message,
 ];
 const bot: Bot = {
-  id: "scout", threadId: "scout-thread", name: "Scout", title: "Chief of staff", description: "", color: "green",
+  id: "scout", threadId: "scout-thread", name: botName, title: "Desk", description: "", color: "green",
   notifications: true, unread: false, busy: false, messages, activeLeafId: "b1",
   modelSelection: { instanceId: "gallery", model: "m" },
   tasks: [{ threadId: "scout-thread", title: "Main", createdAt: at, busy: false, activity: "idle", unread: false, modelSelection: { instanceId: "gallery", model: "m" }, approvalMode: "ask" }],
@@ -52,11 +56,14 @@ const controls = {
   analysers: { mic: null, bot: null }, enrolled: false, current: callState,
   setMuted() {}, pushToTalk() {}, interrupt() {}, hold() {}, resume() {}, enroll: async () => false, forgetVoice() {},
 } as unknown as CallControls;
-startCall("scout");
-publishLiveCall({
-  botId: "scout", call: controls, state: callState, realtime: true, startedAt: Date.now() - 20_000,
-  heard: "", caption: "", note: null, notice: null, refusal: null, transcript: [], metrics: {}, retry() {},
-});
+if (phase !== "idle") {
+  startCall("scout");
+  publishLiveCall({
+    botId: "scout", call: controls, state: callState, realtime: true, startedAt: Date.now() - 20_000,
+    heard: "", caption: "", note: null, notice: null, refusal: null, transcript: [], metrics: {}, retry() {},
+  });
+}
+if (phase === "reduced") setCallBarFolded(true);
 
 function galleryReducer(state: AppState, action: Action): AppState {
   try { return reducer(state, action); } catch { return state; }

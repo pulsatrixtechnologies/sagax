@@ -209,7 +209,7 @@ describe("a connector's refused sign-in in the step detail (#3515)", () => {
     expect(html).toContain("open Capabilities &gt; Installed and sign in to it again");
   });
 
-  // port of OpenMausBot #5105
+  // port of upstream
   it("says which MCP server failed and why on the row, and what to do in its detail", () => {
     const tool = { name: "mcp__mail__search", ok: false, output: "MCP request timed out", mcpProblem: { kind: "timeout" as const, server: "mail" } };
     const html = renderToStaticMarkup(createElement(ToolActivity, { tool, defaultOpen: true }));

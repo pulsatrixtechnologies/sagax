@@ -3,7 +3,8 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { Globe } from "lucide-react";
 import { BrowserUnavailableNote } from "./SettingsLink";
 import { t } from "@/lib/i18n";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreSelector } from "@/state/store-selector";
 import { createBrowserInputQueue } from "@/lib/browser-input-queue";
 import { createBrowserControl, type BrowserInteraction } from "@/lib/browser-control";
 import type { DescribedMark } from "@/lib/screen-marks";
@@ -22,6 +23,7 @@ import { useLiveBrowserFlags } from "./BrowserPanel.tsx-parts/useLiveBrowserFlag
 import { useAddressBar } from "./BrowserPanel.tsx-parts/useAddressBar";
 import { useLiveBrowserMenu } from "./BrowserPanel.tsx-parts/useLiveBrowserMenu";
 import { followActiveUrl, shownAddress } from "@/lib/browser-page";
+import { publishOpenBrowserPage } from "@/lib/open-browser-page";
 
 interface BrowserTab { tabId: string; title: string; url: string; active: boolean }
 const RECONNECT_DELAYS = [1_000, 2_000, 4_000, 8_000, 15_000];
@@ -50,7 +52,7 @@ export type BrowserSignIn = { url: string; site: string; nonce: number };
  * the live view connects, so the window never opens on an empty square. */
 export function LiveBrowser({ bot, control: allowed = true, placeholder, teach = false, signIn, onDescriber, docked }: { bot: Bot; control?: boolean; placeholder?: string | undefined; teach?: boolean; signIn?: BrowserSignIn | undefined; onDescriber?: ((describe: BrowserDescriber | null) => void) | undefined; docked?: LiveBrowserDocked }) {
   const confirm = useConfirm();
-  const { state } = useStore();
+  const profileNameForBot = useStoreSelector(state => state.config?.browserProfiles?.find(profile => profile.id === bot.browserProfile)?.name);
   const {
     attempt, setAttempt,
     frame, setFrame,
@@ -114,11 +116,11 @@ export function LiveBrowser({ bot, control: allowed = true, placeholder, teach =
   // The page's address as the stream last said, or null before it said.
   const pageNow = useRef<string | null>(null);
   // An open sign-in request for this browser keeps the person's hold.
-  const signInOpen = state.computerControl?.[bot.id]?.help?.place === "browser";
+  const signInOpen = useStoreSelector(state => state.computerControl?.[bot.id]?.help?.place === "browser");
   keepNow.current = kept || signInOpen;
   const profileName = bot.browserProfile === "guest" ? t("browser.profile.temporary")
     : bot.browserProfile === "my-chrome" ? t("settings.profiles.myChrome")
-    : state.config?.browserProfiles?.find((profile) => profile.id === bot.browserProfile)?.name ?? t("browser.profile.own", { name: bot.name });
+    : profileNameForBot ?? t("browser.profile.own", { name: bot.name });
   // 2026-11-01 lot 7: profile and typing choices are anchored popovers on the bar.
   const profilesDismiss = useAnchoredDismissRoot(profilesButton, profilesPopover);
   const typingDismiss = useAnchoredDismissRoot(menuSummary, typingPopover);
@@ -328,6 +330,12 @@ export function LiveBrowser({ bot, control: allowed = true, placeholder, teach =
     if (recordingNow.current && recordingViewer.current) void action({ type: "record-discard" }, recordingViewer.current).catch(() => {});
     recordingNow.current = false;
   }, [action]);
+  // The composer can attach the active page only while this window shows it.
+  useEffect(() => {
+    const active = tabs.find((tab) => tab.active);
+    publishOpenBrowserPage(active ? { url: active.url, title: active.title } : null);
+  }, [tabs]);
+  useEffect(() => () => publishOpenBrowserPage(null), []);
   const startRecording = async () => {
     setTeachNote(""); setError("");
     try {
@@ -681,7 +689,7 @@ function BrowserNote({ caption, children }: { caption: string; children: ReactNo
  * that row above its note, so Close and the place selector never vanish. */
 export function BrowserPanel({ bot, signIn, live = false, onDescriber, docked }: { bot: Bot; signIn?: BrowserSignIn | undefined; live?: boolean; onDescriber?: ((describe: BrowserDescriber | null) => void) | undefined; docked?: LiveBrowserDocked }) {
   const note = (body: ReactNode) => docked ? <>{docked.bar({ leading: null })}<div className="p-3">{body}</div></> : body;
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const engine = state.config?.browserEngine;
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState<string | null>(null);

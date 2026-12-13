@@ -320,7 +320,10 @@ describe("shared sentences", () => {
     expect(one.startsWith(" The user also added an MCP server for you: \"notes\".")).toBe(true);
     expect(one).toContain("engine's normal approval rules");
     expect(one).not.toContain("each call asks");
-    expect(customMcpPrompt(["notes", "linear"])).toContain('MCP servers for you: "notes", "linear".');
+    // by name, whatever order the servers were mounted in (D-20261210-015:
+    // one that finished starting late was mounted last and changed the bytes)
+    expect(customMcpPrompt(["notes", "linear"])).toContain('MCP servers for you: "linear", "notes".');
+    expect(customMcpPrompt(["linear", "notes"])).toBe(customMcpPrompt(["notes", "linear"]));
     expect(customMcpPrompt([], [{ name: "broken", error: "closed" }]))
       .toContain('The MCP server "broken" is off for you because it doesn\'t start for you (closed)');
   });
@@ -354,6 +357,14 @@ describe("shared sentences", () => {
     expect(text).toContain('Sagax gives you REA (MCP server "rea"');
     expect(text).toContain("never run rea-agents setup");
     expect(customMcpPrompt(["rea"])).not.toContain("The user also added");
+  });
+
+  // M-20261210-004: the servers Sagax mounts itself for a turn are not the user's
+  it("customMcpPrompt names the servers Sagax mounts itself apart from the user's", () => {
+    const text = customMcpPrompt(["sagax-desktop", "notes", "perspicax"]);
+    expect(text).toContain('The user also added an MCP server for you: "notes".');
+    expect(text).toContain('Sagax also mounted MCP servers for this turn: "perspicax", "sagax-desktop".');
+    expect(customMcpPrompt(["sagax-computer"])).not.toContain("The user also added");
   });
 
   it("mentionPrompt names every tagged bot with its id, and is empty for none", () => {
@@ -437,7 +448,8 @@ describe("RICH_OUTPUT_PROMPT", () => {
     expect(RICH_OUTPUT_PROMPT).toContain("put each on its own line or in a list");
     expect(richOutputPrompt(false)).toContain("Email drafts are turned off");
     expect(richOutputPrompt(false)).not.toContain("put it in one ```email fence");
-    expect(RICH_OUTPUT_PROMPT).toContain("Use show_widget suggestions for relevant follow-up choices in a reply.");
+    // Follow-ups now have a preference-gated prompt part and use the same reply.
+    expect(RICH_OUTPUT_PROMPT).not.toContain("Use show_widget suggestions for relevant follow-up choices in a reply.");
     expect(RICH_OUTPUT_PROMPT).toContain("To show an image, a video file or a document, attach it or link its absolute path");
   });
 

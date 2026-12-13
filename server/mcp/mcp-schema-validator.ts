@@ -73,7 +73,7 @@ function compileFresh(schema: Record<string, unknown>, options: { allErrors?: bo
   // ajv-formats is CommonJS and exports the plugin as both module.exports
   // and .default; the latter also matches its NodeNext declaration.
   formats.default(compiler);
-  // Port de OpenMausBot #3169 : GitHub's MCP server tags arguments it
+  // Port de l'amont : GitHub's MCP server tags arguments it
   // routes into request headers with this annotation; it constrains nothing.
   compiler.addKeyword({ keyword: "x-mcp-header", schemaType: "string" });
   // Google's remote MCP servers (Maps, Gmail, Drive) annotate enums with per-value descriptions; it adds no constraint to check.

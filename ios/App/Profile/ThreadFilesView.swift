@@ -33,6 +33,7 @@ struct ThreadFilesView: View {
     @State private var olderExpanded = false
     @State private var sharing: IdentifiedURL?
     @State private var opened: BotArtifact?
+    @Namespace private var pageZoom
     @State private var openedPage: PublishedPageSummary?
     @State private var sharingPage: PublishedPageSummary?
     @State private var deletingPage: PublishedPageSummary?
@@ -91,6 +92,7 @@ struct ThreadFilesView: View {
         .fullScreenCover(item: $openedPage) { page in
             PageFullScreen(pageId: page.id, title: page.title) { library.replace($0) }
                 .environmentObject(session)
+                .modifier(CardZoomNavigation(sourceID: LibraryEntry.page(page).id, namespace: pageZoom))
         }
         .sheet(item: $sharingPage) { page in
             if let version = PageViewRules.versionToShow(page: page, asked: nil) {
@@ -164,7 +166,7 @@ struct ThreadFilesView: View {
         } else if groups.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "folder")
-                Text("Files and artifacts from this chat show up here.").multilineTextAlignment(.center)
+                Text("Files and pages from this chat show up here.").multilineTextAlignment(.center)
             }
             .font(Theme.Font.body)
             .foregroundStyle(Theme.textSecondary)
@@ -258,7 +260,7 @@ struct ThreadFilesView: View {
                             .foregroundStyle(Theme.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        if case let .artifact(artifact) = entry, artifact.needsAttention {
+                        if entry.needsAttention {
                             Circle().fill(Theme.warning).frame(width: 7, height: 7).accessibilityHidden(true)
                         }
                     }
@@ -273,6 +275,7 @@ struct ThreadFilesView: View {
             .frame(minHeight: Theme.PhonePanel.listRow)
             .contentShape(Rectangle())
         }
+        .modifier(CardZoomSource(sourceID: entry.id, namespace: pageZoom))
         .buttonStyle(.plain)
         .opacity(available ? 1 : 0.6)
         .contextMenu { actions(entry) }
@@ -285,7 +288,7 @@ struct ThreadFilesView: View {
         let kind: String
         switch entry {
         case let .file(file): kind = kindName(ThreadFileRules.kind(of: file))
-        case .artifact: kind = String(localized: "Artifact")
+        case .artifact: kind = String(localized: "Page")
         case .page: kind = String(localized: "Page")
         }
         let date = Date(timeIntervalSince1970: entry.at / 1000)

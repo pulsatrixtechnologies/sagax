@@ -12,14 +12,17 @@
 // with a permanent banner that embeds the page in a frame sandboxed to
 // scripts only, whose navigation the wrapper's `frame-src` limits to the
 // page's own frame path.
+import { artifactBridgeParts } from "../../src/lib/artifact-document.ts";
+import { ARTIFACT_DATA_MESSAGE } from "../../shared/artifacts.ts";
 import { PAGE_APPLICATION_BRIDGE_CSS, pageThemeStyle } from "../../src/lib/page-theme.ts";
 import type { WidgetThemeTokens } from "../../src/lib/widget-kit.ts";
 import { READER_ACTIONS_ID, READER_BOOT_ID, READER_MASCOT_ID, readerByline, type ReaderBoot } from "../../shared/page-reader.ts";
 import { readerBarThemeCss, type PageLook } from "../../src/lib/page-look.ts";
 import { STATE_ASK_MESSAGE, STATE_MESSAGE, STATE_RESULT_MESSAGE, STATE_SET_MESSAGE } from "../../shared/page-state.ts";
 import { CAP_EVENT_MESSAGE, CAP_HELLO_MESSAGE, CAP_MESSAGE, CAP_READY_MESSAGE, CAP_RESULT_MESSAGE, CAP_TAKEN_MESSAGE, CAP_WAIT_MS, PAGE_CAP_LEGACY_CARD_CALLS, pageCapabilitiesAny, type PageCapabilities } from "../../shared/page-capabilities.ts";
-import { PAGE_SELECTION_MESSAGE } from "../../shared/page-selection.ts";
+import { PAGE_MODE_EXIT_MESSAGE, PAGE_SELECTION_MESSAGE } from "../../shared/page-selection.ts";
 import { ANNOTATE_FOCUS_MESSAGE, ANNOTATE_FOUND_MESSAGE, ANNOTATE_MARKS_MESSAGE, ANNOTATE_MODE_MESSAGE, ANNOTATE_SELECT_MESSAGE, THREAD_LIMITS } from "../../shared/page-threads.ts";
+import { PAGE_TYPING_MESSAGE } from "../../shared/page-changed.ts";
 import { PAGE_ANNOTATION_MESSAGE, PAGE_BANNER_NAME_MAX, PAGE_HEIGHT_MAX, PAGE_LIMITS, PAGE_OPEN_MESSAGE, PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE, PAGE_SCROLL_INSET_MESSAGE, PAGE_SIZE_ASK, PAGE_SIZE_MESSAGE, pageCsp, pageFrameSandbox, pageIsHtml, type PageAppearance, type PageKind, type PageTheme, type ReaderComment } from "../../shared/published-pages.ts";
 
 /** Server side, before every HTML version is served: no element that can
@@ -119,16 +122,35 @@ window.top.postMessage({type:"${PAGE_ANNOTATION_MESSAGE}",v:1,n:n,tag:el.localNa
 /** The app's own preview keeps its place (2026-10-28): after the page
  * loads it scrolls to `y` (the place the app last heard), and while the
  * person scrolls it posts how far down it is to the app's window
- * (window.top: the preview wrapper is framed by the app only). No network,
- * only a number. `y` is a whole number the server checked. Pure. */
+ * (window.top: the preview wrapper is framed by the app only). The same
+ * message, posted back by the app, scrolls there again when a mode ends.
+ * No network, only a number. `y` is a whole number the server checked. Pure. */
 export function keepScrollSource(y: number): string {
   const start = Number.isSafeInteger(y) && y > 0 && y <= PAGE_SCROLL_MAX ? y : 0;
   return `(function(){"use strict";var y=${start},t=0;`
     + "function go(){if(y>0)window.scrollTo(0,y)}"
     + "if(document.readyState===\"complete\")go();else window.addEventListener(\"load\",go);"
     + `window.addEventListener("scroll",function(){clearTimeout(t);t=setTimeout(function(){try{window.top.postMessage({type:"${PAGE_SCROLL_MESSAGE}",v:1,y:Math.max(0,Math.round(window.scrollY))},"*")}catch(e){}},120)},{passive:true});`
+    + TYPING_SOURCE
+    + `window.addEventListener("message",function(e){var d=e.data;if(e.source!==window.top||window===window.top||!d||d.type!=="${PAGE_SCROLL_MESSAGE}"||d.v!==1||!Number.isSafeInteger(d.y)||d.y<0||d.y>${PAGE_SCROLL_MAX})return;y=d.y;window.scrollTo(0,y);});`
     + "})();";
 }
+
+/** Inside keepScrollSource (D-20261210-026): whether the person typed in the
+ * page and it is not saved (a field that differs from what the page drew,
+ * or an edited contenteditable), posted to the app's window when it changes,
+ * so a new version waits for their click instead of wiping what they wrote.
+ * No network, only a flag. */
+const TYPING_SOURCE = "var w=false,ce=false,u=0;"
+  + "function typed(){var f=document.querySelectorAll(\"input,textarea,select\"),i,j,k,e,o,p;if(ce)return true;"
+  + "for(i=0;i<f.length;i++){e=f[i];p=(e.type||\"\").toLowerCase();"
+  + "if(e.localName===\"select\"){o=e.options;k=0;for(j=0;j<o.length;j++){if(e.multiple&&o[j].selected!==o[j].defaultSelected)return true;if(o[j].defaultSelected)k=j}if(!e.multiple&&o.length&&e.selectedIndex!==k)return true;continue}"
+  + "if(p===\"checkbox\"||p===\"radio\"){if(e.checked!==e.defaultChecked)return true;continue}"
+  + "if(p===\"file\"){if(e.files&&e.files.length)return true;continue}"
+  + "if(/^(hidden|button|submit|reset|image)$/.test(p))continue;if(e.value!==e.defaultValue)return true}return false}"
+  + `function check(){clearTimeout(u);u=setTimeout(function(){var n=typed();if(n===w)return;w=n;try{window.top.postMessage({type:"${PAGE_TYPING_MESSAGE}",v:1,typing:n},"*")}catch(e){}},150)}`
+  + "document.addEventListener(\"input\",function(e){if(e.target&&e.target.isContentEditable)ce=true;check()},true);"
+  + "[\"change\",\"click\",\"keyup\",\"submit\",\"reset\"].forEach(function(k){document.addEventListener(k,check,true)});";
 
 /** Extra scroll range for the app's docked card. Keep the part still below
  * the reader when the card shrinks or leaves, then trim it as they scroll up. */
@@ -259,7 +281,9 @@ var redraw=0;W.addEventListener("resize",function(){clearTimeout(redraw);redraw=
  * annotations use and its box in the frame's viewport, posted to the app
  * on a selection (a mouse or touch one a moment after the pointer is up, so a double or triple click is finished first, a keyboard
  * one, Shift and the arrows or Select all, once the keys rest) and again when
- * the page scrolls or resizes; a clear when the selection goes, or on Escape. The app may name a passage
+ * the page scrolls or resizes; a clear when the selection goes, or on Escape.
+ * Escape also tells the app (the frame has focus, so the app's own key
+ * listener never hears it) and a mode can end. The app may name a passage
  * to follow in the version just drawn (found again by its words, else a clear) or drop it. The
  * page's content is never changed: the app draws the outline. Like the
  * other preview scripts it talks to window.top, the app, past the preview
@@ -279,7 +303,7 @@ var down=false,rest=0;
 D.addEventListener("mousedown",function(){down=true;clearTimeout(rest)},true);W.addEventListener("blur",function(){down=false});
 D.addEventListener("mouseup",function(){down=false;clearTimeout(rest);var s=W.getSelection();if(!s||s.isCollapsed)setTimeout(pick,0);else rest=setTimeout(pick,300)},true);
 D.addEventListener("keyup",function(e){if(e.shiftKey||e.key==="Shift")pick()},true);
-D.addEventListener("keydown",function(e){if(e.key==="Escape"&&cur){drop();try{W.getSelection().removeAllRanges()}catch(x){}}},true);
+D.addEventListener("keydown",function(e){if(e.key!=="Escape")return;if(cur){drop();try{W.getSelection().removeAllRanges()}catch(x){}}post({type:"${PAGE_MODE_EXIT_MESSAGE}",v:1})},true);
 D.addEventListener("selectionchange",function(){var s=W.getSelection();if(!s||s.isCollapsed){clearTimeout(rest);if(cur&&cur.live)drop();return}
 if(down)return;clearTimeout(rest);rest=setTimeout(function(){if(down)return;var a=selected();if(a&&cur&&cur.live&&cur.a.quote===a.quote&&cur.a.prefix===a.prefix)return;pick()},350)});
 W.addEventListener("scroll",soon,{passive:true});W.addEventListener("resize",soon);
@@ -356,15 +380,16 @@ function capWait(id,sent){var p=cpend[id];if(!p)return;clearTimeout(p.t);p.t=0;i
 function capCall(c,a,g){return new Promise(function(ok,no){var id=++cseq,m={type:"${CAP_MESSAGE}",v:1,id:id,cap:c,args:a||{}};if(typeof g==="boolean")m.gesture=g;cpend[id]={ok:ok,no:no,t:0,c:c};
 if(cready)capPost(m);else cqueue.push(m);capWait(id,cready)})}
 window.addEventListener("message",function(e){if(e.source!==CP||!e.data||e.data.v!==1)return;var d=e.data;
-if(d.type==="${CAP_READY_MESSAGE}"){if(cready)return;cready=true;ctk=d.taken===true;var q=cqueue;cqueue=[];q.forEach(function(m){if(cpend[m.id]){capPost(m);capWait(m.id,true)}})}
+if(d.type==="${CAP_READY_MESSAGE}"){if(cready)return;cready=true;ctk=d.taken===true;cwatch();var q=cqueue;cqueue=[];q.forEach(function(m){if(cpend[m.id]){capPost(m);capWait(m.id,true)}})}
 else if(d.type==="${CAP_TAKEN_MESSAGE}"&&typeof d.id==="number"&&cpend[d.id]){clearTimeout(cpend[d.id].t);cpend[d.id].t=0}
 else if(d.type==="${CAP_RESULT_MESSAGE}"&&typeof d.id==="number"&&cpend[d.id]){var p=cpend[d.id];delete cpend[d.id];clearTimeout(p.t);if(d.ok===true)p.ok(d.value);else{var er=new Error(String(d.message||d.error||"refused"));er.code=String(d.error||"");if(typeof d.reason==="string")er.reason=d.reason;p.no(er)}}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="data"&&typeof d.name==="string"&&dsubs[d.name]){var n=d.name,gs={};(dsubs[n]||[]).forEach(function(s){var k=JSON.stringify(s.q);(gs[k]=gs[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(gs).forEach(function(k){var g=gs[k];capCall("data.read",{name:n,params:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="store"&&typeof d.name==="string"&&ssubs[d.name]){var sn=d.name,sg={};(ssubs[sn]||[]).forEach(function(s){var k=JSON.stringify(s.q);(sg[k]=sg[k]||{q:s.q,l:[]}).l.push(s.f)});Object.keys(sg).forEach(function(k){var g=sg[k];capCall("store.list",{collection:sn,query:g.q}).then(function(v){g.l.forEach(function(f){try{f(v)}catch(x){}})},function(){})})}
 else if(d.type==="${CAP_EVENT_MESSAGE}"&&d.cap==="connector"&&typeof d.name==="string"){var cn=d.name;(csubs[cn]||[]).forEach(function(s){capCall("connector.call",{connector:cn,tool:s.t,arguments:s.a},false).then(function(v){try{s.f(v)}catch(x){}},function(){})});if(cn==="perspicax")Object.values(asubs).forEach(function(s){actionRead(s.n,s.r).then(s.f,function(){})})}});
 try{CP.postMessage({type:"${CAP_HELLO_MESSAGE}",v:1},"*")}catch(x){}
+function cwatch(){function on(o){return Object.keys(o).filter(function(k){return o[k].length})}var w=on(dsubs),wc=on(csubs);if(!w.length&&!wc.length)return;try{CP.postMessage({type:"${CAP_HELLO_MESSAGE}",v:1,watch:w,watchConnectors:wc},"*")}catch(x){}}
 var cconn=Object.freeze({call:function(c,t,a){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}return capCall("connector.call",{connector:String(c),tool:String(t),arguments:a&&typeof a==="object"?a:{}},g)},
-subscribe:function(c,t,f,a){c=String(c);if(typeof f!=="function")return function(){};var s={t:String(t),f:f,a:a&&typeof a==="object"?a:{}};(csubs[c]=csubs[c]||[]).push(s);return function(){csubs[c]=(csubs[c]||[]).filter(function(g){return g!==s})}}});
+subscribe:function(c,t,f,a){c=String(c);if(typeof f!=="function")return function(){};var s={t:String(t),f:f,a:a&&typeof a==="object"?a:{}};(csubs[c]=csubs[c]||[]).push(s);cwatch();return function(){csubs[c]=(csubs[c]||[]).filter(function(g){return g!==s})}}});
 function scol(n){n=String(n);return Object.freeze({get:function(i){return capCall("store.get",{collection:n,id:String(i)})},
 list:function(q){return capCall("store.list",{collection:n,query:q&&typeof q==="object"?q:{}})},
 put:function(i,v){return capCall("store.put",{collection:n,id:i===null||i===undefined?null:String(i),value:v===undefined?null:v})},
@@ -375,7 +400,7 @@ connector:cconn,
 model:Object.freeze({ask:function(o){o=o&&typeof o==="object"?o:{};return capCall("model.ask",{prompt:o.prompt,system:o.system,schema:o.schema})}}),
 store:Object.freeze({collection:scol}),
 data:Object.freeze({read:function(n,q){return capCall("data.read",{name:String(n),params:q&&typeof q==="object"?q:{}})},
-subscribe:function(n,f,q){n=String(n);if(typeof f!=="function")return function(){};var s={f:f,q:q&&typeof q==="object"?q:{}};(dsubs[n]=dsubs[n]||[]).push(s);return function(){dsubs[n]=(dsubs[n]||[]).filter(function(g){return g!==s})}}}),
+subscribe:function(n,f,q){n=String(n);if(typeof f!=="function")return function(){};var s={f:f,q:q&&typeof q==="object"?q:{}};(dsubs[n]=dsubs[n]||[]).push(s);cwatch();return function(){dsubs[n]=(dsubs[n]||[]).filter(function(g){return g!==s})}}}),
 viewer:Object.freeze({get:function(){return capCall("viewer.get",{})}}),
 open:function(r){return capCall("open",{ref:String(r)})},files:Object.freeze({download:function(o){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}o=o&&typeof o==="object"?o:{};return capCall("files.download",{name:o.name,mime:o.mime,data:o.data},g)},
 add:function(){var g=false;try{g=navigator.userActivation.isActive===true}catch(x){}return capCall("files.add",{},g)},
@@ -405,6 +430,16 @@ if(e.source===f.contentWindow&&UP[d.type]===1){if(parent!==window)try{parent.pos
 if(e.source===parent&&parent!==window&&DOWN[d.type]===1){try{f.contentWindow.postMessage(d,"*")}catch(x){}}});
 })();`;
 
+/** The wrapper of a page that refreshes itself (M-20261210-003): its parent,
+ * the app that opened it, posts the source's new data and the wrapper hands
+ * it down to its own frame, whose bridge (artifactBridge) listens to its
+ * parent only. That one message, downward only, its data and its time:
+ * nothing goes up, and a wrapper with no parent (a reading link opened on
+ * its own) relays nothing. */
+export const WRAPPER_DATA_RELAY_SOURCE = String.raw`(function(){"use strict";
+addEventListener("message",function(e){var f=document.querySelector("iframe");if(!f||parent===window||e.source!==parent)return;var d=e.data;if(!d||typeof d!=="object"||d.type!=="${ARTIFACT_DATA_MESSAGE}")return;try{f.contentWindow.postMessage({type:"${ARTIFACT_DATA_MESSAGE}",data:d.data,at:typeof d.at==="number"?d.at:null},"*")}catch(x){}});
+})();`;
+
 const STATE_BRIDGE_DEFINE = `try{Object.defineProperty(W,"sagax",{value:Object.freeze({page:Object.freeze(page)}),writable:false,configurable:false,enumerable:false})}catch(x){}`;
 
 /** Fields hung on `page` (propose, and `bot` when that source is declared).
@@ -418,24 +453,39 @@ function pageCapabilityFields(caps: PageCapabilities): string {
   return fields.length ? `{${fields.join(",")}}` : "";
 }
 
-/** A reading frame's bridge: today's state bridge exactly when the version
- * declares no capability (a golden test pins it), else the same with the
- * capability calls beside `page`. Pure. */
-export function stateBridgeSource(caps?: PageCapabilities | null): string {
-  if (!pageCapabilitiesAny(caps)) return STATE_BRIDGE_SOURCE;
-  // lot 6: propose sits on `page`, beside the state's own calls. `bot` does too.
-  const fields = pageCapabilityFields(caps);
-  const page = fields ? `Object.assign(page,${fields})` : "page";
-  return STATE_BRIDGE_SOURCE.replace(STATE_BRIDGE_DEFINE,
-    `${capabilityParts(caps)}\ntry{Object.defineProperty(W,"sagax",{value:Object.freeze(Object.assign({page:Object.freeze(${page})},caps)),writable:false,configurable:false,enumerable:false})}catch(x){}`);
+type SourceData = { value: unknown; at: number } | null;
+
+/** Install the approved members together. The source data changes behind
+ * getters so the public bridge and the other APIs can stay frozen. */
+function bridgeDefinition(value: string, sourceData: SourceData | undefined, target: string, hasCaps: boolean): string {
+  const source = sourceData === undefined ? "" : artifactBridgeParts(sourceData?.value ?? null, sourceData?.at ?? null);
+  // Legacy documents read the raw refresh result as sagax.data, including
+  // null and scalars. The data capability lives at sagax.dataSources when both coexist.
+  const data = "{data:{get:function(){return api.data},enumerable:true},updatedAt:{get:function(){return api.updatedAt},enumerable:true},onData:{value:api.onData,enumerable:true}}";
+  const features = hasCaps ? `Object.assign(${value},{dataSources:caps.data})` : value;
+  const api = source ? `Object.defineProperties(${features},${data})` : value;
+  return `${source}try{Object.defineProperty(${target},"sagax",{value:Object.freeze(${api}),writable:false,configurable:false,enumerable:false})}catch(x){}`;
 }
 
-/** The app's preview frame has no shared state bridge: a page that declares
- * capabilities gets them alone on window.sagax. Pure. */
-export function capabilityBridgeSource(caps: PageCapabilities): string {
-  const fields = pageCapabilityFields(caps);
-  const value = fields ? `Object.assign({page:Object.freeze(${fields})},caps)` : "caps";
-  return `(function(){"use strict";${capabilityParts(caps)}\ntry{Object.defineProperty(window,"sagax",{value:Object.freeze(${value}),writable:false,configurable:false,enumerable:false})}catch(x){}})();`;
+/** A reading frame combines shared state with any declared capabilities and source data. */
+export function stateBridgeSource(caps?: PageCapabilities | null, sourceData?: SourceData): string {
+  const approved = pageCapabilitiesAny(caps) ? caps : null;
+  if (!approved && sourceData === undefined) return STATE_BRIDGE_SOURCE;
+  const fields = approved ? pageCapabilityFields(approved) : "";
+  const page = fields ? `Object.assign(page,${fields})` : "page";
+  const state = `{page:Object.freeze(${page})}`;
+  const value = approved ? `Object.assign(${state},caps)` : state;
+  return STATE_BRIDGE_SOURCE.replace(STATE_BRIDGE_DEFINE, () =>
+    `${approved ? capabilityParts(approved) : ""}
+${bridgeDefinition(value, sourceData, "W", approved !== null)}`);
+}
+
+/** The app's preview includes declared capabilities and source data, without shared state. */
+export function capabilityBridgeSource(caps: PageCapabilities | null, sourceData?: SourceData): string {
+  const fields = caps ? pageCapabilityFields(caps) : "";
+  const value = fields ? `Object.assign({page:Object.freeze(${fields})},caps)` : caps ? "caps" : "{}";
+  return `(function(){"use strict";${caps ? capabilityParts(caps) : ""}
+${bridgeDefinition(value, sourceData, "window", caps !== null)}})();`;
 }
 
 /** A presentation prints one slide per sheet: each slide is this tall in
@@ -639,7 +689,7 @@ function stampHtmlRoot(html: string, attrs: Readonly<Record<string, string>>): s
   });
 }
 
-export function pageDocument(input: { kind: PageKind; title: string; content: string; lang?: string }, options: { meta?: boolean; annotateNonce?: string; keepScroll?: number; nonce?: string; theme?: PageTheme; skin?: WidgetThemeTokens; schemes?: Partial<Record<PageTheme, WidgetThemeTokens>>; font?: string; reportSize?: boolean; selection?: boolean; capabilities?: PageCapabilities | null; appearance?: PageAppearance } = {}): string {
+export function pageDocument(input: { kind: PageKind; title: string; content: string; lang?: string }, options: { meta?: boolean; annotateNonce?: string; keepScroll?: number; nonce?: string; theme?: PageTheme; skin?: WidgetThemeTokens; schemes?: Partial<Record<PageTheme, WidgetThemeTokens>>; font?: string; reportSize?: boolean; selection?: boolean; capabilities?: PageCapabilities | null; appearance?: PageAppearance; sourceData?: SourceData } = {}): string {
   const meta = options.meta ? `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(pageCsp(input.kind, { meta: true }))}">` : "";
   // Our own scripts: open-link bridge on every served frame (#1799);
   // annotation and place-keeping on the app's preview only. Markdown and
@@ -675,8 +725,9 @@ export function pageDocument(input: { kind: PageKind; title: string; content: st
   // (beside the state in a reading frame, alone in the app's preview); one
   // that declares none gets exactly the frame it always had
   const caps = pageCapabilitiesAny(options.capabilities) ? options.capabilities : null;
-  const bridge = options.reportSize ? `<script>${stateBridgeSource(caps)}</script>` : caps ? `<script>${capabilityBridgeSource(caps)}</script>` : "";
-  const head = `${meta}${FRAME_PRELUDE}${openBridge}${bridge}${scheme}${theme}`;
+  const bridge = options.reportSize ? stateBridgeSource(caps, options.sourceData)
+    : caps || options.sourceData !== undefined ? capabilityBridgeSource(caps, options.sourceData) : "";
+  const head = `${meta}${FRAME_PRELUDE}${openBridge}${bridge ? `<script>${bridge}</script>` : ""}${scheme}${theme}`;
   const content = stampHtmlRoot(neuterPageHtml(input.content), rootAttrs);
   const doctype = /^\s*<!doctype[^>]*>/i.exec(content);
   const page = doctype
@@ -719,6 +770,9 @@ export interface WrapperInput {
   /** #3413: the app's preview of a version that declares capabilities
    * relays them between its frame and the app (PREVIEW_CAP_RELAY_SOURCE). */
   capsRelay?: boolean;
+  /** A page that refreshes itself: the wrapper relays its new data down to
+   * the frame (WRAPPER_DATA_RELAY_SOURCE). */
+  dataRelay?: boolean;
 }
 
 /** The built tags of the reader's bar (dist/page-reader.html): paths under
@@ -847,6 +901,7 @@ export function wrapperDocument(input: WrapperInput): string {
     + (input.capsRelay && input.preview
       ? (input.openNonce ? `<script nonce="${escapeHtml(input.openNonce)}">${PREVIEW_CAP_RELAY_SOURCE}</script>` : `<script>${PREVIEW_CAP_RELAY_SOURCE}</script>`)
       : "")
+    + (input.dataRelay ? (input.openNonce ? `<script nonce="${escapeHtml(input.openNonce)}">${WRAPPER_DATA_RELAY_SOURCE}</script>` : `<script>${WRAPPER_DATA_RELAY_SOURCE}</script>`) : "")
     + "</head><body>"
     + (reader ? readerBar({ ...input, botHex: reader.botHex ?? null, embedded: reader.embedded }) : bare ? "" : `<div class="sagax-banner" role="note">${escapeHtml(wrapperBanner(input))}</div>`)
     + `<iframe src="${escapeHtml(input.frameUrl)}" sandbox="${sandbox}" referrerpolicy="no-referrer" allow="" title="${escapeHtml(input.title)}"></iframe>`

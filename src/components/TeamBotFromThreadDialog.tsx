@@ -23,7 +23,8 @@ import { cn } from "@/lib/cn";
 import { mcpServersForBot, useMcpServers } from "@/lib/mcp-servers";
 import { closeTeamBotFromThread, setTeamBotSources, useTeamBotFromThreadRequest, type TeamBotFromThreadRequest } from "@/lib/teambot-from-thread";
 import { viewerCanCreateBots } from "@/lib/viewer";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { readableError } from "@/lib/plain-error";
 import { DialogFrame, DialogLayer, PILL, PRIMARY_PILL } from "./SettingsPrimitives";
 
@@ -81,7 +82,8 @@ export function ruleCopies(source: readonly RuleSetWire[], target: readonly Rule
 }
 
 function TeamBotFromThreadDialog({ request, onClose }: { request: TeamBotFromThreadRequest; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "config");
+  const dispatch = useStoreDispatch();
   const source = state.bots.find((bot) => bot.id === request.botId);
   const { servers } = useMcpServers();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -327,7 +329,7 @@ function TeamBotFromThreadDialog({ request, onClose }: { request: TeamBotFromThr
 /** Mounted once (App): keeps the menus' list of bots current and shows the
  * dialog a thread menu asked for. */
 export function TeamBotFromThreadHost() {
-  const { state } = useStore();
+  const state = useStoreFields("config", "bots");
   const request = useTeamBotFromThreadRequest();
   const canCreate = viewerCanCreateBots(state.config);
   useEffect(() => {

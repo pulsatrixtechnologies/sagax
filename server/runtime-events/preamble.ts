@@ -191,7 +191,7 @@ export function runRuntimeEventPreamble(event: any, host: any): any | null {
     if (host.stoppedRowSinceLastPerson(event.threadId, turnId)) return;
     pushMessage({ role: "bot", kind: "activity", tool: { name: host.STOPPED_TURN_NAME, ok: true }, turnId });
   };
-  const pushAssistantText = (text: string, turnId: string | undefined) => {
+  const pushAssistantText = (text: string, turnId: string | undefined, followUpSuggestions?: string[]) => {
     // a reply that is only `<|eos|>` writes no bubble (shared/chat-special-tokens.ts)
     const spoken = host.assistantTranscript(stripChatSpecialTokens(text));
     if (spoken.kind === "stopped") {
@@ -212,6 +212,11 @@ export function runRuntimeEventPreamble(event: any, host: any): any | null {
     const written = videoMessagesFromText(spoken.text, event.threadId);
     spoken.text = written.text;
     if (!spoken.text.trim()) {
+      // Some providers deliver the trailer as a separate text item.
+      if (followUpSuggestions && turnId) {
+        const reply = host.store.activePath(event.threadId).findLast((row) => row.kind === "text" && row.role === "bot" && row.turnId === turnId);
+        if (reply) host.store.patchMessage(event.threadId, reply.id, { followUpSuggestions });
+      }
       for (const videoMsg of written.messages) pushMessage({ ...videoMsg, turnId });
       return;
     }
@@ -227,7 +232,7 @@ export function runRuntimeEventPreamble(event: any, host: any): any | null {
     if (host.turnReplyRepeats.repeated(event.threadId, turnId, spoken.text)) return;
     const roomRan = !bot && speaker ? host.roomTurnRuns.get(event.threadId) : undefined;
     const ran = bot ? host.turnRunByThread.get(event.threadId) : roomRan && roomRan.botId === speaker?.botId ? roomRan.run : undefined;
-    pushMessage({ role: "bot", kind: "text", text: spoken.text, turnId, ...(ran ? { turnRun: ran } : {}) });
+    pushMessage({ role: "bot", kind: "text", text: spoken.text, turnId, ...(followUpSuggestions ? { followUpSuggestions } : {}), ...(ran ? { turnRun: ran } : {}) });
     for (const videoMsg of written.messages) pushMessage({ ...videoMsg, turnId });
     host.lastReply.set(event.threadId, spoken.text);
   };

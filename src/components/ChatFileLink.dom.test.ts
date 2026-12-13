@@ -291,3 +291,58 @@ describe("absolute local paths in inline code (#5393)", () => {
     expect(host.textContent).toMatch(/Finder|folder|Sauvegardes/i);
   });
 });
+
+// M-20261210-026: a bot on the person's own computer wrote a file to the
+// Desktop and said where in backticks. The link went to the server, which
+// answered in English, drawn in red in the middle of the French sentence.
+describe("a home folder path a bot wrote in inline code", () => {
+  const said = "Voilà : `~/Desktop/croquis.svg` … Double-clique pour l'ouvrir.";
+  const askedServer = () => vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/messages/"));
+  const serverAnswers = (status: number) => vi.mocked(fetch).mockImplementation(async (input) => String(input).includes("/messages/")
+    ? new Response(JSON.stringify({ error: "the linked file is unavailable" }), { status, headers: { "content-type": "application/json" } })
+    : new Response(JSON.stringify({ files: [], citationAccess }), { status: 200, headers: { "content-type": "application/json" } }));
+  const ogb = () => (window as unknown as { ogb: Record<string, unknown> }).ogb;
+
+  it("opens with the default app in the desktop app on its own computer", async () => {
+    files = [];
+    ogb().localFilesExist = vi.fn(async (paths: string[]) => paths.map((path) => (path === "~/Desktop/croquis.svg" ? "/home/ada/Desktop/croquis.svg" : null)));
+    const host = await render(said);
+    const link = host.querySelector<HTMLButtonElement>("[data-file-link]");
+    expect(link?.textContent).toContain("~/Desktop/croquis.svg");
+    await act(async () => link!.click());
+    expect(openLocalFile).toHaveBeenCalledWith("/home/ada/Desktop/croquis.svg");
+    expect(askedServer()).toBe(false);
+  });
+
+  it("shows it in the Finder from the organization's page, which cannot open files itself", async () => {
+    files = [];
+    (window as unknown as { ogb: unknown }).ogb = { platform: "darwin", revealInFolder };
+    const host = await render(said);
+    const show = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Afficher dans le Finder"));
+    await act(async () => show!.click());
+    expect(revealInFolder).toHaveBeenCalledWith("~/Desktop/croquis.svg");
+    expect(askedServer()).toBe(false);
+  });
+
+  it("says a missing file in the person's words, muted, never the server's English", async () => {
+    delete (window as unknown as { ogb?: unknown }).ogb;
+    serverAnswers(404);
+    const host = await render(said);
+    await act(async () => host.querySelector<HTMLButtonElement>('button[title="Enregistrer une copie"]')!.click());
+    await flush();
+    expect(host.textContent).toContain("Ce fichier n'est plus là.");
+    expect(host.textContent).not.toContain("the linked file is unavailable");
+    expect(host.querySelector("[data-file-link-failed]")?.getAttribute("title")).toBe("Ce fichier n'est plus là.");
+    expect(host.querySelector(".text-danger, [role='alert']")).toBeNull();
+  });
+
+  it("says the person's computer is offline when the server cannot reach it", async () => {
+    delete (window as unknown as { ogb?: unknown }).ogb;
+    serverAnswers(503);
+    const host = await render(said);
+    await act(async () => host.querySelector<HTMLButtonElement>('button[title="Enregistrer une copie"]')!.click());
+    await flush();
+    expect(host.textContent).toContain("Ton ordinateur est hors ligne pour l'instant.");
+    expect(host.textContent).not.toContain("the linked file is unavailable");
+  });
+});

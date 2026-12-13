@@ -8,7 +8,8 @@
 //
 // #3581: threads off, a notice another bot's thread surfaced ("Message from
 // <bot>: #title") is the names line of every trace between bots.
-import { openThread, useStore, type Message } from "@/state/store";
+import { openThread, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { t } from "@/lib/i18n";
 import { navigationTargetGone } from "@/lib/dead-thread-chips";
@@ -45,7 +46,8 @@ export function ThreadReceiptRow({ message }: { message: Message }) {
 }
 
 export function ThreadChip({ message }: { message: Message }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "groups", "selectedId");
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const ref = message.threadRef;
   const tool = message.tool;

@@ -85,7 +85,7 @@ type TeamMemoryFile = z.infer<typeof fileSchema>;
 const emptyFile = (): TeamMemoryFile => ({ version: 1, sections: Object.create(null) });
 
 // Like every other bot-written memory, secrets are masked before an entry
-// is stored or shown (port de OpenMausBot #2856).
+// is stored or shown (port de l'amont).
 const clean = (value: unknown, max: number): string => (typeof value === "string" ? redactSecretsInText(value).replace(/\s+/g, " ").trim().slice(0, max + 1) : "");
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 

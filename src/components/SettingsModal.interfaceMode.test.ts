@@ -48,10 +48,12 @@ describe("Settings shows Advanced", () => {
     expect(dev).not.toContain('aria-label="Advanced mode"');
     expect(dev).toContain('data-settings-card="developer.conversation"');
     fixture.section = "general";
-    // #4457: Models and Developer are Providers and Updates sub-pages
-    for (const id of ["providers", "usage", "computer", "updates"]) {
+    // #4457: Models and Developer are sub-pages. Updated for D-20261211-004: the six pages; Providers,
+    // Computer and Updates are no pages of their own any more (Account, Bot and Permissions, General).
+    for (const id of ["account", "usage", "bot", "security"]) {
       expect(html, id).toContain(`<option value="${id}"`);
     }
+    for (const id of ["providers", "computer", "updates"]) expect(html, id).not.toContain(`<option value="${id}"`);
   });
 
   it("uses Advanced when Simple was previously stored", () => {
@@ -60,11 +62,12 @@ describe("Settings shows Advanced", () => {
     expect(html).not.toContain('data-settings-card="general.advancedFold"');
     expect(html).toContain('data-settings-card="general.advanced"');
     expect(html).not.toContain("data-settings-scope");
-    // #4457: the same seven pages for legacy Simple preferences
-    for (const id of ["connections", "connectedApps", "account", "appearance", "engines", "voice"]) {
+    // #4457: the same pages for legacy Simple preferences. Updated for D-20261211-004: the six pages
+    // (Account and Bot are pages; Computer, Providers and Updates are not).
+    for (const id of ["connections", "connectedApps", "appearance", "engines", "voice", "computer", "providers", "updates"]) {
       expect(html, id).not.toContain(`<option value="${id}"`);
     }
-    for (const id of ["general", "computer", "security", "credentials", "providers", "updates"]) {
+    for (const id of ["general", "account", "bot", "security", "credentials"]) {
       expect(html, id).toContain(`<option value="${id}"`);
     }
     // 2026-10-15: Usage (the person's own plan and cost) remains available
@@ -83,7 +86,8 @@ describe("Settings shows Advanced", () => {
     expect(dev).not.toContain('aria-label="Advanced mode"');
     expect(dev).toContain('data-settings-card="developer.conversation"');
     fixture.section = "general";
-    for (const id of ["providers", "usage", "computer", "updates"]) {
+    // Updated for D-20261211-004: the six pages
+    for (const id of ["account", "usage", "bot", "security"]) {
       expect(html, id).toContain(`<option value="${id}"`);
     }
     // Integrations is no longer an entry: it is part of Models and voice.

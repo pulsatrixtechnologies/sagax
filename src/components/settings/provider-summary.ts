@@ -18,6 +18,9 @@ export interface ProviderSummary {
   tone: "neutral" | "warning";
 }
 
+/** The plans the person's accounts report, by engine instance (#6870). */
+export type AccountPlans = ReadonlyMap<string, string>;
+
 const modelsWords = (count: number, where: "computer" | "server") =>
   where === "computer"
     ? t(count === 1 ? "providers.summary.computerModelOne" : "providers.summary.computerModels", { count })
@@ -72,6 +75,17 @@ export function providerSummary(group: ProviderGroup, botsThere = false): Provid
 /** The accounts of a provider whose sign-in expired. */
 function expiredAccounts(group: ProviderGroup): ProviderRow[] {
   return group.rows.filter((row) => row.kind === "account" && row.state === "reconnect");
+}
+
+/** The second login shares the primary instance id, but the usage report
+ * only identifies the primary login. Never borrow its plan. */
+export function accountPlan(row: ProviderRow, plans: AccountPlans): string | null {
+  if (row.kind !== "account" || row.state !== "connected" || row.slot) return null;
+  for (const instanceId of row.instanceIds) {
+    const plan = plans.get(instanceId);
+    if (plan) return plan;
+  }
+  return null;
 }
 
 /** The actions a row of the list may carry: the first step of a provider

@@ -1,12 +1,12 @@
 import { useEffect, useId, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Check, Minus, Pause, Plus, Trash2 } from "lucide-react";
 import { botLabel } from "@/lib/human-label";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { api, useStoreOptional } from "@/state/store";
 import { PERSON_APPROVAL_MODES, type PersonApprovalMode } from "../../../shared/approval-mode";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { PILL, PillSelect, SettingsGroup, SettingsNotice } from "../SettingsPrimitives";
+import { PillSelect, SettingsGroup, SettingsNotice } from "../SettingsPrimitives";
 import type { OwnerRuleRow } from "../bot-settings/OwnerPermissionsCard";
 import { ApprovalRuleDraft } from "./ApprovalRuleDraft";
 import { myRulesInOrder } from "./MyApprovalRules";
@@ -21,10 +21,13 @@ const MODE_HINTS = {
   auto: "approvalRules.mode.autoHint",
   full: "approvalRules.mode.fullHint",
 } as const;
+// M-20261211-002, D-20261211-004: the reference's Exceptions, one card each:
+// Ask first (orange pause), Never ask (green check), then Sagax's Always
+// refuse (red), with the same rules as before (same data, new look).
 const SECTIONS = [
-  { behavior: "ask", title: "approvalRules.section.ask", hint: "approvalRules.section.askHint" },
-  { behavior: "allow", title: "approvalRules.section.allow", hint: "approvalRules.section.allowHint" },
-  { behavior: "deny", title: "approvalRules.section.deny", hint: "approvalRules.section.denyHint" },
+  { behavior: "ask", title: "approvalRules.card.ask", hint: "approvalRules.section.askHint", dot: "bg-warning", Glyph: Pause },
+  { behavior: "allow", title: "approvalRules.card.allow", hint: "approvalRules.section.allowHint", dot: "bg-success", Glyph: Check },
+  { behavior: "deny", title: "approvalRules.section.deny", hint: "approvalRules.section.denyHint", dot: "bg-danger", Glyph: Minus },
 ] as const;
 
 function DefaultApprovalMode() {
@@ -59,10 +62,11 @@ function DefaultApprovalMode() {
   }
 
   return (
-    <SettingsGroup groupId="approval-mode">
+    // the reference's Approvals: a Review mode row, its grey line, the dropdown pill
+    <SettingsGroup title={t("approvalRules.mode.title")} groupId="approval-mode">
       <div data-approval-mode="" className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-3.5 py-3">
         <div className="min-w-0 flex-1 basis-48">
-          <h3 className="text-[13px] text-ink">{t("approvalRules.mode.title")}</h3>
+          <h4 className="text-[13px] text-ink">{t("approvalRules.mode.row")}</h4>
           {mode && <p className="text-[13px] text-ink-secondary">{t(MODE_HINTS[mode])}</p>}
         </div>
         <PillSelect value={mode ?? undefined} ariaLabel={t("approvalRules.mode.title")} disabled={mode === undefined || busy}
@@ -117,46 +121,61 @@ export function ApprovalRulesSections() {
   const ordered = myRulesInOrder(rules ?? [], botName);
 
   return (
-    <div data-settings-card="security.rules" data-approval-rules-sections="" className="flex min-w-0 flex-col gap-5">
+    <div data-settings-card="security.rules" data-approval-rules-sections="" className="flex min-w-0 flex-col gap-3">
       <DefaultApprovalMode />
       {error && <SettingsNotice tone="danger">{error}</SettingsNotice>}
       {!error && !rules && <p className="px-3.5 text-[13px] text-ink-secondary" role="status">{t("common.checking")}</p>}
-      {rules && SECTIONS.map(({ behavior, title, hint }) => {
-        const rows = ordered.filter((rule) => rule.behavior === behavior);
-        return (
-          <section key={behavior} data-settings-group={`approval-rules-${behavior}`}
-            aria-labelledby={`${headingId}-${behavior}`} className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3.5">
-              <div className="min-w-0">
-                <h3 id={`${headingId}-${behavior}`} className="text-[13px] text-ink-secondary">{t(title)}</h3>
-                <p className="text-[13px] text-ink-tertiary">{t(hint)}</p>
-              </div>
-              <button type="button" data-add-rule={behavior} className={PILL} aria-expanded={adding === behavior}
-                disabled={adding !== undefined} onClick={() => setAdding(behavior)}>{t("approvalRules.section.add")}</button>
-            </div>
-            {adding === behavior && <ApprovalRuleDraft key={behavior} behavior={behavior} bots={ownBots} onClose={() => setAdding(undefined)} onSaved={add} />}
-            {rows.length > 0 && (
-              <SettingsGroup groupId={`approval-rule-rows-${behavior}`}>
-                <ul className="m-0 max-h-[340px] list-none overflow-y-auto p-0">
-                  {rows.map((rule) => (
-                    <li key={rule.id} data-my-rule-row={rule.behavior}
-                      className="group/rule flex min-w-0 items-center gap-3 px-3.5 py-2.5 [&+li]:border-t [&+li]:border-border">
-                      <div className="min-w-0 flex-1 break-words text-[13px] leading-[18px] text-ink">
-                        {rule.description}
-                        {rule.botId !== null && <span className="block text-ink-secondary">{botName(rule.botId)}</span>}
+      {rules && (
+        <section aria-labelledby={`${headingId}-exceptions`} data-settings-group="approval-exceptions" className="flex min-w-0 flex-col gap-2">
+          <h3 id={`${headingId}-exceptions`} className="px-3.5 text-[13px] leading-[18px] text-ink-secondary">{t("settings.permissions.exceptions")}</h3>
+          <div className="flex min-w-0 flex-col gap-3">
+            {SECTIONS.map(({ behavior, title, hint, dot, Glyph }) => {
+              const rows = ordered.filter((rule) => rule.behavior === behavior);
+              return (
+                <SettingsGroup key={behavior} groupId={`approval-rules-${behavior}`}>
+                  <div data-exception-head={behavior} className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+                    <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full text-app ${dot}`}>
+                      <Glyph size={11} strokeWidth={3} />
+                    </span>
+                    <div className="min-w-0">
+                      <h4 id={`${headingId}-${behavior}`} className="text-[14px] leading-5 text-ink">{t(title)}</h4>
+                      <p className="text-[13px] leading-[18px] text-ink-secondary">{t(hint)}</p>
+                    </div>
+                  </div>
+                  {rows.length > 0 && (
+                    <ul aria-labelledby={`${headingId}-${behavior}`} className="m-0 max-h-[340px] list-none overflow-y-auto p-0">
+                      {rows.map((rule) => (
+                        <li key={rule.id} data-my-rule-row={rule.behavior}
+                          className="group/rule flex min-w-0 items-center gap-3 px-3.5 py-2.5 [&+li]:border-t [&+li]:border-[var(--settings-card-line)]">
+                          <div className="min-w-0 flex-1 break-words text-[13px] leading-[18px] text-ink">
+                            {rule.description}
+                            {rule.botId !== null && <span className="block text-ink-secondary">{botName(rule.botId)}</span>}
+                          </div>
+                          <button type="button" aria-label={t("botPanel.rules.remove")} title={t("botPanel.rules.remove")} onClick={() => setRemoving(rule)}
+                            className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-hover hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 opacity-0 focus-visible:opacity-100 group-hover/rule:opacity-100 touch:opacity-100">
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {adding === behavior
+                    ? <ApprovalRuleDraft key={behavior} inline behavior={behavior} bots={ownBots} onClose={() => setAdding(undefined)} onSaved={add} />
+                    : (
+                      <div className="px-1.5 py-1">
+                        <button type="button" data-add-rule={behavior} aria-expanded={false} disabled={adding !== undefined} onClick={() => setAdding(behavior)}
+                          className="flex min-h-[44px] items-center gap-2 rounded-full px-2 text-[14px] leading-5 text-ink transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:text-ink-tertiary disabled:hover:bg-transparent motion-reduce:transition-none md:min-h-9">
+                          <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+                          {t("approvalRules.section.add")}
+                        </button>
                       </div>
-                      <button type="button" aria-label={t("botPanel.rules.remove")} title={t("botPanel.rules.remove")} onClick={() => setRemoving(rule)}
-                        className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-hover hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 opacity-0 focus-visible:opacity-100 group-hover/rule:opacity-100 touch:opacity-100">
-                        <Trash2 size={14} aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </SettingsGroup>
-            )}
-          </section>
-        );
-      })}
+                    )}
+                </SettingsGroup>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <ConfirmDialog open={Boolean(removing)} title={t("botPanel.rules.removeTitle")} body={removing?.description ?? ""}
         confirmLabel={t("botPanel.rules.remove")} tone="danger" onCancel={() => setRemoving(undefined)}
         onConfirm={() => { if (removing) void remove(removing); setRemoving(undefined); }} />

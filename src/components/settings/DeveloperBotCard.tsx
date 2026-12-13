@@ -22,7 +22,8 @@ import {
   type SemanticRecallStatus,
 } from "@/lib/memory";
 import { readableError } from "@/lib/plain-error";
-import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
+import { api, type Bot, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 import { AlwaysAllowedCard, WorkingFolder } from "../bot-settings/AccessSection";
 import { BotEventSubscriptions } from "../bot-settings/BotEventSubscriptions";
@@ -35,7 +36,7 @@ import { CompactRow, DescribedRow, PillSelect, PRIMARY_PILL, SettingsGroup, Swit
 import { canEditConfig } from "@/lib/viewer";
 
 export function DeveloperBotCard() {
-  const { state } = useStore();
+  const state = useStoreFields("bots");
   const bots = state.bots.filter((bot) => !bot.hidden);
   const requested = useDeveloperBotRequest();
   const [chosen, setChosen] = useState<string | null>(null);
@@ -72,7 +73,7 @@ export function DeveloperBotCard() {
 
 /** The chosen bot's technical cards, each under its own grey label. */
 function DeveloperBotSections({ bot }: { bot: Bot }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const derived = useBotSettingsDerived(bot);
   return (
     <>
@@ -91,7 +92,8 @@ function DeveloperBotSections({ bot }: { bot: Bot }) {
  * own record, deleted here, read on the Memory page) and the embeddings
  * endpoint of recall by meaning. */
 function DeveloperMemoryCards({ bot }: { bot: Bot }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const confirm = useConfirm();
   const [overview, setOverview] = useState<MemoryOverview | null>(null);
   const [semantic, setSemantic] = useState<SemanticRecallStatus | null>(null);

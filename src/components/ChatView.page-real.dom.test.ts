@@ -31,21 +31,21 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** Every observed element reports this width; `resize` changes it. */
-const observed = vi.hoisted(() => ({ width: 1280, targets: new Set<Element>(), callbacks: new Map<Element, () => void>() }));
+const observed = vi.hoisted(() => ({ width: 1280, targets: new Map<Element, TestResizeObserver>() }));
 class TestResizeObserver {
-  constructor(private readonly callback: () => void) {}
+  constructor(readonly callback: ResizeObserverCallback) {}
   observe(target: Element) {
-    observed.targets.add(target);
-    observed.callbacks.set(target, this.callback);
+    observed.targets.set(target, this);
   }
-  unobserve(target: Element) { observed.targets.delete(target); observed.callbacks.delete(target); }
+  unobserve(target: Element) { observed.targets.delete(target); }
   disconnect() {
-    for (const [target, callback] of observed.callbacks) if (callback === this.callback) { observed.targets.delete(target); observed.callbacks.delete(target); }
+    for (const [target, observer] of observed.targets) if (observer === this) this.unobserve(target);
   }
 }
 
 const { ChatView } = await import("./ChatView");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
+const { REDUCED_FADE_MS } = await import("./MenuMotion");
 const { closePagePanel, openPage, resetOpenPage, registerPagePanelHost } = await import("@/lib/open-page");
 const { setLocale, t } = await import("@/lib/i18n");
 setLocale("en");
@@ -110,8 +110,24 @@ async function frames() {
 }
 async function resize(width: number) {
   observed.width = width;
-  await act(async () => { for (const target of observed.targets) observed.callbacks.get(target)?.(); });
+  // The composer now reads its width from the observer entry to avoid a layout on each key.
+  await act(async () => {
+    for (const [target, observer] of observed.targets) {
+      const contentRect = target.getBoundingClientRect();
+      observer.callback([{ target, contentRect } as ResizeObserverEntry], observer);
+    }
+  });
 }
+// Without View Transitions the reader stays painted but inert through the
+// shared fade. Wait for its removal before checking focus or opening another.
+async function finishPageExit() {
+  expect(panel()?.inert).toBe(true);
+  expect(panel()?.getAttribute("aria-hidden")).toBe("true");
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, REDUCED_FADE_MS)); });
+  await frames();
+  expect(panel()).toBeNull();
+}
+
 async function openTheCard() {
   const button = container.querySelector<HTMLButtonElement>(`[data-page-card="${pageId}"] [data-page-open]`)
     ?? container.querySelector<HTMLButtonElement>(`[data-page-card="${pageId}"] button`);
@@ -229,7 +245,7 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
     await openTheCard();
     const opener = container.querySelector<HTMLElement>(`[data-page-card="${pageId}"] [data-page-open]`);
     await act(async () => { container.querySelector<HTMLButtonElement>("[data-page-close]")!.click(); });
-    await frames();
+    await finishPageExit();
     expect(panel()).toBeNull();
     expect(host().hasAttribute("data-page-cover")).toBe(false);
     expect(chatColumn().hasAttribute("inert")).toBe(false);
@@ -251,7 +267,7 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
     expect(container.querySelector("[data-page-more]")).not.toBeNull();
     dispatched = [];
     await act(async () => { close.click(); });
-    await frames();
+    await finishPageExit();
     expect(panel()).toBeNull();
     // this bot's conversation is on screen again, with the card that opened the page
     expect(container.querySelector(`[data-page-card="${pageId}"]`)).not.toBeNull();
@@ -276,33 +292,37 @@ describe("a page opened from its card in the real ChatView (stage default)", () 
       input().dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    await frames();
+    await finishPageExit();
     expect(panel()).toBeNull();
   });
 });
 
-// the chat toggle of the page's top bar (#4099), no longer in « ⋯ »
-const chatToggle = () => container.querySelector<HTMLButtonElement>("[data-page-header] button[data-page-chat-toggle]");
+// D-20261211-020: the conversation toggle is a checked Options row.
+const chatToggle = () => document.querySelector<HTMLButtonElement>("[role=menu] button[data-page-chat-toggle]");
+async function openOptions() {
+  await act(async () => { container.querySelector<HTMLButtonElement>("button[data-page-more]")!.click(); });
+}
+
+async function showConversation() {
+  await openOptions();
+  expect(chatToggle()?.textContent).toBe(t("pages.showConversation"));
+  await act(async () => { chatToggle()!.click(); });
+}
 
 describe("the optional side conversation", () => {
-  async function showConversation() {
-    expect(chatToggle()?.getAttribute("aria-label")).toBe(t("pages.showConversation"));
-    await act(async () => { chatToggle()!.click(); });
-  }
-
-  it("is in the top bar, not in « ⋯ »", async () => {
+  it("offers one toggle in Options", async () => {
     await openTheCard();
-    expect(chatToggle()).not.toBeNull();
-    await act(async () => { container.querySelector<HTMLButtonElement>("button[data-page-more]")!.click(); });
-    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((node) => node.textContent ?? "");
-    expect(items.some((text) => text.includes(t("pages.showConversation")) || text.includes(t("pages.hideConversation")))).toBe(false);
+    expect(chatToggle()).toBeNull();
+    await openOptions();
+    expect(document.querySelectorAll("[data-page-chat-toggle]")).toHaveLength(1);
   });
 
   it("puts the transcript beside the page on a wide host, with the composer in it, and the same button hides it", async () => {
     await openTheCard();
     await showConversation();
-    expect(chatToggle()?.getAttribute("aria-pressed")).toBe("true");
-    expect(chatToggle()?.getAttribute("aria-label")).toBe(t("pages.hideConversation"));
+    await openOptions();
+    expect(chatToggle()?.getAttribute("aria-checked")).toBe("true");
+    expect(chatToggle()?.textContent).toBe(t("pages.hideConversation"));
     expect(panel()?.getAttribute("data-page-surface-mode")).toBe("beside");
     expect(host().hasAttribute("data-page-beside")).toBe(true);
     expect(chatColumn().hasAttribute("inert")).toBe(false);
@@ -314,7 +334,8 @@ describe("the optional side conversation", () => {
     expect(chatColumn().className).toContain("order-2");
     await act(async () => { chatToggle()!.click(); });
     expect(panel()?.getAttribute("data-page-surface-mode")).toBe("stage");
-    expect(chatToggle()?.getAttribute("aria-pressed")).toBe("false");
+    await openOptions();
+    expect(chatToggle()?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("falls back to covering when this host (a split pane) gets narrow, then comes back", async () => {
@@ -332,14 +353,15 @@ describe("the optional side conversation", () => {
     for (const width of [700, 390]) {
       await resize(width);
       await openTheCard();
+      await openOptions();
       expect(chatToggle()).toBeNull();
       expect(document.querySelector("[data-page-download]")).toBeNull();
       expect(document.querySelector("[data-page-pin-bar]")).not.toBeNull();
-      await act(async () => { container.querySelector<HTMLButtonElement>("button[data-page-more]")!.click(); });
       expect(document.querySelectorAll("[data-page-download-item]")).toHaveLength(1);
-      expect(document.querySelector("[data-page-pin-bar-item]")).toBeNull();
+      expect(document.querySelectorAll("[data-page-pin-bar]")).toHaveLength(1);
       expect(host().hasAttribute("data-page-cover")).toBe(true);
       await act(async () => { closePagePanel(); });
+      await finishPageExit();
     }
   });
 });
@@ -392,7 +414,7 @@ describe("split views and live version cards", () => {
     };
     await draw();
     await openTheCard();
-    await act(async () => { chatToggle()!.click(); });
+    await showConversation();
     const chip = container.querySelector<HTMLElement>('[data-testid="bot-exchange-chip"]');
     expect(chip).not.toBeNull();
     const opener = chip!.matches("button") ? chip! : chip!.querySelector<HTMLElement>("button")!;

@@ -24,6 +24,8 @@ export type AgentCardResult =
       pageId?: string;
       version?: number;
       conversationOnly?: true;
+      /** [D-20261210-032] Present only while the organization keeps public links closed. */
+      publicLinksOff?: true;
       /** #3488: propose_page, the stored source's size in bytes and SHA-256. */
       bytes?: number;
       sha256?: string;

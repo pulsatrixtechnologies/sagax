@@ -7,7 +7,7 @@ export const PAGE_TOOL_DEFINITIONS = [
   {
     name: "propose_page",
     description:
-      "Make or revise the Sagax page for any app, page or artifact asked for (report, dashboard, site, tool): private until the person shares or publishes it on its card. One that must refresh itself while private: save_artifact. kind html: one complete document; markdown: text; presentation: Markdown slides split by --- lines; kind design: mockups, app screens, a prototype, HTML whose <section data-screen=\"Name\" data-device=\"phone|tablet|desktop\"> are screens on a canvas, styled with design system tokens (var(--accent), var(--bg), var(--fg); guide designs). Has Sagax's theme: no hard-coded colors or fonts. Use --background, --primary, --font-sans, --radius and .btn, .input, .card. Invent colors only when the person asks for their own design. Sandboxed, no network: inline everything (data: URIs). content or path, not both. Read back with page_comments action source. Shared votes in html: window.sagax.page (ready, get, set(key, v) (null clears), subscribe, entry, me(), canWrite(key)); writers per key: <script type=application/sagax-state+json>{\"vote:*\":\"anyone\"}</script>: anyone (public link), signed_in (default), editors, owner. Not in rooms.",
+      "Make or revise the Sagax page for any app, page or artifact asked for (report, dashboard, site, tool): private until the person shares or publishes it on its card. To refresh it from a source while private (html): source, interval_seconds. kind html: one complete document; markdown: text; presentation: Markdown slides split by --- lines; kind design: mockups, app screens, a prototype, HTML whose <section data-screen=\"Name\" data-device=\"phone|tablet|desktop\"> are screens on a canvas, styled with design system tokens (var(--accent), var(--bg), var(--fg); guide designs). Has Sagax's theme: no hard-coded colors or fonts. Use --background, --primary, --font-sans, --radius and .btn, .input, .card. Invent colors only when the person asks for their own design. Sandboxed, no network: inline everything (data: URIs). content or path, not both. Read back with page_comments action source. Shared votes in html: window.sagax.page (ready, get, set(key, v) (null clears), subscribe, entry, me(), canWrite(key)); writers per key: <script type=application/sagax-state+json>{\"vote:*\":\"anyone\"}</script>: anyone (public link), signed_in (default), editors, owner. Not in rooms.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -27,9 +27,27 @@ export const PAGE_TOOL_DEFINITIONS = [
         },
         design_system: { type: "string", maxLength: 60, description: "kind design: sagax (default), minimal, editorial, clean, modern or a saved one; with design_tokens, its name." },
         design_tokens: { type: "string", description: "kind design: the person's CSS :root block from their code; saved and applied." },
+        source: {
+          type: "object",
+          description: "Re-run each interval, no turn of yours: {kind:\"tool\",tool,args} (a read tool) or {kind:\"command\",command} (read-only, prints JSON); one needing approval is blocked; null removes it. The page reads window.sagax.data, window.sagax.onData(fn).",
+          properties: { kind: { type: "string", enum: ["tool", "command"] }, tool: { type: "string" }, args: { type: "object" }, command: { type: "string" } },
+          required: ["kind"],
+        },
+        interval_seconds: { type: "integer", minimum: 30, maximum: 86400 },
+        paused: { type: "boolean", description: "With page_id: stop or resume its refresh." },
       },
       required: ["title", "kind"],
     },
+  },
+  {
+    name: "list_pages",
+    description: "Your pages for this conversation's person: id, title, state, and the source and refresh of one that refreshes itself.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
+  {
+    name: "delete_page",
+    description: "Delete one of your pages for this conversation's person.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { page_id: { type: "string" } }, required: ["page_id"] },
   },
   {
     name: "page_comments",

@@ -25,7 +25,7 @@
 // once it has stayed so for `stallMs`, `unheld.free` frees it.
 //
 // A shell command whose processes keep using CPU is working, not silent,
-// however long it runs (port of OpenMausBot #5585); a turn whose engine
+// however long it runs (port of upstream); a turn whose engine
 // process has exited waits only `engineExitStallMs` (port of #5967).
 import { processAlive } from "../browser/browser-processes.ts";
 import type { ProviderAdapter, RuntimeEvent } from "../contracts.ts";

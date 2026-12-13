@@ -37,6 +37,7 @@ export const PROPOSAL_CATEGORY = "SAGAX_PROPOSAL";
 export const OPEN_CATEGORY = "SAGAX_OPEN";
 
 export interface PushMessage {
+  silent?: boolean;
   kind: PushKind;
   /** The person it is for (principal id). */
   personId: string;
@@ -412,7 +413,7 @@ export function buildApnsRequest(input: {
     "content-available": 1,
     category: pushCategory(message),
   };
-  if (sound) aps.sound = sound;
+  if (sound && !message.silent) aps.sound = sound;
   if (message.threadId) aps["thread-id"] = message.threadId;
   if (message.kind === "nudge" || message.kind === "approval") aps["interruption-level"] = "time-sensitive";
   // The Notification Service Extension turns this into a communication

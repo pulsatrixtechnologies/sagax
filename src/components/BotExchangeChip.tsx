@@ -21,7 +21,7 @@ import { CHAT_UNDER_BAR_PAD, ChatBottomEdge, ChatHeaderBar } from "./ChatHeaderB
 import { WindowCloseButton } from "./WindowCloseButton";
 import { PILL } from "./SettingsPrimitives";
 import { getExchangeColumnHost, setExchangeColumnHost, subscribeExchangeColumnHost } from "@/lib/exchange-column-host";
-import { ChatMarkdown } from "./ChatMarkdown";
+import { ChatMarkdown, CODE_BUBBLE_COLLAPSE_LINES } from "./ChatMarkdown";
 import { ClusterLabel } from "./ClusterLabel";
 import { MessageBoundary } from "./MessageBoundary";
 import { ExpandableText } from "./ExpandableText";
@@ -81,12 +81,12 @@ export function avatarBot(party: ExchangeParty, bots?: readonly Bot[]): { name: 
 }
 
 /** Centered quiet date, the first line of a visible cluster. */
-export function TranscriptDate({ at }: { at: number }) {
+export function TranscriptDate({ at, now = Date.now() }: { at: number; now?: number }) {
   return (
     <div data-testid="transcript-date" className="py-3 text-center text-[13px] text-ink-secondary">
       {transcriptDateLabel(
         at,
-        Date.now(),
+        now,
         { today: t("chat.day.today"), yesterday: t("chat.day.yesterday") },
         activeLocale(),
         formatTime(at),
@@ -383,7 +383,7 @@ export function ExchangeSheet({
                     title={new Date(message.at).toLocaleString(activeLocale())}
                   >
                     <MessageBoundary fallbackText={text}>
-                      <ChatMarkdown text={text} botId={speaker.id} />
+                      <ChatMarkdown text={text} botId={speaker.id} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} />
                     </MessageBoundary>
                   </div>
                   {!end && time}

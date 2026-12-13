@@ -34,7 +34,7 @@ import {
   usePersonEngineReadiness,
   type PersonEngineReadiness,
 } from "@/lib/org-engine-readiness";
-import { useStore } from "@/state/store";
+import { useStoreCommands } from "@/state/store-selector";
 import { PrimaryButton } from "./onboarding/beats/shared";
 
 /** "Contact your admin", with their names when the directory has them. */
@@ -44,7 +44,7 @@ export function contactAdminText(adminNames: readonly string[]): string {
 }
 
 function useRecheck() {
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   const [checking, setChecking] = useState(false);
   const recheck = useCallback(async () => {
     setChecking(true);
@@ -137,7 +137,7 @@ export function OrgEngineSetupBody({ readiness, onContinue }: { readiness: Perso
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{instance.displayName}</span>
                 <PaysWithLine engine={access} className="shrink-0 text-[11.5px]" />
-                <ChevronDown size={14} className={cn("shrink-0 text-ink-secondary transition-transform duration-200", expanded && "rotate-180")} aria-hidden="true" />
+                <ChevronDown size={14} className={cn("shrink-0 text-ink-secondary transition-transform duration-ui", expanded && "rotate-180")} aria-hidden="true" />
               </button>
               {expanded && (
                 <div className="mx-3.5 mb-3.5 rounded-lg bg-inset p-3">

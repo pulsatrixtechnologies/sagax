@@ -185,7 +185,7 @@ export class SavedStepsDispatch {
         await run.finished;
       },
       respondToRequest: async (threadId: string, requestId: string, decision: Parameters<ProviderAdapter["respondToRequest"]>[2]) => (asked.has(requestId)
-        ? approval.answer(requestId, decision.behavior, decision.message)
+        ? approval.answer(requestId, decision.behavior, decision.message, decision.always, decision.source)
         : adapter.respondToRequest(threadId, requestId, decision)),
       steer: async () => "refused" as const,
       hasSession: (threadId: string) => adapter.hasSession(threadId),

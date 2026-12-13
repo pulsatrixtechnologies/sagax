@@ -77,12 +77,20 @@ export interface ComparisonLabels {
   /** The row's plain text while no answer is preferred. */
   heading: string;
   preferred: string;
+  /** The card's shortened note (widget.comparison.truncated), in the card's language. */
+  shortened: string;
 }
 
 export function comparisonLabels(french: boolean): ComparisonLabels {
   return french
-    ? { prefer: "Préférer", stop: "Arrêter", title: "Comparaison des réponses", heading: "Comparaison des réponses", preferred: "Réponse préférée" }
-    : { prefer: "Prefer", stop: "Stop", title: "Answer comparison", heading: "Answer comparison", preferred: "Preferred answer" };
+    ? {
+      prefer: "Préférer", stop: "Arrêter", title: "Comparaison des réponses", heading: "Comparaison des réponses", preferred: "Réponse préférée",
+      shortened: "Réponse abrégée ici. Le texte complet est dans sa propre conversation.",
+    }
+    : {
+      prefer: "Prefer", stop: "Stop", title: "Answer comparison", heading: "Answer comparison", preferred: "Preferred answer",
+      shortened: "Answer shortened here. The whole text is in its own conversation.",
+    };
 }
 
 /** The tree whose buttons carry the card's actions: one Prefer per column, then Stop. The same

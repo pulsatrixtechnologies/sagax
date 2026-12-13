@@ -18,7 +18,7 @@
 // (server/sandbox/sandbox-stdio-mcp.ts), never on the host.
 import type { Duplex } from "node:stream";
 
-import { createLineSplitter } from "./mcp-bridge.ts";
+import { createStdioFrameReader } from "./stdio-frame-reader.ts";
 import { probeEnvironment, STDIO_PROBE_TIMEOUT_MS } from "./mcp-probe.ts";
 import type { TestResult } from "../org/org-admin-ops.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
@@ -91,67 +91,72 @@ function handshake(channel: Channel, secrets: string[], options: StdioTestOption
         fail("exited", "The command closed its input before the MCP handshake finished.");
       }
     };
-    const splitter = createLineSplitter((raw) => {
-      const line = raw.trim();
-      if (settled || !line) return;
-      let frame: Record<string, unknown>;
-      try {
-        const parsed: unknown = JSON.parse(line);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
-        frame = parsed as Record<string, unknown>;
-      } catch {
-        // A line that is not JSON-RPC (a banner on stdout): skipped.
-        return;
-      }
-      if (firstLine && typeof frame.sagaxStdioError === "string") {
-        const message = typeof frame.message === "string" ? frame.message : frame.sagaxStdioError;
-        fail("environment_refused", `The server environment could not start the command: ${scrub(message, secrets)}.`);
-        return;
-      }
-      if ((frame as { sagaxStdioEnded?: unknown }).sagaxStdioEnded === true) {
-        const ended = frame as { exitCode?: unknown; signal?: unknown; stderr?: unknown };
-        const why = formatStdioStartWhy({
-          ...(typeof ended.exitCode === "number" || ended.exitCode === null ? { exitCode: ended.exitCode as number | null } : {}),
-          ...(typeof ended.signal === "string" ? { signal: ended.signal } : {}),
-          ...(typeof ended.stderr === "string" ? { stderr: ended.stderr } : {}),
-        }, secrets);
-        fail("exited", `The command stopped before the MCP handshake finished (${why}).`);
-        return;
-      }
-      firstLine = false;
-      const hasId = frame.id !== undefined && frame.id !== null;
-      if (hasId && typeof frame.method === "string") {
-        // The server asks something of its client: not supported by a test.
-        send({ jsonrpc: "2.0", id: frame.id, error: { code: -32601, message: "Not supported by Sagax." } });
-        return;
-      }
-      if (frame.id === 1 && phase === "initialize") {
-        if (frame.error !== undefined) {
-          fail("handshake_refused", `The command refused the MCP initialize request: ${scrub(rpcMessage(frame.error), secrets)}.`);
+    // #6093: the shared frame reader, so a frame carrying U+2028/U+2029 or
+    // cut across chunks stays whole here as everywhere else.
+    const frames = createStdioFrameReader({
+      onFrame: (raw) => {
+        const line = raw.trim();
+        if (settled || !line) return;
+        let frame: Record<string, unknown>;
+        try {
+          const parsed: unknown = JSON.parse(line);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+          frame = parsed as Record<string, unknown>;
+        } catch {
+          // A line that is not JSON-RPC (a banner on stdout): skipped.
           return;
         }
-        if (!frame.result || typeof frame.result !== "object") {
-          fail("protocol", "The command answered initialize without a result.");
+        if (firstLine && typeof frame.sagaxStdioError === "string") {
+          const message = typeof frame.message === "string" ? frame.message : frame.sagaxStdioError;
+          fail("environment_refused", `The server environment could not start the command: ${scrub(message, secrets)}.`);
           return;
         }
-        phase = "tools/list";
-        send({ jsonrpc: "2.0", method: "notifications/initialized" });
-        send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
-        return;
-      }
-      if (frame.id === 2 && phase === "tools/list") {
-        if (frame.error !== undefined) {
-          fail("tools_refused", `The command refused to list its tools: ${scrub(rpcMessage(frame.error), secrets)}.`);
+        if ((frame as { sagaxStdioEnded?: unknown }).sagaxStdioEnded === true) {
+          const ended = frame as { exitCode?: unknown; signal?: unknown; stderr?: unknown };
+          const why = formatStdioStartWhy({
+            ...(typeof ended.exitCode === "number" || ended.exitCode === null ? { exitCode: ended.exitCode as number | null } : {}),
+            ...(typeof ended.signal === "string" ? { signal: ended.signal } : {}),
+            ...(typeof ended.stderr === "string" ? { stderr: ended.stderr } : {}),
+          }, secrets);
+          fail("exited", `The command stopped before the MCP handshake finished (${why}).`);
           return;
         }
-        const tools = (frame.result as { tools?: unknown } | undefined)?.tools;
-        if (!Array.isArray(tools)) {
-          fail("protocol", "The command did not return a valid MCP tools list.");
+        firstLine = false;
+        const hasId = frame.id !== undefined && frame.id !== null;
+        if (hasId && typeof frame.method === "string") {
+          // The server asks something of its client: not supported by a test.
+          send({ jsonrpc: "2.0", id: frame.id, error: { code: -32601, message: "Not supported by Sagax." } });
           return;
         }
-        const count = tools.filter((tool) => !!tool && typeof tool === "object" && typeof (tool as { name?: unknown }).name === "string").length;
-        finish({ ok: true, reason: null, label: count === 1 ? "The server answered with 1 tool." : `The server answered with ${count} tools.` });
-      }
+        if (frame.id === 1 && phase === "initialize") {
+          if (frame.error !== undefined) {
+            fail("handshake_refused", `The command refused the MCP initialize request: ${scrub(rpcMessage(frame.error), secrets)}.`);
+            return;
+          }
+          if (!frame.result || typeof frame.result !== "object") {
+            fail("protocol", "The command answered initialize without a result.");
+            return;
+          }
+          phase = "tools/list";
+          send({ jsonrpc: "2.0", method: "notifications/initialized" });
+          send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+          return;
+        }
+        if (frame.id === 2 && phase === "tools/list") {
+          if (frame.error !== undefined) {
+            fail("tools_refused", `The command refused to list its tools: ${scrub(rpcMessage(frame.error), secrets)}.`);
+            return;
+          }
+          const tools = (frame.result as { tools?: unknown } | undefined)?.tools;
+          if (!Array.isArray(tools)) {
+            fail("protocol", "The command did not return a valid MCP tools list.");
+            return;
+          }
+          const count = tools.filter((tool) => !!tool && typeof tool === "object" && typeof (tool as { name?: unknown }).name === "string").length;
+          finish({ ok: true, reason: null, label: count === 1 ? "The server answered with 1 tool." : `The server answered with ${count} tools.` });
+        }
+      },
+      onClose: () => undefined,
     });
     channel.listen({
       data: (chunk) => {
@@ -161,9 +166,9 @@ function handshake(channel: Channel, secrets: string[], options: StdioTestOption
           fail("protocol", "The command wrote more than 8 MB without finishing the MCP handshake.");
           return;
         }
-        splitter.push(chunk);
+        frames.write(chunk);
       },
-      ended: (detail) => fail("exited", `The command stopped before the MCP handshake finished (${detail}).`),
+      ended: (detail) => { frames.end(); fail("exited", `The command stopped before the MCP handshake finished (${detail}).`); },
       failed: (detail) => fail("spawn_failed", detail),
     });
     if (signal?.aborted) {

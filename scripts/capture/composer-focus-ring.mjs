@@ -67,7 +67,7 @@ try {
       }
 
       if (mode === "click") {
-        await page.locator('[data-tour="composer"] textarea').click({ force: true });
+        await page.locator('[data-tour="composer"] textarea:not([aria-hidden])').click({ force: true });
         await page.waitForTimeout(250);
       } else if (mode === "tab") {
         await page.locator("[data-focus-start]").focus();

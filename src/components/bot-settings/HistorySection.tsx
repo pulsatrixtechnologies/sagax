@@ -31,6 +31,7 @@ import { cachedDateFormat, niceTime } from "@/lib/schedule-label";
 import { utf8Bytes } from "@/lib/soul";
 import type { LocaleKey } from "@/locales";
 import { botVersions, sameWriter, versionComparison, versionRestorePlan, type BotVersion, type VersionWriter } from "../../../shared/bot-versions";
+import { lineEdits } from "../../../shared/line-diff";
 import { foldMoreLabel } from "../ShowMoreFold";
 
 const ACTOR: Record<string, LocaleKey> = {
@@ -123,23 +124,10 @@ export function lineDiff(then: string, now: string): DiffLine[] {
   if (a.length * b.length > 250_000) {
     return [...a.map((text) => ({ kind: "removed" as const, text })), ...b.map((text) => ({ kind: "added" as const, text }))];
   }
-  const lcs: number[][] = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => 0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) {
-      lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
-    }
-  }
-  const out: DiffLine[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) { out.push({ kind: "same", text: a[i]! }); i++; j++; }
-    else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) out.push({ kind: "removed", text: a[i++]! });
-    else out.push({ kind: "added", text: b[j++]! });
-  }
-  while (i < a.length) out.push({ kind: "removed", text: a[i++]! });
-  while (j < b.length) out.push({ kind: "added", text: b[j++]! });
-  return out;
+  return lineEdits(a, b).map((edit) => ({
+    kind: edit.tag === " " ? "same" as const : edit.tag === "-" ? "removed" as const : "added" as const,
+    text: edit.line,
+  }));
 }
 
 function shown(value: string, field: string): string {

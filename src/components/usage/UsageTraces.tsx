@@ -5,7 +5,7 @@
 // where it spent its time and its money, and expands to the per-turn trace.
 // The whole-ledger variant (fetchTraces) is for an admin console, not here.
 //
-// Port of OpenMausBot #3316 rebuilt on OUR ledger: no Cloud, no credit, no
+// Port of upstream rebuilt on OUR ledger: no Cloud, no credit, no
 // team plumbing. Human labels throughout; the bot and thread ids ride a Copy
 // button only, never shown as a UUID. Privacy: counters, time and
 // cost only, never a prompt, a message or a secret.

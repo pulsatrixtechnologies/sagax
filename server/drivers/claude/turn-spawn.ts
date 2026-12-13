@@ -37,7 +37,7 @@ export async function spawnClaudeSession(ctx: ClaudeTurnCtx): Promise<ClaudeTurn
 // byte-identical while those change, so a relaunch of this thread
 // (idle close, restart, a contract change) reads the conversation from
 // the provider's cache instead of writing it again (port of
-// OpenMausBot #3164). A legacy unsplit turn keeps its whole prompt.
+// upstream). A legacy unsplit turn keeps its whole prompt.
 const halves = promptHalves(turn);
 const launchSystem = halves.stable ?? turn.system;
 const launchVolatile = halves.stable !== null ? halves.volatile.trim() : "";
@@ -147,7 +147,11 @@ try {
     writeFileSync(authSettingsPath, JSON.stringify(settings), { mode: 0o600 });
   }
   if (sessionId) args.push("--resume", sessionId);
-  else args.push("--session-id", newSessionId!);
+  else {
+    args.push("--session-id", newSessionId!);
+    // Sagax titles conversations. Keep the launch-only name out of the process reuse key.
+    if (ctx.nameSession) args.push("--name", "Sagax");
+  }
   try {
     sessionConfigDirs.set(sessionId ?? newSessionId!, resolveClaudeConfigDir(undefined, env));
     if (sessionConfigDirs.size > 500) sessionConfigDirs.delete(sessionConfigDirs.keys().next().value!);
@@ -266,11 +270,14 @@ session.budget = warmResources.register({
   },
 });
 child.once("close", () => retireClosedWarmProcess(session.budget, child));
-// The contract a keep-warm ping replays. Never for a guest's turn.
+// The contract a keep-warm ping replays. Never for a guest's turn. Its
+// system prompt is the file this process was launched with (the stable half
+// of a split turn), byte for byte: the whole prompt never matched the
+// session's prefix, so every ping re-wrote the conversation [D-20261210-015].
 if (turn.guestConfined) warmContracts.delete(threadId);
 else {
   warmContracts.set(threadId, {
-    args: [...args], env: { ...env }, cwd, system: turn.system ?? null,
+    args: [...args], env: { ...env }, cwd, system: launchSystem || null,
     mcpServers: mcpConfigPath ? JSON.parse(JSON.stringify(mcpServers)) : null,
     settings: authSettingsPath ? JSON.parse(JSON.stringify(settings)) : null,
   });

@@ -6,6 +6,8 @@ import { toolChangesRules } from "../../shared/step-up.ts";
 import { mcpAllowKey } from "../../shared/approval-describe.ts";
 import { CONFIDENTIAL_CARD_REFUSED } from "../threads/confidential-threads.ts";
 import { DATA_DIR } from "../config.ts";
+import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
+import { chatUploadPaths, turnReadsOwnFiles } from "../own-file-reads.ts";
 import { join } from "node:path";
 import { realpathSync } from "node:fs";
 import {
@@ -351,6 +353,18 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // sent, staged in their own destination) needs no card, at any level,
       // from the owner's own turn; deny and ask rules, a safety hold and a
       // security key still come first (auto-approve.ts).
+      // Files already attached to this chat, archives included: the same own-files
+      // answer, still after an organization rule. A guest turn, an admin card
+      // and a call aimed at another computer still ask. This does not grant
+      // any other file.
+      const ownFilesRead = Boolean(asker && !guestDriven && !strictCard && !foreignDestination && (event.reads?.length || event.command) && turnReadsOwnFiles({
+        guest: false,
+        dataDir: DATA_DIR,
+        botId: asker.id,
+        ask: { command: event.command, reads: event.reads },
+        uploadPaths: chatUploadPaths(host.store?.messagesFor?.(event.threadId) ?? []),
+        store: ATTACHMENTS_DIR,
+      }));
       const attachmentRead = Boolean(ownDestination && asker && !strictCard && destinationOrigin === "owner" && ownAttachmentRead({
         tool: event.mcpTool ?? event.tool,
         input: typeof event.input === "string" ? event.input : undefined,
@@ -448,7 +462,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
           break;
         }
       }
-      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended });
+      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended });
       break;
     }
   }
@@ -457,7 +471,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
 /** The verdict half of request.opened: saved commands, custom and owner rules, then the card. */
 function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { pushMessage } = ctx;
-  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended } = s;
+  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended } = s;
       const command = permission && asker && event.requestId && !event.requiresExplicitApproval && event.command && !strictCard && !guestDriven
         ? host.commandAllowlistCandidate({ ...event.command, providerInstanceId: event.providerInstanceId ?? asker.modelSelection.instanceId })
         // #1098: a command in the person's own sandbox can be saved too
@@ -483,7 +497,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         : customReview?.decision;
       if (customDecision?.kind === "deny" && asker && event.requestId) {
         const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: "Refused by the person's rule." }).catch(host.reportBackgroundError);
+        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: "Refused by the person's rule.", source: "auto" }).catch(host.reportBackgroundError);
         const notice = customRuleNotice(customDecision);
         if (emailDraftRequest) host.patchEmailSend(event.threadId, emailDraftRequest, { status: "failed", error: `Refused by your rule "${customDecision.rule.when.slice(0, 120)}".` });
         pushMessage({
@@ -573,6 +587,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
             origin: asker ? host.ownWorkOrigin(asker, event.threadId, event.mcpTool ?? event.tool, event.input) : "other", stepUpRequired: selfAnswerStepUp
           }),
           ownAttachmentRead: attachmentRead,
+          ownFilesRead: ownFilesRead === true,
           ownComputerChoice: ownComputerChoice && !strictCard,
           ownReadOnlyCommand: readOnlyCommand,
           ...(perspicaxSelfKind && !strictCard && !foreignDestination && perspicaxSelfAnswerAt(perspicaxSelfKind, effectiveApprovalMode)
@@ -706,7 +721,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         : undefined;
       if (owner?.kind === "deny" && asker && event.requestId) {
         const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: "Refused by the owner's rule." }).catch(host.reportBackgroundError);
+        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: "Refused by the owner's rule.", source: "auto" }).catch(host.reportBackgroundError);
         pushMessage({ role: "bot", kind: "activity", tool: { name: `Refused ${event.summary.slice(0, 120)}: your rule "${owner.rule.description.slice(0, 120)}".`, ok: false } });
         appendDecision(host.DATA_DIR, {
           threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,

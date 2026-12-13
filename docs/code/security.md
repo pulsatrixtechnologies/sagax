@@ -14,7 +14,7 @@ server/auth/web-bot-auth.ts). On unless that person turns it off
 person's attached browser is not signed. One key per person on an
 organization server.
 
-## Local access hardened: port of OpenMausBot #2930 (2026-10-19)
+## Local access hardened: port of upstream (2026-10-19)
 
 Decision: PORT COMPLET of upstream a5f9183bc. Three walls, each with tests:
 
@@ -40,8 +40,17 @@ Decision: PORT COMPLET of upstream a5f9183bc. Three walls, each with tests:
   AKS sandbox) never the private network unless `browserEngine.egress.allow`.
   Meeting browsers keep WebRTC UDP. `agent_browser_read` with `url` refused.
   Refusals are appended to the bot's next browser result.
+- **Reads that hand out a stored secret need the desktop capability**
+  (`mutatingPublicRoute`): on a packaged desktop, a loopback GET of a webhook
+  address, a Local VM status, the detailed MCP server list (`GET
+  /api/mcp/servers`: each address and arguments as saved) or
+  the installed plugins (`GET /api/plugins/installed`: the same servers, each
+  address as saved) is refused 403 without the owner header. A bot's own acts
+  carry it (`server/index-leaves/performBotActRoute.ts`); a paired device reads
+  with its session. A person's own connections (`GET /api/me/capabilities`)
+  answer a session only, so a session-less local request reads none.
 - Tests: `server/auth/request-auth.e2e.test.ts` (real headless Chrome page cannot
-  create a bot), `server/browser/egress/hostile-pages.e2e.test.ts`,
+  create a bot; the MCP list and the installed plugins refused without the desktop's token), `server/browser/egress/hostile-pages.e2e.test.ts`,
   `companion/test/control.test.ts`. Docs: `docs/self-hosting.md#a-browser-signs-in`,
   `docs/browser-packaging.md#what-a-bots-browser-can-reach`.
 
@@ -363,7 +372,7 @@ Keep these rules:
 
 ## No phone-home
 
-Sagax contacts no service of the original OpenMausBot project and sends no
+Sagax contacts no service of the original upstream project and sends no
 telemetry. Keep these rules, each covered by a test:
 
 - Updates come only from our GitHub releases: `electron/update-feed.mjs` pins
@@ -478,7 +487,7 @@ before each run, satisfying the AgileBits code requirement on macOS, with a
 short environment.
 One-time codes are computed at fill time (`server/auth/totp.ts`).
 
-Logins that fill where you'd expect (2026-10-19, port of OpenMausBot #2929,
+Logins that fill where you'd expect (2026-10-19, port of upstream,
 #2725/#2726 and the sign-in request of #2707, on this vault: no second login
 store). `fill_credential` with `field: "login"` (`server/login-fill.ts`, the
 loop in `BrowserRuntime.loginHeld`) signs in in one call: it reads what the

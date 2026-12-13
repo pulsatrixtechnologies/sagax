@@ -1,7 +1,6 @@
 // @ts-nocheck
 /** postInputRequest (#1388). Pure move from server/index.ts. */
 import { deliverableNotification } from "../notify.ts";
-import { questionForRequester } from "../turns/bot-to-bot.ts";
 export type Host = Record<string, any>;
 
 export function createPostInputRequest(getHost: () => Host): any {
@@ -15,15 +14,14 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
   if (!bot) return;
   const full = question.trim() || "Your answer is needed to continue.";
   const parent = node.parentId ? host.coordinator.node(node.parentId) : undefined;
-  // #3503: a team bot's question to the bot of the same person that handed
-  // it the work is for that bot: the runtime wakes it with the question
-  // (its work view shows the step waiting). No card, no Today item, no
-  // pinned item and no notification for the person.
-  if (questionForRequester(node, parent, full, host.sameBotOwner)) return;
+  // D-20261210-019: when both bots are the same person's, the question is
+  // the person's all the same: this one card, notice, Today item, pinned
+  // card and reminder, as when the bots are two people's. #3503 kept it for
+  // the bot that handed the work over, and the work expired unseen.
   const title = host.store.taskByThread(bot.id, node.threadId)?.title ?? "Teammate work";
   const posted: Array<{ threadId: string; messageId: string }> = [];
   let fresh = 0;
-  const postTo = (target: HandoffView | undefined) => {
+  const postTo = (target: HandoffView | undefined, trackOnly = false) => {
     if (!target || posted.some((row) => row.threadId === target.threadId)) return;
     // Never into a room (its members may not read the waiting thread) nor a
     // confidential conversation; a room's own work answers in the room.
@@ -42,6 +40,7 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
         return;
       }
     }
+    if (trackOnly) return;
     fresh++;
     const message = host.store.appendMessage(target.threadId, {
       role: "bot", kind: "activity",
@@ -64,10 +63,13 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
     const own = host.botMainThread(bot.id) ?? bot.threadId;
     if (own && own !== node.threadId) postTo({ ...node, threadId: own, botId: bot.id, groupId: undefined });
   }
-  postTo(parent);
+  // M-20261211-008: when the sender is a bot of the same person, that card
+  // already reached them: no second card (one shown before only is tracked).
+  const once = posted.length > 0 && Boolean(parent && host.sameBotOwner(bot.id, parent.botId));
+  postTo(parent, once);
   // The requester's conversation is a bot-to-bot one: the person reads the
   // conversation the work started in.
-  if (parent && node.rootId !== parent.id) postTo(host.coordinator.node(node.rootId));
+  if (parent && node.rootId !== parent.id) postTo(host.coordinator.node(node.rootId), once);
   if (posted.length) host.openInputRequests.set(node.threadId, [...(host.openInputRequests.get(node.threadId) ?? []), ...posted].slice(-10));
   if (host.openInputRequests.size > 2_000) host.openInputRequests.delete(host.openInputRequests.keys().next().value!);
   if (restored && fresh === 0 && posted.length > 0) return;

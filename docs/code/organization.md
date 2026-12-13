@@ -434,6 +434,17 @@ Covered by `src/components/SettingsModal.orgCleanup.test.ts`,
   `server/routes/credential-vault.test.ts`,
   `server/perspicax/perspicax-org-routes.test.ts`, `server/org/org-admin-ops.test.ts`, C5
   in `server/org/org-admin-console.e2e.test.ts`.
+- Public pages (M-20261210-018, D-20261210-027, D-20261210-028): "Sagax
+  pages can be public" is the pages policy's `linkSharing`, set in the
+  Perspicax console (`POST /api/org/admin/settings { pagesLinkSharing }`,
+  read back in `org.pagesLinkSharing`, an `org.settings` audit row). On an
+  organization server that console is the only writer (D-20261210-031): the
+  Sagax app shows the switch read-only. A one-person server still writes it
+  with `PUT /api/admin/pages/policy`. One value in
+  `published-pages.json`. Off by default on an organization server,
+  existing ones included (server/pages/pages-policy.ts); a solo server
+  keeps it on. Details in docs/code/pages.md, "Public-link switch". Tests:
+  `server/pages/public-pages-org-setting.test.ts`.
 - The organization's engines from the Perspicax console (2026-11-25,
   #5351, `server/org/org-admin-engines.ts`, contract in
   `docs/org-admin-api.md`, "Engines"): six admin routes under

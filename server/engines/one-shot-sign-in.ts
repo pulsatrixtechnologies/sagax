@@ -18,6 +18,7 @@
 // refused turn shows when they talk to the bot. No chat card and no
 // notification of its own, ever.
 import type { TurnAccessInput } from "../contracts.ts";
+import { oneShotSkipped } from "./one-shot-skipped.ts";
 
 /** What a turn records of the account it ran on (turnAccessByThread). */
 export interface OneShotRanOn {
@@ -149,6 +150,8 @@ export function createOneShotSignIn<B extends OneShotBot, I extends OneShotInsta
           try { deps.signedIn?.(bot, instance, account.ranOn); } catch { /* the call's result still reaches its caller */ }
           return result;
         } catch (error) {
+          // D-20261210-017: no small model listed, so no call was made: nothing to log or renew
+          if (oneShotSkipped(error)) throw error;
           const message = error instanceof Error ? error.message : String(error);
           const verdict = deps.verdict(message);
           const refusal = limitOrPassing(verdict) ? null : deps.signInRefusal(bot, instance, account.ranOn, message);

@@ -543,7 +543,7 @@ itself.
 
 ### A browser signs in
 
-Port of OpenMausBot #2930 (2026-10-19). A browser never gets loopback trust,
+Port of upstream (2026-10-19). A browser never gets loopback trust,
 on any server: a request that carries the `Sec-Fetch-Site` or
 `Sec-Fetch-Dest` header (every browser sends them to a loopback address, and a
 page cannot remove them), or a WebSocket handshake with an `Origin`, needs a

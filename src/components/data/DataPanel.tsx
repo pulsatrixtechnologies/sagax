@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronDown, Database, History, Loader2, Maximize2, Minimize2, Pin } from "lucide-react";
 import { DATA_ROUTES, dataSheetKey, withDataThread, type DataRunRequest } from "../../../shared/data-surface";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { openThreadConfidential } from "@/lib/confidential-thread";
 import { t } from "@/lib/i18n";
 import { useColorScheme } from "@/lib/color-scheme";
@@ -37,13 +38,19 @@ export function DataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { 
 }
 
 function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: string; requestId: number } }) {
-  const { state, dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   // A confidential thread has a Data of its own, its owner's only
   // (server/data/scope.ts): every request names it, and its sheet is kept
   // apart from the bot's.
   const dataThread = openThreadConfidential(bot) ? bot.threadId : undefined;
   const sheetKey = dataSheetKey(bot.id, dataThread);
-  const sheet = state.dataSheets[sheetKey];
+  // What the panel shows of the store, and nothing else of it: a frame about anything but this sheet, its tables
+  // or the connection does not draw the panel again.
+  const { sheet, connected, dataTables } = useStoreSelector((current) => ({
+    sheet: current.dataSheets[sheetKey],
+    connected: current.connected,
+    dataTables: current.dataTables[sheetKey],
+  }), shallowEqual);
   const theme = useColorScheme();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
@@ -75,7 +82,7 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
   // The SQL the box last took from a result; a new revision makes it take `sql`.
   const [shown, setShown] = useState({ sql: "", revision: 0 });
   const requested = useRef<string | null | undefined>(undefined);
-  const previousConnection = useRef(state.connected);
+  const previousConnection = useRef(connected);
   const requestKey = requestedCard ? JSON.stringify([requestedCard.id, requestedCard.requestId]) : null;
   useEffect(() => {
     if (requestedCard) setSelection({ cardId: requestedCard.id });
@@ -97,17 +104,17 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
   useEffect(() => {
     // Reconcile cached sheets after a restart or missed frame, and retry an
     // explicit result request if the current cache does not contain it.
-    const reconnected = previousConnection.current === false && state.connected === true;
-    previousConnection.current = state.connected;
+    const reconnected = previousConnection.current === false && connected === true;
+    previousConnection.current = connected;
     const refresh = reconnected || requested.current === undefined || (requested.current !== requestKey && requestedCard && !sheet?.cards.some((card) => card.id === requestedCard.id));
     requested.current = requestKey;
     if (!refresh) return;
     setLoadError(null);
     dispatch({ type: "loadDataSheet", botId: bot.id, ...(dataThread ? { threadId: dataThread } : {}), onError: setLoadError });
-  }, [bot.id, dataThread, sheet, dispatch, requestKey, requestedCard?.id, state.connected]);
+  }, [bot.id, dataThread, sheet, dispatch, requestKey, requestedCard?.id, connected]);
 
   const cards = useMemo(() => cardsLatestFirst(sheet?.cards ?? []), [sheet?.cards]);
-  const tables = state.dataTables[sheetKey] ?? sheet?.sources ?? [];
+  const tables = dataTables ?? sheet?.sources ?? [];
   const selectedCard = selection ? cards.find((card) => card.id === selection.cardId) : null;
   const card = selection ? selectedCard ?? null : cards[0] ?? null;
   // The result the SQL box edits. A text result or an empty sheet has none,

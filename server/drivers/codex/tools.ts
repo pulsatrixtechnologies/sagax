@@ -159,7 +159,7 @@ s.handleServerRequest = (msg: any) => {
   // would be an unusable lie for flat clients.
   const choices =
     isQuestion && protocolQuestions ? questionChoices(protocolQuestions.map(({ question }) => question)) : undefined;
-  const finish = (behavior: "allow" | "deny" | "answer", message?: string, source: "user" | "timeout" | "system" = "user") => {
+  const finish = (behavior: "allow" | "deny" | "answer", message?: string, source: "user" | "auto" | "timeout" | "system" = "user") => {
     if (!s.asks.delete(requestId)) return;
     clearTimeout(timer);
     if (isQuestion) {

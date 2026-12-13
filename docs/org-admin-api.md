@@ -1178,6 +1178,21 @@ reports to a Primary Bot, written before its delivery rules. `detail` is the
 cause the person reads in the thread (redacted, at most 300 characters),
 never a message; a routine failure carries `routineId`.
 
+Room incidents recorded under D-20261212-007 are visible only to the
+report recipients who can still read the room. An administrator needs
+both conditions too. The role alone grants no room membership or access
+to another person's report. Older room rows without a recorded audience
+are visible only to current room readers, even if the row names the bot
+owner. A missing or unrecognized thread is hidden. Overview still counts
+failures by reason.
+For other incidents each row records the person whose conversation the
+thread is (the bot's owner for a thread that records no one). A member
+under the `own-bot` grant reads the rows of their own bots whose person is
+them: a run that failed in the conversation of a person the bot is shared
+with is not listed, title and thread id included (D-20261210-003). A private row
+written before 2026-12-10 records no person and is listed to administrators
+only. An administrator reads every confirmed private row.
+
 ## Settings
 
 | Method and path | Role | What |
@@ -1218,6 +1233,14 @@ The first time it is turned off, the levels members saved go back to Ask
 once; turning it on again brings none back. `null` in a
 policy list means any. `defaults` are the New bot defaults (engine, model,
 approval level).
+`pagesLinkSharing` (M-20261210-018, off until an admin turns it on,
+D-20261210-027): "Sagax pages can be public", whether a person may share a
+page with anyone who has the link, without signing in; written by `POST
+settings { pagesLinkSharing }`, the pages policy's `linkSharing`. On an
+organization server this console route is the only writer (D-20261210-031);
+the Sagax app shows the switch read-only ([pages](code/pages.md), "Public-link switch"). Off, the links
+of pages already public answer "no longer available" to a reader who is not
+signed in; on again, they work (D-20261210-028).
 
 ### `POST settings`
 
@@ -1302,7 +1325,7 @@ no call of a member is ever signed above their own role:
 
 | Grant kind | Routes | Answered |
 |---|---|---|
-| `own-bot` | `GET bots`, `GET bots/{id}`, `bots/{id}/avatar`, `bots/{id}/package`, `bots/{id}/capabilities`, `files/{bot}/roots\|list\|stat\|read\|download`, `POST bots`, `POST bots/{id}/clone\|archive\|restore\|model\|stop\|delete`, `GET usage`, `GET incidents`, `GET logs`, `GET audit?target=<bot>` | the person's own bots only (not one shared with them); a new bot or a copy stays theirs (another owner `403`); usage rows, incidents and log lines of their own bots; the activity of one bot of theirs (`target` required) |
+| `own-bot` | `GET bots`, `GET bots/{id}`, `bots/{id}/avatar`, `bots/{id}/package`, `bots/{id}/capabilities`, `files/{bot}/roots\|list\|stat\|read\|download`, `POST bots`, `POST bots/{id}/clone\|archive\|restore\|model\|stop\|delete`, `GET usage`, `GET incidents`, `GET logs`, `GET audit?target=<bot>` | the person's own bots only (not one shared with them); a new bot or a copy stays theirs (another owner `403`); usage rows, incidents (of their own conversations) and log lines of their own bots; the activity of one bot of theirs (`target` required) |
 | `own-routine` | `GET routines`, `POST routines`, `GET routines/{id}`, `GET routines/{id}/runs`, `POST routines/{id}/run\|pause` | the routines of the person's own bots; a new one on their own bot only |
 
 The transfer, `bots/bulk`, `bots/import` and every other route take no

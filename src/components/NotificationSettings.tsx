@@ -26,7 +26,7 @@ import {
   useNotificationSounds,
   useNudgeSound,
 } from "@/lib/notification-preferences";
-import { NOTIFICATION_SOUND_CHOICES, notificationSoundChoice, playNotificationSound, type NotificationSound } from "@/lib/notification-sound";
+import { NOTIFICATION_SOUND_CHOICES, notificationSoundChoice, notificationSoundVolume, playNotificationSound, type NotificationSound } from "@/lib/notification-sound";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "./SettingsPrimitives";
 import { PrivacySettings } from "./PrivacySettings";
 import { NotificationInvite } from "./NotificationInvite";
@@ -60,9 +60,55 @@ function SoundRow() {
         }}
         options={[
           { value: SOUND_NONE, label: t("settings.notificationSound.none") },
-          ...NOTIFICATION_SOUND_CHOICES.map((id) => ({ value: id, label: t(`settings.notificationSound.${id}`) })),
+          ...NOTIFICATION_SOUND_CHOICES.map((id) => ({
+            value: id,
+            label: t(`settings.notificationSound.${id}`),
+            // System and None ignore the level. The app tones sit under Sound volume, which is how that control is reached.
+            ...(id === "system" ? {} : { group: t("settings.notificationSound.volume") }),
+          })),
         ]}
       />
+    </CompactRow>
+  );
+}
+
+/** Same player as every tone (src/lib/notification-sound.ts). None mutes
+ * and the system sound is the computer's own alert, so neither shows a
+ * slider. Until an app tone is chosen, the row names those tones. */
+function VolumeRow() {
+  const sounds = useNotificationSounds();
+  const choice = notificationSoundChoice.use();
+  const volume = notificationSoundVolume.use();
+  const appTone = sounds && choice !== "system";
+  if (!appTone) {
+    const route = NOTIFICATION_SOUND_CHOICES.filter((id) => id !== "system").map((id) => t(`settings.notificationSound.${id}`)).join(", ");
+    return (
+      <CompactRow label={t("settings.notificationSound.volume")} rowId="notificationSoundVolume">
+        <span data-notification-volume-route="" title={route} className="max-w-48 truncate text-right text-[13px] text-ink-secondary">{route}</span>
+      </CompactRow>
+    );
+  }
+  const percent = Number(volume);
+  const preview = () => { playNotificationSound(choice); };
+  return (
+    <CompactRow label={t("settings.notificationSound.volume")} rowId="notificationSoundVolume">
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={percent}
+        aria-label={t("settings.notificationSound.volume")}
+        aria-valuetext={t("settings.notificationSound.volumeValue", { percent })}
+        data-notification-volume=""
+        onChange={(event) => { notificationSoundVolume.set(event.target.value); }}
+        onPointerUp={preview}
+        onKeyUp={preview}
+        className="w-28 accent-[var(--color-accent)]"
+      />
+      <span className="w-10 text-right text-[13px] tabular-nums text-ink-secondary" data-notification-volume-value="">
+        {t("settings.notificationSound.volumeValue", { percent })}
+      </span>
     </CompactRow>
   );
 }
@@ -164,6 +210,7 @@ export function NotificationSettings({ organization = false }: { organization?: 
       <ProactiveReceiveSettings />
       <SettingsGroup title={t("settings.group.alerts")} groupId="alerts">
         <SoundRow />
+        <VolumeRow />
         <DescribedRow label={t("settings.notifications.persistent.title")} description={t("settings.notifications.persistent.mac")} rowId="persistentNotifications">
           <Switch checked={persistent} aria-label={t("settings.notifications.persistent.title")} onClick={() => persistentNotifications.set(!persistent)} />
         </DescribedRow>

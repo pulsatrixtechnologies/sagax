@@ -1,14 +1,70 @@
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import {
+  codeFenceChrome,
   countLines,
+  decorateCodeLines,
   downloadSnippetFile,
   formatLineCount,
   getCodeFileExtension,
   getLanguageDisplayName,
   getSnippetFileName,
+  parseCodeFenceMeta,
+  snippetDownloadName,
 } from "./code-block";
 import { setLocale } from "./i18n";
+
+const FENCE_PARSE_DEADLINE_MS = hostTimeout(8_000);
+
+function fenceParserChildEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of ["PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "SystemRoot", "PATHEXT", "ComSpec", "LANG", "LC_ALL"]) {
+    const value = process.env[key];
+    if (value) env[key] = value;
+  }
+  return env;
+}
+
+/** Real parser, other process. The timer lives here, so a stuck range loop cannot block the suite. */
+async function parseFenceMetaInChild(metas: readonly string[]): Promise<{ title?: string; lines: number[] }[]> {
+  const child = spawn(process.execPath, [
+    "--disable-warning=ExperimentalWarning",
+    "--import",
+    fileURLToPath(new URL("./code-block-unsafe-range.hooks.mjs", import.meta.url)),
+    fileURLToPath(new URL("./code-block-unsafe-range.probe.ts", import.meta.url)),
+  ], {
+    cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    env: fenceParserChildEnv(),
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  if (!child.stdin || !child.stdout || !child.stderr) throw new Error("fence parser pipes were not created");
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+  child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+  child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+  child.stdin.on("error", () => {});
+  let killed = false;
+  const timer = setTimeout(() => {
+    killed = true;
+    child.kill("SIGKILL");
+  }, FENCE_PARSE_DEADLINE_MS);
+  child.stdin.end(JSON.stringify(metas));
+  const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (exitCode, exitSignal) => resolve([exitCode, exitSignal]));
+  });
+  clearTimeout(timer);
+  if (killed) throw new Error("fence parser did not return before the deadline");
+  if (code !== 0) {
+    const detail = Buffer.concat(stderr).toString().trim();
+    throw new Error(detail || `fence parser exited ${code ?? signal}`);
+  }
+  return JSON.parse(Buffer.concat(stdout).toString()) as { title?: string; lines: number[] }[];
+}
 
 describe("getLanguageDisplayName", () => {
   it("maps common programming language identifiers to clean names", () => {
@@ -198,5 +254,95 @@ describe("getSnippetFileName", () => {
   it("preserves standalone filenames like dockerfile and makefile", () => {
     expect(getSnippetFileName("dockerfile")).toBe("dockerfile");
     expect(getSnippetFileName("makefile")).toBe("makefile");
+  });
+});
+
+describe("parseCodeFenceMeta", () => {
+  it("reads a quoted file name and an inclusive line range", () => {
+    expect(parseCodeFenceMeta('title="refresh-tickets.ts" {9-12}')).toEqual({
+      title: "refresh-tickets.ts",
+      lines: [9, 10, 11, 12],
+    });
+  });
+
+  it("reads a bare title, a single line, and a list of ranges", () => {
+    expect(parseCodeFenceMeta("title=notes.py {1,3-4}")).toEqual({
+      title: "notes.py",
+      lines: [1, 3, 4],
+    });
+    expect(parseCodeFenceMeta("{12-9}")).toEqual({ lines: [9, 10, 11, 12] });
+  });
+
+  it("does not treat a title that looks like a range as highlighted lines", () => {
+    expect(parseCodeFenceMeta('title="{9-12}"')).toEqual({ title: "{9-12}", lines: [] });
+  });
+
+  it("ignores an empty info string and a huge range", () => {
+    expect(parseCodeFenceMeta("")).toEqual({ lines: [] });
+    expect(parseCodeFenceMeta(null)).toEqual({ lines: [] });
+    expect(parseCodeFenceMeta("{1-5000}")).toEqual({ lines: [] });
+  });
+
+  it("rejects a line number that is not a safe integer", async () => {
+    // Reason: at 2^53, n += 1 stays put, and a two-line gap still fits under
+    // the span cap, so the range loop never finishes. Both ends and a lone
+    // number have to be safe integers. The span cap is unchanged.
+    // The real parser runs in a child process. This parent kills that process
+    // when the deadline passes, so the loop cannot block the suite timeout.
+    const stalled = "9007199254740992";
+    const [both, upper, lower, lone, huge, safe] = await parseFenceMetaInChild([
+      `{${stalled}-${stalled}} {2-4}`,
+      `{${stalled}-9007199254740994}`,
+      `{1-${stalled}}`,
+      `{${stalled}}`,
+      `{${"9".repeat(40)}}`,
+      "{9007199254740989-9007199254740991}",
+    ]);
+    expect(both).toEqual({ lines: [2, 3, 4] });
+    expect(upper).toEqual({ lines: [] });
+    expect(lower).toEqual({ lines: [] });
+    expect(lone).toEqual({ lines: [] });
+    expect(huge).toEqual({ lines: [] });
+    expect(safe).toEqual({
+      lines: [9007199254740989, 9007199254740990, 9007199254740991],
+    });
+  });
+});
+
+describe("snippetDownloadName", () => {
+  it("uses the file name from the fence and drops a directory", () => {
+    expect(snippetDownloadName("refresh-tickets.ts", "ts")).toBe("refresh-tickets.ts");
+    expect(snippetDownloadName("src/app/refresh-tickets.ts", "ts")).toBe("refresh-tickets.ts");
+  });
+
+  it("falls back to the language snippet when the title is not a file name", () => {
+    expect(snippetDownloadName(undefined, "py")).toBe("snippet.py");
+    expect(snippetDownloadName("..", "ts")).toBe("snippet.ts");
+    expect(snippetDownloadName("a:b", "ts")).toBe("snippet.ts");
+  });
+});
+
+describe("decorateCodeLines", () => {
+  it("numbers Shiki rows and marks the named lines", () => {
+    const html = '<pre><code><span class="line">a</span><span class="line">b</span></code></pre>';
+    const decorated = decorateCodeLines(html, [2]);
+    expect(decorated).toContain('data-line="1"');
+    expect(decorated).toContain('class="line hl"');
+    expect(decorated).toContain('<span class="code-gutter" aria-hidden="true">2</span>b');
+    expect(decorated).not.toContain('class="line hl" data-line="1"');
+  });
+
+  it("leaves highlight html without line rows unchanged", () => {
+    expect(decorateCodeLines("<pre>dual palette</pre>", [1])).toBe("<pre>dual palette</pre>");
+  });
+});
+
+describe("codeFenceChrome", () => {
+  it("reads the data attributes the fence plugin writes", () => {
+    expect(codeFenceChrome({ "data-code-title": "app.ts", "data-code-highlight": "2,4" })).toEqual({
+      title: "app.ts",
+      highlightedLines: [2, 4],
+    });
+    expect(codeFenceChrome(undefined)).toEqual({ highlightedLines: [] });
   });
 });

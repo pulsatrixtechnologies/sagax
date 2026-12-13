@@ -30,7 +30,7 @@ import {
 import { Switch } from "../SettingsPrimitives";
 import { fromOrganization } from "@/lib/capability-kinds";
 import { CardTrail, ItemTrailer, ITEM_ROW_ATTR, type ItemMenuActions } from "../plugins/ItemTrailer";
-import { CARD_FRAME, CARD_GRID, CARD_ICON } from "../plugins/plugins-style";
+import { CAPABILITY_CARD_FRAME as CARD_FRAME, CAPABILITY_CARD_GRID as CARD_GRID, CAPABILITY_CARD_ICON as CARD_ICON } from "../plugins/plugins-style";
 
 const CHIP = "shrink-0 rounded-full px-2 py-0.5 text-[12px] leading-4";
 const TONE: Record<"good" | "accent" | "warn" | "muted", string> = {

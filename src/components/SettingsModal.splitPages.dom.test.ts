@@ -66,6 +66,9 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
+// D-20261211-004: Permissions > This computer draws the Mac control row, which reads the desktop app's
+// capabilities (absent in this suite).
+vi.mock("./settings/ComputerMacControlRow", () => ({ ComputerMacControlRow: () => null }));
 
 const { SettingsModal } = await import("./SettingsModal");
 const { MyApprovalRules } = await import("./settings/MyApprovalRules");
@@ -83,8 +86,12 @@ async function render(element: Parameters<Root["render"]>[0]) {
 
 async function settings(section: AppSettingsSection): Promise<HTMLElement> {
   fixture.section = section;
-  const { CredentialsSettings, EnginesSettings, ProviderPage, ProvidersSettings, SecurityKeySettings, VoiceSettingsPage } = await import("./lazy-settings-sections");
+  const { AccountPage, BotPage, CredentialsSettings, EnginesSettings, PermissionsPage, ProviderPage, ProvidersSettings, SecurityKeySettings, VoiceSettingsPage } = await import("./lazy-settings-sections");
   await Promise.all([
+    // D-20261211-004: Account, Bot and Permissions are lazy pages
+    AccountPage.preload(),
+    BotPage.preload(),
+    PermissionsPage.preload(),
     CredentialsSettings.preload(),
     ProviderPage.preload(),
     EnginesSettings.preload(),
@@ -125,10 +132,10 @@ afterEach(() => {
 });
 
 describe("Settings split: navigation", () => {
-  // #4457: the reference app's rail, seven entries with no group title
-  it("lists General, Computer, Permissions, Vault, Providers, Usage and Updates", async () => {
+  // #4457: the reference app's rail with no group title. Updated for D-20261211-004: its six entries.
+  it("lists General, Account, Usage, Bot, Permissions and Vault", async () => {
     await settings("account");
-    expect(railLabels()).toEqual(["General", "Computer", "Permissions", "Vault", "Providers", "Usage", "Updates"]);
+    expect(railLabels()).toEqual(["General", "Account", "Usage", "Bot", "Permissions", "Vault"]);
     expect(rail().textContent).not.toContain("Models and voice");
   });
 
@@ -142,7 +149,8 @@ describe("Settings split: navigation", () => {
   it("reads in French", async () => {
     setLocale("fr");
     await settings("account");
-    expect(railLabels()).toEqual(["Général", "Ordinateur", "Autorisations", "Coffre", "Fournisseurs", "Utilisation", "Mises à jour"]);
+    // Updated for D-20261211-004: the six pages in French
+    expect(railLabels()).toEqual(["Général", "Compte", "Utilisation", "Bot", "Autorisations", "Coffre"]);
   });
 });
 
@@ -190,8 +198,9 @@ describe("Settings split: every moved setting at its new place", () => {
     expect(card("security.toolGrants")).toBeNull();
     expect(card("security.peopleToolAccess")).toBeNull();
     expect(pane().textContent).not.toContain("Keep people apart");
-    expect([...pane().querySelectorAll("[data-approval-rules-sections] section[aria-labelledby] > div > div > h3")].map((heading) => heading.textContent))
-      .toEqual(["Always ask", "Allow without asking", "Always refuse"]);
+    // Updated for D-20261211-004: the reference's Exceptions cards and words (Ask first, Never ask), then Sagax's Always refuse
+    expect([...pane().querySelectorAll("[data-approval-rules-sections] [data-exception-head] h4")].map((heading) => heading.textContent))
+      .toEqual(["Ask first", "Never ask", "Always refuse"]);
     expect(pane().querySelectorAll("[data-my-rule-row]")).toHaveLength(RULES.length);
     expect(card("credentials.items")).toBeNull();
     fixture.subPage = "security.keys";
@@ -339,7 +348,8 @@ describe("Settings split: every moved setting at its new place", () => {
     // 2026-10-30: Engines and Keys are the former view, folded until asked for
     for (const id of ["engines.list", "engines.keys"]) expect(card(id), id).toBeNull();
     await settings("providers");
-    expect(pane().querySelector("h2")?.textContent).toBe("Providers");
+    // Updated for D-20261211-004: Providers is Account > Connected accounts
+    expect(pane().querySelector("h2")?.textContent).toBe("Account");
     expect(card("providers.list"), "providers.list").not.toBeNull();
     for (const id of ["connections.audio", "connections.voice", "voice.advanced"]) expect(card(id), id).toBeNull();
   });
@@ -416,14 +426,15 @@ describe("Settings split: old links and anchors open the new page", () => {
     expect(opened("credentials")).toBe("credentials");
   });
 
-  it("sends Models and voice's voice anchors to Providers > Voice, the microphone to General and the keys to Providers", () => {
-    expect(opened("engines", "connections.voice")).toBe("providers");
-    expect(opened("engines", "voice.advanced")).toBe("providers");
+  // Updated for D-20261211-004: Voice is Bot's, the keys and services are Account > Connected accounts
+  it("sends Models and voice's voice anchors to Bot > Voice, the microphone to General and the keys to Account", () => {
+    expect(opened("engines", "connections.voice")).toBe("bot");
+    expect(opened("engines", "voice.advanced")).toBe("bot");
     expect(opened("connections", "connections.audio")).toBe("general");
     expect(opened("engines", "voice.microphone")).toBe("general");
-    expect(opened("engines", "connections.voiceKeys")).toBe("providers");
-    expect(opened("engines", "engines.keys")).toBe("providers");
-    expect(opened("connections", "connections.image")).toBe("providers");
+    expect(opened("engines", "connections.voiceKeys")).toBe("account");
+    expect(opened("engines", "engines.keys")).toBe("account");
+    expect(opened("connections", "connections.image")).toBe("account");
   });
 
   it("names the new page in a sentence's link (the sub-page when it is one page further)", () => {
@@ -437,7 +448,8 @@ describe("Settings split: old links and anchors open the new page", () => {
     const { currentSettingsSection: fromStore } = await import("@/lib/settings-sections");
     expect(fromStore("security")).toBe("security");
     expect(fromStore("credentials")).toBe("credentials");
-    expect(fromStore("voice")).toBe("providers");
+    // Updated for D-20261211-004: Voice is Bot's
+    expect(fromStore("voice")).toBe("bot");
   });
 
 });
@@ -463,9 +475,10 @@ describe("Settings split: the search finds each setting at its new place", () =>
     ["1password", "Vault"],
     ["coffre", "Vault"],
     ["microphone", "General"],
-    ["live calls", "Providers"],
-    // 2026-10-30: keys are on Providers
-    ["openrouter", "Providers"],
+    // Updated for D-20261211-004: Voice is Bot's; keys are Account > Connected accounts
+    ["live calls", "Bot"],
+    // 2026-10-30: keys are on Providers (Account since D-20261211-004)
+    ["openrouter", "Account"],
   ])("%s lands on %s only", async (query, page) => {
     const pages = await search(query);
     expect(pages).toEqual([page]);

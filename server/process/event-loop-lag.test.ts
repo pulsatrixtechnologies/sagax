@@ -224,14 +224,34 @@ describe("a stall line names what ran during the stop (#3629)", () => {
       expect(stalls).toHaveLength(1);
       const first = shareOf(stalls[0].message, "firstHalfOfTheStop");
       const second = shareOf(stalls[0].message, "secondHalfOfTheStop");
+      // 800 ms then 500 ms, so the first half is the larger one. Each share on
+      // the line is rounded on its own. A run on main named the halves at 52%
+      // and 33% and left 16% on the caller, so the halves sum to 85 and a floor
+      // above 85 fails a stop that still has the right shape. 80 leaves room
+      // for that and still requires the two halves to be most of the block.
       expect(first, stalls[0].message).toBeGreaterThan(45);
       expect(second).toBeGreaterThan(25);
       expect(first).toBeGreaterThan(second);
-      expect(first + second, stalls[0].message).toBeGreaterThan(85);
+      expect(first + second, stalls[0].message).toBeGreaterThanOrEqual(80);
     } finally {
       stop();
     }
   }, 15_000);
+
+  it("accepts the shares recorded on main, where the caller kept 16 percent", () => {
+    // The line from that run. 52 and 33 are not more than 85 together, which
+    // is why the live check used to fail it.
+    const line = "ran during the block (64 samples every 20 ms): firstHalfOfTheStop event-loop-lag.test.ts:197 52%, secondHalfOfTheStop event-loop-lag.test.ts:201 33%, (anonymous) event-loop-lag.test.ts:249 16%";
+    const first = shareOf(line, "firstHalfOfTheStop");
+    const second = shareOf(line, "secondHalfOfTheStop");
+    expect(first).toBe(52);
+    expect(second).toBe(33);
+    expect(first + second).toBe(85);
+    expect(first).toBeGreaterThan(45);
+    expect(second).toBeGreaterThan(25);
+    expect(first).toBeGreaterThan(second);
+    expect(first + second).toBeGreaterThanOrEqual(80);
+  });
 
   it("drops quiet windows unread and logs nothing more than the summary", async () => {
     const lines: { level: string; message: string }[] = [];

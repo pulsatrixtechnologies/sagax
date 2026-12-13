@@ -12,7 +12,15 @@
 // The stream carries no comment: a bar reads the threads with its own rights
 // (GET /api/pages/:id/threads). Nothing is stored; a stream that closes
 // leaves at once. Comment lines every 25 s keep proxies from closing it.
+//
+// A reading link's own stream (GET /pages/live/<token>, D-20261211-002) is
+// another room of the same page, for whoever may read that link, signed in
+// or not: it hears the page.changed frames of that one page (shared/
+// page-changed.ts) and nothing else, never who reads it, never an id:
+//   event: page.changed { change: "data" }    the page refreshed itself:
+//                                             read its stored last data again
 import type { ServerResponse } from "node:http";
+import type { PageChangedFrame } from "../../shared/page-changed.ts";
 
 export interface LiveReader {
   id: string;
@@ -46,6 +54,8 @@ export function sseEvent(event: string, data: unknown): string {
 
 export class PageLive {
   private readonly rooms = new Map<string, Set<Listener>>();
+  /** The reading links' streams, by page: no reader, no presence. */
+  private readonly links = new Map<string, Set<Listener["res"]>>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   /** A reader's bar opened; null when the page or the person has too many
@@ -66,11 +76,45 @@ export class PageLive {
       room.delete(listener);
       if (!room.size) this.rooms.delete(pageId);
       else this.presence(pageId);
-      if (!this.rooms.size && this.timer) {
-        clearInterval(this.timer);
-        this.timer = null;
-      }
+      this.stopWhenEmpty();
     };
+  }
+
+  private stopWhenEmpty(): void {
+    if (!this.rooms.size && !this.links.size && this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /** A reading link's own stream opened (D-20261211-002); null when the
+   * page has too many. The returned function leaves. */
+  joinLink(pageId: string, res: Listener["res"]): (() => void) | null {
+    const room = this.links.get(pageId) ?? new Set<Listener["res"]>();
+    if (room.size >= LIVE_LIMITS.perPage) return null;
+    room.add(res);
+    this.links.set(pageId, room);
+    this.ensureHeartbeat();
+    let left = false;
+    return () => {
+      if (left) return;
+      left = true;
+      room.delete(res);
+      if (!room.size) this.links.delete(pageId);
+      this.stopWhenEmpty();
+    };
+  }
+
+  /** A page changed: its reading links hear what a link reader may read
+   * again, its new data, with no id and no person (D-20261210-033). */
+  link(frame: PageChangedFrame): void {
+    if (frame.change !== "data") return;
+    const event = sseEvent("page.changed", { change: "data" });
+    for (const res of this.links.get(frame.pageId) ?? []) {
+      try {
+        res.write(event);
+      } catch { /* a closed stream leaves on its own close */ }
+    }
   }
 
   /** The people who have this page open now. */
@@ -135,7 +179,9 @@ export class PageLive {
   /** The page is gone or no longer readable: every stream closes. */
   close(pageId: string): void {
     for (const entry of this.rooms.get(pageId) ?? []) entry.res.end();
+    for (const res of this.links.get(pageId) ?? []) res.end();
     this.rooms.delete(pageId);
+    this.links.delete(pageId);
   }
 
   private presence(pageId: string): void {
@@ -153,9 +199,10 @@ export class PageLive {
   private ensureHeartbeat(): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      for (const room of this.rooms.values()) for (const entry of room) {
+      const streams = [...[...this.rooms.values()].flatMap((room) => [...room].map((entry) => entry.res)), ...[...this.links.values()].flatMap((room) => [...room])];
+      for (const res of streams) {
         try {
-          entry.res.write(": keep\n\n");
+          res.write(": keep\n\n");
         } catch { /* closed */ }
       }
     }, LIVE_LIMITS.heartbeatMs);

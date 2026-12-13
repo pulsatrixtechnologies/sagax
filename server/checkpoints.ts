@@ -286,22 +286,32 @@ function runGit(args: string[], cwd: string, env: NodeJS.ProcessEnv, signal?: Ab
   });
 }
 
-// One operation at a time per shadow repo: snapshots, diffs and pin releases
-// against the same folder queue behind each other (git's index lock would
-// fail the loser anyway — this turns a crash into a wait). The stored tail
-// never rejects, so one failed operation can't poison the queue.
+// Each bot keeps its own index and pins, but all bots reading the same
+// canonical folder share one queue, including the deferred collection.
 const chains = new Map<string, Promise<void>>();
-function serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const tail = chains.get(key) ?? Promise.resolve();
-  const run = tail.then(fn);
-  chains.set(
-    key,
-    run.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
-  return run;
+function serialize<T>(worktree: string, fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const key = process.platform === "win32" ? worktree.toLowerCase() : worktree;
+  const previous = chains.get(key) ?? Promise.resolve();
+  const run = previous.then(() => {
+    signal?.throwIfAborted();
+    return fn();
+  });
+  const tail = run.then(() => {}, () => {});
+  chains.set(key, tail);
+  void tail.then(() => {
+    if (chains.get(key) === tail) chains.delete(key);
+  });
+  // A cancelled caller can leave the queue immediately. Its slot still
+  // waits for the previous operation so later work cannot overtake it.
+  if (!signal) return run;
+  return new Promise<T>((resolveRun, rejectRun) => {
+    const abort = () => rejectRun(signal.reason);
+    const ready = () => signal.removeEventListener("abort", abort);
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+    void previous.then(ready);
+    run.then(resolveRun, rejectRun);
+  });
 }
 
 // A ref per running turn. Every snapshot parents only the empty base and a
@@ -543,11 +553,11 @@ const pendingCollections = new Map<string, () => Promise<void>>();
 
 /** Queue the folder's pending collection behind whatever was just queued for
  * it. Nothing awaits it. */
-function releaseCollection(shadow: string): void {
+function releaseCollection(shadow: string, worktree: string): void {
   const collect = pendingCollections.get(shadow);
   if (collect === undefined) return;
   pendingCollections.delete(shadow);
-  void serialize(shadow, collect).catch(reportBackgroundError);
+  void serialize(worktree, collect).catch(reportBackgroundError);
 }
 
 /** Throttle for collectObsolete (see GC_EVERY_COMMITS). */
@@ -610,8 +620,8 @@ export async function snapshot(botId: string, cwd: string, label: string, signal
     // diff. Collect ahead of this snapshot, not behind it, so this turn's own
     // diff never queues behind GC and the object counts below see the
     // collected repo (a stale count would make GC due again at once).
-    releaseCollection(shadow);
-    return await serialize(shadow, async () => {
+    releaseCollection(shadow, worktree);
+    return await serialize(worktree, async () => {
       const env = gitEnv(shadow, worktree);
       const head = await ensureShadow(worktree, env, shadow, signal);
       const result = await commitAll(worktree, env, head, label, opts?.pin, signal);
@@ -623,7 +633,7 @@ export async function snapshot(botId: string, cwd: string, label: string, signal
         pendingCollections.set(shadow, () => collectObsolete(worktree, env));
       }
       return result.hash;
-    });
+    }, signal);
   } catch (e) {
     if (signal?.aborted) return null;
     const message = e instanceof Error ? e.message : String(e);
@@ -645,7 +655,7 @@ export async function release(botId: string, cwd: string, pin: string): Promise<
     const shadow = shadowDir(botId, worktree);
     if (!existsSync(join(shadow, ".git", "HEAD"))) return;
     const env = gitEnv(shadow, worktree);
-    await serialize(shadow, () => runGit(["update-ref", "-d", liveRef(pin)], worktree, env));
+    await serialize(worktree, () => runGit(["update-ref", "-d", liveRef(pin)], worktree, env));
   } catch (e) {
     console.warn(`checkpoint pin not released for bot ${botId}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -667,7 +677,7 @@ export async function diffWorkingTree(botId: string, cwd: string, fromHash: stri
   const { worktree, shadow } = folder;
   try {
     const env = gitEnv(shadow, worktree);
-    const run = serialize(shadow, async () => {
+    const run = serialize(worktree, async () => {
       await ensureShadow(worktree, env, shadow, signal);
       await stageWorkTree(worktree, env, signal);
       const out = await runGit(["diff", "--cached", "--name-status", "--no-renames", "-z", fromHash], worktree, env, signal);
@@ -681,10 +691,10 @@ export async function diffWorkingTree(botId: string, cwd: string, fromHash: stri
         else diff.changed.push(path);
       }
       return diff;
-    });
+    }, signal);
     // The collection this turn's snapshot left pending runs behind this
     // diff, never ahead of it.
-    releaseCollection(shadow);
+    releaseCollection(shadow, worktree);
     return await run;
   } catch (e) {
     if (e instanceof GitTimeoutError && !signal?.aborted) disableFolder(shadow, botId, worktree, e.message);

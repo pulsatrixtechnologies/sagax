@@ -1,12 +1,12 @@
 // Per-turn ask gate, adapted from the approval lifecycle in #780.
 // Register before publishing: a harness listener may answer synchronously.
-import { newId, type RequestOutcome } from "../contracts.ts";
+import { harnessAnswerSource, newId, type RequestOutcome } from "../contracts.ts";
 import type { AskQuestion } from "../../shared/ask-question.ts";
 
 /** `grant`: what "Always allow this session" on this card would keep allowed
  * (ChatToolCallView.grant). Absent when the card can only allow once. */
 interface Ask { id: string; tool: string; summary: string; grant?: string; mcpTool?: string }
-type Source = "user" | "timeout" | "system";
+type Source = "user" | "auto" | "timeout" | "system";
 
 interface Card {
   kind: "permission" | "question";
@@ -29,34 +29,37 @@ export function createChatToolApproval(options: {
 }) {
   const pending = new Map<string, Card>();
   let closed = false;
+  /** The answer and who gave it: a person's or a rule's deny is a refusal, a deadline or a closing turn is not. */
+  const askWithSource = (tool: string, summary: string, grant?: string, mcpTool?: string): Promise<{ allowed: boolean; source: Source }> => {
+    if (closed || options.signal.aborted) return Promise.resolve({ allowed: false, source: "system" });
+    if (grant !== undefined && options.granted?.has(grant)) return Promise.resolve({ allowed: true, source: "system" });
+    const ask: Ask = { id: newId(), tool, summary, ...(grant !== undefined && options.granted ? { grant } : {}), ...(mcpTool ? { mcpTool } : {}) };
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const card: Card = {
+        kind: "permission",
+        ask,
+        finish(source, decision) {
+          if (!pending.delete(ask.id)) return;
+          clearTimeout(timer);
+          options.signal.removeEventListener("abort", abort);
+          const allowed = decision?.allowed === true;
+          if (allowed && decision?.always && ask.grant !== undefined) options.granted?.add(ask.grant);
+          options.resolved(ask, allowed, source);
+          resolve({ allowed, source });
+        },
+      };
+      const abort = () => card.finish("system");
+      timer = setTimeout(() => card.finish("timeout"), options.timeoutMs ?? 15 * 60_000);
+      timer.unref?.();
+      pending.set(ask.id, card);
+      options.signal.addEventListener("abort", abort, { once: true });
+      options.open(ask);
+    });
+  };
   return {
-    ask(tool: string, summary: string, grant?: string, mcpTool?: string): Promise<boolean> {
-      if (closed || options.signal.aborted) return Promise.resolve(false);
-      if (grant !== undefined && options.granted?.has(grant)) return Promise.resolve(true);
-      const ask: Ask = { id: newId(), tool, summary, ...(grant !== undefined && options.granted ? { grant } : {}), ...(mcpTool ? { mcpTool } : {}) };
-      return new Promise((resolve) => {
-        let timer: ReturnType<typeof setTimeout>;
-        const card: Card = {
-          kind: "permission",
-          ask,
-          finish(source, decision) {
-            if (!pending.delete(ask.id)) return;
-            clearTimeout(timer);
-            options.signal.removeEventListener("abort", abort);
-            const allowed = decision?.allowed === true;
-            if (allowed && decision?.always && ask.grant !== undefined) options.granted?.add(ask.grant);
-            options.resolved(ask, allowed, source);
-            resolve(allowed);
-          },
-        };
-        const abort = () => card.finish("system");
-        timer = setTimeout(() => card.finish("timeout"), options.timeoutMs ?? 15 * 60_000);
-        timer.unref?.();
-        pending.set(ask.id, card);
-        options.signal.addEventListener("abort", abort, { once: true });
-        options.open(ask);
-      });
-    },
+    ask: (tool: string, summary: string, grant?: string, mcpTool?: string) => askWithSource(tool, summary, grant, mcpTool).then(({ allowed }) => allowed),
+    askWithSource,
     question(tool: string, summary: string, questions: AskQuestion[]): Promise<string | null> {
       if (closed || options.signal.aborted) return Promise.resolve(null);
       const ask = { id: newId(), tool, summary };
@@ -85,23 +88,24 @@ export function createChatToolApproval(options: {
         options.openQuestion(ask, questions);
       });
     },
-    answer(id: string, behavior: "allow" | "deny" | "answer", message?: string, always?: boolean): RequestOutcome {
+    answer(id: string, behavior: "allow" | "deny" | "answer", message?: string, always?: boolean, source?: "auto"): RequestOutcome {
       const card = pending.get(id);
       if (!card || options.signal.aborted) return "unavailable";
+      const who = harnessAnswerSource({ source });
       if (behavior === "deny") {
-        card.finish("user");
+        card.finish(who);
         return "rejected";
       }
       if (card.kind === "permission") {
         // An answer is not a permission: only allow or deny settles it.
         if (behavior !== "allow") return "unavailable";
-        card.finish("user", { allowed: true, always: always === true });
+        card.finish(who, { allowed: true, always: always === true });
         return "allowed-once";
       }
       // And an allow is not an answer: a question settles only on a real
       // reply, never a blank the model would have to interpret.
       if (behavior === "answer" && typeof message === "string" && message.trim()) {
-        card.finish("user", { message });
+        card.finish(who, { message });
         return "answered";
       }
       return "unavailable";

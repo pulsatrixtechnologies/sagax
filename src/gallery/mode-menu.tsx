@@ -8,6 +8,7 @@
  * from demo accounts (two Claude accounts, one more signed out, Grok, OpenAI).
  * Synthetic data only. Not shipped in the app.
  * ?skin=<id>&lang=<code>&mode=auto|fast|expert|heavy|pinned&view=short|all
+ * &tokens=71400 (standalone context out of 256k) &pending=1 (compacting)
  * &open=0 (the bar at rest, no menu) &meter=context|usage (a detail open)
  * &place=left|right (the bar at a side of the window)
  * &pin=<name> (the model picked by hand, to try a long name) &level=<effort> (a level the person clicked)
@@ -32,6 +33,7 @@ import { MENU_BOX } from "../components/menu-look";
 import { cn } from "../lib/cn";
 import { loadLocale, t } from "../lib/i18n";
 import { chatBarChipLabel, type ModelMode } from "../lib/model-mode";
+import { CompactButton } from "../components/ContextIndicator";
 import { ComposerMeterView } from "../components/ComposerMeter";
 import { MENU_ROW } from "../components/menu-look";
 import type { PlanRow } from "../lib/plan-usage";
@@ -63,6 +65,13 @@ const atLeft = params.get("place") === "left";
 const atRight = params.get("place") === "right";
 const menuOpen = params.get("open") !== "0";
 const meterOpen = params.get("meter") === "context" ? "context" as const : params.get("meter") === "usage" ? "usage" as const : null;
+
+const pending = params.get("pending") === "1";
+const standalone = meterOpen === "context" || params.has("tokens") || pending;
+const tokens = Number(params.get("tokens")) || 71_400;
+const reading = standalone
+  ? { tokens, window: 256_000, percent: Math.round(tokens / 2560), detail: null }
+  : { tokens: 84_000, window: 200_000, percent: 42, detail: t("chat.usage.contextOfWindow", { tokens: "84k", percent: "42", window: "200k" }) };
 
 const engine = (instanceId: string, driverKind: string, displayName: string, email: string | undefined, options: Array<[string, string]>, authenticated = true): InstanceInfo => ({
   instanceId, displayName, driverKind, access: "subscription",
@@ -101,8 +110,8 @@ if (heldMode === "auto" || heldMode === "fast" || heldMode === "expert" || heldM
 // the hand-picked model under a held account: a cloud model of that account, or a computer's model listed under it
 const pinHold = params.get("hold") as AccountHoldKind | null;
 const pinLocal = params.get("local") === "1";
-const LOCAL_PIN = "demo-desk::qwen-coder-30b";
-if (pinLocal) (instances[1]!.models.options as unknown as Array<Record<string, unknown>>).push({ id: LOCAL_PIN, label: "Qwen Coder 30B", custom: true, local: true, server: "Mini" });
+const LOCAL_PIN = "deskcedar::qwen-coder-30b";
+if (pinLocal) (instances[1]!.models.options as unknown as Array<Record<string, unknown>>).push({ id: LOCAL_PIN, label: "Qwen Coder 30B", custom: true, local: true, server: "Cedar" });
 const REFUSAL = "Claude refused to run this bot: this Claude account does not allow it here (HTTP 403; Claude says: \"Your organization has disabled Claude subscription access\"). Connect Claude with an API key in Settings, or switch this bot to another engine.";
 
 function Chip({ label, held }: { label: string; held?: string }) {
@@ -209,11 +218,13 @@ function Gallery() {
             <span className="ml-auto flex min-w-0 items-center">
               <ComposerMeterView
                 initialOpen={meterOpen}
-                context={{ percent: 42, detail: t("chat.usage.contextOfWindow", { tokens: "84k", percent: "42", window: "200k" }) }}
+                pill={!standalone}
+                context={reading}
+                compacting={pending}
                 usage={{
                   accounts: servingAccounts({ rows: [meterRow], engine: meterRow.instanceId ?? undefined }), favorite: { id: "claude", onToggle: () => undefined },
                 }}
-                contextActions={<button type="button" className={MENU_ROW}>{t("contextWarning.compactNow")}</button>}
+                contextActions={<CompactButton busy={false} pending={pending} onClick={() => undefined} />}
                 usageActions={() => (
                   <>
                     <button type="button" role="menuitem" className={MENU_ROW}>{t("sendBlock.switchEngine")}</button>

@@ -7,6 +7,7 @@ import { chiefOfStaffSystemPrompt } from "../chief-of-staff.ts";
 import { localVmMode, builtInBrowserEnabled, skillAuthoringEnabled } from "../config.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { localModelPrompt, parseLocalPromptMode, usesCompactPrompt } from "../context/compact-prompt.ts";
+import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { finishUntilPrompt } from "../finish-until.ts";
 import { reachablePeers, peerRosterSystemPrompt } from "../peers/peer-roster.ts";
 import { sectionContextSystemPrompt } from "../rooms/section-context.ts";
@@ -14,7 +15,7 @@ import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { setupSystemPrompt, setupModeActive } from "../setup-mode.ts";
 import { skillDiscoveryAvailable } from "../skills/skill-discovery.ts";
 import { resolveSurface, surfacePrompt } from "../surface.ts";
-import { resolveComputerPromptKind, userProfileSystemPrompt, longCommandsPrompt, computerPrompt, customMcpPrompt, CREDENTIAL_PROMPT, REACTION_PROMPT, MEME_PROMPT, IMAGE_PROMPT, FEEDBACK_PROMPT, ROUTINE_PROMPT, richOutputPrompt, teamAvailabilityPart, buildSystemPrompt, CLAUDE_REUSE_VOLATILE_SECTIONS } from "../system-prompt.ts";
+import { resolveComputerPromptKind, userProfileSystemPrompt, longCommandsPrompt, computerPrompt, mcpPromptParts, CREDENTIAL_PROMPT, REACTION_PROMPT, MEME_PROMPT, IMAGE_PROMPT, FEEDBACK_PROMPT, ROUTINE_PROMPT, richOutputPrompt, teamAvailabilityPart, buildSystemPrompt, CLAUDE_REUSE_VOLATILE_SECTIONS } from "../system-prompt.ts";
 import { rulesSystemPrompt, docsIndexPrompt } from "../workspace/workspace-files.ts";
 import { supportsWorkspaceFiles, WITHHELD_HOST_TOOLS_PROMPT } from "../workspace/workspace.ts";
 export type Host = Record<string, any>;
@@ -80,7 +81,7 @@ function previewSystemPrompt(bot: BotRecord, principal?: string) {
       browser: previewPlan.computer === undefined ? false : previewPlan.browser
     }, { note: previewPlan.note, cloudHome: false }) },
     { id: "cloud-home", label: "OMB Cloud", text: "" },
-    { id: "mcp", label: "MCP servers", text: caps?.customMcp ? customMcpPrompt(Object.keys(host.engineMcpServers(bot)), host.mcpServersHost.off(bot)) : "" },
+    ...(caps?.customMcp ? mcpPromptParts(Object.keys(host.engineMcpServers(bot)), { off: host.mcpServersHost.off(bot) }) : []),
     { id: "browser", label: "Browser", text: previewPlan.browser ? BUILT_IN_BROWSER_SYSTEM_PROMPT : "" },
     { id: "coordination", label: "Team", text: agentsMounted && coordination ? ` ${coordination}` : "" },
     { id: "credential", label: "Credentials", text: agentsMounted ? CREDENTIAL_PROMPT : "" },
@@ -91,6 +92,7 @@ function previewSystemPrompt(bot: BotRecord, principal?: string) {
     { id: "routine", label: "Routines", text: agentsMounted ? ROUTINE_PROMPT : "" },
     { id: "profile", label: "Profile changes", text: agentsMounted ? host.botProfilePrompt(bot) : "" },
     { id: "rich-output", label: "Rich output", text: richOutputPrompt(bot.emailDrafts !== false) },
+    followUpPromptPart(host.followUpPreference?.enabled(principal) === true),
     { id: "section-context", label: "Section context", text: (() => { const team = host.teamStorageForBot(bot); return sectionContextSystemPrompt(team.key, team.label); })() },
     { id: "team-memory", label: "Team memory", text: host.teamMemoryPromptFor(bot) + (agentsMounted ? host.teamMemoryToolPrompt() : "") },
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),

@@ -4,68 +4,44 @@
 // the arrow keys, Page Up and Down (an hour), Home and End walk the list,
 // typing a time ("9", "14", "930") jumps to it, Enter or Space takes it and
 // Escape closes it. The value is "HH:MM" on a 24-hour clock; what is shown
-// is the person's own way of writing a time.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+// is formatTimeOfDay, the app language, the same words as the typed field.
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Clock, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { t, activeLocale } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
+import { clockValue, formatTimeOfDay, minutesOfTime, steppedMinutes, useTimeList } from "@/lib/time-of-day";
 import { widgetNumber, widgetString, type WidgetNode } from "../../../shared/widget";
 import { useWidgetField, WIDGET_BARE, WIDGET_FIELD, WIDGET_FIELD_ACTION } from "./WidgetControls";
 
 const DAY = 24 * 60;
-/** One row of the list, and the list's own padding top and bottom. */
-const ROW = 32;
-const LIST_PAD = 10;
-const LIST_MAX = ROW * 8 + LIST_PAD;
-const EDGE = 8;
-
-function minutesOf(time: string | undefined): number | undefined {
-  const match = time ? /^(\d{1,2}):(\d{2})$/.exec(time) : null;
-  const minutes = match ? Number(match[1]) * 60 + Number(match[2]) : undefined;
-  return minutes !== undefined && minutes < DAY && Number(match![2]) < 60 ? minutes : undefined;
-}
-
-const timeOf = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
 /** "HH:MM", zero-padded, for any time a tree or an older record holds ("9:05" too); "" for anything else. */
 export function widgetTime(value: string): string {
-  const minutes = minutesOf(value.trim());
-  return minutes === undefined ? "" : timeOf(minutes);
+  const minutes = minutesOfTime(value.trim());
+  return minutes === undefined ? "" : clockValue(minutes);
 }
 
 /** Every time on offer, in order: each `step` minutes (15 when it names none)
  * from `min` to `max` (the whole day when they are left out), and the time
  * the field holds where that falls between two steps. */
 export function widgetTimeSlots(node: WidgetNode, held = ""): string[] {
-  const from = minutesOf(widgetString(node, "min")) ?? 0;
-  const to = minutesOf(widgetString(node, "max")) ?? DAY - 1;
+  const from = minutesOfTime(widgetString(node, "min")) ?? 0;
+  const to = minutesOfTime(widgetString(node, "max")) ?? DAY - 1;
   const step = Math.min(60, Math.max(1, Math.round(widgetNumber(node, "step") ?? 15)));
-  const slots: string[] = [];
-  for (let at = from; at <= to; at += step) slots.push(timeOf(at));
-  const value = minutesOf(held);
-  if (value !== undefined && value >= from && value <= to && !slots.includes(timeOf(value))) {
-    slots.push(timeOf(value));
-    slots.sort();
-  }
-  return slots;
+  return steppedMinutes(from, to, step, minutesOfTime(held)).map(clockValue);
 }
 
-let format: { locale: string; format: Intl.DateTimeFormat } | undefined;
-
-/** A time as the person writes one: "9:30 AM", "09:30", "9:30 am", by their locale. */
+/** The same words as the typed time field, in the app language. */
 export function widgetTimeLabel(time: string): string {
-  const minutes = minutesOf(time);
-  if (minutes === undefined) return time;
-  const locale = activeLocale();
-  if (format?.locale !== locale) format = { locale, format: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }) };
-  return format.format.format(new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60));
+  const minutes = minutesOfTime(time);
+  return minutes === undefined ? time : formatTimeOfDay(minutes);
 }
 
 /** Where the list opens before anything is picked: at the first time from now on. */
 function nearNow(slots: string[]): number {
   const now = new Date();
-  const at = slots.findIndex((slot) => (minutesOf(slot) ?? 0) >= now.getHours() * 60 + now.getMinutes());
+  const at = slots.findIndex((slot) => (minutesOfTime(slot) ?? 0) >= now.getHours() * 60 + now.getMinutes());
   return at >= 0 ? at : slots.length - 1;
 }
 
@@ -80,14 +56,6 @@ function seek(slots: string[], typed: string): number {
   });
 }
 
-interface Place {
-  left: number;
-  width: number;
-  maxHeight: number;
-  top?: number;
-  bottom?: number;
-}
-
 export function WidgetTimePicker({ node, bare }: { node: WidgetNode; bare: boolean }) {
   const field = useWidgetField(node);
   const listId = useId();
@@ -95,12 +63,12 @@ export function WidgetTimePicker({ node, bare }: { node: WidgetNode; bare: boole
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const [place, setPlace] = useState<Place>();
   const typed = useRef({ text: "", at: 0 });
   const value = widgetTime(field.text);
   const slots = useMemo(() => widgetTimeSlots(node, value), [node, value]);
   const chosen = value ? slots.indexOf(value) : -1;
   const showing = open && !field.disabled && slots.length > 0;
+  const place = useTimeList(showing, trigger, list, slots.length, active, "widget");
 
   // a field that locks (its press is on its way, the card settled) closes its list
   useEffect(() => {
@@ -118,32 +86,6 @@ export function WidgetTimePicker({ node, bare }: { node: WidgetNode; bare: boole
     setOpen(false);
   };
 
-  // below the trigger, or above it where there is more room there; never past the window's edges
-  useLayoutEffect(() => {
-    if (!showing) return;
-    const measure = (event?: Event) => {
-      if (event?.target instanceof Node && list.current?.contains(event.target)) return;
-      const box = trigger.current?.getBoundingClientRect();
-      if (!box) return;
-      const width = Math.min(Math.max(box.width, 168), window.innerWidth - EDGE * 2);
-      const want = Math.min(LIST_MAX, slots.length * ROW + LIST_PAD);
-      const below = window.innerHeight - box.bottom - EDGE - 4;
-      const above = box.top - EDGE - 4;
-      const down = below >= want || below >= above;
-      const rtl = getComputedStyle(trigger.current!).direction === "rtl";
-      const left = Math.max(EDGE, Math.min(rtl ? box.right - width : box.left, window.innerWidth - width - EDGE));
-      const maxHeight = Math.max(ROW * 3, Math.min(want, down ? below : above));
-      setPlace(down ? { left, width, maxHeight, top: box.bottom + 4 } : { left, width, maxHeight, bottom: window.innerHeight - box.top + 4 });
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
-    };
-  }, [showing, slots.length]);
-
   // a click anywhere else closes the list
   useEffect(() => {
     if (!showing) return;
@@ -154,18 +96,6 @@ export function WidgetTimePicker({ node, bare }: { node: WidgetNode; bare: boole
     document.addEventListener("mousedown", outside);
     return () => document.removeEventListener("mousedown", outside);
   }, [showing]);
-
-  // the time it opens on sits in the middle of the list; after that the list follows the keys
-  const opened = useRef(false);
-  useLayoutEffect(() => {
-    if (!showing || !place) {
-      opened.current = false;
-      return;
-    }
-    const row = list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`);
-    row?.scrollIntoView?.({ block: opened.current ? "nearest" : "center" });
-    opened.current = true;
-  }, [showing, place, active]);
 
   const jump = (key: string): boolean => {
     if (key.length !== 1 || !/[\d:apm.]/i.test(key)) return false;

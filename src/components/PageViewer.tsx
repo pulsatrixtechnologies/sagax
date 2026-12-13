@@ -5,24 +5,21 @@
 // « Open in a window ». Never a window drawn inside Sagax. One surface for
 // both, and one frame (PageFrame, also the card's thumbnail), so they show
 // the same page and offer the same actions:
-//   - top left, a round × that closes it (back to the conversation, at the
-//     same place: the conversation stays mounted under the panel);
-//   - top centre, the title pill: a click turns it into a field (pencil),
-//     Enter renames, Escape cancels;
-//   - top right, the chat toggle (over a conversation on a wide enough
-//     host only) and the pin as icon buttons, then « ⋯ » (versions,
-//     annotate, present, edit, download, comments, decline a proposed
-//     version, Always on top in an own desktop window), Full screen and
-//     Share. Download is only in « ⋯ » (M-20261207-079); the pin is only
-//     the bar icon, never a second row of the menu;
+//   - click the title to rename the page;
+//   - one round Options menu and Close (D-20261211-020). Active modes
+//     show their icon and a check. Escape leaves the menu before the mode.
 //   - the page itself, whole and interactive, in the app's theme.
 // Earlier lots (Grok Bot parity R8, chat rows 31 to 34) are all still here:
 // rename, versions, the person's own edit, comments, the annotation mode
 // that sends numbered notes to the bot, and Present. Sharing is the Share
-// popover (src/components/PageShare.tsx), the one place for it.
+// popover (src/components/PageShare.tsx), the one place for it. A page that
+// refreshes itself opens here too (D-20261211-001): Refresh now in Options,
+// its refresh state under it, its new data handed to its frame in place
+// (src/components/PageSource.tsx).
 //
-// The page is always the server's preview wrapper and its sandboxed frame
-// (shared/published-pages.ts): never a srcdoc. Inside the app the wrapper
+// The page uses the server's preview wrapper and sandboxed frame. When the
+// catalogue only grants artifact visibility, PageArtifactFrame uses the
+// artifact route and widget sandbox. Inside the app the wrapper
 // draws no banner (the app's own frame names the page) and keeps the page's
 // place: its frame reports how far down it is (a number, only from that very
 // frame), and a redraw (the bot's new version) starts there again. In
@@ -30,57 +27,60 @@
 // posts to this window; a message counts only when it comes from that very
 // frame, and its fields are plain text (parseAnnotationMessage). Nothing
 // reaches a bot until the person presses Send.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Download, Ellipsis, Highlighter, History, Loader2, MessageSquare, Palette, PanelLeftClose, Pencil, Pin, PinOff, Play, Save, Send, Share, Trash2, X, XCircle } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Download, Highlighter, History, Loader2, Maximize2, MessageSquare, Minimize2, Palette, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Pencil, Pin, PinOff, Play, RefreshCw, Share, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { fadeOwnWindow } from "@/lib/morph-transition";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
-import { PageFrame } from "./PageFrame";
+import { PageArtifactFrame } from "./PageArtifactFrame";
+import { PageFrame, PageFrameSwap } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
-import { PAGE_ROUND_BUTTON as ROUND, PageFullscreenButton, PageHeader, pageHandlesEscape } from "./PageHeader";
+import { PageHeader } from "./PageHeader";
 import { ChatBottomEdge } from "./ChatHeaderBar";
-import { useHoverChrome, usePageBar } from "./artifacts/PageWindowChrome";
+import { usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
 import { pagePlace, rememberPagePlace } from "@/lib/open-page";
 import { acceptPageOpen } from "@/lib/sandboxed-open";
-import { MAX_WEB_PANELS } from "@/lib/web-panels";
 import { usePagePin } from "@/lib/web-panel-preferences";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import {
-  annotationPrompt,
-  PAGE_KINDS,
   PAGE_SCROLL_INSET_MESSAGE,
   PAGE_LIMITS,
   parseAnnotationMessage,
   parseScrollMessage,
-  type PageAnchor,
-  type PageComment,
-  type PageKind,
   type PublishedPageSummary,
-  type ReaderComment,
 } from "../../shared/published-pages";
-import { ACCESS_LABEL, needsLinkConfirm, pageErrorText, pageGone, previewSrc, saveFile, usePagesPolicy, when } from "./page-controls";
+import { needsLinkConfirm, pageErrorText, pageGone, previewSrc, saveFile, usePagesPolicy } from "./page-controls";
+import { parsePageModeExit, parsePageSelectionMessage } from "../../shared/page-selection";
+import { PageOptions } from "./PageOptions";
+import { PageModeStatus, type PageAction } from "./PageToolbar";
+import {
+  PAGE_MODE_LABEL,
+  pageModeFullscreen,
+  pageModePanel,
+  type PageMode,
+  type PageReadingPlace,
+} from "./page-toolbar-mode";
+import { usePageToolbarMode } from "./PageViewer.tsx-parts/usePageToolbarMode";
 import { PageSharePopover } from "./PageShare";
-import { SwitchRow } from "./SettingsPrimitives";
+import { PageModeSide } from "./page-mode-panels/PageModeSide";
+import { designSwatches, MAX_ANNOTATIONS, republishBody, type Annotation, type DesignSystemEntry } from "./page-mode-panels/page-mode-data";
 import { useWidgetTheme } from "./WidgetFrame";
 import { encodeSkinTokens } from "@/lib/page-theme";
-import { MenuItem, PopoverMenu } from "./bot-settings/FilesSection";
 import { PageCapabilityStrip, useCapabilityStripVisible, usePageCapabilityBroker } from "./PageCapabilityStrip";
 import { PageSelectionAsk } from "./PageSelectionAsk";
-import { followedVersion, PageEditUndo, undoEditPlan, type PageEdit } from "./PageEditUndo";
+import { followedVersion, PageEditUndo, PageUpdatedLine, undoEditPlan, type PageEdit } from "./PageEditUndo";
+import { acceptTyping, pushPageData, usePageLiveUpdates } from "@/lib/page-live-updates";
+import { PageSourceLine, usePageSource } from "./PageSource";
 import type { PageContextRef } from "../../shared/data-context";
 
 export { needsLinkConfirm, pageErrorText, PageFrame };
 
-/** The viewer keeps at most this many annotations (and sends no more). */
-export const MAX_ANNOTATIONS = PAGE_LIMITS.annotations;
-
-export interface Annotation {
-  n: number;
-  anchor: PageAnchor;
-  note: string;
-}
+// the side panels' shapes and helpers live beside the panels
+export { MAX_ANNOTATIONS, republishBody, designSwatches, type Annotation, type DesignSystemEntry };
 
 /** A message from the preview: kept only when it comes from the frame inside
  * this viewer's wrapper and parses; the same number twice is one. Pure. */
@@ -97,12 +97,6 @@ export function acceptAnnotation(list: Annotation[], event: { source: unknown; d
 export function acceptScroll(event: { source: unknown; data: unknown }, frame: Window | null): number | null {
   if (!frame || event.source !== frame) return null;
   return parseScrollMessage(event.data);
-}
-
-/** Publish a version the person just saved with the page's own access, and
- * its expiry while still ahead. Pure. */
-export function republishBody(page: Pick<PublishedPageSummary, "access" | "expiresAt">, version: number, now = Date.now()) {
-  return { version, access: page.access, expiresAt: page.expiresAt !== null && page.expiresAt > now ? page.expiresAt : null };
 }
 
 /** The version a page opens on: the one asked for, else the newest the bot
@@ -126,27 +120,6 @@ export function renameTitle(draft: string, current: string): string | null {
   return title && title !== current ? title : null;
 }
 
-const KIND_LABEL: Record<PageKind, "pages.kind.html" | "pages.kind.markdown" | "pages.kind.presentation" | "pages.kind.design"> = {
-  html: "pages.kind.html",
-  markdown: "pages.kind.markdown",
-  presentation: "pages.kind.presentation",
-  design: "pages.kind.design",
-};
-
-type Panel = "edit" | "comments" | "annotate" | "versions" | "design" | null;
-
-/** A design system as the server lists it (#2717): built in, or the person's own. */
-export interface DesignSystemEntry { id: string; name: string; summary?: string; tokens: Record<string, string>; own: boolean }
-
-/** The few colors a design system's row shows: its ground, text, accent. */
-export function designSwatches(tokens: Record<string, string>): string[] {
-  return ["--bg", "--surface", "--fg", "--accent"].map((name) => tokens[name]).filter((value): value is string => typeof value === "string");
-}
-
-const BUTTON = "inline-flex items-center gap-1.5 rounded-lg border border-hairline/60 px-2.5 py-1 text-[12.5px] text-ink hover:bg-raised disabled:opacity-40";
-const PRIMARY = "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink disabled:opacity-40";
-const PILL = "inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline/50 bg-raised px-3.5 text-[13px] font-medium text-ink shadow-sm hover:bg-raised-hover disabled:opacity-40";
-
 const errorText = pageErrorText;
 
 // the page's glyph and its "cannot be drawn" view live beside this file
@@ -154,19 +127,21 @@ export { PageGlyph, PageUnavailable };
 
 /** The title pill: a click turns it into a field; Enter saves, Escape or
  * leaving it without a change cancels. */
-export function PageTitlePill({ title, busy, onRename }: { title: string; busy?: boolean; onRename(title: string): Promise<boolean> | boolean }) {
+export function PageTitlePill({ title, busy, onRename }: { title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean }) {
   const [draft, setDraft] = useState<string | null>(null);
   const save = async () => {
     const next = draft === null ? null : renameTitle(draft, title);
     if (next === null) return setDraft(null);
-    if (await onRename(next)) setDraft(null);
+    if (await onRename?.(next)) setDraft(null);
   };
+  const pillClass = "flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm";
+  const label = <><PageGlyph size={18} /><span data-morph-title="" className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
+  if (!onRename) return <span className={pillClass}>{label}</span>;
   if (draft === null) {
     return (
       <button type="button" data-page-title aria-label={t("pages.rename")} title={t("pages.rename")} onClick={() => setDraft(title)}
-        className="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm hover:bg-raised-hover">
-        <PageGlyph size={18} />
-        <span className="min-w-0 truncate">{title || t("pages.untitled")}</span>
+        className={cn(pillClass, "hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent")}>
+        {label}
       </button>
     );
   }
@@ -185,7 +160,7 @@ export function PageTitlePill({ title, busy, onRename }: { title: string; busy?:
   );
 }
 
-/** The last refresh, left of the hover header: relative, exact in the tooltip. */
+/** The last refresh, in Options: relative, exact in the tooltip. */
 function PageRefreshed({ at }: { at: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -195,7 +170,7 @@ function PageRefreshed({ at }: { at: number }) {
   const exact = new Date(at).toLocaleString();
   return (
     <span data-page-refreshed title={t("pages.lastRefreshAt", { at: exact })}
-      className="window-no-drag pointer-events-auto hidden min-w-0 shrink-0 truncate rounded-full border border-hairline/50 bg-raised px-3 py-2 text-[12px] text-ink-secondary shadow-sm @min-[48rem]/pagehead:block">
+      className="block px-2 pt-1 text-[11.5px] leading-4 text-ink-tertiary">
       {t("pages.lastRefresh", { when: relativeTime(at, now) })}
     </span>
   );
@@ -214,10 +189,9 @@ export interface PageSurfaceProps {
   /** The X's name: where it goes back to (Back to chat unless said). */
   closeLabel?: string;
   focusClose?: boolean;
-  commentButton?: boolean;
   onChange?(page: PublishedPageSummary): void;
   /** Extra entries of « ⋯ » (Open in a window). */
-  moreItems?(close: () => void): ReactNode;
+  extraAction?: PageAction | null;
   /** The page over its conversation: the top bar's chat toggle puts the
    * conversation beside the page and takes it away (#4099). Absent in a
    * window of its own, where no conversation is there to show. */
@@ -229,10 +203,10 @@ export interface PageSurfaceProps {
    * own page over their conversation with its bot. Absent elsewhere (a
    * window of its own, a reading link). */
   ask?: PageAsk;
-  /** A window of its own, with no conversation beside it: the page is asked
-   * again now and then, so a new version from the bot is drawn in place.
-   * "quiet": followed the same way, with no last-refresh line in the bar
-   * (an app open from My apps keeps the conversation's bar, D-20261207-005). */
+  /** A window of its own, with no conversation beside it: Options shows when
+   * the page last changed. "quiet": no last-refresh caption (an app
+   * open from My apps keeps the conversation's bar, D-20261207-005). Every
+   * open page follows its new versions and data (usePageLiveUpdates). */
   follow?: boolean | "quiet";
   className?: string;
 }
@@ -258,14 +232,13 @@ export interface PageAsk {
   threadId?: string;
 }
 
-export const PAGE_FOLLOW_MS = 5_000;
-
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, commentButton, onChange, moreItems, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
-  const { dispatch } = useStore();
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
+  const dispatch = useStoreDispatch();
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
   const [version, setVersion] = useState<number | null>(initialVersion ?? null);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [mode, setMode] = useState<PageMode | null>(null);
+  const panel = pageModePanel(mode);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -279,11 +252,13 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const [failed, setFailed] = useState(false);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const selectionRef = useRef<PageReadingPlace["selection"]>(null);
+  useLayoutEffect(() => { fadeOwnWindow(rootRef.current); }, []);
   const look = useWidgetTheme(rootRef);
   const theme = look.scheme;
   // OS fullscreen of the page's window (#2043): Electron setFullScreen or the
   // Fullscreen API; the label follows enter/leave-full-screen.
-  const { fullscreen, toggle: toggleFullscreen, set: setFullscreen } = useOsFullscreen();
+  const { fullscreen, set: setFullscreen } = useOsFullscreen();
   // the person's skin goes with the theme: the page's default theme takes it
   const skin = useMemo(() => encodeSkinTokens(look.tokens), [look]);
 
@@ -333,31 +308,32 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   }, [pageId, update]);
   useEffect(() => load(initialVersion ?? null), [load, initialVersion]);
 
-  // in a window of its own (or from My apps): the newest version, asked now and then
+  // a new version of this page, as the app's live stream says (D-20261210-026):
+  // the newest one this person is given, asked with their own rights
   const [followed, setFollowed] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    if (!follow) return;
-    let live = true;
-    const ask = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      api<{ page: PublishedPageSummary }>(`/api/pages/${encodeURIComponent(pageId)}`)
-        .then((answer) => { if (live) { setFollowed(answer.page.versions.at(-1)?.n); setRefreshedAt(Date.now()); } })
-        .catch(() => { /* the next ask tries again */ });
-    };
-    const timer = setInterval(ask, PAGE_FOLLOW_MS);
-    return () => { live = false; clearInterval(timer); };
-  }, [follow, pageId]);
+  const askNewest = useCallback(() => {
+    api<{ page: PublishedPageSummary }>(`/api/pages/${encodeURIComponent(pageId)}`)
+      .then((answer) => { update(answer.page); setFollowed(answer.page.versions.at(-1)?.n); })
+      .catch(() => { /* the next change asks again */ });
+  }, [pageId, update]);
+  // the person typed in the page and did not save it: a new drawing waits for their click
+  const typingRef = useRef(false);
+  const [held, setHeld] = useState<"version" | "redraw" | null>(null);
 
-  // the bot changed this page: show its new version, at the same place
+  // the bot or the person changed this page: show its new version, at the same place
   // (a version the person sent back with Undo is not drawn again)
   const skippedRef = useRef(0);
-  const newer = followedVersion(newerVersion(version, latestVersion ?? followed), skippedRef.current);
+  const newer = followedVersion(newerVersion(version, Math.max(latestVersion ?? 0, followed ?? 0) || undefined), skippedRef.current);
   // the version the person last asked about from the page, and what the bot
   // answered with: the one line that says so, with Undo
   const askedFromRef = useRef<number | null>(null);
   const [edited, setEdited] = useState<PageEdit | null>(null);
   useEffect(() => {
     if (newer === null || !page) return;
+    if (typingRef.current) {
+      setHeld("version");
+      return;
+    }
     const from = askedFromRef.current;
     if (from !== null && newer > from) {
       askedFromRef.current = null;
@@ -381,8 +357,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     setEdited(null);
   };
 
+  const artifactPreview = page?.artifactPreview === true;
   useEffect(() => {
-    if (version === null) return;
+    if (version === null || artifactPreview) return;
     let live = true;
     api<{ version: { previewPath: string } }>(`/api/pages/${encodeURIComponent(pageId)}/versions/${version}`)
       .then((answer) => {
@@ -396,15 +373,12 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
         if (live) { setError(errorText(cause)); setFailed(true); }
       });
     return () => { live = false; };
-  }, [pageId, version, reloads]);
+  }, [pageId, version, reloads, artifactPreview]);
 
   const annotating = panel === "annotate";
-  // Hidden only in the desktop window (it has no native title bar there); in a
-  // browser tab the browser's own chrome stays and so does the header.
-  const hideChrome = follow && Boolean(windowSelf);
-  const chrome = useHoverChrome(hideChrome, sharing || panel !== null, windowSelf?.onPointer);
+  const ownWindow = follow && Boolean(windowSelf);
   // in its own window the bar is a row above the app, never over it (M-20261207-027)
-  const bar = usePageBar(hideChrome, chrome.shown);
+  const bar = usePageBar(ownWindow);
   const innerFrame = useCallback(() => {
     // the page's own frame, inside this viewer's wrapper, and nothing else
     try {
@@ -422,6 +396,44 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   // what the page may ask of Sagax (#3413): the same broker as the reading link's
   const broker = usePageCapabilityBroker({ pageId, drawn: `${version ?? ""}:${reloads}`, ...(version !== null ? { version } : {}), preview: () => frameRef.current, frame: innerFrame });
   const capsShown = useCapabilityStripVisible(broker);
+  // a page that refreshes itself: its refresh, its lease, its new data through its wrapper (D-20261211-001)
+  const source = usePageSource(page, useCallback(() => frameRef.current, []));
+  // new data: into the frame when the page watches it, else drawn again at the same place
+  usePageLiveUpdates(pageId, {
+    onVersion: askNewest,
+    onData: (frame) => {
+      if (source) return source.dataChanged();
+      if (pushPageData(frame, broker)) return;
+      if (typingRef.current) setHeld((what) => what ?? "redraw");
+      else setReloads((count) => count + 1);
+    },
+  });
+  const reloadHeld = () => {
+    typingRef.current = false;
+    setHeld(null);
+    if (held === "version" && newer !== null) load(newer);
+    else setReloads((count) => count + 1);
+  };
+  // Mode enter, leave, place restore and Escape live beside this file so it
+  // stays under its line pin (D-20261210-029). The OS path that ends full
+  // screen does not clear the sent flag.
+  const { applyMode, leaveMode, restoreFramePlace } = usePageToolbarMode({
+    pageId,
+    mode,
+    setMode,
+    selectionRef,
+    innerFrame,
+    fullscreen,
+    setFullscreen,
+    rootRef,
+    onClose,
+    onApplied: (next) => {
+      setSent(false);
+      if (next !== "annotate") setAnnotations([]);
+    },
+    onLeft: () => setSent(false),
+  });
+
   useEffect(() => {
     const listen = (event: MessageEvent) => {
       void broker.onMessage(event);
@@ -429,13 +441,19 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
       if (broker.guardOpen(event)) return;
       if (acceptPageOpen(event)) return;
       const frame = innerFrame();
+      const typing = acceptTyping(event, frame);
+      if (typing !== null) { typingRef.current = typing; return; }
       const y = acceptScroll(event, frame);
       if (y !== null) rememberPagePlace(pageId, y);
       else if (annotating) setAnnotations((list) => acceptAnnotation(list, event, frame));
+      if (!frame || event.source !== frame) return;
+      const selection = parsePageSelectionMessage(event.data);
+      if (selection) selectionRef.current = selection.anchor;
+      if (mode && parsePageModeExit(event.data) && !rootRef.current?.closest("[inert]")) leaveMode();
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
-  }, [annotating, pageId, broker]);
+  }, [annotating, pageId, broker, innerFrame, mode, leaveMode]);
 
   const call = async <T,>(path: string, init: RequestInit): Promise<T | null> => {
     setBusy(true);
@@ -462,26 +480,6 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     if (answer) saveFile(answer.filename, answer.html);
   };
 
-  const present = () => {
-    // Present fills the monitor via OS fullscreen (#2043), not only the frame.
-    setFullscreen(true);
-  };
-
-  const toggle = (next: Panel) => {
-    setPanel((current) => (current === next ? null : next));
-    setSent(false);
-    if (next !== "annotate") setAnnotations([]);
-  };
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (fullscreen || rootRef.current?.closest("[inert]") || !pageHandlesEscape(event)) return;
-      onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, fullscreen]);
-
   const shown = page?.versions.find((entry) => entry.n === version);
   // the place is read once per drawing: scrolling never reloads the frame
   const src = useMemo(
@@ -495,98 +493,54 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     { pageId, botId: page?.botId ?? "", threadId: page?.threadId ?? "" },
     title,
   );
+  const inFullscreen = fullscreen || pageModeFullscreen(mode);
   const canPin = Boolean(page?.botId && page?.threadId);
   const commentsLabel = `${t("pages.comments.title")}${page?.comments ? ` (${page.comments})` : ""}`;
-  const proposed = page && shown && shown.state === "proposed" && page.currentVersion !== shown.n;
+  const proposed = !artifactPreview && page && shown && shown.state === "proposed" && page.currentVersion !== shown.n;
 
   return (
     // The embedded page masks the conversation's drag regions before
     // adding its own strip and control exclusions in DOM order.
-    <div ref={rootRef} data-page-surface={pageId} data-page-chrome={hideChrome ? (chrome.shown ? "shown" : "hidden") : undefined} {...chrome.rootProps} className={cn(!hideChrome && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
-      <PageHeader className={bar.header} fade={bar.fade} onClose={hideChrome ? undefined : onClose} closeLabel={closeLabel}
-        focusClose={focusClose}
-        leading={follow === true && refreshedAt !== null ? <PageRefreshed at={refreshedAt} /> : undefined}
-        title={<PageTitlePill title={title} busy={busy} onRename={rename} />}
+    <div ref={rootRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
+      <span role="status" className="sr-only">{mode ? t(PAGE_MODE_LABEL[mode]) : ""}</span>
+      <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel}
+        closeAfterActions focusClose={focusClose}
+        title={<PageTitlePill title={title} busy={busy} onRename={artifactPreview ? undefined : rename} />}
         actions={<>
-          {/* a narrow host can only cover: the toggle is hidden there, never
-              greyed (an option that cannot work is not shown) */}
-          {chat && !(chat.disabled === true && !chat.open) && (
-            <button
-              type="button"
-              data-page-chat-toggle=""
-              aria-pressed={chat.open}
-              aria-label={chat.open ? t("pages.hideConversation") : t("pages.showConversation")}
-              title={chat.open ? t("pages.hideConversation") : t("pages.showConversation")}
-              className={cn(ROUND, "window-no-drag")}
-              onClick={chat.onToggle}
-            >
-              {chat.open ? <PanelLeftClose size={17} /> : <MessageSquare size={17} />}
-            </button>
+          {mode && (
+            <PageModeStatus mode={mode} label={t(PAGE_MODE_LABEL[mode])} done={t("pages.mode.done")}
+              doneLabel={t("pages.mode.leave", { name: t(PAGE_MODE_LABEL[mode]) })} onDone={leaveMode} />
           )}
-          {commentButton && page && (
-            <button type="button" data-page-comments="" aria-label={commentsLabel} title={commentsLabel}
-              aria-pressed={panel === "comments"} className={cn(ROUND, "window-no-drag")} onClick={() => toggle("comments")}>
-              <MessageSquare size={17} aria-hidden="true" />
-            </button>
-          )}
-          {canPin && (
-            <button
-              type="button"
-              data-page-pin-bar=""
-              aria-pressed={pin.pinned}
-              aria-label={t(pin.pinned ? "pages.unpinFromBar" : "pages.pinToBar")}
-              title={
-                pin.full
-                  ? t("pages.pinToBarFull", { max: String(MAX_WEB_PANELS) })
-                  : t(pin.pinned ? "pages.unpinFromBarHint" : "pages.pinToBarHint")
-              }
-              disabled={pin.full}
-              className={cn(ROUND, "window-no-drag disabled:opacity-40", pin.pinned && "bg-raised-hover")}
-              onClick={pin.toggle}
-            >
-              {pin.pinned ? <PinOff size={17} /> : <Pin size={17} />}
-            </button>
-          )}
-          {page && (
-            <PopoverMenu label={t("pages.more")} menuLabel={t("pages.more")} icon={<Ellipsis size={17} />} buttonClass={cn(ROUND, "window-no-drag")} data-page-more="">
-              {(close) => (
-                <>
-                  {page.versions.length > 1 && <MenuItem icon={<History size={14} />} label={t("pages.versions", { count: String(page.versions.length) })} onClick={() => { close(); toggle("versions"); }} />}
-                  <MenuItem icon={<Highlighter size={14} />} label={annotating ? t("pages.annotate.exit") : t("pages.annotate.start")} onClick={() => { close(); toggle("annotate"); }} />
-                  <MenuItem icon={<Play size={14} />} label={t("pages.present")} onClick={() => { close(); present(); }} />
-                  <MenuItem icon={<Pencil size={14} />} label={t("pages.edit")} onClick={() => { close(); toggle("edit"); }} />
-                  {shown?.kind === "design" && <MenuItem icon={<Palette size={14} />} label={t("pages.designSystem")} data-page-design-system="" onClick={() => { close(); toggle("design"); }} />}
-                  {/* Download saves the shown version: the page's export (#4099).
-                      One row of « ⋯ », wide or narrow (M-20261207-079). No
-                      version yet: the row stays out, it is not greyed. The
-                      pin is the bar icon only, so it is not repeated here. */}
-                  {shown && <MenuItem icon={<Download size={14} />} label={t("pages.download")} data-page-download-item="" onClick={() => { close(); void exportVersion(); }} />}
-                  {!commentButton && <MenuItem icon={<MessageSquare size={14} />} label={commentsLabel} onClick={() => { close(); toggle("comments"); }} />}
-                  {proposed && (
-                    <MenuItem icon={<XCircle size={14} />} label={t("pages.decline")} onClick={() => {
-                      close();
-                      void call<{ page: PublishedPageSummary }>("/decline", { method: "POST", body: JSON.stringify({ version: shown.n }) }).then((answer) => { if (answer) update(answer.page); });
-                    }} />
-                  )}
-                  {follow && windowSelf && (
-                    <MenuItem
-                      icon={<Pin size={14} />}
-                      label={t("pages.alwaysOnTop")}
-                      checked={alwaysOnTop}
-                      data-page-always-on-top=""
-                      onClick={() => { close(); toggleAlwaysOnTop(); }}
-                    />
-                  )}
-                  {moreItems?.(close)}
-                </>
-              )}
-            </PopoverMenu>
-          )}
-          <PageFullscreenButton fullscreen={fullscreen} disabled={!page} toggle={toggleFullscreen} />
-          {!page?.conversationOnly && <button type="button" data-page-share aria-expanded={sharing} aria-haspopup="dialog" disabled={!page || version === null} className={cn(PILL, "window-no-drag @max-[34rem]/pagehead:px-2.5")} onClick={() => setSharing((open) => !open)}>
-            <Share size={14} /><span className="@max-[34rem]/pagehead:sr-only">{t("pages.share")}</span>
-          </button>}
-          {sharing && page && !page.conversationOnly && version !== null && (
+          {page && <PageOptions mode={mode} actions={[
+            chat && (!chat.disabled || chat.open) && {
+              id: "chat-toggle", Icon: chat.open ? PanelLeftClose : PanelLeftOpen, checked: chat.open,
+              label: t(chat.open ? "pages.hideConversation" : "pages.showConversation"), run: () => chat.onToggle(),
+            },
+            !artifactPreview && { id: "comments", Icon: MessageSquare, label: commentsLabel, checked: panel === "comments", run: () => applyMode("comments") },
+            !!source?.summary.source && !source.refreshing && { id: "source-refresh", Icon: RefreshCw, label: t("artifacts.refreshNow"), run: () => source.refresh() },
+            canPin && !pin.full && {
+              id: "pin-bar", Icon: pin.pinned ? PinOff : Pin, checked: pin.pinned,
+              label: t(pin.pinned ? "pages.unpinFromBar" : "pages.pinToBar"), title: t(pin.pinned ? "pages.unpinFromBarHint" : "pages.pinToBarHint"),
+              run: () => pin.toggle(),
+            },
+            { id: "fullscreen", Icon: inFullscreen ? Minimize2 : Maximize2, checked: inFullscreen,
+              label: t(inFullscreen ? "pages.exitFullscreen" : "pages.fullscreen"), run: () => inFullscreen ? leaveMode() : applyMode("fullscreen") },
+            page.versions.length > 1 && { id: "versions", Icon: History, label: t("pages.versions", { count: String(page.versions.length) }), checked: mode === "versions", run: () => applyMode("versions") },
+            !artifactPreview && { id: "annotate", Icon: Highlighter, label: annotating ? t("pages.annotate.exit") : t("pages.annotate.start"), checked: mode === "annotate", run: () => applyMode("annotate") },
+            { id: "present", Icon: Play, label: t("pages.present"), checked: mode === "present", run: () => applyMode("present") },
+            shown && !artifactPreview && { id: "edit", Icon: Pencil, label: t("pages.edit"), checked: mode === "edit", run: () => applyMode("edit") },
+            !artifactPreview && shown?.kind === "design" && { id: "design-system", Icon: Palette, label: t("pages.designSystem"), checked: mode === "design", run: () => applyMode("design") },
+            !artifactPreview && !page.conversationOnly && version !== null && { id: "share", Icon: Share, label: t("pages.share"), run: () => setSharing(true) },
+            shown && !artifactPreview && { id: "download-item", Icon: Download, label: t("pages.download"), run: () => void exportVersion() },
+            proposed && { id: "decline", Icon: XCircle, label: t("pages.decline"), run: () => {
+              void call<{ page: PublishedPageSummary }>("/decline", { method: "POST", body: JSON.stringify({ version: shown.n }) }).then((answer) => { if (answer) update(answer.page); });
+            } },
+            follow && windowSelf && { id: "always-on-top", Icon: PanelsTopLeft, label: t("pages.alwaysOnTop"), checked: alwaysOnTop, run: toggleAlwaysOnTop },
+            extraAction,
+          ]}>
+            {follow === true && refreshedAt !== null && <PageRefreshed at={refreshedAt} />}
+          </PageOptions>}
+          {sharing && page && !artifactPreview && !page.conversationOnly && version !== null && (
             <PageSharePopover page={page} version={version} linkOff={!policy.linkSharing} onChange={update} onClose={() => setSharing(false)}
               className="absolute right-3 top-[52px]" />
           )}
@@ -596,27 +550,30 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           reserve space with padding. Reset the inherited no-drag here so
           this later box leaves the strip intact. The detached body starts
           below the bar and excludes the app from the window's drag regions. */}
-      <div data-page-body className={cn("flex min-h-0 flex-1", hideChrome ? "window-no-drag" : "[-webkit-app-region:initial]")} style={bar.bodyStyle}>
+      <div data-page-body className={cn("flex min-h-0 flex-1", ownWindow ? "window-no-drag" : "[-webkit-app-region:initial]")} style={bar.bodyStyle}>
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", bar.column)}>
-          {(annotating || error || capsShown) && !gone && !(failed && !src) && (
+          {(error || capsShown) && !gone && !(failed && !src) && (
             <div>
               <PageCapabilityStrip broker={broker} />
-              {annotating && <p role="status" className="border-y border-hairline/30 bg-accent/10 px-3 py-1.5 text-[12px] text-ink">{t("pages.annotate.hint")}</p>}
               {error && <p role="alert" className="px-3 py-1.5 text-[12px] text-danger">{error}</p>}
             </div>
           )}
+          {!gone && <PageSourceLine source={source} />}
           {gone ? (
             <PageUnavailable kind="gone" pageId={pageId} onClose={onClose} />
+          ) : artifactPreview && page && version !== null ? (
+            <PageArtifactFrame key={page.id} botId={page.botId} id={page.id} history={version === page.versions.at(-1)?.n ? null : version}
+              title={t("pages.previewTitle", { title })} look={look} onClose={onClose} />
           ) : failed && !src ? (
             <PageUnavailable kind="failed" detail={error} onClose={onClose} />
           ) : src ? (
-            <PageFrame src={src} frameRef={frameRef} onLoad={sendScrollEndInset} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
+            <PageFrameSwap src={src} draw={reloads} frameRef={frameRef} onLoad={() => { typingRef.current = false; sendScrollEndInset(); restoreFramePlace(); }} title={t("pages.previewTitle", { title })} theme={theme} className={cn("min-h-0 w-full flex-1", bar.fade && "mb-[var(--page-bottom-fade)]")} />
           ) : (
             <div className="flex flex-1 items-center justify-center"><Loader2 size={16} className="animate-spin text-ink-secondary" /></div>
           )}
           {/* the in-place ask about a selected passage (#4099); annotation
               mode keeps the selection for its own notes */}
-          {ask && src && !annotating && !gone && (
+          {ask && src && !artifactPreview && !annotating && !gone && (
             <PageSelectionAsk
               frame={innerFrame}
               frameElement={frameRef}
@@ -635,337 +592,21 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               }}
             />
           )}
+          {held && !gone && <PageUpdatedLine onReload={reloadHeld} onClose={() => setHeld(null)} />}
           {ask && edited && !gone && <PageEditUndo botName={ask.botName} busy={busy} onUndo={() => void undoEdit()} onClose={() => setEdited(null)} />}
           {/* the page's foot as a bot chat's (M-20261207-049): the docked
               composer sits below the frame's fade clearance. Without a
               composer, the fade rises above the bottom edge. */}
           {bar.fade ? <ChatBottomEdge className="z-[3]">{footer}</ChatBottomEdge> : footer}
         </div>
-        {page && panel && (
-          <aside data-page-side={panel} className={cn("flex w-[min(380px,40vw)] shrink-0 flex-col gap-3 overflow-y-auto border-l border-hairline/40 bg-panel p-3 text-[12.5px]", bar.column)}>
-            {panel === "annotate" && (
-              <AnnotationPanel annotations={annotations} setAnnotations={setAnnotations} sent={sent} busy={busy}
-                message={annotationPrompt({ title, version: version ?? 0, items: annotations, lang: document.documentElement.lang.startsWith("en") ? "en" : "fr" })}
-                onSend={() => {
-                  const text = annotationPrompt({ title, version: version ?? 0, items: annotations, lang: document.documentElement.lang.startsWith("en") ? "en" : "fr" });
-                  dispatch({ type: "send", botId: page.botId, threadId: page.threadId, text });
-                  setSent(true);
-                  setAnnotations([]);
-                }}
-                onComment={async (item) => {
-                  const answer = await call<{ comment: PageComment }>("/comments", { method: "POST", body: JSON.stringify({ text: item.note || item.anchor.text || item.anchor.tag, version, anchor: item.anchor }) });
-                  if (answer) update({ ...page, comments: (page.comments ?? 0) + 1 });
-                  return Boolean(answer);
-                }} />
-            )}
-            {panel === "versions" && (
-              <VersionsPanel page={page} version={version} onPick={(n) => { setVersion(n); setAnnotations([]); }} />
-            )}
-            {panel === "edit" && shown && (
-              <PageEditor pageId={pageId} version={shown.n} page={page} busy={busy} call={call}
-                onSaved={(next, n) => { update(next); setVersion(n); setReloads((count) => count + 1); }} />
-            )}
-            {panel === "design" && shown && (
-              <DesignSystemPanel version={shown.n} page={page} busy={busy} call={call}
-                onSaved={(next, n) => { update(next); setVersion(n); setReloads((count) => count + 1); }} />
-            )}
-            {panel === "comments" && <CommentsPanel pageId={pageId} version={version} call={call} onCount={(count) => update({ ...page, comments: count })} />}
-          </aside>
-        )}
+        {/* The panel has no close of its own (M-20261212-007): Done in the
+            bar, Escape and the ways that exist end the mode. */}
+        <PageModeSide panel={panel} page={page} pageId={pageId} title={title} version={version} shown={shown} busy={busy} call={call} className={bar.column}
+          annotations={annotations} setAnnotations={setAnnotations} sent={sent} onPage={update}
+          onSendNotes={(text) => { if (page) dispatch({ type: "send", botId: page.botId, threadId: page.threadId, text }); setSent(true); setAnnotations([]); }}
+          onPick={(n) => { setVersion(n); setAnnotations([]); }}
+          onSaved={(next, n) => { update(next); setVersion(n); setReloads((count) => count + 1); }} />
       </div>
     </div>
-  );
-}
-
-function VersionsPanel({ page, version, onPick }: { page: PublishedPageSummary; version: number | null; onPick(n: number): void }) {
-  return (
-    <section aria-label={t("pages.versionPick")} className="flex flex-col gap-1">
-      <h3 className="mb-1 text-[13px] font-medium text-ink">{t("pages.versions", { count: String(page.versions.length) })}</h3>
-      {page.versions.slice().reverse().map((entry) => (
-        <button key={entry.n} type="button" aria-pressed={entry.n === version} onClick={() => onPick(entry.n)}
-          className={cn("flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover", entry.n === version && "bg-raised")}>
-          <Check size={13} aria-hidden="true" className={entry.n === version ? "text-ink" : "invisible"} />
-          <span className="flex-1 text-ink">{t("pages.versionN", { n: String(entry.n) })}</span>
-          <span className="text-ink-tertiary">{when(entry.createdAt)}</span>
-          {page.currentVersion === entry.n && <span className="text-success">{t("pages.status.published")}</span>}
-          {entry.state === "declined" && <span className="text-ink-tertiary">{t("pages.status.declined")}</span>}
-        </button>
-      ))}
-    </section>
-  );
-}
-
-function AnnotationPanel({ annotations, setAnnotations, sent, busy, message, onSend, onComment }: {
-  annotations: Annotation[];
-  /** Exactly what Send writes in the conversation, shown before it goes. */
-  message: string;
-  setAnnotations(update: (list: Annotation[]) => Annotation[]): void;
-  sent: boolean;
-  busy: boolean;
-  onSend(): void;
-  onComment(item: Annotation): Promise<boolean>;
-}) {
-  return (
-    <section aria-label={t("pages.annotate.start")} className="flex flex-col gap-2">
-      <h3 className="text-[13px] font-medium text-ink">{t("pages.annotate.count", { count: String(annotations.length) })}</h3>
-      {sent && <p role="status" className="text-success">{t("pages.annotate.sent")}</p>}
-      {annotations.length === 0 && !sent && <p className="text-ink-secondary">{t("pages.annotate.empty")}</p>}
-      <ol className="flex flex-col gap-2">
-        {annotations.map((item) => (
-          <li key={item.n} data-page-annotation={item.n} className="space-y-1 rounded-lg bg-raised/45 p-2">
-            <div className="flex items-start gap-2">
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-accent-ink">{item.n}</span>
-              <span className="min-w-0 flex-1 truncate text-ink-secondary" title={item.anchor.path}>
-                &lt;{item.anchor.tag}&gt; {item.anchor.text}
-              </span>
-              <button type="button" className="table-action" aria-label={t("pages.annotate.remove")} title={t("pages.annotate.remove")}
-                onClick={() => setAnnotations((list) => list.filter((entry) => entry.n !== item.n))}><X size={13} /></button>
-            </div>
-            <textarea aria-label={t("pages.annotate.note", { n: String(item.n) })} placeholder={t("pages.annotate.placeholder")} value={item.note} rows={2} maxLength={2000}
-              onChange={(event) => { const note = event.target.value; setAnnotations((list) => list.map((entry) => (entry.n === item.n ? { ...entry, note } : entry))); }}
-              className="w-full rounded-md border border-hairline/50 bg-panel px-2 py-1 text-[12.5px]" />
-            <button type="button" disabled={busy} className="text-[12px] text-accent hover:underline disabled:opacity-40" onClick={() => void onComment(item)}>
-              {t("pages.annotate.asComment")}
-            </button>
-          </li>
-        ))}
-      </ol>
-      {annotations.length >= MAX_ANNOTATIONS && <p className="text-warning">{t("pages.annotate.full", { max: String(MAX_ANNOTATIONS) })}</p>}
-      {annotations.length > 0 && (
-        <details open className="rounded-lg border border-hairline/40 p-2">
-          <summary className="cursor-pointer text-ink-secondary">{t("pages.annotate.messagePreview")}</summary>
-          <pre data-page-annotation-message className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-sans text-[12px] text-ink">{message}</pre>
-        </details>
-      )}
-      <button type="button" data-page-annotation-send disabled={annotations.length === 0} className={PRIMARY} onClick={onSend}>
-        <Send size={13} />{t("pages.annotate.send")}
-      </button>
-    </section>
-  );
-}
-
-type Call = <T>(path: string, init: RequestInit) => Promise<T | null>;
-
-function PageEditor({ pageId, version, page, busy, call, onSaved }: {
-  pageId: string;
-  version: number;
-  page: PublishedPageSummary;
-  busy: boolean;
-  call: Call;
-  onSaved(page: PublishedPageSummary, version: number): void;
-}) {
-  const [source, setSource] = useState<string | null>(null);
-  const [kind, setKind] = useState<PageKind>("html");
-  const [saved, setSaved] = useState("");
-  useEffect(() => {
-    let live = true;
-    setSource(null);
-    api<{ version: { kind: PageKind }; content: string }>(`/api/pages/${encodeURIComponent(pageId)}/versions/${version}/source`)
-      .then((answer) => { if (live) { setSource(answer.content); setKind(answer.version.kind); } })
-      .catch(() => { if (live) setSource(""); });
-    return () => { live = false; };
-  }, [pageId, version]);
-  const save = async (publish: boolean) => {
-    setSaved("");
-    const answer = await call<{ page: PublishedPageSummary; version: number }>("/versions", { method: "POST", body: JSON.stringify({ kind, content: source ?? "" }) });
-    if (!answer) return;
-    let next = answer.page;
-    if (publish) {
-      const published = await call<{ page: PublishedPageSummary }>("/publish", { method: "POST", body: JSON.stringify(republishBody(page, answer.version)) });
-      if (published) next = published.page;
-    }
-    onSaved(next, answer.version);
-    setSaved(publish && next.currentVersion === answer.version ? t("pages.editor.savedPublished", { n: String(answer.version) }) : t("pages.editor.saved", { n: String(answer.version) }));
-  };
-  if (source === null) return <Loader2 size={14} className="animate-spin text-ink-secondary" />;
-  const live = page.status === "published";
-  return (
-    <section aria-label={t("pages.edit")} className="flex min-h-0 flex-1 flex-col gap-2">
-      <p className="text-ink-secondary">{t("pages.editor.intro")}</p>
-      <label className="flex items-center gap-2 text-ink">
-        {t("pages.editor.kind")}
-        <select value={kind} onChange={(event) => setKind(event.target.value as PageKind)} className="rounded-md border border-hairline/50 bg-panel px-2 py-1 text-[12.5px]">
-          {PAGE_KINDS.map((entry) => <option key={entry} value={entry}>{t(KIND_LABEL[entry])}</option>)}
-        </select>
-      </label>
-      <textarea data-page-editor aria-label={t("pages.edit")} spellCheck={false} value={source} onChange={(event) => setSource(event.target.value)}
-        className="min-h-[320px] flex-1 resize-none rounded-md border border-hairline/50 bg-panel p-2 font-mono text-[12px] leading-relaxed" />
-      {kind === "presentation" && <p className="text-[11.5px] text-ink-tertiary">{t("pages.editor.presentationHint")}</p>}
-      {kind === "design" && <p className="text-[11.5px] text-ink-tertiary">{t("pages.editor.designHint")}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy || !source.trim()} className={BUTTON} onClick={() => void save(false)}><Save size={13} />{t("pages.editor.save")}</button>
-        {live && (
-          <button type="button" disabled={busy || !source.trim()} className={PRIMARY} onClick={() => void save(true)}>
-            {t("pages.editor.savePublish", { access: t(ACCESS_LABEL[page.access]) })}
-          </button>
-        )}
-      </div>
-      {saved && <p role="status" className="text-success">{saved}</p>}
-    </section>
-  );
-}
-
-/** The design systems a design can be drawn with (#2717): Sagax, the
- * built-in ones and the person's own (taken from their code by a bot). A
- * pick saves a new version of the design with that system; the one in use
- * is checked. The person's own can be removed here. */
-function DesignSystemPanel({ version, page, busy, call, onSaved }: {
-  version: number;
-  page: PublishedPageSummary;
-  busy: boolean;
-  call: Call;
-  onSaved(page: PublishedPageSummary, version: number): void;
-}) {
-  const [systems, setSystems] = useState<DesignSystemEntry[] | null>(null);
-  const [current, setCurrent] = useState<string | null>(null);
-  const [source, setSource] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    api<{ systems: DesignSystemEntry[] }>("/api/pages/design-systems")
-      .then((answer) => { if (live) setSystems(answer.systems); })
-      .catch(() => { if (live) setSystems([]); });
-    api<{ content: string }>(`/api/pages/${encodeURIComponent(page.id)}/versions/${version}/source`)
-      .then((answer) => {
-        if (!live) return;
-        setSource(answer.content);
-        setCurrent(/data-sagax-design-system="([^"]*)"/.exec(answer.content)?.[1] ?? null);
-      })
-      .catch(() => { if (live) setSource(""); });
-    return () => { live = false; };
-  }, [page.id, version]);
-  const pick = async (id: string) => {
-    if (source === null || id === current) return;
-    const answer = await call<{ page: PublishedPageSummary; version: number }>("/versions", { method: "POST", body: JSON.stringify({ kind: "design", content: source, designSystem: id }) });
-    if (answer) { setCurrent(id); onSaved(answer.page, answer.version); }
-  };
-  const remove = async (id: string) => {
-    try {
-      await api(`/api/pages/design-systems/${encodeURIComponent(id)}`, { method: "DELETE" });
-      setSystems((list) => (list ?? []).filter((entry) => entry.id !== id));
-    } catch { /* stays listed */ }
-  };
-  return (
-    <section aria-label={t("pages.designSystem")} data-design-systems="" className="flex flex-col gap-1">
-      <h3 className="mb-1 text-[13px] font-medium text-ink">{t("pages.designSystem")}</h3>
-      <p className="mb-1 text-ink-secondary">{t("pages.designSystem.intro")}</p>
-      {systems === null && <Loader2 size={14} className="animate-spin text-ink-secondary" />}
-      {(systems ?? []).map((entry) => (
-        <div key={entry.id} className={cn("group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover", entry.id === current && "bg-raised")}>
-          <button type="button" aria-pressed={entry.id === current} disabled={busy || source === null} onClick={() => void pick(entry.id)} title={entry.summary}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-60">
-            <Check size={13} aria-hidden="true" className={entry.id === current ? "shrink-0 text-ink" : "invisible shrink-0"} />
-            <span className="flex shrink-0 -space-x-1" aria-hidden="true">
-              {designSwatches(entry.tokens).map((color, index) => (
-                <span key={index} className="size-3.5 rounded-full border border-hairline/60" style={{ background: color }} />
-              ))}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-ink">{entry.name}</span>
-            {entry.own && <span className="text-ink-tertiary">{t("pages.designSystem.own")}</span>}
-          </button>
-          {entry.own && (
-            <button type="button" className="table-action" aria-label={t("pages.designSystem.remove")} title={t("pages.designSystem.remove")} onClick={() => void remove(entry.id)}><Trash2 size={12} /></button>
-          )}
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function CommentsPanel({ pageId, version, call, onCount }: { pageId: string; version: number | null; call: Call; onCount(count: number): void }) {
-  const [comments, setComments] = useState<PageComment[] | null>(null);
-  const [text, setText] = useState("");
-  useEffect(() => {
-    let live = true;
-    api<{ comments: PageComment[] }>(`/api/pages/${encodeURIComponent(pageId)}/comments`)
-      .then((answer) => { if (live) setComments(answer.comments); })
-      .catch(() => { if (live) setComments([]); });
-    return () => { live = false; };
-  }, [pageId]);
-  const add = async () => {
-    const body = text.trim();
-    if (!body) return;
-    const answer = await call<{ comment: PageComment }>("/comments", { method: "POST", body: JSON.stringify({ text: body, ...(version !== null ? { version } : {}) }) });
-    if (!answer) return;
-    const next = [...(comments ?? []), answer.comment];
-    setComments(next);
-    onCount(next.length);
-    setText("");
-  };
-  const remove = async (id: string) => {
-    const answer = await call<{ ok: true }>(`/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (!answer) return;
-    const next = (comments ?? []).filter((entry) => entry.id !== id);
-    setComments(next);
-    onCount(next.length);
-  };
-  return (
-    <section aria-label={t("pages.comments.title")} className="flex flex-col gap-2">
-      <p className="text-ink-secondary">{t("pages.comments.intro")}</p>
-      {comments === null && <Loader2 size={14} className="animate-spin text-ink-secondary" />}
-      {comments?.length === 0 && <p className="text-ink-tertiary">{t("pages.comments.empty")}</p>}
-      <ul className="flex flex-col gap-2">
-        {(comments ?? []).map((comment) => (
-          <li key={comment.id} className="space-y-0.5 rounded-lg bg-raised/45 p-2">
-            <div className="flex items-center gap-2 text-[11.5px] text-ink-tertiary">
-              <span className="flex-1">{when(comment.at)}{comment.version ? ` · ${t("pages.versionN", { n: String(comment.version) })}` : ""}</span>
-              <button type="button" className="table-action" aria-label={t("pages.comments.delete")} title={t("pages.comments.delete")} onClick={() => void remove(comment.id)}><Trash2 size={12} /></button>
-            </div>
-            {comment.anchor && <p className="truncate text-[11.5px] text-ink-secondary" title={comment.anchor.path}>&lt;{comment.anchor.tag}&gt; {comment.anchor.text}</p>}
-            <p className="whitespace-pre-wrap text-ink">{comment.text}</p>
-          </li>
-        ))}
-      </ul>
-      <ReaderComments pageId={pageId} call={call} />
-      <textarea aria-label={t("pages.comments.add")} placeholder={t("pages.comments.placeholder")} value={text} rows={3} maxLength={2000} onChange={(event) => setText(event.target.value)}
-        className="w-full rounded-md border border-hairline/50 bg-panel px-2 py-1 text-[12.5px]" />
-      <button type="button" disabled={!text.trim()} className={PRIMARY} onClick={() => void add()}>{t("pages.comments.add")}</button>
-    </section>
-  );
-}
-
-/** Readers' comments on a published page (2026-10-21): off unless the
- * person turns them on, and only while the organization allows them. A
- * reader's comment waits here until the person approves it. */
-function ReaderComments({ pageId, call }: { pageId: string; call: Call }) {
-  const [state, setState] = useState<{ comments: ReaderComment[]; enabled: boolean; allowed: boolean } | null>(null);
-  const load = useCallback(() => {
-    api<{ comments: ReaderComment[]; enabled: boolean; allowed: boolean }>(`/api/pages/${encodeURIComponent(pageId)}/reader-comments`)
-      .then(setState)
-      .catch(() => setState(null));
-  }, [pageId]);
-  useEffect(load, [load]);
-  if (!state) return null;
-  const toggle = async (next: boolean) => {
-    const answer = await call<{ page: PublishedPageSummary }>("", { method: "PATCH", body: JSON.stringify({ readerComments: next }) });
-    if (answer) setState({ ...state, enabled: next });
-  };
-  const act = async (path: string, init: RequestInit) => {
-    if (await call<{ ok: true }>(path, init)) load();
-  };
-  const pending = state.comments.filter((entry) => entry.status === "pending");
-  const approved = state.comments.filter((entry) => entry.status === "approved");
-  const row = (comment: ReaderComment) => (
-    <li key={comment.id} data-reader-comment={comment.status} className="space-y-1 rounded-lg bg-raised/45 p-2">
-      <div className="flex items-center gap-2 text-[11.5px] text-ink-tertiary">
-        <span className="min-w-0 flex-1 truncate"><span className="font-medium text-ink">{comment.name}</span> · {when(comment.at)}</span>
-        {comment.status === "pending" && (
-          <button type="button" className="table-action" aria-label={t("pages.readers.approve")} title={t("pages.readers.approve")}
-            onClick={() => void act(`/reader-comments/${encodeURIComponent(comment.id)}/approve`, { method: "POST", body: "{}" })}><Check size={13} /></button>
-        )}
-        <button type="button" className="table-action" aria-label={t("pages.comments.delete")} title={t("pages.comments.delete")}
-          onClick={() => void act(`/reader-comments/${encodeURIComponent(comment.id)}`, { method: "DELETE" })}><Trash2 size={12} /></button>
-      </div>
-      <p className="whitespace-pre-wrap text-ink">{comment.text}</p>
-    </li>
-  );
-  return (
-    <section aria-label={t("pages.readers.title")} className="flex flex-col gap-2 border-t border-hairline/30 pt-2">
-      <SwitchRow label={t("pages.readers.title")} description={state.allowed ? t("pages.readers.hint") : t("pages.readers.forbidden")}
-        checked={state.enabled && state.allowed} disabled={!state.allowed} onChange={(next) => void toggle(next)} />
-      {pending.length > 0 && <h4 className="text-[12px] font-medium text-ink">{t("pages.readers.pending", { count: String(pending.length) })}</h4>}
-      <ul className="flex flex-col gap-2">{pending.map(row)}</ul>
-      {approved.length > 0 && <h4 className="text-[12px] font-medium text-ink">{t("pages.readers.approved", { count: String(approved.length) })}</h4>}
-      <ul className="flex flex-col gap-2">{approved.map(row)}</ul>
-    </section>
   );
 }

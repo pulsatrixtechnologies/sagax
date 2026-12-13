@@ -94,13 +94,15 @@ export function pinnedBlockText(content: unknown): string {
 
 export type PinnedToolUse = Record<string, unknown> & { type: "tool_use"; id: string; name: string; input?: unknown };
 
+export interface PinnedToolResult { text: string; isError: boolean; structured?: unknown }
+
 export interface PinnedToolCallReading {
   /** the init frame's servers (`mcp_servers`), as the CLI listed them */
   servers: Array<{ name?: unknown; status?: unknown }>;
   /** the first tool use the matcher took */
   use?: PinnedToolUse;
   /** its result, when the stream holds one */
-  result?: { text: string; isError: boolean; structured?: unknown };
+  result?: PinnedToolResult;
   /** the closing result frame, when it came before the tool's result or there was none */
   finalText: string;
   finalError: boolean;
@@ -142,4 +144,43 @@ export function readPinnedToolCall(stdout: string, matches: (use: PinnedToolUse)
     }
   }
   return reading;
+}
+
+/** Every tool use the matcher takes, in stream order, each with its result
+ * when the stream holds one: a session that makes several calls (the
+ * comments of every tracked page, comments-batch.ts). A frame's structured
+ * result is taken only when that frame holds a single tool result. */
+export function readPinnedToolCalls(stdout: string, matches: (use: PinnedToolUse) => boolean): Array<{ use: PinnedToolUse; result?: PinnedToolResult }> {
+  const calls: Array<{ use: PinnedToolUse; result?: PinnedToolResult }> = [];
+  const byId = new Map<string, { use: PinnedToolUse; result?: PinnedToolResult }>();
+  for (const line of stdout.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    let frame: Record<string, unknown>;
+    try {
+      frame = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const message = frame.message as { content?: unknown } | undefined;
+    const content = Array.isArray(message?.content) ? message.content as Array<Record<string, unknown>> : [];
+    if (frame.type === "assistant") {
+      for (const block of content) {
+        if (block?.type !== "tool_use" || typeof block.name !== "string" || typeof block.id !== "string" || byId.has(block.id)) continue;
+        if (!matches(block as PinnedToolUse)) continue;
+        const call = { use: block as PinnedToolUse };
+        calls.push(call);
+        byId.set(block.id, call);
+      }
+    } else if (frame.type === "user") {
+      const results = content.filter((block) => block?.type === "tool_result");
+      const structured = results.length === 1 ? frame.tool_use_result ?? frame.toolUseResult : undefined;
+      for (const block of results) {
+        const call = typeof block.tool_use_id === "string" ? byId.get(block.tool_use_id) : undefined;
+        if (!call || call.result) continue;
+        call.result = { text: pinnedBlockText(block.content), isError: block.is_error === true, ...(structured === undefined ? {} : { structured }) };
+      }
+    }
+  }
+  return calls;
 }

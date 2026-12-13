@@ -142,6 +142,61 @@ final class RecordCardUITests: XCTestCase {
         record("Ask with the record link in the composer", app)
     }
 
+    /// M-20261210-001: a record named on a question card (`-record-cards-question`:
+    /// App/RecordCardQuestionPreview.json, the same conversation with a waiting
+    /// question whose first option names the bill in its label and the contract
+    /// in its detail). A tap on the reference opens the record's sheet over the
+    /// card and picks nothing; closed, the card still waits with both rows.
+    @MainActor
+    func testAReferenceInAnOptionRowOpensItsRecordAndNeverPicksTheRow() {
+        let language = ProcessInfo.processInfo.environment["RECORD_CARD_LANGUAGE"] ?? "en"
+        let app: XCUIApplication
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            app = XCUIApplication()
+            app.terminate()
+            app.launchArguments = [
+                "-store-preview", "-threads-preview", "-record-cards-preview", "-record-cards-question",
+                "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
+                "-companion.onboarding.welcomeSeen", "YES", "-companion.onboarding.notificationsSeen", "YES",
+            ] + (ProcessInfo.processInfo.environment["RECORD_CARD_ARGS"] ?? "").split(separator: " ").map(String.init)
+            app.launch()
+            let row = app.buttons["desktop-row.preview-pepper"].firstMatch
+            if row.waitForExistence(timeout: 10) { row.tap() }
+        } else {
+            let more = (ProcessInfo.processInfo.environment["RECORD_CARD_ARGS"] ?? "").split(separator: " ").map(String.init)
+            app = ThreadPreview.launch(["-record-cards-preview", "-record-cards-question", "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US"] + more)
+            ThreadPreview.openPepper(in: app)
+        }
+        let wait = app.staticTexts["Wait a week"].firstMatch
+        XCTAssertTrue(wait.waitForExistence(timeout: 15), "the question card with its rows")
+        record("card-1-question card naming a record", app)
+        // the label's reference is a link of its own; the conversation's chip above wears the same name
+        let references = app.links.matching(NSPredicate(format: "label == %@", "BILL-20417"))
+        XCTAssertGreaterThanOrEqual(references.count, 2, "the bubble's chip and the option's reference")
+        let reference = references.element(boundBy: references.count - 1)
+        XCTAssertTrue(reference.isHittable, "the option's reference can be tapped")
+        reference.tap()
+        let title = app.staticTexts["record-card-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "the record sheet opened from the card")
+        XCTAssertEqual(title.label, "Acme Fabrication")
+        record("card-2-record sheet over the card", app)
+        app.buttons["record-card-done"].tap()
+        // the card still waits: nothing was picked by the tap on the reference
+        XCTAssertTrue(wait.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.links.matching(NSPredicate(format: "label == %@", "BILL-20417")).count >= 2, "the option still names the bill")
+        XCTAssertFalse(app.staticTexts["Answered"].exists)
+        // the detail's reference opens its own record
+        let contract = app.links["Managed services"].firstMatch
+        if contract.waitForExistence(timeout: 5), contract.isHittable {
+            contract.tap()
+            XCTAssertTrue(app.staticTexts["record-card-title"].waitForExistence(timeout: 10), "the detail's reference opens its record")
+            record("card-3-the detail's record", app)
+            app.buttons["record-card-done"].tap()
+        }
+        record("card-4-the card as it was", app)
+    }
+
     @MainActor
     func testACardInFrenchSpeaksFrench() {
         let app = launch("fr")

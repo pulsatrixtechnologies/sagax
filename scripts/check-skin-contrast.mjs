@@ -246,6 +246,7 @@ const PAIRS = [
   ["--color-bubble-user-ink", "--color-bubble-user", 4.5],
   ["--color-accent-ink", "--color-accent", 4.5],
   ["--color-danger-ink", "--color-danger", 4.5],
+  ["--color-call-hangup-ink", "--color-call-hangup", 4.5],
   ["--color-success-ink", "--color-success", 4.5],
   // The Primary Bot star (Avatar.tsx PrimaryBotBadge): its orange disc is
   // the mark, 3:1 on the rail it sits on (the star inside is decoration).

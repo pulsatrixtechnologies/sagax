@@ -5,7 +5,8 @@
 import { viewerActorId } from "@/lib/viewer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot as BotIcon } from "lucide-react";
-import { api, useStore, type Bot, type Group } from "@/state/store";
+import { api, type Bot, type Group } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { createTeam, type TeamWriteContext } from "@/lib/team-writes";
 import { readableError } from "@/lib/plain-error";
@@ -39,7 +40,8 @@ export function previewModelLine(bot: PluginTeamPreviewBot): string {
 }
 
 export function PluginTeamImportDialog({ onClose }: { onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "bots", "sections");
+  const dispatch = useStoreDispatch();
   const orgMode = usePerspicaxOrg() !== null;
   const viewerId = viewerActorId(state.config);
   const [markets, setMarkets] = useState<Market[] | null>(null);

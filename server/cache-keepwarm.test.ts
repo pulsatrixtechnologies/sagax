@@ -8,6 +8,7 @@ import {
   CACHE_TTL_MS,
   COLD_PAUSE_MS,
   createCacheKeepWarm,
+  keepWarmBusy,
   MIN_CONTEXT_TOKENS,
   PING_AFTER_MS,
   pingWasWarm,
@@ -29,6 +30,7 @@ function harness(overrides: Partial<KeepWarmDeps> = {}) {
   const pings: KeepWarmTarget[] = [];
   const booked: KeepWarmPingResult[] = [];
   const holds: Array<number | null> = [];
+  const lines: string[] = [];
   let replies: KeepWarmPingResult[] = [];
   let pending: { resolve: (r: KeepWarmPingResult) => void; signal: AbortSignal } | null = null;
   const state = { windowMs: 3 * 60 * MIN as number | null, ineligible: null as string | null, busy: false, overBudget: false, manual: false };
@@ -51,6 +53,7 @@ function harness(overrides: Partial<KeepWarmDeps> = {}) {
     hold: (_target, until) => { holds.push(until); },
     book: (_target, result) => { booked.push(result); },
     changed: () => {},
+    log: (line) => { lines.push(line); },
     ...overrides,
   };
   const keepWarm = createCacheKeepWarm(deps);
@@ -70,7 +73,7 @@ function harness(overrides: Partial<KeepWarmDeps> = {}) {
     now = end;
   };
   return {
-    keepWarm, state, pings, booked, holds, advance, flush,
+    keepWarm, state, pings, booked, holds, lines, advance, flush,
     reply: (...results: KeepWarmPingResult[]) => { replies = results; },
     settle: async (result: KeepWarmPingResult) => { pending?.resolve(result); pending = null; await flush(); },
     aborted: () => pending?.signal.aborted ?? true,
@@ -98,21 +101,59 @@ describe("cache keep-warm", () => {
     expect(h.liveTimers()).toBe(0);
   });
 
-  it("stops when a ping reads nothing or writes a tenth of what it read", async () => {
+  it("stops when a ping writes a tenth of what it read", async () => {
+    // The old case mixed a tenth-write with a ping that read and wrote nothing.
+    // A tenth-write is still a cold cache and still stops at once. A zero ping
+    // is a failed request and is covered by the retry test below.
     expect(pingWasWarm(150_000, 14_999)).toBe(true);
     expect(pingWasWarm(150_000, 15_000)).toBe(false);
+    const h = harness();
+    h.reply({ ...WARM, cacheRead: 100_000, cacheWrite: 10_000 });
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(3 * 60 * MIN);
+    expect(h.pings).toHaveLength(1);
+    // the cold ping was paid for, so it is booked
+    expect(h.booked).toHaveLength(1);
+    expect(h.keepWarm.status("t1")).toMatchObject({ state: "stopped", stopped: expect.stringContaining("the cache was already gone") });
+    expect(h.holds.at(-1)).toBeNull();
+  });
+
+  it("retries once when a ping reads and writes nothing before declaring the cache cold", async () => {
     expect(pingWasWarm(0, 0)).toBe(false);
-    for (const cold of [{ ...WARM, cacheRead: 0, cacheWrite: 0 }, { ...WARM, cacheRead: 100_000, cacheWrite: 10_000 }]) {
-      const h = harness();
-      h.reply(cold as KeepWarmPingResult);
-      h.keepWarm.noteTurnCompleted(T, BIG);
-      await h.advance(3 * 60 * MIN);
-      expect(h.pings).toHaveLength(1);
-      // the cold ping was paid for, so it is booked
-      expect(h.booked).toHaveLength(1);
-      expect(h.keepWarm.status("t1")).toMatchObject({ state: "stopped", stopped: expect.stringContaining("the cache was already gone") });
-      expect(h.holds.at(-1)).toBeNull();
-    }
+    const zero = { ...WARM, cacheRead: 0, cacheWrite: 0 };
+    const h = harness();
+    h.reply(zero, zero);
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(PING_AFTER_MS);
+    expect(h.pings).toHaveLength(1);
+    expect(h.booked).toHaveLength(1);
+    expect(h.keepWarm.status("t1")).toMatchObject({ state: "warm", nextPingAt: 1_000_000 + PING_AFTER_MS + BUSY_RETRY_MS });
+    await h.advance(BUSY_RETRY_MS);
+    expect(h.pings).toHaveLength(2);
+    expect(h.booked).toHaveLength(2);
+    expect(h.keepWarm.status("t1")).toMatchObject({ state: "stopped", stopped: expect.stringContaining("the cache was already gone") });
+    expect(h.holds.at(-1)).toBeNull();
+    // The retried empty ping is not a cold miss. One confirmed miss does not pause the bot.
+    expect(h.lines.some((line) => line.includes("paused"))).toBe(false);
+    h.reply({ ...WARM, cacheRead: 100_000, cacheWrite: 10_000 });
+    h.keepWarm.noteTurnCompleted({ ...T, threadId: "t2" }, BIG);
+    await h.advance(PING_AFTER_MS);
+    expect(h.pings).toHaveLength(3);
+  });
+
+  it("keeps pinging after a failed ping that recovers, and forgets the retry after a real turn", async () => {
+    const h = harness();
+    h.reply({ ...WARM, cacheRead: 0, cacheWrite: 0 }, WARM);
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(PING_AFTER_MS + BUSY_RETRY_MS);
+    expect(h.pings).toHaveLength(2);
+    expect(h.keepWarm.status("t1")).toMatchObject({ state: "warm" });
+    // A fresh turn resets the retry budget: a second zero ping gets its own retry.
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    h.reply({ ...WARM, cacheRead: 0, cacheWrite: 0 }, { ...WARM, cacheRead: 0, cacheWrite: 0 });
+    await h.advance(PING_AFTER_MS + BUSY_RETRY_MS);
+    expect(h.pings).toHaveLength(4);
+    expect(h.keepWarm.status("t1")).toMatchObject({ state: "stopped", stopped: expect.stringContaining("the cache was already gone") });
   });
 
   it("pauses keep-warm for a bot after two cold pings in a row, and server-wide after three, until a day passes", async () => {
@@ -144,6 +185,39 @@ describe("cache keep-warm", () => {
     await h.advance(PING_AFTER_MS);
     expect(h.pings).toHaveLength(4);
     expect(h.keepWarm.status("t4")).toMatchObject({ state: "warm" });
+  });
+
+  // D-20261210-015: two days without a ping could not be told apart from a
+  // pause, an ineligible engine or a ping that failed: each is one log line.
+  it("logs each ping, each stop and pause with its reason, and an ineligible bot once", async () => {
+    const h = harness();
+    h.reply(WARM, { ok: false, reason: "the conversation's Claude session has closed" });
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(2 * PING_AFTER_MS);
+    expect(h.lines).toEqual([
+      "cache keep-warm: thread t1 (bot b1) ping read 154k wrote 30 tokens (warm)",
+      "cache keep-warm: thread t1 (bot b1) stopped: the conversation's Claude session has closed",
+    ]);
+    h.lines.length = 0;
+    const cold = { ...WARM, cacheRead: 0, cacheWrite: 90_000 };
+    h.reply(cold, cold);
+    for (const threadId of ["c1", "c2"]) {
+      h.keepWarm.noteTurnCompleted({ ...T, threadId }, BIG);
+      await h.advance(PING_AFTER_MS);
+    }
+    expect(h.lines).toContain("cache keep-warm: paused 24 h for bot b1: its last 2 pings found the cache already gone");
+    h.lines.length = 0;
+    h.keepWarm.noteTurnCompleted({ ...T, threadId: "c3" }, BIG);
+    h.keepWarm.noteTurnCompleted({ ...T, threadId: "c4" }, BIG);
+    expect(h.lines).toEqual(["cache keep-warm: bot b1: keep-warm is paused for this bot: its last 2 pings found the cache already gone"]);
+    h.lines.length = 0;
+    const other = harness();
+    other.state.ineligible = "keep-warm runs only on a Claude subscription sign-in";
+    other.keepWarm.noteTurnCompleted(T, BIG);
+    other.keepWarm.noteTurnCompleted({ ...T, threadId: "t2" }, BIG);
+    expect(other.lines).toEqual(["cache keep-warm: bot b1 is not kept warm: keep-warm runs only on a Claude subscription sign-in"]);
+    // nothing of a prompt or a message is ever in a line
+    expect([...h.lines, ...other.lines].join("\n")).not.toMatch(/system|prompt text/);
   });
 
   it("stops on a failed ping and on the account's usage limit, booking nothing", async () => {
@@ -193,6 +267,29 @@ describe("cache keep-warm", () => {
     h.keepWarm.noteTurnCompleted(T, BIG);
     await h.advance(PING_AFTER_MS);
     expect(h.pings).toHaveLength(2);
+  });
+
+  it("ends a live window quietly: its timer, a ping in flight and the held session all go", async () => {
+    const h = harness();
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    await h.advance(PING_AFTER_MS);
+    expect(h.keepWarm.status("t1")).toHaveProperty("last");
+    h.keepWarm.cancelThread("t1");
+    expect(h.keepWarm.status("t1")).toBeUndefined();
+    expect(h.liveTimers()).toBe(0);
+    expect(h.holds.at(-1)).toBeNull();
+    h.state.manual = true;
+    h.keepWarm.noteTurnCompleted(T, BIG);
+    expect(h.keepWarm.status("t1")).not.toHaveProperty("last");
+    await h.advance(PING_AFTER_MS);
+    h.keepWarm.cancelThread("t1");
+    expect(h.aborted()).toBe(true);
+    await h.settle(WARM);
+    await h.advance(3 * 60 * MIN);
+    expect(h.keepWarm.status("t1")).toBeUndefined();
+    expect(h.pings).toHaveLength(2);
+    expect(h.booked).toHaveLength(2);
+    expect(h.holds.at(-1)).toBeNull();
   });
 
   it("asks a busy bot again a minute later while the cache is still warm, then gives up", async () => {
@@ -292,6 +389,32 @@ describe("cache keep-warm", () => {
     h.keepWarm.noteTurnCompleted({ ...T, instanceId: "claude-two" }, BIG);
     expect(h.keepWarm.status("t1")?.last).toBeUndefined();
     h.keepWarm.dispose();
+  });
+});
+
+describe("keep-warm busy scope", () => {
+  // The bot's turn runs in t1; g1 is a room with a speaker at work.
+  const busy = {
+    thread: (botId: string, threadId: string) => botId === "b1" && threadId === "t1",
+    room: (threadId: string) => threadId === "g1",
+  };
+
+  it("waits for the thread's own turn and for its room's turn", () => {
+    expect(keepWarmBusy(T, busy)).toBe(true);
+    expect(keepWarmBusy({ ...T, threadId: "g1" }, busy)).toBe(true);
+    expect(keepWarmBusy({ ...T, botId: "b2" }, busy)).toBe(false);
+  });
+
+  it("does not wait for a turn in another thread of the same bot", () => {
+    expect(keepWarmBusy({ ...T, threadId: "t2" }, busy)).toBe(false);
+  });
+
+  it("pings a thread whose bot works in another thread, instead of retrying until the window ends", async () => {
+    const h = harness({ busy: (target) => keepWarmBusy(target, busy) });
+    h.keepWarm.noteTurnCompleted({ ...T, threadId: "t2" }, BIG);
+    await h.advance(PING_AFTER_MS);
+    expect(h.pings).toHaveLength(1);
+    expect(h.keepWarm.status("t2")).toMatchObject({ state: "warm", last: { read: 154_000 } });
   });
 });
 

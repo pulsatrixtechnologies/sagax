@@ -17,6 +17,7 @@ import { intervalLabel } from "@/lib/schedule-label";
 import { readableError } from "@/lib/plain-error";
 import type { Bot } from "@/state/store";
 import type { ScheduleFrequency } from "../../../shared/schedule-model";
+import { TimeField } from "@/components/TimeField";
 import { HumanScheduleFields, TimeZonePicker } from "./HumanScheduleFields";
 import { keptScheduleValue, personTimeZone, PICKER_FREQUENCIES, savedPatternSchedule, scheduleDraftFor, scheduleEditorValue, type ScheduleDraft } from "./schedule-editor";
 import { readTiming, withRoutineTiming } from "./RoutineTimingFields";
@@ -197,8 +198,8 @@ export function TriggerPopover({ routine, bot, anchorRef, onApply, onClose }: {
         <span data-trigger-frequency={choice}><PillSelect<string> ariaLabel={t("routines.editor.repeat")} value={choice} options={options} onChange={(next) => { setChoice(next as TriggerChoice); setError(""); }} /></span>
       </div>
       {choice === "once" && <PanelRows><PanelRow label={t("routineCalendar.starts")}>
-        <input type="date" aria-label={t("routineTrigger.date")} value={date} onChange={(event) => setDate(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:light_dark]")} />
-        <input type="time" aria-label={t("scheduleEditor.timeN", { n: 1 })} value={time} onChange={(event) => setTime(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:light_dark]")} />
+        <input type="date" aria-label={t("routineTrigger.date")} value={date} onChange={(event) => setDate(event.target.value)} className={cn(PANEL_INPUT, "[color-scheme:var(--code-color-scheme)]")} />
+        <TimeField ariaLabel={t("scheduleEditor.timeN", { n: 1 })} value={time} onChange={setTime} />
       </PanelRow></PanelRows>}
       {patternChoice && patternValue && <HumanScheduleFields mode="all" draft={{ ...draft, model: { ...draft.model, frequency: choice as ScheduleFrequency } }} value={patternValue} onChange={(next) => setDraft(next)} paused={!routine.enabled} />}
       {choice === "interval" && <PanelRows><PanelRow label={t("routineCalendar.runsEvery")}>

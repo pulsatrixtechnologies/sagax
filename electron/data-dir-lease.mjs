@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, uptime } from "node:os";
 import { dirname, join } from "node:path";
+import { readMachineId } from "./data-dir-lease-machine.mjs";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
 const LEASE_NAME = "openmausbot-server.lease";
@@ -14,6 +15,7 @@ const CHILD_LEASE_ENV = "OPENMAUSBOT_INTERNAL_DATA_DIR_LEASE";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_PID = 0x7fffffff;
 const MAX_BOOT_ID = 128;
+const MACHINE_ID = /^[0-9a-f]{1,64}$/;
 const MAX_REAPER_GENERATIONS = 128;
 
 export class DataDirLeaseError extends Error {
@@ -22,6 +24,10 @@ export class DataDirLeaseError extends Error {
 
 function leaseError(message, cause) {
   return Object.assign(new DataDirLeaseError(message), { cause });
+}
+
+function busyLease(message) {
+  return Object.assign(leaseError(message), { code: "SAGAX_LEASE_BUSY" });
 }
 
 function isPid(value) {
@@ -43,21 +49,22 @@ function isPid(value) {
  */
 let cachedBootSession;
 
+function runIdentityProbe(command, args) {
+  return execFileSync(command, args, {
+    encoding: "utf8", timeout: 5_000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"],
+  });
+}
+
 function readBootSession() {
   try {
     if (process.platform === "linux") {
       return normalizeBootId(readFileSync("/proc/sys/kernel/random/boot_id", "utf8"));
     }
     if (process.platform === "darwin") {
-      return normalizeBootId(execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], {
-        encoding: "utf8",
-        timeout: 5_000,
-        stdio: ["ignore", "pipe", "ignore"],
-      }));
+      return normalizeBootId(runIdentityProbe("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"]));
     }
   } catch {
-    // An unreadable boot id is not a startup failure. The lease simply falls
-    // back to the pid-only protocol this module has always used.
+    // A missing boot ID cannot establish local ownership or prove a reboot.
   }
   return null;
 }
@@ -71,6 +78,17 @@ function normalizeBootId(value) {
 function bootSession() {
   if (cachedBootSession === undefined) cachedBootSession = readBootSession();
   return cachedBootSession;
+}
+
+let cachedMachineId;
+
+function machineId() {
+  if (cachedMachineId === undefined) cachedMachineId = readMachineId(runIdentityProbe);
+  return cachedMachineId;
+}
+
+function isMachineIdentity(value) {
+  return value === null || (typeof value === "string" && MACHINE_ID.test(value));
 }
 
 function uptimeMs() {
@@ -103,18 +121,15 @@ function ownerPredatesThisBoot(owner) {
  *
  * - `pidns`: the pid namespace the owner ran in (/proc/self/ns/pid). A pid is
  *   only meaningful inside its namespace, and each container start gets a new
- *   one. A record from another namespace under this same hostname was written
- *   by an earlier run of this container (a container runs at most once at a
- *   time, and its hostname is its own), so that owner is gone. A record from
- *   another namespace under another hostname may be a live sibling container
- *   sharing the volume, and no pid can tell: only the directory lock below
- *   settles it (2026-11-30: a replacement container gets a new host name).
+ *   one. Containers can share a host name and a volume while both are
+ *   running. Only a marked record and a working directory lock can settle
+ *   ownership across namespaces within a boot.
  * - `start`: the owner's start time in clock ticks since boot
  *   (/proc/<pid>/stat field 22). Within one namespace and one boot, a live pid
  *   whose start differs is a different process that reused the pid.
  *
  * Like the boot checks, these only ever prove an owner DEAD, never alive, and
- * a record without them (an older build, macOS, Windows) keeps the old check.
+ * Linux records without a verifiable namespace cannot rely on a local pid.
  */
 const PID_NAMESPACE = /^pid:\[\d{1,20}\]$/;
 
@@ -189,9 +204,11 @@ function processIdentity() {
  * once, whatever its pid, host name or namespace. A record marked `lock` was
  * written while its owner held the lock, and is unlinked before the owner lets
  * it go; so while this process holds the lock, or a probe finds it free, that
- * owner is gone. That verdict is trusted only for a record from this kernel
- * (the same boot id; without one, the same host name): a network share may not
- * carry locks between computers, which keep the other-machine refusal.
+ * owner is gone. Inside one pid namespace that verdict is not enough on its
+ * own: the pid and its start time still have to agree the owner is gone, so a
+ * lock dropped by a plain open and close of the lock file cannot pass a live
+ * owner for a dead one. After sameMachine excludes conflicting IDs,
+ * lockSeenHere still checks whether this kernel can see the lock.
  *
  * The lock file is never unlinked (a new file would be another lock) and never
  * opened outside SQLite: closing any other descriptor on it would drop this
@@ -345,17 +362,32 @@ function lockSeenHere(owner) {
   return boot !== null ? owner.boot === boot : owner.host === hostname();
 }
 
-/** true: alive, false: gone, undefined: the lock cannot tell. */
+/** This process and the record share one pid namespace, so the pid can be checked. */
+function samePidNamespace(owner) {
+  const ns = pidNamespace();
+  return ns !== null && owner.pidns === ns;
+}
+
+/**
+ * true: alive, false: gone, undefined: the lock cannot tell.
+ * A free lock removes a marked record only when the pid cannot be checked
+ * from here. Inside one pid namespace the pid and its start time decide,
+ * because a free lock can also mean some code opened and closed the lock file.
+ */
 function lockVerdict(owner, lock) {
   if (lock === "held") return true;
-  if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && lockSeenHere(owner)) return false;
+  if ((lock === "ours" || lock === "free") && owner.lock === DIRECTORY_LOCK && lockSeenHere(owner)) {
+    if (samePidNamespace(owner)) return undefined;
+    return false;
+  }
   return undefined;
 }
 
-/** Both pid namespaces are known and differ: no pid of the owner can be checked from here. */
-function ownerInAnotherPidNamespace(owner) {
+/** A local pid cannot settle ownership if either Linux namespace is unknown. */
+function ownerPidIsUnverifiable(owner) {
   const ns = pidNamespace();
-  return ns !== null && typeof owner.pidns === "string" && owner.pidns !== ns;
+  if (ns === null && owner.pidns === undefined && process.platform !== "linux") return false;
+  return ns === null || ns !== owner.pidns;
 }
 
 /** Same namespace, and the live pid started at another time: another process reused it. */
@@ -385,20 +417,16 @@ function ownerPidIsThisProcess(owner) {
   return boot !== null && owner.boot === boot;
 }
 
-/** The record-only verdict, for a record the directory lock cannot settle. */
-function recordOwnerIsAlive(owner) {
-  if (ownerPredatesThisBoot(owner)) return false;
-  if (ownerInAnotherPidNamespace(owner)) {
-    // A pid answers only inside its own namespace: kill(pid, 0) here asks this
-    // container, where the same low pid is this very process or one of its
-    // threads (alive) or nobody (dead), whatever the owner's state. Neither is
-    // proof. Only this host name proves the owner gone (the same container,
-    // recreated); under another host name it may be a live sibling sharing the
-    // volume, so it stays held.
-    return owner.host !== hostname();
-  }
-  if (ownerPidIsThisProcess(owner)) return false;
-  return processIsAlive(owner.pid) && !ownerStartDiffers(owner) && ownerIdentityMatches(owner);
+/**
+ * The lease precedes opening runtime.db. Even an exclusive database lock
+ * cannot distinguish a paused legacy server from a dead one. Without a
+ * directory lock verdict, require proof covering the entire lease lifetime.
+ */
+function ownerProvablyDeadWithoutLock(owner) {
+  if (ownerPredatesThisBoot(owner)) return true;
+  if (ownerPidIsUnverifiable(owner)) return false;
+  if (ownerPidIsThisProcess(owner)) return true;
+  return !processIsAlive(owner.pid) || ownerStartDiffers(owner) || !ownerIdentityMatches(owner);
 }
 
 /**
@@ -411,22 +439,20 @@ function recordOwnerIsAlive(owner) {
  */
 function ownerIsAlive(owner, lock) {
   const settled = lockVerdict(owner, lock);
-  return settled === undefined ? recordOwnerIsAlive(owner) : settled;
+  return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
-/**
- * Whether a record was written on this computer. The hostname alone cannot
- * say: macOS renames the host when it joins another network, so a lease left
- * by a crash on one network looked like another machine's on the next and the
- * desktop refused to start until the file was deleted by hand (MOCA-270).
- * The same boot session proves it too — the id is random per boot, so no two
- * computers ever share one. A record from an earlier boot under another name
- * cannot be told apart from another computer's and still fails closed.
- */
+// Different known IDs veto a shared host name or boot ID (#7390).
+// Otherwise keep the original rules, including recovery after a reboot
+// by host name and after a host rename by matching boot session.
 function sameMachine(record) {
+  if (typeof record.mid === "string") {
+    const local = machineId();
+    if (local !== null && local !== record.mid) return false;
+  }
   if (record.host === hostname()) return true;
   const boot = bootSession();
-  return boot !== null && typeof record.boot === "string" && record.boot === boot;
+  return boot !== null && record.boot === boot;
 }
 
 /** What to do when a record really does look like another computer's. */
@@ -449,6 +475,7 @@ function isLeaseOwner(value) {
     && value.createdAt > 0
     // Optional so a lease written by an older build stays readable rather
     // than bricking startup on an "invalid lease" during the upgrade.
+    && (value.mid === undefined || isMachineIdentity(value.mid))
     && (value.boot === undefined || isBootIdentity(value.boot))
     && (value.uptime === undefined || (Number.isInteger(value.uptime) && value.uptime >= 0))
     && (value.pidns === undefined || (typeof value.pidns === "string" && PID_NAMESPACE.test(value.pidns)))
@@ -533,10 +560,9 @@ function parseWmiDateTime(value) {
 function processCreationTimeMs(pid) {
   if (process.platform !== "win32") return null;
   try {
-    const output = execFileSync(
+    const output = runIdentityProbe(
       "wmic",
       ["process", "where", `ProcessId=${pid}`, "get", "CreationDate", "/format:csv"],
-      { encoding: "utf8", timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] },
     );
     for (const line of output.split(/\r?\n/)) {
       const trimmed = line.trim();
@@ -585,6 +611,7 @@ function newRecord(lock) {
     host: hostname(),
     token: randomUUID(),
     createdAt: Date.now(),
+    mid: machineId(),
     boot: bootSession(),
     uptime: uptimeMs(),
     ...processIdentity(),
@@ -706,7 +733,7 @@ function assertNoLiveDelegatedChild(dataDir) {
     );
   }
   if (ownerIsAlive(child, probeDirectoryLock(childLeasePath))) {
-    throw leaseError(
+    throw busyLease(
       `Sagax's previous server process ${child.pid} is still shutting down. Try again shortly.`,
     );
   }
@@ -779,30 +806,32 @@ function ownerLabel(owner) {
   return owner.host === hostname() ? `process ${owner.pid}` : `process ${owner.pid} on ${owner.host}`;
 }
 
-/**
- * The directory lock is held: a live process owns this directory, proven.
- * Nothing to delete; the lock ends with that process. Its record is named
- * only when it carries the lock mark, the one record the holder wrote.
- */
-function heldLeaseError(leasePath) {
+/** A contender can hold the lock before publishing its own record. */
+function busyDirectoryLockError(leasePath) {
   let owner = null;
   try {
     owner = readOwner(leasePath);
   } catch {
-    // The lock alone proves the live owner.
+    // An unreadable record cannot identify the lock holder.
   }
-  const named = owner?.lock === DIRECTORY_LOCK ? ` (${ownerLabel(owner)})` : "";
-  return leaseError(`Sagax is already using this data directory${named}. Close the other instance first.`);
+  if (owner?.lock === DIRECTORY_LOCK && !(sameMachine(owner) && ownerProvablyDeadWithoutLock(owner))) {
+    return busyLease(`Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first.`);
+  }
+  return busyLease(
+    `The data folder is locked (${JSON.stringify(lockPathFor(leasePath))}). Another Sagax server may be starting or already using this data directory. Try again shortly. ` +
+    "If the folder stays locked, stop every Sagax server using this folder on any computer or in any container. " +
+    "If the lock remains after all servers have stopped, restart the computer or file server hosting the folder, or move the folder to a local disk.",
+  );
 }
 
 /** A record the lock cannot settle, and its pid could not prove gone. */
 function unsettledLeaseError(leasePath, owner) {
-  if (ownerInAnotherPidNamespace(owner)) {
-    return leaseError(
+  if (ownerPidIsUnverifiable(owner)) {
+    return busyLease(
       `Sagax may already be using this data directory from another container (${ownerLabel(owner)}), which cannot be checked from here. If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
     );
   }
-  return leaseError(
+  return busyLease(
     `Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
   );
 }
@@ -811,7 +840,7 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
   const leasePath = prepareDataDir(dataDir, options.legacyDataDir);
   // The lock first: a live owner is refused at once, before any record is read.
   const lockHandle = takeDirectoryLock(leasePath);
-  if (lockHandle === "busy") throw heldLeaseError(leasePath);
+  if (lockHandle === "busy") throw busyDirectoryLockError(leasePath);
   const lock = lockHandle ? "ours" : null;
   let owner;
   let acquired = false;

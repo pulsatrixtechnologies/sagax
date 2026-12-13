@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** runPendingApprovalExpirySweep (#1388). Pure move from server/index.ts. */
 import { ExpiryNotes, sweepPendingApprovalExpiry, sweepWaitingRowExpiry } from "../approvals/pending-approval-expiry.ts";
+import { closeStrandedRequests } from "../turns/teammate-request.ts";
 export type Host = Record<string, any>;
 
 const warn = (what: string, error: unknown) =>
@@ -18,6 +19,21 @@ function runWaitingRowExpirySweep(notes?: ExpiryNotes) {
     closed += sweepWaitingRowExpiry(host.waitingCardSkip.waitingRowExpiryDeps(), notes);
   } catch (error) {
     warn("waiting card age expiry", error);
+  }
+  // M-20261211-008: a teammate's request left waiting on the person (raised
+  // before it went to that teammate) closes, and its work hears why
+  try {
+    const moved = closeStrandedRequests({
+      open: () => host.waitingCardSkip.openWaitingRows(),
+      task: (botId, threadId) => host.store.taskByThread(botId, threadId) ?? undefined,
+      sameOwner: (botId, otherBotId) => host.sameBotOwner(botId, otherBotId),
+      name: (botId) => host.store.bot(botId)?.name,
+      close: (row, note, quiet) => host.waitingCardSkip.closeRequest(row.threadId, row.message, { kind: "expired", note }, quiet),
+      localeFor: (threadId) => host.pendingExpiryDeps().localeFor(threadId),
+    });
+    if (moved > 0) console.log(`[approval] closed ${moved} teammate request(s) that waited on the person`);
+  } catch (error) {
+    warn("teammate request close", error);
   }
   try {
     if (host.hasUnprojectedSealedRows()) {

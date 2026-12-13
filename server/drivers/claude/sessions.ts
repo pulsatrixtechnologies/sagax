@@ -12,6 +12,10 @@ import type { ClaudeSession } from "./session-types.ts";
 import type { ClaudeActiveTurn, HeldVolatile } from "./turn-deps.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 
+/** Closes after which the next turn resumes the same session with the same
+ * launch prompt: a keep-warm window keeps that launch contract to ping it. */
+export const WARM_AFTER_CLOSE: ReadonlySet<string> = new Set(["idle", "warm budget"]);
+
 /** How long a control request on the CLI's stdin waits for its answer. */
 export const CONTROL_REQUEST_TIMEOUT_MS = 5_000;
 
@@ -75,6 +79,8 @@ export function createSessionHelpers(deps: SessionHelperDeps) {
   };
 
   const closeSession = (threadId: string, why: string) => {
+    const warmContract = warmContracts.get(threadId) as Record<string, unknown> | undefined;
+    const warmHold = warmHolds.get(threadId) ?? 0;
     warmContracts.delete(threadId);
     warmHolds.delete(threadId);
     const s = sessions.get(threadId);
@@ -86,6 +92,14 @@ export function createSessionHelpers(deps: SessionHelperDeps) {
     if (s.sessionId && s.sawInit && !s.lastTurnFailed && s.volatile !== UNDELIVERED_VOLATILE && (!s.turn || s.turn.settled)) {
       heldVolatile.set(threadId, { sessionId: s.sessionId, volatile: s.volatile, ...(s.volatileSections ? { sections: s.volatileSections } : {}) });
       if (heldVolatile.size > 500) heldVolatile.delete(heldVolatile.keys().next().value!);
+      // The next turn resumes this session with the same launch prompt, so a
+      // keep-warm window still open can ping it from the launch contract
+      // after the process is gone (closed for memory, or idle on a small
+      // box): a ping never needed the process itself [D-20261210-015].
+      if (warmContract && warmHold > Date.now() && WARM_AFTER_CLOSE.has(why)) {
+        warmContracts.set(threadId, { ...warmContract, sessionId: s.sessionId });
+        warmHolds.set(threadId, warmHold);
+      }
     } else heldVolatile.delete(threadId);
     stopIdleClose(`${instanceId}\0${threadId}`, s.idleTimer);
     s.idleTimer = null;

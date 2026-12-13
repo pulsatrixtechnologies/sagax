@@ -3,6 +3,7 @@
 // coming back to a task — in this session or after a restart — finds what you
 // were typing still there.
 import { useCallback, useEffect, useState, useSyncExternalStore, type SetStateAction } from "react";
+import { composerHasEffectiveContent } from "./composer-effective-content.js";
 import { isAttachment, type Attachment } from "./composer-attachments.js";
 
 const KEY = "omb-drafts";
@@ -54,7 +55,6 @@ const failedSends = new Map<string, FailedComposerSend[]>();
 const failedSendListeners = new Map<string, Set<(sends: FailedComposerSend[]) => void>>();
 type RestoredSend = { sendId: string; requestText?: string };
 const restoredSends = new Map<string, RestoredSend>();
-let failedSendSequence = 0;
 
 type Values = Record<string, unknown>;
 type Store = Pick<Storage, "getItem" | "setItem"> | undefined;
@@ -109,6 +109,42 @@ export function getDraft(store: Store, id: string): string {
 export function setDraft(store: Store, id: string, text: string): void {
   memoryFor(store, textDraftsByStore, fallbackTextDrafts).set(id, text);
   if (store) saveDraftLater(store, id);
+  // The field reads this. The composer shell does not: a keystroke must not
+  // render the model chip, the menus, or the rest of the bar.
+  publishDraftText(id);
+}
+
+const draftTextListeners = new Map<string, Set<() => void>>();
+
+function publishDraftText(id: string): void {
+  const listeners = draftTextListeners.get(id);
+  if (!listeners) return;
+  for (const listener of listeners) listener();
+}
+
+/** Writes the keyed draft the same way the composer does, and tells the field. */
+export function commitDraftText(id: string, text: string): void {
+  setDraft(getStore(), id, text);
+}
+
+export function currentDraftText(id: string): string {
+  return getDraft(getStore(), id);
+}
+
+export function subscribeDraftText(id: string, listener: () => void): () => void {
+  const listeners = draftTextListeners.get(id) ?? new Set();
+  listeners.add(listener);
+  draftTextListeners.set(id, listeners);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) draftTextListeners.delete(id);
+  };
+}
+
+/** Persist composer text without asking React to render. Typing that does
+ * not change the chrome (send, slash, mention, goal, line count) uses this. */
+export function persistDraftText(id: string, text: string): void {
+  setDraft(getStore(), id, text);
 }
 
 // Every keystroke changes the draft, but storage holds all drafts as one JSON
@@ -151,6 +187,26 @@ function saveDrafts(): void {
       /* quota / private mode — still unsaved; the next save tries again */
     }
   }
+}
+
+/** A reload can restore durable drafts only. Leave the manual action in
+ * charge while a reply target, upload or failed write still needs this tab. */
+export function saveDraftsForReload(): boolean {
+  saveDrafts();
+  const store = getStore();
+  if (!store || unsavedDrafts.size || attachmentPendingCounts.size || replyDrafts.size) return false;
+  const texts = read(store, KEY);
+  for (const [id, text] of textDraftsByStore.get(store) ?? []) {
+    if (text && texts[id] !== text) return false;
+  }
+  const files = read(store, ATTACHMENTS_KEY);
+  for (const [id, attachments] of attachmentDraftsByStore.get(store) ?? []) {
+    if (!attachments.length) continue;
+    const saved = files[id];
+    if (!Array.isArray(saved) || saved.length !== attachments.length ||
+      attachments.some((item, i) => saved[i]?.id !== item.id)) return false;
+  }
+  return true;
 }
 
 export function getDraftChannelMode(store: Store, id: string): ChannelMode {
@@ -364,11 +420,16 @@ export function setComposerChannelMode(id: string, mode: ChannelMode): void {
  * path, so a mounted Composer updates live and an unmounted one finds the
  * text on return; the edit mark keeps a late failed send from replacing it. */
 export function appendComposerDraft(id: string, text: string): void {
+  const current = getDraft(getStore(), id);
+  replaceComposerDraft(id, current ? `${current}\n\n${text}` : text);
+}
+
+/** Fill a draft's text, retaining existing attachments and composer mode. */
+export function replaceComposerDraft(id: string, text: string): void {
   const store = getStore();
-  const current = getDraft(store, id);
   markDraftEdited(id);
   restoreComposerDraft(id, {
-    text: current ? `${current}\n\n${text}` : text,
+    text,
     attachments: getDraftAttachments(store, id),
     channelMode: getDraftChannelMode(store, id),
   });
@@ -439,7 +500,7 @@ export function changeDraftAttachmentPending(id: string, pending: boolean): void
   for (const listener of attachmentPendingListeners.get(id) ?? []) listener();
 }
 
-function subscribeToAttachmentPending(id: string, listener: () => void): () => void {
+export function subscribeToAttachmentPending(id: string, listener: () => void): () => void {
   const listeners = attachmentPendingListeners.get(id) ?? new Set<() => void>();
   listeners.add(listener);
   attachmentPendingListeners.set(id, listeners);
@@ -477,6 +538,21 @@ function publishFailedSends(id: string): void {
   for (const listener of failedSendListeners.get(id) ?? []) listener(sends);
 }
 
+type FailedSendChange = { added: FailedComposerSend } | { removed: string };
+type FailedSendPersistence = (draftId: string, change: FailedSendChange) => void;
+let failedSendPersistence: FailedSendPersistence | null = null;
+
+/** The copy of the queue that survives a restart (#6615). */
+export function bindFailedSendPersistence(listener: FailedSendPersistence | null): void {
+  failedSendPersistence = listener;
+}
+
+export function clearFailedComposerSends(): void {
+  const ids = [...failedSends.keys()];
+  failedSends.clear();
+  for (const id of ids) publishFailedSends(id);
+}
+
 export function failedComposerSends(id: string): FailedComposerSend[] {
   return failedSends.get(id) ?? [];
 }
@@ -488,11 +564,17 @@ export function rememberFailedComposerSend(
   const failed = {
     ...input,
     offline: input.offline ?? (isNetworkOffline() || undefined),
-    id: `${Date.now().toString(36)}-${++failedSendSequence}`,
+    id: crypto.randomUUID(),
   };
-  failedSends.set(id, [...failedComposerSends(id), failed]);
-  publishFailedSends(id);
+  requeueFailedComposerSend(id, failed);
   return failed;
+}
+
+export function requeueFailedComposerSend(draftId: string, send: FailedComposerSend): void {
+  const others = failedComposerSends(draftId).filter((failed) => failed.id !== send.id);
+  failedSends.set(draftId, [...others, send]);
+  failedSendPersistence?.(draftId, { added: send });
+  publishFailedSends(draftId);
 }
 
 /** True when the browser knows it has no network. Unknown reads as online. */
@@ -568,11 +650,27 @@ export function recoverFailedComposerSend(sent: ComposerSendSnapshot, options: {
   return "restored";
 }
 
-export function forgetFailedComposerSend(id: string, failedId: string): void {
+export function forgetFailedComposerSend(id: string, failedId: string, keepStored = false): void {
   const remaining = failedComposerSends(id).filter((failed) => failed.id !== failedId);
   if (remaining.length > 0) failedSends.set(id, remaining);
   else failedSends.delete(id);
+  if (!keepStored) failedSendPersistence?.(id, { removed: failedId });
   publishFailedSends(id);
+}
+
+/** Hide an in-flight retry, keeping its durable copy until the server answers. */
+export function takeFailedComposerSendForRetry(draftId: string, id: string): () => void {
+  const persist = failedSendPersistence;
+  forgetFailedComposerSend(draftId, id, true);
+  return () => persist?.(draftId, { removed: id });
+}
+
+/** Puts one conversation's queue back after a restart. A queue already live
+ * for that conversation is left as it is. This does not write storage. */
+export function restoreFailedComposerSends(draftId: string, sends: FailedComposerSend[]): void {
+  if (sends.length === 0 || failedComposerSends(draftId).length > 0) return;
+  failedSends.set(draftId, sends.map((send) => ({ ...send })));
+  publishFailedSends(draftId);
 }
 
 export function useFailedComposerSends(id: string): FailedComposerSend[] {
@@ -615,6 +713,15 @@ export function useComposerChannelMode(id: string): [ChannelMode, (next: SetStat
     setMode(value);
   }, [id, store]);
   return [mode, set];
+}
+
+/** True when the draft has words the send would carry, or a chip. Flips once, not on every key. */
+export function useDraftFilled(id: string, needsGoalDescription: boolean): boolean {
+  return useSyncExternalStore(
+    (listener) => subscribeDraftText(id, listener),
+    () => composerHasEffectiveContent(currentDraftText(id), currentDraftAttachments(id).length, needsGoalDescription),
+    () => false,
+  );
 }
 
 /** useState for the composer text, persisted under `id` (a bot or room). */

@@ -6,7 +6,8 @@
 // ~/.gemini MCP config and could not surface interactive approvals. Official
 // ACP mounts MCP servers per session and uses the same trusted approval cards
 // as Sagax's other ACP engines.
-import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { realpath, rm } from "node:fs/promises";
 import { killCliTree, type spawnCli } from "../procs.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { antigravityAccount } from "./antigravity-account.ts";
@@ -59,6 +60,11 @@ export function antigravityPermissionMode(fullAuto: boolean, approvalMode?: Appr
   return approvalMode === "edits" ? "auto_edit" : "default";
 }
 
+/** Sent with every Antigravity prompt: waiting inside a turn holds it open until the silence guard
+ * stops it. The tools it names are the ones the system prompt books a follow-up with (wait_until, a routine). */
+export const ANTIGRAVITY_WAIT_NOTE =
+  "Never keep this turn open to wait for something: no timers, sleeps or schedules inside the turn. Stop every background command you started before you reply. To look again later, use wait_until, check_back or a routine where your instructions allow it, then end your turn.";
+
 const managedAsset = resolveAntigravityReleaseAsset();
 
 const support: AcpSupport = {
@@ -85,11 +91,26 @@ const support: AcpSupport = {
   // configureSession sets the permission mode on every turn and nothing in
   // the launch depends on it, so an approval change keeps the process.
   sessionScopedApproval: true,
+  // A live resume retains the original MCP registrations.
+  restartOnMcpChange: true,
   resumeMethod: "resume",
+  // A new process resuming a session opened under an older app bearer still sends that bearer.
+  freshSessionOnBearerChange: true,
   clientFileSystem: true,
+  async sessionOutputRoot(env, sessionId) {
+    if (!env.GEMINI_HOME || !/^[\w-]+$/.test(sessionId)) return;
+    // The profile may itself live under an alias. Never follow links inside it.
+    const suffix = join("antigravity-acp", "brain", sessionId, ".system_generated");
+    return { path: join(env.GEMINI_HOME, suffix), canonical: join(await realpath(env.GEMINI_HOME), suffix) };
+  },
   redactStderr: true,
   sanitizeToolPayload: true,
   resolveModelsOnCreate: false,
+  // Antigravity holds a turn open while a schedule timer or a background
+  // command of its own still runs; that open connection is not always a
+  // model request.
+  promptNote: ANTIGRAVITY_WAIT_NOTE,
+  quietConnection: "unknown",
 
   resolveCommand: async (env, config, instanceId) => {
     const runtime = await resolveAntigravityRuntime(config.cli, env);
@@ -237,7 +258,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
         // A failed first install has no promoted executable yet. Preserve
         // why it failed across closing/reopening setup in this app session.
         return snapshot.state === "unavailable" && installFailure
-          ? { ...snapshot, reason: installFailure }
+          ? { ...snapshot, reason: installFailure, reasonCode: undefined }
           : snapshot;
       },
       ...(antigravityManagedInstallAvailable()

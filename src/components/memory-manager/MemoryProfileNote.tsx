@@ -139,7 +139,7 @@ export function MemoryProfileNote({ memory, entry, detail, startEditing, backFro
               : <ReadBody body={detail.body} bodyKind={detail.bodyKind} />}
           </div>
           <div className="flex min-w-0 flex-col gap-3" data-memory-note-side="">
-            <dl className={cn(PROFILE_CARD_ROWS, "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1.5 px-4 py-3.5 text-[13.5px] leading-5 [&>*+*]:border-t-0")} aria-label={t("memoryManager.note.properties")} data-memory-note-props="">
+            <dl className={cn(PROFILE_CARD_ROWS, "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1.5 px-4 py-3.5 text-[13.5px] leading-5 [&>:where(:not(:first-child))]:border-t-0")} aria-label={t("memoryManager.note.properties")} data-memory-note-props="">
               {props.map(([label, value]) => (
                 <div key={label} className="contents">
                   <dt className="text-ink-secondary">{label}</dt>

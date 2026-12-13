@@ -40,7 +40,6 @@ import { BotNameTitleStack } from "./bot-settings/BotNameTitleStack";
 import { PackageProvenance } from "./bot-settings/PackageProvenance";
 import { BotProfileAvatarCard } from "./BotProfileAvatarCard";
 import { BotProfileBanner } from "./bot-profile/BotProfileBanner";
-import { ShareBotButton } from "./bot-profile/ShareBotButton";
 import { useCaptionChrome, useMacInsetChrome } from "./DesktopCapabilities";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -246,8 +245,6 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const panelZoneProps = useUiZoneProps("botPage");
   const viewerId = viewerActorId(state.config);
   const privateToYou = botIsPrivate(bot) && viewerOwnsBot(bot, viewerId);
-  const shareShown = canEditBotField(state.config, bot, "visibility") || viewerOwnsBot(bot, viewerId);
-  const [shareOpen, setShareOpen] = useState(false);
   const reduceMotion = useReducedMotion();
   // the whole head, centred (the default) or on the left edge: the person's
   // own choice in Settings > Appearance > Sidebar [D-20261203-018]
@@ -276,8 +273,9 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
         {(macInset || browser) && <div className={cn("content-topbar-strip", showCompact && "relative z-10 bg-[var(--bot-panel-bg)]")} />}
         {/* Sticky controls over the colour banner (M-20261130-140): gear
-            (M-20261119-082), share and close sit together at the top right
-            (#5985); the mascot opens the appearance picker [D-20261130-046]. */}
+            (M-20261119-082) and close sit at the top right (#5985). Share
+            is the chat header's pill. The mascot opens the appearance
+            picker [D-20261130-046]. */}
         <div
           {...dragProps}
           className={cn(
@@ -302,15 +300,6 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                 <Settings size={18} strokeWidth={1.75} />
               </button>
             ),
-            ...(shareShown ? { share: (
-              <ShareBotButton
-                bot={bot}
-                open={shareOpen}
-                onOpenChange={setShareOpen}
-                grants={Boolean(state.config?.viewer?.role)}
-                visibility={canEditBotField(state.config, bot, "visibility")}
-              />
-            ) } : {}),
             close: (
               <button type="button" data-bot-panel-close="" onClick={closePanel} aria-label={t("common.close")} title={t("common.close")} className={CIRCLE_BUTTON}>
                 <X size={18} strokeWidth={1.75} />

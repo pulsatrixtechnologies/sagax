@@ -1,10 +1,11 @@
-import { citationReplyAction } from "@/lib/citation-reply";
+import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
+import { sendCitationReply } from "@/lib/citation-reply";
 import { useState, type RefObject, type MutableRefObject } from "react";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
 import { Square } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { useStore, type Bot, type Group, type Message } from "@/state/store";
+import { type Bot, type Group, type Message } from "@/state/store";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
 import type { ThreadReads } from "@/lib/read-receipts";
 import { BotAvatar } from "../Avatar";
@@ -19,13 +20,15 @@ import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { appendDraftAttachments } from "@/lib/drafts";
+import { roomThreadWorking } from "@/lib/room-threads";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { groupResponseHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { TranscriptSnapshot } from "@/lib/transcript-announcer";
 import type { ConfigStatus } from "@/state/store";
 import { peopleDmPeer } from "@/lib/people-dm";
 import { groupNudgeTarget } from "@/lib/group-nudge";
 import type { LiveActivityPhrases } from "@/lib/live-activity";
-import { ChatEdgeFade } from "@/components/ChatEdgeFade";
+import { CHAT_EDGE_FADE_PX, ChatEdgeFade } from "@/components/ChatEdgeFade";
 
 type Peer = NonNullable<ReturnType<typeof peopleDmPeer>>;
 type Nudge = ReturnType<typeof groupNudgeTarget>;
@@ -115,17 +118,19 @@ export function GroupRoomTranscriptPane({
   stateConfig: ConfigStatus | null | undefined;
   threadSpeaker?: Bot;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const chatColumnClassName = useChatColumnClass();
   // #3681: the room's composer tells its transcript what its pinned card holds
   const [pinnedHold] = useState(createPinnedHold);
   const waitingOverlay = useComposerWaitingOverlay();
+  const queued = useStoreSelector((state) => Boolean(state.pendingQueued[group.threadId]?.length));
   return (
     <PinnedHoldContext value={pinnedHold}>
     <div className="relative min-h-0 flex-1 [container-type:size]">
       <div
         ref={scrollRef}
         data-transcript-viewport=""
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: composerDockPad }}
         className="h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
         {...scrollHandlers}
       >
@@ -173,6 +178,8 @@ export function GroupRoomTranscriptPane({
           ) : hiddenCount > 0 || group.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
+          <FollowUpComposerProvider draftId={`group:${group.id}:${group.threadId}`} dock={composerDockRef}
+            messages={group.messages} unavailable={queued || roomThreadWorking(group, group.threadId)}>
           <Transcript
             group={group}
             members={members}
@@ -187,6 +194,7 @@ export function GroupRoomTranscriptPane({
             reads={threadReads.reads}
             reader={threadReads.self}
           />
+          </FollowUpComposerProvider>
           {laterCount > 0 && (
             <div className="flex justify-center">
               <button
@@ -268,7 +276,7 @@ export function GroupRoomTranscriptPane({
       <CitationSelectionToolbar
         key={`${group.id}:${group.threadId}`}
         viewportRef={scrollRef}
-        onReply={(citation) => dispatch(citationReplyAction(citation, "group", group.id, group.threadId))}
+        onReply={(citation) => sendCitationReply(dispatch, citation, "group", group.id, group.threadId)}
         onAdd={(citation) => appendDraftAttachments(`group:${group.id}:${group.threadId}`, [citation])}
       />
       </div>

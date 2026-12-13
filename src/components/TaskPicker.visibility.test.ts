@@ -148,6 +148,21 @@ describe("the header picker lists only the open bot's threads", () => {
     expect(botPickerThreads({ ...pepper, threadId: "peer-opened" }).map((task) => task.threadId)).toContain("peer-opened");
   });
 
+  it("keeps the folder heading when the first thread in a mixed folder is hidden", () => {
+    // The heading is the group's first thread. Hiding a finished first row must leave the folder name and its actions on the thread that stays.
+    const filed: Bot = { ...pepper, projects: [{ id: "research", name: "Research" }],
+      tasks: [
+        { threadId: "done", title: "Finished ticket", createdAt: 2, projectId: "research", archivedAt: 3 },
+        { threadId: "current", title: "Current chat", createdAt: 1, projectId: "research", busy: true, activity: "working" },
+      ] };
+    const markup = renderToStaticMarkup(createElement(TaskPicker, { bot: filed, initialOpen: true }));
+    expect(markup).toContain("Current chat");
+    expect(markup).not.toContain("Finished ticket");
+    expect(markup).toContain('data-picker-folder="research"');
+    expect(markup).toContain('aria-label="Actions for Research folder"');
+    expect(markup).toContain('data-picker-settled-view=""');
+  });
+
   it("gives each row the actions the sidebar rows had, and each folder its actions", () => {
     const filed: Bot = { ...pepper, projects: [{ id: "research", name: "Research" }],
       tasks: pepper.tasks!.map((task) => task.threadId === "idle" ? { ...task, projectId: "research" } : task) };

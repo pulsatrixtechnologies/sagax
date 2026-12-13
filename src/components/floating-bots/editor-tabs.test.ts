@@ -16,7 +16,9 @@ import { contrastRatio, eyeInkOn, MASCOT_COLOR_GROUPS, MASCOT_COLOR_HEX, MASCOT_
 import { botMascotLook, CRAB_SKIN_TIER, CRAB_SKINS, MASCOT_SHAPES, SHAPE_SKIN_TIER, SHAPE_SKINS, TROMBI_SKIN_TIER, TROMBI_SKINS } from "../../../shared/mascot-look";
 import { botMascotSkin, LEGACY_OWL_SKINS, MASCOT_SKIN_IDS, mascotSkinSchema, OWL_SKIN_TIER } from "../../../shared/mascot-skins";
 import { parseBotProfilePatch } from "../../../server/bots/bot-profile";
-import MascotPicker, { QUICK_COLOR_LABEL } from "./MascotPicker";
+import { mascotPresetLabel } from "@/lib/colour-presets";
+import MascotPicker from "./MascotPicker";
+import { QUICK_COLORS } from "./mascot-picker";
 import { OWL_SKIN_LABEL, SKIN_TIER_LABEL } from "./mascot-look-labels";
 import { SKIN_TIERS, skinTierTabs } from "./editor-tabs";
 
@@ -97,8 +99,10 @@ describe("skin tabs", () => {
   });
 
   it("has English and French names for the rarities, the owl skins and the picker's colours", () => {
-    // [D-20261130-044] twelve quick colours; labels stay in the catalogs
-    for (const key of [...Object.values(SKIN_TIER_LABEL), ...Object.values(OWL_SKIN_LABEL), ...Object.values(QUICK_COLOR_LABEL), "mascotPicker.color.custom", "mascotPicker.reset", "mascot.skin.title"]) {
+    // [D-20261130-044] twelve quick colours; labels stay in the catalogs.
+    // Reason: the quick row uses mascotPresetLabel, so this list is that
+    // resolver and not a second copy of the twelve keys.
+    for (const key of [...Object.values(SKIN_TIER_LABEL), ...Object.values(OWL_SKIN_LABEL), ...QUICK_COLORS.map((name) => mascotPresetLabel(name)), "mascotPicker.color.custom", "mascotPicker.reset", "mascot.skin.title"]) {
       expect(en).toHaveProperty([key]);
       expect(fr).toHaveProperty([key]);
     }

@@ -1,5 +1,6 @@
 import { pageHasEditor, pageInvites, type PagesPolicy } from "../../shared/published-pages.ts";
 import type { PageRecord, PublishedPages } from "./published-pages.ts";
+import { publicLinkOpen } from "./pages-policy.ts";
 
 /** Who is reading: null for nobody signed in. `principalId` is the person
  * on an organization server; `computerOwner` is the owner of a one-person
@@ -12,7 +13,7 @@ export type PageViewer = { principalId?: string; computerOwner: boolean } | null
  * editors (#1704), and the people and teams they invited (`teamsOf`: the
  * reader's teams). Pure. */
 export function pageReadable(page: Pick<PageRecord, "access" | "ownerId" | "invites" | "editors"> & { botShared?: boolean; botId?: string }, viewer: PageViewer, policy?: PagesPolicy, teamsOf?: (principalId: string) => readonly string[], mayUseBot?: (principalId: string, botId: string) => boolean): boolean {
-  if (page.access === "link" && policy?.linkSharing !== false) return true;
+  if (page.access === "link" && publicLinkOpen(policy)) return true;
   if (!viewer) return false;
   if (page.access === "org" || page.access === "link") return true;
   if (page.ownerId === undefined) return viewer.computerOwner;

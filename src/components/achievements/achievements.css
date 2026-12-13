@@ -33,12 +33,12 @@
   backdrop-filter: blur(14px);
   pointer-events: auto;
   overflow: hidden;
-  animation: achievement-toast-in 420ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  animation: achievement-toast-in var(--transition-duration-enter) var(--ease-emphasized) both;
 }
 .achievement-toast[data-tier="rare"] { --tier: #60a5fa; }
 .achievement-toast[data-tier="epic"] { --tier: #c084fc; }
 .achievement-toast[data-tier="legendary"] { --tier: #fbbf24; }
-.achievement-toast[data-leaving] { animation: achievement-toast-out 300ms ease-in both; }
+.achievement-toast[data-leaving] { animation: achievement-toast-out var(--transition-duration-ui) var(--ease-exit) both; }
 
 /* a light sweep across the pill once it lands */
 .achievement-toast::after {
@@ -47,7 +47,7 @@
   inset: 0;
   background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 0.12) 50%, transparent 65%);
   transform: translateX(-100%);
-  animation: achievement-toast-sweep 1100ms 380ms ease-out both;
+  animation: achievement-toast-sweep 1100ms 380ms ease-out both; /* motion: art */
   pointer-events: none;
 }
 
@@ -62,7 +62,7 @@
   color: #10121a;
   background: radial-gradient(circle at 35% 30%, #ffffff, var(--tier) 70%);
   box-shadow: 0 0 0 2px rgb(255 255 255 / 0.12), 0 0 14px var(--tier);
-  animation: achievement-badge-pop 620ms 120ms cubic-bezier(0.3, 1.6, 0.4, 1) both;
+  animation: achievement-badge-pop 620ms 120ms cubic-bezier(0.3, 1.6, 0.4, 1) both; /* motion: art */
 }
 
 .achievement-toast-open {
@@ -176,7 +176,7 @@
 }
 .achievement-gamertag:hover { color: var(--color-sidebar-ink); background: var(--color-sidebar-hover); }
 .achievement-gamertag svg { color: #e0a82e; }
-.achievement-gamertag[data-bump] svg { animation: achievement-badge-pop 620ms cubic-bezier(0.3, 1.6, 0.4, 1); }
+.achievement-gamertag[data-bump] svg { animation: achievement-badge-pop 620ms cubic-bezier(0.3, 1.6, 0.4, 1); /* motion: art */ }
 
 /* the profile blade: one Xbox-like block (highlighted head + list) */
 .member-card {
@@ -408,7 +408,7 @@
   border: 0.5px solid var(--color-border);
   background: var(--color-elevated);
   color: var(--color-ink);
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color var(--transition-duration-micro) var(--ease-standard), border-color var(--transition-duration-micro) var(--ease-standard);
 }
 .achievement-panel-tile:hover { background: var(--color-elevated-hover, var(--color-hover)); }
 .achievement-panel-tile:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
@@ -450,7 +450,7 @@
   border: 0.5px solid var(--color-border);
   background: var(--color-popover, var(--color-elevated));
   box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
-  animation: achievement-panel-pop 120ms ease-out;
+  animation: achievement-panel-pop var(--transition-duration-micro) var(--ease-out-quint);
 }
 .achievement-panel-popover::before {
   content: "";

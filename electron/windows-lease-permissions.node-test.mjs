@@ -111,6 +111,15 @@ foreach ($file in @($env:SAGAX_FIXTURE_LEASE, (Join-Path $env:SAGAX_FIXTURE_DIR 
     const recovered = acquire();
     assert.equal(recovered.release(), true);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // A failed assertion may leave the fixture files with empty DACLs.
+    // Restore inheritance on those files so teardown cannot mask the failure.
+    if (env.SAGAX_FIXTURE_LEASE) {
+      for (const file of [env.SAGAX_FIXTURE_LEASE, join(dir, "fixture.txt")]) {
+        if (readdirSync(dir).some((name) => join(dir, name) === file)) {
+          execFileSync(join(system, "icacls.exe"), [file, "/reset"], { windowsHide: true });
+        }
+      }
+    }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 });

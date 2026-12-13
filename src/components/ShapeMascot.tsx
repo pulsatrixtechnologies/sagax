@@ -36,7 +36,7 @@ import { isHexColor } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { DEFAULT_ENGINE_LOOK, isBodyShape, type BodyShape, type EngineLook, type MascotShape, type ShapeSkin } from "../../shared/mascot-look";
 import type { MascotAvatarDef } from "../../shared/mascot-look";
-import { engineFrame, eyeMarkup, isMarkSlice, lookDefinition, moodFrame, pathsMarkup, runtimeStill, shapesMarkup, stateStill, stillUrl, type BakedStill, type EnginePose, type ShapeMood, type StillFrame, type StillPath } from "./shape-avatar";
+import { engineFrame, eyeMarkup, isMarkSlice, lookDefinition, moodFrame, paintShapes, pathsMarkup, runtimeStill, shapesMarkup, stateStill, stillUrl, writeMarkup, type BakedStill, type EnginePose, type ShapeMood, type StillFrame, type StillPath } from "./shape-avatar";
 import { shapeLook } from "./shape-look";
 import { ShapeCanvas, ShapeMaterialStill, useShapeMaterial } from "./shape-material";
 import { ShapeStageContext } from "./shape-stage";
@@ -445,13 +445,16 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
         }
         const pathKey = frame.paths.map((path) => path[0]).join(",");
         if (pathKey !== drawnPaths && refs.paths.current) {
-          refs.paths.current.innerHTML = pathsMarkup(frame.paths, `${uid}-`);
+          writeMarkup(refs.paths.current, pathsMarkup(frame.paths, `${uid}-`));
           drawnPaths = pathKey;
         }
         const body = refs.body.current;
         if (body) {
-          body.setAttribute("transform", matrixAttr(frame.root));
-          body.innerHTML = shapesMarkup(frame.shapes, input.ink, `${uid}-`);
+          // Keep the pose inside the move. The rings share only the outer
+          // transform, and the eyes share the slices' exact depth order.
+          const poseTransform = matrixAttr(frame.root);
+          if (body.getAttribute("transform") !== poseTransform) body.setAttribute("transform", poseTransform);
+          paintShapes(body, frame.shapes, input.ink, `${uid}-`);
         }
         if (input.skinned) {
           const face = skinFace(frame);
@@ -460,12 +463,14 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
             if (face) node.setAttribute("transform", face.transform);
             node.style.display = face ? "" : "none";
           }
-          if (refs.eyes.current) refs.eyes.current.innerHTML = eyesMarkup(frame, input.ink);
+          if (refs.eyes.current) writeMarkup(refs.eyes.current, eyesMarkup(frame, input.ink));
         }
         const extras = playing ? moveExtrasMarkup(playing, uid, input.color) : { back: "", front: "" };
-        if (refs.back.current) refs.back.current.innerHTML = extras.back;
-        if (refs.front.current) refs.front.current.innerHTML = extras.front;
-        refs.move.current?.setAttribute("transform", playing ? playing.transform : "");
+        if (refs.back.current) writeMarkup(refs.back.current, extras.back);
+        if (refs.front.current) writeMarkup(refs.front.current, extras.front);
+        const move = refs.move.current;
+        if (move && playing) move.setAttribute("transform", playing.transform);
+        else if (move?.hasAttribute("transform")) move.removeAttribute("transform");
         // reduced motion (a stage only): frames while the look or a change still eases, then the loop rests until the pointer or the view moves
         if (reduced) return step.moving;
         return input.size < SMALL_LIVE && !playing ? SMALL_FRAME_S : true;
@@ -627,7 +632,7 @@ export function ShapeMascot({
       : <ShapeMaterialStill definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} size={drawSize ?? size} />;
   } else if (frame) {
     drawing = looping || !flatSkin
-      ? <ShapeSvg uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
+      ? <ShapeSvg key={looping ? "live" : "still"} uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
       : <img src={stillUrl(`${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
   }
   return (

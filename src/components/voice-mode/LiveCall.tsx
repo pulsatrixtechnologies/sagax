@@ -3,8 +3,10 @@
 // runs the engine once. The call pill and desktop mascot display its state.
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useStore, useStreaming, visibleMessages, type Bot } from "@/state/store";
-import { endCall } from "@/lib/call";
+import { useStreaming, visibleMessages, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
+import { currentCall, endCall } from "@/lib/call";
+import { resetCallBarFolded, useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { useVoiceCallMark } from "@/lib/voice-mode/call-mark";
 import { spokenAnswer } from "@/lib/voice-mode/answer-budget";
 import { transcriptText } from "@/lib/voice-mode/spoken";
@@ -39,7 +41,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
   route: Extract<CallVoiceRoute, { kind: "local" }>;
   onLocalUnavailable(): void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const { streaming } = useStreaming();
   const [call, setCall] = useState<VoiceCall | null>(null);
   const [state, setState] = useState<CallState | null>(null);
@@ -240,6 +242,15 @@ export function LiveCall({ bot }: { bot: Bot }) {
   const live = useLiveCall();
   const data = live?.botId === bot.id ? live : null;
   const call = data?.call ?? null;
+  const folded = useCallBarFolded();
+  // A real unmount (the call ended) opens the bar again next time. A fold
+  // keeps this component mounted, so the keyboard shortcuts stay.
+  useEffect(() => {
+    const id = bot.id;
+    return () => {
+      if (currentCall() !== id) resetCallBarFolded();
+    };
+  }, [bot.id]);
 
   // ── keys: Escape hangs up; Space interrupts, or talks in push-to-talk ─
   useEffect(() => {
@@ -274,7 +285,7 @@ export function LiveCall({ bot }: { bot: Bot }) {
     };
   }, [bot.id, call]);
 
-  if (!data) return null;
+  if (!data || folded) return null;
   return (
     <VoiceModeBar
       bot={bot}

@@ -14,7 +14,8 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { skillAuthoringEnabled } from "@/lib/feature-flags";
 import { viewerBotsReadOnly } from "@/lib/viewer";
-import { useStore, type Bot, type BotSettingsSection } from "@/state/store";
+import { type Bot, type BotSettingsSection } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useManagedSkills } from "../../bot-settings/SkillsSection";
 import { useSkillRows } from "../../bot-settings/SkillsSection.tsx-parts/useSkillRows";
 import type { ManagedSkill } from "../../bot-settings/SkillsSection.tsx-parts/types";
@@ -54,7 +55,8 @@ export function BotFolderCard({ bot, active, lock, memoryEditable, memory, skill
   /** Deep link onto a pill (soul / rules / docs / skills / memory). */
   initialPill?: InstructionsPill;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const patch = (p: BotPatch) => dispatch({ type: "updateBot", botId: bot.id, patch: p });
   const managed = useManagedSkills(bot);
   const { staged, loading, deciding, decideError, decideStaged, refresh } = managed;

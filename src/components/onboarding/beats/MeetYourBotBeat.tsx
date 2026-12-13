@@ -113,7 +113,7 @@ export function MeetYourBotBeat({
                 bump("customize");
               }}
               className={cn(
-                "size-7 rounded-full border-2 transition-transform duration-150 hover:scale-110 active:scale-95",
+                "size-7 rounded-full border-2 transition-transform duration-micro hover:scale-110 active:scale-95",
                 c === color ? "border-ink" : "border-transparent",
               )}
               style={swatchStyle(c)}

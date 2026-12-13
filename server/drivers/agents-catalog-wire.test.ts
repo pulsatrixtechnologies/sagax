@@ -241,14 +241,18 @@ const BUDGET_BASELINE: Record<string, number> = {
   // descriptions trimmed, soft ceiling 161_000, every profile to measured wire.
   // 2026-12-05 (#6374): the watch description names the source shape it ships
   // (+358 bytes on every profile that carries propose_routine, measured wire).
-  "direct": 107981,
-  "direct+voice": 108945,
-  "direct+shared": 109875,
-  "direct+shared+voice": 110839,
-  "direct+skills": 109342,
-  "direct+skills+voice": 110306,
-  "direct+skills+shared": 111236,
-  "direct+skills+shared+voice": 112200,
+  // M-20261210-003: save_artifact, update_artifact, list_artifacts and
+  // delete_artifact leave the list (still callable); propose_page takes a
+  // source, an interval and a pause; list_pages and delete_page join. The
+  // direct profiles go down to their measured wire; rooms stay in their 2%.
+  "direct": 105574,
+  "direct+voice": 106538,
+  "direct+shared": 107468,
+  "direct+shared+voice": 108432,
+  "direct+skills": 106935,
+  "direct+skills+voice": 107899,
+  "direct+skills+shared": 108829,
+  "direct+skills+shared+voice": 109793,
   "room": 99534,
   "room+voice": 100498,
   "room+shared": 101428,
@@ -267,14 +271,14 @@ const BUDGET_BASELINE: Record<string, number> = {
   "room+own-thread+skills+shared+voice": 105449,
   // #2048: choose_page_target joins the catalog (measured wire).
   // #5461: same show_html / update_html text as the chief direct profiles.
-  "direct+non-chief": 97180,
-  "direct+voice+non-chief": 98144,
-  "direct+shared+non-chief": 99074,
-  "direct+shared+voice+non-chief": 100038,
-  "direct+skills+non-chief": 98541,
-  "direct+skills+voice+non-chief": 99505,
-  "direct+skills+shared+non-chief": 100435,
-  "direct+skills+shared+voice+non-chief": 101399,
+  "direct+non-chief": 94773,
+  "direct+voice+non-chief": 95737,
+  "direct+shared+non-chief": 96667,
+  "direct+shared+voice+non-chief": 97631,
+  "direct+skills+non-chief": 96134,
+  "direct+skills+voice+non-chief": 97098,
+  "direct+skills+shared+non-chief": 98028,
+  "direct+skills+shared+voice+non-chief": 98992,
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
   "room+non-chief": 88727,
   "room+voice+non-chief": 89691,

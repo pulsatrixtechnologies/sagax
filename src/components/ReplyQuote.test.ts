@@ -23,6 +23,8 @@ describe("composer reply strip", () => {
   it("names who it answers for screen readers, not as a second visible line", () => {
     expect(html).toMatch(/role="group" aria-label="Replying to Willow"/);
     expect(html).toContain('<span class="sr-only">Replying to Willow: </span>');
+    // Test attributes used to ride on this element, and one carried the profile name.
+    expect(html).not.toContain("data-reply-");
   });
 
   it("mirrors the arrow and keeps the excerpt's own direction in RTL", () => {

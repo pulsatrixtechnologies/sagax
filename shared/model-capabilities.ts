@@ -77,6 +77,20 @@ export function parseModelEffortFacts(levels: unknown, defaultEffort?: unknown, 
   return { effortLevels, ...(chosen ? { defaultEffort: chosen } : {}) };
 }
 
+/** Keep an absent announcement distinct from an explicit refusal. */
+export function localModelEffort(row: unknown): ModelEffortFacts {
+  if (!row || typeof row !== "object") return {};
+  const model = row as Record<string, unknown>;
+  if (model.reasoning === false) return { effortLevels: [] };
+  const announced = announcedModelEffortFacts(model);
+  if (announced.effortLevels) return announced;
+  const levels = model.thinking_levels ?? model.thinkingLevels;
+  if (!Array.isArray(levels)) return {};
+  const native = (level: unknown) => level === "off" ? "none" : level;
+  const facts = parseModelEffortFacts(levels.map(native), native(model.default_thinking_level ?? model.defaultThinkingLevel));
+  return facts.effortLevels?.length ? facts : {};
+}
+
 /** What an OpenAI-compatible server says a model's reasoning takes, on its
  * own `/v1/models` row: `reasoning: { efforts: [...], default: "..." }`. The
  * default is the level the server runs when a request names none. A row that
@@ -88,6 +102,16 @@ export function announcedModelEffortFacts(row: unknown): ModelEffortFacts {
   const { efforts, default: byDefault } = reasoning as { efforts?: unknown; default?: unknown };
   const facts = parseModelEffortFacts(efforts, byDefault);
   return facts.effortLevels?.length ? facts : {};
+}
+
+/** Whether an OpenAI-compatible server says a model reads pictures, on its
+ * own `/v1/models` row: `architecture: { input_modalities: [...] }`. A row
+ * that names no input kinds is unknown (undefined), never guessed. */
+export function announcedImageInput(row: unknown): boolean | undefined {
+  const architecture = row && typeof row === "object" ? (row as { architecture?: unknown }).architecture : undefined;
+  if (!architecture || typeof architecture !== "object") return undefined;
+  const inputs = (architecture as { input_modalities?: unknown }).input_modalities;
+  return Array.isArray(inputs) ? inputs.includes("image") : undefined;
 }
 
 // ── fast twins ───────────────────────────────────────────────────────────

@@ -169,7 +169,7 @@ export function DesktopViewer() {
   const togglePanel = (next: "keyboard" | "clipboard") => setPanel(value => value === next ? null : next);
   // The rail's width snaps (an animated width would lay the remote screen out
   // again on every frame); the tool panel inside slides and fades on its own.
-  const slide = "transition-[translate,opacity] duration-[240ms] ease-out-quint motion-reduce:transition-none";
+  const slide = "transition-[translate,opacity] duration-ui ease-out-quint motion-reduce:transition-none";
   const action = "ui-button min-h-11 rounded-xl focus-visible:outline-2 focus-visible:outline-focus";
 
   return (

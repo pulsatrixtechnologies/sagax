@@ -1,0 +1,85 @@
+/* Digits roll on the enter duration and the out-quint curve. A column that
+   appears or leaves changes width on the same tokens. Reduced motion
+   collapses those durations to 0.01ms, so the new value shows at once. */
+.rolling-number {
+  display: inline-flex;
+  align-items: baseline;
+  vertical-align: baseline;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.rolling-slots {
+  display: inline-flex;
+  height: 1em;
+  align-items: stretch;
+}
+
+/* A column closes sideways only: a comma, a "g" or an accent that reaches
+   past the 1em box is never cut. The digit window alone clips its strip. */
+.rolling-slot {
+  display: inline-grid;
+  grid-template-columns: 1fr;
+  height: 1em;
+  overflow-x: clip;
+  overflow-y: visible;
+  transition:
+    grid-template-columns var(--transition-duration-enter) var(--ease-out-quint),
+    opacity var(--transition-duration-enter) var(--ease-out-quint);
+}
+
+.rolling-slot[data-gone="true"] {
+  grid-template-columns: 0fr;
+  opacity: 0;
+}
+
+.rolling-slot-clip {
+  display: flex;
+  min-width: 0;
+  height: 1em;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.rolling-digit-window {
+  width: 1ch;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.rolling-strip {
+  display: block;
+  width: 1ch;
+  height: 1em;
+  line-height: 1;
+  transition: transform var(--transition-duration-enter) var(--ease-out-quint);
+}
+
+.rolling-strip::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  display: block;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+  white-space: pre;
+}
+
+.rolling-static {
+  display: block;
+  height: 1em;
+  line-height: 1;
+  white-space: pre;
+}
+
+.rolling-static::before {
+  content: attr(data-ch);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The usage ring and the meter fills travel with the same tokens. */
+.rolling-meter {
+  transition:
+    stroke-dasharray var(--transition-duration-enter) var(--ease-out-quint),
+    width var(--transition-duration-enter) var(--ease-out-quint);
+}

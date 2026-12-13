@@ -18,14 +18,16 @@
 // neutral names (Ada, Nimbus, acme, AB); an interop name the app really reads
 // is allowlisted for test paths only, with its reason.
 //
-// A third pass takes the list of terms from the environment exactly as the
-// term-guard CI job reads it
-// (FORBIDDEN_TERMS, newline-separated, never committed): every tracked text
-// file outside third_party/ and the generated name lists (tests, fixtures,
-// galleries, docs, iOS and Android sources) is scanned for those terms as
-// whole words, case-insensitively. Without FORBIDDEN_TERMS that third pass is
-// skipped with a notice (the CI term-guard job still enforces it on a PR);
-// the tests and fixtures pass above always runs.
+// A third pass reads the hashed EVERYWHERE_TERMS table (a word stored only as
+// a digest) over every tracked text file, not only shipped code and tests.
+// LICENSE and NOTICE are exempt from that hashed name check. third_party/
+// stays out of both scans. The pass also takes the list of terms from the
+// environment exactly as the term-guard CI job reads it (FORBIDDEN_TERMS,
+// newline-separated, never committed). That list keeps its earlier file
+// scope, so LICENSE and NOTICE are still scanned for it, as whole words,
+// case-insensitively. Without FORBIDDEN_TERMS that half is skipped with a
+// notice (the CI term-guard job still enforces it on a PR). The place is
+// printed with the word masked.
 //
 //   FORBIDDEN_TERMS="$(cat private-terms.txt)" node scripts/check-source-terms.mjs
 //
@@ -35,7 +37,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { everywhereSkipped, loadAllowlist, scanText, secondPassPath } from "./npm-package-terms.mjs";
+import { environmentTermScanned, everywhereTermScanned, loadAllowlist, scanEverywhere, scanText, secondPassPath } from "./npm-package-terms.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SHIPPED = ["server", "shared", "business", "skills"];
@@ -81,39 +83,53 @@ for (const file of testFiles) {
     console.error(`${file}:${line}: ${hit.term} in ...${hit.context.replace(/\s+/g, " ")}... (tests and fixtures)`);
   }
 }
-// Third pass: every tracked text file, terms from the environment.
+// Third pass: every tracked text file. The hashed table always runs.
+// FORBIDDEN_TERMS from the environment is added when it is set.
 const envTerms = (process.env.FORBIDDEN_TERMS ?? "")
   .split(/\r?\n/)
   .map((term) => term.trim())
   .filter(Boolean);
 const escapeRegExp = (term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 let everywhere = 0;
-if (envTerms.length) {
-  const word = new RegExp(`(?<![\\p{L}\\p{N}])(?:${envTerms.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}])`, "giu");
-  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
-    .split("\0")
-    .filter((file) => file && !everywhereSkipped(file));
-  for (const file of tracked) {
-    let text;
-    try {
-      text = readFileSync(join(root, file), "utf8");
-    } catch {
-      continue;
-    }
-    if (text.includes("\0")) continue;
-    for (const match of text.matchAll(word)) {
+const envWord = envTerms.length
+  ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${envTerms.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}])`, "giu")
+  : null;
+const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+  .split("\0")
+  .filter((file) => environmentTermScanned(file));
+let hashedFiles = 0;
+for (const file of tracked) {
+  let text;
+  try {
+    text = readFileSync(join(root, file), "utf8");
+  } catch {
+    continue;
+  }
+  if (text.includes("\0")) continue;
+  // Legal files stay in the environment scan below. The hashed name check skips them.
+  if (everywhereTermScanned(file)) {
+    hashedFiles++;
+    for (const hit of scanEverywhere(text, allowlist, file)) {
+      if (hit.allowedBy) continue;
       everywhere++;
-      const line = text.slice(0, match.index).split("\n").length;
-      // Only the place is printed, never the term.
-      console.error(`${file}:${line}: forbidden term (FORBIDDEN_TERMS), also in tests and fixtures`);
+      const line = text.slice(0, hit.index).split("\n").length;
+      console.error(`${file}:${line}: ${hit.term} in ...${hit.context.replace(/\s+/g, " ")}...`);
     }
   }
-} else {
-  console.log("FORBIDDEN_TERMS not set: environment terms scan skipped (tests and fixtures were scanned with the hashed tables)");
+  if (!envWord) continue;
+  for (const match of text.matchAll(new RegExp(envWord.source, envWord.flags))) {
+    everywhere++;
+    const line = text.slice(0, match.index).split("\n").length;
+    // Only the place is printed, never the term.
+    console.error(`${file}:${line}: forbidden term (FORBIDDEN_TERMS), also in tests and fixtures`);
+  }
+}
+if (!envTerms.length) {
+  console.log("FORBIDDEN_TERMS not set: environment terms scan skipped (everywhere terms, tests and fixtures were scanned with the hashed tables)");
 }
 blocked += everywhere;
 if (blocked) {
   console.error(`source term scan: ${blocked} forbidden term(s); neutralize the source or justify them in scripts/npm-package-allowlist.json`);
   process.exit(1);
 }
-console.log(`source term scan clean (${files.length} shipped files, ${testFiles.length} test and fixture files${envTerms.length ? ", every tracked text file for the environment terms" : ""})`);
+console.log(`source term scan clean (${files.length} shipped files, ${testFiles.length} test and fixture files, ${hashedFiles} files for the everywhere terms${envTerms.length ? `, ${tracked.length} files for the environment terms` : ""})`);

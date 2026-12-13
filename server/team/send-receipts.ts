@@ -11,7 +11,7 @@
 // IO comes through a narrow host so the rules are tested without a server.
 
 import type { WireMessage as Message, TaskOpenedBy } from "../../shared/wire.ts";
-import { isSettledSend, sendReturnLine, sendStateOf, sendSummary, type SendReceipt, type SendState } from "../../shared/send-receipt.ts";
+import { isSettledSend, sendRequestLine, sendReturnLine, sendStateOf, sendSummary, type SendReceipt, type SendState } from "../../shared/send-receipt.ts";
 
 /** The runtime's view of one send (HandoffView fields this module reads). */
 export interface SendNode {
@@ -93,8 +93,10 @@ export function createSendReceipts(host: SendReceiptsHost) {
   }
 
   /** The send settled: final state, the reply's summary, and the return
-   * line when the sender asked to be resumed (once). */
-  function settled(node: SendNode, senderThreadIdHint?: string, coordinatedReturn = false): void {
+   * line when the sender asked to be resumed (once). `request`: the reply
+   * ended on a request for the sender (M-20261211-008, teammate-request.ts):
+   * it wakes the sender with that request, whatever reply it asked for. */
+  function settled(node: SendNode, senderThreadIdHint?: string, coordinatedReturn = false, request?: string): void {
     const opener = host.openerOf(node.botId, node.threadId);
     const senderThreadId = opener?.threadId ?? senderThreadIdHint;
     if (!senderThreadId) return;
@@ -106,7 +108,7 @@ export function createSendReceipts(host: SendReceiptsHost) {
     const receipt = message?.sendReceipt
       ? patch(senderThreadId, message, { state, ...(reply ? { summary: reply } : {}) })
       : undefined;
-    const wantsResume = receipt?.resume === true || opener?.reply === "resume";
+    const wantsResume = receipt?.resume === true || opener?.reply === "resume" || request !== undefined;
     if (!wantsResume || receipt?.resumed) return;
     const senderId = receipt?.senderId ?? opener?.botId;
     if (!senderId) return;
@@ -117,7 +119,9 @@ export function createSendReceipts(host: SendReceiptsHost) {
       senderThreadId,
       replierId: node.botId,
       replierThreadId: node.threadId,
-      text: sendReturnLine(host.botName(node.botId) ?? "Your teammate", state, reply, node.threadId),
+      text: request !== undefined
+        ? sendRequestLine(host.botName(node.botId) ?? "Your teammate", request, node.threadId)
+        : sendReturnLine(host.botName(node.botId) ?? "Your teammate", state, reply, node.threadId),
     });
   }
 

@@ -340,8 +340,8 @@ sees them:
   exactly while pairing; from this change the app also accepts `app: "sagax"`
   or `product: "sagax"`, so the server can move once those builds are everywhere.
 - `omb_pair_`: the pairing credential prefix.
-- `openmausbot-phone-credential-v1` and `OpenMausBot phone credential v1`:
-  the phone credential encryption labels (#63). Changing them breaks
+- `openmausbot-phone-credential-v1` and the phone credential info string beside it:
+  the phone credential encryption labels. Changing them breaks
   credential entry.
 - `https://openmausbot.invalid/` reserved origin in binaries.
 - `openmausbot.sidebarCollapsedSections.v1` and

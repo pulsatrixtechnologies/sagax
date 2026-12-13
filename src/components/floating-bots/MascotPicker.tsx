@@ -28,6 +28,8 @@ import { mascotFit } from "../../../shared/mascot-ink";
 import { ShapeMascot } from "@/components/ShapeMascot";
 import { materialsSupported } from "@/components/shape-material";
 import { bakedShapeFor } from "@/components/shape-avatar";
+import { ColourPicker } from "@/components/ColourPicker";
+import { mascotPresetLabel } from "@/lib/colour-presets";
 import { AnchoredPopover } from "@/components/AnchoredPopover";
 import { MENU_BOX } from "@/components/menu-look";
 import { PillTabs } from "@/components/PillTabs";
@@ -43,8 +45,8 @@ import { CHARACTER_SKINS, skinPreview } from "./skin-catalog";
 import { wardrobeStep } from "./wardrobe";
 import "./mascot-picker.css";
 
-/** A small panel of the picker open over it: the skins list or the gear's settings. */
-export type PickerLayer = "skins" | "gear";
+/** A small panel of the picker open over it: the skins list, the gear's settings, or the free colour. */
+export type PickerLayer = "skins" | "gear" | "colour";
 
 export interface MascotPickerProps {
   bot: { id?: string; name?: string; color: MausColor; mascotSkin?: MascotSkinId | null; mascotLook?: MascotLook | null; avatarCrop?: BotAvatarCrop | null };
@@ -76,21 +78,6 @@ const PICKER_TAB_LABEL = {
   bot: "mascotPicker.tab.bot",
   characters: "mascotPicker.tab.characters",
 } satisfies Record<PickerTab, LocaleKey>;
-
-export const QUICK_COLOR_LABEL = {
-  white: "mascotPicker.color.white",
-  brown: "mascotPicker.color.brown",
-  red: "mascotPicker.color.red",
-  orange: "mascotPicker.color.orange",
-  amber: "mascotPicker.color.amber",
-  yellow: "mascotPicker.color.yellow",
-  green: "mascotPicker.color.green",
-  teal: "mascotPicker.color.teal",
-  blue: "mascotPicker.color.blue",
-  violet: "mascotPicker.color.violet",
-  pink: "mascotPicker.color.pink",
-  grey: "mascotPicker.color.grey",
-} satisfies Record<(typeof QUICK_COLORS)[number], LocaleKey>;
 
 const MATERIAL_LABEL = {
   flat: "appearance.material.flat",
@@ -364,7 +351,7 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onClos
   };
 
   const [tab, setTab] = useState<PickerTab>(initialTab ?? tabOf(character));
-  const [layer, setLayer] = useState<PickerLayer | null>(initialLayer === "skins" || initialLayer === "gear" ? initialLayer : null);
+  const [layer, setLayer] = useState<PickerLayer | null>(initialLayer ?? null);
   const [hovered, setHovered] = useState<string | null>(null);
   // the look the panel opened on: Reset puts it back whole [D-20261130-045]
   const opened = useRef(appearanceSnapshot(bot));
@@ -372,8 +359,9 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onClos
 
   const gearRef = useRef<HTMLButtonElement>(null);
   const skinsRef = useRef<HTMLButtonElement>(null);
+  const colourRef = useRef<HTMLButtonElement>(null);
   const layerRef = useRef<HTMLElement>(null);
-  const anchorOf = { gear: gearRef, skins: skinsRef } satisfies Record<PickerLayer, RefObject<HTMLButtonElement | null>>;
+  const anchorOf = { gear: gearRef, skins: skinsRef, colour: colourRef } satisfies Record<PickerLayer, RefObject<HTMLButtonElement | null>>;
   useLayerDismiss(layer !== null, [layerRef, layer ? anchorOf[layer] : layerRef], () => setLayer(null));
   const toggle = (next: PickerLayer) => setLayer((now) => (now === next ? null : next));
   const wearsShape = character === "shape";
@@ -382,7 +370,8 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onClos
   // a layer whose trigger is gone (another character) closes with it
   useEffect(() => {
     if (layer === "gear" && !controls.gear) setLayer(null);
-  }, [layer, controls.gear]);
+    if (layer === "colour" && !controls.colors) setLayer(null);
+  }, [layer, controls.gear, controls.colors]);
 
   // a shape the bot already wears that is not a catalog shape stays a tile of its own
   const ownShape = look.avatarDef && !bakedShapeFor(look.shape, look.avatarDef) ? look.avatarDef : null;
@@ -605,17 +594,29 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onClos
                         style={{ "--mp-swatch": MAUS_COLORS[name] } as CSSProperties}
                         data-mascot-color={name}
                         data-edge={relativeLuminance(MAUS_COLORS[name]) > 0.8 || relativeLuminance(MAUS_COLORS[name]) < 0.035 ? "" : undefined}
-                        aria-label={t(QUICK_COLOR_LABEL[name])}
-                        title={t(QUICK_COLOR_LABEL[name])}
+                        aria-label={t(mascotPresetLabel(name))}
+                        title={t(mascotPresetLabel(name))}
                         aria-pressed={color.quick === name}
                         disabled={disabled}
                         onClick={() => onPatch(colorPatch(look, name))}
                       />
                     ))}
                     {rowIndex === 1 && (
-                      <label className="mp-swatch mp-swatch-custom" data-on={color.custom ? "" : undefined} data-mascot-color-custom="" style={color.custom ? ({ "--mp-swatch": color.hex } as CSSProperties) : undefined} title={color.custom ? t("mascotPicker.color.customNamed", { color: color.hex }) : t("mascotPicker.color.custom")}>
-                        <input type="color" aria-label={t("mascotPicker.color.custom")} value={color.hex} disabled={disabled} onChange={(event) => onPatch(colorPatch(look, event.target.value))} />
-                      </label>
+                      <button
+                        ref={colourRef}
+                        type="button"
+                        className="mp-swatch mp-swatch-custom"
+                        data-on={color.custom ? "" : undefined}
+                        data-mascot-color-custom=""
+                        value={color.hex}
+                        style={color.custom ? ({ "--mp-swatch": color.hex } as CSSProperties) : undefined}
+                        title={color.custom ? t("mascotPicker.color.customNamed", { color: color.hex }) : t("mascotPicker.color.custom")}
+                        aria-label={t("mascotPicker.color.custom")}
+                        aria-expanded={layer === "colour"}
+                        aria-haspopup="dialog"
+                        disabled={disabled}
+                        onClick={() => toggle("colour")}
+                      />
                     )}
                   </div>
                 ))}
@@ -623,6 +624,11 @@ export default function MascotPicker({ bot, disabled, onPatch: savePatch, onClos
             </>
           )}
 
+      {layer === "colour" && controls.colors && (
+        <Layer anchorRef={colourRef} popoverRef={layerRef} name="colour" label={t("mascotPicker.color.custom")} className="w-[min(320px,calc(100vw-24px))] p-3" maxHeight={680}>
+          <ColourPicker value={color.hex} onChange={(hex) => onPatch(colorPatch(look, hex))} label={t("mascotPicker.color.custom")} previewName={bot.name?.trim() || t("mascotPicker.color.custom")} appearance={{ color: bot.color, mascotSkin: owlSkin, mascotLook: look }} />
+        </Layer>
+      )}
       {layer === "gear" && controls.gear && (
         <Layer anchorRef={gearRef} popoverRef={layerRef} name="gear" align="end" label={t("mascotPicker.settings")} className="w-[288px] py-1">
           <span className="px-4 pb-1.5 pt-2 text-[12px] font-medium leading-4 text-ink-tertiary">{t("mascotPicker.settings")}</span>

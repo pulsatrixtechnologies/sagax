@@ -18,6 +18,8 @@ import {
   refusedKeys,
 } from "../McpServersPanel";
 import { AddAccountButton, SignInButton, type DetailAccount, type DetailTool } from "../plugins/PluginDetailView";
+import { nextDisabledTools } from "../plugins/ToolPermissions";
+import { AddAccountRow } from "../plugins/CatalogParts";
 import { sourceLine, type ConnectorWord } from "../plugins/DetailParts";
 import { filterLabel } from "../plugins/ConnectAppsView";
 import { grokConnectorDetail } from "./GrokConnectors";
@@ -147,30 +149,17 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
     accountExtra: noAccount ? (server.managedBy ? <p className="py-1.5 text-[12px] text-ink-secondary">{t("policy.mcpBlocked", { organization: server.managedBy })}</p> : undefined) : (
       <>
         {mcpAccountDraft?.server === name && (
-          <form
-            className="mt-2 flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const label = mcpAccountDraft.label.trim();
-              if (!label) return;
-              void mcp.signIn(server, { label }).then(() => setMcpAccountDraft(null));
-            }}
-          >
-            <input
-              autoFocus
-              value={mcpAccountDraft.label}
-              maxLength={60}
-              onChange={(event) => setMcpAccountDraft({ server: name, label: event.target.value })}
-              onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setMcpAccountDraft(null); } }}
-              placeholder={t("mcp.accounts.labelPlaceholder")}
-              aria-label={t("mcp.accounts.labelAria", { name })}
-              className="min-w-0 flex-1 rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink placeholder:text-ink-secondary focus:border-border-strong focus:outline-none"
-            />
-            <button type="submit" disabled={mcp.busy !== null || !mcpAccountDraft.label.trim()} className="rounded-lg bg-accent px-3 py-2 text-[12px] font-medium text-accent-ink disabled:opacity-40">
-              {t("mcp.oauth.signIn")}
-            </button>
-            <button type="button" onClick={() => setMcpAccountDraft(null)} className="ui-button text-[12px]">{t("common.cancel")}</button>
-          </form>
+          // [M-20261211-003] the reference's inline row: the account's label, the way to connect it, Cancel
+          <AddAccountRow
+            value={mcpAccountDraft.label}
+            onChange={(label) => setMcpAccountDraft({ server: name, label })}
+            onSubmit={() => { const label = mcpAccountDraft.label.trim(); if (label) void mcp.signIn(server, { label }).then(() => setMcpAccountDraft(null)); }}
+            onCancel={() => setMcpAccountDraft(null)}
+            busy={mcp.busy !== null}
+            placeholder={t("mcp.accounts.labelPlaceholder")}
+            fieldLabel={t("mcp.accounts.labelAria", { name })}
+            submitLabel={t("mcp.oauth.signIn")}
+          />
         )}
         {remote && server.auth && server.auth !== "none" && server.auth !== "connected" && <McpAuthLine server={server} />}
         <McpKeysRefused mcp={mcp} server={server} />
@@ -197,6 +186,7 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
         {server.managedBy && <p className="mt-2 text-[12px] text-ink-secondary">{t("policy.mcpBlocked", { organization: server.managedBy })}</p>}
       </>
     ),
+    toolServer: name,
     tools: {
       list: toolList,
       loading: mcp.busy === `test:${name}`,
@@ -204,11 +194,11 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
       error: probe && !probe.ok && !refusedKeys(server, probe) ? probe.error : undefined,
       note: t("connectApps.detail.toolsNote"),
       onToggle: (tool, enabled) => {
-        const next = new Set(disabled);
-        if (enabled) next.delete(tool);
-        else next.add(tool);
-        void mcp.setDisabledTools(server, [...next].sort());
+        void mcp.setDisabledTools(server, nextDisabledTools(server.disabledTools ?? [], [{ name: tool, enabled }]));
       },
+      // The group's choice switches every target in this one write, awaited
+      // before its rules. One write per tool would keep only the last name.
+      onSwitches: (changes) => mcp.setDisabledTools(server, nextDisabledTools(server.disabledTools ?? [], changes)),
       onLoad: () => void mcp.test(server),
     },
     details: [

@@ -44,7 +44,7 @@ import { reportBackgroundError } from "../background-error.ts";
 
 export const CAPTURE_MAX_TURNS = 6;
 /** One capture call reads at most this much of one bot's waiting threads;
- * the rest wait for the next call (port de OpenMausBot #3017). */
+ * the rest wait for the next call (port de l'amont). */
 export const CAPTURE_CALL_MAX_TURNS = 2 * CAPTURE_MAX_TURNS;
 export const CAPTURE_CALL_MAX_BYTES = 24_000;
 /** A thread that goes quiet takes along its bot's other threads that would
@@ -284,7 +284,7 @@ export interface MemoryUpkeep {
   /** Forget a bot's waiting turns (its upkeep or memory switched off). */
   dropBot(botId: string): void;
   /** The bot was deleted: forget its waiting turns, its deferred batches
-   * and its upkeep status (port de OpenMausBot #2856). */
+   * and its upkeep status (port de l'amont). */
   forgetBot(botId: string): void;
   /** Forget one thread's waiting turns (it became confidential, or was deleted). */
   dropThread(threadId: string): void;

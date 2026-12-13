@@ -9,7 +9,7 @@ import { SHOW_CLOUD_AGENT_KEYS } from "./provider-settings-visibility";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, KeyRound, Plus, Search } from "lucide-react";
 
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -33,8 +33,9 @@ import { SettingsEmpty, StatusText } from "./SettingsPatterns";
 import { PLUGINS } from "../plugins/plugins-style";
 import { BOTS_LINK_SEARCH_WORDS, BotsLinkButton, botsLinkOnPage, botsLinkWords, useBotsLink } from "./LinkedGrokBotSettings";
 import { PiServerForm } from "./PiModelServers";
-import { useProviderList, type ProviderList } from "./useProviderList";
+import { PI_SERVER_PREFIX, useProviderList, type ProviderList } from "./useProviderList";
 import { LineButton, ProviderLogo, XAI_PROVIDER_ID, groupName, lineAction, openProviderPage } from "./ProviderPage";
+import { toolSummary, useToolTests } from "./ModelToolTest";
 import { firstStepRow, providerSummary, type ProviderSummary } from "./provider-summary";
 import { providerCardTarget } from "@/lib/settings-sections";
 
@@ -105,7 +106,7 @@ const SOLO_SERVER_ADDRESS_KEYS: readonly KeyRowId[] = ["openaiCompat", "azureFou
 /** "Another server" on a solo server: the person's server form, and in its
  * Advanced the server's own address and its Azure resource, one at a time. */
 function AnotherServerStep({ list, onClose }: { list: ProviderList; onClose: () => void }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const [key, setKey] = useState<KeyRowId | null>(null);
   const keys = list.organization ? [] : SOLO_SERVER_ADDRESS_KEYS.filter((id) => !keyRowSaved(id, state.config));
   if (key) return <ProviderKeyEditor id={key} onClose={onClose} />;
@@ -184,7 +185,8 @@ function ChoiceLogo({ choice, list }: { choice: AddChoice; list: ProviderList })
 
 /** "Add a provider" (#4329 B2): one list, two columns, a search; pick, then one step. */
 function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<AddChoice | null>(null);
   const choices = addChoices(list, state.config);
@@ -263,8 +265,10 @@ const SERVICES_CARDS = new Set(["providers.services", "connections.image", "conn
 
 
 export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const list = useProviderList();
+  const { tests } = useToolTests();
   const [adding, setAdding] = useState(false);
   const editingKey = useOpenProviderKey();
   const rowRequest = useProviderRowRequest();
@@ -327,10 +331,11 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
       {list.accounts.error && <p role="alert" className="text-[12px] text-danger">{list.accounts.error}</p>}
       {list.piServers.loadError && <p role="alert" className="text-[12px] text-danger">{list.piServers.loadError}</p>}
       <div data-settings-card="providers.list">
+        {/* D-20261211-004: Account > Connected accounts; the list's sentence opens its help */}
         <SettingsGroup
-          title={t("providers.listTitle")}
+          title={t("settings.group.connectedAccounts")}
           groupId="providers"
-          accessory={<HelpTip label={t("settings.moreAbout", { title: t("providers.title") })}>{t("providers.help")}</HelpTip>}
+          accessory={<HelpTip label={t("settings.moreAbout", { title: t("providers.title") })}>{t("providers.listTitle")} {t("providers.help")}</HelpTip>}
         >
           {list.organization && list.issuer && (
             <div data-providers-console="" className="px-3.5 pt-2.5">
@@ -345,10 +350,13 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
                   ? <ul className="flex flex-col gap-0.5 px-1.5 py-1" data-providers-active="">
                       {list.groups.map((group) => {
                         const xai = group.id === XAI_PROVIDER_ID && showBotsLink;
+                        const summary = providerSummary(group, xai && botsLink.view?.linked === true && botsLink.state === "connected");
+                        const server = list.piServers.servers?.find(item => PI_SERVER_PREFIX + item.id === group.id);
+                        const tools = toolSummary(tests, server ? `server:${server.provider}` : group.id);
                         const step = firstStepRow(group, (row) => lineAction(row, list));
                         return (
                           <ProviderListRow key={group.id} group={group} list={list} onOpen={() => open(group)}
-                            summary={providerSummary(group, xai && botsLink.view?.linked === true && botsLink.state === "connected")}
+                            summary={tools ? { ...summary, text: `${summary.text} · ${tools}` } : summary}
                             action={step ? <LineButton row={step} group={group} list={list} onOpen={(row) => open(group, row)} /> : undefined}
                             rowData={xai ? BOTS_LINK_ROW : undefined} />
                         );

@@ -16,7 +16,8 @@ import { routeMissingOnServer } from "@/lib/server-route";
 import { SETTINGS_SWITCH_SEARCH_WORDS } from "@/lib/persona-search";
 import { Monitor, Sunrise } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { PILL, PLAIN_FIELD, Switch, useSettingsSurface } from "../SettingsPrimitives";
+import { TimeField } from "@/components/TimeField";
+import { PILL, Switch, useSettingsSurface } from "../SettingsPrimitives";
 import { useBotEditor } from "./BotEditorContext";
 import { PaneSection } from "./PaneSection";
 import { readableError } from "@/lib/plain-error";
@@ -108,13 +109,12 @@ export function BackgroundBriefCard({ botId, embedded = false }: {
     return <PaneSection title={t("brief.title")}>{notice}</PaneSection>;
   }
   const time = (
-    <input
-      type="time"
-      aria-label={t("brief.at")}
+    <TimeField
+      chrome={plain ? "plain" : "field"}
+      ariaLabel={t("brief.at")}
       value={at}
       disabled={!enabled}
-      onChange={(event) => { if (event.target.value) void saveSchedule({ at: event.target.value }); }}
-      className={plain ? cn(PLAIN_FIELD, "w-auto") : "rounded-lg border border-hairline/40 bg-inset px-2 py-1 text-[12.5px] text-ink disabled:opacity-50"}
+      onChange={(next) => { if (next) void saveSchedule({ at: next }); }}
     />
   );
   const toggle = <Switch checked={enabled} aria-label={t("brief.daily")} onClick={() => void saveSchedule({ enabled: !enabled })} />;

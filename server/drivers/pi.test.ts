@@ -1548,6 +1548,24 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(rows.find((row) => row.uiResponse)?.uiResponse).toMatchObject({ id: "ask-select", cancelled: true });
   });
 
+  it("records a refusal by an approval rule as the rule, not the person", async () => {
+    // The test above is a person's decline (source user). The document form card says
+    // "Refused by an approval rule." only when this event's source is auto.
+    const dir = mkdtempSync(join(tmpdir(), "demo-pi-rule-deny-"));
+    const dump = join(dir, "dump.jsonl");
+    await create("question-select", { FAKE_PI_DUMP: dump });
+    await instance.adapter.sendTurn({ threadId: "t-pi-rule", text: "go" });
+    const opened = await recorder.until((e) => e.type === "request.opened");
+    const outcome = await instance.adapter.respondToRequest("t-pi-rule", (opened as { requestId: string }).requestId, {
+      behavior: "deny",
+      message: "Refused by the person's rule.",
+      source: "auto",
+    });
+    expect(outcome).toBe("rejected");
+    const resolved = await recorder.until((e) => e.type === "request.resolved");
+    expect(resolved).toMatchObject({ behavior: "deny", source: "auto" });
+  });
+
   it("cancels an unanswered ask after 15 minutes", async () => {
     const dir = mkdtempSync(join(tmpdir(), "demo-pi-timeout-"));
     const dump = join(dir, "dump.jsonl");
@@ -1864,6 +1882,26 @@ describe("PiDriver mid-turn steer (fake CLI)", () => {
     await recorder.until((e) => e.type === "turn.completed");
   });
 
+  // A steer written before pi accepted the turn's own prompt starts a run of its own, and pi then
+  // rejects that prompt as already processing: the turn is lost. Refused, the words stay queued for the next turn.
+  it("refuses a steer that arrives before the turn's own prompt is accepted", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "demo-pi-steer-"));
+    const dump = join(dir, "dump.jsonl");
+    await create({ FAKE_PI_DUMP: dump, FAKE_PI_SESSION_DELAY_MS: "800" });
+    const sent = instance.adapter.sendTurn({ threadId: "t-early", text: "queued wake" });
+    await recorder.until((e) => e.type === "turn.started");
+    await expect(instance.adapter.steer!("t-early", "addition to assignment", { steerId: "steer-pi-0003" })).resolves.toBe("refused");
+    await sent;
+    await recorder.until((e) => e.type === "turn.completed");
+    const rows = readFileSync(dump, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { steer?: unknown; prompt?: unknown });
+    expect(rows.some((row) => row.steer)).toBe(false);
+    expect(rows.some((row) => row.prompt)).toBe(true);
+    expect(recorder.events.some((e) => e.type === "steer.received")).toBe(false);
+  });
+
   it("correlates concurrent steers by frame id so a refusal lands only on its own caller", async () => {
     const dir = mkdtempSync(join(tmpdir(), "demo-pi-steer-"));
     const dump = join(dir, "dump.jsonl");
@@ -1919,6 +1957,7 @@ describe("PiDriver snapshot", () => {
     const snap = await instance.snapshot();
     expect(snap.state).toBe("unavailable");
     expect(snap.reason).toMatch(/not found/);
+    expect(snap.reasonCode?.code).toBe("cli-not-found");
     await instance.dispose();
   });
 });

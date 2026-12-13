@@ -20,7 +20,8 @@ import { t } from "@/lib/i18n";
 import type { Routine, RoutineRun } from "@/lib/routines";
 import type { BotActivityDetail } from "@/lib/bot-activity";
 import { routineRunPendingExchange, routineRunToExchange, routineRunExchangeMeta } from "@/lib/routine-run-exchange";
-import { api, continueRoutineRunInConversation, useStore, type Bot } from "@/state/store";
+import { api, continueRoutineRunInConversation, type Bot } from "@/state/store";
+import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
 import type { RoutineRunCardReport } from "@/state/store/model";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -53,7 +54,7 @@ function RoutineRunWindowSheet({ run: listed, cardReport, asked, routine, bot, b
   onClose: () => void;
   onStop: (runId: string) => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const run = useWholeReport(listed, cardReport, asked);
   const live = ["queued", "running", "waiting"].includes(run.status);
@@ -124,7 +125,8 @@ export function RoutineRunWindow({ target, bots, onClose, onStop }: {
   /** The approval card's "cancel the turn" (the chat owns the run's Stop). */
   onStop: (runId: string) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("routineRuns", "routines");
+  const dispatch = useStoreDispatch();
   const run = state.routineRuns.find((candidate) => candidate.id === target.runId);
   const routineId = target.routineId ?? run?.routineId;
   const routine = state.routines.find((candidate) => candidate.id === routineId) ?? null;

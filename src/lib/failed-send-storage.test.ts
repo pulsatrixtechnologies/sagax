@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FailedComposerSend } from "./drafts";
-import { loadFailedSends, removeFailedSend, saveFailedSends } from "./failed-send-storage";
+import { loadFailedSends, removeFailedSend, saveFailedSends, type FailedSendStore } from "./failed-send-storage";
 
 const KEY = "omb-draft-failed-sends";
 
@@ -48,14 +48,8 @@ describe("failed send storage", () => {
     saveFailedSends(store, "ada", "bot:data-retry:task", sends);
     saveFailedSends(store, "ada", "room:team", [sends[1]!]);
 
-    // One new storage key, holding an object filed by person then by conversation.
-    expect(store.length).toBe(1);
-    expect(JSON.parse(store.getItem(KEY)!)).toEqual({
-      ada: {
-        "bot:data-retry:task": [sends[0], sends[1]],
-        "room:team": [sends[1]],
-      },
-    });
+    // Each person/conversation/send has an independent key for concurrent writers.
+    expect(store.length).toBe(3);
 
     // A fresh module (a restarted app) reads exactly what was written.
     expect(loadFailedSends(store, "ada")).toEqual({
@@ -82,7 +76,11 @@ describe("failed send storage", () => {
     garbage.setItem(KEY, JSON.stringify({ ada: { "bot:x:task": [{ id: "q", sendId: 7, text: 1, requestText: "x", threadId: "task" }] } }));
     expect(loadFailedSends(garbage, "ada")).toEqual({ "bot:x:task": [] });
 
-    const broken: Pick<Storage, "getItem" | "setItem"> = {
+    // The per-send storage also enumerates and removes keys.
+    const broken: FailedSendStore = {
+      get length(): number { throw new Error("storage blocked"); },
+      key: () => null,
+      removeItem: () => { throw new Error("storage blocked"); },
       getItem: () => { throw new Error("storage blocked"); },
       setItem: () => { throw new Error("storage blocked"); },
     };
@@ -111,5 +109,19 @@ describe("failed send storage", () => {
     removeFailedSend(store, "nimbus", "bot:x:task", "q1");
     expect(loadFailedSends(store, "ada")).toEqual({ "bot:y:task": [expect.objectContaining({ id: "q3" })] });
     expect(loadFailedSends(store, "nimbus")).toEqual({ "bot:x:task": [expect.objectContaining({ id: "q4" })] });
+  });
+
+  // Launch ownership comes from config. Keep covering the old queue format on upgrade.
+  it("reads legacy sends and dismisses each one without replacing the legacy queue", () => {
+    const store = memoryStorage();
+    const first = send();
+    const second = send({ id: "q2", sendId: "s2" });
+    store.setItem(KEY, JSON.stringify({ ada: { "bot:x:task": [first, second] } }));
+    expect(loadFailedSends(store, "ada")["bot:x:task"]).toEqual([first, second]);
+    removeFailedSend(store, "ada", "bot:x:task", first.id);
+    expect(loadFailedSends(store, "ada")["bot:x:task"]).toEqual([second]);
+    removeFailedSend(store, "ada", "bot:x:task", second.id);
+    expect(loadFailedSends(store, "ada")).toEqual({});
+    expect(JSON.parse(store.getItem(KEY)!)).toEqual({ ada: { "bot:x:task": [first, second] } });
   });
 });

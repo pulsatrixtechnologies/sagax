@@ -1,10 +1,10 @@
-// The Approvals screen's data on the client (shared/approvals-inbox.ts for
+// The Inbox tray's data on the client (shared/approvals-inbox.ts for
 // the shape, server/routes/approvals-inbox.ts for the routes): the list,
 // kept fresh while the screen is open, the bulk answer, the arrival chime,
 // and the plain words a row reads as. Never an id on screen.
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { inboxKey, type InboxApproval, type InboxHeldSignal, type InboxPayload } from "../../shared/approvals-inbox";
+import { inboxKey, type InboxApproval, type InboxHeldSignal, type InboxLostAccess, type InboxPayload } from "../../shared/approvals-inbox";
 import type { PersonAttentionCard } from "../../shared/person-attention";
 import { approvalAction } from "@/lib/approval-describe";
 import { t } from "@/lib/i18n";
@@ -12,6 +12,7 @@ import { plainPreviewText } from "@/lib/plain-preview";
 import { questionCardTitle } from "@/lib/question-card-title";
 import { approvalChime } from "@/lib/notification-preferences";
 import { api, type Message } from "@/state/store";
+import { publishLostEngineAccess } from "./lost-engine-access";
 import { readableError } from "./plain-error";
 import { webAudioAllowed } from "./audio-gate";
 import { useOrgApprovalsVersion } from "./org-approvals";
@@ -32,22 +33,9 @@ export async function loadInbox(history: boolean, opened = false, ignored = fals
 }
 
 const INBOX_CHANGED = "sagax:inbox-changed";
-const INBOX_WAITING = "sagax:inbox-waiting";
-
-/** The account menu's Inbox row: Today opens on Waiting, even when it is already open. */
-export function requestInboxWaiting(): void {
-  window.dispatchEvent(new Event(INBOX_WAITING));
-}
-
-/** Today listens so an open page returns to Waiting. */
-export function useInboxWaitingRequest(onRequest: () => void): void {
-  const latest = useRef(onRequest);
-  latest.current = onRequest;
-  useEffect(() => {
-    const handler = () => latest.current();
-    window.addEventListener(INBOX_WAITING, handler);
-    return () => window.removeEventListener(INBOX_WAITING, handler);
-  }, []);
+/** A request was answered or set aside here: the bell reads its count again. */
+export function noteInboxChanged(): void {
+  window.dispatchEvent(new Event(INBOX_CHANGED));
 }
 
 export async function setInboxIgnored(entry: Pick<InboxApproval, "threadId" | "requestId">, ignored: boolean): Promise<void> {
@@ -55,7 +43,7 @@ export async function setInboxIgnored(entry: Pick<InboxApproval, "threadId" | "r
     method: "POST",
     body: JSON.stringify({ threadId: entry.threadId, requestId: entry.requestId, ignored }),
   });
-  window.dispatchEvent(new Event(INBOX_CHANGED));
+  noteInboxChanged();
 }
 
 export interface BulkAnswer {
@@ -129,17 +117,22 @@ const POLL_MS = 6_000;
 /** The History reads 30 days of the decision log: polled far less often. */
 const HISTORY_POLL_MS = 60_000;
 
-/** The profile menu and Today count the same server-scoped requests. */
-export function useInboxCount(person: string | null | undefined, signal: number): number {
+/** The Inbox bell and Today count the same server-scoped requests.
+ * `enabled` false: nothing is read and the count is 0. */
+export function useInboxCount(person: string | null | undefined, signal: number, enabled = true): number {
   const [snapshot, setSnapshot] = useState<{ person: typeof person; count: number }>();
   const orgVersion = useOrgApprovalsVersion();
   useEffect(() => {
+    if (!enabled) return;
     let generation = 0;
     const refresh = async () => {
       const requested = ++generation;
       try {
-        const next = await api<{ count: number }>("/api/approvals?count=1");
-        if (requested === generation) setSnapshot({ person, count: next.count ?? 0 });
+        const next = await api<{ count: number; lostAccess?: InboxLostAccess[] }>("/api/approvals?count=1");
+        if (requested !== generation) return;
+        setSnapshot({ person, count: next.count ?? 0 });
+        // [D-20261211-016] the bots a refused engine access stopped come with the count
+        publishLostEngineAccess(next.lostAccess);
       } catch { /* retry on the next refresh */ }
     };
     void refresh();
@@ -152,8 +145,8 @@ export function useInboxCount(person: string | null | undefined, signal: number)
       window.clearInterval(timer);
       window.removeEventListener(INBOX_CHANGED, refresh);
     };
-  }, [person, signal, orgVersion]);
-  return snapshot?.person === person ? snapshot?.count ?? 0 : 0;
+  }, [person, signal, orgVersion, enabled]);
+  return enabled && snapshot?.person === person ? snapshot?.count ?? 0 : 0;
 }
 
 /** The list while the screen is open: loaded at once, again every few
@@ -182,6 +175,7 @@ export function useInbox(history: boolean, signal: string, ignored = false): {
       const { history, ignored } = options.current;
       const next = await loadInbox(history, known.current === null, ignored);
       if (requested !== generation.current) return;
+      publishLostEngineAccess(next.lostAccess);
       const active = next.pending.map((entry) => entry.key);
       const keys = new Set([...active, ...(next.ignored ?? []).map((entry) => entry.key)]);
       const fresh = known.current ? active.filter((key) => !known.current!.has(key)) : [];

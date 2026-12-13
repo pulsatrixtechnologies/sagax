@@ -159,11 +159,6 @@ export function localVmTestNamespace(value: string | undefined): string {
   return /^[a-z0-9][a-z0-9-]{0,39}$/.test(namespace) ? namespace : "";
 }
 
-/** argv (after the runtime) listing every container a test namespace made. */
-export function testLocalVmListArgs(namespace: string): string[] {
-  return ["ps", "-aq", "--filter", `label=${TEST_RUN_LABEL}=${namespace}`];
-}
-
 /** Whether a workspace folder lies in this machine's temporary directory: a
  * Local VM bound there outlives the folder (a test's throwaway home), and
  * Docker then refuses to start it ("bind source path does not exist"). */

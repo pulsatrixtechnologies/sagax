@@ -3,6 +3,7 @@ import { instanceConfigs, type AppConfig } from "../server/config.ts";
 import {
   canonicalModelId,
   COMPUTER_PROVIDER_ID,
+  isComputerModel,
   providerOfInstance,
   providerOfModel,
   splitEngine,
@@ -77,6 +78,14 @@ describe("one provider per instance (#4329)", () => {
     expect(providerOfModel({ instanceId: "pi", driverKind: "piAgent", displayName: "pi" }, { id: "px-own-lab/qwen3", custom: true, server: "Lab box" }))
       .toEqual({ id: "server:px-own-lab", label: "Lab box", kind: "server" });
     expect(providerOfModel({ instanceId: "codex", driverKind: "codex", displayName: "Codex" }, { id: "deskabc::qwen3", local: true }).id).toBe(COMPUTER_PROVIDER_ID);
+    const codex = { instanceId: "codex", driverKind: "codex", displayName: "Codex" };
+    expect(isComputerModel({ id: "deskab12cd::demo-local" })).toBe(true);
+    expect(isComputerModel({ id: "omlx::demo-local" })).toBe(true);
+    expect(isComputerModel({ id: "demo-plain", local: true })).toBe(true);
+    expect(isComputerModel({ id: "azure::demo-cloud" })).toBe(false);
+    expect(isComputerModel({ id: "openai::demo-cloud" })).toBe(false);
+    expect(isComputerModel({ id: "gpt-unlisted-demo" })).toBe(false);
+    expect(providerOfModel(codex, { id: "azure::demo-cloud", custom: true }).kind).toBe("vendor");
   });
 
   it("gives a canonical id that matches across engines, and nothing more", () => {

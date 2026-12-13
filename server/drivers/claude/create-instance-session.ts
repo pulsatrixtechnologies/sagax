@@ -30,7 +30,7 @@ export function createClaudeSessionRuntime(input: {
 
   /** What a closed process's conversation holds of the volatile half, by
    * thread: a relaunch that resumes that same session sends only what
-   * changed since, like a live one (port of OpenMausBot #3164). Absent
+   * changed since, like a live one (port of upstream). Absent
    * (server restart, crash, unsettled turn, evicted entry): the whole
    * half rides. Bounded like the neighboring session caches. */
   const heldVolatile = new Map<string, { sessionId: string; volatile: string; sections?: Record<string, string> }>();

@@ -16,10 +16,11 @@ import extension, {
   allocateToolName,
   hideSignInsFromShell,
   withoutSignIns,
-  StdioMcp,
   toTypebox,
-  truncateToolText,
 } from "./pi-mcp-extension.ts";
+// #6093: the stdio MCP client moved to its own module so every production
+// MCP stream reads frames through the shared frame reader.
+import { StdioMcp, truncateToolText } from "../mcp/stdio-mcp-client.ts";
 
 const tempDirs: string[] = [];
 const clients: StdioMcp[] = [];

@@ -16,6 +16,8 @@ import type {
 import { runKeepWarmPing } from "../claude-keepwarm.ts";
 import { claudeSignInExpired } from "../claude-errors.ts";
 import { DRIVER_KIND, NO_ANTHROPIC_KEY, resolveClaudeConfigDir } from "./config.ts";
+import { claudeOneShotModel } from "./one-shot-model.ts";
+import { OneShotSkipped } from "../../engines/one-shot-skipped.ts";
 
 export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstance {
   const {
@@ -25,7 +27,7 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
     listeners, listCommands, active, sessions, warmContracts, warmHolds, heldVolatile,
     sessionFileBytes, closeSession, armIdle, writeUser,
     applyApprovalMode, authRecovery, stopRenewWatch, sendTurn, supportModule,
-    modelsForAccess, noteModelSeen,
+    modelsForAccess, noteModelSeen, refreshSubscriptionHome,
   } = bag;
   const {
     claudeUserMessage,
@@ -90,7 +92,7 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
   const snapshot = async (): Promise<ProviderSnapshot> => {
     const env = environment();
     const probe = await readCliVersion(env);
-    if (!("version" in probe)) return { state: "unavailable", reason: probe.reason };
+    if (!("version" in probe)) return { state: "unavailable", ...probe };
     const { version } = probe;
     setCliVersion(parseClaudeCliVersion(version));
     setCliVersionChecked(true);
@@ -115,19 +117,20 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
    * servers are mounted in this isolated process. `access` is the account
    * the bot's turn signs in with (#3519): the same environment a turn
    * builds, so a one-shot never falls back on the server's own sign-in. */
-  const generateReview = (prompt: string, signal?: AbortSignal, onUsage?: TextGenerationOptions["onUsage"], noThinking = false, access?: TurnAccessInput): Promise<string> =>
-    new Promise((resolve, reject) => {
-      if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) {
-        reject(new Error(NO_ANTHROPIC_KEY));
-        return;
-      }
-      // A person's subscription with no login directory must not start on
-      // this server's own Claude folder. That folder cannot renew.
-      if (access?.via === "subscription" && !access.claudeConfigDir?.trim()) {
-        reject(new Error(claudeSignInExpired("this account has no Claude login directory")));
-        return;
-      }
-      const model = config.managedModels?.[0] ?? "claude-haiku-4-5";
+  const generateReview = async (prompt: string, signal?: AbortSignal, onUsage?: TextGenerationOptions["onUsage"], noThinking = false, access?: TurnAccessInput): Promise<string> => {
+    if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) throw new Error(NO_ANTHROPIC_KEY);
+    // A person's subscription with no login directory must not start on
+    // this server's own Claude folder. That folder cannot renew.
+    if (access?.via === "subscription" && !access.claudeConfigDir?.trim()) {
+      throw new Error(claudeSignInExpired("this account has no Claude login directory"));
+    }
+    // D-20261210-017: the small model of the list this account offers (one-shot-model.ts); none, no call
+    const listed = access && modelsForAccess ? await modelsForAccess(access).catch(() => getModels()) : getModels();
+    const model = claudeOneShotModel(listed, config.managedModels);
+    if (!model) throw new OneShotSkipped("no small model is listed for this account");
+    // the one shared renewal a turn makes first (#1768): a one-shot never races a turn to rotate the sign-in
+    if (access?.via === "subscription") await refreshSubscriptionHome({ access, model });
+    return new Promise((resolve, reject) => {
       const env = environment(model, access);
       if (noThinking) env.MAX_THINKING_TOKENS = "0";
       // Isolated unless this machine's own setup must come along: the
@@ -222,6 +225,7 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         child.stdin.end(prompt);
       }
     });
+  };
 
   return {
     instanceId,
@@ -299,7 +303,7 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         const broker = sessions.get(threadId)?.broker ?? active.get(threadId)?.broker;
         if (!broker) return "unavailable";
         const behavior = decision.behavior === "answer" ? "answer" : decision.behavior;
-        if (!broker.answer(requestId, behavior, decision.message, decision.always)) return "unavailable";
+        if (!broker.answer(requestId, behavior, decision.message, decision.always, decision.source)) return "unavailable";
         return behavior === "allow" ? "allowed-once" : behavior === "answer" ? "answered" : "rejected";
       },
       hasSession: (threadId) => active.has(threadId),
@@ -323,19 +327,25 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         ping: async (threadId, options) => {
           const live = sessions.get(threadId);
           const contract = warmContracts.get(threadId);
-          if (!live || live.closing || live.child.exitCode !== null || !contract || !live.sessionId) {
+          if (live?.turn || active.has(threadId)) return { ok: false, reason: "a turn is running", busy: true };
+          // A live process, else the session a closed one left for the next
+          // turn to resume (sessions.ts WARM_AFTER_CLOSE): same launch, same prefix.
+          const sessionId = live && !live.closing && live.child.exitCode === null ? live.sessionId : contract?.sessionId;
+          if (!contract || !sessionId) {
             return { ok: false, reason: "the conversation's Claude session has closed" };
           }
-          if (live.turn || active.has(threadId)) return { ok: false, reason: "a turn is running", busy: true };
           const cliVersion = getCliVersion();
           if (cliVersion !== null && !(claudeCliSupports(cliVersion, "--fork-session") && claudeCliSupports(cliVersion, "--no-session-persistence"))) {
             return { ok: false, reason: "this Claude Code is too old to fork a session; update Claude Code" };
           }
-          return runKeepWarmPing({ cli: config.cli, contract, sessionId: live.sessionId, signal: options?.signal });
+          return runKeepWarmPing({ cli: config.cli, contract, sessionId, signal: options?.signal });
         },
         hold: (threadId, until) => {
-          if (until === null) warmHolds.delete(threadId);
-          else warmHolds.set(threadId, until);
+          if (until === null) {
+            warmHolds.delete(threadId);
+            // a closed process's contract lives only as long as its window
+            if (warmContracts.get(threadId)?.sessionId) warmContracts.delete(threadId);
+          } else warmHolds.set(threadId, until);
           const live = sessions.get(threadId);
           if (!live || live.closing || live.child.exitCode !== null) return false;
           // re-time an idle process's close; a busy one re-arms at settle

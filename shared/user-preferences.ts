@@ -12,6 +12,8 @@
 // (openmausbot.remote-voice.v1), the settings cards left open, caches and
 // credentials.
 
+export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
+
 export const USER_PREFERENCE_KEYS = [
   // appearance (the Hibou 98 switch goes with the skin it swaps)
   "omb-skin",
@@ -49,8 +51,10 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.quietHours.v1",
   // #4250 (S2): the channels each level may use outside the app
   "sagax.notifyChannels.v1",
-  // which sound a notification plays (src/lib/notification-sound.ts)
+  // which sound a notification plays, and how loud those tones are
+  // (src/lib/notification-sound.ts). 100 is full; absent is 40.
   "sagax.notificationSound.v1",
+  "sagax.notificationSoundVolume.v1",
   // Settings > Appearance > Accessibility (src/lib/accessibility-preferences.ts)
   "sagax.a11y.motion.v1",
   "sagax.a11y.contrast.v1",
@@ -88,6 +92,9 @@ export const USER_PREFERENCE_KEYS = [
   // start_thread) as regular rows, "on" | "off"; absent is off
   // (src/lib/person-work-threads.ts, #5289, D-20261127-040)
   "sagax.personWorkThreads.v1",
+  // Thread list: hide archived threads and threads a bot closed, "on" |
+  // "off"; absent is on (src/lib/hide-settled-threads.ts, #7159)
+  "sagax.hideSettledThreads.v1",
   // Settings > Appearance > Sidebar: the Primary Bot as a large tile or a regular
   // row (src/lib/primary-bot-style.ts, #4588). "tile" | "row"; absent is tile.
   "sagax.primaryBotStyle.v1",
@@ -120,6 +127,7 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.streamReplies.v1",
   // a bot's reply drawn in a bubble, "on" | "off"; absent is on (src/lib/bot-reply-bubbles.ts)
   "sagax.botReplyBubbles.v1",
+  FOLLOW_UP_SUGGESTIONS_KEY,
   "sagax.keepAvatarOnFailure.v1",
   // Settings > Appearance > Conversation: reading (960), wide (1280) or full (#2004)
   "sagax.chatWidth.v1",
@@ -174,6 +182,9 @@ export const USER_PREFERENCE_KEYS = [
   // the first-run step "connect your own engine" on an organization server
   // was seen (an ISO date; src/lib/org-engine-readiness.ts)
   "sagax.orgEngineSetupSeen.v1",
+  // Share this bot: the "Bring your team in" card was closed (an ISO date;
+  // src/lib/share-team-intro.ts). Once per person.
+  "sagax.shareTeamIntroSeen.v1",
   // Tools > Memory > Map > Graph: its settings panel, per person
   // (src/lib/memory-graph-settings.ts)
   "sagax.memoryGraph.v1",

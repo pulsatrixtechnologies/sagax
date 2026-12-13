@@ -38,6 +38,8 @@ import {
 import type { AskFact, AskQuestion, AskQuestionOption } from "../../shared/ask-question.ts";
 import type { Message } from "../store.ts";
 import { askTextKey, closedAskCard, pendingKeyedCard, replacedAskCard } from "./ask-choice-keys.ts";
+import { cardProseFields, withReasonCopy } from "./ask-choice-record-texts.ts";
+import { cardRecordTexts } from "../../shared/card-record-texts.ts";
 import { isCodeChangeWidget } from "../../shared/widget-code-change.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import { isWritingWidget } from "../../shared/writing-phases.ts";
@@ -53,6 +55,7 @@ import { armBooking } from "./booking-outcome.ts";
 import { resolveAddressee, roomPeopleLine, type RoomPerson } from "../rooms/room-ask-cards.ts";
 import type { AskAddressee } from "../../shared/wire.ts";
 import type { PeerOutcomeItem } from "../../shared/peer-outcome.ts";
+import { PAGES_ROOM_REFUSAL } from "../../shared/artifacts.ts";
 
 export type { AgentCardResult, AgentCardStore } from "./chat-card-types.ts";
 
@@ -168,7 +171,7 @@ export function createAgentCard(args: {
   /** propose_page (server/pages/published-pages.ts): stores a proposed version,
    * never a published one. Absent: the tool is refused. */
   proposePage?(input: { pageId?: string; title: string; kind: PageKind; content: string; path?: string; conversationOnly?: true; designSystem?: string; designTokens?: unknown; replace?: PageReplace }):
-    { ok: true; pageId: string; version: number; conversationOnly?: true; bytes?: number; sha256?: string; given?: PageSourceDigest; changedBy?: PageSourceChange[] } | { ok: false; status: 400 | 404 | 409; error: string };
+    { ok: true; pageId: string; version: number; conversationOnly?: true; bytes?: number; sha256?: string; given?: PageSourceDigest; changedBy?: PageSourceChange[]; publicLinksOff?: true } | { ok: false; status: 400 | 404 | 409; error: string };
   /** #1905: the level the calling turn runs at (index.ts sourceApprovalMode),
    * so a may-I ask_choice under Full access is answered, not drawn. */
   approvalLevel?: ApprovalMode;
@@ -375,10 +378,14 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
   if ("retire" in parsed) {
     const found = findKeyed(parsed.retire.key);
     if (!found) return { ok: true, messageId: "", retired: 0 };
-    closeCard(found.threadId, found.message, parsed.retire.reason);
+    closeCard(found.threadId, withReasonCopy(args, found, input.recordTexts, parsed.retire.reason), parsed.retire.reason);
     return { ok: true, messageId: "", retired: 1 };
   }
   const value = parsed.value;
+  // M-20261210-001: the card's fields are the plain words; the linked copy
+  // of its prose rides beside them (shared/card-record-texts.ts)
+  const recordTexts = cardRecordTexts(input.recordTexts, cardProseFields(value));
+  const linkedCopies = recordTexts ? { recordTexts } : {};
   // #4238: in a teammate's exchange every card is the person's item: keyed
   // (the same item later replaces it), a decision, holding nothing
   const peer = args.peerOutcome;
@@ -434,7 +441,7 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
   // #4233: an unkeyed card a repeating routine's run raises holding nothing
   // is keyed by its text, so the next run's same ask replaces it in place
   const askKey = value.key ?? (!holds && args.repeatingRun && !inRoom ? askTextKey(value.subtitle) : undefined);
-  const keyed = { ...(askKey ? { askKey } : {}), ...(holds ? {} : { noHold: true as const }), ...(askTo ? { askTo } : {}), ...(value.facts ? { facts: value.facts } : {}) };
+  const keyed = { ...(askKey ? { askKey } : {}), ...(holds ? {} : { noHold: true as const }), ...(askTo ? { askTo } : {}), ...(value.facts ? { facts: value.facts } : {}), ...linkedCopies };
   // #4250 (S7): the person's usual answer first, and "Always do this for
   // this routine" after three identical answers
   const { standing, ...learned } = askKey && !inRoom && !form && args.answerLearning ? learnCard(args.answerLearning, askKey, value) : {};
@@ -456,8 +463,8 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
   if (askKey && (!from.from || roomAsk)) {
     const found = findKeyed(askKey);
     if (found) {
-      const { answerLearning: _before, ...replaced } = replacedAskCard(found.message.card!, { question: value.subtitle, options: value.options, noHold: !holds, ...(questionOptions ? { questionOptions } : {}), ...(form ? { questions: form } : {}), ...(askTo ? { askTo } : {}), ...(value.facts ? { facts: value.facts } : {}) });
-      const card = { ...replaced, ...learned };
+      const { answerLearning: _before, recordTexts: _stale, ...replaced } = replacedAskCard(found.message.card!, { question: value.subtitle, options: value.options, noHold: !holds, ...(questionOptions ? { questionOptions } : {}), ...(form ? { questions: form } : {}), ...(askTo ? { askTo } : {}), ...(value.facts ? { facts: value.facts } : {}) });
+      const card = { ...replaced, ...learned, ...linkedCopies };
       const patched = args.store.patchMessage(found.threadId, found.message.id, { card });
       if (patched) {
         args.authored?.(patched.id);
@@ -486,7 +493,7 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
   if (standing) {
     const settled = args.store.appendMessage(args.threadId, {
       // full-access: ask-choice
-      role: "bot", kind: "options", card: { ...shownCard, ...learned, requestType: "question", answered: "answer", answeredText: standing.answer, autoApplied: true, standingAnswer: { routineId: learned.answerLearning!.routineId } },
+      role: "bot", kind: "options", card: { ...shownCard, ...learned, ...linkedCopies, requestType: "question", answered: "answer", answeredText: standing.answer, autoApplied: true, standingAnswer: { routineId: learned.answerLearning!.routineId } },
       ...from,
     });
     args.authored?.(settled.id);
@@ -498,7 +505,7 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
     // untyped card read as the first-run quiz and hid once answered)
     const settled = args.store.appendMessage(args.threadId, {
       // full-access: ask-choice
-      role: "bot", kind: "options", card: { ...shownCard, requestType: "question", answered: "answer", answeredText: answered.choice, autoApplied: true },
+      role: "bot", kind: "options", card: { ...shownCard, ...linkedCopies, requestType: "question", answered: "answer", answeredText: answered.choice, autoApplied: true },
       ...from,
     });
     args.authored?.(settled.id);
@@ -516,7 +523,7 @@ function createChoiceCard(args: Parameters<typeof createAgentCard>[0], input: Re
     // Never a passive card here: nobody would see it, and the bot would say it showed one.
     if (!raised) return { ok: false, status: 409, error: QUESTION_NOT_RAISED };
     // #4205: the card carries its key and whether it holds the run
-    if (keyed.askKey || keyed.noHold || keyed.askTo || keyed.facts) {
+    if (keyed.askKey || keyed.noHold || keyed.askTo || keyed.facts || keyed.recordTexts) {
       const row = args.store.messagesFor(args.threadId).find((message) => message.id === raised.messageId);
       if (row?.card) args.store.patchMessage(args.threadId, row.id, { card: { ...row.card, ...keyed, ...learned } });
       if (keyed.askKey) args.askKeys?.remember(keyed.askKey, args.threadId, raised.messageId);
@@ -662,7 +669,7 @@ function choosePageTargetCard(args: Parameters<typeof createAgentCard>[0], input
  * until the person's Publish (server/routes/published-pages.ts). */
 function proposePageCard(args: Parameters<typeof createAgentCard>[0], input: Record<string, unknown>): AgentCardResult {
   const { store, threadId } = args;
-  if (store.groupByThread(threadId)) return { ok: false, status: 409, error: "Pages are not available in rooms. Propose it in a direct conversation." };
+  if (store.groupByThread(threadId)) return { ok: false, status: 409, error: PAGES_ROOM_REFUSAL };
   if (!args.proposePage) return { ok: false, status: 403, error: "Published pages are not available on this server." };
   const parsed = parsePageProposal(input);
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
@@ -684,6 +691,7 @@ function proposePageCard(args: Parameters<typeof createAgentCard>[0], input: Rec
     // #3488: the stored source's size and SHA-256, to compare with a file
     ...(proposed.sha256 ? { bytes: proposed.bytes, sha256: proposed.sha256 } : {}),
     ...(proposed.given ? { given: proposed.given, changedBy: proposed.changedBy ?? [] } : {}),
+    ...(proposed.publicLinksOff ? { publicLinksOff: true as const } : {}),
   };
 }
 

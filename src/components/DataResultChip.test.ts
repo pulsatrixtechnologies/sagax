@@ -165,7 +165,9 @@ describe("Data result receipt", () => {
       flushSync(() => root.render(createElement(DataResultChip, { message })));
       const open = [...container.querySelectorAll("button")].find((button) => !button.hasAttribute("aria-expanded"))!;
       expect(open.disabled).toBe(true);
-      expect(open.title).toContain("Experimental");
+      // The off-state title used to say the window was experimental. It now
+      // says the window is off and where to turn it on.
+      expect(open.title).toBe("The Data window is off. Turn it on in Settings > Developer.");
       open.click();
       expect(openDataWindow).not.toHaveBeenCalled();
     } finally { root.unmount(); store.state.config.features.dataWindow = true; }

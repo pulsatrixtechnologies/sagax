@@ -39,7 +39,11 @@ vi.mock("@/state/store", () => ({
     dispatch: vi.fn(),
   }),
 }));
-vi.mock("@/state/store-selector", () => ({ useStoreDispatch: () => (action: unknown) => fixture.dispatched.push(action) }));
+// Keep the real selected fields while recording the same navigation actions.
+vi.mock("@/state/store-selector", async original => ({
+  ...await original<typeof import("@/state/store-selector")>(),
+  useStoreDispatch: () => (action: unknown) => fixture.dispatched.push(action),
+}));
 vi.mock("@/lib/open-bot-profile", () => ({ openBotProfile: (dispatch: (action: unknown) => void, botId: string) => dispatch({ type: "openPersonaEditor", botId }) }));
 
 import { setLocale } from "@/lib/i18n";

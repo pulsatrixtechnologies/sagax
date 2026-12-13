@@ -55,6 +55,21 @@ export function listeningSignal() {
   };
 }
 
+/**
+ * A boot that ran out of time while this child is still ours is not a dead
+ * server (#6833). Stopping it posts a shutdown the child reads only once it
+ * finishes loading, which shuts down a server that was only slow, and the
+ * recovery dialog says the bot server stopped while that process is still
+ * coming up. Keep it and adopt it when it answers. A switch pauses the
+ * supervisor and must still reap the child it started.
+ *
+ * @param {{ outcome?: string }} identity
+ * @param {{ exited?: boolean, current?: boolean, shuttingDown?: boolean, paused?: boolean }} state
+ */
+export function keepSlowBootChild(identity, { exited = false, current = false, shuttingDown = false, paused = false } = {}) {
+  return identity?.outcome === "timeout" && current === true && exited !== true && shuttingDown !== true && paused !== true;
+}
+
 /** @param {number} port @param {{ outcome: string, waitedMs?: number }} identity */
 export function bootFailureMessage(port, identity) {
   if (identity.outcome === "exited") return `child on port ${port} exited before answering /api/health`;
@@ -127,10 +142,16 @@ export function confirmDesktopAuthorization(proc, { token, companionToken, timeo
 async function confirmDesktopAuthorizationWhileChildLives({
   proc, port, capability, isCurrent, shuttingDown, log, confirm,
   sleep = defaultSleep, intervalMs = DESKTOP_AUTH_RETRY_INTERVAL_MS,
+  onChildReadable = () => {},
 }) {
   let reported = false;
   while (isCurrent() && !shuttingDown()) {
-    if (await confirm(proc, capability)) return;
+    if (await confirm(proc, capability)) {
+      // The child just proved it can read a private message. The spawn-time
+      // grant of this computer races that same listener and is lost until now.
+      onChildReadable(proc);
+      return;
+    }
     if (!reported) {
       reported = true;
       log(`port ${port}: the server has not confirmed desktop authorization; the window may ask to pair`);
@@ -178,10 +199,14 @@ export async function authorizeDesktopServerBoot({
   proc, port, probe, identity, capability, isCurrent,
   shuttingDown = () => false, log = () => {}, confirm = confirmDesktopAuthorization,
   sleep = defaultSleep, retryIntervalMs = DESKTOP_AUTH_RETRY_INTERVAL_MS,
+  onChildReadable = () => {},
 }) {
   if (identity.outcome !== "ready" || !isCurrent()) return identity;
   if (!identity.earlyListener) {
-    if (await confirm(proc, capability)) return identity;
+    if (await confirm(proc, capability)) {
+      onChildReadable(proc);
+      return identity;
+    }
     return shuttingDown() ? identity : { outcome: "owner-auth-unavailable", waitedMs: identity.waitedMs };
   }
   void (async () => {
@@ -191,6 +216,7 @@ export async function authorizeDesktopServerBoot({
     if (late?.outcome === "exited") return;
     await confirmDesktopAuthorizationWhileChildLives({
       proc, port, capability, isCurrent, shuttingDown, log, confirm, sleep, intervalMs: retryIntervalMs,
+      onChildReadable,
     });
   })();
   return identity;

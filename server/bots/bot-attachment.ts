@@ -3,7 +3,9 @@
 // uses (realpath containment, O_NOFOLLOW, size cap), then copied into the
 // private attachment store, so the chat never needs to reach into a bot's
 // workspace or VM home afterwards.
-import { basename, join, posix } from "node:path";
+import { realpath, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, posix, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   BOT_ARCHIVE_DOWNLOAD_MIMES,
   extensionForFileMime,
@@ -13,19 +15,34 @@ import {
   saveFile,
   saveImage,
 } from "../attachments/attachments.ts";
+import { personalSecretRelative } from "../../electron/personal-secret-paths.mjs";
 import { mimeFor, openFileSavedSince, openMessageFile, referencedPathIdentity, type OpenedMessageFile } from "../messages/message-file.ts";
+import { credentialReadPath, procSecretPath } from "../safety/sensitive-path.ts";
+import { inSecretFolder } from "../secret-folder.ts";
 import type { Message } from "../store.ts";
 
 export type BotAttachment = NonNullable<Message["attachments"]>[number];
 
 export const ATTACH_SUPPORTED_TYPES =
   "images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), " +
-  "pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, " +
+  "pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, drawio diagrams, " +
   "plain text scripts (ps1, psm1, psd1, bat, cmd, sh, py, vbs, reg, kix), " +
   "and archives (zip, rar, 7z, tar, gz, tgz, bz2, xz)";
 
-function statusError(status: number, message: string): Error & { status: number } {
-  return Object.assign(new Error(message), { status });
+function statusError(status: number, message: string, code?: string): Error & { status: number; code?: string } {
+  return Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
+}
+
+/** Full access on a host engine may hand the person any readable file.
+ * Ask, Auto, Custom and a VM turn never get this. */
+export function grantsAnyReadableFile(input: { level: string; deliversSavedFiles: boolean; guest: boolean }): boolean {
+  return input.level === "full" && input.deliversSavedFiles && !input.guest;
+}
+
+/** The route passes the grant only when the turn was minted with it, still
+ * delivers host files, and is not a VM turn. */
+export function attachAnyReadable(input: { anyReadableFiles?: boolean; deliversSavedFiles?: boolean; guest: boolean }): boolean {
+  return input.anyReadableFiles === true && input.deliversSavedFiles === true && !input.guest;
 }
 
 /** Map a path inside a VM's durable workspace (for example
@@ -71,18 +88,93 @@ export interface SaveBotAttachmentInput {
    * the roots, at a place the person named: one copied file, never a folder
    * or a link grant (openFileSavedSince). Absent: roots only, as before. */
   savedThisTurn?: { since: number; refuse: readonly string[] };
+  /** Full access on a host engine: any readable file outside hidden folders,
+   * secret stores and `refuse`. Absent for Ask, Auto, Custom and a VM turn. */
+  anyReadable?: { refuse: readonly string[] };
 }
 
 /** The roots first. Only their outside_workspace refusal falls through to a
- * file this turn saved elsewhere, so a missing or oversized file in the
- * working folder still says exactly that. */
-async function openSource(path: string, roots: readonly string[], savedThisTurn: SaveBotAttachmentInput["savedThisTurn"]): Promise<OpenedMessageFile> {
+ * file this turn saved elsewhere, then to any readable file when that grant
+ * is set, so a missing or oversized file in the working folder still says
+ * exactly that. */
+async function openSource(
+  path: string,
+  roots: readonly string[],
+  savedThisTurn: SaveBotAttachmentInput["savedThisTurn"],
+  anyReadable: SaveBotAttachmentInput["anyReadable"],
+): Promise<OpenedMessageFile> {
   try {
     return await openMessageFile(path, roots);
   } catch (error) {
-    if (!savedThisTurn || (error as { code?: unknown } | null)?.code !== "outside_workspace") throw error;
-    return openFileSavedSince(path, savedThisTurn);
+    if ((error as { code?: unknown } | null)?.code !== "outside_workspace") throw error;
+    if (savedThisTurn) {
+      try {
+        return await openFileSavedSince(path, savedThisTurn);
+      } catch (savedError) {
+        if (!anyReadable || (savedError as { code?: unknown } | null)?.code !== "outside_workspace") throw savedError;
+        return openAnyReadableFile(path, anyReadable);
+      }
+    }
+    if (!anyReadable) throw error;
+    return openAnyReadableFile(path, anyReadable);
   }
+}
+
+/** An absolute path the person named. A relative path stays in the roots. */
+function absoluteRequested(input: string): string | null {
+  const value = input.trim();
+  if (/^file:\/\//i.test(value)) {
+    try {
+      return fileURLToPath(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!isAbsolute(value) || value.startsWith("\\\\") || value.startsWith("//")) return null;
+  return value;
+}
+
+function heldBy(root: string, candidate: string): boolean {
+  const suffix = relative(root, candidate);
+  return suffix !== ".." && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix);
+}
+
+/** Hidden folders, secret stores and credential names. A source file whose
+ * name only looks like a credential (token.ts) is not a secret. No bytes
+ * are read here. */
+function readableFileRefused(canonical: string): boolean {
+  const parts = canonical.split(/[\\/]+/).filter(Boolean);
+  if (parts.some((part) => part.startsWith("."))) return true;
+  if (inSecretFolder(canonical) || credentialReadPath(canonical) || procSecretPath(canonical)) return true;
+  for (let index = 0; index < parts.length; index += 1) {
+    if (personalSecretRelative(parts.slice(index).join("/"))) return true;
+  }
+  return false;
+}
+
+/** One regular file outside the working folder, for a full-access host turn.
+ * The open is openMessageFile with the file's own folder as the root, after
+ * the hidden-folder and secret checks, so a refused path is never copied. */
+async function openAnyReadableFile(href: string, options: { refuse: readonly string[] }): Promise<OpenedMessageFile> {
+  const requested = absoluteRequested(href);
+  if (!requested) throw statusError(403, "that file is outside your working folder", "outside_workspace");
+  let canonical: string;
+  try {
+    canonical = await realpath(requested);
+  } catch {
+    throw statusError(404, "the linked file is unavailable");
+  }
+  if (readableFileRefused(canonical)) {
+    throw statusError(403, "files in hidden folders or secret stores can't be attached", "secret_file");
+  }
+  const refused = (await Promise.all(options.refuse.map((root) => realpath(root).catch(() => null))))
+    .filter((root): root is string => Boolean(root));
+  if (refused.some((root) => heldBy(root, canonical))) {
+    throw statusError(403, "files in the app's own data can't be attached", "outside_workspace");
+  }
+  const info = await stat(canonical);
+  if (!info.isFile()) throw statusError(400, "the link does not point to a file");
+  return openMessageFile(canonical, [dirname(canonical)]);
 }
 
 export interface SavedBotAttachment {
@@ -96,14 +188,19 @@ export async function saveBotAttachment(input: SaveBotAttachmentInput): Promise<
   const guestHost = input.guest ? guestWorkspaceToHost(requested, input.guest.root, input.guest.host) : null;
   // A bot with a VM works in it: a relative path means its VM workspace first.
   const roots = input.guest ? [input.guest.host, ...input.roots] : input.roots;
-  // A VM turn's tools never wrote to the host, so it gets roots only.
-  const file = await openSource(guestHost ?? requested, roots, input.guest ? undefined : input.savedThisTurn);
+  // A VM turn never reads the host outside its own folders.
+  const file = await openSource(
+    guestHost ?? requested,
+    roots,
+    input.guest ? undefined : input.savedThisTurn,
+    input.guest ? undefined : input.anyReadable,
+  );
   try {
     return await storeBotAttachment(
       { name: file.name, bytes: file.bytes, read: file.read, stream: () => file.stream({ start: 0, autoClose: false }) },
       input.name,
       requested,
-      input,
+      { ...input, downloadOnly: Boolean(input.anyReadable) && !input.guest },
     );
   } finally {
     await file.handle.close().catch(() => undefined);
@@ -129,7 +226,7 @@ async function storeBotAttachment(
   file: { name: string; bytes: number; read: () => Promise<Buffer>; stream: () => AsyncIterable<Uint8Array> },
   requestedName: string | undefined,
   source?: string,
-  progress?: Pick<SaveBotAttachmentInput, "onStart" | "onBytes">,
+  progress?: Pick<SaveBotAttachmentInput, "onStart" | "onBytes"> & { downloadOnly?: boolean },
 ): Promise<SavedBotAttachment> {
   const mime = mimeFor(file.name);
   const name = displayNameFor(requestedName, file.name);
@@ -144,7 +241,9 @@ async function storeBotAttachment(
   // A plain-download archive (rar, bz2, xz) is a type only this path knows: it is
   // stored under its own extension, never listed or unpacked.
   const plainArchive = Boolean(BOT_ARCHIVE_DOWNLOAD_MIMES[mime]);
-  if (!extensionForFileMime(mime) && !plainArchive) {
+  // Full access already allowed this readable file. A type the chat does not
+  // preview is still handed over, as a download, with the same size cap.
+  if (!extensionForFileMime(mime) && !plainArchive && !progress?.downloadOnly) {
     throw statusError(415, `${file.name} is not a supported attachment type. Supported: ${ATTACH_SUPPORTED_TYPES}.`);
   }
   // Same per-kind ceilings as an upload: 1 GiB videos, 250 MiB otherwise.

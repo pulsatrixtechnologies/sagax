@@ -13,6 +13,7 @@ export type CliTestProbe = {
   ok: boolean;
   version?: string;
   message?: string;
+  messageCode?: import("../../shared/engine-cli-reason.ts").EngineCliReason;
   install?: (typeof BUILT_IN_DRIVERS)[number]["install"];
 };
 

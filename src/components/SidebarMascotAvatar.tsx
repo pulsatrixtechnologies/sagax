@@ -59,9 +59,9 @@ export function SidebarMascotAvatar(props: BotAvatarProps & { botId: string; sea
       getBox: () => box.current?.getBoundingClientRect() ?? null,
       leanTarget: wrap.current,
       onRest: () => {},
-      onGaze: (gaze) => {
-        const rect = box.current?.getBoundingClientRect();
-        if (!rect) return;
+      // the loop's own read of the box this frame (M-20261210-020): reading it
+      // again here, after another face was written, lays the page out again
+      onGaze: (gaze, _intensity, rect) => {
         const reach = Math.max(rect.width * 3, 240);
         const cx = rect.left + rect.width / 2 + gaze.x * reach;
         const cy = rect.top + rect.height / 2 + gaze.y * reach;

@@ -19,6 +19,7 @@
 import type { Message } from "@/state/store";
 import type { BotActivityDetail, BotActivityItem, BotActivityStep, BotCodeWork } from "../../shared/bot-activity.ts";
 import { parseUnifiedDiff, type DiffFile, type DiffLine } from "../../shared/code-runs.ts";
+import { lineEdits } from "../../shared/line-diff.ts";
 import { workingStepFor } from "../../shared/working-step.ts";
 import { t } from "@/lib/i18n";
 import { readStep, type StepPhase } from "@/lib/step-label";
@@ -241,23 +242,13 @@ export function lineDiff(before: string, after: string): DiffLine[] {
     b.forEach((text, index) => out.push({ kind: "add", new: index + 1, text }));
     return out;
   }
-  const m = a.length;
-  const n = b.length;
-  const table: number[][] = Array.from({ length: m + 1 }, () => Array.from({ length: n + 1 }, () => 0));
-  for (let i = m - 1; i >= 0; i--) {
-    for (let j = n - 1; j >= 0; j--) {
-      table[i]![j] = a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
-    }
+  let oldLine = 1;
+  let newLine = 1;
+  for (const edit of lineEdits(a, b)) {
+    if (edit.tag === " ") out.push({ kind: "ctx", old: oldLine++, new: newLine++, text: edit.line });
+    else if (edit.tag === "-") out.push({ kind: "del", old: oldLine++, text: edit.line });
+    else out.push({ kind: "add", new: newLine++, text: edit.line });
   }
-  let i = 0;
-  let j = 0;
-  while (i < m && j < n) {
-    if (a[i] === b[j]) { out.push({ kind: "ctx", old: i + 1, new: j + 1, text: a[i]! }); i++; j++; }
-    else if (table[i + 1]![j]! >= table[i]![j + 1]!) { out.push({ kind: "del", old: i + 1, text: a[i]! }); i++; }
-    else { out.push({ kind: "add", new: j + 1, text: b[j]! }); j++; }
-  }
-  while (i < m) { out.push({ kind: "del", old: i + 1, text: a[i]! }); i++; }
-  while (j < n) { out.push({ kind: "add", new: j + 1, text: b[j]! }); j++; }
   return out;
 }
 

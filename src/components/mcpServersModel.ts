@@ -1,3 +1,4 @@
+import { safeHttpUrl } from "@/lib/app-links";
 import { activeLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { resultBudgetDraft, type McpMessage, type McpResultBudgetDraft, type McpResultBudgetListing } from "./McpResultBudgetField";
@@ -167,7 +168,14 @@ export function reserveConnectionPage(): { open(url: string): Promise<boolean>; 
         return !cancelled;
       }
       if (!page || page.closed) return false;
-      page.location.replace(url);
+      // The blank page still carries this app's origin: only a web address goes there. The desktop path has the main
+      // process's own check.
+      const target = safeHttpUrl(url);
+      if (!target) {
+        page.close();
+        return false;
+      }
+      page.location.replace(target);
       return true;
     },
   };

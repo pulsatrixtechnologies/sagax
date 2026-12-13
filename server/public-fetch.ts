@@ -12,9 +12,11 @@
 // pinned, and so is every hop after it, back to that origin included.
 
 import { lookup as dnsLookup } from "node:dns/promises";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
+import type { Transform } from "node:stream";
+import { createBrotliDecompress, createGunzip, createInflate, createZstdDecompress } from "node:zlib";
 
 import { isPublicDomainAddress } from "./custom-domain.ts";
 import { TAILNET_ROUTE_KEY_HEADER } from "./people/personal-mcp-path.ts";
@@ -22,6 +24,8 @@ import { personalMcpHostRefusal } from "./people/person-connections.ts";
 
 const MAX_HOPS = 3;
 const REDIRECT = new Set([301, 302, 303, 307, 308]);
+/** Answers that carry no body (a Response refuses one for them). */
+const NULL_BODY = new Set([204, 205, 304]);
 
 export async function guardedFetch(input: Parameters<typeof fetch>[0], init: RequestInit = {}, inner: typeof fetch = fetch): Promise<Response> {
   const first = await inner(input, { ...init, redirect: "manual" });
@@ -45,11 +49,9 @@ async function followRedirect(next: URL, init: RequestInit, status: number, hops
   if (stays) {
     response = await stays.inner(next, { ...nextInit, redirect: "manual" });
   } else {
-    const refusal = await personalMcpHostRefusal(next.href);
-    if (refusal) throw new Error(refusal);
     const headers = new Headers(nextInit.headers);
     headers.delete(TAILNET_ROUTE_KEY_HEADER);
-    response = await pinnedRequest(next, { ...nextInit, headers }, await pinPublicAddress(next.hostname));
+    response = await checkedRequest(next, { ...nextInit, headers });
   }
   if (!REDIRECT.has(response.status)) return response;
   const location = response.headers.get("location");
@@ -64,11 +66,45 @@ function requestUrl(input: Parameters<typeof fetch>[0]): string {
   return input.url;
 }
 
+/** The address check refused this address: its message is the check's own
+ * sentence, said to the person as it stands. */
+export class AddressRefusedError extends Error {}
+
+/** The sentence of a refusal of the address check, or undefined for any other
+ * failure (a network error keeps the words its caller has for it). */
+export function addressRefusal(error: unknown): string | undefined {
+  return error instanceof AddressRefusedError ? error.message : undefined;
+}
+
+/** One request of this host to an address it did not choose itself: the one
+ * address check (`personalMcpHostRefusal`), then the connection to a public
+ * address of that name, resolved again and pinned, so a name that answers a
+ * private address by then is refused. It never follows a redirect: the answer
+ * is returned as it came. */
+export async function checkedRequest(url: URL, init: RequestInit): Promise<Response> {
+  const refusal = await personalMcpHostRefusal(url.href);
+  if (refusal) throw new AddressRefusedError(refusal);
+  return pinnedRequest(url, init, await pinPublicAddress(url.hostname));
+}
+
+/** `checkedRequest` as a fetch, for a server shared by several people
+ * (D-20261210-018): `redirect: "error"` throws on a redirect answer, as the
+ * platform's fetch does; `manual` returns it; a followed redirect goes through
+ * `guardedFetch`, so every hop is checked and pinned too. */
+export async function checkedFetch(input: Parameters<typeof fetch>[0], init: RequestInit = {}): Promise<Response> {
+  const once = (target: Parameters<typeof fetch>[0], options: RequestInit = {}) => checkedRequest(new URL(requestUrl(target)), options);
+  if (init.redirect !== "error" && init.redirect !== "manual") return guardedFetch(input, init, once);
+  const response = await once(input, init);
+  if (init.redirect === "manual" || !REDIRECT.has(response.status)) return response;
+  await response.body?.cancel().catch(() => undefined);
+  throw new TypeError("fetch failed: redirect mode is set to error");
+}
+
 async function pinPublicAddress(hostname: string): Promise<string> {
   const host = hostname.replace(/^\[|\]$/g, "");
   const addresses = isIP(host) ? [host] : (await dnsLookup(host, { all: true, verbatim: true })).map((entry) => entry.address);
   const pinned = addresses.find((address) => isPublicDomainAddress(address));
-  if (!pinned) throw new Error("A personal MCP server must be on the public internet: this address is private to the server's network.");
+  if (!pinned) throw new AddressRefusedError("A personal MCP server must be on the public internet: this address is private to the server's network.");
   return pinned;
 }
 
@@ -88,15 +124,98 @@ function bodyBuffer(body: RequestInit["body"]): Buffer | undefined {
   throw new Error("This redirect cannot be followed.");
 }
 
+function headerKey(headers: Record<string, string>, name: string): string | undefined {
+  return Object.keys(headers).find((key) => key.toLowerCase() === name);
+}
+
+/** Headers the platform fetch adds when the caller left them out. A firewall
+ * that refuses an empty user-agent must still accept this hop. A Range asks
+ * for identity, as that fetch does, so the range itself is not compressed. */
+function withPlatformHeaders(url: URL, headers: Record<string, string>): Record<string, string> {
+  const out = { ...headers };
+  if (!headerKey(out, "user-agent")) out["user-agent"] = "node";
+  const encoding = headerKey(out, "accept-encoding");
+  if (headerKey(out, "range")) {
+    if (encoding) out[encoding] = `${out[encoding]}, identity`;
+    else out["accept-encoding"] = "identity";
+  } else if (!encoding) {
+    out["accept-encoding"] = url.protocol === "https:" ? "br, gzip, deflate, zstd" : "gzip, deflate";
+  }
+  return out;
+}
+
+function contentCodings(value: string | string[] | undefined): string[] {
+  const raw = Array.isArray(value) ? value.join(",") : (value ?? "");
+  return raw.split(",").map((part) => (part.trim().toLowerCase().split(";")[0] ?? "").trim()).filter((coding) => coding.length > 0 && coding !== "identity");
+}
+
+function codingDecoder(coding: string): Transform | undefined {
+  if (coding === "gzip" || coding === "x-gzip") return createGunzip();
+  if (coding === "deflate") return createInflate();
+  if (coding === "br") return createBrotliDecompress();
+  if (coding === "zstd") return createZstdDecompress();
+  return undefined;
+}
+
+/** Decode from the outside in. The body is pushed through as each chunk
+ * arrives, never held until the end. */
+function decoderChain(codings: string[]): Transform[] | Error {
+  const chain: Transform[] = [];
+  for (const coding of [...codings].reverse()) {
+    const decoder = codingDecoder(coding);
+    if (!decoder) return new Error(`Unsupported content encoding: ${coding}`);
+    chain.push(decoder);
+  }
+  return chain;
+}
+
+function responseBody(incoming: IncomingMessage, req: { destroy(): void }, chain: Transform[]): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      const settle = (step: () => void) => { try { step(); } catch { /* cancelled */ } };
+      const fail = (error: Error) => settle(() => controller.error(error));
+      const sink = chain.at(-1);
+      const head = chain[0];
+      if (sink && head) {
+        incoming.on("data", (chunk: Buffer) => { if (!head.write(chunk)) incoming.pause(); });
+        incoming.on("end", () => { head.end(); });
+        head.on("drain", () => { incoming.resume(); });
+        for (let index = 0; index < chain.length - 1; index++) {
+          const current = chain[index];
+          const next = chain[index + 1];
+          current?.on("data", (chunk: Buffer) => { next?.write(chunk); });
+          current?.on("end", () => { next?.end(); });
+          current?.on("error", fail);
+        }
+        sink.on("data", (chunk: Buffer) => settle(() => controller.enqueue(new Uint8Array(chunk))));
+        sink.on("end", () => settle(() => controller.close()));
+        sink.on("error", fail);
+      } else {
+        incoming.on("data", (chunk: Buffer) => settle(() => controller.enqueue(new Uint8Array(chunk))));
+        incoming.on("end", () => settle(() => controller.close()));
+      }
+      incoming.on("error", fail);
+    },
+    cancel() {
+      req.destroy();
+      for (const decoder of chain) decoder.destroy();
+    },
+  });
+}
+
 function pinnedRequest(url: URL, init: RequestInit, address: string): Promise<Response> {
   const family = isIP(address) === 6 ? 6 : 4;
   const request = url.protocol === "https:" ? httpsRequest : httpRequest;
   const method = init.method ?? "GET";
   const payload = method === "GET" || method === "HEAD" ? undefined : bodyBuffer(init.body);
+  // the length the platform's fetch would send, so a server that refuses a
+  // chunked request (some token endpoints) reads this one as it would that one
+  const headers = withPlatformHeaders(url, headerRecord(init.headers));
+  if (payload && !headerKey(headers, "content-length")) headers["content-length"] = String(payload.byteLength);
   return new Promise((resolve, reject) => {
     const req = request(url, {
       method,
-      headers: headerRecord(init.headers),
+      headers,
       agent: false,
       lookup: (_hostname, options, callback) => {
         const done = typeof options === "function" ? options : callback;
@@ -105,18 +224,29 @@ function pinnedRequest(url: URL, init: RequestInit, address: string): Promise<Re
       },
       signal: init.signal ?? undefined,
     }, (incoming) => {
-      const chunks: Buffer[] = [];
-      incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
-      incoming.on("error", reject);
-      incoming.on("end", () => {
-        const headers = new Headers();
-        for (const [key, value] of Object.entries(incoming.headers)) {
-          if (value === undefined) continue;
-          if (Array.isArray(value)) for (const item of value) headers.append(key, item);
-          else headers.set(key, value);
-        }
-        resolve(new Response(Buffer.concat(chunks), { status: incoming.statusCode ?? 502, headers }));
-      });
+      const answered = new Headers();
+      for (const [key, value] of Object.entries(incoming.headers)) {
+        if (value === undefined) continue;
+        if (Array.isArray(value)) for (const item of value) answered.append(key, item);
+        else answered.set(key, value);
+      }
+      // The body is handed on as it arrives, so an event stream (a legacy SSE
+      // server, or a sign-in probe of one) is read as it comes, never held
+      // until an end that a stream does not have. A compressed body is
+      // inflated the same way: advertising an encoding without decoding it
+      // would hand gzip to a caller that expects the bytes the platform
+      // fetch would have returned.
+      const status = incoming.statusCode ?? 502;
+      const chain = decoderChain(contentCodings(incoming.headers["content-encoding"]));
+      if (!(chain instanceof Error) && chain.length > 0) {
+        answered.delete("content-encoding");
+        answered.delete("content-length");
+      }
+      const body = chain instanceof Error
+        ? new ReadableStream<Uint8Array>({ start(controller) { controller.error(chain); } })
+        : responseBody(incoming, req, chain);
+      if (chain instanceof Error) incoming.destroy();
+      resolve(new Response(NULL_BODY.has(status) ? null : body, { status, headers: answered }));
     });
     req.on("error", reject);
     if (payload) req.write(payload);

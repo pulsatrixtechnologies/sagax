@@ -42,7 +42,7 @@
 //                      for usage-limit, the weekly limit's words).
 //   FAKE_CLAUDE_LIMITED_FILE path: while it exists, every turn plays
 //                      usage-limit with the file's JSON rate_limit_info
-//                      (port of OpenMausBot #3074's fixture).
+//                      (port of upstream's fixture).
 //   FAKE_CLAUDE_LIMIT_MID_TURN_FILE path: the first turn to run (on whatever
 //                      --model) takes one Bash step, then that model's own
 //                      weekly window refuses it (a usage limit mid-turn); the
@@ -1374,6 +1374,8 @@ const playTurn = (prompt: JsonValue, late = false) => {
     delta({ type: "thinking_delta", thinking: "hmm" });
     delta({ type: "text_delta", text: "hello from " });
     delta({ type: "text_delta", text: "fake claude" });
+    out({ type: "assistant", parent_tool_use_id: "twig", message: { content: [{ type: "text", text: "Child draft" }] } });
+    out({ type: "result", parent_tool_use_id: "twig", subtype: "success", result: "Child conclusion" });
     // subagent narration — the driver must drop this, not render it
     out({
       type: "stream_event",

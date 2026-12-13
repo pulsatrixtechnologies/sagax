@@ -13,6 +13,7 @@ import { resetRecordCards } from "@/lib/record-cards";
 import { resetRecordDetail } from "@/components/useRecordDetail";
 import { openExternalLink } from "@/lib/app-links";
 import * as drafts from "@/lib/drafts";
+import { MOTION_MS } from "@/lib/motion";
 import { HOVER_EXIT_MS, HOVER_OPEN_DELAY_MS, HOVER_INTENT_MS } from "./LinkHoverCard";
 import { RECORD_CARD_WIDTH_KEY, RECORD_WINDOWS_KEY } from "@/lib/record-window-layout";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -432,7 +433,9 @@ describe("the card", () => {
       await advance(50);
       expect(box()).toEqual({ left: "60px", top: "32px", width: "1290px", height: "852px" });
       await act(async () => { chips()[1]!.click(); });
-      await advance(50);
+      // A pinned window stays through the reduced-motion fade before the next
+      // one takes its place. It used to unmount on the close render. [D-20261206-088]
+      await advance(MOTION_MS.micro);
       expect(card()!.textContent).toContain("Entreprise");
       expect(box()).toEqual({ left: "100px", top: "32px", width: "1240px", height: "852px" });
     });
@@ -650,9 +653,13 @@ describe("the card", () => {
     await act(async () => { chip.click(); });
     await advance(50);
     expect(card()!.getAttribute("aria-busy") ?? card()!.querySelector("[aria-busy]")?.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(card());
+    const mark = card()!.querySelector("[data-record-head] [data-morph-image]");
+    expect(mark).not.toBeNull();
     expect(document.activeElement?.getAttribute("aria-label")).not.toBe("Fermer");
     await act(async () => { release(); await Promise.resolve(); });
     await advance(50);
+    expect(card()!.querySelector("[data-record-head] [data-morph-image]")).toBe(mark);
     expect(document.activeElement?.hasAttribute("data-hover-card-first")).toBe(true);
   });
 

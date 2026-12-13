@@ -14,6 +14,24 @@ const ADA = "pr_11111111-1111-4111-8111-111111111111";
 const BOB = "pr_22222222-2222-4222-8222-222222222222";
 
 describe("per-person preference store", () => {
+  it("merges older phone and bot writes within one person and honors an explicit page bar reset", () => {
+    const store = createUserPreferenceStore(mkdtempSync(join(tmpdir(), "layout-")));
+    const key = "sagax.uiLayout.v1";
+    const pageBar = { person: ADA, order: ["comments"], shown: ["comments"] };
+    const zones = { composerBar: { extra: true }, future: { data: 1 } };
+    const first = { [key]: JSON.stringify({ version: 1, zones, pageBar, extra: [null] }) };
+    store.put(ADA, first);
+    const phone = { [key]: JSON.stringify({ version: 1, zones: { composerBar: { hidden: ["usage"] } } }) };
+    for (const saved of [store.merge(ADA, phone, []), store.put(ADA, phone)]) {
+      expect(JSON.parse(saved.preferences[key]!)).toMatchObject({ pageBar, extra: [null],
+        zones: { ...zones, composerBar: { extra: true, hidden: ["usage"] } } });
+    }
+    expect(store.put(BOB, first).preferences[key]).not.toContain(ADA);
+    const reset = store.merge(ADA, { [key]: JSON.stringify({ version: 1, zones: {}, pageBar: null }) }, []);
+    expect(JSON.parse(reset.preferences[key]!).pageBar).toBeNull();
+    expect(store.merge(ADA, {}, [key]).preferences[key]).toBeUndefined();
+  });
+
   it("keeps each person's own known keys and nothing else, across restarts", () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-prefs-"));
     const store = createUserPreferenceStore(dir, () => 1000);

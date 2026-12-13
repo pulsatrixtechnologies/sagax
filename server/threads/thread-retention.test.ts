@@ -44,6 +44,18 @@ async function logsExist(threadId: string) {
 }
 
 describe("thread event log retention", () => {
+  it.each(["direct", "paced"])("keeps unrelated files when a damaged id reaches the %s sweep", async (mode) => {
+    const { sweepThreadEventLogs, sweepThreadEventLogsPaced } = await freshSweep();
+    const sweep = mode === "direct" ? sweepThreadEventLogs : sweepThreadEventLogsPaced;
+    await writeLogs("keep");
+    const cases = ["nested/../keep", "nested\\..\\keep", "old_1-2"].map((threadId) =>
+      candidate({ threadId, closedAt: now - 40 * DAY_MS }));
+    await writeLogs("old_1-2");
+    expect(await sweep(cases, 30, now)).toBe(1);
+    expect(await logsExist("keep")).toBe(true);
+    expect(await logsExist("old_1-2")).toBe(false);
+  });
+
   it("removes logs only for threads closed longer than the window", async () => {
     const { sweepThreadEventLogs } = await freshSweep();
     const cases = [

@@ -113,6 +113,20 @@ describe("sidebar head row height", () => {
     expect(sidebar).not.toMatch(/h-11 items-center justify-between/);
   });
 
+  it("keeps the normal button inset above the taller call row on both sides of the frame", () => {
+    // M-20261211-025: the absolute center contributes no height. Reserving
+    // only the row itself puts its outline flush against the window.
+    const row = read("./voice-mode/CallBarRow.tsx").match(/h-\[\d+px\]/)![0];
+    const pad = chatView.match(/@container\/chathead [^"]*?\b(py-[\d.]+)/)![1]!;
+    const callPad = styles.match(/--call-header-pad: calc\(([\d.]+) \* var\(--spacing\)\);/);
+    expect(Number(callPad?.[1]) * 4).toBe(px(pad));
+    const header = "[data-chat-header-bar]:has([data-voice-pill])";
+    const buttons = '.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > div:has(button)';
+    expect(styles).toContain(`${header},\n${buttons} {\n  min-height: calc(${px(row)}px + 2 * var(--call-header-pad));`);
+    const detached = styles.split(`.bot-chat-window ${header} {`)[1]?.split("}")[0];
+    expect(detached).toContain("padding-block: var(--call-header-pad)");
+  });
+
   it("with the logo on, sits under the same 36px macOS inset strip the chat column draws", () => {
     const head = sidebar.slice(sidebar.indexOf("<div data-sidebar-head"), sidebar.indexOf("{/* Bot list."));
     expect(head).toMatch(/\(macInset \|\| browser\) && \(density === "icons" \|\| showLogo\) && \(\s*<div className=\{cn\("flex h-9 items-center"/);

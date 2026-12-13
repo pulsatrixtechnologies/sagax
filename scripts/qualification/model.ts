@@ -3,6 +3,10 @@
 // Pure functions only: no server, no clock, no files, so the numbers a report
 // states can be checked by a unit test.
 
+import { percentile } from "../../shared/percentile.ts";
+
+export { percentile };
+
 export const REPORT_SCHEMA = 1;
 
 export type EngineKind = "fake" | "real" | "grok-manual";
@@ -76,14 +80,6 @@ export interface RunReport {
   node: string;
   tasks: TaskRecord[];
   summary: Summary;
-}
-
-/** Nearest-rank percentile, the usual definition for small samples. */
-export function percentile(values: number[], p: number): number | null {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const rank = Math.max(1, Math.ceil((p / 100) * sorted.length));
-  return sorted[rank - 1]!;
 }
 
 const rounded = (value: number | null) => (value === null ? null : Math.round(value));

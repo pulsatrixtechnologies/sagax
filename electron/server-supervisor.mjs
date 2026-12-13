@@ -5,6 +5,7 @@ export function createServerSupervisor({
   restart,
   stop,
   onReady,
+  onPort = () => {},
   onUnavailable,
   onExhausted,
   log = () => {},
@@ -19,13 +20,63 @@ export function createServerSupervisor({
   let attempts = 0;
   let timer = null;
   let shutdownPromise = null;
+  // A restart that still owns its child (the boot outlived the probe, #6833).
+  // Recovery must not report the server stopped, and must not fork a sibling,
+  // until that child answers or the caller gives up.
+  let unreaped = false;
+  // Ownership lasts from watch to exit, even after a switch claims the
+  // child. A claim revokes adoption rights only, never ownership.
+  let pending = false;
+  let claimed = false;
+  let generation = 0;
+  const isCurrent = (proc) => !stopped && current !== null && current === proc;
+  const pendingChild = () => pending ? current : null;
 
-  const isCurrent = (proc) => !stopped && current === proc;
+  function holdPending(proc) {
+    if (!isCurrent(proc) || claimed || pending || readySince !== null) return false;
+    pending = true;
+    return true;
+  }
 
-  function ready(proc) {
+  function claimForStop(proc) {
     if (!isCurrent(proc)) return false;
+    pending = false;
+    claimed = true;
+    unreaped = false;
+    return true;
+  }
+
+  function claimPending(proc) {
+    return pending && claimForStop(proc);
+  }
+
+  function ready(proc, port) {
+    if (!isCurrent(proc) || claimed || (pending && paused)) return false;
+    if (readySince !== null) return true;
+    pending = false;
+    unreaped = false;
     readySince = now();
+    if (port !== undefined) onPort(port);
     onReady(proc);
+    return true;
+  }
+
+  function adoptPending(proc, port) {
+    return pending && ready(proc, port);
+  }
+
+  function holdUnreaped() {
+    if (stopped || paused || !current || readySince !== null) return false;
+    unreaped = true;
+    log("server recovery is waiting on the child that is still running");
+    return true;
+  }
+
+  // The late probe also ran out. The child never became the server.
+  function giveUp() {
+    if (stopped || paused || !unreaped) return false;
+    unreaped = false;
+    onExhausted();
     return true;
   }
 
@@ -40,6 +91,7 @@ export function createServerSupervisor({
     timer = setTimeout(async () => {
       timer = null;
       if (paused) return;
+      const startedIn = generation;
       let result;
       try {
         result = await restart();
@@ -49,8 +101,20 @@ export function createServerSupervisor({
         // a sibling. The caller must reap failed probes before returning.
         result = { abort: current !== null };
       }
-      if (stopped || paused) return;
+      if (stopped || paused || startedIn !== generation) return;
       if (result?.proc && ready(result.proc)) return;
+      // Adopted while this restart was still returning: the child is the server.
+      if (readySince !== null) return;
+      // pending: the caller kept the child and will ready() or giveUp() it.
+      // An exit before the hold spends the rest of the budget instead of the dialog.
+      if (result?.abort && result?.pending) {
+        if (holdUnreaped()) return;
+        if (stopped || paused) return;
+        if (!current) {
+          schedule();
+          return;
+        }
+      }
       if (result?.abort) onExhausted();
       else schedule();
     }, delay);
@@ -63,12 +127,19 @@ export function createServerSupervisor({
     proc.once("exit", () => {
       // Late exits from a failed boot must not clear a replacement's state.
       if (current !== proc) return;
-      const wasReady = readySince !== null;
+      const wasReady = readySince !== null && !claimed;
+      const wasHeld = unreaped;
       if (wasReady && now() - readySince >= stableUptimeMs) attempts = 0;
       current = null;
       readySince = null;
-      onUnavailable();
-      if (wasReady) schedule();
+      unreaped = false;
+      pending = false;
+      claimed = false;
+      if (!stopped) onUnavailable();
+      // A child we were still waiting on is an outage too: keep spending the
+      // budget. A child that never reached ready and was never held is the
+      // initial boot's own failure, and that path must not also schedule.
+      if (wasReady || wasHeld) schedule();
     });
   }
 
@@ -78,6 +149,9 @@ export function createServerSupervisor({
   function pause() {
     if (stopped) return;
     paused = true;
+    generation++;
+    // An in-flight probe predating the switch must not adopt on resume.
+    if (current && readySince === null) claimForStop(current);
     clearTimeout(timer);
     timer = null;
   }
@@ -92,12 +166,18 @@ export function createServerSupervisor({
     clearTimeout(timer);
     timer = null;
     const proc = current;
-    current = null;
+    const graceful = readySince !== null;
+    pending = false;
     readySince = null;
+    unreaped = false;
     onUnavailable();
-    shutdownPromise = Promise.resolve(stop(proc));
+    shutdownPromise = Promise.resolve(stop(proc, { graceful }));
     return shutdownPromise;
   }
 
-  return { watch, ready, isCurrent, pause, resume, shutdown };
+  return {
+    watch, ready, isCurrent, isPaused: () => paused, ownedChild: () => current,
+    pause, resume, shutdown, giveUp, pendingChild, claimPending, holdPending, adoptPending, claimForStop,
+    isClaimed: (proc) => isCurrent(proc) && claimed,
+  };
 }

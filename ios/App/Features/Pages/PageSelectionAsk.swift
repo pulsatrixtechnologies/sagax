@@ -199,3 +199,44 @@ struct PageEditUndoLine: View {
         .accessibilityIdentifier("page-edit-undo-line")
     }
 }
+
+/// A new version or new data came while the person was typing in the page
+/// (page.changed, D-20261210-026): the same quiet line as the edit's Undo,
+/// and Reload draws it when they are ready; what they wrote stays until then.
+struct PageUpdatedLine: View {
+    let onReload: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(String(localized: "This page changed while you were typing"))
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+                .padding(.leading, 14)
+                .padding(.trailing, 6)
+            Button(action: onReload) {
+                Label(String(localized: "Reload"), systemImage: "arrow.clockwise")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.blue)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("page-updated-reload")
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 30, height: 30)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(String(localized: "Close")))
+        }
+        .padding(.vertical, 3)
+        .padding(.trailing, 3)
+        .themeGlass(Capsule(), interactive: false)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("page-updated-line")
+    }
+}

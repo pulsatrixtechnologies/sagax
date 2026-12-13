@@ -4,9 +4,11 @@
 // figures come from runFigures (src/lib/routine-figures.ts) over the runs the
 // app already holds; the rows from routineTableRows (src/lib/routine-table.ts).
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Repeat2, Rows3 } from "lucide-react";
+import { Check, Rows3 } from "lucide-react";
 import { StatCard } from "@/components/code/StatCard";
+import { RollingNumber } from "@/components/RollingNumber";
 import { PAGE_HEADER_BUTTON, PAGE_POPOVER, PageHeading, PageSearch, PageSegment } from "@/components/content-page";
+import { EmptyState } from "@/components/EmptyState";
 import { PillSelect } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
 import type { Routine, RoutineRun } from "@/lib/routines";
@@ -64,7 +66,7 @@ function RunsSection({ runs, now, period, onPeriod, loadingFigures, onFailedRuns
           {!loadingFigures && figures.failed > 0 && <button type="button" data-routines-failed-runs title={t("routineCalendar.openProblemLogs")} onClick={() => onFailedRuns(period)} className="-my-1 shrink-0 rounded-full bg-ink/[0.06] px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-ink/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{t("routinesOverview.viewFailed")}</button>}
         </span>
         <span className="flex items-baseline gap-1.5 text-ink">
-          <span className="text-[20px] font-semibold leading-7 tabular-nums">{loadingFigures ? <span role="status" data-routines-figures-loading="">{t("routines.loading")}</span> : figures.total ? (figures.succeeded === 1 ? t("routinesOverview.succeededOne") : t("routinesOverview.succeeded", { count: figures.succeeded })) : t("routinesOverview.noRuns")}</span>
+          <span className="text-[20px] font-semibold leading-7 tabular-nums">{loadingFigures ? <span role="status" data-routines-figures-loading="">{t("routines.loading")}</span> : <RollingNumber value={figures.total ? (figures.succeeded === 1 ? t("routinesOverview.succeededOne") : t("routinesOverview.succeeded", { count: figures.succeeded })) : t("routinesOverview.noRuns")} />}</span>
           {!loadingFigures && figures.total > 0 && <span className="text-[11.5px] text-ink-tertiary">{figures.total === 1 ? t("routinesOverview.ofRun") : t("routinesOverview.ofRuns", { count: figures.total })}</span>}
         </span>
         <span role="img" aria-label={t("routinesOverview.barLabel", { succeeded: figures.succeeded, failed: figures.failed })} data-routines-bar className="mt-2 flex h-1 w-full gap-0.5 overflow-hidden rounded-full bg-control">
@@ -76,7 +78,7 @@ function RunsSection({ runs, now, period, onPeriod, loadingFigures, onFailedRuns
   </section>;
 }
 
-export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, loading, error, filtersMenu, groupBy = "none", onGroupBy, allRoutines, onCreate, onDuplicate, onViewRuns, openRoomOf, trendRuns, now: nowGiven, onOpen, onOpenRun, onRowMenu, renamingId, onRenameStart, onRenameSave, onRenameCancel, onFailedRuns }: {
+export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, loading, error, filtersMenu, groupBy = "none", onGroupBy, allRoutines, onCreate, onDuplicate, onViewRuns, openRoomOf, trendRuns, now: nowGiven, onOpen, onOpenRun, onRowMenu, renamingId, onRenameStart, onRenameSave, onRenameCancel, onFailedRuns, onEmptyCreate }: {
   /** The routines in the page's scope and bot filter. */
   routines: readonly Routine[];
   /** The runs in the same scope: the figures read them. */
@@ -113,6 +115,8 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
   onRenameCancel?: () => void;
   /** Opens the Run logs on the problems filter, for the period the cards show. */
   onFailedRuns: (period: RunsPeriod) => void;
+  /** The empty list's one action: create a routine. A filtered miss has no action. */
+  onEmptyCreate?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<RunsPeriod>("week");
@@ -155,7 +159,9 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
             {rows.map((row) => <RoutineTableRowView key={row.routine.id} row={row} now={now} viewerPrincipalId={viewerPrincipalId} onOpen={stable.onOpen} onOpenRun={stable.onOpenRun} onRowMenu={onRowMenu ? onRowMenuStable : undefined}
               renaming={renamingId === row.routine.id} onRenameStart={onRenameStart ? stable.onRenameStart : undefined} onRenameSave={onRenameSave ? stable.onRenameSave : undefined} onRenameCancel={onRenameCancel ? stable.onRenameCancel : undefined} />)}
           </div>
-        : !loading && !error && <div className="rounded-xl border border-dashed border-hairline/50 p-6 text-center text-[13px] text-ink-secondary"><Repeat2 size={20} className="mx-auto mb-2 opacity-60" aria-hidden="true" />{routines.length === 0 ? t("routines.empty") : t("routinesOverview.noMatch")}</div>}
+        : !loading && !error && (routines.length === 0
+          ? <EmptyState art="routine" title={t("routines.empty")} action={onEmptyCreate ? { label: t("routinesOverview.new"), onClick: onEmptyCreate } : undefined}>{t("routinesProfile.emptyLine")}</EmptyState>
+          : <div className="rounded-xl border border-dashed border-hairline/50 p-6 text-center text-[13px] text-ink-secondary">{t("routinesOverview.noMatch")}</div>)}
     </section>
   </div>;
 }

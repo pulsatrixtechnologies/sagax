@@ -14,7 +14,6 @@ export { NewBotDialog };
 export { MemoryManagerPanel, PluginsPanel };
 
 export const ArtifactsHost = lazyScreen("ArtifactsHost", async () => (await import("./artifacts/ArtifactsHost")).ArtifactsHost);
-export const ArtifactSidePanel = lazyScreen("ArtifactSidePanel", async () => (await import("./artifacts/ArtifactSidePanel")).ArtifactSidePanel);
 export const BotCatalogModal = lazyScreen("BotCatalogModal", async () => (await import("./bot-catalog/BotCatalogModal")).BotCatalogModal);
 /** Browse Bots inside Connect apps' window (the same chunk as the modal). */
 import { BotCatalogPane } from "./lazy-bot-catalog";
@@ -24,7 +23,8 @@ export const BotSettingsDialog = lazyScreen("BotSettingsDialog", async () => (aw
 export const BotWizard = lazyScreen("BotWizard", async () => (await import("./bot-wizard/BotWizard")).BotWizard);
 export const CodePage = lazyScreen("CodePage", async () => (await import("./code/CodePage")).CodePage);
 export const CommandPalette = lazyScreen("CommandPalette", async () => (await import("./CommandPalette")).CommandPalette);
-export const ApprovalsPage = lazyScreen("ApprovalsPage", async () => (await import("./approvals/ApprovalsPage")).ApprovalsPage);
+/** The Inbox, a tray at the sidebar's bell [D-20261212-052]. */
+export const InboxTray = lazyScreen("InboxTray", async () => (await import("./approvals/InboxTray")).InboxTray);
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
 /** My profile (#6129, #6476): its views and every Tools page, in the main column. */
 export const MyProfileHost = lazyScreen("MyProfileHost", async () => (await import("./my-profile/MyProfileHost")).MyProfileHost);
@@ -43,7 +43,7 @@ export const SettingsModal = lazyScreen("SettingsModal", async () => (await impo
 export const TriggersPanel = lazyScreen("TriggersPanel", async () => (await import("./TriggersPanel")).TriggersPanel);
 
 const SCREENS = [
-  AchievementsScreen, ActivityPanel, ApprovalsPage, ArtifactsHost, ArtifactSidePanel, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
+  AchievementsScreen, ActivityPanel, ArtifactsHost, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InboxTray, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
   OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage, TriggersPanel,
 ];
 
@@ -59,6 +59,8 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).has(
  * a later click renders it at once. Returns a cancel for the effect cleanup.
  * Failures are logged by preload and shown when that screen is opened. */
 export function preloadScreens(): () => void {
+  const connection = (globalThis.navigator as { connection?: { saveData?: boolean; effectiveType?: string } } | undefined)?.connection;
+  if (connection?.saveData || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g") return () => {};
   const run = () => {
     for (const screen of SCREENS) void screen.preload().catch(() => {});
   };

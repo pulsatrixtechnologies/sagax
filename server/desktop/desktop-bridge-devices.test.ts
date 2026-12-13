@@ -2,12 +2,13 @@
 // one of the person's devices, with a per-device access level for bots
 // (always, ask, never) that holds across reconnects and server restarts.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DESKTOP_DEVICE_OFFLINE, DesktopBridges, type DesktopBridgeOperation, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
+import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
 
 const ADA = "pr_11111111-1111-4111-8111-111111111111";
 const BOB = "pr_22222222-2222-4222-8222-222222222222";
@@ -347,7 +348,9 @@ describe("the person's preference order (D-20261207-056)", () => {
     bridges.setOrder(ADA, ["computer:laptop", "computer:tower", "cloud"]);
     expect(() => bridges.setOrder(BOB, ["computer:laptop", "cloud"])).toThrow(/not in your list/);
     expect(bridges.orderOf(BOB)).toBeNull();
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    // Windows reports 0666 for a writable file. The order store writes through
+    // writeFileAtomic, which applies the owner-only ACL (#5258).
+    expect(isOwnerOnlyProtected(file)).toBe(true);
     const restarted = new DesktopBridges(() => ADA, () => at, undefined, undefined, undefined, file);
     expect(restarted.orderOf(ADA)).toEqual(["computer:laptop", "computer:tower", "cloud"]);
     expect(readFileSync(file, "utf8")).not.toContain(BOB);

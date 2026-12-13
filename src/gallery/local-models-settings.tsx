@@ -3,7 +3,9 @@
  * server declared on a port of the person's own, the people and teams the
  * models are shared with, and the control that removes a server. Synthetic
  * data, demo accounts only. Not shipped in the app.
- * ?skin=<id>&lang=<code>&case=chosen|org|none */
+ * ?skin=<id>&lang=<code>&case=chosen|org|none|solo
+ * `solo` is a computer with no organization: the list is live, one server
+ * is not responding, and a key is kept without showing the secret. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -18,20 +20,36 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "en");
 const which = params.get("case") ?? "chosen";
+const solo = which === "solo";
 
-const settings = {
-  expose: true,
-  share: which === "org",
-  shareWith: which === "none" ? { people: [], teams: [] } : { people: ["pr_ada", "pr_grace"], teams: ["team_support"] },
-  endpoints: [
-    { id: "deskdemo", label: "Demo server", baseUrl: "http://127.0.0.1:4100/v1" },
-    { id: "deskoffline", label: "Demo backup", baseUrl: "http://127.0.0.1:4102/v1" },
-    { id: "deskstudio", label: "Demo studio", baseUrl: "http://127.0.0.1:4101/v1" },
-  ],
-  published: [{ id: "deskdemo", label: "Demo server", models: ["example/demo-chat", "demo-flash"] }],
-  probes: [{ id: "deskdemo", status: "answered" }, { id: "deskoffline", status: "offline" }, { id: "deskstudio", status: "needs_key" }],
-  connected: true,
-};
+const settings = solo
+  ? {
+      expose: true,
+      share: false,
+      shareWith: { people: [], teams: [] },
+      endpoints: [
+        { id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" },
+        { id: "desk9002", label: "Quiet", baseUrl: "http://demo.local:8081/v1" },
+      ],
+      published: [{ id: "desk9001", label: "Demo", models: ["demo-chat"] }],
+      probes: [{ id: "desk9001", status: "answered" }, { id: "desk9002", status: "offline" }],
+      connected: true,
+      transport: "server",
+      keyed: ["desk9001"],
+    }
+  : {
+      expose: true,
+      share: which === "org",
+      shareWith: which === "none" ? { people: [], teams: [] } : { people: ["pr_ada", "pr_grace"], teams: ["team_support"] },
+      endpoints: [
+        { id: "deskdemo", label: "Demo server", baseUrl: "http://127.0.0.1:4100/v1" },
+        { id: "deskoffline", label: "Demo backup", baseUrl: "http://127.0.0.1:4102/v1" },
+        { id: "deskstudio", label: "Demo studio", baseUrl: "http://127.0.0.1:4101/v1" },
+      ],
+      published: [{ id: "deskdemo", label: "Demo server", models: ["example/demo-chat", "demo-flash"] }],
+      probes: [{ id: "deskdemo", status: "answered" }, { id: "deskoffline", status: "offline" }, { id: "deskstudio", status: "needs_key" }],
+      connected: true,
+    };
 const directory = {
   people: [
     { principalId: "pr_ada", name: "Ada Lovelace", login: "ada", email: "ada@example.com", role: "member", disabled: false },
@@ -45,7 +63,7 @@ window.fetch = async (input) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (url.includes("/api/me/local-models")) return json(settings);
   if (url.includes("/api/org/directory")) return json(directory);
-  if (url.includes("/api/org")) return json({ org: { identity: { kind: "perspicax" } } });
+  if (url.includes("/api/org")) return json(solo ? { org: null } : { org: { identity: { kind: "perspicax" } } });
   return json({});
 };
 // both folds open: the capture shows the recipients and the servers

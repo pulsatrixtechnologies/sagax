@@ -1,7 +1,8 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Action, Bot, Group } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { markDraftEdited } from "@/lib/drafts";
+import { currentDraftText, markDraftEdited } from "@/lib/drafts";
+import { goalTextFromComposer } from "@/lib/composer-commands";
 import { type Attachment } from "@/lib/composer-attachments";
 import { ATTACH_ICON, RecordMark, type PlusMenuItem } from "../ComposerControls";
 import { useComposerDictation } from "../useComposerDictation";
@@ -15,7 +16,8 @@ import { useVoiceModeCheck } from "@/lib/voice-mode/api";
 import { openProviderKeyDialog } from "../settings/ProviderKeys";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { startListening } from "@/lib/listening/listening-session";
-import { Ear } from "lucide-react";
+import { Ear, Globe } from "lucide-react";
+import { chooseOpenBrowserPage, useOpenBrowserPage } from "@/lib/open-browser-page";
 
 const LISTEN_ICON = <Ear size={16} aria-hidden="true" />;
 
@@ -27,12 +29,10 @@ export function useComposerVoice({
   threadId,
   draftId,
   text,
-  caret,
   setCaret,
   editText,
   editAttachments,
   setChannelMode,
-  typedGoalText,
   effectiveChannelMode,
   learnAvailable,
   browserTeach,
@@ -82,7 +82,10 @@ export function useComposerVoice({
     native: capabilities.dictation.available && Boolean(window.ogb),
     xai: Boolean(!group && bot && canHear),
   });
-  const dictation = useComposerDictation({ engine, botId: bot?.id, threadId, text, editText });
+  const dictation = useComposerDictation({
+    engine, botId: bot?.id, threadId, text, editText,
+    readText: () => currentDraftText(draftId),
+  });
   const recording = dictation.phase === "recording";
   const dictating = dictation.phase !== "idle";
   // A voice note (+ > Record a voice note): the clip goes as an audio
@@ -94,7 +97,7 @@ export function useComposerVoice({
     transcribe: Boolean(!group && bot && canHear),
     onReady: ({ attachment, transcript }) => {
       editAttachments((prev) => [...prev, attachment]);
-      if (transcript) editText(joinDictated(text.trim(), transcript));
+      if (transcript) editText(joinDictated(currentDraftText(draftId).trim(), transcript));
       sendAfterDictation.current = true;
     },
   });
@@ -158,7 +161,7 @@ export function useComposerVoice({
   const ctaTone = !group && bot ? botCtaColors(bot.color) : null;
   // Put a command at the start of the draft, keeping what follows it.
   const startDraftWith = (command: "/learn " | "/setup ") => {
-    const rest = text.replace(/^\/(?:learn|setup)\s*/, "");
+    const rest = currentDraftText(draftId).replace(/^\/(?:learn|setup)\s*/, "");
     editText(`${command}${rest}`);
     setChannelMode("chat");
     const at = command.length;
@@ -172,6 +175,9 @@ export function useComposerVoice({
   // Goal mode off: also what the chip does (a typed /goal loses its token).
   const leaveGoalMode = () => {
     markDraftEdited(draftId);
+    const text = currentDraftText(draftId);
+    const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;
+    const caret = inputRef.current?.selectionStart ?? 0;
     if (typedGoalText !== null) {
       const nextCaret = Math.max(0, caret - (text.length - typedGoalText.length));
       editText(typedGoalText);
@@ -188,8 +194,17 @@ export function useComposerVoice({
   // The + menu, as in the reference design: attach files and teach a task,
   // (Loop and Goal mode are reached from the "/" menu). The model and the approval level live in the
   // bot's settings; typing /setup still sets the bot up.
+  const openBrowser = useOpenBrowserPage();
   const plusItems: PlusMenuItem[] = [
     { id: "attach", group: "add", label: t("composer.plus.attach"), icon: ATTACH_ICON, onSelect: () => fileInput.current?.click() },
+    // The person chooses to attach the page open in the browser. A goal and a room do not carry it.
+    ...(!group && effectiveChannelMode !== "goal" && openBrowser.open ? [{
+      id: "attach-page",
+      group: "add" as const,
+      label: t("composer.plus.attachPage"),
+      icon: <Globe size={16} aria-hidden="true" />,
+      onSelect: () => chooseOpenBrowserPage(),
+    }] : []),
     ...(learnAvailable || browserTeach || myChromeOffered ? [{
       id: "teach",
       group: "add" as const,

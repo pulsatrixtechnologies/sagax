@@ -1,4 +1,5 @@
 import type { Message } from "@/state/store";
+import { isPersistentQuestionCard } from "../../shared/ask-question";
 
 export interface Pending {
   message: Message;
@@ -27,7 +28,15 @@ export function pendingApprovals(messages: Message[]): Pending[] {
     // or offer its decision buttons anywhere.
     // A meeting's consent card is answered on the card itself, in the chat
     // (MeetingCard), never from the composer's approval stepper.
-    .filter((m) => m.kind === "options" && m.card?.requestId && m.card.tool && !m.card.meetingRequest && !m.card.phoneCallConsent && !m.card.answered && !m.card.dismissed && !m.card.expired)
+    .filter((m) => {
+      const card = m.card;
+      // A question is not an approval, even when its question tool is still
+      // on the card. That tool used to float a pending-approval card over it.
+      return m.kind === "options" && Boolean(card?.requestId) && Boolean(card?.tool)
+        && !isPersistentQuestionCard(card)
+        && !card?.meetingRequest && !card?.phoneCallConsent
+        && !card?.answered && !card?.dismissed && !card?.expired;
+    })
     .map((m) => ({
       message: m,
       requestId: m.card!.requestId!,

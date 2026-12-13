@@ -59,9 +59,11 @@ describe("Plugins tabs", () => {
     installed: createElement(InstalledView, props()), discover: "D", bots: "B", pages: "G", sources: "S",
   }));
 
-  it("[M-20261207-078]: title + N connected toggle + \"...\"; search row; no kind tabs, no Yours/Discover, no scope", () => {
+  // [M-20261211-003, D-20261206-088] was "[M-20261207-078]: title + N connected toggle...": the window
+  // opens on the reference's catalog; "N connected ›" opens the manage page instead of filtering the list.
+  it("[M-20261211-003]: the catalog: title, N connected ›, \"...\"; the search row with Bot templates and Add; no kind tabs, no Yours/Discover, no scope", () => {
     const html = renderToStaticMarkup(createElement(ConnectAppsView, {
-      tab: "installed", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
+      tab: "discover", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
       search: createElement("input", { "data-plugins-search": "" }),
       manageActions: createElement("button", { "data-test-add": "" }),
       connected: { count: 0, icons: [] },
@@ -70,23 +72,43 @@ describe("Plugins tabs", () => {
     expect(html).toMatch(/id="plugins-title"[^>]*>Connections</);
     const title = html.match(/<h2 [^>]*id="plugins-title"[^>]*>/)?.[0] ?? "";
     expect(title).not.toMatch(/\btruncate\b|\bline-clamp|\bwhitespace-nowrap\b/);
-    expect(html).toMatch(/data-plugins-connected[^>]*aria-pressed="false"/);
-    expect(html).toMatch(/data-plugins-head[\s\S]*?data-plugins-more-button[\s\S]*?data-plugins-search-row[\s\S]*?data-plugins-search-slot[\s\S]*?data-plugins-bot-templates[\s\S]*?data-test-add/);
+    expect(html).not.toMatch(/data-plugins-connected[^>]*aria-pressed/);
+    expect(html).toMatch(/data-plugins-head[\s\S]*?data-plugins-connected[\s\S]*?data-plugins-more-button[\s\S]*?data-plugins-search-row[\s\S]*?data-plugins-search-slot[\s\S]*?data-plugins-bot-templates[\s\S]*?data-test-add/);
     expect(html).not.toContain("data-plugins-kind-row");
     expect(html).not.toContain("data-plugins-kind-tab");
     expect(html).not.toContain("data-plugins-view=");
     expect(html).not.toContain("data-plugins-kind-count");
     expect(html).not.toMatch(/aria-label="Refresh/);
     expect(html).not.toContain("data-plugins-scope-slot");
-    expect(html).toContain(">I<");
-    expect(html).not.toContain("Manage plugins and skills");
-    const discover = renderToStaticMarkup(createElement(ConnectAppsView, {
-      tab: "discover", onTab: noop, refreshing: false, onRefresh: noop, installed: "I", discover: "D",
+    expect(html).toContain(">D<");
+    expect(html).not.toContain(">I<");
+    // the manage page: "‹ Connections", its big title, what is installed; no search of its own
+    const manage = renderToStaticMarkup(createElement(ConnectAppsView, {
+      tab: "installed", onTab: noop, refreshing: false, onRefresh: noop, installed: "I", discover: "D",
+      search: createElement("input", { "data-plugins-search": "" }),
     }));
-    expect(discover).toContain(">D<");
-    expect(discover).toMatch(/id="plugins-title"[^>]*>Discover</);
-    expect(discover).not.toContain("data-plugins-search");
-    expect(discover).not.toContain("data-plugins-kind-tab");
+    expect(manage).toContain(">I<");
+    expect(manage).toMatch(/data-plugins-home[^>]*>[\s\S]*?Connections</);
+    expect(manage).toMatch(/id="plugins-title"[^>]*>Manage plugins and skills</);
+    expect(manage).not.toContain("data-plugins-search");
+    expect(manage).not.toContain("data-plugins-kind-tab");
+  });
+
+  it("[M-20261211-003]: N connected › opens the manage page; its back link returns to the catalog", () => {
+    const onTab = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(createElement(ConnectAppsView, { tab: "discover", onTab, refreshing: false, onRefresh: noop, connected: { count: 2, icons: [] }, installed: "I", discover: "D" })));
+    const stack = host.querySelector<HTMLButtonElement>("[data-plugins-connected]")!;
+    expect(stack.textContent).toContain("2 connected");
+    flushSync(() => stack.click());
+    expect(onTab).toHaveBeenLastCalledWith("installed");
+    flushSync(() => root.render(createElement(ConnectAppsView, { tab: "installed", onTab, refreshing: false, onRefresh: noop, installed: "I", discover: "D" })));
+    flushSync(() => host.querySelector<HTMLButtonElement>("[data-plugins-home]")!.click());
+    expect(onTab).toHaveBeenLastCalledWith("discover");
+    root.unmount();
+    host.remove();
   });
 
   it("Bots, Pages and Sources: the back row, the title row and its pills sit outside the scrolling list (#2948)", () => {
@@ -114,14 +136,16 @@ describe("Plugins tabs", () => {
       root.unmount();
       host.remove();
     }
-    // Yours too: its head stays out of the list
+    // [M-20261211-003, D-20261206-088] the manage page (was "Yours too: its head stays out of the list"):
+    // its "‹ Connections" bar stays out of the list; its big title scrolls with the page, as the reference's
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
     flushSync(() => root.render(createElement(ConnectAppsView, { tab: "installed", onTab: noop, refreshing: false, onRefresh: noop, installed: "I" })));
-    const titleRow = host.querySelector("[data-plugins-title-row]");
-    expect(titleRow?.className).toContain("shrink-0");
-    expect(host.querySelector("[data-plugins-list]")?.contains(titleRow!)).toBe(false);
+    const bar = host.querySelector("[data-plugins-manage-bar]");
+    expect(bar?.className).toContain("shrink-0");
+    expect(host.querySelector("[data-plugins-list]")?.contains(bar!)).toBe(false);
+    expect(host.querySelector("[data-plugins-list] #plugins-title")).not.toBeNull();
     root.unmount();
     host.remove();
   });
@@ -271,11 +295,12 @@ describe("the \"...\" menu of an entry", () => {
     flushSync(() => root.render(createElement(ManageView, props({ entryActions: () => ({ update: noop, bots: noop, remove: noop }) }))));
     click(host.querySelector("[data-entry-menu]"));
     expect([...document.querySelectorAll("[data-entry-action]")].map((node) => node.textContent)).toEqual(["Mettre à jour", "Pour quels bots", "Désinstaller"]);
-    flushSync(() => root.render(createElement(ConnectAppsView, { tab: "installed", onTab: noop, refreshing: false, onRefresh: noop })));
+    // [M-20261211-003, D-20261206-088] the catalog carries the title and "N connected ›" (no pressed state now: it opens the manage page)
+    flushSync(() => root.render(createElement(ConnectAppsView, { tab: "discover", onTab: noop, refreshing: false, onRefresh: noop })));
     expect(host.querySelector("#plugins-title")?.textContent).toBe("Connexions");
     expect(host.querySelector("[data-plugins-kind-tab]")).toBeNull();
     expect(host.querySelector("[data-plugins-view]")).toBeNull();
-    expect(host.querySelector("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("false");
+    expect(host.querySelector("[data-plugins-connected]")?.textContent).toContain("connecté");
     click(host.querySelector("[data-plugins-more-button]"));
     // #5988: "..." is Pages/Sources only; kinds + Yours/Discover on the quiet row; Bot templates by the search
     expect([...document.querySelectorAll("[data-plugins-view-link]")].map((node) => node.textContent)).toEqual(["Mes apps", "Sources"]);
@@ -749,8 +774,9 @@ describe("#5988 Connections header: full-width search, no shrink row", () => {
     document.body.append(host);
     const root = createRoot(host);
     await act(async () => {
+      // [M-20261211-003] the search row is the catalog's
       root.render(createElement(ConnectAppsView, {
-        tab: "installed", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
+        tab: "discover", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
         search: createElement("input", { "data-plugins-search": "" }),
         manageActions: createElement("button", { "data-plugins-add": "", "data-test-add": "" }),
         filterControl: createElement("button", { "data-test-filter": "" }), sortControl: createElement("button", { "data-test-sort": "" }),
@@ -770,7 +796,7 @@ describe("#5988 Connections header: full-width search, no shrink row", () => {
     expect(host.querySelector("[data-plugins-search-toggle]")).toBeNull();
     expect(host.querySelector("[data-plugins-search-expanded]")).toBeNull();
     expect(host.querySelector("[data-plugins-kind-row]")).toBeNull();
-    const searchRow = host.querySelector("[data-plugins-search-row]")!;
+    const searchRow = host.querySelector("[data-plugins-search-row] > div")!;
     expect(searchRow.className).toContain("flex-wrap");
     // the sort trails the field; the old filter control is not drawn
     expect(host.querySelector("[data-plugins-search-slot] [data-test-filter]")).toBeNull();
@@ -779,7 +805,9 @@ describe("#5988 Connections header: full-width search, no shrink row", () => {
     host.remove();
   });
 
-  it("N connected is a toggle: pressed state, keyboard button, second click clears it", async () => {
+  // [M-20261211-003, D-20261206-088] was "N connected is a toggle": "N connected ›" opens the manage page
+  // (the reference's); the filter it was moved to the manage page's "Connected only" pill, same state, same keys.
+  it("Connected only on the manage page is the toggle: pressed state, keyboard button, second click clears it", async () => {
     const onToggleConnected = vi.fn();
     const host = document.createElement("div");
     document.body.append(host);
@@ -789,17 +817,17 @@ describe("#5988 Connections header: full-width search, no shrink row", () => {
       connected: { count: 1, icons: [] }, installed: "I", discover: "D",
     }));
     await act(async () => { draw(false); });
-    const button = host.querySelector<HTMLButtonElement>("[data-plugins-connected]")!;
+    const button = host.querySelector<HTMLButtonElement>("[data-plugins-connected-only]")!;
     expect(button.tagName).toBe("BUTTON");
     expect(button.disabled).toBe(false);
     expect(button.getAttribute("aria-pressed")).toBe("false");
-    expect(button.getAttribute("aria-label")).toContain("show only active connections");
+    expect(button.textContent).toBe("Connected only");
     button.focus();
     expect(document.activeElement).toBe(button);
     await act(async () => { button.click(); });
     expect(onToggleConnected).toHaveBeenCalledTimes(1);
     await act(async () => { draw(true); });
-    expect(host.querySelector("[data-plugins-connected]")?.getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector("[data-plugins-connected-only]")?.getAttribute("aria-pressed")).toBe("true");
     await act(async () => root.unmount());
     host.remove();
   });
@@ -811,7 +839,7 @@ describe("#5988 Connections header: full-width search, no shrink row", () => {
     let query = "tick";
     const render = async () => act(async () => {
       root.render(createElement(ConnectAppsView, {
-        tab: "installed", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
+        tab: "discover", onTab: noop, refreshing: false, onRefresh: noop, kind: "skills",
         search: createElement(ConnectAppsSearchField, { query, onQuery: (next: string) => { query = next; void render(); }, groups: [], opened: new Set<never>(), active: -1, onActive: noop, onOpen: noop }),
         installed: "I", discover: "D",
       }));
@@ -843,7 +871,8 @@ describe("Connections' menu", () => {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    await act(async () => { root.render(createElement(ConnectAppsView, { tab: "installed", onTab: noop, refreshing: false, onRefresh, installed: "I" })); });
+    // [M-20261211-003] the "..." sits on the catalog's title row
+    await act(async () => { root.render(createElement(ConnectAppsView, { tab: "discover", onTab: noop, refreshing: false, onRefresh, installed: "I" })); });
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-more-button]")!.click(); });
     const first = document.querySelector('[role="menu"] [role="menuitem"]')!;
     expect(first.textContent).toBe("Refresh");
@@ -869,7 +898,8 @@ describe("#4453 (2026-11-16, the owner's references): Discover's cards, banner a
 
   it("draws cards in two columns: icon tile, name with the reviewed mark, two lines, where it comes from, the action at the top right", () => {
     const grid = discover({ items: buildPluginItems({ featured: Array.from({ length: 4 }, (_, index) => ({ id: `app${index}`, name: `App ${index}`, description: "d", url: `https://mcp${index}.example.net/mcp`, domain: `app${index}.example.net`, auth: index === 0 ? "none" : "oauth", category: "productivity" })) }) });
-    expect(grid).toContain("@container grid grid-cols-2");
+    // [M-20261211-003] the reference's rows: two columns, the grid leaning out by the rows' own padding
+    expect(grid).toContain("@container -mx-3 grid grid-cols-2");
     const card = grid.slice(grid.indexOf('data-discover-card=""'));
     expect(card).toContain("data-card-verified");
     expect(card).toMatch(/data-card-meta[\s\S]*?Sagax catalog/);
@@ -879,88 +909,27 @@ describe("#4453 (2026-11-16, the owner's references): Discover's cards, banner a
     expect(grid.match(/data-card-chip/g)).toHaveLength(1);
   });
 
-  it("an installed item shows Added with a check, then where it comes from, and a green check at the corner", () => {
+  // [M-20261211-003, D-20261206-088] was "an installed item shows Added with a check... and a green check at
+  // the corner": the reference's row says "✓ Connected" at its right; "Added" stays for a row just added
+  it("an installed item says \"✓ Connected\" at its right; one just added says Added", () => {
     const installed = buildPluginItems({ servers: [{ name: "linear", enabled: true, url: "https://mcp.linear.app/mcp", source: "catalog" }] });
-    const html = renderToStaticMarkup(createElement(DiscoverView, {
-      kind: "connectors", items: installed.map((item) => ({ ...item, installed: true })), filter: "all", onFilter: noop, type: "any", onType: noop, sourceLabel: (source: string) => source,
-      onOpenItem: noop, renderAction: () => null, type_: undefined,
+    const render = (justAdded: boolean) => renderToStaticMarkup(createElement(DiscoverView, {
+      kind: "connectors", items: installed.map((item) => ({ ...item, installed: true, ...(justAdded ? { justAdded: true } : {}) })), filter: "all", onFilter: noop, type: "any", onType: noop, sourceLabel: (source: string) => source,
+      onOpenItem: noop, renderAction: () => null,
     } as never));
-    expect(html).toMatch(/data-card-added[^>]*>[\s\S]*?Added</);
-    expect(html).toContain("data-card-installed");
+    expect(render(false)).toMatch(/data-card-installed[\s\S]*?data-connected-tag="quiet"[\s\S]*?Connected</);
+    expect(render(true)).toMatch(/data-card-added[\s\S]*?Added</);
   });
 
-  it("has one featured block: the first curated pick's slide with its labelled button, its source line and its artwork", () => {
+  // [M-20261211-003, D-20261206-088] three tests of the featured banner ("has one featured block", "cycles",
+  // "adds one slide per vendor") are gone with it: the reference's catalog has no banner. Its curated picks
+  // are the Recommended rows (all of them now, none held back for a slide) and its vendors the console's rows.
+  it("has no featured banner: every curated pick is a Recommended row, with its why", () => {
     const html = discover();
-    expect(html).toContain('data-plugins-section="featured"');
-    const banner = html.slice(html.indexOf('data-plugins-section="featured"'));
-    expect(banner).toMatch(/From Sagax catalog/);
-    expect(banner).toContain('data-test-action="banner"');
-    expect(banner).toContain("data-featured-art");
-    expect((html.match(/data-featured-banner/g) ?? []).length).toBe(1);
-    // one slide visible at a time; the picks that are slides are not repeated on the shelf
-    expect((html.match(/data-featured-slide=/g) ?? []).length).toBe(1);
-    const slideKeys = [...html.matchAll(/data-featured-dot="(\d+)"/g)];
-    expect(slideKeys.length).toBeGreaterThan(1);
-  });
-
-  it("cycles: dots to jump, previous and next the keyboard reaches, paused on hover and focus, still under reduced motion", async () => {
-    vi.useFakeTimers();
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    const mountWith = async (motion: boolean) => {
-      vi.stubGlobal("matchMedia", () => ({ matches: !motion, addEventListener() {}, removeEventListener() {} }));
-      await act(async () => { root.render(createElement(DiscoverView, {
-        kind: "connectors", items: catalog, filter: "all", onFilter: noop, type: "any", onType: noop, sourceLabel: (source: string) => source, onOpenItem: noop, renderAction: () => null,
-      })); });
-    };
-    const shown = () => host.querySelector("[data-featured-slide]")?.getAttribute("data-featured-slide");
-    await mountWith(true);
-    const first = shown();
-    await act(async () => { vi.advanceTimersByTime(6100); });
-    expect(shown()).not.toBe(first);
-    // hover pauses it
-    const section = host.querySelector("[data-featured-banner]")!;
-    await act(async () => { section.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); section.dispatchEvent(new Event("mouseenter")); });
-    const paused = shown();
-    await act(async () => { vi.advanceTimersByTime(20_000); });
-    expect(shown()).toBe(paused);
-    await act(async () => { section.dispatchEvent(new Event("mouseleave")); });
-    // dots jump, previous and next step, both reachable buttons
-    await act(async () => { host.querySelector<HTMLButtonElement>('[data-featured-dot="0"]')!.click(); });
-    expect(shown()).toBe(first);
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-featured-next]")!.click(); });
-    expect(shown()).not.toBe(first);
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-featured-prev]")!.click(); });
-    expect(shown()).toBe(first);
-    expect(host.querySelector('[data-featured-dot="0"]')?.getAttribute("aria-current")).toBe("true");
-    expect(host.querySelector("[data-featured-prev]")?.getAttribute("aria-label")).toBe("Previous");
-    // reduced motion: it never moves by itself
-    await act(async () => root.unmount());
-    const root2 = createRoot(host);
-    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    await act(async () => { root2.render(createElement(DiscoverView, { kind: "connectors", items: catalog, filter: "all", onFilter: noop, type: "any", onType: noop, sourceLabel: (source: string) => source, onOpenItem: noop, renderAction: () => null })); });
-    const still = shown();
-    await act(async () => { vi.advanceTimersByTime(30_000); });
-    expect(shown()).toBe(still);
-    await act(async () => root2.unmount());
-    host.remove();
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-  });
-
-  it("adds one slide per vendor the console offers, from the console's data: its name, its line, its artwork and a button to its products", () => {
-    const html = discover({ vendorSlides: [{ key: "vendor:harbor", consoleName: "Console \u00b7 Example Org", name: "Harbor Suite", line: "Service desk, monitoring and quoting", art: createElement("img", { "data-vendor-art": "", src: "https://cdn.example.test/harbor.svg" }), onGo: noop }] });
-    expect(html).toContain('data-featured-dot="3"');
-    expect((html.match(/data-featured-dot=/g) ?? []).length).toBe(4);
-    // with nothing curated to show first, the vendor's slide stands alone
-    const only = discover({ items: [], owned: ["Linear", "Slack", "Stripe"], vendorSlides: [{ key: "vendor:harbor", consoleName: "Console \u00b7 Example Org", name: "Harbor Suite", line: "Service desk", art: createElement("img", { "data-vendor-art": "" }), onGo: noop }] });
-    expect(only).toContain('data-featured-slide="vendor:harbor"');
-    expect(only).toMatch(/From Console · Example Org/);
-    expect(only).toContain("Harbor Suite");
-    expect(only).toContain('data-featured-vendor-go="vendor:harbor"');
-    expect(only).toContain("data-vendor-art");
-    expect(only).not.toContain("data-featured-dot");
+    expect(html).not.toContain("data-featured-banner");
+    expect(html).toContain('data-plugins-section="recommended"');
+    const shelf = html.slice(html.indexOf('data-plugins-section="recommended"'));
+    for (const name of ["Linear", "Slack", "Stripe"]) expect(shelf).toContain(name);
   });
 
   it("has no banner and no section when there is nothing to recommend", () => {
@@ -969,13 +938,15 @@ describe("#4453 (2026-11-16, the owner's references): Discover's cards, banner a
     expect(html).not.toContain('data-plugins-section="featured"');
   });
 
-  it("titles each section with its count in a small rounded badge and a Show all with an arrow", () => {
+  // [M-20261211-003, D-20261206-088] was "...a small rounded badge and a Show all with an arrow": the
+  // reference's section title, its count a grey number after it, "View all" in words at the right
+  it("titles each section with its count after it and View all at the right", () => {
     const many = buildPluginItems({
       featured: Array.from({ length: 12 }, (_, index) => ({ id: `app${index}`, name: `App ${index}`, description: "", url: `https://mcp${index}.example.net/mcp`, domain: `app${index}.example.net`, auth: "oauth", category: "productivity" })),
     });
     const html = discover({ items: many });
     expect(html).toMatch(/Productivity<\/h3><span[^>]*data-section-count="12"/);
-    expect(html).toMatch(/data-plugins-view-all="productivity"[^>]*>View all<svg/);
+    expect(html).toMatch(/data-plugins-view-all="productivity"[^>]*>View all<\/button>/);
   });
 
   it("Yours: a row is Discover's card in the same two-column grid, its category chip after the name, how it got there then what it does", () => {
@@ -986,7 +957,9 @@ describe("#4453 (2026-11-16, the owner's references): Discover's cards, banner a
     // one card and one grid for Yours and Discover (the owner: "le layout de discover doit etre le meme")
     expect(html).toContain("grid-cols-2");
     expect(html).toMatch(/data-installed-entry="[^"]*"/);
-    expect(html).toMatch(/class="group flex items-center gap-3 p-3 rounded-2xl border-\[0\.5px\][^"]*"[^>]*data-installed-entry/);
+    // [M-20261211-003] the reference's borderless row (a wash on hover), not a bordered card
+    expect(html).toMatch(/class="group flex min-w-0 items-center gap-3 px-3 py-3 rounded-2xl[^"]*hover:bg-ink\/\[0\.05\][^"]*"[^>]*data-installed-entry/);
+    expect(html).not.toMatch(/data-installed-entry[^>]*border-\[0\.5px\]/);
     expect(html).not.toContain("divide-y");
     expect(html).toMatch(/Reviewer<\/span><span[^>]*data-row-category[^>]*>Code<\/span>/);
     expect(html).toContain("Added by you · Reviews a pull request");
@@ -1049,8 +1022,9 @@ describe("#4453: filter and sort live inside the search field; the kinds and the
     const onTab = vi.fn();
     const onKind = vi.fn();
     await act(async () => {
+      // [M-20261211-003] the one search and its sort are the catalog's
       root.render(createElement(ConnectAppsView, {
-        tab: "installed", onTab, onKind, kind: "connectors", refreshing: false, onRefresh: noop, installed: "I", discover: "D",
+        tab: "discover", onTab, onKind, kind: "connectors", refreshing: false, onRefresh: noop, installed: "I", discover: "D",
         search: createElement(ConnectAppsSearchField, { query: "", onQuery: noop, groups: [], opened: new Set<never>(), active: -1, onActive: noop, onOpen: noop }),
         filterControl: createElement("button", { "data-test-filter": "", "data-plugins-filter-button": "" }, "F"),
         sortControl: createElement("button", { "data-test-sort": "", "data-plugins-sort-button": "" }, "S"),
@@ -1082,10 +1056,12 @@ describe("#4453: filter and sort live inside the search field; the kinds and the
     host.remove();
   });
 
-  it("the catalog page's back row returns to the one list", async () => {
-    const { host, root, onTab } = await mountView({ tab: "discover", home: "discover" });
+  // [M-20261211-003, D-20261206-088] was "the catalog page's back row returns to the one list": the
+  // catalog is the window's first view now; the manage page's back row returns to it
+  it("the manage page's back row returns to the catalog", async () => {
+    const { host, root, onTab } = await mountView({ tab: "installed" });
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-home]")!.click(); });
-    expect(onTab).toHaveBeenCalledWith("installed");
+    expect(onTab).toHaveBeenCalledWith("discover");
     await act(async () => root.unmount());
     host.remove();
   });

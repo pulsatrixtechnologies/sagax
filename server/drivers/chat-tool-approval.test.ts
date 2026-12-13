@@ -135,6 +135,25 @@ describe("Always allow this session", () => {
   });
 });
 
+describe("a refusal by an approval rule", () => {
+  it("records the rule as the decider, and a person's decline as the person", async () => {
+    // The document form card says "Refused by an approval rule." only when this source is auto.
+    // A deny with no source is the person's own decline. Recording every deny as the person is the bug.
+    const resolved = vi.fn();
+    const open = vi.fn();
+    const gate = createChatToolApproval({ signal: new AbortController().signal, open, resolved, openQuestion: vi.fn(), resolvedQuestion: vi.fn() });
+    const ruled = gate.ask("audit_write", "Write the fixture receipt");
+    expect(gate.answer(open.mock.calls[0][0].id, "deny", "Refused by the person's rule.", undefined, "auto")).toBe("rejected");
+    await expect(ruled).resolves.toBe(false);
+    expect(resolved).toHaveBeenLastCalledWith(expect.objectContaining({ tool: "audit_write" }), false, "auto");
+
+    const person = gate.ask("audit_write", "Write another receipt");
+    expect(gate.answer(open.mock.calls[1][0].id, "deny")).toBe("rejected");
+    await expect(person).resolves.toBe(false);
+    expect(resolved).toHaveBeenLastCalledWith(expect.objectContaining({ tool: "audit_write" }), false, "user");
+  });
+});
+
 describe("chat tool question lifecycle", () => {
   it("resolves the person's reply verbatim and registers before publishing", async () => {
     const reply = "The user answered your questions.\n\nQ: Ship the fixture?\nA: Yes";

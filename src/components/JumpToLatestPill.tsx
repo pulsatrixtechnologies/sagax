@@ -31,15 +31,21 @@ export function JumpToLatestPill({
     const measure = () => {
       frame = 0;
       const pill = ref.current;
-      const pane = pill?.offsetParent;
       const scroller = scrollRef.current;
-      if (!pill || !(pane instanceof HTMLElement) || !scroller) return;
+      if (!pill || !scroller) return;
+      const chips = scroller.querySelectorAll<HTMLElement>("[data-jump-pill-avoid]");
+      if (!chips.length) {
+        setPlace((current) => current.mode === "center" ? current : { mode: "center" });
+        return;
+      }
+      const pane = pill.offsetParent;
+      if (!(pane instanceof HTMLElement)) return;
       const paneBox = pane.getBoundingClientRect();
       const box = pill.getBoundingClientRect();
       const width = pill.offsetWidth || box.width;
       const left = paneBox.left + paneBox.width / 2 - width / 2;
       const view = scroller.getBoundingClientRect();
-      const obstacles = [...scroller.querySelectorAll<HTMLElement>("[data-jump-pill-avoid]")]
+      const obstacles = [...chips]
         .map((node) => node.getBoundingClientRect())
         .filter((rect) => rect.bottom > view.top && rect.top < view.bottom);
       const next = placeJumpPill({

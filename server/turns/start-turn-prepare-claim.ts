@@ -180,7 +180,7 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   directTurnDispatchClaims.set(state.threadId, { id: state.dispatchClaimId, botId: state.botId, threadId: state.threadId, phase: "setup", ...(state.warmOnly ? { warm: true } : {}) });
   directTurnBots.set(state.threadId, state.bot);
   beginInternalCapabilityGeneration(state.threadId, state.dispatchClaimId);
-  // Every turn a root (OpenMausBot beginTurn, #2204): the request's own
+  // Every turn a root (upstream beginTurn, #2204): the request's own
   // turn opens its root under the dispatch claim id, so the hand-offs it
   // makes, the cards it leaves and its end all key on it. A coordinated
   // turn runs its node instead, a card continuation runs the parked root

@@ -11,7 +11,8 @@ import { Link2, ShieldQuestion } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { openExternalLink } from "@/lib/app-links";
 import { capabilityLine } from "@/lib/page-capabilities-line";
-import { api, openBot, openThread, useStore } from "@/state/store";
+import { api, openBot, openThread } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { pageCapabilitiesAct, pageCapabilitiesAny } from "../../shared/page-capabilities";
 import { createCapabilityBroker, splitAddress, type CapabilityBroker, type PendingLink } from "../page-reader/capabilities";
 
@@ -20,7 +21,8 @@ import { createCapabilityBroker, splitAddress, type CapabilityBroker, type Pendi
  * (PREVIEW_CAP_RELAY_SOURCE): `preview` is that wrapper's iframe, `frame` the
  * page's own frame inside it (the open-link messages come from there). */
 export function usePageCapabilityBroker(input: { pageId: string; drawn: string; version?: number; preview(): HTMLIFrameElement | null; frame(): Window | null }): CapabilityBroker {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "groups", "selectedId");
+  const dispatch = useStoreDispatch();
   // the broker lives as long as the drawn version; it reads the app state as it is when asked
   const here = useRef(state);
   here.current = state;

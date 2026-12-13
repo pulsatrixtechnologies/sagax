@@ -140,7 +140,8 @@ function ConnectorsSummary({ data }: { data: ConnectorsData }) {
 
 function ConnectorsBody({ data, ctx }: { data: ConnectorsData; ctx: DevPodContext }) {
   const [all, setAll] = useState(false);
-  const manage = useCallback(() => ctx.dispatch({ type: "togglePlugins", open: true, botId: ctx.bot.id }), [ctx]);
+  // [M-20261211-003] "Manage" opens the manage page (Connections opens on the catalog)
+  const manage = useCallback(() => ctx.dispatch({ type: "togglePlugins", open: true, botId: ctx.bot.id, page: "manage" }), [ctx]);
   const rows: Array<TurnConnector & { account?: true }> = [
     ...(data.claudeAccount ? [{ name: t("devPods.connectors.claudeAccount"), source: "claude" as const, state: "connected" as const, account: true as const }] : []),
     ...data.connectors,

@@ -13,11 +13,15 @@ public struct PagePublishRef: Codable, Hashable, Sendable {
     public var pageId: String
     public var version: Int
     public var title: String
+    /// A page that refreshes itself (`artifactCard`): the card shows and
+    /// opens the page's last version, whatever `version` says.
+    public var latest = false
 
-    public init(pageId: String, version: Int, title: String) {
+    public init(pageId: String, version: Int, title: String, latest: Bool = false) {
         self.pageId = pageId
         self.version = version
         self.title = title
+        self.latest = latest
     }
 
     public init(from decoder: Decoder) throws {
@@ -57,9 +61,52 @@ public struct PagesPolicy: Decodable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey { case linkSharing, readerComments }
 }
 
+/// `Message.artifactCard` (shared/wire.ts): the row of a page that
+/// refreshes itself (M-20261210-003), patched in place as the bot changes
+/// it. `rev` counts its runs, not its versions. A field of another shape
+/// never loses the message: it decodes to an undrawable reference.
+public struct ArtifactCardRef: Codable, Hashable, Sendable {
+    public var artifactId: String
+    public var title: String
+    public var rev: Int
+
+    public init(artifactId: String, title: String, rev: Int) {
+        self.artifactId = artifactId
+        self.title = title
+        self.rev = rev
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try? decoder.container(keyedBy: CodingKeys.self)
+        artifactId = (try? values?.decodeIfPresent(String.self, forKey: .artifactId)) ?? ""
+        title = (try? values?.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        rev = (try? values?.decodeIfPresent(Int.self, forKey: .rev)) ?? 0
+    }
+
+    /// A page id the routes accept.
+    public var isDrawable: Bool { PublishedPagesRules.validID(artifactId) }
+
+    /// The same page card as any page (D-20261209-036), on the page's last
+    /// version once the page is read; `rev` only makes a patched row read
+    /// the page again.
+    public var pageRef: PagePublishRef {
+        PagePublishRef(pageId: artifactId, version: min(max(rev, 1), 9_999), title: title, latest: true)
+    }
+
+    private enum CodingKeys: String, CodingKey { case artifactId, title, rev }
+}
+
 public enum PagePublishCardRules {
     public enum State: String, Sendable {
         case proposed, published, declined, superseded
+    }
+
+    /// The version a card shows and opens: the one the bot proposed, or for a
+    /// page that refreshes itself its last version, as the page catalogue
+    /// numbers it (the registry's, M-20261210-003).
+    public static func shownVersion(page: PublishedPageSummary?, ref: PagePublishRef) -> Int {
+        guard ref.latest, let last = page?.versions.map(\.n).max() else { return ref.version }
+        return last
     }
 
     /// Where the proposed version stands. Nil while the version is not in

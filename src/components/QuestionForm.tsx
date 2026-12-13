@@ -16,7 +16,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Calendar, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { TimeField } from "@/components/TimeField";
 import { dateFieldLocale, formatDateField, t } from "@/lib/i18n";
+import { formatTimeOfDay, minutesOfClock } from "@/lib/time-of-day";
 import { plainPreviewText } from "@/lib/plain-preview";
 import {
   answeredAction,
@@ -31,7 +33,7 @@ import {
   type AskQuestion,
 } from "../../shared/ask-question";
 import { otherChoiceIndex } from "../../shared/other-choice";
-import { ASK_SMALL_PILL, returnFocusToComposer } from "./AskCard";
+import { ASK_SMALL_PILL, keyFromElsewhere, returnFocusToComposer } from "./AskCard";
 import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown } from "./CardMarkdown";
 import { ExpandableText } from "./ExpandableText";
@@ -96,6 +98,10 @@ export function durationLabel(value: string): string {
 function shownAnswer(question: AskQuestion, value: string): string {
   if (question.kind === "duration") return durationLabel(value);
   if (question.kind === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return formatDateField(value);
+  if (question.kind === "time") {
+    const minutes = minutesOfClock(value);
+    return minutes === undefined ? value : formatTimeOfDay(minutes);
+  }
   if (CHOICE_ROW(question)) {
     const { picked, rest } = picksInAnswer(value, question.options.map(optionKey));
     const labels = picked.map((key) => optionLabel(question, question.options.find((option) => optionKey(option) === key)!));
@@ -137,8 +143,10 @@ function RowControl({ question, draft, onChange, fieldId, canSend, onSend }: { q
       );
     case "date":
       return <DateField label={label} value={draft.value} onChange={(value) => onChange({ value })} />;
-    case "time": case "number":
-      return <input type={question.kind} {...(question.kind === "number" ? { inputMode: "decimal" as const } : {})} value={draft.value} aria-label={label} onChange={(event) => onChange({ value: event.target.value })} className={cn(SHEET_FIELD, question.kind === "number" ? "w-32 tabular-nums" : "w-40")} />;
+    case "time":
+      return <TimeField ariaLabel={label} value={draft.value} onChange={(value) => onChange({ value })} className="w-40" />;
+    case "number":
+      return <input type="number" inputMode="decimal" value={draft.value} aria-label={label} onChange={(event) => onChange({ value: event.target.value })} className={cn(SHEET_FIELD, "w-32 tabular-nums")} />;
     default:
       // text and long_text: the answer-in-words field of every question card
       // (it grows with what is typed; Enter sends once the form is complete)
@@ -320,7 +328,7 @@ function FormWizard({
       return rows.length ? <>{rows.map((row) => followUp(row, stepRows))}</> : null;
     };
     return (
-      <SheetChoices
+      <SheetChoices draftId={draftId}
         choices={choices}
         picked={draft.other ? [...draft.picked, OTHER_ROW] : draft.picked}
         multi={question.kind === "multi"}
@@ -361,7 +369,7 @@ function FormWizard({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.nativeEvent.isComposing) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.nativeEvent.isComposing || keyFromElsewhere(event)) return;
     const target = event.target as HTMLElement;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -575,7 +583,7 @@ export function QuestionForm({
         {contextLine && <ExpandableText text={contextLine} markdown draftId={draftId} className="-mt-1 mb-2.5 text-[13px] leading-snug text-ink-secondary" />}
         {checklist ? (
           <div data-form-list="" className="max-h-[360px] overflow-y-auto">
-            <SheetChoices
+            <SheetChoices draftId={draftId}
               choices={questions[0]!.options}
               picked={picksInAnswer(byQuestion[questions[0]!.question] === NOTHING_PICKED ? "" : byQuestion[questions[0]!.question] ?? "", questions[0]!.options.map(optionKey)).picked}
               multi settled quietPicked ariaLabel={questions[0]!.question} onPick={() => {}}
@@ -624,7 +632,7 @@ export function QuestionForm({
         <AskFactsTable facts={facts} className="-mt-1" />
         {contextLine && <div data-form-context=""><ExpandableText text={contextLine} markdown draftId={draftId} className="-mt-1 mb-2.5 text-[13px] leading-snug text-ink-secondary" /></div>}
         <div data-form-list="" className="max-h-[360px] overflow-y-auto">
-          <SheetChoices
+          <SheetChoices draftId={draftId}
             choices={only.options}
             picked={picked}
             multi

@@ -440,12 +440,12 @@ describe("the composer's model menu (2026-10-12)", () => {
       expect(rowIds(opened, "google")).toEqual(["gemini-pro"]);
     });
 
-    it("keeps a signed-out provider's known models marked unavailable", () => {
+    // New choices omit disconnected providers. The current account still explains its status below.
+    it("omits an unused signed-out provider from new choices", () => {
       fixture.instances = [signedIn(), gemini(false)];
       const opened = open(bot("claude", "claude-opus-5-5"), composer);
-      expect(sectionKeys(opened)).toEqual(["top", "anthropic", "google"]);
-      expect(rowIds(opened, "google")).toEqual(["gemini-pro"]);
-      expect(row(opened, "gemini-pro").props.unavailable).toBe("Signed out");
+      expect(sectionKeys(opened)).toEqual(["top", "anthropic"]);
+      expect(opened.html).not.toContain("gemini-pro");
     });
 
     it("keeps the model in use, checked, saying it does not respond", () => {

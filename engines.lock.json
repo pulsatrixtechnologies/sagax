@@ -42,8 +42,8 @@
       "drivers": ["piAgent"],
       "kind": "npm",
       "package": "@earendil-works/pi-coding-agent",
-      "version": "1.9.0",
-      "integrity": "sha512-ktE3RzkYPjKoxJAOU6cthRjE9BtRmEvhEB9LCPCyQBjZfQgflcBLCHV6bf+d+Ng2Rxm5rg+bkYuRkmDcgBH4oA==",
+      "version": "1.10.0",
+      "integrity": "sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg==",
       "bin": "pi",
       "license": "MIT",
       "redistributable": true
@@ -66,8 +66,8 @@
       "drivers": ["kimiAgent"],
       "kind": "npm",
       "package": "@moonshot-ai/kimi-code",
-      "version": "2.9.1",
-      "integrity": "sha512-v+bUdMBkeXyeLoG+19OVmtT8d2RsfJq7FH+giPi/YbjV/YzAfwtME4LddtCpldOL9JC6BTlFdqIvboenNWmflw==",
+      "version": "2.10.0",
+      "integrity": "sha512-hqoa3SDO6oWewpC+Li1DjdOurcwBApEGUrchKoooHBpYxxV9+1skkzPj3mXNZxHcrdq6mc/js2r2kzBN0xS7QA==",
       "installScripts": true,
       "bin": "kimi",
       "license": "MIT",
@@ -79,8 +79,8 @@
       "drivers": ["qwenAgent"],
       "kind": "npm",
       "package": "@qwen-code/qwen-code",
-      "version": "0.29.8",
-      "integrity": "sha512-EiRheXtFhJkaD2yMVuLO7pSMRuDuLdHLgxZTsTeAJhl3ARxiVQiVMSFxWnxTqVyobq3oTaMl9O9OuEAuZbywzw==",
+      "version": "0.29.10",
+      "integrity": "sha512-b7/t4Sc4fyNnCcZLp1gxcSGD2RVpQa9u0uiuw2IVmFCX2uTPzNKccyZEgyZeBOwfKnsOPFjSyNEvZtt4mWhWFQ==",
       "bin": "qwen",
       "license": "Apache-2.0",
       "redistributable": true
@@ -104,8 +104,8 @@
       "drivers": ["droidAgent"],
       "kind": "npm",
       "package": "@factory/cli",
-      "version": "1.30.0",
-      "integrity": "sha512-tjtvixX++v6Wm1HJsDxqo8iYCmEWvWevBNP8GSV4F7JIkCbYl9DFV365ALtqtGVRjYL+4fZC1/ougA0/1piWJA==",
+      "version": "1.33.0",
+      "integrity": "sha512-kldzA+vNyL+KzEUsTzLZK3sWgovF4KMwJQBFJkkTSuRyaMp/589/Zw/LbgMDOMEzwT9sR2OrpJtX3npoplaeZQ==",
       "installScripts": true,
       "bin": "droid",
       "license": "Factory proprietary (UNLICENSED)",
@@ -200,13 +200,13 @@
       "id": "copilot",
       "name": "GitHub Copilot CLI",
       "drivers": ["copilotAgent"],
-      "reason": "Added with the OpenMausBot engines port (#2226, native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
+      "reason": "Added with the upstream engines port (native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
     },
     {
       "id": "deepseek-harness",
       "name": "DeepSeek Harness (dsh)",
       "drivers": ["deepseekAgent"],
-      "reason": "Added with the OpenMausBot engines port (#2226, native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
+      "reason": "Added with the upstream engines port (native ACP); it is not verified to withhold its own shell and file tools (scripts/verify/dev/verify-org-host-tools.ts), so organization turns are refused (409 host_tools) and the server image does not carry it yet."
     },
     {
       "id": "vibe",

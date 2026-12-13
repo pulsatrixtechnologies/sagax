@@ -76,6 +76,15 @@ export function fromPageFrame(event: { source: unknown; origin: string }, frame:
   return Boolean(frame) && event.source === frame && event.origin === origin;
 }
 
+/** What a page's bridge says it subscribed to, in its hello (D-20261210-026):
+ * data sources and connectors, checked; null when the hello names none. Pure. */
+export function pageWatches(data: unknown): { data: Set<string>; connectors: Set<string> } | null {
+  const record = data && typeof data === "object" ? data as { watch?: unknown; watchConnectors?: unknown } : {};
+  if (!Array.isArray(record.watch) && !Array.isArray(record.watchConnectors)) return null;
+  const names = (list: unknown, ok: (name: unknown) => string | null) => new Set((Array.isArray(list) ? list : []).slice(0, 200).map(ok).filter((name): name is string => name !== null));
+  return { data: names(record.watch, (name) => parseDataEvent({ name })), connectors: names(record.watchConnectors, (name) => parseConnectorEvent({ name })) };
+}
+
 /** A live `data` event's source name, checked, or null. Pure. */
 export function parseDataEvent(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
@@ -185,12 +194,14 @@ export interface CapabilityBroker {
   /** A link the page asked to open through the wrapper's own bridge: true
    * when this took it (the reader is asked first), so the caller stops it. */
   guardOpen(event: { source: unknown; data: unknown }): boolean;
-  /** The live stream says a data source changed. */
-  dataChanged(name: string): void;
+  /** The live stream says a data source changed. True when the page
+   * watches it (it reads it again in place); false: only a redraw shows it. */
+  dataChanged(name: string): boolean;
   /** The live stream says a store collection changed (lot 3). */
   storeChanged(name: string): void;
-  /** The live stream says the page's schedule read this connector again (#6378). */
-  connectorChanged(name: string): void;
+  /** The live stream says the page's schedule read this connector again
+   * (#6378). True when the page watches it, as for dataChanged. */
+  connectorChanged(name: string): boolean;
   /** The window came back to focus. */
   refocused(): void;
   /** Answers a card; Allow and Always allow are ignored for CARD_GUARD_MS after it appeared (returns false). */
@@ -226,6 +237,8 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
   const links = new Set<string>();
   const refs = new Set<string>();
   const readNames = new Set<string>();
+  // what the page subscribed to, as its bridge says in its hello (D-20261210-026)
+  let watched: { data: Set<string>; connectors: Set<string> } = { data: new Set(), connectors: new Set() };
   const lastEvent = new Map<string, number>();
   let started: Promise<void> | null = null;
   let seq = 0;
@@ -388,6 +401,7 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
       if (!fromPageFrame(event, deps.frame(), typeof deps.frameOrigin === "function" ? deps.frameOrigin() : deps.frameOrigin)) return false;
       // the bridge started (or restarted): tell it the broker listens
       if (event.data && typeof event.data === "object" && (event.data as { type?: unknown; v?: unknown }).type === CAP_HELLO_MESSAGE && (event.data as { v?: unknown }).v === 1) {
+        watched = pageWatches(event.data) ?? watched;
         post({ type: CAP_READY_MESSAGE, taken: true });
         return true;
       }
@@ -532,8 +546,9 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
       return true;
     },
     dataChanged(name) {
-      if (!state.caps || !pageCapGranted(state.caps, "data.read", name)) return;
+      if (!state.caps || !pageCapGranted(state.caps, "data.read", name)) return false;
       post({ type: CAP_EVENT_MESSAGE, cap: "data", name });
+      return watched.data.has(name);
     },
     storeChanged(name) {
       if (!state.caps || !pageCapGranted(state.caps, "store.list", name)) return;
@@ -541,8 +556,9 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
     },
     connectorChanged(name) {
       const actionReads = name === "perspicax" && state.caps?.actions?.length;
-      if (!actionReads && !Object.hasOwn(state.caps?.connectors ?? {}, name)) return;
+      if (!actionReads && !Object.hasOwn(state.caps?.connectors ?? {}, name)) return false;
       post({ type: CAP_EVENT_MESSAGE, cap: "connector", name });
+      return watched.connectors.has(name);
     },
     refocused() {
       const at = now();

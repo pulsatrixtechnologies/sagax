@@ -8,6 +8,8 @@
  * server/store.ts; the wire projection is typed so a new server field
  * fails compilation until it is either declared here or explicitly listed
  * as server-private. */
+import type { WireTurnTiming } from "./wire-turn-timing.ts";
+export type { WireTurnTiming } from "./wire-turn-timing.ts";
 import type { Surface } from "./surface.ts";
 import type { SignInRequestCardData } from "./sign-in-request.ts";
 export type { Surface } from "./surface.ts";
@@ -61,7 +63,7 @@ import type { PlaceRow } from "./place-view.ts";
 import type { ModelRequestCardData } from "./model-request.ts";
 import type { RuleRequestCardData } from "./rule-request.ts";
 import type { SkillRequestCardData } from "./skill-request.ts";
-import type { QuestionRequestCardData } from "./ask-question.ts";
+import type { CardRecordTextsField, QuestionRequestCardData } from "./ask-question.ts";
 import type { RoutineRunCardData } from "./routine-run.ts";
 import type { WidgetPayload } from "./widget.ts";
 import type { AppPayload } from "./app.ts";
@@ -222,25 +224,6 @@ export interface CacheKeepWarmStatus {
   nextPingAt?: number;
   last?: { at: number; read: number; write: number; costUsd: number | null };
   stopped?: string;
-}
-
-/** The last turn of a conversation, in whole ms from the server's own marks
- * (server/turns/turn-trace.ts). Each field is there once its moment
- * happened. #4215: send to first word, where it went, and the total. */
-export interface WireTurnTiming {
-  /** the send arrived (or, when it did not wait for a warm-up, the person's
-   * message was stored) -> the turn was handed to the engine */
-  queueMs?: number;
-  /** handed to the engine -> the first answer text */
-  firstResponseMs?: number;
-  /** from the same start as queueMs -> the first answer text */
-  firstWordMs?: number;
-  /** handed to the engine -> the prompt reached it (an engine that says so) */
-  engineStartMs?: number;
-  /** whether that engine was already running (warm) or started (cold) */
-  engineStart?: "warm" | "cold";
-  /** from the same start as queueMs -> the turn ended */
-  totalMs?: number;
 }
 
 export interface WireTask {
@@ -1271,8 +1254,8 @@ export interface WireMessage extends WaitLineField {
   /** Cleared only after verified settlement of the request and its dependencies, including across restarts. */
   requestPending?: boolean;
   requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
-  /** The last assistant text item from a settled provider turn. */
-  turnTerminal?: boolean;
+  turnTerminal?: boolean; // The last assistant text item from a settled provider turn.
+  followUpSuggestions?: string[]; // Presentation metadata, separate from the reply text.
   /** Set on the reply of a request whose computer steps were saved (`learned`)
    * or that was answered from saved steps with no AI (`replayed`). Clients
    * that do not know it ignore it. */
@@ -1427,7 +1410,7 @@ export function nextOpenThread<T extends OpenThreadCandidate>(tasks: readonly T[
   return [listed, open, own].map((candidates) => orderedThreadList(candidates)[0]).find((task) => task !== undefined);
 }
 
-export interface OptionCardData extends WaitCardField {
+export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** Server-linked view of a teammate's card in the human initiating chat.
    * Answers resolve to this original message before any permission checks. */
   approvalOrigin?: { threadId: string; messageId: string; requestId: string; allowKey?: string;
@@ -1866,8 +1849,8 @@ export interface WireGroup extends GroupPicture {
   working: boolean;
   /** Each bot in the room as every person in it sees it (name, label,
    * look), whoever owns it: never its settings or other threads. Computed
-   * at projection time (shared/bot-public-profile.ts). */
-  memberProfiles?: BotPublicProfile[];
+   * at projection time (shared/bot-public-profile.ts). */ memberProfiles?: BotPublicProfile[];
+  /** #7048: whether each member's engine opens pictures, computed server-side from the engine it runs on (shared/room-member-engines.ts); only the boolean goes on the wire. */ memberImageSupport?: import("./room-member-engines.ts").RoomMemberImageSupport;
   /** A direct-message channel's turn ceiling. Null on the wire means the
    * global group limit. Channel conversations store theirs on each task. */
   turnTimeoutMinutes?: number | null;
@@ -1977,8 +1960,8 @@ export type ServerFrame =
   | { kind: "routine.run"; run: RoutineRun }
   /** A cloud coding agent record changed (server/cloud-agents/manager.ts). */
   | { kind: "cloud.agent"; botId: string; item: CloudAgentWireItem }
-  /** A bot's artifacts changed (server/artifacts/artifacts.ts): ids only, fetch again. */
-  | ArtifactsFrame
+  /** A bot's artifacts changed (server/artifacts/artifacts.ts), or a page (shared/page-changed.ts): ids only, fetch again. */
+  | ArtifactsFrame | import("./page-changed.ts").PageChangedFrame
   /** A bot's task list changed (server/bots/bot-task-list.ts): ids only, fetch again. */
   | BotTasksFrame
   /** #3461: an orchestrator's hand-overs changed state (shared/team-work.ts): ids only, fetch again. */

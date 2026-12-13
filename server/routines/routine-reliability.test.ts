@@ -365,3 +365,13 @@ describe("routine reliability in an isolated journal", () => {
     expect(h.manager.getRoutine(h.routine.id)?.requires).toBeUndefined();
   });
 });
+
+it("checks existence without counting busy threads when validating a routine", () => {
+  const botState = vi.fn(() => "busy" as const);
+  const botPresent = vi.fn(() => true);
+  const { manager, routine } = fixture({ botState, botPresent });
+  expect(botPresent).toHaveBeenCalledWith(routine.botId);
+  expect(botState).not.toHaveBeenCalled();
+  botPresent.mockReturnValue(false);
+  expect(() => manager.update(routine.id, { name: "Fern review" })).toThrow(/no longer exists/);
+});

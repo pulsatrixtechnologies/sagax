@@ -14,6 +14,7 @@ import { PASS, type RouteContext } from "./table.ts";
 import type { Message } from "../store.ts";
 import { postDocumentForm } from "../widgets/document-form.ts";
 import { postComparison, settleColumn } from "../widgets/comparison.ts";
+import { comparisonLabels } from "../../shared/widget-comparison.ts";
 import { widgetActions } from "../../shared/widget.ts";
 
 type Sent = { status: number; body: unknown };
@@ -140,6 +141,20 @@ describe("createBotsMessagesRoutes", () => {
         ...over,
       });
     }
+
+    it.each(["/api/threads/work/respond", "/api/bots/worker/respond"])("%s checks access before reporting replacement", async path => {
+      const answerNote = "Replaced by a newer question";
+      const deps = approvalDeps({
+        requestedTaskBot: () => ({ ...bot, id: "worker", threadId: "work" }),
+        store: { ...baseDeps().store, messagesFor: () => [{ card: { requestId: "old", expired: true, answerNote } }] },
+        cardAnswerRefusal: vi.fn().mockReturnValueOnce("Not addressed to you").mockReturnValue(null),
+      });
+      const body = { threadId: "work", requestId: "old", behavior: "answer" };
+      expect((await call(deps, { path, body })).sent).toEqual({ status: 403, body: { error: "Not addressed to you" } });
+      expect((await call(deps, { path, body })).sent).toEqual({ status: 409, body: { error: answerNote } });
+      expect(deps.saveOwnerRuleFromCard).not.toHaveBeenCalled();
+      expect(deps.answerRequest).not.toHaveBeenCalled();
+    });
 
     it.each(["/api/threads/t1/respond", "/api/bots/b1/respond"])("%s answers through the original owner, key, rule and engine checks", async path => {
       const deps = approvalDeps();
@@ -427,9 +442,12 @@ describe("createBotsMessagesRoutes", () => {
 
     it("never reads a thread that is not this bot's: the answer stays the column's share", async () => {
       const { deps, rows, press } = compareDeps("t-foreign");
+      const reads = vi.spyOn(deps.store, "messagesFor");
       const result = await call(deps, { body: press });
       expect(result.sent?.status).toBe(200);
-      expect(rows.get("t1")![0]!.text).toBe(cut);
+      expect(reads.mock.calls.map(([threadId]) => threadId)).not.toContain("t-foreign");
+      // Keep the card's shortened note so the next turn knows the answer is incomplete (#7213).
+      expect(rows.get("t1")![0]!.text).toBe(`${cut}\n\n${comparisonLabels(false).shortened}`);
     });
   });
 });

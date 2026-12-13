@@ -3,7 +3,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { comparisonRoot, type ComparisonColumn } from "../../../shared/widget-comparison";
+import { comparisonLabels, comparisonRoot, type ComparisonColumn } from "../../../shared/widget-comparison";
 import { widgetActions } from "../../../shared/widget";
 import { WidgetComparison } from "./WidgetComparison";
 import { WidgetFormProvider, type WidgetForm } from "./WidgetControls";
@@ -80,6 +80,8 @@ describe("WidgetComparison", () => {
     expect(open).toContain("The beginning");
     expect(open).not.toContain("and the end");
     expect(open).toContain("shortened");
+    // the note on the card is the sentence a cut answer keeps for the next turn
+    expect(open).toContain(comparisonLabels(false).shortened);
     const kept = render(cut, { preferred: "run1" }, { label: "Preferred answer" }, "The beginning and the end");
     expect(kept).toContain("The beginning and the end");
     expect(kept).not.toContain("shortened");

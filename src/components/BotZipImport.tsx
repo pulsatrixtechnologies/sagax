@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FileArchive, Loader2, X } from "lucide-react";
 
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { t, activeLocale } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -42,7 +42,7 @@ export function BotZipImportPanel({ onImported, onCancel, autoFocus = false, fil
   /** Shown under the preview (what could not come over). */
   extra?: ReactNode;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const input = useRef<HTMLInputElement>(null);
   const [staged, setStaged] = useState<StagedBotZip | null>(null);
   const [busy, setBusy] = useState<"upload" | "preview" | "import" | null>(null);

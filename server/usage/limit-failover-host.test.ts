@@ -319,7 +319,7 @@ describe("a turn its engine's limit refused", () => {
     expect(w.state.lines[0]!.line).toMatchObject({ kind: "switched", resetsAt: w.clock.now + 5 * 60_000 });
   });
 
-  // port de OpenMausBot #3213: a model's own weekly window does not hold the
+  // port de l'amont: a model's own weekly window does not hold the
   // whole engine for the payer's other models. Extra-usage (credits + model
   // scope) is D-20261130-040: same-account move or the credit line, covered below.
   it("takes the turn over without holding the engine when the refusal binds only its model", async () => {
@@ -619,6 +619,46 @@ describe("a turn its engine's limit refused", () => {
     expect(own.state.lines.at(-1)!.line).not.toHaveProperty("owner");
   });
 
+  it("names the payer on a message and a move that wait for that payer's reset", async () => {
+    const waiting = world({ allowed: ["claude"] });
+    waiting.host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: A, payer: "ada", at: waiting.clock.now,
+    });
+    waiting.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: LIMIT });
+    await waiting.host.idle();
+    expect(waiting.store.resumes()).toEqual([expect.objectContaining({ kind: "message", messageId: "m1", payer: "ada" })]);
+
+    const moved = world();
+    moved.host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: A, payer: "ada", at: moved.clock.now,
+    });
+    moved.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: LIMIT });
+    await moved.host.idle();
+    expect(moved.store.failover("bot", "thread")).toMatchObject({ payer: "ada" });
+  });
+
+  // The organization pays, so the dispatch key stays the member while the
+  // clock is the shared one. Releasing the member id leaves the block and
+  // the message. Releasing the shared clock clears that block only.
+  it("releases a shared clock stored beside the member's dispatch key", async () => {
+    const shared = world({ allowed: ["claude"] });
+    shared.host.noteDispatch("thread", {
+      botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: A, payer: "ada", scope: "server", at: shared.clock.now,
+    });
+    shared.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: LIMIT });
+    await shared.host.idle();
+    const sharedReset = shared.clock.now + 2 * 3_600_000;
+    expect(shared.store.resumes()).toEqual([expect.objectContaining({ kind: "message", messageId: "m1", payer: "ada", scope: "server" })]);
+    expect(shared.store.blockedUntil("ada", "claude")).toBe(sharedReset);
+    shared.store.block("nimbus", "claude", sharedReset, false, "person:nimbus");
+    expect(shared.store.recoverHold("claude", sharedReset, "ada")).toBe(0);
+    expect(shared.store.blockedUntil("ada", "claude")).toBe(sharedReset);
+    expect(shared.store.recoverHold("claude", sharedReset, "server")).toBe(1);
+    expect(shared.store.blockedUntil("ada", "claude")).toBeNull();
+    expect(shared.store.blockedUntil("nimbus", "claude")).toBe(sharedReset);
+    expect(shared.store.takeDue().map((row) => row.kind === "message" ? row.messageId : row.routineId)).toEqual(["m1"]);
+  });
+
   it("with no engine left, says so and sends the message again on its own engine once the limit resets", async () => {
     const w = world({ allowed: ["claude"] });
     w.host.start();
@@ -761,6 +801,37 @@ describe("the next turn", () => {
     await w.host.beforeTurn("bot", "thread", undefined);
     expect(w.state.selection).toEqual(A);
   });
+  it("sends the next turn home when a fresh reading shows room and the payer block still names the old reset", () => {
+    const w = world();
+    const reset = w.clock.now + 5 * 3_600_000;
+    w.store.record({
+      botId: "bot", threadId: "thread", from: A, to: B, resetsAt: w.clock.now - w.store.afterResetMs, at: w.clock.now, payer: "server",
+    });
+    w.store.block("server", "claude", reset);
+    w.state.selection = { ...B };
+    w.deps.planUsedPercent = (_payer, id) => id === "claude" ? 20 : null;
+    w.deps.planLimitUntil = () => null;
+    expect(w.host.beforeTurn("bot", "thread", undefined)).toBeNull();
+    expect(w.state.selection).toEqual(A);
+    expect(w.store.blockedUntil("server", "claude")).toBeNull();
+    expect(w.state.lines.at(-1)).toEqual({ threadId: "thread", line: { kind: "back", engine: "Claude" } });
+  });
+
+  it("keeps the backup when a fresh reading still shows that payer's plan spent", () => {
+    const w = world();
+    const reset = w.clock.now + 5 * 3_600_000;
+    w.store.record({
+      botId: "bot", threadId: "thread", from: A, to: B, resetsAt: w.clock.now - w.store.afterResetMs, at: w.clock.now, payer: "server",
+    });
+    w.store.block("server", "claude", reset);
+    w.state.selection = { ...B };
+    w.deps.planUsedPercent = (_payer, id) => id === "claude" ? 100 : null;
+    w.deps.planLimitUntil = (_payer, id) => id === "claude" ? reset : null;
+    expect(w.host.beforeTurn("bot", "thread", undefined)).toBeNull();
+    expect(w.state.selection).toEqual(B);
+    expect(w.store.blockedUntil("server", "claude")).toBe(reset);
+  });
+
   it("goes back to the engine the thread was on once the reset has passed, with one line", async () => {
     const w = world();
     w.dispatch();
@@ -825,7 +896,7 @@ describe("a local model and a backup the person cannot use", () => {
     }
   });
 
-  it("still takes over when a local server says plainly that its quota is spent", async () => {
+  it("holds for engines marked local only when the server says plainly that its quota is spent", async () => {
     const w = world();
     localDispatch(w);
     expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: "insufficient_quota: you exceeded your current quota" })).toBe(true);
@@ -863,7 +934,7 @@ describe("a local model and a backup the person cannot use", () => {
 // account of it: the engine's limit never moves it, its failure never holds or moves anything onto a cloud
 // account, and its reply never clears the engine's hold.
 describe("a model of a computer listed under a held engine", () => {
-  const ON_COMPUTER: ModelSelection = { instanceId: "claude", model: "demo-desk::demo-local-7b" };
+  const ON_COMPUTER: ModelSelection = { instanceId: "claude", model: "deskab12cd::demo-local-7b" };
   const computerDispatch = (w: ReturnType<typeof world>) => w.host.noteDispatch("thread", {
     botId: "bot", engine: { instanceId: "claude", driverKind: "claudeAgent" }, selection: ON_COMPUTER, payer: "server", at: w.clock.now, local: true,
   });
@@ -1558,6 +1629,120 @@ describe("a turn whose backup standing in for the conversation's own engine is r
     w.host.stop();
   });
 
+  // Both plans are spent. The message waits on whichever engine resets first,
+  // and the clock stored beside it is that engine's. The shared plan resets
+  // in two hours and the personal backup in four: releasing the shared clock
+  // makes the one message due. The other order waits on the backup, and only
+  // that backup's clock starts it.
+  it("stores the clock of the engine the message waits on, in either order", async () => {
+    const member = "ada";
+    const shared = "server";
+    const personal = "person:ada";
+    const limitIn = (hours: number) => `You've hit your usage limit. Try again in ${hours} hours.`;
+    const spent = async (homeHours: number, backupHours: number) => {
+      const w = world({ allowed: ["claude", "codex"] });
+      const note = (selection: ModelSelection, scope: string) => w.host.noteDispatch("thread", {
+        botId: "bot", engine: { instanceId: selection.instanceId, driverKind: DRIVERS[selection.instanceId]! },
+        selection, payer: member, scope, at: w.clock.now,
+      });
+      note(A, shared);
+      w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: limitIn(homeHours) });
+      await w.host.idle();
+      expect(w.state.selection).toEqual(B);
+      w.state.request = { messageId: "m1", turnId: "turn-2", origin: { kind: "user" } };
+      note(B, personal);
+      w.host.turnFailed({ threadId: "thread", turnId: "turn-2", cause: limitIn(backupHours) });
+      await w.host.idle();
+      return w;
+    };
+    const due = (w: ReturnType<typeof world>) => w.store.takeDue().map((row) => row.kind === "message" ? row.messageId : row.routineId);
+
+    const homeFirst = await spent(2, 4);
+    const homeUntil = homeFirst.store.blockedUntil(member, "claude");
+    expect(homeUntil).toBe(homeFirst.clock.now + 2 * HOUR);
+    expect(homeFirst.store.resumes()).toEqual([expect.objectContaining({
+      kind: "message", messageId: "m1", engine: "claude", payer: member, scope: shared, at: homeUntil! + homeFirst.store.afterResetMs,
+    })]);
+    expect(homeFirst.store.recoverHold("claude", homeUntil!, shared)).toBe(2);
+    expect(homeFirst.store.blockedUntil(member, "claude")).toBeNull();
+    expect(homeFirst.store.blockedUntil(member, "codex")).toBe(homeFirst.clock.now + 4 * HOUR);
+    expect(due(homeFirst)).toEqual(["m1"]);
+
+    const backupFirst = await spent(4, 2);
+    const backupUntil = backupFirst.store.blockedUntil(member, "codex");
+    const orgUntil = backupFirst.store.blockedUntil(member, "claude");
+    expect(backupUntil).toBe(backupFirst.clock.now + 2 * HOUR);
+    expect(orgUntil).toBe(backupFirst.clock.now + 4 * HOUR);
+    expect(backupFirst.store.resumes()).toEqual([expect.objectContaining({
+      kind: "message", messageId: "m1", engine: "codex", payer: member, scope: personal, at: backupUntil! + backupFirst.store.afterResetMs,
+    })]);
+    expect(backupFirst.store.recoverHold("claude", orgUntil!, shared)).toBe(1);
+    expect(due(backupFirst)).toEqual([]);
+    expect(backupFirst.store.resumes().map((row) => row.kind === "message" ? row.messageId : row.routineId)).toEqual(["m1"]);
+    expect(backupFirst.store.recoverHold("codex", backupUntil!, member)).toBe(1);
+    expect(due(backupFirst)).toEqual(["m1"]);
+  });
+
+  // A routine always returns to the engine the thread started on, so it does
+  // not follow whichever plan resets first. The clock stored beside that
+  // return is the home engine's. The shared plan resets in two hours and the
+  // personal backup in four: releasing the shared clock early makes the one
+  // routine due, and the personal block stays. The other order still waits
+  // on the home engine; only that home clock starts it.
+  it("schedules a routine on the home engine with that engine's clock, in either order", async () => {
+    const member = "ada";
+    const shared = "server";
+    const personal = "person:ada";
+    const limitIn = (hours: number) => `You've hit your usage limit. Try again in ${hours} hours.`;
+    const spent = async (homeHours: number, backupHours: number) => {
+      const w = world({ allowed: ["claude", "codex"] });
+      const note = (selection: ModelSelection, scope: string) => w.host.noteDispatch("thread", {
+        botId: "bot", engine: { instanceId: selection.instanceId, driverKind: DRIVERS[selection.instanceId]! },
+        selection, payer: member, scope, at: w.clock.now,
+      });
+      w.state.request = undefined;
+      note(A, shared);
+      expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: limitIn(homeHours), routineRun: { id: "run-1", routineId: "routine" } })).toBe(true);
+      await w.host.idle();
+      expect(w.state.selection).toEqual(B);
+      note(B, personal);
+      expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-2", cause: limitIn(backupHours), routineRun: { id: "run-2", routineId: "routine" } })).toBe(true);
+      await w.host.idle();
+      return w;
+    };
+    const due = (w: ReturnType<typeof world>) => w.store.takeDue().map((row) => row.kind === "routine" ? row.routineId : row.messageId);
+
+    const homeFirst = await spent(2, 4);
+    const homeUntil = homeFirst.store.blockedUntil(member, "claude");
+    const personalUntil = homeFirst.store.blockedUntil(member, "codex");
+    expect(homeUntil).toBe(homeFirst.clock.now + 2 * HOUR);
+    expect(personalUntil).toBe(homeFirst.clock.now + 4 * HOUR);
+    expect(homeFirst.store.failover("bot", "thread")).toMatchObject({ from: A, payer: member, scope: shared });
+    expect(homeFirst.store.resumes()).toEqual([expect.objectContaining({
+      kind: "routine", routineId: "routine", engine: "claude", payer: member, scope: shared, at: homeUntil! + homeFirst.store.afterResetMs,
+    })]);
+    expect(homeFirst.store.recoverHold("claude", homeUntil!, shared)).toBe(2);
+    expect(homeFirst.store.blockedUntil(member, "claude")).toBeNull();
+    expect(homeFirst.store.blockedUntil(member, "codex")).toBe(personalUntil);
+    expect(due(homeFirst)).toEqual(["routine"]);
+
+    const backupFirst = await spent(4, 2);
+    const backupUntil = backupFirst.store.blockedUntil(member, "codex");
+    const orgUntil = backupFirst.store.blockedUntil(member, "claude");
+    expect(backupUntil).toBe(backupFirst.clock.now + 2 * HOUR);
+    expect(orgUntil).toBe(backupFirst.clock.now + 4 * HOUR);
+    expect(backupFirst.store.resumes()).toEqual([expect.objectContaining({
+      kind: "routine", routineId: "routine", engine: "claude", payer: member, scope: shared, at: orgUntil! + backupFirst.store.afterResetMs,
+    })]);
+    expect(backupFirst.store.recoverHold("codex", backupUntil!, member)).toBe(0);
+    expect(due(backupFirst)).toEqual([]);
+    expect(backupFirst.store.blockedUntil(member, "claude")).toBe(orgUntil);
+    expect(backupFirst.store.resumes().map((row) => row.kind === "routine" ? row.routineId : row.messageId)).toEqual(["routine"]);
+    expect(backupFirst.store.recoverHold("claude", orgUntil!, shared)).toBe(2);
+    expect(backupFirst.store.blockedUntil(member, "claude")).toBeNull();
+    expect(due(backupFirst)).toEqual(["routine"]);
+  });
+
   it("says the conversation's own engine gave no reset time when its return is only Sagax's estimate", async () => {
     const switching = world();
     await onStandIn(switching, { first: "You've hit your usage limit." });
@@ -1962,7 +2147,7 @@ describe("extra-usage model-scope refusal (D-20261130-040)", () => {
 });
 
 describe("pre-work peer usage failover", () => {
-  it.each(["none", "tool", "reply", "stopped"] as const)("resends only a pristine active request (%s)", async (work) => {
+  it.each(["none", "tool", "reply", "completed", "image", "stopped"] as const)("resends an active request only before side effects (%s)", async (work) => {
     const { host, state, clock } = world({ preferred: [{ instanceId: B.instanceId, model: B.model }] });
     state.request = { turnId: "peer-turn", stopped: work === "stopped", origin: { kind: "outside" } };
     const selections: ModelSelection[] = [];
@@ -1970,16 +2155,20 @@ describe("pre-work peer usage failover", () => {
     host.noteDispatch("chat", { ...dispatch, peerRetry: async (selection) => { selections.push(selection); return true; } });
     const event = { eventId: "fixture", provider: "claudeAgent" as const, threadId: "chat", turnId: "peer-turn", createdAt: new Date(clock.now).toISOString() };
     host.observePeer({ ...event, type: "turn.started" });
+    // Reply prose is safe to repeat. A tool or an image is already delivered work.
+    const retryable = work === "none" || work === "reply" || work === "completed";
+    if (work === "completed") host.observePeer({ ...event, type: "item.completed", itemType: "assistant_text", text: "Checking now" });
+    if (work === "image") host.observePeer({ ...event, type: "item.completed", itemType: "assistant_image", data: "demo" });
     if (work === "tool") host.observePeer({ ...event, type: "item.started", itemType: "tool" });
     if (work === "reply") host.observePeer({ ...event, type: "content.delta", streamKind: "assistant_text", delta: "Already working" });
-    expect(host.turnFailed({ threadId: "chat", turnId: "peer-turn", cause: LIMIT })).toBe(work === "none");
-    if (work === "none") await expect(host.peerResendOf("chat", "peer-turn")).resolves.toBe(true);
+    expect(host.turnFailed({ threadId: "chat", turnId: "peer-turn", cause: LIMIT })).toBe(retryable);
+    if (retryable) await expect(host.peerResendOf("chat", "peer-turn")).resolves.toBe(true);
     await host.idle();
-    expect(selections).toEqual(work === "none" ? [B] : []);
+    expect(selections).toEqual(retryable ? [B] : []);
     expect(state.selection).toEqual(A);
     expect(state.lines).toEqual([]);
     expect(state.resent).toEqual([]);
-    if (work === "none") {
+    if (retryable) {
       host.noteDispatch("chat", { ...dispatch, selection: B, engine: { instanceId: B.instanceId, driverKind: "codex" } });
       expect(host.turnFailed({ threadId: "chat", turnId: "backup-turn", cause: LIMIT })).toBe(false);
     }

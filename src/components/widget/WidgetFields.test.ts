@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BotEditorStore, type Message, type useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
+import { formatTimeOfDay } from "@/lib/time-of-day";
 import { WIDGET_SAMPLES } from "../../../shared/widget-samples";
 import { dayList, parseWidgetInput, type WidgetNode, type WidgetRoot } from "../../../shared/widget";
 import { WidgetMessage } from "./WidgetMessage";
@@ -106,7 +107,8 @@ describe("TimePicker", () => {
     expect(widgetTimeSlots(node({}))).toHaveLength(96);
     expect(widgetTime("8:05")).toBe("08:05");
     expect(widgetTime("24:00")).toBe("");
-    expect(widgetTimeLabel("13:30")).toMatch(/1:30|13:30/);
+    // The select-only list uses the same words as the typed field.
+    expect(widgetTimeLabel("13:30")).toBe(formatTimeOfDay(13 * 60 + 30));
   });
 
   it("opens on the time it holds, walks the list from the keyboard, and sends HH:MM", async () => {

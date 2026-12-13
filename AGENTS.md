@@ -21,7 +21,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to the original OpenMausBot project or any other upstream.
+- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to the original upstream project or any other upstream.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
 - The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
@@ -149,7 +149,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - At the spending cap, voice from a local source goes on through the person's own computer or a computer shared with them. Paid voice stays blocked (D-20261202-015, D-20261203-023).
 - A desktop or web call with a selected computer or compatible speech server uses that source through the bot conversation, with one notice if the source is unreachable and the call switches to the realtime voice (2026-12-04, #6312).
 - Never show a message's content on the car's screen (2026-10-30).
-- CarPlay template changes wait for acknowledgment or visible stack changes. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #6008).
+- CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #5989, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
 - Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
 - Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`). Typing dots cover the push-to-talk wait.

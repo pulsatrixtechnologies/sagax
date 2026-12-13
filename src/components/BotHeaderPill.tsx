@@ -59,7 +59,7 @@ export const CHAT_PILL_AVATAR_PX = 24;
  * the primary ink, as the reference. */
 export const CHAT_PILL_TEXT_CLASS = "text-[14px] font-medium leading-5 text-ink";
 /** The pill as a button: the round controls' hover wash and the focus ring. */
-export const CHAT_PILL_HOVER = "transition-colors duration-[120ms] ease-out hover:bg-circle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+export const CHAT_PILL_HOVER = "transition-colors duration-micro ease-out-quint hover:bg-circle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 /** The pill in a window's header (CodingChat, ExchangeSheet): the same pill
  * as the bot chat; a button that toggles the bot panel when the window sits
@@ -154,7 +154,7 @@ export function BotHeaderPill({ name, label, panelOpen, onToggle, avatar, group 
         strokeWidth={2}
         aria-hidden="true"
         className={cn(
-          "-ml-2 w-0 shrink-0 text-ink-tertiary opacity-0 transition-[width,margin,opacity] duration-[160ms] ease-out motion-reduce:transition-none",
+          "-ml-2 w-0 shrink-0 text-ink-tertiary opacity-0 transition-[width,margin,opacity] duration-micro ease-out-quint motion-reduce:transition-none",
           !panelOpen && "touch:ml-0 touch:w-3 touch:opacity-100 group-hover/pill:ml-0 group-hover/pill:w-3 group-hover/pill:opacity-100 group-focus-visible/pill:ml-0 group-focus-visible/pill:w-3 group-focus-visible/pill:opacity-100",
         )}
       />

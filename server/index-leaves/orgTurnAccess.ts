@@ -2,6 +2,7 @@
 /** orgTurnAccess (#1388). Pure move from server/index.ts. */
 import { materializeEngineAccess, turnPayer } from "../engines/engine-credentials.ts";
 import { soloPiTurnAccess } from "../pi-own-model-servers-access.ts";
+import { localRowAccess } from "../engines/engine-folder-access.ts";
 import { claudeAccessUsable } from "../engines/claude-subscription-refresh.ts";
 import { codexOAuthFrom, renewWithCli } from "../cloud-agents/subscription-access.ts";
 import { readFileSync } from "node:fs";
@@ -19,7 +20,9 @@ async function resolveBotEngineAccess(host: Host, bot: BotRecord, instance: { in
   // when they differ) has no key to fetch; it still runs in a pi home of its
   // person's own, never the server's shared one (piLocalTurnAccess).
   // #2024: so does a Perspicax model server's, whose key comes with it.
-  if (host.piLocalModel({ instanceId: instance.instanceId, model })) return { access: host.withPiModelServers(host.piLocalTurnAccess(bot, speaker), instance, bot, speaker), ranOn: undefined };
+  // withPiModelServers is async: awaited here, or a one-shot reads a pending
+  // value as its access and runs on this server's own sign-in (D-20261210-017)
+  if (host.piLocalModel({ instanceId: instance.instanceId, model })) return { access: await host.withPiModelServers(host.piLocalTurnAccess(bot, speaker), instance, bot, speaker), ranOn: undefined };
   const input = host.orgEngineInput(bot, instance, speaker);
   const policy = await host.credentialPolicyFor?.(threadId, turnPayer(input).principalId, bot.id);
   const governedInput = policy ? { ...input, policy } : input;
@@ -27,16 +30,21 @@ async function resolveBotEngineAccess(host: Host, bot: BotRecord, instance: { in
     ? host.resolveGovernedEngineAccess(governedInput)
     : { plan: resolveEngineAccess(governedInput), decision: null };
   if (governed.decision) host.auditCredentialDecision?.(threadId, bot.id, governed.decision, speaker);
-  const outcome = await materializeEngineAccess(governedInput, governed.plan, engineAccessDeps(host,
-    // the turn's own sign-in on this engine (a second Grok account runs in its own folder)
-    host.turnSlotFor(bot, instance)));
+  // the turn's own sign-in on this engine (a second Grok account runs in its own folder)
+  const deps = engineAccessDeps(host, host.turnSlotFor(bot, instance));
+  // [D-20261210-021] a turn on a model of a computer whose payer's sign-in
+  // expired runs from that payer's own folder of the engine, on no account.
+  // A one-shot (no thread) keeps its refusal: Claude's runs its own model.
+  const local = threadId ? localRowAccess(governed.plan, input.instance, model, deps.loginDir) : null;
+  if (local) return { access: local, ranOn: undefined };
+  const outcome = await materializeEngineAccess(governedInput, governed.plan, deps);
   if (!outcome.ok) throw new host.EngineAccessLost(outcome.plan ? host.orgRefusalOf(outcome.plan, speaker) : { reason: outcome.reason }, outcome.detail);
   const { plan } = outcome;
   const provider = plan.provider;
   const payerSub = plan.payerPrincipalId ? (plan.payer === "owner" ? input.owner.sub : input.person?.(plan.payerPrincipalId)?.sub) : undefined;
   if (threadId && plan.credential?.ok) host.noteCredentialServed?.(bot.id, threadId, plan.credential);
   return {
-    access: host.withPiModelServers(outcome.access, instance, bot, speaker),
+    access: await host.withPiModelServers(outcome.access, instance, bot, speaker),
     ranOn: {
       // D-20261207-039: a turn on an organization account for bots runs from
       // a sign-in folder (access.via subscription) and is recorded as org-account
@@ -131,7 +139,9 @@ async function orgTurnAccess(threadId: string, bot: BotRecord, instance: { insta
   const host = getHost();
   if (host.IDENTITY.kind !== "perspicax") return undefined;
   const { access, ranOn } = await resolveBotEngineAccess(host, bot, instance, speaker, model, threadId);
+  // a turn on no account (a local model) records none, never the last turn's
   if (ranOn) host.turnAccessByThread.set(threadId, ranOn);
+  else host.turnAccessByThread.delete(threadId);
   return access;
 
 }

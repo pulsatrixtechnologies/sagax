@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Headless captures of the docked browser panel and the artifact side panel
- * beside the real chat header (M-20261127-179): src/gallery/screen-panel.html
- * and src/gallery/artifact-side-panel.html with ?chathead=1, light and dark,
+ * Headless captures of the docked browser panel beside the real chat header
+ * (M-20261127-179): src/gallery/screen-panel.html with ?chathead=1 (the
+ * artifact side panel is gone, D-20261211-001), light and dark,
  * fr and en, the bot driving and the person in control, at the panel's
  * default width and wide, with two places (browser, VM) and with three. Writes the sizes it measured (round controls,
  * glyphs, type, field height) to <prefix>-sizes.json beside the PNGs.
@@ -49,11 +49,11 @@ function measure() {
   const all = (selector) => [...document.querySelectorAll(selector)].map((element) => ({ label: label(element), ...box(element) }));
   return {
     chatHeader: all("[data-chat-head-sample] [data-chat-header-bar] button"),
-    panelButtons: all("[data-screen-panel] button:not([role=tab]), [data-screen-panel] summary, [data-artifact-side-panel] button"),
+    panelButtons: all("[data-screen-panel] button:not([role=tab]), [data-screen-panel] summary"),
     panelTabs: all("[data-screen-panel] [role=tab], [data-browser-tabs] [data-browser-tab]"),
-    text: all("[data-browser-tab] [data-browser-tab-title], [data-browser-holder] [data-browser-holder-pill], [data-artifact-side-panel-header] span"),
+    text: all("[data-browser-tab] [data-browser-tab-title], [data-browser-holder] [data-browser-holder-pill]"),
     field: all("[data-browser-address-row] input"),
-    rows: all("[data-browser-tabs], [data-browser-address-row], [data-screen-panel-tabs], [data-artifact-side-panel-header]"),
+    rows: all("[data-browser-tabs], [data-browser-address-row], [data-screen-panel-tabs]"),
   };
 }
 
@@ -67,7 +67,6 @@ vite.stderr?.on("data", (chunk) => { log += chunk; });
 let browser;
 try {
   const screen = `http://127.0.0.1:${port}/src/gallery/screen-panel.html`;
-  const artifact = `http://127.0.0.1:${port}/src/gallery/artifact-side-panel.html`;
   await waitForServer(screen);
   const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
   await mkdir(outDir, { recursive: true });
@@ -96,16 +95,6 @@ try {
         sizes[name] = await page.evaluate(measure);
         console.log(name);
       }
-      await page.goto(`${artifact}?skin=${id}&lang=${lang}&width=1280`, { waitUntil: "load" });
-      await page.waitForSelector("[data-artifact-side-panel]");
-      await page.waitForSelector("[data-artifact-frame]", { timeout: 15_000 }).catch(() => {});
-      await page.waitForTimeout(900);
-      const name = `${prefix}-artifact-${lang}-${label}`;
-      await page.locator("[data-gallery-sample]").screenshot({ path: join(outDir, `${name}.png`) });
-      const sample = await page.locator("[data-gallery-sample]").boundingBox();
-      await page.screenshot({ path: join(outDir, `${name}-top.png`), clip: { x: sample.x, y: sample.y, width: sample.width, height: 150 } });
-      sizes[name] = await page.evaluate(measure);
-      console.log(name);
     }
   }
   await writeFile(join(outDir, `${prefix}-sizes.json`), `${JSON.stringify(sizes, null, 2)}\n`);

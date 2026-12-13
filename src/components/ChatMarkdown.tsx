@@ -13,16 +13,14 @@
 // themselves, so a snippet never reorders and never scrambles the RTL
 // sentence holding it.
 import { lazy, memo, Suspense, use, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { highlightFence, HIGHLIGHT_MAX_CHARS } from "./chat-code-highlight";
 export { highlightCodeLines, HIGHLIGHT_MAX_CHARS, type CodeToken } from "./chat-code-highlight";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { convertMathFences } from "../lib/markdown-math";
 import remarkMath from "remark-math";
 import { fromMarkdown, type Options as MarkdownParseOptions } from "mdast-util-from-markdown";
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Download,
   Hash,
@@ -41,15 +39,18 @@ import { remarkBareImages } from "@/lib/remark-bare-images";
 import { remarkSoftBreaks } from "@/lib/remark-soft-breaks";
 import { remarkMentions, samePeers, type MentionPeer } from "@/lib/mentions";
 
-import {
-  countLines,
-  downloadSnippetFile,
-  formatLineCount,
-  getLanguageDisplayName,
-  getSnippetFileName,
-} from "../lib/code-block";
+import { codeFenceChrome, hash, remarkCodeFenceInfo } from "../lib/code-block";
+import { CodeBlock, CODE_COLLAPSE_LINES } from "./CodeBlock";
+export {
+  CodeBlock,
+  CODE_COLLAPSE_LINES,
+  CODE_BUBBLE_COLLAPSE_LINES,
+  HIGHLIGHT_CACHE_MAX,
+  HIGHLIGHT_CACHE_MAX_CHARS,
+} from "./CodeBlock";
+export type { CodeBlockProps } from "./CodeBlock";
 import { ChatCodeSpan, ChatFileHref, LocalFileLink } from "./ChatFileLink";
-import { useThreadCitationAccess } from "@/lib/thread-file-links";
+import { canOpenLocalPath, useThreadCitationAccess } from "@/lib/thread-file-links";
 import { repairMarkdownTables } from "../lib/markdown-tables";
 import { TRANSCRIPT_WINDOW_SIZE } from "../lib/transcript-window";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths";
@@ -67,7 +68,8 @@ import type { PreviewImage } from "./AttachmentPreview";
 import { MemeImage } from "./MemeImage";
 import { MarkdownImageContext } from "./markdown-image-context";
 import { provideMarkdownRenderer } from "./markdown-renderer";
-import { AttachmentPreviewDialog, MarkdownImagePreview, canRevealLocalPath, type MessageAttachmentContext } from "./AttachmentPreview";
+import { useReadingWords } from "./read-aloud-markdown";
+import { AttachmentPreviewDialog, MarkdownImagePreview, type MessageAttachmentContext } from "./AttachmentPreview";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
 import { t } from "../lib/i18n";
 import {
@@ -92,7 +94,8 @@ import { parseXDraftFence, parseXPostsFence } from "../../shared/x-post";
 import { WidgetFrame } from "./WidgetFrame";
 import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
-import { exportableMermaidSource, inlineDiagramMaxHeight, inlineDiagramSize, svgSize } from "@/lib/diagram-view";
+import { diagramIsSaveable } from "@/lib/diagram-save";
+import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
 import { ChatMediaLink } from "./video/ChatMediaLink";
@@ -100,46 +103,15 @@ import { bareMediaKind } from "../../shared/bare-image-urls.ts";
 import { YouTubeMiniPlayer } from "./video/YouTubeMiniPlayer";
 import { readableError } from "@/lib/plain-error";
 
-// highlighted code, so revisiting a thread doesn't re-tokenize settled
-// blocks; keys are content hashes. The two-theme HTML is about 20 to 28 times
-// the size of the code, so the cache is bounded by size as well as by count
-// (200 large blocks alone held 23 MB). Past either bound the oldest go first.
-const highlightCache = new Map<string, string>();
-export const HIGHLIGHT_CACHE_MAX = 200;
-// about 4 MB of HTML, counted in characters; 200 typical snippets take ~1 MB
-export const HIGHLIGHT_CACHE_MAX_CHARS = 4 * 1024 * 1024;
-function rememberHighlight(key: string, html: string) {
-  // one block bigger than the whole bound would only push everything else out
-  if (html.length > HIGHLIGHT_CACHE_MAX_CHARS) return;
-  highlightCache.set(key, html);
-  let chars = 0;
-  for (const cached of highlightCache.values()) chars += cached.length;
-  for (const [oldest, oldestHtml] of highlightCache) {
-    if (highlightCache.size <= HIGHLIGHT_CACHE_MAX && chars <= HIGHLIGHT_CACHE_MAX_CHARS) break;
-    highlightCache.delete(oldest);
-    chars -= oldestHtml.length;
-  }
-}
 // rendered mermaid SVGs, keyed by skin scheme + content hash so revisiting a
-// thread re-mounts straight from cache — same idea as highlightCache, smaller
-// cap because SVGs are bigger than highlighted code
+// thread re-mounts straight from cache, same idea as the code highlight cache,
+// with a smaller cap because SVGs are bigger than highlighted code
 const mermaidCache = new Map<string, string>();
 const MERMAID_CACHE_MAX = 50;
 // every mermaid.render() call needs an id no earlier call used, including the
 // calls that failed and may have left an orphan element behind
 let mermaidRenderId = 0;
-// code blocks longer than this fold behind a "Show all" button
-export const CODE_COLLAPSE_LINES = 30;
-const hash = (s: string) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36);
-};
 
-const highlightKey = (lang: string, code: string) => `${lang}:${hash(code)}`;
 // the text size is part of the key: diagrams follow the app's text scale
 const mermaidKey = (scheme: "dark" | "light", code: string, fontSize = MERMAID_DEFAULT_FONT_PX) => `${scheme}:${fontSize}:${hash(code)}`;
 
@@ -297,172 +269,6 @@ interface BlockProps {
   children?: ReactNode;
 }
 
-/** Props for the {@link CodeBlock} component. */
-export interface CodeBlockProps {
-  /** Source code snippet to display. */
-  code: string;
-  /** Language identifier from markdown fence, e.g. "ts", "python". */
-  lang: string;
-}
-
-/**
- * Chromed code block component for rendered markdown messages.
- * Features syntax highlighting with Shiki, language normalization badge,
- * line count indicator, word wrap toggle, and accessible clipboard copy with status feedback.
- *
- * @param props - Component props containing code string and language identifier.
- * @returns Rendered code block element.
- */
-export function CodeBlock({ code, lang }: CodeBlockProps) {
-  "use memo";
-  // a block highlighted before (revisiting a thread) paints highlighted in
-  // its first frame instead of plain first and highlighted after the effect
-  const highlightable = code.length <= HIGHLIGHT_MAX_CHARS;
-  const [html, setHtml] = useState<string | null>(() => highlightable ? highlightCache.get(highlightKey(lang, code)) ?? null : null);
-  // React compares dangerouslySetInnerHTML by identity: a fresh object each
-  // render would rebuild the highlighted DOM on every re-render
-  const markup = useMemo(() => (html ? { __html: html } : null), [html]);
-  const { state: copied, copy } = useCopyFeedback(code);
-  const [wrapLines, setWrapLines] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    // a block too big to highlight keeps the plain <pre>
-    if (!highlightable) return setHtml(null);
-    const key = highlightKey(lang, code);
-    const cached = highlightCache.get(key);
-    if (cached) return setHtml(cached);
-    let alive = true;
-    highlightFence(code, lang || "text")
-      .then((out) => {
-        if (!alive) return;
-        rememberHighlight(key, out);
-        setHtml(out);
-      })
-      .catch(() => {
-        /* unknown language or shiki failed — the plain <pre> stays */
-      });
-    return () => {
-      alive = false;
-    };
-  }, [code, lang, highlightable]);
-
-  const download = () => {
-    const filename = getSnippetFileName(lang);
-    downloadSnippetFile(filename, code);
-  };
-
-  const displayLanguage = getLanguageDisplayName(lang);
-  const lineCount = countLines(code);
-  // a long output folds to its first screenful
-  const collapsible = lineCount > CODE_COLLAPSE_LINES;
-  const folded = collapsible && !expanded;
-
-  // Code reads left-to-right whatever language surrounds it, so the block pins
-  // its own direction rather than inheriting the message's.
-  return (
-    <div dir="ltr" className="my-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span title={displayLanguage} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
-            {displayLanguage}
-          </span>
-          {lineCount > 0 && (
-            <span className="shrink-0 whitespace-nowrap text-[11px] text-ink-secondary select-none">
-              {formatLineCount(lineCount)}
-            </span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-          <button
-            type="button"
-            onClick={() => setWrapLines((w) => !w)}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
-              wrapLines
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-ink-secondary hover:bg-raised hover:text-ink"
-            }`}
-            title={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
-            aria-label={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
-            aria-pressed={wrapLines}
-          >
-            <WrapText size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">{wrapLines ? t("chatMarkdown.unwrap") : t("chatMarkdown.wrap")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={download}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
-            title={t("chatMarkdown.downloadSnippet")}
-            aria-label={t("chatMarkdown.downloadSnippet")}
-          >
-            <Download size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">{t("common.save")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={copy}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
-            title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCode")}
-            aria-label={copied === "copied" ? t("chatMarkdown.codeCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCodeAria")}
-          >
-            {copied === "failed" ? (
-              <>
-                <X size={12} className="text-danger" aria-hidden="true" />
-                <span className="text-danger font-medium hidden sm:inline">{t("common.copyFailed")}</span>
-              </>
-            ) : copied === "copied" ? (
-              <>
-                <Check size={12} className="text-success" aria-hidden="true" />
-                <span className="text-success font-medium hidden sm:inline">{t("chatMarkdown.copied")}</span>
-              </>
-            ) : (
-              <>
-                <Copy size={12} aria-hidden="true" />
-                <span className="hidden sm:inline">{t("chat.copy")}</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-      <div className={folded ? "relative max-h-[22rem] overflow-hidden" : undefined}>
-      {markup ? (
-        <div
-          className={`text-[12px] leading-[18px] [&_pre]:!bg-transparent [&_pre]:m-0 [&_pre]:p-3 ${
-            wrapLines
-              ? "whitespace-pre-wrap break-words overflow-x-hidden [&_pre]:!whitespace-pre-wrap [&_pre]:!break-words [&_code]:!whitespace-pre-wrap [&_code]:!break-words"
-              : "overflow-x-auto"
-          }`}
-          dangerouslySetInnerHTML={markup}
-        />
-      ) : (
-        <pre
-          className={`p-3 text-[12px] leading-[18px] text-ink ${
-            wrapLines
-              ? "whitespace-pre-wrap break-words overflow-x-hidden"
-              : "overflow-x-auto"
-          }`}
-        >
-          {code}
-        </pre>
-      )}
-      {folded && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-inset to-transparent" />}
-      </div>
-      {collapsible && (
-        <button
-          type="button"
-          onClick={() => setExpanded((value) => !value)}
-          aria-expanded={expanded}
-          className="flex w-full items-center justify-center gap-1 border-t border-hairline/30 bg-raised/20 px-3 py-1.5 text-[11.5px] text-ink-secondary hover:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
-        >
-          {expanded ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-          {expanded ? t("rich.code.collapse") : t("rich.code.expand", { count: lineCount })}
-        </button>
-      )}
-    </div>
-  );
-}
-
 /** Scheme of the nearest skin, read the same way the Shiki blocks read it:
  * from the --code-color-scheme token, which resolves through any data-skin
  * subtree. Anything unreadable falls back to dark, the default skin's value. */
@@ -565,16 +371,20 @@ function useDiagramBox(element: HTMLElement | null): { width: number; viewport: 
  * @param props - Component props containing the mermaid source.
  * @returns Rendered diagram, or the source with the parse error.
  */
+function cachedDiagram(code: string): string | null {
+  const root = typeof document === "undefined" ? null : document.documentElement;
+  return mermaidCache.get(mermaidKey(mermaidScheme(root), code, mermaidFontPx(root))) ?? null;
+}
+
 export function MermaidDiagram({ code }: MermaidDiagramProps) {
   const frame = useRef<HTMLDivElement | null>(null);
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const [skinEpoch, setSkinEpoch] = useState(0);
   // a diagram drawn before paints in its first frame, in the page's scheme;
   // the effect below re-checks the scheme against the frame itself
-  const [svg, setSvg] = useState<string | null>(() => {
-    const root = typeof document === "undefined" ? null : document.documentElement;
-    return mermaidCache.get(mermaidKey(mermaidScheme(root), code, mermaidFontPx(root))) ?? null;
-  });
+  const [svg, setSvg] = useState<string | null>(() => cachedDiagram(code));
+  // The source that drawing came from. A later source is not saved until it draws.
+  const [svgCode, setSvgCode] = useState<string | null>(() => (cachedDiagram(code) ? code : null));
   // stable for the same SVG, so a re-render keeps the drawn diagram's DOM
   const markup = useMemo(() => (svg ? { __html: svg } : null), [svg]);
   const natural = useMemo(() => (svg ? svgSize(svg) : null), [svg]);
@@ -602,6 +412,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     const cached = mermaidCache.get(key);
     if (cached) {
       setSvg(cached);
+      setSvgCode(code);
       setError(null);
       return;
     }
@@ -615,6 +426,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
         }
         mermaidCache.set(key, out);
         setSvg(out);
+        setSvgCode(code);
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -628,6 +440,11 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   }, [code, skinEpoch]);
 
   const openViewer = (event: { currentTarget: HTMLElement }) => setViewer(event.currentTarget);
+  const canSave = diagramIsSaveable(svg, svgCode, code);
+  const saveDiagram = () => {
+    if (!canSave || !svg) return;
+    downloadBlob(new Blob([standaloneSvg(svg)], { type: "image/svg+xml;charset=utf-8" }), exportFileName("diagram", "svg"));
+  };
   const scheme = mermaidScheme(frame.current);
   const exportBackground = () => {
     try {
@@ -673,6 +490,18 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           >
             <WrapText size={12} aria-hidden="true" />
             <span className="hidden sm:inline">{showSource ? t("rich.hideSource") : t("chatMarkdown.showSource")}</span>
+          </button>
+          <button
+            type="button"
+            data-diagram-save=""
+            disabled={!canSave}
+            onClick={saveDiagram}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-secondary"
+            title={t("diagram.exportSvg")}
+            aria-label={t("diagram.exportSvg")}
+          >
+            <Download size={12} aria-hidden="true" />
+            <span className="hidden sm:inline">{t("diagram.exportSvg")}</span>
           </button>
           <button
             type="button"
@@ -770,7 +599,7 @@ function CitedFileLink({ filePath, botId, message, node, inlinePath, children }:
   const label = fileLabelText(node) || filePath;
   const plain = code ? <code dir="ltr" className="ui-code-chip break-words">{label}</code> : label;
   return <CitedFileAccess filePath={filePath} botId={botId} message={message} fallback={plain}>
-    {inlinePath && canRevealLocalPath(label)
+    {inlinePath && canOpenLocalPath(label)
       ? <ChatCodeSpan threadId={message.threadId}>{label}</ChatCodeSpan>
       : <LocalFileLink filePath={filePath} message={message}>{code ? plain : children}</LocalFileLink>}
   </CitedFileAccess>;
@@ -873,6 +702,8 @@ function escapeLiteralDollars(text: string): string {
   const display: string[] = [];
   const hidden = text
     .replace(/\$\$[\s\S]*?\$\$/g, (math) => `\u0000OMB_MATH_${display.push(math) - 1}\u0000`)
+    // Paired displays are hidden. A remaining fence would consume all following blocks.
+    .replace(/\$\$/g, () => "\\$\\$")
     .replace(CURRENCY_DOLLAR, (sign) => `${sign.slice(0, -1)}\\$`);
   const literal = new Set<number>();
   const singles: number[] = [];
@@ -929,16 +760,16 @@ export function normalizeMathDelimiters(text: string, imageOffsets?: Map<number,
     node.children?.forEach((child) => visit(child, protectedParent || (protectedNode && labelEnd === undefined)));
   };
   visit(fromMarkdown(text, normalizationParseOptions));
-  for (const { start, end } of spans.sort((a, b) => b.start - a.start)) {
-    text = text.slice(0, start) + protect(text.slice(start, end), start) + text.slice(end);
+  // Slice only the gaps and protected spans, never the whole prefix per token.
+  const pieces: string[] = [];
+  let cursor = 0;
+  for (const { start, end } of spans.sort((a, b) => a.start - b.start)) {
+    pieces.push(text.slice(cursor, start), protect(text.slice(start, end), start));
+    cursor = end;
   }
-  let normalized = text
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_match, math: string) => `$$\n${math}\n$$`)
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_match, math: string) => `$${math.trim()}$`)
-    // remark-math treats flow math as a block only when the fences occupy
-    // their own lines; accept the compact form models commonly produce.
-    .replace(/\$\$[ \t]*([^\n][\s\S]*?)[ \t]*\$\$/g, (_match, math: string) => `$$\n${math}\n$$`);
-  normalized = escapeLiteralDollars(normalized);
+  pieces.push(text.slice(cursor));
+  text = pieces.join("");
+  let normalized = escapeLiteralDollars(convertMathFences(text));
   let shift = 0;
   // oxlint-disable-next-line no-control-regex -- restore opaque code and image sentinels
   normalized = normalized.replace(/\u0000OMB_CODE_(\d+)\u0000/g, (token, index: string, at: number) => {
@@ -1132,7 +963,7 @@ export function Callout({ kind, title, dir, children }: { kind: CalloutKind; tit
         <Icon size={14} aria-hidden="true" className="shrink-0" />
         <span>{title || t(style.label)}</span>
       </div>
-      <div className="text-ink [&>*+*]:mt-2">{children}</div>
+      <div className="text-ink [&>:where(:not(:first-child))]:mt-2">{children}</div>
     </div>
   );
 }
@@ -1178,7 +1009,7 @@ const MAY_LINK_THREAD = /#[^\s#]|sagax/i;
 const NO_THREAD_REFS: ThreadRefsValue = { threads: [] };
 
 /** Render message Markdown with math, protected code, scoped attachments, and mentions. */
-function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION_PEERS, everyone = false, youtubeSendToBot, delivered, inert = false, emailDrafts = true, draftId, pendingFileAccess = false, offerSagaxCopy = false }: {
+function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION_PEERS, everyone = false, youtubeSendToBot, delivered, inert = false, emailDrafts = true, draftId, pendingFileAccess = false, offerSagaxCopy = false, collapseCodeAfter = CODE_COLLAPSE_LINES }: {
   text: string; message?: MessageAttachmentContext; botId?: string;
   /** A room is streaming this text. The stored message will establish file access. */
   pendingFileAccess?: boolean;
@@ -1190,13 +1021,15 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
    * nothing in it runs code, reaches the network on its own or offers a
    * write. An HTML ```widget, ```artifact or ```cw fence shows as code and a
    * YouTube link stays a link instead of a player. */
-  inert?: boolean;
+  inert?: boolean | "records";
   /** the composer of the surface this message is on (a record chip's "Ask" writes there) */
   draftId?: string;
   mentionPeers?: readonly MentionPeer[]; everyone?: boolean;
   /** When set, the YouTube widget can hand a fetched transcript to the bot. */
   youtubeSendToBot?: (text: string) => void;
   delivered?: DeliveredFiles;
+  /** Fold a fenced block after this many lines. A chat bubble passes 16; other surfaces keep 30. */
+  collapseCodeAfter?: number;
 }) {
   // "#Title" mentions link to the threads the person can see (ThreadRefs);
   // @mentions were already decorated by remarkMentions, which runs first.
@@ -1254,11 +1087,20 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
       );
     };
     return {
-      pre({ node, children }: { node?: unknown; children?: ReactNode }) {
+      pre(props) {
         // fenced code arrives as <pre><code class="language-x">…</code></pre>
+        const { node, children, ...rest } = props;
         const child: any = Array.isArray(children) ? children[0] : children;
         const className: string = child?.props?.className ?? "";
         const lang = /language-([^\s]+)/.exec(className)?.[1] ?? "";
+        // SAFETY: react-markdown hands hast data-* attributes through as string props
+        const fromCode = codeFenceChrome(child?.props as Record<string, unknown> | undefined);
+        const fromPre = codeFenceChrome(rest as Record<string, unknown>);
+        const fenceTitle = fromCode.title ?? fromPre.title;
+        const fenceLines = fromCode.highlightedLines.length > 0 ? fromCode.highlightedLines : fromPre.highlightedLines;
+        const fencedBlock = (source: string, language: string) => (
+          <CodeBlock code={source} lang={language} title={fenceTitle} highlightedLines={fenceLines} collapseAfter={collapseCodeAfter} />
+        );
         // children can be a string OR an array of strings/nodes: flatten
         // strings only, so String() never comma-joins an array
         const flat = (n: any): string =>
@@ -1282,7 +1124,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           if (rejection) {
             return (
               <div>
-                <CodeBlock code={code} lang={lang} />
+                {fencedBlock(code, lang)}
                 <p role="note" className="mt-1 text-[11.5px] text-ink-secondary">
                   {t("rich.cw.invalid", { reason: t(`rich.cw.invalid.${rejection.reason}`, { family: rejection.family ?? "" }) })}
                 </p>
@@ -1324,7 +1166,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           const model = tableModelFromDelimited(code, lang);
           if (model && model.header.length > 0) return <RichTable model={model} />;
         }
-        return <CodeBlock code={code} lang={lang} />;
+        return fencedBlock(code, lang);
       },
       img(props) {
         const { src, alt } = props;
@@ -1428,7 +1270,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         // sagax://record/<product>/<kind>/<id>: the chip and its card; a
         // malformed link, or a surface with no card (inert), is its text
         const record = href ? parseRecordLink(href) : null;
-        if (record && !inert) return <RecordLink record={record} draftId={draftId}>{children}</RecordLink>;
+        if (record && inert !== true) return <RecordLink record={record} draftId={draftId}>{children}</RecordLink>;
         if (href && looksLikeRecordLink(href)) return <span className="break-words">{children}</span>;
         const localPath = localFilePath(href);
         if (localPath) {
@@ -1493,9 +1335,9 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         const tasks = className?.includes("contains-task-list");
         return <ul dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-disc space-y-1 ps-5"}>{children}</ul>;
       },
-      ol({ node, children, className }: BlockProps & { className?: string }) {
+      ol({ node, children, className, start }: BlockProps & { className?: string; start?: number }) {
         const tasks = className?.includes("contains-task-list");
-        return <ol dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
+        return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
       },
       li({ children, className, id }: BlockProps & { className?: string; id?: string }) {
         if (className?.includes("task-list-item")) {
@@ -1558,7 +1400,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         return <hr className="border-hairline/40" />;
       },
     } as Components;
-  }, [threadId, messageId, botId, threads, currentBotId, openFence, prefix, delivered, inert, draftId, drawImage, pendingFileAccess, offerSagaxCopy]);
+  }, [threadId, messageId, botId, threads, currentBotId, openFence, prefix, delivered, inert, draftId, drawImage, pendingFileAccess, offerSagaxCopy, collapseCodeAfter]);
   // KaTeX loads the first time a message actually holds math (ensureChatKatex).
   const needsMath = normalizedSourceHasMath(source);
   const [katexReady, setKatexReady] = useState(() => katexPlugin !== null);
@@ -1580,11 +1422,11 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
     };
   }, [needsMath]);
   const mathPlugin = needsMath && katexReady ? katexPlugin : null;
-  // A reply with a table takes the message's width; its prose stays at reading width (.chat-wide).
+  const readingWords = useReadingWords();
   const wideTable = /(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)/.test(source);
   return (
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
-    <div className="chat-md min-w-0 [&>*+*]:mt-2">
+    <div className="chat-md min-w-0 [&>:where(:not(:first-child))]:mt-2">
       <Markdown
         remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations,
           // A plain path is a file link only on a surface that can open it: the
@@ -1593,8 +1435,8 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           // message, and there the same path would only turn grey as an
           // unusable reference, so the scanner stays out.
           ...(message ? [remarkPlainPaths] : []),
-          unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
-        rehypePlugins={mathPlugin ? [mathPlugin] : []}
+          unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkCodeFenceInfo, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
+        rehypePlugins={mathPlugin ? [...readingWords, mathPlugin] : readingWords}
         remarkRehypeOptions={{ clobberPrefix: prefix }}
         urlTransform={chatUrlTransform}
         components={components}
@@ -1621,6 +1463,7 @@ export const ChatMarkdown = memo(ChatMarkdownComponent, (previous, next) => (
   && previous.pendingFileAccess === next.pendingFileAccess
   && previous.offerSagaxCopy === next.offerSagaxCopy
   && previous.draftId === next.draftId
+  && previous.collapseCodeAfter === next.collapseCodeAfter
   && sameDelivered(previous.delivered, next.delivered)
 ));
 

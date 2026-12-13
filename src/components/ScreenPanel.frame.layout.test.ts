@@ -10,7 +10,6 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 const chrome = read("./ScreenPanelChrome.tsx");
 const screenPanel = read("./ScreenPanel.tsx");
 const liveBrowser = read("./BrowserPanel.tsx-parts/LiveBrowserView.tsx");
-const artifactPanel = read("./artifacts/ArtifactSidePanel.tsx");
 const botPanel = read("./BotSettingsDialog.tsx");
 
 describe("screen and artifact panels on the navy band (#5486)", () => {
@@ -36,10 +35,7 @@ describe("screen and artifact panels on the navy band (#5486)", () => {
     expect(card).toBeGreaterThan(top);
   });
 
-  it("ArtifactSidePanel header and body carry the same pair", () => {
-    expect(artifactPanel).toMatch(/data-artifact-side-panel-header[^>]*content-topbar|content-topbar[^"]*data-artifact-side-panel-header|"content-topbar[\s"]/);
-    expect(artifactPanel).toMatch(/className="content-topbar /);
-    expect(artifactPanel).toMatch(/className="content-card-body /);
-    expect(artifactPanel.indexOf('className="content-topbar')).toBeLessThan(artifactPanel.indexOf('className="content-card-body'));
-  });
+  // The artifact side panel's own test of this pair left with the panel
+  // (D-20261211-001): a page that refreshes itself opens in the page reader,
+  // which draws no docked panel of its own.
 });

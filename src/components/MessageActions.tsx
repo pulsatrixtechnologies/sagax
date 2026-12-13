@@ -19,6 +19,8 @@ export type MessageMenuItem = {
   onSelect: () => void;
   title?: string;
   disabled?: boolean;
+  /** A mode that is on (raw markdown, speaking). */
+  active?: boolean;
   /** "view": changes how the message is shown (read aloud, raw markdown),
    * listed in the menu's last section. */
   section?: "view";
@@ -45,7 +47,7 @@ const INTERACTIVE = "a, button, input, textarea, select, summary, label, [role=b
 function entries(items: MessageMenuItem[]): ReactNode {
   if (items.length === 0) return null;
   return items.map((item) => (
-    <MenuEntry key={item.key} icon={item.icon} label={item.label} title={item.title} disabled={item.disabled} onSelect={item.onSelect} />
+    <MenuEntry key={item.key} icon={item.icon} label={item.label} title={item.title} disabled={item.disabled} active={item.active} onSelect={item.onSelect} />
   ));
 }
 
@@ -76,6 +78,7 @@ export function MessageActions({
   copy,
   requestId,
   react,
+  beforeMore,
   persistent,
 }: {
   side: "user" | "bot";
@@ -86,6 +89,7 @@ export function MessageActions({
   copy?: string;
   requestId?: string;
   react?: HoverReactions;
+  beforeMore?: ReactNode;
   persistent?: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -172,7 +176,7 @@ export function MessageActions({
       data-testid="message-actions"
       data-shown={shown ? "true" : undefined}
     >
-      <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} persistent={persistent} onOpenChange={setMenuOpen}
+      <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} beforeMore={beforeMore} persistent={persistent} onOpenChange={setMenuOpen}
         view={entries(menu.filter((item) => item.section === "view"))}>
         {entries(menu.filter((item) => item.section !== "view"))}
       </MessageHoverActions>

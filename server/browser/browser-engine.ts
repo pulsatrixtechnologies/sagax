@@ -55,7 +55,7 @@ export function browserProfilesRoot(dataDir = DATA_DIR): string {
 }
 
 /** A saved session's own Chrome profile, kept between launches (port of
- * OpenMausBot #3141). agent-browser otherwise starts each Chrome on a new
+ * upstream). agent-browser otherwise starts each Chrome on a new
  * temporary profile, so only the cookies of its restore file survive a close:
  * localStorage and IndexedDB sign-ins (Slack, Discord, Firebase...) were lost. */
 export function browserProfileDirectory(session: string, dataDir = DATA_DIR): string {
@@ -111,6 +111,8 @@ function daemonControlEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv | null {
   catch { return null; }
   const controlEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("AGENT_BROWSER_") || ["AGENT_BROWSER_SESSION", "AGENT_BROWSER_SOCKET_DIR", "AGENT_BROWSER_NAMESPACE", "AGENT_BROWSER_ENCRYPTION_KEY", "AGENT_BROWSER_RESTORE", "AGENT_BROWSER_RESTORE_SAVE"].includes(key)));
   controlEnv.AGENT_BROWSER_CONFIG = configPath;
+  // Close and session commands must not look up a newer release online either.
+  controlEnv.AGENT_BROWSER_NO_VERSION_CHECK = "1";
   return controlEnv;
 }
 
@@ -264,7 +266,7 @@ function portInFile(path: string): number[] {
 
 /** The stream servers of this machine's agent-browser daemons (they upgrade
  * a WebSocket from any origin), which no bot's browser may reach (egress
- * gate, port of OpenMausBot #2930). */
+ * gate, port of upstream). */
 export function agentBrowserStreamPorts(env: NodeJS.ProcessEnv = browserRuntimeEnv({ AGENT_BROWSER_SESSION: "sagax" })): number[] {
   const directory = dirname(browserDaemonPidPath(env));
   try { return readdirSync(directory).filter((name) => name.endsWith(".stream")).flatMap((name) => portInFile(join(directory, name))); }
@@ -703,7 +705,7 @@ export function agentBrowserIntegration(input: {
    * same as `attach: { cdpUrl }`. Never from the ambient environment. */
   attachCdpUrl?: string;
   /** The egress gate port a launched Chrome connects through
-   * (server/browser/egress, port of OpenMausBot #2930); without one the
+   * (server/browser/egress, port of upstream); without one the
    * browser connects nowhere. Ignored when attaching to a running Chrome. */
   egressPort?: number;
   /** A meeting browser: WebRTC media may use UDP outside the gate. */
@@ -718,6 +720,10 @@ export function agentBrowserIntegration(input: {
     // global flags. The environment keeps page-provided tools disabled in
     // those commands too, and avoids changing browser launch settings later.
     AGENT_BROWSER_NO_WEBMCP: "1",
+    // 0.41.2 and later look up newer Chrome releases online and append a
+    // warning to commands: a request around the egress gate, and words a bot
+    // would read as page output. Off.
+    AGENT_BROWSER_NO_VERSION_CHECK: "1",
     AGENT_BROWSER_ENCRYPTION_KEY: input.encryptionKey,
     // OMB owns launch settings. A user's unrelated native CLI config must not
     // inject a shared Chrome profile or a different saved-state path.
@@ -932,15 +938,6 @@ export function describeBrowserEngine(status: BrowserEngineStatus): string {
   return status.kind === "ready"
     ? `browser engine: agent-browser ${status.version} at ${status.binaryPath}${status.warning ? ` (${status.warning})` : ""}`
     : `browser engine: unavailable (${status.reason})`;
-}
-
-// Kept for callers that want a file check without a full status.
-export function agentBrowserBinaryExists(dataDir = DATA_DIR): boolean {
-  try {
-    return statSync(pinnedBinaryPath(dataDir)).isFile();
-  } catch {
-    return false;
-  }
 }
 
 /** What a bot is told about its browser. The tool names are agent-browser's

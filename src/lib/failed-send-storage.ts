@@ -1,28 +1,29 @@
-// Sends that failed while the network or the server was down, kept in the
-// page's local draft storage beside the composer drafts and send ids, so a
-// quit or a restart during the outage does not lose them. One storage key
-// holds an object filed by person, then by conversation (draftId): another
-// person signed in on the same page never sees nor sends the first's queue.
+// Each queued send has its own local storage entry, so two windows can
+// queue or dismiss different sends without replacing each other's work.
 import type { FailedComposerSend } from "./drafts.js";
 
 const FAILED_SENDS_KEY = "omb-draft-failed-sends";
+const SEND_PREFIX = "sagax.failedSend:";
+export const FAILED_SEND_PERSON_KEY = "sagax.failedSendPerson";
+let lastSavedAt = 0;
 type FailedSendsByDraft = Record<string, FailedComposerSend[]>;
-type Values = Record<string, unknown>;
-type Store = Pick<Storage, "getItem" | "setItem">;
+export type FailedSendStore = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
-function read(store: Store, key: string): Values {
+function read(store: FailedSendStore, key: string): unknown {
   try {
     const raw = store.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Values) : {};
+    return raw === null ? undefined : JSON.parse(raw);
   } catch {
-    return {};
+    return undefined;
   }
 }
 
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
 function isSend(value: unknown): value is FailedComposerSend {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const send = value as Partial<FailedComposerSend>;
+  const send = record(value);
   return typeof send.id === "string"
     && typeof send.sendId === "string"
     && typeof send.text === "string"
@@ -30,47 +31,101 @@ function isSend(value: unknown): value is FailedComposerSend {
     && typeof send.threadId === "string";
 }
 
-function write(store: Store, all: Values): void {
+function personPrefix(personKey: string): string {
+  return SEND_PREFIX + encodeURIComponent(personKey) + ":";
+}
+
+function sendKey(personKey: string, draftId: string, id: string): string {
+  return personPrefix(personKey) + encodeURIComponent(draftId) + ":" + encodeURIComponent(id);
+}
+
+export function failedSendLastPerson(store: FailedSendStore): string | null {
   try {
-    store.setItem(FAILED_SENDS_KEY, JSON.stringify(all));
+    return store.getItem(FAILED_SEND_PERSON_KEY) || null;
   } catch {
-    /* quota / private mode — the send stays in memory for this session */
+    return null;
   }
 }
 
-/** Files sends under a person's conversation so they survive a restart. */
-export function saveFailedSends(store: Store, personKey: string, draftId: string, sends: FailedComposerSend[]): void {
-  const all = read(store, FAILED_SENDS_KEY);
-  const people = all[personKey] && typeof all[personKey] === "object" && !Array.isArray(all[personKey])
-    ? { ...(all[personKey] as Values) }
-    : {};
-  people[draftId] = sends;
-  all[personKey] = people;
-  write(store, all);
-}
-
-/** One person's queued sends, by conversation; never throws. */
-export function loadFailedSends(store: Store, personKey: string): FailedSendsByDraft {
-  const people = read(store, FAILED_SENDS_KEY)[personKey];
-  if (!people || typeof people !== "object" || Array.isArray(people)) return {};
-  const result: FailedSendsByDraft = {};
-  for (const [draftId, value] of Object.entries(people as Values)) {
-    result[draftId] = Array.isArray(value) ? value.filter(isSend) : [];
+export function rememberFailedSendPerson(store: FailedSendStore, personKey: string): void {
+  try {
+    if (failedSendLastPerson(store) !== personKey) store.setItem(FAILED_SEND_PERSON_KEY, personKey);
+  } catch {
+    // Storage may be unavailable in this window.
   }
-  return result;
 }
 
-/** Drops one queued send; the rest of this person's and every other person's queue stay. */
-export function removeFailedSend(store: Store, personKey: string, draftId: string, id: string): void {
-  const all = read(store, FAILED_SENDS_KEY);
-  const people = all[personKey];
-  if (!people || typeof people !== "object" || Array.isArray(people)) return;
-  const byDraft = people as Values;
-  const value = byDraft[draftId];
-  if (!Array.isArray(value)) return;
-  const remaining = value.filter((send) => !(isSend(send) && send.id === id));
-  if (remaining.length) byDraft[draftId] = remaining;
-  else delete byDraft[draftId];
-  if (Object.keys(byDraft).length === 0) delete all[personKey];
-  write(store, all);
+export function saveFailedSends(store: FailedSendStore, personKey: string, draftId: string, sends: FailedComposerSend[]): void {
+  try {
+    for (const send of sends) {
+      // Storage key enumeration can change after an insertion or removal.
+      lastSavedAt = Math.max(Date.now() * 1000, lastSavedAt + 1);
+      store.setItem(sendKey(personKey, draftId, send.id), JSON.stringify({ savedAt: lastSavedAt, send }));
+    }
+  } catch {
+    // The send stays in memory if storage is unavailable or full.
+  }
+}
+
+function legacyDrafts(store: FailedSendStore, personKey: string): Record<string, unknown> {
+  return record(record(read(store, FAILED_SENDS_KEY))[personKey]);
+}
+
+/** One person's queued sends, including queues written by older versions. */
+export function loadFailedSends(store: FailedSendStore, personKey: string): FailedSendsByDraft {
+  const result = new Map<string, FailedComposerSend[]>();
+  const prefix = personPrefix(personKey);
+  const entries: { draftId: string; send: FailedComposerSend; savedAt: number }[] = [];
+  try {
+    for (const [draftId, value] of Object.entries(legacyDrafts(store, personKey))) {
+      const sends = Array.isArray(value) ? value.filter(isSend) : [];
+      const remaining = sends.filter((send) => read(store, sendKey(personKey, draftId, send.id)) === undefined);
+      if (remaining.length || !sends.length) result.set(draftId, remaining);
+    }
+    for (let index = 0; index < store.length; index += 1) {
+      const key = store.key(index);
+      if (!key?.startsWith(prefix)) continue;
+      const [draft] = key.slice(prefix.length).split(":");
+      if (!draft) continue;
+      const { savedAt, send } = record(read(store, key));
+      if (typeof savedAt === "number" && isSend(send)) entries.push({ draftId: decodeURIComponent(draft), send, savedAt });
+    }
+  } catch {
+    // Return any entries read before storage became unavailable.
+  }
+  entries.sort((a, b) => a.savedAt - b.savedAt || a.send.id.localeCompare(b.send.id));
+  for (const { draftId, send } of entries) {
+    const existing = result.get(draftId);
+    if (existing) existing.push(send);
+    else result.set(draftId, [send]);
+  }
+  return Object.fromEntries(result);
+}
+
+/** A different window dismissed this person's row. */
+export function failedSendRemoval(personKey: string, event: StorageEvent): { draftId: string; id: string } | null {
+  const prefix = personPrefix(personKey);
+  if (!event.key?.startsWith(prefix) || (event.newValue !== null && event.newValue !== "null")) return null;
+  const [draft, send] = event.key.slice(prefix.length).split(":");
+  if (!draft || !send) return null;
+  try {
+    return { draftId: decodeURIComponent(draft), id: decodeURIComponent(send) };
+  } catch {
+    return null;
+  }
+}
+
+export function removeFailedSend(store: FailedSendStore, personKey: string, draftId: string, id: string): void {
+  try {
+    const key = sendKey(personKey, draftId, id);
+    const legacy = legacyDrafts(store, personKey)[draftId];
+    if (Array.isArray(legacy) && legacy.some((send) => isSend(send) && send.id === id)) {
+      // Hide this legacy row without rewriting any other legacy row.
+      store.setItem(key, "null");
+    } else {
+      store.removeItem(key);
+    }
+  } catch {
+    // Storage may be unavailable in this window.
+  }
 }

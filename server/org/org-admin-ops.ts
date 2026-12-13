@@ -64,6 +64,7 @@ export interface OpsDeps {
   test(kind: TestKind, id: string, principalId: string | null): Promise<TestResult | null>;
   logs(input: { level: LogLevel | null; limit: number; before: number | null }): { lines: LogLine[]; next: number | null };
   problems(from: number): ProblemRow[];
+  roomReadable?(threadId: string, person: string): boolean | "private";
   /** The ids of the bots a person owns: under the `own-bot` grant, the log
    * lines and incidents of those bots only. Absent: nothing is answered
    * under the grant. */
@@ -98,6 +99,10 @@ export interface SettingsChanges {
   allowVaultExport?: boolean;
   /** Per-person Grok bridge (#2193). Absent or true allows it; false kills it org-wide without touching keys. */
   allowGrokBridge?: boolean;
+  /** [M-20261210-018] Sagax pages can be public (anyone with the link):
+   * the pages policy's `linkSharing`, off by default on an organization
+   * server (server/pages/pages-policy.ts). */
+  pagesLinkSharing?: boolean;
   pluginMarketplaces?: { mode: "any" } | { mode: "list"; allow: string[] };
   allowedEngines?: string[] | null;
   ownAccountsOutsideList?: boolean;
@@ -131,7 +136,7 @@ export async function timed(check: () => Promise<TestResult | null>): Promise<{ 
 }
 
 function settingsChanges(body: Record<string, unknown>): SettingsChanges | string {
-  const extra = onlyKeys(body, ["allowFullAccess", "memberEnvironmentAutonomy", "memberAutoApproval", "allowVaultExport", "allowGrokBridge", "pluginMarketplaces", "allowedEngines", "ownAccountsOutsideList", "personalKeys", "disabledModels", "defaults", "interimAttachDays", "pendingApprovalExpireDays"]);
+  const extra = onlyKeys(body, ["allowFullAccess", "memberEnvironmentAutonomy", "memberAutoApproval", "allowVaultExport", "allowGrokBridge", "pagesLinkSharing", "pluginMarketplaces", "allowedEngines", "ownAccountsOutsideList", "personalKeys", "disabledModels", "defaults", "interimAttachDays", "pendingApprovalExpireDays"]);
   if (extra) return extra;
   if (!Object.keys(body).length) return "Send at least one setting.";
   const out: SettingsChanges = {};
@@ -154,6 +159,10 @@ function settingsChanges(body: Record<string, unknown>): SettingsChanges | strin
   if (body.allowGrokBridge !== undefined) {
     if (typeof body.allowGrokBridge !== "boolean") return "allowGrokBridge is true or false.";
     out.allowGrokBridge = body.allowGrokBridge;
+  }
+  if (body.pagesLinkSharing !== undefined) {
+    if (typeof body.pagesLinkSharing !== "boolean") return "pagesLinkSharing is true or false.";
+    out.pagesLinkSharing = body.pagesLinkSharing;
   }
   if (body.pluginMarketplaces !== undefined) {
     const value = objectBody(body.pluginMarketplaces);
@@ -200,6 +209,24 @@ function settingsChanges(body: Record<string, unknown>): SettingsChanges | strin
     out.pendingApprovalExpireDays = body.pendingApprovalExpireDays as number;
   }
   return out;
+}
+
+/** Under the own-bot grant a member reads the incidents of their own bots,
+ * and of those only the rows of their own conversations: a run that failed in
+ * the conversation of a person a bot is shared with is that person's, its
+ * title and thread id with it (D-20261210-003). A row that records no person
+ * (written before 2026-12-10) is left out for a member. An administrator
+ * reads every private row. Room reports keep their own audience even for admins. */
+function readsIncident(row: ProblemRow, mine: ReadonlySet<string> | null, viewerId: string, deps: OpsDeps): boolean {
+  if (!row.threadId) return false;
+  const access = deps.roomReadable?.(row.threadId, viewerId);
+  if (row.roomAudience !== undefined) {
+    return access === true && Array.isArray(row.roomAudience) && row.roomAudience.includes(viewerId.trim().toLowerCase());
+  }
+  // Before audience recording, the stored person could be the bot owner outside the room.
+  if (access !== "private") return access === true;
+  if (!mine) return true;
+  return !!row.botId && mine.has(row.botId) && typeof row.personPrincipalId === "string" && row.personPrincipalId.trim().toLowerCase() === viewerId.trim().toLowerCase();
 }
 
 export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
@@ -387,7 +414,7 @@ export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
         const kind = enumParam(ctx.url.searchParams, "kind", INCIDENT_KINDS as readonly ProblemKind[]);
         if (isAnswer(kind)) return kind;
         const rows = deps.problems(ctx.now() - 90 * 24 * 60 * 60_000)
-          .filter((row) => (INCIDENT_KINDS as readonly string[]).includes(row.kind) && (!kind || row.kind === kind) && (!mine || (!!row.botId && mine.has(row.botId))))
+          .filter((row) => (INCIDENT_KINDS as readonly string[]).includes(row.kind) && (!kind || row.kind === kind) && readsIncident(row, mine, ctx.viewer.principalId, deps))
           .filter((row) => !page.q || [row.botName, row.title, row.detail].some((text) => text?.toLocaleLowerCase().includes(page.q)))
           .map((row) => ({
             id: row.id, at: row.at, kind: row.kind, bot: { id: row.botId, name: row.botName }, threadId: row.threadId, title: row.title,

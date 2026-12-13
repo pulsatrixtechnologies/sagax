@@ -1,11 +1,17 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreProvider, type Bot } from "@/state/store";
 
-const prefs = vi.hoisted(() => ({ show: true, location: "header" as "header" | "sidebar", botThreads: false, personWorkThreads: false }));
+// #7159: the app hides archived and closed threads by default. These #5289
+// cases leave that choice off, so a swept ticket and a closed hand-off stay
+// rows; the hide case turns it on.
+const prefs = vi.hoisted(() => ({ show: true, location: "header" as "header" | "sidebar", botThreads: false, personWorkThreads: false, hideSettled: false }));
 vi.mock("@/lib/sidebar-bot-threads", () => ({ useSidebarBotThreads: () => prefs.botThreads }));
 vi.mock("@/lib/person-work-threads", () => ({ usePersonWorkThreads: () => prefs.personWorkThreads }));
+vi.mock("@/lib/hide-settled-threads", () => ({ useHideSettledThreads: () => prefs.hideSettled, hideSettledThreads: { set() {} } }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", async (original) => ({ ...await original<typeof import("@/lib/thread-preferences")>(),
   useShowThreads: () => prefs.show,
@@ -32,7 +38,7 @@ const sidebar = () => renderToStaticMarkup(createElement(StoreProvider, null,
   createElement(BotListItem, { bot, density: "comfortable", query: "earl", onMenu: () => undefined })));
 const header = () => renderToStaticMarkup(createElement(StoreProvider, null, createElement(TaskPicker, { bot })));
 
-beforeEach(() => { prefs.show = true; prefs.location = "header"; prefs.botThreads = false; prefs.personWorkThreads = false; });
+beforeEach(() => { prefs.show = true; prefs.location = "header"; prefs.botThreads = false; prefs.personWorkThreads = false; prefs.hideSettled = false; });
 
 describe("threads location: one place at a time", () => {
   it("In the chat header: the header button is there and the sidebar lists nothing under the bot", () => {
@@ -169,6 +175,70 @@ describe("threads location: one place at a time", () => {
     expect(list().sort()).toEqual(["current", "self", "ticket", "ticket-swept"]);
   });
 
+  // #7159: with the list hiding archived and closed threads, a swept ticket
+  // keeps its archive and a closed hand-off folds, even with Show Bot threads on.
+  it("hides a swept ticket and a closed hand-off when archived and closed threads are hidden", () => {
+    prefs.location = "sidebar";
+    prefs.botThreads = true;
+    prefs.hideSettled = true;
+    const closedBy = { botId: "nimbus", name: "Nimbus", at: 50 };
+    const busy: Bot = { ...bot, projects: [], tasks: [
+      { threadId: "current", title: "Current", createdAt: 1 },
+      { threadId: "ticket", title: "#1234 - Order script", createdAt: 3, openedBy: { botId: "nimbus", name: "Nimbus", kind: "work", at: 3 }, closedBy },
+      { threadId: "ticket-swept", title: "#1235 - Printer", createdAt: 4, archivedAt: 60, autoArchived: true, openedBy: { botId: "nimbus", name: "Nimbus", kind: "work", at: 4 } },
+    ] };
+    const html = renderToStaticMarkup(createElement(StoreProvider, null, createElement(BotThreadList, { bot: busy, selected: true })));
+    expect(html).toContain('data-sidebar-thread-row="current"');
+    expect(html).not.toContain('data-sidebar-thread-row="ticket"');
+    expect(html).not.toContain('data-sidebar-thread-row="ticket-swept"');
+  });
+
+  it("opens Archived from Show background and keeps a swept thread finished when the hide choice is off", () => {
+    // Show background was leaving Archived checked without opening it. Hide archived and closed is off: the default list still draws the swept ticket open, and Archived classifies that same ticket from the original row.
+    prefs.location = "sidebar";
+    prefs.botThreads = true;
+    prefs.hideSettled = false;
+    const swept: Bot = { ...bot, projects: [], tasks: [
+      { threadId: "current", title: "Current", createdAt: 1 },
+      { threadId: "ticket-swept", title: "Printer ticket", createdAt: 4, archivedAt: 60, autoArchived: true, openedBy: { botId: "nimbus", name: "Nimbus", kind: "work", at: 4 } },
+      { threadId: "client", title: "From a client", createdAt: 5, openedBy: { botId: "agent:acme", name: "Acme", kind: "agent", at: 5 } },
+    ] };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root: Root = createRoot(host);
+    const openMenu = () => {
+      const row = document.querySelector('[data-sidebar-thread-row="current"]') ?? document.querySelector("[data-sidebar-thread-row]");
+      const group = row?.closest('[role="group"]') ?? document.querySelector('[role="group"]');
+      act(() => { group?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 8, clientY: 8 })); });
+    };
+    const clickItem = (name: string) => {
+      const item = [...document.querySelectorAll<HTMLButtonElement>(`[data-menu-item="${name}"]`)].find((button) => !button.closest("[inert]"));
+      act(() => { item?.click(); });
+    };
+    try {
+      act(() => { root.render(createElement(StoreProvider, null, createElement(BotThreadList, { bot: swept, selected: true }))); });
+      expect(document.querySelector('[data-sidebar-thread-row="ticket-swept"]')).not.toBeNull();
+      expect(document.querySelector("[data-settled-view]")).toBeNull();
+      openMenu();
+      clickItem("show-background-threads");
+      expect(document.querySelector("[data-background-threads]")).not.toBeNull();
+      expect(document.querySelector('[data-sidebar-thread-row="client"]')).not.toBeNull();
+      expect(document.querySelector("[data-settled-view]")).toBeNull();
+      openMenu();
+      const archived = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-item="settled-view"]')].find((button) => !button.closest("[inert]"));
+      expect(archived?.getAttribute("aria-checked")).toBe("false");
+      act(() => { archived?.click(); });
+      expect(document.querySelector("[data-background-threads]")).toBeNull();
+      expect(document.querySelector("[data-settled-view]")).not.toBeNull();
+      expect(document.querySelector('[data-sidebar-thread-row="ticket-swept"]')).not.toBeNull();
+      expect(document.querySelector('[data-sidebar-thread-row="client"]')).toBeNull();
+      expect(document.querySelector('[data-sidebar-thread-row="current"]')).toBeNull();
+    } finally {
+      act(() => { root.unmount(); });
+      host.remove();
+    }
+  });
+
   it("With threads off neither place shows threads", () => {
     prefs.show = false;
     for (const location of ["header", "sidebar"] as const) {
@@ -177,4 +247,40 @@ describe("threads location: one place at a time", () => {
       expect(header()).toBe("");
     }
   });
+});
+
+it("folds loose conversations independently while keeping the current row and folder available", () => {
+  prefs.location = "sidebar";
+  const loose = Array.from({ length: 16 }, (_, i) => ({ threadId: "cove-" + i, title: "Cove " + i, createdAt: i, pinned: i === 1 }));
+  const crowded = { ...bot, threadId: "cove-0", tasks: [...loose, { threadId: "bay", title: "Bay", createdAt: 30, projectId: "p1" }] };
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const draw = (query = "") => act(() => {
+    root.render(createElement(StoreProvider, null, createElement(BotThreadList, { bot: crowded, selected: true, query })));
+  });
+  const rows = () => host.querySelectorAll('[data-sidebar-thread-row^="cove-"]');
+  const toggle = () => host.querySelector<HTMLButtonElement>("[data-sidebar-ungrouped-disclosure]");
+  try {
+    draw();
+    expect(rows()).toHaveLength(10);
+    expect(rows()[0]?.getAttribute("data-sidebar-thread-row")).toBe("cove-0");
+    expect(rows()[1]?.getAttribute("data-sidebar-thread-row")).toBe("cove-1");
+    act(() => { toggle()?.click(); });
+    expect(rows()).toHaveLength(16);
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+    act(() => { toggle()?.click(); });
+    expect(rows()).toHaveLength(10);
+    expect(host.querySelector('[data-sidebar-project="p1"]')).toBeTruthy();
+    const all = [...host.querySelectorAll("button")].find((button) => button.textContent === "Show all 17 threads");
+    act(() => { all?.click(); });
+    expect(rows()).toHaveLength(16);
+    expect(toggle()).toBeNull();
+    act(() => { all?.click(); });
+    expect(rows()).toHaveLength(10);
+    draw("Cove");
+    expect(rows()).toHaveLength(16);
+    expect(toggle()).toBeNull();
+  } finally {
+    act(() => root.unmount());
+  }
 });

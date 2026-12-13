@@ -32,7 +32,7 @@ import { t } from "@/lib/i18n";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import type { CalendarCallAttachment } from "@/lib/calendar-calls";
 import type { RoutineContextAttachment, RoutineRunOn, RoutineTarget } from "@/lib/routines";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { preferredRoomLead } from "@/lib/group-routing";
 import { viewerActorId } from "@/lib/viewer";
 import { useRoutineRoleCoverage } from "@/components/routines/RoutineActAsField";
@@ -73,7 +73,8 @@ export function useEventEditorBody({
   onDirtyChange,
 }: EventEditorBodyProps) {
   const confirm = useConfirm();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "instances", "groups", "bots", "routines", "webhooks");
+  const dispatch = useStoreDispatch();
   const existingRoutine = seed.routine;
   // A copy (Duplicate) starts from another routine's settings and saves as new.
   const template = seed.routine ?? seed.copyOf;

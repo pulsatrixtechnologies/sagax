@@ -95,12 +95,17 @@ describe("a bot's words on its card are drawn as in its bubble (M-20261119-045)"
     await mount(createElement(QuestionCard, { threadId: "main", bot: { id: "orla", name: "Orla" }, message: questionMessage(ASK_QUESTION) }));
     const card = host.querySelector("[data-question-sheet]")!;
     expectDrawn(card);
-    expect(chips(card)).toEqual(["#300478", "#300481", "#300490"]);
-    // the option's detail is the bot's words too: drawn, its link read as its label
-    const detail = card.querySelector("[data-ask-choice]")!;
-    expect(detail.querySelector("strong")?.textContent).toBe("les deux");
-    expect(detail.textContent).not.toContain("sagax://");
-    expect(detail.querySelector("button")).toBeNull();
+    // M-20261210-001 changed what this test held: an option's detail read its
+    // record link as its label (no chip in a row). The owner asked for the
+    // reference to open from every card, so the detail's link is now a chip
+    // too, beside the row's button and never inside it
+    // (CardRecordText.dom.test.ts holds the click and the keys).
+    expect(chips(card)).toEqual(["#300478", "#300481", "#300490", "#300478"]);
+    // the option's detail is the bot's words too: drawn, never its address
+    const row = card.querySelector("[data-ask-row]")!;
+    expect(row.querySelector("strong")?.textContent).toBe("les deux");
+    expect(row.textContent).not.toContain("sagax://");
+    expect(row.querySelector("[data-ask-choice]")!.querySelector("button")).toBeNull();
   });
 
   it("the same card pinned over the composer", async () => {
@@ -113,14 +118,16 @@ describe("a bot's words on its card are drawn as in its bubble (M-20261119-045)"
     await mount(createElement(Pinned));
     const body = host.querySelector('[data-pinned-body="question"]')!;
     expectDrawn(body);
-    expect(chips(body)).toEqual(["#300478", "#300481", "#300490"]);
+    // M-20261210-001: the option detail's link is a chip here too (see above)
+    expect(chips(body)).toEqual(["#300478", "#300481", "#300490", "#300478"]);
   });
 
   it("an answered card keeps the question drawn", async () => {
     await mount(createElement(QuestionCard, { threadId: "main", bot: { id: "orla", name: "Orla" }, message: questionMessage(ASK_QUESTION, { answered: "answer", answeredText: "Attendre" }) }));
     const card = host.querySelector('[data-ask-card="settled"]')!;
     expectDrawn(card);
-    expect(chips(card)).toEqual(["#300478", "#300481", "#300490"]);
+    // M-20261210-001: the option detail's link is a chip here too (see above)
+    expect(chips(card)).toEqual(["#300478", "#300481", "#300490", "#300478"]);
   });
 
   it("a short question is the title, and its record link is a chip there too", async () => {

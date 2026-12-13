@@ -20,6 +20,7 @@ import { VisibleSet, pathSubject } from "../bots/bot-visibility.ts";
 import { activePath, threadFileRefs } from "../threads/thread-files.ts";
 import { createThreadFileRefForPath } from "../index-leaves/threadFileRefForPath.ts";
 import { createThreadFileRefForId } from "../index-leaves/threadFileRefForId.ts";
+import { computerFilesFor, type ComputerFilesHost } from "../messages/computer-files.ts";
 import type { OpenedMessageFile } from "../messages/message-file.ts";
 import type { BotRecord, GroupRecord, Message } from "../store.ts";
 import {
@@ -508,6 +509,72 @@ describe("createThreadsHttpRoutes", () => {
       expect((await location("t-g1", "r2", gone, other)).sent?.status).toBe(200);
       const listed = (await call(deps, { path: "/api/threads/t-g1/files", auth: other })).sent?.body as { files: Array<{ messageId: string }> };
       expect(listed.files.map((file) => file.messageId)).toEqual(["r2"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // M-20261210-026: a bot wrote `~/Desktop/drawing.svg` on the person's own
+  // computer; the link named a folder called `~` under the conversation's roots.
+  it("opens a home folder link on the person's own computer, and for nobody else", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-home-link-"));
+    try {
+      const home = join(dir, "home"), workspace = join(dir, "workspace");
+      mkdirSync(join(home, "Desktop"), { recursive: true });
+      mkdirSync(workspace);
+      const drawing = Buffer.from("<svg/>");
+      writeFileSync(join(home, "Desktop", "drawing.svg"), drawing);
+      const notes = [{ id: "d1", role: "bot", kind: "text", at: 1, text: "Voilà : `~/Desktop/drawing.svg`. Double-clique pour l'ouvrir." } as Message];
+      const store = storeStub({ messagesFor: () => notes, activePath: () => notes, activeLeaf: () => undefined });
+      const threadFileRefsFor = () => threadFileRefs(notes, "b1");
+      const refs = () => ({ store, activePath, threadFileRefs, threadFileRefsFor });
+      const reader = (auth: RequestAuth) => (auth.kind === "session" ? auth.session.principalId ?? "" : "");
+      const readOnDesktop = vi.fn(async (_person: string, operation: { action: string; path?: string }) =>
+        operation.path === "~/Desktop/drawing.svg" ? { content: [{ type: "text", text: drawing.toString("base64") }] } : { content: [{ type: "text", text: "ENOENT" }], isError: true });
+      const computer = (organization: boolean): ComputerFilesHost => ({
+        organization, home: () => home, computerPerson: () => "pr_member",
+        threadPerson: (tid) => (tid === "t1" ? "pr_member" : null),
+        desktop: (person) => ({ id: "desk-" + person }), request: readOnDesktop as ComputerFilesHost["request"],
+      });
+      let streamed: Promise<Buffer> | undefined;
+      const deps = (organization: boolean) => baseDeps({
+        store, identityKind: organization ? "perspicax" : "solo", attachmentsDir: join(dir, "attachments"), threadFileRefsFor,
+        threadFileRefForPath: createThreadFileRefForPath(refs), threadFileRefForId: createThreadFileRefForId(refs),
+        messageFileRootsForThread: () => [workspace], threadFileRoots: () => [workspace],
+        computerFiles: (auth, tid) => computerFilesFor(computer(organization), reader(auth), tid),
+        streamOpenedHttpFile: (_req, _res, file) => {
+          const opened = file as OpenedMessageFile;
+          streamed = opened.read().finally(() => opened.handle.close());
+        },
+      });
+      const other = { ...sessionMember, session: { ...sessionMember.session, principalId: "pr_other" } } as RequestAuth;
+      const post = (routes: ThreadsHttpRouteDeps, auth: RequestAuth, location: boolean, res?: Partial<ServerResponse>) => call(routes, {
+        path: "/api/threads/t1/messages/d1/file", method: "POST", auth, res,
+        headers: { "content-type": "application/json" }, body: { path: "~/Desktop/drawing.svg", ...(location ? { location: true } : {}) },
+      });
+
+      // A solo server is the person's own computer: its home, for them.
+      const solo = deps(false);
+      const found = await post(solo, sessionMember, true);
+      expect(found.sent?.status).toBe(200);
+      await call(solo, { path: (found.sent!.body as { downloadUrl: string }).downloadUrl, auth: sessionMember });
+      expect(await streamed).toEqual(drawing);
+      expect((await call(solo, { path: "/api/threads/t1/files", auth: sessionMember })).sent?.body).toMatchObject({ files: [{ available: true, name: "drawing.svg" }] });
+      // anyone else on that computer's server: not their home, not found
+      await expect(post(solo, other, true)).rejects.toMatchObject({ status: 404 });
+      expect((await call(solo, { path: "/api/threads/t1/files", auth: other })).sent?.body).toMatchObject({ files: [{ available: false }] });
+
+      // An organization server reads it on the person's own computer.
+      const org = deps(true);
+      expect((await post(org, sessionMember, true)).sent).toMatchObject({ status: 409, body: { code: "streaming_location_unavailable" } });
+      const writeHead = vi.fn(), end = vi.fn();
+      await post(org, sessionMember, false, { writeHead, end });
+      expect(writeHead).toHaveBeenCalledWith(200, expect.objectContaining({ "content-length": String(drawing.length), "cache-control": "private, no-store" }));
+      expect(end).toHaveBeenCalledWith(drawing);
+      expect(readOnDesktop.mock.calls.map(([person]) => person)).toEqual(["pr_member"]);
+      // two people: the same link read by someone else reads no one's computer
+      await expect(post(org, other, false)).rejects.toMatchObject({ status: 404 });
+      expect(readOnDesktop).toHaveBeenCalledTimes(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

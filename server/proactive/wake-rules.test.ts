@@ -1,5 +1,5 @@
 // Unit tests for wakeAlwaysReports (server/proactive/wake-rules.ts).
-// The rule (WAKE_KINDS_FOR_PERSON, lines 17-24): a wake of a suggestion,
+// The rule (WAKE_KINDS_FOR_PERSON): a wake of a suggestion,
 // watch, screen, bot, sms, or run event posts its report in the chat; all
 // other source kinds stay silent.
 import { describe, expect, it } from "vitest";
@@ -14,10 +14,6 @@ function event(source: ProactiveSource): ProactiveEvent {
 describe("wakeAlwaysReports", () => {
   it("returns false for an empty list", () => {
     expect(wakeAlwaysReports([])).toBe(false);
-  });
-
-  it("returns true for a single suggestion event", () => {
-    expect(wakeAlwaysReports([event("suggestion")])).toBe(true);
   });
 
   it.each(["suggestion", "watch", "screen", "bot", "sms", "run"] as const)(

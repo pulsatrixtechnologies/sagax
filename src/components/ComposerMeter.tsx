@@ -8,8 +8,8 @@
 //   the bot (never the serving account alone: one full account says nothing
 //   alarming while others take the turns over);
 //   the share of the model's context window this conversation uses.
-// The text names the fuller account limit ("wk 44%", "5h 20%") and says
-// "back <day> <hour>" only when every account is blocked. A click opens the
+// The text names the context and the fuller account limit ("ctx 42% · wk 44%",
+// "5h 20%") and says "back <day> <hour>" only when every account is blocked. A click opens the
 // detail: one row per account (UsageAccountsDetail), the context's tokens
 // with "Compact now", and the limit's actions only when everything is
 // blocked ("Try again now" whenever the serving engine is held, as before the
@@ -37,7 +37,7 @@ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAutoModelStatus } from "@/lib/auto-model-preview";
-import { contextHalf } from "@/lib/composer-meter";
+import { contextHalf, type ContextHalf } from "@/lib/composer-meter";
 import { CONTEXT_WARNING_PERCENT } from "@/lib/context-warning";
 import { engineName, useEngineLimits } from "@/lib/limit-resets";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
@@ -53,28 +53,12 @@ import { useCompact } from "./ContextWarning";
 import { EngineLimitActions, useEngineLimitDetail } from "./LimitResetContinue";
 import type { PlanUsageViewProps } from "./PlanUsage";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";
+import { CompactButton, ContextDetail, ContextTrigger } from "./ContextIndicator";
+import { useMenuMotion } from "./MenuMotion";
 import { UsagePill, usagePillLabel } from "./UsagePill";
-import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE } from "./menu-look";
-
-const RING = 14;
-const RADIUS = 5.25;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-
-/** A small ring that fills clockwise from the top, in the current ink. */
-function MeterRing({ percent }: { percent: number }) {
-  const share = Math.max(0, Math.min(100, percent)) / 100;
-  return (
-    <svg data-meter-ring="" aria-hidden="true" width={RING} height={RING} viewBox={`0 0 ${RING} ${RING}`} fill="none" className="shrink-0">
-      <circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke="currentColor" strokeOpacity={0.25} strokeWidth={2} />
-      <circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke="currentColor" strokeWidth={2} strokeLinecap="round"
-        strokeDasharray={`${share * CIRCUMFERENCE} ${CIRCUMFERENCE}`} transform={`rotate(-90 ${RING / 2} ${RING / 2})`} />
-    </svg>
-  );
-}
+import { MENU_FIT_ROW, MENU_SURFACE } from "./menu-look";
 
 const HALF = "flex h-full items-center gap-1.5 whitespace-nowrap rounded-full px-2 tabular-nums outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-hover";
-/** The words fold away in a narrow window: the shape stays. */
-const FIGURE = "@max-[22rem]/composer:hidden";
 const DETAIL = cn(MENU_SURFACE, MENU_FIT_ROW, "overflow-y-auto max-w-[min(320px,calc(100vw-16px))]");
 /** The usage detail holds the accounts table, at the account menu's width. */
 const USAGE_DETAIL = "w-[min(400px,calc(100vw-16px))] max-w-none";
@@ -83,7 +67,8 @@ export type MeterHalf = "context" | "usage";
 
 export interface ComposerMeterViewProps {
   /** Absent: no context measure. `detail`: "Context 84k (42% of 200k)". */
-  context?: { percent: number; detail: string | null };
+  context?: ContextHalf & { detail: string | null };
+  compacting?: boolean;
   /** Absent, or with no account: no usage pill. */
   usage?: {
     /** Every account that can serve the bot (servingAccounts). */
@@ -116,7 +101,7 @@ export interface ComposerMeterViewProps {
 }
 
 /** The pill and its details, without a store: every figure comes from its owner. */
-export function ComposerMeterView({ context, usage, pill = true, shape = "circles", contextShown = true, now, contextActions, usageActions, releaseAction, onOpenChange, initialOpen = null }: ComposerMeterViewProps) {
+export function ComposerMeterView({ context, compacting = false, usage, pill = true, shape = "circles", contextShown = true, now, contextActions, usageActions, releaseAction, onOpenChange, initialOpen = null }: ComposerMeterViewProps) {
   const [open, setOpenState] = useState<MeterHalf | null>(initialOpen);
   const rootRef = useRef<HTMLSpanElement>(null);
   const detailRef = useRef<HTMLElement>(null);
@@ -140,7 +125,8 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
   const ringContext = contextShown || (context && context.percent >= CONTEXT_WARNING_PERCENT) ? context : undefined;
   const contextAlone = usageShown ? undefined : ringContext;
   const shown = open === "context" ? (contextAlone ? "context" : null) : open === "usage" ? (usageShown ? "usage" : null) : null;
-  const contextAria = contextAlone ? t("composer.meter.contextAria", { percent: contextAlone.percent }) : "";
+  const motion = useMenuMotion(shown === "context");
+  const contextAria = compacting ? t("contextWarning.compacting") : contextAlone ? t("composer.meter.contextAria", { percent: contextAlone.percent }) : "";
   const usageAria = usageShown ? t("usagePill.aria", { text: usagePillLabel(usageShown, Boolean(measured)) }) : "";
   const close = () => {
     if (detailRef.current?.contains(document.activeElement)) {
@@ -150,6 +136,7 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
   };
   usePopoverDismiss(Boolean(shown), dismissRoot, close);
   useLayoutEffect(() => {
+    // A space typed after opening must not activate Compact now. Tab reaches it.
     if (shown) detailRef.current?.focus({ preventScroll: true });
   }, [shown]);
   if (!usageShown && !contextAlone) return null;
@@ -158,17 +145,10 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
   const contextLine = measured?.detail ?? null;
   return (
     <span ref={rootRef} data-composer-meter="" role="group" aria-label={t("composer.meter.aria")} className="relative flex items-center">
-      <span className="flex h-6 items-center rounded-full border border-hairline/40 text-[12px] leading-4 text-ink-secondary">
-        {contextAlone && (
-          <button type="button" data-composer-meter-half="context" aria-haspopup="dialog" aria-expanded={shown === "context"}
-            aria-label={contextAria} title={contextAria}
-            onClick={() => setOpen(open === "context" ? null : "context")}
-            className={HALF}>
-            <MeterRing percent={contextAlone.percent} />
-            <span className={FIGURE}>{t("composer.meter.percent", { percent: contextAlone.percent })}</span>
-          </button>
-        )}
-        {usageShown && (
+      {contextAlone && <ContextTrigger percent={contextAlone.percent} pending={compacting} label={contextAria}
+        open={shown === "context"} onClick={() => setOpen(open === "context" ? null : "context")} />}
+      {usageShown && (
+        <span className="flex h-6 items-center rounded-full border border-hairline/40 text-[12px] leading-4 text-ink-secondary">
           <button type="button" data-composer-meter-half="usage" data-tone={usageShown.tone} aria-haspopup="dialog" aria-expanded={shown === "usage"}
             aria-label={usageAria} title={usageAria}
             onClick={() => setOpen(open === "usage" ? null : "usage")}
@@ -176,19 +156,16 @@ export function ComposerMeterView({ context, usage, pill = true, shape = "circle
             {/* M-20261126-099: the named percentage stays in sight, narrow or not */}
             <UsagePill values={usageShown} shape={shape} showContext={Boolean(measured)} />
           </button>
-        )}
-      </span>
-      {shown && (
+        </span>
+      )}
+      {(shown || (contextAlone && motion.shown)) && (
         <AnchoredPopover anchorRef={rootRef} popoverRef={detailRef} side="top" align="end" gap={6}
-          role="dialog" tabIndex={-1} aria-label={shown === "context" ? contextAria : usageAria}
-          data-composer-meter-detail={shown} className={cn(DETAIL, shown === "usage" && USAGE_DETAIL)}>
-          {shown === "context" && contextAlone && (
-            <>
-              {contextAlone.detail && <p className="px-2 py-1 tabular-nums">{contextAlone.detail}</p>}
-              {contextActions}
-            </>
-          )}
-          {shown === "usage" && usageShown && usage && (
+          role="dialog" tabIndex={-1} aria-label={contextAlone ? contextAria : usageAria}
+          data-composer-meter-detail={contextAlone ? "context" : "usage"}
+          {...(contextAlone && motion.exitProps)}
+          className={contextAlone ? cn(MENU_SURFACE, "w-[min(280px,calc(100vw-16px))] overflow-y-auto", motion.className) : cn(DETAIL, USAGE_DETAIL)}>
+          {contextAlone && <ContextDetail reading={contextAlone}>{contextActions}</ContextDetail>}
+          {usageShown && usage && (
             <>
               <UsageAccountsDetail accounts={usage.accounts} favorite={usage.favorite} />
               {usage.line && <p data-composer-meter-limit="" className="px-2 py-1 tabular-nums">{usage.line}</p>}
@@ -253,19 +230,16 @@ export function ComposerMeter({ bot, threadId }: { bot: Bot; threadId: string })
   const favorite = useUsageFavorite();
   return (
     <ComposerMeterView
-      context={context ? { percent: context.percent, detail: task?.usage ? contextDetail(task.usage) : null } : undefined}
+      context={context ? { ...context, detail: task?.usage ? contextDetail(task.usage) : null } : undefined}
       usage={accounts.length ? { accounts, favorite: { id: favorite, onToggle: toggleUsageFavorite }, line: fromLimit ? detail.line : null, poolKnown: preview !== null } : undefined}
       pill={pill}
       shape={usagePillShape.use()}
       contextShown={contextIndicator.use() === "on"}
       onOpenChange={setOpen}
+      compacting={own && compact.pending}
       contextActions={own ? (
-        <button type="button" data-composer-meter-compact="" disabled={Boolean(bot.busy) || compact.pending}
-          title={bot.busy ? t("contextWarning.busy") : undefined}
-          onClick={() => compact.run(`/api/bots/${bot.id}/compact`, { threadId })}
-          className={cn(MENU_ROW, "disabled:cursor-not-allowed disabled:opacity-50")}>
-          {compact.pending ? t("contextWarning.compacting") : t("contextWarning.compactNow")}
-        </button>
+        <CompactButton busy={Boolean(bot.busy)} pending={compact.pending}
+          onClick={() => compact.run(`/api/bots/${bot.id}/compact`, { threadId })} />
       ) : undefined}
       usageActions={(close) => <EngineLimitActions detail={detail} botId={bot.id} onDone={close} />}
       releaseAction={limit?.held ? (close) => <EngineLimitActions detail={detail} botId={bot.id} onDone={close} only="release" /> : undefined}

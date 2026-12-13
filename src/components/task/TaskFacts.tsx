@@ -61,7 +61,7 @@ export function TaskFacts({ facts, files = [], defaultOpen = false, className }:
         onClick={() => setOpen((value) => !value)}
         className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-left text-[12.5px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
-        <ChevronRight size={13} aria-hidden="true" className={cn("shrink-0 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} />
+        <ChevronRight size={13} aria-hidden="true" className={cn("shrink-0 transition-transform duration-micro motion-reduce:transition-none", open && "rotate-90")} />
         <span className="shrink-0 font-medium">{t("task.sheet.details")}</span>
         {!open && closedLine && <span className="min-w-0 truncate text-ink-tertiary">· {closedLine}</span>}
       </button>

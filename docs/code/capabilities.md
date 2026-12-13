@@ -1535,6 +1535,46 @@ provider sections do. Each provider gets its own connector state and manage
 link. `providerConnectorNoticeText` supplies the shared notices on both
 layouts; connector data still comes from `HarnessConnectorsModel`.
 
+## Connections in the reference's look (M-20261211-003)
+
+The window opens on the **catalog** (`ConnectAppsView`, tab `discover`): the title, the stack of connected
+icons with "N connected ›" (`ConnectedStack`, opens the manage page), "..." (Refresh, Pages, Sources), then a
+search row that stays on top when the page scrolls (the search with its sort, Bot templates ↗, updates,
+"+ Add"), the category chips (All, **Mac** in the desktop app on macOS, the main categories, More), then the
+sections: Recommended for you, **This Mac** (`MacAppsInstalledSection variant="catalog"`), the engines'
+connectors, the console's, the categories, and "Add a custom connector". The featured banner is gone: its
+picks are Recommended's rows, its vendors the console's rows. The Mac chip shows This Mac alone with
+"Your other devices are in Settings › Manage devices". "+ Add" lost "From the catalog" and "From a
+marketplace" (they led to the catalog itself); a server's form opens on the manage page.
+
+The **manage page** (tab `installed`): "‹ Connections", "Manage plugins and skills", "Connected only" (the
+filter "N connected" used to toggle), the sort and the updates, then the console's section, the kinds'
+sections and This Mac (green Connected). Rows everywhere are the reference's borderless rows
+(`CARD_BOX`, `CARD_GRID`, `CARD_ICON` in `plugins-style.ts`; `CatalogParts.tsx`): a 40px tile, the name,
+one grey line cut with an ellipsis, the action at the right; a connected state reads "✓ Connected"
+(`StateIcon` tone ok, `ConnectedMark`). Arrows move across the two columns (`onGridArrows`); Escape steps
+back to the catalog, then closes.
+
+A **plugin's or connector's page** (`PluginDetailView`) has no tabs: the round back chevron (a small centred
+title once the header scrolls away, `PluginPageHeader stuckTitle`), the header with Uninstall as its own
+pill, the description, then cards: Accounts (green Connected, the inline add-account row), Settings (where
+it is installed), Connectors N, Skills N, **Tool permissions** (`ToolPermissions`), what it brings, Contents,
+then the update note, the categories and Details. Tool permissions edit the same data as before: each
+tool's own rule for all the person's bots (`POST /api/approval-rules` `{ botId: null, tool: "server__tool",
+target: { kind: "any" } }`, `DELETE` for Default) and Off, the tool switch every bot obeys (`disabledTools`).
+Sagax has no trusted read or write mark on a connector's tools, so they are one group. The cards are the
+Settings window's card (`SETTINGS_CARD_SURFACE`, `--settings-card-radius`).
+
+A **Mac app's page** (`MacAppSetupView`, `MessagesSetupView`, `MacAppPageParts.tsx`): the head (tile, name,
+"On this Mac · Works while it's online", what it does), Access ("This Mac": Connect, or Connected and
+Disconnect), Tools (what this Mac lets the bots do now), then Sagax's Permissions and checks card.
+The custom connector form keeps its fields in the reference's look with Cancel and Add plugin in a
+bottom bar. Ways in: a plain open lands on the catalog; `togglePlugins` `page: "manage"` on the manage
+page (on the bot it was opened from), a kind on its section, `page: "mac-messages"` on the Messages page.
+Tests: `PluginsPanel.gestures.test.ts` ("every way in lands on its new screen"), `CatalogParts.dom.test.ts`,
+`ToolPermissions.dom.test.ts`, `PluginsPanel.layout.test.ts`. Gallery: `connect-apps.html?view=manage&mac=1`
+(`&solo=1&addplugins=1` for the installation's scope and a connector's tools).
+
 ## Connector call deadlines (#4467)
 
 The Claude, Codex and Grok connector hosts share one deadline for waiting
@@ -1544,3 +1584,47 @@ Timeouts name their cause and keep an uncertain write result uncertain.
 A turn closing unfinished tool rows distinguishes a person stopping it from
 an engine cancellation, interruption or exit. Restart recovery keeps its own
 restart explanation. Native calls inside an engine keep that engine's timeout.
+
+## A command server left out for a slow start (2026-12-12)
+
+`server/mcp/mcp-health.ts` records when a start check ran out of time
+(`timeout` on the check). Such a server is left out like one that does not
+start, but when its recheck comes due the turn that finds it waits for the
+recheck, and that recheck waits `AFTER_TIMEOUT_START_MS` instead of the
+usual short wait (`server/host/mcp-servers-host.ts` passes it to the
+probe). Any other failure keeps the background recheck. Tests:
+`mcp-health.test.ts`, `mcp-servers-host.test.ts`.
+
+## The MCP revision offered, and what a refusing server said (2026-12-12)
+
+`RemoteMcpClient` (`server/mcp/mcp-http.ts`) offers revision 2025-11-25 and
+puts the revision the server answered on later requests, only when it is
+shaped like one. A refused request keeps the words of its JSON body
+(`responseDetail`, read by `server/mcp/remote-error-detail.ts` within 4 KB
+and one second). The connection test (`mcp-probe.ts`) and the tool proxy
+(`server/mcp-remote-proxy.ts`) show them after hiding every configured
+value (`configuredRemoteValues`: the address, header values, the key after
+an authorization scheme), then on one line and cut short. An answered
+status stays the verdict when time runs out while its body arrives. Tests:
+`mcp-http.test.ts`, `mcp-probe.test.ts`, `mcp-remote-proxy.test.ts`.
+
+## Tool result blocks for Pi (2026-12-12)
+
+`server/mcp/mcp-tool-content.ts` turns each block of a tools/call result
+into text or an image: an embedded document's text, an embedded image, a
+link's name and address, and a line that names what the model cannot take.
+`StdioMcp.callTool` keeps the blocks in the server's order when the text
+fits its bound; text cut short comes first, then the images. Tests:
+`stdio-mcp-client.test.ts`.
+
+## A library skill's rename is safe to interrupt (2026-12-12)
+
+`updateLibrarySkill` notes a rename in `<library>/rename-pending.json`
+(`server/skills/skill-rename-pending.ts`) before it touches anything, and
+copies the whole folder to the new name. `settleLibrarySkillRenames` moves
+the links (the bots' `assignedSkills`, a person's references) and clears
+the note; a rename the index never took is undone. The computer's library
+settles when `createBotsContentRoutes` is built and before each of its
+requests, a person's library in `PersonalSkills.list`. Tests:
+`skill-library-edit.test.ts`, `bots-content.test.ts`,
+`personal-skills.test.ts`.

@@ -1022,3 +1022,31 @@ describe("#4238: a teammate's exchange's [HUMAIN] items are keyed cards under th
     expect(outcome.posted && outcome.peer?.card).toEqual({ messageId: row!.id, items: row!.attention!.items });
   });
 });
+
+describe("M-20261211-008: a question naming the bot that opened the thread is that bot's request", () => {
+  // "work" is a thread Nova opened with Atlas; the person also wrote there, so
+  // it is not read as a bot-to-bot thread (relayVia undefined)
+  const own = (owners: Record<string, string> = { "bot-atlas": "person-a", "bot-nova": "person-a" }) => {
+    const w = world();
+    w.deps.relayVia = () => undefined;
+    w.deps.sameOwner = (botId, other) => Boolean(owners[botId]) && owners[botId] === owners[other];
+    return w;
+  };
+
+  it("raises no card for the person when the question opens by naming that bot", () => {
+    const w = own();
+    w.say("work", "The lot is ready.\n\nNEEDS INPUT: Nova, can you restart the import thread so the seven blocks land there?");
+    expect(relayPersonAttention({ bot: ATLAS, threadId: "work", turnId: "turn-1", ok: true }, w.deps)).toEqual({ posted: false, reason: "for-opener" });
+    expect(w.threads.get("main") ?? []).toEqual([]);
+    expect(w.notified).toEqual([]);
+  });
+
+  it("a question for the person, or one naming a bot of another person, still reaches the person", () => {
+    const person = own();
+    person.say("work", "NEEDS INPUT: which account should I bill, the main one or the lab?");
+    expect(relayPersonAttention({ bot: ATLAS, threadId: "work", turnId: "turn-1", ok: true }, person.deps)).toMatchObject({ posted: true, card: { kind: "question" } });
+    const other = own({ "bot-atlas": "person-a", "bot-nova": "person-b" });
+    other.say("work", "NEEDS INPUT: Nova, can you restart the import thread?");
+    expect(relayPersonAttention({ bot: ATLAS, threadId: "work", turnId: "turn-1", ok: true }, other.deps)).toMatchObject({ posted: true });
+  });
+});

@@ -10,7 +10,13 @@ function project(record: Record<string, unknown>) {
     groupUsageReader: { forThread: () => null },
     coordinator: { active: () => [] },
     ENDED: new Set<string>(),
-    store: { groupTasks: () => [] },
+    store: {
+      groupTasks: () => [],
+      bot: (id: string) => id === "unassigned" ? {} : { modelSelection: { instanceId: `engine-${id}` } },
+    },
+    registry: {
+      get: (id: string) => ({ adapter: { capabilities: { images: id === "engine-scout" } } }),
+    },
     groupThreadIsWorking: () => false,
     groupSpeakers: new Map(),
     IDENTITY: { kind: "local" },
@@ -31,5 +37,28 @@ describe("publicGroupState: the group's picture", () => {
     const wire = project({});
     expect(Object.hasOwn(wire, "avatarUrl")).toBe(true);
     expect(wire.avatarUrl).toBeNull();
+  });
+
+  // #7048: a person who does not own a member sees it through its public
+  // profile, which names no engine, yet the composer must be able to judge
+  // whether the bot that answers her paste can open a picture. The server
+  // computes that per member from the engine it runs on and sends only the
+  // boolean: never the owner's engine id, which names a private instance.
+  it("sends a per-member boolean for whether the engine opens pictures, and no engine id (#7048)", () => {
+    const wire = project({ memberIds: ["scout"] });
+    expect(wire.memberImageSupport).toEqual({ scout: true });
+    // the private instance identifier stays off the wire
+    expect(Object.hasOwn(wire, "memberEngines")).toBe(false);
+  });
+
+  // #7048: a member whose engine cannot open pictures gets false, so the
+  // composer refuses her paste with the same reason the + menu and a drop give.
+  it("sends false for a member whose engine cannot open pictures (#7048)", () => {
+    const wire = project({ memberIds: ["other"] });
+    expect(wire.memberImageSupport).toEqual({ other: false });
+  });
+
+  it("omits members without an engine (#7048)", () => {
+    expect(project({ memberIds: ["unassigned"] }).memberImageSupport).toEqual({});
   });
 });

@@ -434,7 +434,7 @@ describe("a url server's sign-in app", () => {
   });
 });
 
-describe("custom MCP environment names (port de OpenMausBot #2865)", () => {
+describe("custom MCP environment names (port de l'amont)", () => {
   it("accepts ELECTRON_RUN_AS_NODE=1 for an Electron binary and refuses any other value", () => {
     expect(parseMcpServerMutation("app", { command: "/Applications/App.app/Contents/MacOS/App", env: { ELECTRON_RUN_AS_NODE: "1" } }))
       .toMatchObject({ ok: true, server: { env: { ELECTRON_RUN_AS_NODE: "1" } } });

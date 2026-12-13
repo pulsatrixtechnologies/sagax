@@ -99,6 +99,17 @@ describe("Speaker lifecycle", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:voice-test");
   });
 
+  it("requires a server that can keep the payer before requesting read-aloud synthesis", async () => {
+    const request = vi.fn(async (input: string | URL | Request) => String(input).endsWith("/prepare")
+      ? json({ ready: true, utterances: ["Hello."] })
+      : new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", request);
+    const speaker = new Speaker();
+    await speaker.speak("Hello.", { messageId: "reply", readAloud: true });
+    expect(request.mock.calls.map(([url]) => String(url))).toEqual(["/api/tts/prepare"]);
+    expect(speaker.state).toMatchObject({ status: "idle", messageId: "reply", error: expect.stringContaining("Update the server") });
+  });
+
   it("uses the personal provider path when reading aloud on a solo server", async () => {
     await refreshVoiceMode("b-solo-provider", async () => ({ state: "ready", status: { provider: "xai", available: false, providers: { tts: ["elevenlabs"], stt: [] } } }));
     const request = vi.fn(async (input: string | URL | Request) => String(input).endsWith("/prepare")

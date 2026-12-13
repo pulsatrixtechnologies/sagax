@@ -65,7 +65,7 @@ public struct SkillRequestCardData: Codable, Hashable, Sendable {
     public var sha256: String?
     public var warnings: [String]
     public var createdAt: Int64
-
+    public var batch: [SkillBatchItem]? = nil
     /// A current client echoes this only after it can show the complete
     /// proposal. Legacy cards remain visible but deny-only.
     public var reviewedSha256: String? {
@@ -173,6 +173,13 @@ public struct OptionCard: Codable, Hashable, Sendable {
     public var title: String
     public var subtitle: String
     public var options: [String]
+    /// M-20261210-001: the linked copy of some of the card's words (its
+    /// question, title, a detail, a fact's value, its closing reason, an
+    /// approval's argument), each with its record links. The card's own
+    /// fields stay plain words; a view draws a field from the copy whose
+    /// plain words are exactly that field (`RecordLinks.linkedCopy`). Nil on
+    /// older servers and on a card that names no record.
+    public var recordTexts: [String]? = nil
     /// 2026-10-30: a proactive proposal (`ProactiveProposalRules`): answered
     /// on its own route, never as a typed message. Nil on every other card.
     public var proactiveProposal: ProactiveProposalRef? = nil
@@ -839,6 +846,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var callId: String? = nil
     /// Words said on a voice call. The thread draws one card per callId.
     public var voiceCall: VoiceCallMeta? = nil
+    /// A user line an external interface relayed (shared/wire.ts `relayed`):
+    /// nobody typed it in one of this workspace's clients.
+    public var relayed: Bool? = nil
     /// Which signed-in person sent a user line on a shared workspace.
     public var sender: MessageAuthor? = nil
     /// A user-role line another bot delivered into this conversation.
@@ -877,6 +887,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     /// A page the bot proposed (`propose_page`, shared/wire.ts
     /// `pagePublish`): drawn as the card the person publishes it from.
     public var pagePublish: PagePublishRef? = nil
+    /// A page that refreshes itself (`artifactCard`, shared/wire.ts): drawn
+    /// as the same page card, on its last version (M-20261210-003).
+    public var artifactCard: ArtifactCardRef? = nil
     /// User messages: the Data result or the page (`page`, 2026-10-28) the
     /// person was viewing when they sent it. The page draws as a chip over
     /// the words; the text stays exactly what they typed.

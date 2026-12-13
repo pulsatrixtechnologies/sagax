@@ -15,6 +15,19 @@ import { cardRefusalText, nativeCardRuleBreak } from "../../shared/card-rules.ts
 import { cardRefusalTurns } from "../approvals/card-refusal-turns.ts";
 import { formatQuestionAnswers, parseAskFacts, type AskQuestion } from "../../shared/ask-question.ts";
 import { questionNotificationWords } from "./question-notification-words.ts";
+import { supersedeRaisedWaiting } from "../approvals/supersede-waiting-cards.ts";
+import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
+
+/** M-20261210-001: the linked copy of an approval's arguments that are the
+ * id of a record the turn's person read in this conversation, by the
+ * conversation's own rule (host.recordLinksInReply, the one a reply runs),
+ * when the tool and the field tell that kind: drawn beside the literal
+ * argument, never in place of it. */
+function approvalRecordTexts(event: any, host: any, bot: any): { recordTexts?: string[] } {
+  if (!event.input || typeof host.recordLinksInReply !== "function") return {};
+  const recordTexts = argumentRecordTexts(event.input, (text) => host.recordLinksInReply(text, event.threadId, bot), typeof event.tool === "string" ? event.tool : undefined);
+  return recordTexts ? { recordTexts } : {};
+}
 
 /** #4219: the card fields an ask_choice event carries (never more). */
 function askCardFields(card: any): Record<string, unknown> {
@@ -236,6 +249,8 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           ...(!permission && event.harnessAsk && event.askCard ? askCardFields(event.askCard) : {}),
           tool: permission ? event.tool : undefined,
           toolInput: permission ? event.input : undefined,
+          // M-20261210-001: an argument that is the id of a record the turn's person read here
+          ...(permission ? approvalRecordTexts(event, host, asker ?? bot) : {}),
           // 2026-10-27: the product the server declared for this tool, so
           // the card names it (shared/approval-describe.ts productFor)
           ...(permission && declaredProduct ? { toolHints: declaredProduct } : {}),
@@ -301,6 +316,26 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
         }
       });
       if (event.requestId) host.askMessageByRequest.set(`${event.threadId}:${event.requestId}`, message.id);
+      // A repeat still needs a banner targeting its new request.
+      let silentRepeat = false;
+      try {
+        if (asker && message?.card?.requestId && !message.card.answered && !message.card.expired) {
+          const personId = host.cardAnswererId?.(asker, event.threadId, message.card);
+          const waitingRun = routineRun && typeof host.routines?.runForThread === "function" ? host.routines.runForThread(event.threadId) : null;
+          const routineId = (typeof waitingRun?.routineId === "string" && waitingRun.routineId) || message.card.answerLearning?.routineId;
+          const superseded = supersedeRaisedWaiting(host, {
+            threadId: event.threadId,
+            messageId: message.id,
+            at: typeof message.at === "number" ? message.at : Date.now(),
+            botId: asker.id,
+            personId: typeof personId === "string" ? personId : "",
+            ...(typeof routineId === "string" && routineId ? { routineId } : {}),
+            question: typeof event.summary === "string" ? event.summary : "",
+            locale: host.languageOfPerson?.(typeof personId === "string" ? personId : undefined),
+          });
+          silentRepeat = superseded.quiet;
+        }
+      } catch { /* one raise that cannot close never blocks the new one */ }
       // 2026-10-19: a card in a bot-to-bot conversation refreshes the bot's
       // waitingApprovals, even when the conversation already waited on an
       // earlier card (no activity change, so no bot frame otherwise).
@@ -357,7 +392,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
       }));
       if (asker) {
         const card = host.store.messagesFor(event.threadId).find((candidate) => candidate.id === message.id)?.card;
-        if (card && !card.answered) {
+        if (card && !card.answered && !card.expired && !card.dismissed) {
           const tellThePerson = () => {
             const notification = host.originApprovals.notificationFor(event.threadId, message.id);
             if (!notification) return;
@@ -409,8 +444,11 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
                 ...(notification.messageId ? { cardId: notification.messageId } : {}),
               },
             );
-            // #4238: a card raised quiet shows and waits without ringing
-            if (event.quietAsk !== true) host.notify(note && roomAudience ? { ...note, audience: roomAudience } : note);
+            // #4238: a card raised quiet shows and waits without ringing.
+            const delivered = note && roomAudience ? { ...note, audience: roomAudience } : note;
+            if (event.quietAsk !== true) {
+              host.notify(silentRepeat && delivered ? { ...delivered, silent: true } : delivered);
+            }
           };
           const clearReviewing = () => {
             const row = host.store.messagesFor(event.threadId).find((candidate) => candidate.id === message.id);

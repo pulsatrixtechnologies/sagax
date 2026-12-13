@@ -4,17 +4,24 @@
 // report that needs nobody in its run log (#3990), and records dry runs
 // before writes. Off does nothing. One line in the conversation's Events
 // tab per wake.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 
 import { launchVerificationServer, runControlOmb } from "../../scripts/control-omb.ts";
 
 const REPORT = "The deploy finished; I checked the release notes and nothing needs you.";
 
 it("a webhook post wakes its bot when proactive is on, and stays quiet when off", async () => {
+  // D-20261210-015: per-turn sections now travel in messages. A later
+  // continuation can overwrite the fake engine's last dump.
+  const prompts = join(tmpdir(), `turns-${randomUUID()}.jsonl`);
+  onTestFinished(() => rmSync(prompts, { force: true }));
   const fixture = await launchVerificationServer({
     ...process.env,
+    FAKE_CLAUDE_PROMPTS: prompts,
     SAGAX_PROACTIVE_GATHER_MS: "200",
     FAKE_CLAUDE_REPLIES: JSON.stringify([REPORT, REPORT]),
   });
@@ -63,7 +70,7 @@ it("a webhook post wakes its bot when proactive is on, and stays quiet when off"
     expect(doerRun.routineName).toBe("Proactive: webhook");
     expect(doerRun.runAs).toBeTruthy();
     await control(["wait", "--bot", doer.id, "--task", doerRun.threadId]);
-    expect(systemPrompt()).toContain("Approval level of this turn: Auto-accept edits");
+    expect(readFileSync(prompts, "utf8")).toContain("Approval level of this turn: Auto-accept edits");
     expect(systemPrompt()).toContain("Proactive mode: on");
     // #3990 (owner decision 2026-11-11): a wake's report that needs nobody
     // stays in its run log; the bot's one conversation gets no run row

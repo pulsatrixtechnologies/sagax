@@ -18,6 +18,7 @@
 import { SETTINGS_CARD_SURFACE, PILL, PRIMARY_PILL, PLAIN_FIELD, PillSelect, TABLE_CELL_CONTROL } from "@/components/SettingsPrimitives";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronUp, Pencil, Plus, Trash2, X } from "lucide-react";
+import { TimeField } from "@/components/TimeField";
 import { PillTabCount, PillTabs } from "@/components/PillTabs";
 import { MENU_ROW, MENU_SURFACE } from "@/components/menu-look";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -178,6 +179,7 @@ export type RecordFormField =
   | { key: string; label: string; kind: "text" | "textarea"; value?: string; required?: boolean; max?: number; placeholder?: string }
   | { key: string; label: string; kind: "number"; value?: string; required?: boolean; min?: number; max?: number; step?: number; placeholder?: string }
   | { key: string; label: string; kind: "datetime" | "date"; value?: string; required?: boolean }
+  | { key: string; label: string; kind: "date-with-time"; value?: string; required?: boolean }
   | { key: string; label: string; kind: "choice"; value?: string; required?: boolean; choices: readonly { value: string; label: string }[] }
   | { key: string; label: string; kind: "file"; required?: boolean };
 
@@ -185,24 +187,62 @@ export type RecordFormValues = Record<string, string | File | undefined>;
 
 const INPUT = PLAIN_FIELD;
 
+function dateTimeParts(value: RecordFormValues[string]): [date: string, time: string] {
+  const [date = "", time = ""] = (typeof value === "string" ? value : "").split("T");
+  return [date, time];
+}
+
+function RecordDateWithTime({ id, label, value, required, autoFocus, onChange }: {
+  id: string;
+  label: string;
+  value: RecordFormValues[string];
+  required?: boolean;
+  autoFocus: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [date, time] = dateTimeParts(value);
+  const set = (nextDate: string, nextTime: string) => onChange(nextDate || nextTime ? `${nextDate}T${nextTime}` : "");
+  return (
+    <div role="group" aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
+      <span id={id} className="text-[13px] leading-[18px] text-ink-secondary">{label}</span>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <input type="date" aria-label={t("recordWindow.time.date")} autoFocus={autoFocus} required={required || Boolean(time)} value={date}
+          className={cn(INPUT, "min-w-0 [color-scheme:var(--code-color-scheme)]")} onChange={(event) => set(event.target.value, time)} />
+        <TimeField chrome="plain" ariaLabel={t("recordWindow.time.show.time")} ariaRequired={required || Boolean(date)} value={time} onChange={(next) => set(date, next)} />
+      </div>
+    </div>
+  );
+}
+
 /** The input zone a + (or an edit) opens: its fields, then Cancel and the primary action at the right. Enter in a one-line field saves, Escape leaves. */
-export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra, className, ...data }: {
+export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra, guard, className, ...data }: {
   fields: readonly RecordFormField[];
   submitLabel: string;
   onSubmit: (values: RecordFormValues) => Promise<void>;
   onCancel: () => void;
   /** beside the actions, at the left (a note's kind, Attach, + Time) */
   extra?: ReactNode;
+  /** Checked before the write. An error blocks the submit; a note is shown beside the actions. */
+  guard?: (values: RecordFormValues) => { error?: string; note?: string } | void;
   className?: string;
 } & Record<`data-${string}`, string | undefined>) {
   const [values, setValues] = useState<RecordFormValues>(() => Object.fromEntries(fields.map((field) => [field.key, field.kind === "file" ? undefined : ("value" in field ? field.value ?? "" : "")])));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = useId();
-  const missing = fields.some((field) => field.required && !values[field.key]);
+  const missing = fields.some((field) => {
+    const value = values[field.key];
+    if (field.kind === "date-with-time" && value) {
+      const [date, time] = dateTimeParts(value);
+      return !date || !time;
+    }
+    return field.required && !value;
+  });
+  const verdict = guard?.(values) ?? undefined;
+  const blocked = Boolean(verdict?.error);
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (busy || missing) return;
+    if (busy || missing || blocked) return;
     setBusy(true);
     setError("");
     onSubmit(values).catch((failure: unknown) => setError(actionFailure(failure))).finally(() => setBusy(false));
@@ -214,8 +254,11 @@ export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra
       <div className="grid min-w-0 grid-cols-1 gap-2.5 @min-[36rem]:grid-cols-2">
         {fields.map((field, index) => {
           const fieldId = `${id}-${field.key}`;
-          const wide = field.kind === "textarea" || field.kind === "file";
           const value = values[field.key];
+          if (field.kind === "date-with-time") {
+            return <RecordDateWithTime key={field.key} id={fieldId} label={field.label} value={value} required={field.required} autoFocus={index === 0} onChange={(next) => set(field.key, next)} />;
+          }
+          const wide = field.kind === "textarea" || field.kind === "file";
           const control = (() => {
             switch (field.kind) {
               case "textarea":
@@ -251,9 +294,10 @@ export function RecordEntryForm({ fields, submitLabel, onSubmit, onCancel, extra
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {extra}
         <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-          {error && <span role="alert" className="text-[13px] leading-[18px] text-danger">{error}</span>}
+          {verdict?.note && !verdict.error && <span className="text-[13px] leading-[18px] text-ink-secondary">{verdict.note}</span>}
+          {(verdict?.error || error) && <span role="alert" className="text-[13px] leading-[18px] text-danger">{verdict?.error || error}</span>}
           <button type="button" className={RECORD_ACTION} onClick={onCancel} disabled={busy}>{t("recordWindow.cancel")}</button>
-          <button type="submit" className={RECORD_PRIMARY} disabled={busy || missing} data-record-form-submit="">{submitLabel}</button>
+          <button type="submit" className={RECORD_PRIMARY} disabled={busy || missing || blocked} data-record-form-submit="">{submitLabel}</button>
         </span>
       </div>
     </form>

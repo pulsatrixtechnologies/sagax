@@ -30,6 +30,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   ],
   canonicalJson: ["shared/canonical-json.ts"],
   looksFrench: ["shared/looks-french.ts"],
+  percentile: ["shared/percentile.ts"],
+  lineEdits: ["shared/line-diff.ts"],
 };
 
 const EXPORT_FUNCTION = (name: string) => new RegExp(String.raw`export\s+(?:async\s+)?function\s+${name}\b`);

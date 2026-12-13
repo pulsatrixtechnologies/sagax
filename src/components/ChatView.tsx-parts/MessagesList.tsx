@@ -1,5 +1,4 @@
-import { StepBoundary, stepFallbackText, stepIdOf } from "../MessageBoundary";
-import { Fragment, memo, useEffect, useMemo, type ReactNode } from "react";
+import { Fragment, memo, use, useEffect, useMemo } from "react";
 import { CloudAgentsCard, cloudAgentAnchors, useThreadCloudAgents } from "../code/CloudAgentsCard";
 import { type Bot, type InstanceInfo, type Message } from "@/state/store";
 import { useStoreGetter, useStoreSelector } from "@/state/store-selector";
@@ -8,10 +7,10 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { isAppleMobileWebClient } from "@/lib/tool-activity-rows";
 import { useAccessNoticePlaces } from "@/lib/access-notice";
 import { repeatedFailureIds } from "../../../shared/failure-dedup";
-import { groupTranscript, isHiddenStatusActivity, isTurnStoppedNotice } from "@/lib/activity-runs";
+import { groupTranscript, isHiddenStatusActivity, isTurnStoppedNotice, recentToolSteps } from "@/lib/activity-runs";
 import { inputRequestsDrawnElsewhere } from "@/lib/pending-question";
 import { pinnedJumpTarget, usePinnedHeld } from "@/lib/pinned-waiting";
-import { collapseBotExchanges } from "@/lib/bot-exchange";
+import { collapseBotExchanges, startsNewStretch } from "@/lib/bot-exchange";
 import { foldCollapsedEntry, voiceCallPlan } from "@/lib/voice-call-transcript";
 import { withoutDeadThreadChips } from "@/lib/dead-thread-chips";
 import { isTransientChatNotice } from "../../../shared/transient-notices";
@@ -26,10 +25,17 @@ import { collapseIncomingLines } from "@/lib/incoming-line";
 import { NewMessagesDivider } from "../NewMessagesDivider";
 import { unreadMessageIds } from "@/lib/unread-divider";
 import type { EffectivePlace } from "@/lib/place";
-import type { TranscriptLookups } from "@/lib/transcript-derivations";
+import { localDay, type TranscriptLookups } from "@/lib/transcript-derivations";
 import type { SeenFace } from "../SeenBy";
 import { useChatRows, type ListedItem } from "./types";
-import { listedItemMessages, MessagesListItem, TRANSCRIPT_ROW_ESTIMATE, transcriptRowKey } from "./MessagesListItem";
+import { DRAWN_TAIL_ROWS, TranscriptRow, TRANSCRIPT_ROW_ESTIMATE, transcriptRowKey } from "./MessagesListItem";
+import { listedItemMessages, transcriptRowNeighbours } from "./transcript-row-neighbours";
+import { transcriptRowKeys } from "@/lib/transcript-row-keys";
+import { LiveTurnsContext } from "@/hooks/use-live-tool-ids";
+import { foldsLiveTurn } from "@/lib/tool-liveness";
+import { shownCwWidget } from "../cw/CwWidgetView";
+import { isOnboardingCard } from "../OptionCard";
+import { SANDBOX_WAKE_NOTICE } from "../../../shared/sandbox-wake";
 import { eagerTailStart } from "../VirtualRow";
 
 export const MessagesList = memo(function MessagesList({
@@ -87,6 +93,9 @@ export const MessagesList = memo(function MessagesList({
   const storeBots = useStoreSelector(peerBots, equalRows);
   const storeGroups = useStoreSelector(peerGroups, equalRows);
   const config = useStoreSelector((current) => current.config);
+  // Date separators already refresh on the next store event after midnight.
+  // Only those rows need a new reference time when the local date changes.
+  const dateReference = useStoreSelector(Date.now, (previous, next) => localDay(previous) === localDay(next));
   // read when a chip is clicked, so a store event does not render the list
   const getState = useStoreGetter();
   const { botId, threadId, botName, hasMore, bots, focus, showToolCalls, locale, dispatch, botDmIds } = useChatRows();
@@ -111,6 +120,7 @@ export const MessagesList = memo(function MessagesList({
   // Bot-to-bot lines become one chip per run first, so a tool fold never
   // swallows them. Person lines and replies to the person stay in the groups.
   // The locale refreshes the turn labels when the language changes.
+  const liveTurns = use(LiveTurnsContext);
   const items = useMemo(() => {
     // The turn labels are catalog strings: read the locale here so a
     // language change derives them again (the React Compiler keys this
@@ -153,10 +163,11 @@ export const MessagesList = memo(function MessagesList({
       lookup: transcript,
     });
     const listed: ListedItem[] = [];
+    const toolCard = showToolCalls && !appleMobileWeb ? recentToolSteps(transcript, liveTurns) : undefined;
     let pending: Message[] = [];
     const flush = () => {
       if (!pending.length) return;
-      listed.push(...groupTranscript(pending));
+      listed.push(...groupTranscript(pending, toolCard));
       pending = [];
     };
     for (const entry of collapsed) {
@@ -194,10 +205,12 @@ export const MessagesList = memo(function MessagesList({
       ...(showThreads ? { copiesOnly: true } : {}),
     }) as ListedItem[];
     // Two or more "Go to conversation" lines in a row become one chip.
-    return collapseGotoLines(incoming, (item) => silentChatItem(item, showToolCalls),
+    const rows = collapseGotoLines(incoming, (item) => silentChatItem(item, showToolCalls),
       showThreads ? gotoTargetOf : unifiedGotoTargetOf) as ListedItem[];
-  }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held, accessPlaces]);
-  const windowIds = useMemo(() => new Set(messages.map((message) => message.id)), [messages]);
+    return joinReplyToolRun(rows, lastBotTextId, unreadDividerId);
+  }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held, accessPlaces, appleMobileWeb, liveTurns, lastBotTextId, unreadDividerId]);
+  const windowKey = messages.map((message) => message.id).join("\0");
+  const windowIds = useMemo(() => new Set(windowKey ? windowKey.split("\0") : []), [windowKey]);
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {
@@ -231,7 +244,10 @@ export const MessagesList = memo(function MessagesList({
   // for a conversation seen before); the rows above draw as the reader
   // scrolls toward them, and drop again far away.
   const eagerFrom = eagerTailStart(items.map(transcriptRowKey), (typeof window === "undefined" ? 900 : window.innerHeight) * 1.5, TRANSCRIPT_ROW_ESTIMATE);
-  const dividerAbove = (index: number) => index === dividerIndex ? <NewMessagesDivider fading={unreadDividerFading} /> : null;
+  const divider = useMemo(() => <NewMessagesDivider fading={unreadDividerFading} />, [unreadDividerFading]);
+  const neighbours = useMemo(() => transcriptRowNeighbours(items, windowIds, showToolCalls, botId), [items, windowIds, showToolCalls, botId]);
+  // A send keeps one row from its optimistic stand-in to the server's copy (lib/transcript-row-keys).
+  const rowKeys = useMemo(() => transcriptRowKeys(items.flatMap(listedItemMessages)), [items]);
   // "Cloud agents (N)" under the row that launched them (code/CloudAgentsCard.tsx).
   const cloudAgents = useThreadCloudAgents(botId, threadId);
   const cloudAnchors = useMemo(
@@ -268,68 +284,92 @@ export const MessagesList = memo(function MessagesList({
       <BotConversationLine key={`conversation:${row.threadId}`} self={selfBot} row={row} bots={storeBots} />
     ));
   };
-  // Every row is wrapped the same way, keyed by its first message, so a card
-  // appearing under a row never remounts that row.
-  const withCloudAgents = (index: number, node: ReactNode): ReactNode => {
-    const group = cloudAnchors.get(index);
-    const item = items[index]!;
-    const first = listedItemMessages(item)[0];
-    return (
-      <Fragment key={`row:${item.kind}:${first?.id ?? index}`}>
-        {conversationLines(conversationAt.before.get(index))}
-        <StepBoundary stepId={stepIdOf(first)} fallbackText={stepFallbackText(first)}>
-          {node}
-        </StepBoundary>
-        {group && <div className="flex justify-start"><CloudAgentsCard records={group} botId={botId} confidential={confidential} /></div>}
-      </Fragment>
-    );
-  };
   return (
     <>
-      {items.map((item, i) => withCloudAgents(i, (
-        <MessagesListItem
-          item={item}
-          accessPlace={item.kind === "message" ? accessPlaces.get(item.message.id) : undefined}
-          pinnedHistory={item.kind === "message" && held.has(item.message.id)}
-          index={i}
-          eager={i >= eagerFrom || i === dividerIndex || (focusedId !== null && listedItemMessages(item).some((row) => row.id === focusedId))}
-          items={items}
-          windowIds={windowIds}
-          focusedId={focusedId}
-          divider={dividerAbove(i)}
-          place={place}
-          showToolCalls={showToolCalls}
-          bots={bots}
-          storeGroups={storeGroups}
-          botId={botId}
-          threadId={threadId}
-          botName={botName}
-          hasMore={hasMore}
-          engine={engine}
-          lookups={lookups}
-          canRetryLast={canRetryLast}
-          pinnedMessageId={pinnedMessageId}
-          editingId={editingId}
-          emergingId={emergingId}
-          lastBotTextId={lastBotTextId}
-          newestMessageId={newestMessageId}
-          newestUserMessageId={newestUserMessageId}
-          transcript={transcript}
-          onStartEdit={onStartEdit}
-          onCancelEdit={onCancelEdit}
-          onSubmitEdit={onSubmitEdit}
-          onRegenerate={onRegenerate}
-          onReply={onReply}
-          seen={seen}
-          config={config}
-          appleMobileWeb={appleMobileWeb}
-          showThreads={showThreads}
-          getState={getState}
-          dispatch={dispatch}
-          latestPageVersionById={latestPageVersionById}
-        />
-      )))}
+      {items.map((item, i) => {
+        const rowMessages = listedItemMessages(item);
+        const message = item.kind === "message" ? item.message : undefined;
+        const id = message?.id;
+        const group = cloudAnchors.get(i);
+        const focusHere = focusedId !== null && rowMessages.some((row) => row.id === focusedId) ? focusedId : null;
+        const pinnedHere = pinnedMessageId !== undefined && rowMessages.some((row) => row.id === pinnedMessageId);
+        // These cards describe the rest of a call or the first-run sequence.
+        const needsTranscript = message && (message.kind === "call"
+          || (message.kind === "options" && isOnboardingCard(message))
+          || (message.kind === "activity" && message.tool?.name === SANDBOX_WAKE_NOTICE && !message.tool.sandboxWake));
+        return (
+          <Fragment key={`row:${item.kind}:${(rowMessages[0] && rowKeys.get(rowMessages[0].id)) ?? rowMessages[0]?.id ?? i}`}>
+            {conversationLines(conversationAt.before.get(i))}
+            <TranscriptRow
+              {...neighbours[i]!}
+              dateReference={neighbours[i]!.dayAt === undefined ? undefined : dateReference}
+              item={item}
+              accessPlace={id ? accessPlaces.get(id) : undefined}
+              pinnedHistory={id !== undefined && held.has(id)}
+              drawnTail={i >= items.length - DRAWN_TAIL_ROWS}
+              eager={i >= eagerFrom || i === dividerIndex || focusHere !== null}
+              focusedId={focusHere}
+              divider={i === dividerIndex ? divider : null}
+              place={place}
+              showToolCalls={showToolCalls}
+              bots={bots}
+              storeGroups={storeGroups}
+              botId={botId}
+              threadId={threadId}
+              botName={botName}
+              hasMore={hasMore}
+              engine={engine}
+              versions={message && lookups.editVersions(message)}
+              replyTargets={rowMessages.some((row) => row.replyToId) ? rowMessages.map(lookups.replyTarget) : undefined}
+              onRetry={id !== undefined && id === lookups.retryableId && canRetryLast ? onRegenerate : undefined}
+              pinnedMessageId={pinnedHere ? pinnedMessageId : undefined}
+              editing={id !== undefined && id === editingId}
+              emerging={id !== undefined && id === emergingId}
+              regenerate={id !== undefined && id === lastBotTextId ? onRegenerate : undefined}
+              eagerAttachments={id !== undefined && (id === newestMessageId || id === newestUserMessageId)}
+              transcript={needsTranscript ? transcript : undefined}
+              onStartEdit={onStartEdit}
+              onCancelEdit={onCancelEdit}
+              onSubmitEdit={onSubmitEdit}
+              onReply={onReply}
+              seenFaces={seen?.messageId === id ? seen?.faces : undefined}
+              config={message?.kind === "access" || message?.kind === "digest" ? config : undefined}
+              appleMobileWeb={appleMobileWeb}
+              showThreads={showThreads}
+              getState={getState}
+              dispatch={dispatch}
+              latestPageVersion={message?.pagePublish && latestPageVersionById.get(message.pagePublish.pageId)}
+              routineWidget={message?.kind === "routine.run" ? routineRunWidgetRow(transcript, message) : undefined}
+              liveRun={item.kind === "run" && !item.closed && foldsLiveTurn(item.messages, liveTurns)}
+              locale={locale}
+            />
+            {group && <div className="flex justify-start"><CloudAgentsCard records={group} botId={botId} confidential={confidential} /></div>}
+          </Fragment>
+        );
+      })}
       {conversationLines(conversationAt.after)}
     </>
   );
 });
+
+/** Keep a stretch in its place unless it directly precedes the final reply.
+ * The list owns both ids so jumps and unread dividers see the same messages. */
+function joinReplyToolRun(items: ListedItem[], lastBotTextId?: string, unreadDividerId?: string | null): ListedItem[] {
+  const rows: ListedItem[] = [];
+  for (const item of items) {
+    const run = rows.at(-1);
+    if (item.kind === "message" && run?.kind === "run" && run.toolCard && canJoinToolRun(run, item.message, lastBotTextId, unreadDividerId)) {
+      rows[rows.length - 1] = { ...item, toolRun: run };
+    } else rows.push(item);
+  }
+  return rows;
+}
+
+function canJoinToolRun(run: Extract<ListedItem, { kind: "run" }>, message: Message, lastBotTextId?: string, unreadDividerId?: string | null): boolean {
+  if (message.role !== "bot" || message.kind !== "text" || message.id === unreadDividerId) return false;
+  if (!message.turnTerminal && message.id !== lastBotTextId) return false;
+  const last = run.messages.at(-1)!;
+  if (last.turnId !== message.turnId || startsNewStretch(last.at, message.at)) return false;
+  if (message.parallelTask || message.relayVia || message.from?.botId !== last.from?.botId) return false;
+  return !run.messages.some((step) => shownCwWidget(step.tool));
+}

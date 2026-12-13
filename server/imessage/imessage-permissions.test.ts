@@ -37,21 +37,30 @@ function fixtureHome(): string {
   return home;
 }
 
+const onMac = process.platform === "darwin";
+
 describe("imessage-permissions", () => {
   it("grants Full Disk Access when chat.db opens", () => {
     const home = fixtureHome();
-    expect(probeFullDiskAccess(home)).toBe("granted");
+    // chat.db is a macOS Messages file. Every other platform reports
+    // unsupported before it opens the fixture.
+    expect(probeFullDiskAccess(home)).toBe(onMac ? "granted" : "unsupported");
   });
 
   it("denies Full Disk Access when the Messages folder is missing", () => {
     const home = mkdtempSync(join(tmpdir(), "msg-perm-empty-"));
     dirs.push(home);
-    expect(probeFullDiskAccess(home)).toBe("denied");
+    expect(probeFullDiskAccess(home)).toBe(onMac ? "denied" : "unsupported");
   });
 
   it("returns conversation name counts without message bodies", async () => {
     const home = fixtureHome();
     const result = await testMessagesConversationNames(home);
+    // Off macOS the probe is unsupported, so the test returns no names.
+    if (!onMac) {
+      expect(result).toEqual({ conversationCount: 0, names: [] });
+      return;
+    }
     expect(result.conversationCount).toBe(2);
     expect(result.names).toEqual(expect.arrayContaining(["Ada Lovelace", "Bea Example"]));
     expect(result.names).toHaveLength(2);
@@ -63,7 +72,7 @@ describe("imessage-permissions", () => {
     dirs.push(home);
     mkdirSync(join(home, "Library", "Messages"), { recursive: true });
     writeFileSync(join(home, "Library", "Messages", "chat.db"), "not-a-db");
-    expect(probeFullDiskAccess(home)).toBe("denied");
+    expect(probeFullDiskAccess(home)).toBe(onMac ? "denied" : "unsupported");
     expect(await testMessagesConversationNames(home)).toEqual({ conversationCount: 0, names: [] });
   });
   // Native layer mocked: the status never prompts, the ask goes to Sagax's helper.

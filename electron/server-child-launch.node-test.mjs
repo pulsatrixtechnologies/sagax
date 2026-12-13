@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
+import { serverChildEnvironment } from "./server-child-environment.mjs";
 import { serverChildLaunch } from "./server-child-launch.mjs";
 
 const bootstrapSource = fileURLToPath(new URL("../scripts/desktop-server-entry.mjs", import.meta.url));
@@ -63,9 +64,15 @@ test("every server child of one launch gets that launch's id, never one from the
   assert.match(main, /\nconst desktopLaunchId = randomUUID\(\);\n/);
   const start = main.indexOf("async function startServerOn(port,");
   const body = main.slice(start, main.indexOf("utilityProcess.fork(entry", start));
-  const spread = body.indexOf("...process.env,");
-  const launch = body.indexOf("SAGAX_DESKTOP_LAUNCH_ID: desktopLaunchId,");
-  assert.ok(spread > 0 && launch > spread, "the launch id is set after, so over, the inherited environment");
+  // #6833 moved the spread into serverChildEnvironment. Check the wiring
+  // and exercise the actual override with a conflicting inherited id.
+  assert.match(body, /const childEnv = serverChildEnvironment\(\{[^}]*launchId: desktopLaunchId,/);
+  const env = serverChildEnvironment({
+    baseEnv: { SAGAX_DESKTOP_LAUNCH_ID: "inherited" },
+    resourcesPath: "resources",
+    launchId: "current",
+  });
+  assert.equal(env.SAGAX_DESKTOP_LAUNCH_ID, "current");
 });
 
 // A staged copy of the bootstrap beside a stand-in index.js, run on this

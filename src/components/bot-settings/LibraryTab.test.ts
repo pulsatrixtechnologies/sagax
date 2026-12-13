@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { registerComposerAttach } from "../Composer.tsx-parts/composer-attach";
 import { setLocale } from "@/lib/i18n";
 import type { ArtifactList } from "@/lib/artifacts";
 import type { ThreadFile } from "@/lib/chat-files";
@@ -70,7 +71,7 @@ describe("Library tab", () => {
     expect(pinned).toBeGreaterThan(-1);
     expect(pinned).toBeLessThan(html.indexOf('data-library-group="thisWeek"'));
     const section = html.slice(pinned, html.indexOf('data-library-group="thisWeek"'));
-    expect(section).toContain("Pinned");
+    expect(section).toContain("Favorites");
     expect(section).toContain("notes.md");
     expect(section).toContain("Preview");
     expect(section).not.toContain("plan.md");
@@ -81,16 +82,37 @@ describe("Library tab", () => {
     expect(html.slice(html.indexOf('data-library-group="thisWeek"'))).toContain('data-library-pin="off"');
   });
 
-  it("offers Pin or Unpin on a file's row and in its menu", () => {
+  // #7291: the row star already toggles favorites, so the menu must not repeat it.
+  it("offers Add to favorites or Remove from favorites only on the file star", () => {
     const html = render([file("a", "plan.md", 1), file("b", "x.md", 2, { pinned: true })], list([]), { openMenus: true });
-    expect(html).toContain('aria-label="Pin"');
-    expect(html).toContain('aria-label="Unpin"');
+    expect(html).toContain('aria-label="Add to favorites"');
+    expect(html).toContain('aria-label="Remove from favorites"');
+    expect(html).not.toMatch(/>(Add to|Remove from) favorites</);
+    expect(html).toContain('aria-label="Download plan.md"');
+    expect(html).toContain("lucide-star");
+    expect(html).not.toContain("lucide-pin");
+    expect(html).toContain('data-library-age=""');
+    expect(html).toContain("1 d");
+    expect(html).toContain('data-library-details=""');
+    expect(html).toContain("Bot wrote");
+    expect(html).toContain("12 B");
     expect(html).toContain('role="menuitem"');
   });
 
+  it("keeps unavailable files as text with details and a jump to the message", () => {
+    const html = render([file("a", "gone.md", 1, { available: false })], list([]), { openMenus: true });
+    expect(html).toContain(">gone.md<");
+    expect(html).toContain("Show in chat");
+    expect(html).toContain("data-library-details");
+    expect(html).not.toMatch(/disabled=|Open gone.md|Download/);
+  });
+
+  // #7291: former artifacts keep their own favorite route but share the single row star.
   it("an artifact's row pins through the same control and its menu has Open on the side, Open in a window, no Pop out, and delete", () => {
     const html = render([], list([artifact("art_0000001", "CPU", false)]), { openMenus: true });
     expect(html).toContain('data-library-pin="off"');
+    expect(html).toContain('aria-label="Add to favorites"');
+    expect(html).not.toContain(">Add to favorites<");
     expect(html).toContain("Open on the side");
     expect(html).toContain("Open in a window");
     expect(html).not.toContain("Pop out");
@@ -102,10 +124,28 @@ describe("Library tab", () => {
   it("keeps a short empty message", () => {
     const html = render([], list([]));
     expect(html).toContain("data-library-empty");
-    // D-20261209-036: an artifact and a page are one thing, so the line names one
-    expect(html).toContain("Files and apps from this chat show up here.");
+    // D-20261209-036: an artifact and a page are one thing, so the line names one;
+    // D-20261210-020: that one word is "Page", as on the iPhone's Library
+    expect(html).toContain("Files and pages from this chat show up here.");
     expect(html).not.toMatch(/artifact/i);
+    expect(html).not.toContain("Files and apps");
     expect(html).not.toContain("data-library-group");
+  });
+
+  it("offers Add a file only while the matching thread composer can take it", () => {
+    // D-20261206-088: a same-bot composer on a different thread must not expose the action.
+    expect(render([], list([]), { botId: "bot1" })).not.toContain("Add a file");
+    expect(render([], list([]), { onAddFile: () => {} })).toContain("Add a file");
+    const release = registerComposerAttach("bot1", "t1", () => {});
+    try {
+      expect(render([], list([]), { botId: "bot1" })).toContain("Add a file");
+      expect(render([], list([]), { botId: "other" })).not.toContain("Add a file");
+      expect(render([], list([]), { botId: "bot1", threadId: "t2" })).not.toContain("Add a file");
+      setLocale("fr");
+      expect(render([], list([]), { botId: "bot1" })).toContain("Ajouter un fichier");
+    } finally {
+      release();
+    }
   });
 
   it("shows loading, then a retry on error", () => {
@@ -114,14 +154,16 @@ describe("Library tab", () => {
     expect(html).toContain("Couldn&#x27;t load this library.");
   });
 
-  it("speaks French: Épinglés, Cette semaine, Plus ancien", () => {
+  it("speaks French: Favoris, Cette semaine, Plus ancien", () => {
     setLocale("fr");
     const html = render([file("a", "plan.md", 1), file("c", "old.md", 30), file("d", "pin.md", 30, { pinned: true })], list([]));
-    expect(html).toContain("Épinglés");
+    expect(html).toContain("Favoris");
+    expect(html).not.toContain("Épinglés");
     expect(html).toContain("Cette semaine");
     expect(html).toContain("Plus ancien");
-    expect(html).toContain('aria-label="Épingler"');
-    expect(html).toContain('aria-label="Désépingler"');
+    expect(html).toContain('aria-label="Ajouter aux favoris"');
+    expect(html).toContain('aria-label="Retirer des favoris"');
+    expect(html).toContain("1 j");
   });
 });
 
@@ -167,7 +209,20 @@ describe("Library tab: the bot's pages (2026-10-28)", () => {
     createdAt: now - daysAgo * DAY, updatedAt: now - daysAgo * DAY, expired: false, versions: [{ n: 1, kind: "html", title, createdAt: 1, state: "proposed", bytes: 1, botId: "bot1" }], pinned,
   });
 
-  it("lists pages with their page icon in Pinned and This week, with Open, Share…, Unpin and Delete… in the menu", () => {
+  it("keeps an unreadable shared page as text and still offers a refresh", () => {
+    const shared = { ...page("pageAAAA1111", "Report", false, 1), sharedBy: "Ada" };
+    const html = render([], list([]), { pages: [{ ...shared, url: "https://example.test/invalid" }], openMenus: true });
+    expect(html).toContain(">Report<");
+    expect(html).toContain("Ada");
+    expect(html).toContain("Ask the bot to refresh");
+    expect(html).not.toMatch(/data-page-open|disabled=|>Open<|data-library-pin/);
+    const readable = render([], list([]), { pages: [{ ...shared, url: "https://example.test/pages/view/report" }], openMenus: true });
+    expect(readable).toContain("data-page-open");
+    expect(readable).toContain(">Open<");
+  });
+
+  // #7291: both favorite states belong on the page star alone, including with the menu open.
+  it("lists pages with their page icon and star, with Open, Share… and Delete… in the menu", () => {
     const html = render([], list([]), { pages: [page("pageAAAA1111", "Quarterly overview", true, 1), page("pageBBBB2222", "Weekly report", false, 2)], openMenus: true });
     const pinned = html.indexOf('data-library-group="pinned"');
     const week = html.indexOf('data-library-group="thisWeek"');
@@ -175,7 +230,10 @@ describe("Library tab: the bot's pages (2026-10-28)", () => {
     expect(html.slice(pinned, week)).toContain('data-library-page="pageAAAA1111"');
     expect(html.slice(week)).toContain('data-library-page="pageBBBB2222"');
     expect(html).toContain("data-page-glyph");
-    for (const label of ["Open", "Share…", "Unpin", "Pin", "Delete…"]) expect(html).toContain(`>${label}<`);
+    expect(html.slice(pinned, week)).toContain('aria-label="Remove from favorites"');
+    expect(html.slice(week)).toContain('aria-label="Add to favorites"');
+    expect(html).not.toMatch(/>(Add to|Remove from) favorites</);
+    for (const label of ["Open", "Share…", "Delete…"]) expect(html).toContain(`>${label}<`);
   });
 });
 
@@ -252,14 +310,14 @@ describe("Library tab: a former artifact is a page (D-20261209-036, was #1922)",
       const row = rowAt(html, `data-artifact-row="${id}"`);
       expect(glyphOf(row)).toBe("page");
       expect(row).toContain('data-page-state="draft"');
-      expect(row).toContain('title="App: draft"');
+      expect(row).toContain('title="Page: draft"');
       expect(svgOf(row)).toBe(svgOf(draft));
       expect(row).not.toMatch(/Artifact|lucide-app-window/);
     }
     for (const id of ["pageAAAA1111", "pageBBBB2222"]) {
       const row = rowAt(html, `data-library-page="${id}"`);
       expect(glyphOf(row)).toBe("page");
-      expect(row).toMatch(/title="App: [^"]+"/);
+      expect(row).toMatch(/title="Page: [^"]+"/);
       expect(svgOf(row)).toContain("lucide-globe");
     }
   });
@@ -308,8 +366,8 @@ describe("Library tab: a former artifact is a page (D-20261209-036, was #1922)",
       .toEqual(["draft", "private", "org", "link", "revoked", "expired"]);
     const draft = rowAt(html, 'data-library-page="pageDRAFT001"');
     const live = rowAt(html, 'data-library-page="pageLINK0001"');
-    expect(draft).toContain('title="App: draft"');
-    expect(live).toContain('title="App: published for anyone with the link"');
+    expect(draft).toContain('title="Page: draft"');
+    expect(live).toContain('title="Page: published for anyone with the link"');
     expect(draft).toContain("opacity-60");
     expect(live).not.toContain("opacity-60");
     expect(draft).toContain("lucide-pencil-line");

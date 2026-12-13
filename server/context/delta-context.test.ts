@@ -608,3 +608,11 @@ describe("isContextMessage", () => {
     expect(isContextMessage({ kind: "options", text: "Pick one" })).toBe(false);
   });
 });
+
+it("marks the gap before the replay tail without hiding later arrivals", () => {
+  const order = ids(8);
+  const start = sessionStart(order, ["m0", "m1", "m5"], ["m7"]);
+  expect(start.omitted).toBe("m4");
+  const state = recordHanded({ ids: [], omitted: start.omitted }, order, start.sent);
+  expect(unseenIds(order, state)).toEqual(["m6"]);
+});

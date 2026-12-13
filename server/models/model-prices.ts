@@ -52,30 +52,33 @@ const price = (source: string, input: number, cached: number, output: number, ex
 /** Keyed by the model id as a bot's selection names it, lower-cased. */
 export const LIST_PRICES: Readonly<Record<string, ListPrice>> = {
   // OpenAI, Standard tier, short context (<272K input tokens).
+  "gpt-6-luna": price(OPENAI, 0.1, 0.01, 0.5, { asOf: "2026-12-12" }),
   "gpt-6-astra": price(OPENAI, 10, 1, 50),
   // Labelled promotional pricing on the source page, with no end date given.
   "gpt-5.6-sol": price(OPENAI, 4, 0.4, 20),
   "gpt-5.6-terra": price(OPENAI, 2, 0.2, 12),
-  "gpt-5.6-luna": price(OPENAI, 0.2, 0.02, 1.2),
+  "gpt-5.6-luna": price("https://developers.openai.com/api/docs/models/gpt-5.6-luna", 0.2, 0.02, 1.2, { asOf: "2026-12-12" }),
   "gpt-5.5": price(OPENAI, 5, 0.5, 30),
   "gpt-5.4": price(OPENAI, 2.5, 0.25, 15),
-  "gpt-5.4-mini": price(OPENAI, 0.75, 0.075, 4.5),
+  "gpt-5.4-mini": price("https://developers.openai.com/api/docs/models/gpt-5.4-mini", 0.75, 0.075, 4.5, { asOf: "2026-12-12" }),
   "gpt-5.3-codex": price(OPENAI, 1.75, 0.175, 14),
   // gpt-5.3-codex-spark has no published API price: unpriced.
 
-  // Anthropic: base input, cache hit, output. No long-context tier.
+  // Anthropic: base input, cache hit, output.
   // Fable 5.2 read from models.dev (anthropic and openrouter rows) on 2026-11-09.
   "claude-fable-5-2": price(ANTHROPIC, 8, 0.2, 40, { asOf: "2026-11-09" }),
   "claude-fable-5-1": price(ANTHROPIC, 10, 0.25, 50),
   "claude-fable-5": price(ANTHROPIC, 10, 1, 50),
   "claude-opus-5": price(ANTHROPIC, 5, 0.5, 25),
   "claude-sonnet-5": price(ANTHROPIC, 2, 0.2, 10),
-  "claude-haiku-4-5": price(ANTHROPIC, 1, 0.1, 5),
-  "claude-haiku-4-5-20251001": price(ANTHROPIC, 1, 0.1, 5),
+  // Haiku 5.5 standard rate for prompts up to 100k tokens.
+  "claude-haiku-5-5": price(ANTHROPIC, 0.1, 0.01, 0.5, { asOf: "2026-12-12" }),
+  "claude-haiku-4-5": price(ANTHROPIC, 1, 0.1, 5, { asOf: "2026-12-12" }),
+  "claude-haiku-4-5-20251001": price(ANTHROPIC, 1, 0.1, 5, { asOf: "2026-12-12" }),
 
   // xAI, under 200k prompt tokens. grok-4, grok-4-fast and grok-3-mini are
   // retired or unlisted: unpriced.
-  "grok-4.7": price(XAI, 2, 0.5, 6),
+  "grok-4.7": price("https://docs.x.ai/developers/models/grok-4.7", 2, 0.5, 6, { asOf: "2026-12-12" }),
   "grok-4.6": price(XAI, 2, 0.5, 6),
   "grok-4.5": price(XAI, 2, 0.3, 6),
 

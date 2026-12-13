@@ -36,10 +36,12 @@ import { join } from "node:path";
 import { PageThumbnails } from "./page-thumbnails.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { sanitizePageLook, type PageLook } from "../../src/lib/page-look.ts";
-import { applyDesignSystem, BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM, DESIGN_SYSTEM_LIMITS, findDesignSystem, ownDesignSystemId, parseDesignTokens, type DesignSystem } from "../../src/lib/design-systems.ts";
+import type { DesignSystem } from "../../src/lib/design-systems.ts";
+import { PageDesignSystems } from "./page-design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, sameOwner, sharedPagesFor } from "./page-reach.ts";
+import { pageRoom } from "./page-room.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
@@ -51,8 +53,8 @@ import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } 
 export type { PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
+import { keptPagesPolicy, PublicLinksPolicy, storedPagesPolicy, type StoredPagesPolicy } from "./pages-policy.ts";
 import {
-  DEFAULT_PAGES_POLICY,
   PAGE_FRAME_TICKET_MS,
   PAGE_LIMITS,
   pageHasEditor,
@@ -80,7 +82,6 @@ export function pageOwnerFor(task: { ownerPrincipalId?: string } | null | undefi
   return threadOwner(task, botOwnerPrincipalId);
 }
 
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -98,7 +99,7 @@ export class PublishedPages {
   private readonly contentDir: string;
   private readonly key: Buffer;
   private readonly clock: () => number;
-  private cached: { mtimeMs: number; size: number; pages: PageRecord[]; policy: PagesPolicy } | null = null;
+  private cached: { mtimeMs: number; size: number; pages: PageRecord[]; policy: StoredPagesPolicy } | null = null;
   private readonly contents = new Map<string, string>();
   private contentBytes = 0;
   /** Shared-state writes per page and person, for the rate limit. */
@@ -111,20 +112,29 @@ export class PublishedPages {
   private readonly looksFile: string;
   private looksCache: Record<string, PageLook> | null = null;
   /** Each person's own design systems (#2717), kept apart like the looks. */
-  private readonly designSystemsFile: string;
+  private readonly designs: PageDesignSystems;
   private indexUnreadable = false;
   private looksUnreadable = false;
 
   readonly thumbnails: PageThumbnails;
 
-  constructor(dataDir: string, clock: () => number = Date.now) {
+  /** An organization server: public links stay off until an admin turns
+   * them on (server/pages/pages-policy.ts). */
+  private readonly links: PublicLinksPolicy;
+
+  constructor(dataDir: string, clock: () => number = Date.now, organization: () => boolean = () => false) {
     this.clock = clock;
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.file = join(dataDir, "published-pages.json");
     this.contentDir = join(dataDir, "published-pages");
     this.thumbnails = new PageThumbnails(this.contentDir);
     this.looksFile = join(dataDir, "published-pages-looks.json");
-    this.designSystemsFile = join(dataDir, "published-pages-design-systems.json");
+    this.designs = new PageDesignSystems(join(dataDir, "published-pages-design-systems.json"));
+    this.links = new PublicLinksPolicy(
+      () => this.storedPolicy(),
+      organization,
+      (policy) => this.save(this.snapshot(), policy),
+    );
     const keyFile = join(dataDir, "published-pages.key");
     if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(32), { mode: 0o600 });
     this.key = readFileSync(keyFile);
@@ -185,18 +195,13 @@ export class PublishedPages {
     }
     if (this.cached && this.cached.mtimeMs === stat.mtimeMs && this.cached.size === stat.size) return this.cached.pages;
     let pages: PageRecord[] = [];
-    let policy: PagesPolicy = { ...DEFAULT_PAGES_POLICY };
+    let policy: StoredPagesPolicy = {};
     try {
       const raw: unknown = JSON.parse(readFileSync(this.file, "utf8"));
       if (!isRecord(raw) || raw.version !== 2 || !Array.isArray(raw.pages)) throw new Error("invalid index");
       pages = raw.pages.filter((page): page is PageRecord => isRecord(page) && typeof page.id === "string" && PAGE_ID.test(page.id) && Array.isArray(page.versions));
       if (pages.length !== raw.pages.length || (raw.policy !== undefined && !isRecord(raw.policy))) throw new Error("invalid index");
-      if (isRecord(raw.policy)) {
-        policy = {
-          linkSharing: typeof raw.policy.linkSharing === "boolean" ? raw.policy.linkSharing : DEFAULT_PAGES_POLICY.linkSharing,
-          readerComments: typeof raw.policy.readerComments === "boolean" ? raw.policy.readerComments : DEFAULT_PAGES_POLICY.readerComments,
-        };
-      }
+      policy = storedPagesPolicy(raw.policy);
     } catch {
       this.refuseUnreadable("index");
     }
@@ -256,105 +261,43 @@ export class PublishedPages {
     return look;
   }
 
-  /** A person's own design systems (#2717), newest first. An unreadable
-   * file reads as none: they are rebuilt by the bot from the person's code. */
-  ownDesignSystems(owner: string | undefined): DesignSystem[] {
-    return this.allDesignSystems()[(owner ?? "").toLowerCase()] ?? [];
-  }
+  /** A person's own design systems (#2717). The file lives in page-design-systems.ts. */
+  ownDesignSystems(owner: string | undefined): DesignSystem[] { return this.designs.own(owner); }
 
   /** The built-in systems, then the person's own. */
-  designSystems(owner: string | undefined): DesignSystem[] {
-    return [...BUILTIN_DESIGN_SYSTEMS, ...this.ownDesignSystems(owner)];
-  }
+  designSystems(owner: string | undefined): DesignSystem[] { return this.designs.list(owner); }
 
-  /** Keep a person's own system (taken from their code): same name, same
-   * id, replaced. Null when no token is usable. */
-  saveDesignSystem(owner: string | undefined, name: string, tokens: unknown): DesignSystem | null {
-    const clean = parseDesignTokens(tokens);
-    const label = name.replace(/\s+/g, " ").trim().slice(0, DESIGN_SYSTEM_LIMITS.name);
-    if (!clean || !label) return null;
-    const system: DesignSystem = { id: ownDesignSystemId(label), name: label, tokens: clean };
-    const key = (owner ?? "").toLowerCase();
-    const all = { ...this.allDesignSystems() };
-    all[key] = [system, ...(all[key] ?? []).filter((entry) => entry.id !== system.id)].slice(0, DESIGN_SYSTEM_LIMITS.systemsPerOwner);
-    writeFileAtomic(this.designSystemsFile, JSON.stringify({ version: 1, systems: all }), { mode: 0o600 });
-    return system;
-  }
+  /** Keep a person's own system (taken from their code): same name, same id, replaced. */
+  saveDesignSystem(owner: string | undefined, name: string, tokens: unknown): DesignSystem | null { return this.designs.save(owner, name, tokens); }
 
   /** Forget one of the person's own systems. */
-  deleteDesignSystem(owner: string | undefined, id: string): boolean {
-    const key = (owner ?? "").toLowerCase();
-    const all = { ...this.allDesignSystems() };
-    const before = all[key] ?? [];
-    const after = before.filter((entry) => entry.id !== id);
-    if (after.length === before.length) return false;
-    all[key] = after;
-    writeFileAtomic(this.designSystemsFile, JSON.stringify({ version: 1, systems: all }), { mode: 0o600 });
-    return true;
-  }
+  deleteDesignSystem(owner: string | undefined, id: string): boolean { return this.designs.delete(owner, id); }
 
-  private allDesignSystems(): Record<string, DesignSystem[]> {
-    try {
-      const raw = JSON.parse(readFileSync(this.designSystemsFile, "utf8")) as unknown;
-      if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.systems)) return {};
-      const out: Record<string, DesignSystem[]> = {};
-      for (const [key, list] of Object.entries(raw.systems)) {
-        if (!Array.isArray(list)) continue;
-        out[key] = list.flatMap((entry) => {
-          if (!isRecord(entry) || typeof entry.id !== "string" || typeof entry.name !== "string") return [];
-          const tokens = parseDesignTokens(entry.tokens);
-          return tokens ? [{ id: entry.id, name: entry.name, tokens }] : [];
-        });
-      }
-      return out;
-    } catch {
-      return {};
-    }
-  }
-
-  /** A design's content with its system: the one named, else the person's
-   * tokens saved under that name (or "My design system"), else the one it
-   * already carries, else Sagax. */
   private designContent(owner: string | undefined, content: string, designSystem?: string, designTokens?: unknown): { ok: true; content: string } | PageError {
-    let system: DesignSystem | undefined;
-    if (designTokens !== undefined) {
-      system = this.saveDesignSystem(owner, designSystem ?? "My design system", designTokens) ?? undefined;
-      if (!system) return refuse(400, "bad_tokens", "design_tokens: no usable CSS custom property (--name: value) was found.");
-    } else if (designSystem) {
-      system = findDesignSystem(this.designSystems(owner), designSystem);
-      if (!system) {
-        const known = this.designSystems(owner).map((entry) => entry.id).join(", ");
-        return refuse(400, "unknown_design_system", `design_system: unknown. Known: ${known}. Send design_tokens to add one from the person's code.`);
-      }
-    } else if (/data-sagax-design-system=/i.test(content)) {
-      return { ok: true, content };
-    } else {
-      system = findDesignSystem(BUILTIN_DESIGN_SYSTEMS, DEFAULT_DESIGN_SYSTEM)!;
-    }
-    return { ok: true, content: applyDesignSystem(content, system) };
+    return this.designs.content(owner, content, designSystem, designTokens);
   }
 
-  /** The organization's switch for public links (on by default). */
-  policy(): PagesPolicy {
+  private storedPolicy(): StoredPagesPolicy {
     this.load();
-    return { ...(this.cached?.policy ?? DEFAULT_PAGES_POLICY) };
+    return this.cached?.policy ?? {};
   }
 
-  setPolicy(change: Partial<PagesPolicy>): PagesPolicy {
-    const pages = this.snapshot();
-    this.save(pages, { ...this.policy(), ...change });
-    return this.policy();
-  }
+  /** The organization's switch for public links (server/pages/pages-policy.ts). */
+  policy(): PagesPolicy { return this.links.read(); }
+
+  setPolicy(change: Partial<PagesPolicy>): PagesPolicy { return this.links.change(change); }
+
+  /** An organization server: the console owns public links [D-20261210-031]. */
+  organizationServer(): boolean { return this.links.organizationServer(); }
 
   /** Callers get copies: the cached index is never changed in place. */
   private snapshot(): PageRecord[] {
     return structuredClone(this.load());
   }
 
-  private save(pages: PageRecord[], policy: PagesPolicy = this.policy()): void {
-    // the default policy is not written: an index without one reads as on
-    const kept = policy.linkSharing === DEFAULT_PAGES_POLICY.linkSharing && policy.readerComments === DEFAULT_PAGES_POLICY.readerComments ? {} : { policy };
-    writeFileAtomic(this.file, JSON.stringify({ version: 2, pages, ...kept }, null, 2), { mode: 0o600 });
+  private save(pages: PageRecord[], policy: StoredPagesPolicy = this.storedPolicy()): void {
+    // only what an admin set is written: an index without it reads as the default
+    writeFileAtomic(this.file, JSON.stringify({ version: 2, pages, ...keptPagesPolicy(policy) }, null, 2), { mode: 0o600 });
     this.cached = null;
   }
 
@@ -486,7 +429,6 @@ export class PublishedPages {
     return setPageSlug(this.addressStore(), id, value, by, fromTitle);
   }
 
-
   get(id: string): PageRecord | null {
     const page = this.load().find((entry) => entry.id === id);
     return page ? structuredClone(page) : null;
@@ -530,22 +472,10 @@ export class PublishedPages {
     if (input.pageId && (!page || !botMayRevisePage(page, input))) {
       return refuse(404, "not_found", "page_id: no page of this conversation has that id. Leave it out to propose a new page.");
     }
-    const sizeOf = (entry: PageRecord) => entry.versions.reduce((inner, version) => inner + version.bytes, 0) + this.keptBytes(entry.id);
-    const total = pages.reduce((sum, entry) => sum + sizeOf(entry), 0);
-    if (total + bytes > PAGE_LIMITS.totalBytes) return refuse(409, "server_full", "Published pages are full on this server; the person must delete some first.");
-    // The person's own share, for a new page and for a new version alike
-    // (a new version counts against the page's person).
-    const person = page ? page.ownerId : input.ownerId;
-    const theirs = pages.filter((entry) => sameOwner(entry.ownerId, person)).reduce((sum, entry) => sum + sizeOf(entry), 0);
-    if (theirs + bytes > PAGE_LIMITS.bytesPerOwner) return refuse(409, "owner_full", "This person's pages are full; they must delete some first.");
+    // D-20261210-034: the one cap, every page counted (page-room.ts)
+    const full = pageRoom(pages, { page, ownerId: input.ownerId, botId: input.botId, bytes }, this.keptBytes);
+    if (full) return full;
     if (!page) {
-      if (pages.length >= PAGE_LIMITS.pages) return refuse(409, "too_many", `This server keeps at most ${PAGE_LIMITS.pages} pages; the person must delete one first.`);
-      if (pages.filter((entry) => sameOwner(entry.ownerId, input.ownerId)).length >= PAGE_LIMITS.pagesPerOwner) {
-        return refuse(409, "too_many_owner", `This person has ${PAGE_LIMITS.pagesPerOwner} pages; they must delete one first.`);
-      }
-      if (pages.filter((entry) => entry.botId === input.botId).length >= PAGE_LIMITS.pagesPerBot) {
-        return refuse(409, "too_many_bot", `This bot already proposed ${PAGE_LIMITS.pagesPerBot} pages; the person must delete one first.`);
-      }
       page = {
         id: randomBytes(12).toString("base64url"),
         ...(input.ownerId ? { ownerId: input.ownerId } : {}),
@@ -593,6 +523,7 @@ export class PublishedPages {
     }
     page.updatedAt = now;
     this.save(pages);
+    this.tell(this.versionListeners, page.id, n, page.currentVersion === n);
     return { ok: true, page, version };
   }
 
@@ -1095,9 +1026,11 @@ export class PublishedPages {
   /** The person's Publish: make `version` the one readers get, with who can
    * see it and until when. Mints a reading link when there is none. */
   publish(id: string, input: PagePublicationInput): PageRecord | PageError {
-    return this.mutate(id, (page, now) => page.conversationOnly
+    const result = this.mutate(id, (page, now) => page.conversationOnly
       ? conversationOnlyPage()
       : publishPageVersion(page, input, now, (n) => this.capabilities(id, n)?.actions ?? []));
+    if (!("ok" in result) && result.currentVersion !== null) this.tell(this.versionListeners, id, result.currentVersion, true);
+    return result;
   }
 
   /** The person's Decline on a proposal: it can never be published. */
@@ -1147,6 +1080,9 @@ export class PublishedPages {
 
   private readonly revokedListeners: Array<(pageId: string) => void> = [];
   private readonly removedListeners: Array<(pageId: string) => void> = [];
+  private readonly versionListeners: Array<(pageId: string, version: number, published: boolean) => void> = [];
+  /** Called after a new version (a bot's, the person's edit) or a publish (shared/page-changed.ts). */
+  onVersion(listener: (pageId: string, version: number, published: boolean) => void): void { this.versionListeners.push(listener); }
 
   /** Called after a page is revoked, by any path (its person, an admin). */
   onRevoked(listener: (pageId: string) => void): void {
@@ -1159,10 +1095,10 @@ export class PublishedPages {
   }
 
   /** A listener that fails never turns a saved revoke or delete into an error. */
-  private tell(listeners: ReadonlyArray<(pageId: string) => void>, pageId: string): void {
+  private tell<A extends unknown[]>(listeners: ReadonlyArray<(pageId: string, ...rest: A) => void>, pageId: string, ...rest: A): void {
     for (const listener of listeners) {
       try {
-        listener(pageId);
+        listener(pageId, ...rest);
       } catch (error) {
         console.warn(`[pages] a listener failed for page ${pageId}: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -1177,6 +1113,20 @@ export class PublishedPages {
     this.dropContent(id);
     this.tell(this.removedListeners, id);
     return true;
+  }
+
+  /** page-source-store.ts: the one cap (page-room.ts) for a page that refreshes itself. */
+  room(input: { pageId?: string; ownerId?: string; botId: string; bytes: number }): PageError | null {
+    const pages = this.snapshot();
+    return pageRoom(pages, { page: input.pageId ? pages.find((entry) => entry.id === input.pageId) : undefined, ownerId: input.ownerId, botId: input.botId, bytes: input.bytes }, this.keptBytes);
+  }
+
+  /** page-source-store.ts: one change of the index and its contents (null drops one). */
+  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T {
+    const pages = this.snapshot();
+    const out = work(pages, (id, n, content) => (content === null ? this.dropContent(id, n) : this.writeContent(id, n, content)));
+    this.save(pages);
+    return out;
   }
 
   removeConversationDrafts(threadIds: readonly string[]): void {

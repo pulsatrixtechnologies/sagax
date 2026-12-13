@@ -366,9 +366,11 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Show the account menu above my name in the sidebar (off, the default; on keeps the menu rows open above the name) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.accountMenuAbove` | simple |
 | Show the Bot threads section in the sidebar (off, the default; on lists the conversations between bots, and shows the threads bots opened, hand-offs and start_thread, in each bot's normal thread list) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.sidebarBotThreads` | simple |
 | Show threads bots opened for your work as regular threads (off, the default; on lists hand-offs and start_thread in each bot's normal thread list, even when Show Bot threads is off) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.personWorkThreads` | simple |
+| Hide archived threads and threads a bot closed (on, the default; off lists them again in the thread list) | The thread list menu and the chat header's thread list | `sagax_settings` get, set `appearance.hideSettledThreads` | simple |
 | Primary Bot in the sidebar (tile, the large tile; row, a regular row) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.primaryBotStyle` | simple |
 | Routines badge | Settings > General > Appearance | `sagax_settings` get, set `appearance.routinesBadge` | simple |
 | Sidebar density | Settings > General > Appearance | `sagax_settings` get, set `appearance.sidebarDensity` | simple |
+| Show follow-up suggestions after bot replies (on by default) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.followUpSuggestions` | simple |
 | Keep the avatar when a step fails | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.keepAvatarOnFailure` | simple |
 | Fresh topic after | Settings > General > Appearance | `sagax_settings` get, set `appearance.freshTopicAfter` | simple |
 | Desktop mascot | Settings > General > Appearance > More appearance > Floating bots | `sagax_settings` get, set `appearance.floatingBots` | simple |

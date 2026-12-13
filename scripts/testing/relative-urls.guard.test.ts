@@ -5,7 +5,7 @@
 // URL of server/ and shared/ resolves to a file or folder.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
@@ -21,8 +21,11 @@ it("every literal relative new URL(..., import.meta.url) of server/ and shared/ 
     const text = readFileSync(join(root, file), "utf8");
     for (const match of text.matchAll(/new URL\(\s*["'`](\.{1,2}\/[^"'`$]*|\.{1,2})["'`]\s*,\s*import\.meta\.url\s*\)/g)) {
       const target = resolve(dirname(join(root, file)), match[1]!.replace(/\?.*$/, ""));
-      const relative = target.slice(root.length).replace(/^\//, "");
-      if (VIRTUAL.has(relative) || existsSync(target) || existsSync(target.replace(/\.js$/, ".ts"))) continue;
+      // Windows resolve() uses backslashes. The virtual-module set is written
+      // with repo-relative forward slashes, so a slice of the absolute path
+      // never matched it and the guard failed only on that runner.
+      const repoRelative = relative(root, target).split(sep).join("/");
+      if (VIRTUAL.has(repoRelative) || existsSync(target) || existsSync(target.replace(/\.js$/, ".ts"))) continue;
       missing.push(`${file}: ${match[1]}`);
     }
   }

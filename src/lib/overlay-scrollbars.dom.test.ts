@@ -126,6 +126,24 @@ describe("installOverlayScrollbars", () => {
     expect(Number(thumb.style.zIndex)).toBeLessThan(50);
   });
 
+  it("translates a transcript thumb without measuring it when there is no overlay", () => {
+    scroller.dataset.transcriptViewport = "";
+    wheel();
+    scroll();
+    vi.advanceTimersByTime(20);
+    const thumb = document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!;
+    const before = thumb.style.translate;
+    const measure = vi.spyOn(thumb, "getBoundingClientRect");
+
+    scroller.scrollTop = 300;
+    scroll();
+    vi.advanceTimersByTime(20);
+    expect(thumb.style.top).toBe("0px");
+    expect(thumb.style.translate).not.toBe(before);
+    expect(thumb.dataset.visible).toBe("true");
+    expect(measure).not.toHaveBeenCalled();
+  });
+
   it("hides the thumb while an open menu crosses its strip", () => {
     const menu = document.createElement("div");
     menu.setAttribute("role", "menu");

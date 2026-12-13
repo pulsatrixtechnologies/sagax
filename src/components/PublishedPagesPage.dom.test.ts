@@ -70,7 +70,8 @@ import { openPage } from "@/lib/open-page";
 import { PublishedPagesSettings } from "./PublishedPages";
 import { resetInstalledApps } from "@/lib/installed-apps";
 import { pageTileLine, PublishedPagesPage } from "./PublishedPagesPage";
-import { PAGE_FOLLOW_MS } from "./PageViewer";
+import { publishLiveFrame } from "@/lib/live-events";
+import { pageVersionChanged } from "../../shared/page-changed";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -444,11 +445,11 @@ describe("the published pages page", () => {
     // the list stays mounted under it, out of reach
     expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(true);
     expect(body.isConnected).toBe(true);
-    // the conversation's bar: X, the title, the pin, ⋯, Full screen, Share.
+    // the conversation's bar: title, Options and Close.
     // Download is a row of ⋯, not an icon (M-20261207-079). What needs the
     // conversation it was opened from is not drawn (hidden, not greyed).
     expect(opened.querySelector("[data-page-title]")!.textContent).toBe("Page livePage01");
-    for (const control of ["[data-page-close]", "[data-page-pin-bar]", "[data-page-more]", "[data-page-fullscreen]", "[data-page-share]"]) {
+    for (const control of ["[data-page-close]", "[data-page-more]"]) {
       expect(opened.querySelector(control), control).not.toBeNull();
     }
     expect(opened.querySelector("[data-page-download]")).toBeNull();
@@ -458,11 +459,12 @@ describe("the published pages page", () => {
     // ⋯ holds the conversation's entries, Open in a window included
     await click(opened.querySelector("[data-page-more] button, button[data-page-more]"));
     const items = [...document.querySelectorAll("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]")].map((item) => item.textContent);
-    // this fixture has no version to save, so Download stays out (hidden, not
-    // greyed). Pin to top bar is no longer a row (M-20261207-079).
-    expect(items).toEqual(["Annotate the app", "Present", "Edit", "Comments", "Open in a window"]);
-    expect(document.querySelector("[data-page-download-item]")).toBeNull();
-    expect(document.querySelector("[data-page-pin-bar-item]")).toBeNull();
+    // D-20261211-020: the pin moved into Options. With only a current version number,
+    // Share works, but source, editing and download need the version record.
+    expect(items).toContain("Open in a window");
+    expect(document.querySelector("[data-page-share]")).not.toBeNull();
+    expect(document.querySelector("[data-page-pin-bar]")).not.toBeNull();
+    expect(document.querySelector("[data-page-download-item], [data-page-edit], [data-page-chat-toggle]")).toBeNull();
     await click(document.querySelector("[data-page-open-window]"));
     expect(openPage).toHaveBeenCalledWith({ pageId: "livePage01", botId: "bot1", threadId: "t1", title: "Page livePage01" }, "window");
     expect(host.querySelector('[data-my-apps-open-app="livePage01"]')).not.toBeNull();
@@ -499,30 +501,28 @@ describe("the published pages page", () => {
   });
 
   it("an app open from My apps draws the bot's next version when it arrives, as its own window did, with the conversation's bar", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    try {
+    {
       const version = (n: number) => ({ n, kind: "html", title: "Report", createdAt: n, state: "published", bytes: 10, botId: "bot1" });
       myPages = [page("livePage01", { versions: [version(1)] })];
       await mount();
       await click(host.querySelector('[data-page-app="livePage01"] [data-page-tile-open]'));
       const frame = () => host.querySelector('[data-my-apps-open-app="livePage01"] [data-page-viewer-frame]')!.getAttribute("src");
       expect(frame()).toContain("/pages/preview/livePage01/1");
-      // a version is on screen: Download is one row of ⋯, the pin stays an icon (M-20261207-079)
+      // a version is on screen: Download is one row of ⋯, the pin is another (D-20261211-020)
       await click(host.querySelector("[data-page-more] button, button[data-page-more]"));
       const items = [...document.querySelectorAll("[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]")].map((item) => item.textContent);
       expect(items.filter((text) => text === "Download")).toEqual(["Download"]);
-      expect(items.some((text) => text?.includes("Pin to top bar"))).toBe(false);
+      expect(document.querySelectorAll("[data-page-pin-bar]")).toHaveLength(1);
       expect(host.querySelector("[data-page-download]")).toBeNull();
-      expect(host.querySelector("[data-page-pin-bar]")).not.toBeNull();
-      // the bot writes version 2 while the app is open: drawn in place at the next ask
+
+      // the bot writes version 2 while the app is open: drawn in place as the
+      // app's live stream says so (D-20261210-026), no timer
       myPages = [page("livePage01", { currentVersion: 2, versions: [version(1), version(2)] })];
-      await act(async () => { vi.advanceTimersByTime(PAGE_FOLLOW_MS); });
+      await act(async () => { publishLiveFrame(pageVersionChanged("livePage01", 2, true)); });
       await flush();
       expect(frame()).toContain("/pages/preview/livePage01/2");
       // no last-refresh line: the bar is the conversation's (D-20261207-005)
       expect(host.querySelector("[data-page-refreshed]")).toBeNull();
-    } finally {
-      vi.useRealTimers();
     }
   });
 
@@ -622,16 +622,23 @@ describe("a former artifact in My apps (D-20261209-036)", () => {
     expect([...(await more(card)).querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Delete"]);
   });
 
-  it("opens in place of the list on the page surface, with its own frame, its pin and its versions", async () => {
+  // D-20261211-001: it opens in the page reader like any page: the page's own
+  // preview frame, Share, its versions in « ⋯ », its refresh state. Its former
+  // surface (the artifact's own frame, its favorite drawn as the bar's pin, its
+  // version list read from the artifact route) left with that surface: the
+  // reader's pin is the bar pin of any page, its Library pin stays the row's.
+  it("opens in place of the list in the page reader, like any page, with Share, its versions and its state", async () => {
     myPages = [formerPage()];
     await mount();
     await click(host.querySelector(`[data-page-app="${formerArtifact.id}"] [data-page-tile-open]`));
     const opened = host.querySelector<HTMLElement>(`[data-my-apps-open-app="${formerArtifact.id}"]`)!;
     expect(opened.querySelector("[data-page-surface]")).not.toBeNull();
-    expect(opened.querySelector(`[data-artifact-frame="${formerArtifact.id}"]`)).not.toBeNull();
-    expect(opened.querySelector("[data-page-pin-bar]")!.getAttribute("aria-pressed")).toBe("true");
+    expect(opened.querySelector("iframe[data-page-viewer-frame]")!.getAttribute("src")).toContain(`/pages/preview/${formerArtifact.id}/4`);
+    expect(opened.querySelector("[data-artifact-frame]")).toBeNull();
+    await click(opened.querySelector("[data-page-more]"));
+    expect(document.querySelector("[data-page-share]")).not.toBeNull();
     expect(opened.querySelector("[data-page-more]")).not.toBeNull();
-    expect(calls.some((call) => call.path === `/api/bots/bot1/artifacts/${formerArtifact.id}?versions=1`)).toBe(true);
+    expect(opened.querySelector("[data-page-source-state]")).not.toBeNull();
     expect(host.querySelector("[data-my-apps-list]")!.hasAttribute("inert")).toBe(true);
     expect(openPage).not.toHaveBeenCalled();
     await click(opened.querySelector("[data-page-close]"));

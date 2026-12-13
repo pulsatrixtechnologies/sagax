@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 
 import { HARNESS_MCP_HTTP_VERSIONS, serveMcpHttp } from "../../mcp/harness-mcp-http.ts";
 import { ChatMcpClient } from "../chat-mcp-tools.ts";
-import type { AcpStdioMount } from "./instance-mcp.ts";
+import type { AcpStdioMount } from "./acp-stdio-mount.ts";
 
 /** Serve the resolved built-in mounts, including any Sagax permission gate
  * already wrapped around them. The engine gets a session-only bearer, and

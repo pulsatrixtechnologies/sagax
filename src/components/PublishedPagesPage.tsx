@@ -8,8 +8,8 @@
 //   Shared: pages others shared with this person, opened through their reading link.
 // A former artifact of the person is one of their apps (D-20261209-036, the
 // catalogue of src/lib/page-catalog.ts): a card under "Not published yet"
-// with a still of its own frame, opened in place through the page surface
-// that keeps that frame (artifacts/ArtifactPageSurface.tsx).
+// with a still of its own frame, opened in place in the page reader like any
+// page, with Share, Refresh and its versions there (D-20261211-001).
 // A card of the person's own page opens it in place of the list, in the main
 // area, through the same surface and bar as from a conversation (PageSurface,
 // src/components/PageViewer.tsx; M-20261207-004, D-20261207-004,
@@ -30,17 +30,17 @@ import { activeLocale, t } from "@/lib/i18n";
 import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
 import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
 import { encodeSkinTokens } from "@/lib/page-theme";
-import { ApiError, useStore } from "@/state/store";
+import { ApiError } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
 import { useCaptionChrome } from "./DesktopCapabilities";
 import { pageErrorText, pageFrameAppearance, previewSrc, usePagesPolicy } from "./page-controls";
 import { SampleWindow, sampleWords, useSamples } from "./PageSamplesGallery";
 import { PageManageDialog, PageShareLayer, shownVersion, type PageLook as Look } from "./PageManageDialog";
-import { PageOpenWindowItem } from "./PageOpenWindowItem";
+import { pageOpenWindowAction } from "./PageOpenWindowItem";
 import { refreshPageRead, usePagesSession } from "./pages-session";
 import { PageSurface } from "./PageViewer";
-import { ArtifactPageSurface } from "./artifacts/ArtifactPageSurface";
 import { ArtifactDialogs, useArtifactActions } from "./artifacts/ArtifactsSection";
 import { useWidgetTheme } from "./WidgetFrame";
 
@@ -179,7 +179,8 @@ export function PublishedPagesPage() {
 }
 
 function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSession> }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const policy = usePagesPolicy();
   const [pages, setPagesState] = useState<PublishedPageSummary[] | null>(cache.pages.value ?? null);
@@ -382,9 +383,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         // new versions as the app's own window did, quietly: the bar stays
         // the conversation's.
         <div data-my-apps-open-app={opened.id} className="absolute inset-0 z-[6] flex min-h-0 min-w-0 flex-col bg-app">
-          {opened.artifact ? (
-            <ArtifactPageSurface key={opened.id} botId={opened.botId} artifactId={opened.id} title={opened.title} onClose={() => setOpenApp(null)} />
-          ) : <PageSurface
+          <PageSurface
             key={opened.id}
             pageId={opened.id}
             initialTitle={opened.title}
@@ -393,8 +392,8 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
             onClose={() => setOpenApp(null)}
             onChange={(next) => setPages((current) => current.map((entry) => (entry.id === next.id ? { ...entry, ...next } : entry)))}
             className="h-full min-h-0"
-            moreItems={(close) => <PageOpenWindowItem page={{ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title }} close={close} />}
-          />}
+            extraAction={pageOpenWindowAction({ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title })}
+          />
         </div>
       )}
       {gallery.opened && openedSrc && (

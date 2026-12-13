@@ -144,7 +144,7 @@ cards and banner, replay in the background with no gate, final page state),
 `src/components/MyChromeRecordDialog.dom.test.ts`. Captures:
 `scripts/capture/my-chrome-recorder.mjs`.
 
-## Bots' browser keeps its own Chrome profile: port of OpenMausBot #3141 (2026-10-20)
+## Bots' browser keeps its own Chrome profile: port of upstream (2026-10-20)
 
 A saved session (a bot's own browser, a shared profile) runs Chrome on
 `<data dir>/agent-browser-profiles/<sha256(session)>` (`AGENT_BROWSER_PROFILE`,
@@ -901,7 +901,7 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   the `files:` globs),
   `src/components/remote-session/MyDevicesList.dom.test.ts`,
   `src/lib/desktop-bridge.test.ts`.
-- The Devices page (2026-12-02, #6086): Settings > Computer > Devices
+- Settings > Permissions > Devices (#6086)
   (`src/components/settings/DevicesSettings.tsx`, the sub-page
   `computer.devices`) is the one place in Settings for the person's devices,
   in three parts, each a component:
@@ -935,14 +935,10 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   `SECTION_PLACE` and `SECTION_LABEL` send every old `companion` link to this
   page (`src/lib/settings-sections.ts`, `src/lib/settings-link.ts`), and a
   pairing request (`phonePairingSettingsAction`) opens it with the phone flow in
-  view. The sidebar phone button opens the same flow and shows pairing status
-  in the desktop app on its own computer (D-20261203-025). The page is also
-  reached from Settings > Computer and the settings search. Settings > Computer
-  keeps the row that opens the
-  page (`DevicesPageEntry` in
-  `src/components/settings/BotWorkplaceSettings.tsx`, and `YourComputerCard.tsx`
-  where the server hands out no bridge). The native iPad and iPhone apps keep
-  their own screens until their lot lands (#6199). Tests:
+  view. The desktop sidebar no longer polls for phone status (M-20261211-029).
+  Each paired device shows its online state or last activity in the list.
+  Settings search and the Computer page also link to Devices.
+  Tests:
   `src/components/settings/DevicesSettings.dom.test.ts` (the page mounted in
   each context), `src/components/remote-session/my-device-rows.test.ts`,
   `src/components/remote-session/MyDevicesList.paired.test.ts`,
@@ -1258,8 +1254,7 @@ The Local VM in server mode lives on the person's computer
 
 ## My Chrome: a bot drives the person's own Chrome (2026-10-19)
 
-Port of OpenMausBot #2706 (My Chrome) with what Sagax needs of #2925, #2928,
-#2939 and #2949, narrowed by the maintainer's rules. Off by default. Settings >
+Port of upstream (My Chrome), narrowed by the maintainer's rules. Off by default. Settings >
 Experimental > My Chrome (`src/components/settings/MyChromeSettings.tsx`,
 under the built-in browser row) turns it on and lists the allowed sites, each
 one exact origin (`https://host[:port]`, `http://localhost:port` the only

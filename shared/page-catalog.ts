@@ -7,10 +7,15 @@
 //
 // A caller that draws these entries asks for them (`?catalog=1`): one that
 // does not keeps the two lists it always loaded, each thing once.
-import type { ArtifactSummary } from "./artifacts.ts";
+import { isArtifactId, type ArtifactSummary } from "./artifacts.ts";
 import type { PageVersionSummary, PublishedPageSummary } from "./published-pages.ts";
 
 export const PAGE_CATALOG_PARAM = "catalog";
+
+/** The reader accepts registry ids and the original ids of retained artifacts. */
+export function isPageReaderId(id: string): boolean {
+  return /^[A-Za-z0-9_-]{8,40}$/.test(id) || isArtifactId(id);
+}
 
 /** One document of a former artifact as a page version: `n` is its `rev`. */
 export function formerArtifactVersion(artifact: Pick<ArtifactSummary, "botId">, version: { rev: number; at: number; title: string; bytes?: number }): PageVersionSummary {
@@ -19,8 +24,9 @@ export function formerArtifactVersion(artifact: Pick<ArtifactSummary, "botId">, 
 
 /** A former artifact as a page: private, never published, pinned when it
  * was a favorite. `earlier` are its kept documents, oldest first; the live
- * one comes last. Pure. */
-export function formerArtifactPage(artifact: ArtifactSummary, earlier: readonly PageVersionSummary[] = [], bytes = 0): PublishedPageSummary {
+ * one comes last, numbered `live`: its `rev`, or the page registry's last
+ * version for a page that refreshes itself (its `rev` counts runs). Pure. */
+export function formerArtifactPage(artifact: ArtifactSummary, earlier: readonly PageVersionSummary[] = [], bytes = 0, live = artifact.rev): PublishedPageSummary {
   return {
     id: artifact.id,
     title: artifact.title,
@@ -34,7 +40,7 @@ export function formerArtifactPage(artifact: ArtifactSummary, earlier: readonly 
     updatedAt: artifact.updatedAt,
     expired: false,
     pinned: artifact.favorite,
-    versions: [...earlier.filter((version) => version.n !== artifact.rev), formerArtifactVersion(artifact, { rev: artifact.rev, at: artifact.updatedAt, title: artifact.title, bytes })],
+    versions: [...earlier.filter((version) => version.n !== live), formerArtifactVersion(artifact, { rev: live, at: artifact.updatedAt, title: artifact.title, bytes })],
     artifact,
   };
 }

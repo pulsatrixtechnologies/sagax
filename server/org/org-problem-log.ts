@@ -32,6 +32,12 @@ export interface ProblemRow {
   botId: string;
   botName: string;
   ownerPrincipalId: string | null;
+  /** The person whose conversation the thread is (thread-privacy.ts
+   * threadOwner), lowercased: on a shared bot, not always the bot's owner.
+   * Absent on a row written before 2026-12-10 and on a refusal's. */
+  personPrincipalId?: string | null;
+  /** Room reports are scoped even for a console administrator. */
+  roomAudience?: string[];
   threadId: string | null;
   title: string | null;
   /** The engine instance, when the run named one. */

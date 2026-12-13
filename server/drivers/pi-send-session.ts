@@ -1,5 +1,6 @@
 /** Session handshake, model pin, and the prompt for one pi turn (#1383). */
 import { readFileSync } from "node:fs";
+import { modelServerEffort } from "./pi-model-servers.ts";
 import { isLocalModelId } from "./local-inject.ts";
 import { promptHalves, readPromptSplitReceipt, splitSessionPrompt, writePromptSplitReceipt } from "./prompt-split.ts";
 import type { PiSendCtx } from "./pi-turn-ctx.ts";
@@ -95,7 +96,11 @@ export async function runPiSession(ctx: PiSendCtx): Promise<void> {
 
   // pin reasoning effort after the model (the supported level set is
   // model-dependent); a rejection keeps the engine default
-  if (turn.effort) {
+  // A saved choice can predate the last catalog refresh.
+  const selected = chosen && turn.access?.piModelServers
+    ?.find(server => server.provider === chosen.provider)?.models.find(model => model.id === chosen.modelId);
+  const offered = selected ? modelServerEffort(selected).effortLevels : undefined;
+  if (turn.effort && (!offered || offered.includes(turn.effort))) {
     try {
       const levelPromise = ctx.awaitResponse("set_thinking_level");
       ctx.send({ type: "set_thinking_level", level: hooks.piThinkingLevel(turn.effort) });
@@ -179,6 +184,7 @@ export async function runPiSession(ctx: PiSendCtx): Promise<void> {
     ctx.send({ type: "prompt", message, ...(ctx.images.length ? { images: ctx.images } : {}) });
     void accepted.then(
       () => {
+        ctx.promptAccepted = true;
         if (!pendingReceipt || ctx.compactionObserved) return;
         try {
           writePromptSplitReceipt("pi", pendingReceipt.key, pendingReceipt.receipt);

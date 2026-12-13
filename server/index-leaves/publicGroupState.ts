@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** publicGroupState (#1388). Pure move from server/index.ts. */
+import { groupMemberImageSupport } from "../groups/group-member-engines.ts";
 import { groupOwnerId } from "../groups/group-ownership.ts";
 export type Host = Record<string, any>;
 
@@ -46,7 +47,16 @@ function publicGroupState(record: GroupRecord): WireGroup {
     // The room works while any of its tasks does, a background goal's too:
     // the sidebar, a call and Stop read this.
     working: host.groupIsWorking(record) || openHandoffs.length > 0,
-    memberProfiles: host.groupMemberProfiles(group)
+    memberProfiles: host.groupMemberProfiles(group),
+    // #7048: whether each member's engine opens pictures, computed from the
+    // engine the member runs on, so a person who does not own it can be told
+    // whether the bot that answers her paste can open one. Only the boolean
+    // goes on the wire, never the owner's engine id.
+    memberImageSupport: groupMemberImageSupport(
+      group,
+      (id) => host.store.bot(id)?.modelSelection?.instanceId,
+      (instanceId) => host.registry.get(instanceId)?.adapter.capabilities.images === true,
+    )
   };
 }
   return publicGroupState;

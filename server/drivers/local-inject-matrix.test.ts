@@ -371,7 +371,8 @@ describe("loaded host probes", () => {
       { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
       async (url) => {
         const href = String(url);
-        if (href.includes("/v1/models/status")) {
+        // Keep the fixture on the original omlx host so the seed cannot duplicate its models.
+        if (href.includes(":8080/v1/models/status")) {
           return new Response(
             JSON.stringify({
               default_model: "Demo-Standby-Chat",

@@ -12,6 +12,13 @@
 // text for at most DELTA_MERGE_MS and publishes it as one delta, sooner when
 // anything else happens on that thread, so the order
 // of events never changes.
+//
+// The log's copy of a streamed text goes through StreamLogMasks: a secret that
+// arrives across several texts is masked as it is in the whole text, never one
+// half at a time (stream-log-mask.ts states the invariant). Listeners are not
+// masked. They get the texts put end to end, unchanged, on the timing above:
+// the first text of a stream at once, then what follows merged for at most
+// DELTA_MERGE_MS. Only the log's lines are cut differently.
 import { basename, join } from "node:path";
 
 import { EVENTS_DIR } from "../config.ts";
@@ -24,6 +31,7 @@ import { batchSaves } from "../save-batch.ts";
 import { capThreadLog, currentThreadLogCap } from "../threads/thread-log-rotation.ts";
 import { newId, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener } from "../contracts.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { StreamLogMasks } from "./stream-log-mask.ts";
 import { SpecialTokenFilter } from "./special-token-filter.ts";
 import { isHeldRequestId, type HeldRequests } from "./held-requests.ts";
 import { claudeAiConnectorCall, connectorCallActs } from "../../shared/connector-call.ts";
@@ -67,7 +75,7 @@ registerSealedLog({
 const defaultAppend: EventLogAppend = (path, data, options) => appendLog(path, data, options);
 
 /** `line` is the event as the log writes it, redacted and serialized once
- * when it is queued, not again at write time (port de OpenMausBot #3130). */
+ * when it is queued, not again at write time (port de l'amont). */
 type QueuedLog = { event: RuntimeEvent; line: string; bytes: number };
 
 /** The canonical log is a file people paste into bug reports: credential
@@ -108,10 +116,13 @@ function isTerminalEvent(event: RuntimeEvent): boolean {
 }
 
 /** Returns a promise of the event to publish (the same one, or a copy with
- * a server-read field) to hold it, or null to publish it now. The promise
- * must settle quickly; a rejection publishes the event as it was. */
+ * a server-read field) to hold it, or null to publish it now. A rejection
+ * publishes the event as it was. A hold settles within GATE_MAX_MS unless
+ * it names a longer `maxMs` (a sign-in probe, whose own timeout is longer
+ * than a screen-app read). */
 export const GATE_MAX_MS = 3_000;
-export type PublishGate = (event: RuntimeEvent) => Promise<RuntimeEvent> | null;
+export type PublishHold = Promise<RuntimeEvent> & { maxMs?: number };
+export type PublishGate = (event: RuntimeEvent) => PublishHold | null;
 
 export class EventBus {
   private listeners = new Set<RuntimeEventListener>();
@@ -123,6 +134,8 @@ export class EventBus {
    * words), so the first delta of a new stream is published at once.
    * Forgotten on the thread's next non-text event. */
   private lastStreamed = new Map<string, TextDelta>();
+  /** Each stream's text the log has not written yet (stream-log-mask.ts). */
+  private readonly logText = new StreamLogMasks();
   private readonly appendLog: EventLogAppend;
   /** Accepted events not yet handed to the append, in publish order. */
   private queued: QueuedLog[] = [];
@@ -133,7 +146,8 @@ export class EventBus {
   /** Coalesce consecutive drops, but put their marker in the ordinary FIFO. */
   private readonly queuedLogWarnings = new Map<string, RuntimeEvent>();
 
-  constructor(appendLog: EventLogAppend = defaultAppend) {
+  constructor(appendLog: EventLogAppend = defaultAppend, followUps?: (threadId: string) => boolean) {
+    this.specialTokens = new SpecialTokenFilter(followUps);
     this.appendLog = appendLog;
   }
 
@@ -220,7 +234,7 @@ export class EventBus {
   }
 
   /** Control tokens a model wrote as text never reach a listener. */
-  private specialTokens = new SpecialTokenFilter();
+  private readonly specialTokens: SpecialTokenFilter;
 
   publish(event: RuntimeEvent) {
     for (const clean of this.specialTokens.filter(event)) this.publishClean(clean);
@@ -239,7 +253,7 @@ export class EventBus {
     }
     // a gate that throws publishes the event as it was (review of #954):
     // without the server's reading, the card simply asks
-    let hold: Promise<RuntimeEvent> | null = null;
+    let hold: PublishHold | null = null;
     try {
       hold = this.gate?.(event) ?? null;
     } catch {
@@ -254,8 +268,11 @@ export class EventBus {
         this.publishNow(resolved);
         for (const next of queue) this.publishClean(next);
       };
-      // never longer than GATE_MAX_MS: past it the event goes as it was
-      const timer = setTimeout(() => release(event), GATE_MAX_MS);
+      // Screen-app reads stop at GATE_MAX_MS. A hold that names a longer
+      // maxMs (a sign-in probe) may wait that long. Past it, the event goes
+      // as it was.
+      const cap = typeof hold.maxMs === "number" && hold.maxMs > GATE_MAX_MS ? hold.maxMs : GATE_MAX_MS;
+      const timer = setTimeout(() => release(event), cap);
       timer.unref?.();
       hold.then((resolved) => { clearTimeout(timer); release(resolved); }, () => { clearTimeout(timer); release(event); });
       return;
@@ -300,9 +317,13 @@ export class EventBus {
 
   /** Publish every thread's waiting text now, and wait until the canonical
    * log has accepted every event already queued. Detach and shutdown call
-   * this; a terminal event flushes the same queue. */
-  flush(): Promise<void> {
+   * this; a terminal event flushes the same queue. Nothing may follow a
+   * shutdown, or a detached instance's streams, so the text the log still
+   * held for them is written now, masked (it was not decided); another
+   * instance's streams keep theirs. */
+  flush(instanceId?: string): Promise<void> {
     this.flushPendingText();
+    for (const line of this.logText.release((last) => instanceId === undefined || last.providerInstanceId === instanceId, "flush")) this.queueLine(line, JSON.stringify(line));
     return this.flushDisk();
   }
 
@@ -343,8 +364,26 @@ export class EventBus {
     void this.flushDisk().catch(reportBackgroundError);
   }
 
+  /** Queue what the log writes for this event. A stream's text goes through
+   * logText and may wait there; a turn's end first writes what its streams
+   * still held: as a whole text when the turn ended well, masked when it was
+   * cut short. */
   private enqueue(event: RuntimeEvent) {
-    const line = logLine(event);
+    if (event.type === "content.delta" && typeof event.delta === "string") {
+      for (const line of this.logText.write(event)) this.queueLine(line, JSON.stringify(line));
+      return;
+    }
+    if (isTerminalEvent(event)) {
+      // A text or an end that names no turn belongs to whatever turn its thread is running.
+      const ended = (last: TextDelta) => last.threadId === event.threadId &&
+        (event.type === "session.exited" || event.turnId === undefined || last.turnId === undefined || last.turnId === event.turnId);
+      const lines = this.logText.release(ended, event.type === "turn.completed" && event.ok ? "whole" : "cut");
+      for (const line of lines) this.queueLine(line, JSON.stringify(line));
+    }
+    this.queueLine(event, logLine(event));
+  }
+
+  private queueLine(event: RuntimeEvent, line: string) {
     const bytes = Buffer.byteLength(line);
     const overCount = this.queued.length >= MAX_QUEUED_EVENTS;
     const overBytes = this.queued.length > 0 && this.queuedBytes + bytes > MAX_QUEUED_BYTES;
@@ -502,6 +541,6 @@ export class EventBus {
   detach(instanceId: string) {
     this.unsubscribes.get(instanceId)?.();
     this.unsubscribes.delete(instanceId);
-    void this.flush().catch(reportBackgroundError);
+    void this.flush(instanceId).catch(reportBackgroundError);
   }
 }

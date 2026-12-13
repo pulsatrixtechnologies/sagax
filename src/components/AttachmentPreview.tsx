@@ -1,32 +1,24 @@
 // Same-origin attachment previews plus the reusable image viewer used by
 // Markdown. Transcript paths are resolved through attachmentImageUrl; model
 // text never gets to turn an arbitrary local path into a browser request.
-import { contentReferrerPolicy, isExternalImageSource } from "@/lib/content-referrer";
+import { contentReferrerPolicy, externalImageHost, isExternalImageSource } from "@/lib/content-referrer";
 import {
-  useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { lazyScreen } from "./lazy-screen";
 import {
   Check,
-  ChevronLeft,
-  ChevronRight,
   Download,
-  ExternalLink,
   FileText,
   FolderOpen,
   ImageOff,
   LoaderCircle,
   Maximize2,
   RotateCcw,
-  X,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 
 import {
@@ -42,10 +34,10 @@ import { ArchiveContents, useArchiveManifest } from "./ArchiveContents";
 import { useConversationGallery } from "./conversation-gallery-context";
 import { isInlineRasterDataUrl } from "@/lib/rich-blocks";
 import { TableFileButton } from "./TableFilePreview";
-import { CopyImageButton } from "./CopyImageButton";
 import { ImageLoading } from "./ImageLoading";
 import { revealLabel } from "@/lib/chat-files";
 import { useOnScreen } from "@/lib/on-screen";
+import { desktopOpensPath } from "../../shared/local-path";
 
 import {
   canonicalDownloadFilename,
@@ -85,32 +77,7 @@ export function previewImage(path: string, name = attachmentBasename(path)): Pre
   };
 }
 
-export function wrappedImageIndex(index: number, step: -1 | 1, count: number): number {
-  if (count <= 0) return 0;
-  return (index + step + count) % count;
-}
-
-export type PreviewKeyAction = "close" | "previous" | "next" | "zoom-in" | "zoom-out" | "zoom-reset" | null;
-
-export function previewKeyAction(key: string, count: number): PreviewKeyAction {
-  if (key === "Escape") return "close";
-  if (count > 1 && key === "ArrowLeft") return "previous";
-  if (count > 1 && key === "ArrowRight") return "next";
-  if (key === "+" || key === "=") return "zoom-in";
-  if (key === "-" || key === "_") return "zoom-out";
-  if (key === "0") return "zoom-reset";
-  return null;
-}
-
-export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 6;
-
-/** One zoom step (x1.5 in, /1.5 out), clamped; 1 means "fit". */
-export function steppedZoom(zoom: number, direction: 1 | -1): number {
-  const next = direction > 0 ? zoom * 1.5 : zoom / 1.5;
-  const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
-  return Math.abs(clamped - 1) < 0.01 ? 1 : Number(clamped.toFixed(3));
-}
+export { wrappedImageIndex, previewKeyAction, steppedZoom, MIN_ZOOM, MAX_ZOOM, type PreviewKeyAction } from "./preview-controls";
 
 export function imageGalleryLayout(count: number): string {
   if (count <= 1) return "w-[min(32rem,70vw)] grid-cols-1";
@@ -201,10 +168,9 @@ export function MessageFolderFiles({ folderPath, listing, message }: {
 // A file outside the conversation's workspace is never served, but the local
 // desktop app can ask its own file manager to show where it is. A paired
 // remote client or a browser is not on the computer holding the file, so it
-// shows the path as selectable text instead. UNC and relative paths are not
-// offered for reveal: main refuses them. Shared by the inline bot link and its
-// attachment chip; the caller sets the text size.
-const REVEALABLE_PATH = /^(?:\/(?!\/)|[a-zA-Z]:[\\/])/;
+// shows the path as selectable text instead. Only the paths main takes are
+// offered (desktopOpensPath, `~/…` included). Shared by the inline bot link and
+// its attachment chip; the caller sets the text size.
 /** The local file manager bridge; none for a paired remote client or a browser. */
 export function revealBridge(): NonNullable<Window["ogb"]>["revealInFolder"] {
   const ogb = typeof window === "undefined" ? undefined : window.ogb;
@@ -212,13 +178,13 @@ export function revealBridge(): NonNullable<Window["ogb"]>["revealInFolder"] {
 }
 
 export function canRevealLocalPath(filePath: string): boolean {
-  return Boolean(revealBridge() && REVEALABLE_PATH.test(filePath));
+  return Boolean(revealBridge() && desktopOpensPath(filePath));
 }
 
 export function OutsideWorkspaceFile({ filePath }: { filePath: string }) {
   const [problem, setProblem] = useState("");
   const reveal = revealBridge();
-  if (!reveal || !REVEALABLE_PATH.test(filePath)) {
+  if (!reveal || !desktopOpensPath(filePath)) {
     return (
       <code title={t("attach.outsideWorkspacePath")} className="select-all break-all text-ink">
         {filePath}
@@ -246,324 +212,13 @@ export function OutsideWorkspaceFile({ filePath }: { filePath: string }) {
         <FolderOpen size={12} className="shrink-0" aria-hidden="true" />
         {revealLabel()}
       </button>
-      {problem && <span role="alert" className="text-danger">{problem}</span>}
+      {problem && <span role="status" className="text-ink-secondary">{problem}</span>}
     </>
   );
 }
 
-export function AttachmentPreviewDialog({
-  image,
-  images,
-  initialIndex = 0,
-  onClose,
-}: {
-  image: PreviewImage;
-  images?: PreviewImage[];
-  initialIndex?: number;
-  onClose: () => void;
-}) {
-  const items = images?.length ? images : [image];
-  const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), items.length - 1));
-  const current = items[index] ?? image;
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  const [loadedSources, setLoadedSources] = useState<Set<string>>(() => new Set());
-  const [failedSource, setFailedSource] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
-
-  useLayoutEffect(() => {
-    closeRef.current = onClose;
-  }, [onClose]);
-
-  const applyZoom = useCallback((next: number | ((value: number) => number)) => {
-    setZoom((value) => {
-      const resolved = typeof next === "function" ? next(value) : next;
-      if (resolved === 1) setPan({ x: 0, y: 0 });
-      return resolved;
-    });
-  }, []);
-
-  const navigate = useCallback((step: -1 | 1) => {
-    setIndex((value) => wrappedImageIndex(value, step, items.length));
-    setFailedSource(null);
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  }, [items.length]);
-
-  useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      const action = previewKeyAction(event.key, items.length);
-      if (action) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (action === "close") closeRef.current();
-        else if (action === "zoom-in") applyZoom((value) => steppedZoom(value, 1));
-        else if (action === "zoom-out") applyZoom((value) => steppedZoom(value, -1));
-        else if (action === "zoom-reset") applyZoom(1);
-        else navigate(action === "previous" ? -1 : 1);
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const dialog = dialogRef.current;
-      if (!dialog) return;
-      const focusable = [...dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-      )];
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && (document.activeElement === dialog || document.activeElement === first)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previousFocus?.focus();
-    };
-  }, [items.length, navigate, applyZoom]);
-
-  const loaded = loadedSources.has(current.src);
-  const failed = failedSource === current.src;
-  const retry = () => {
-    setFailedSource(null);
-    setLoadedSources((sources) => {
-      const next = new Set(sources);
-      next.delete(current.src);
-      return next;
-    });
-    setAttempt((value) => value + 1);
-  };
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("attach.previewAria", { name: current.name })}
-        tabIndex={-1}
-        className="animate-pop-in flex h-full max-h-[900px] w-full max-w-[1200px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-black/70 shadow-2xl outline-none"
-      >
-        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-black/45 px-4 py-3">
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-medium text-white">{current.name}</div>
-            <div className="text-[10.5px] text-white/50">
-              {items.length > 1
-                ? t("attach.position", { index: index + 1, count: items.length })
-                : t("attach.imagePreview")}
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {!current.media && <>
-              <button
-                type="button"
-                onClick={() => applyZoom((value) => steppedZoom(value, -1))}
-                disabled={zoom <= MIN_ZOOM}
-                className="flex size-9 items-center justify-center rounded-lg text-white/65 hover:bg-white/10 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent"
-                aria-label={t("attach.zoomOut")}
-                title={t("attach.zoomOut")}
-              >
-                <ZoomOut size={17} />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyZoom(1)}
-                className="min-w-12 rounded-lg px-1.5 py-1 text-[11.5px] tabular-nums text-white/65 hover:bg-white/10 hover:text-white"
-                aria-label={t("attach.zoomReset")}
-                title={t("attach.zoomReset")}
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={() => applyZoom((value) => steppedZoom(value, 1))}
-                disabled={zoom >= MAX_ZOOM}
-                className="flex size-9 items-center justify-center rounded-lg text-white/65 hover:bg-white/10 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent"
-                aria-label={t("attach.zoomIn")}
-                title={t("attach.zoomIn")}
-              >
-                <ZoomIn size={17} />
-              </button>
-            </>}
-            {!current.media && <CopyImageButton key={current.src} src={current.src} name={current.name} />}
-            {current.downloadUrl && (
-              <a
-                href={current.downloadUrl}
-                download={current.downloadName ?? canonicalDownloadFilename({
-                  fallback: current.name,
-                  source: current.downloadUrl,
-                })}
-                className="flex size-9 items-center justify-center rounded-lg text-white/65 hover:bg-white/10 hover:text-white"
-                aria-label={t("attach.downloadAria", { name: current.name })}
-                title={t("attach.download")}
-              >
-                <Download size={17} />
-              </a>
-            )}
-            {current.openUrl && (
-              <a
-                href={current.openUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex size-9 items-center justify-center rounded-lg text-white/65 hover:bg-white/10 hover:text-white"
-                aria-label={t("attach.openOriginalAria", { name: current.name })}
-                title={t("attach.openOriginal")}
-              >
-                <ExternalLink size={17} />
-              </a>
-            )}
-            <button
-              onClick={onClose}
-              className="flex size-9 items-center justify-center rounded-lg text-white/65 hover:bg-white/10 hover:text-white"
-              aria-label={t("attach.close")}
-            >
-              <X size={19} />
-            </button>
-          </div>
-        </header>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-8">
-          {current.media === "video" || current.media === "audio" ? (
-            <div className="relative flex min-h-[160px] w-full items-center justify-center">
-              {failed ? (
-                <div className="flex flex-col items-center gap-3 text-center text-white/70" role="alert">
-                  <p className="text-[13px]">{t(current.media === "video" ? "attach.videoUnavailable" : "attach.audioUnavailable")}</p>
-                  {current.downloadUrl && (
-                    <a href={current.downloadUrl} download={current.downloadName ?? current.name} className="flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-[13px] text-white hover:bg-white/10">
-                      <Download size={15} aria-hidden="true" /> {t("attach.download")}
-                    </a>
-                  )}
-                </div>
-              ) : current.media === "video" ? (
-                <video
-                  key={current.src}
-                  src={current.src}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className="max-h-[75vh] max-w-full rounded-lg"
-                  aria-label={current.name}
-                  onLoadedMetadata={() => setLoadedSources((sources) => new Set(sources).add(current.src))}
-                  onCanPlay={() => setLoadedSources((sources) => new Set(sources).add(current.src))}
-                  onError={() => setFailedSource(current.src)}
-                />
-              ) : (
-                <audio
-                  key={current.src}
-                  src={current.src}
-                  controls
-                  preload="metadata"
-                  className="w-full max-w-md"
-                  aria-label={current.name}
-                  onLoadedMetadata={() => setLoadedSources((sources) => new Set(sources).add(current.src))}
-                  onCanPlay={() => setLoadedSources((sources) => new Set(sources).add(current.src))}
-                  onError={() => setFailedSource(current.src)}
-                />
-              )}
-              {!loaded && !failed && (
-                <span role="status" className="pointer-events-none absolute flex items-center gap-2 rounded-full bg-black/70 px-3 py-2 text-[13px] text-white/75">
-                  <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" /> {t("botPanel.files.previewLoading")}
-                </span>
-              )}
-            </div>
-          ) : <>
-            {!loaded && !failed && (
-              <div className="absolute inset-4 flex animate-pulse items-center justify-center rounded-xl bg-white/[0.055] sm:inset-8" role="status">
-                <span className="flex items-center gap-2 text-[13px] text-white/55">
-                  <LoaderCircle size={17} className="animate-spin" /> Loading image…
-                </span>
-              </div>
-            )}
-            {failed ? (
-              <div className="flex flex-col items-center gap-3 text-white/60" role="alert">
-                <ImageOff size={34} />
-                <span className="text-[13px]">{t("attachment.imageFailed")}</span>
-                <button
-                  type="button"
-                  onClick={retry}
-                  className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[12px] text-white hover:bg-white/15"
-                >
-                  <RotateCcw size={13} /> Retry
-                </button>
-              </div>
-            ) : (
-              <img
-                key={`${current.src}:${attempt}`}
-                src={current.src}
-                referrerPolicy={contentReferrerPolicy(current.src)}
-                alt={current.name}
-                draggable={false}
-                onLoad={() => setLoadedSources((sources) => new Set(sources).add(current.src))}
-                onError={() => setFailedSource(current.src)}
-                onDoubleClick={() => applyZoom((value) => (value > 1 ? 1 : 2))}
-                onWheel={(event) => {
-                  if (!event.ctrlKey && !event.metaKey) return;
-                  event.preventDefault();
-                  applyZoom((value) => steppedZoom(value, event.deltaY < 0 ? 1 : -1));
-                }}
-                onPointerDown={(event) => {
-                  if (zoom <= 1) return;
-                  event.currentTarget.setPointerCapture?.(event.pointerId);
-                  drag.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y };
-                }}
-                onPointerMove={(event) => {
-                  const start = drag.current;
-                  if (!start) return;
-                  setPan({ x: start.panX + (event.clientX - start.x) / zoom, y: start.panY + (event.clientY - start.y) / zoom });
-                }}
-                onPointerUp={() => { drag.current = null; }}
-                onPointerCancel={() => { drag.current = null; }}
-                style={zoom !== 1 ? { transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)` } : undefined}
-                className={cn(
-                  "block max-h-full max-w-full rounded-lg object-contain shadow-2xl transition-[opacity,transform] duration-150 motion-reduce:transition-none",
-                  zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in",
-                  loaded ? "opacity-100" : "opacity-0",
-                )}
-              />
-            )}
-            {items.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => navigate(-1)}
-                  aria-label={t("attach.previous")}
-                  className="absolute left-2 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white/80 backdrop-blur-sm hover:bg-black/75 hover:text-white sm:left-4"
-                >
-                  <ChevronLeft size={21} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate(1)}
-                  aria-label={t("attach.next")}
-                  className="absolute right-2 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white/80 backdrop-blur-sm hover:bg-black/75 hover:text-white sm:right-4"
-                >
-                  <ChevronRight size={21} />
-                </button>
-              </>
-            )}
-          </>}
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
+export const AttachmentPreviewDialog = lazyScreen("AttachmentPreviewDialog",
+  async () => (await import("./AttachmentPreviewDialog")).AttachmentPreviewDialog);
 
 /** How long a picture on screen may stay loading before its tile shows the
  * broken state with Retry (#4205): the last fallback, so no tile spins for
@@ -701,7 +356,7 @@ export function AttachmentThumbnail({
               if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
             }}
             className={cn(
-              whole ? "block size-full object-contain" : "block size-full object-cover transition duration-200 group-hover/image:scale-[1.015]",
+              whole ? "block size-full object-contain" : "block size-full object-cover transition duration-ui group-hover/image:scale-[1.015]",
               state === "ready" ? "opacity-100" : "opacity-0",
             )}
           />
@@ -802,6 +457,7 @@ export function MarkdownImagePreview({
 
   const shouldLoadLocalImage = localMessageImage && (visibleLocalImageKey === localImageKey || open);
   const externalAllowed = !external || approvedExternalSource === src;
+  const host = externalAllowed ? null : externalImageHost(src);
   const visibleSource = externalAllowed
     ? localMessageImage
       ? shouldLoadLocalImage && filePath && threadId && messageId && localSourceOffset !== null
@@ -829,6 +485,7 @@ export function MarkdownImagePreview({
           <span className="flex aspect-[4/3] max-h-96 flex-col items-center justify-center gap-2 rounded-xl border border-hairline/40 bg-inset px-4 text-center text-[12px] text-ink-secondary">
             <ImageOff size={20} />
             <span>{t("attach.externalHidden")}</span>
+            {host && <bdi className="max-w-full break-all text-ink-tertiary">{host}</bdi>}
             <button type="button" className="rounded-md border border-hairline/50 bg-panel px-2.5 py-1 text-ink hover:bg-raised" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setApprovedExternalSource(src); }}>{t("attach.loadImage")}</button>
           </span>
         ) : filePath && (!threadId || !messageId || localSourceOffset === null) ? (
@@ -897,7 +554,7 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
           ) : save.state === "saved" ? (
             <Check size={13} className="shrink-0 text-success" />
           ) : failed ? (
-            retryable && <RotateCcw size={13} className="shrink-0 text-danger" />
+            retryable && <RotateCcw size={13} className="shrink-0 text-ink-tertiary" />
           ) : (
             <Download size={13} className="shrink-0" />
           )}
@@ -906,10 +563,10 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
       </div>
       {save.state !== "idle" && (
         <div
-          role={failed ? "alert" : "status"}
+          role="status"
           className={cn(
             "border-t border-hairline/30 px-2.5 py-1.5 text-[10.5px]",
-            failed ? "text-danger" : save.state === "saved" ? "text-success" : "text-ink-secondary",
+            save.state === "saved" ? "text-success" : "text-ink-secondary",
           )}
         >
           {save.state === "saving"
@@ -978,7 +635,7 @@ function CompactFileChip({ file, message, linked, save, className }: {
           ) : save.state === "saved" ? (
             <Check size={13} className="shrink-0 text-success" aria-hidden="true" />
           ) : failed ? (
-            retryable && <RotateCcw size={13} className="shrink-0 text-danger" aria-hidden="true" />
+            retryable && <RotateCcw size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
           ) : (
             <Download size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
           )}
@@ -986,7 +643,7 @@ function CompactFileChip({ file, message, linked, save, className }: {
         <TableFileButton path={file.path} name={file.name} message={message} />
       </span>
       {save.state !== "idle" && save.state !== "saved" && (
-        <span role={failed ? "alert" : "status"} className={cn("px-2.5 text-[11.5px]", failed ? "text-danger" : "text-ink-secondary")}>
+        <span role="status" className="px-2.5 text-[11.5px] text-ink-secondary">
           {save.state === "saving" ? t("attach.downloading") : saveFailureText(save)}
           {failed && save.outsideWorkspace && (
             <span className="ms-1.5 inline-flex flex-wrap items-center gap-x-1.5"><OutsideWorkspaceFile filePath={file.path} /></span>

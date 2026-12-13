@@ -76,17 +76,20 @@ describe("no scope bar in the window (#4453, 2026-11-16: the scope is chosen on 
 });
 
 describe("the header", () => {
-  it("[M-20261207-078]: no kind tabs and no Yours/Discover; N connected toggles; \"...\" is still Pages and Sources", () => {
+  // [M-20261211-003, D-20261206-088] was "...; N connected toggles; ...": "N connected ›" is on the catalog
+  // and opens the manage page; the filter it toggled is the manage page's "Connected only"
+  it("[M-20261207-078]: no kind tabs and no Yours/Discover; N connected › opens Manage; \"...\" is still Pages and Sources", () => {
     expect(CONNECT_APPS_TABS).toEqual(["installed", "discover", "bots", "pages", "sources"]);
     const onTab = vi.fn();
     const onToggleConnected = vi.fn();
-    flushSync(() => root.render(createElement(ConnectAppsView, { tab: "installed", onTab, onToggleConnected, refreshing: false, onRefresh: noop })));
+    flushSync(() => root.render(createElement(ConnectAppsView, { tab: "discover", onTab, onToggleConnected, refreshing: false, onRefresh: noop })));
     expect(host.querySelector("[data-plugins-kind-tab]")).toBeNull();
     expect(host.querySelector("[data-plugins-view]")).toBeNull();
     const connected = host.querySelector<HTMLButtonElement>("[data-plugins-connected]")!;
-    expect(connected.getAttribute("aria-pressed")).toBe("false");
+    expect(connected.hasAttribute("aria-pressed")).toBe(false);
     flushSync(() => connected.click());
-    expect(onToggleConnected).toHaveBeenCalledTimes(1);
+    expect(onTab).toHaveBeenCalledWith("installed");
+    expect(onToggleConnected).not.toHaveBeenCalled();
     flushSync(() => host.querySelector<HTMLButtonElement>("[data-plugins-more-button]")!.click());
     const links = [...document.querySelectorAll<HTMLButtonElement>("[data-plugins-view-link]")];
     expect(links.map((link) => link.textContent)).toEqual(["My apps", "Sources"]);

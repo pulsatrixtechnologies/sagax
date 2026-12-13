@@ -4,9 +4,8 @@ import { BotAvatar } from "../Avatar";
 import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { PageBotStatus, pageBotStatusLine } from "../PageComposerParts";
-import { ArtifactPageSurface } from "../artifacts/ArtifactPageSurface";
 import { PageSurface } from "../PageViewer";
-import { PageOpenWindowItem } from "../PageOpenWindowItem";
+import { pageOpenWindowAction } from "../PageOpenWindowItem";
 import { closePagePanel, renameOpenPage } from "@/lib/open-page";
 import { withPageContext } from "@/lib/composer-attachments";
 import type { PageContextRef } from "../../../shared/data-context";
@@ -121,7 +120,7 @@ export function ChatViewPagePanel({
         <Composer
           key={bot.threadId}
           bot={profile}
-          aboutPage={openPage.artifact ? undefined : openPage.title}
+          aboutPage={openPage.title}
           waitingOverlay={waitingOverlay.target}
           focusOnOpen={!openPage.onReturn}
           replyTo={replyTo as never}
@@ -147,10 +146,8 @@ export function ChatViewPagePanel({
         pageCover ? "absolute inset-0 z-[6]" : "relative z-auto order-1 flex-1",
       )}
     >
-      {openPage.artifact ? (
-        <ArtifactPageSurface key={openPage.pageId} artifactId={openPage.pageId} botId={bot.id}
-          title={openPage.title ?? ""} footer={footer} scrollEndInset={waitingOverlay.height} onClose={onClose} />
-      ) : <PageSurface
+      {/* every page, one that refreshes itself included, in the one reader (D-20261211-001) */}
+      <PageSurface
         key={openPage.pageId}
         pageId={openPage.pageId}
         {...(openPage.version !== undefined ? { version: openPage.version } : {})}
@@ -158,13 +155,12 @@ export function ChatViewPagePanel({
         {...(latestPageVersion !== undefined ? { latestVersion: latestPageVersion } : {})}
         onClose={onClose}
         focusClose={Boolean(openPage.onReturn)}
-        commentButton={Boolean(openPage.onReturn)}
         onChange={(next) => renameOpenPage(next.id, next.title)}
         className="h-full min-h-0 [container-type:size]"
         scrollEndInset={waitingOverlay.height}
-        moreItems={(close) => <PageOpenWindowItem page={openPage} close={close} />}
+        extraAction={pageOpenWindowAction(openPage)}
         // The optional side transcript (the reference's canvas chat pane) is
-        // the top bar's chat toggle (#4099); the page still covers the chat
+        // the conversation toggle in Options; the page still covers the chat
         // by default, and on a narrow host it can only cover it, so the
         // toggle is not drawn there (PageSurface hides it while disabled).
         chat={{
@@ -188,7 +184,7 @@ export function ChatViewPagePanel({
         // The docked composer sits at the page's foot, on its ground with a
         // bot chat's bottom fade. Both frames keep the last row clear of it.
         footer={footer}
-      />}
+      />
     </div>
   );
 }

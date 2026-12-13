@@ -323,7 +323,7 @@ servers gets the enabled tools on its next task.
   `ELECTRON_RUN_AS_NODE` is accepted as `1` only, the value Sagax's own
   proxies use, so a server bundled inside an Electron app (its binary as the
   command) can run as node; any other value is refused (port de
-  OpenMausBot #2865).
+  upstream).
 - **One bad entry never takes the fleet down.** Invalid entries are skipped
   with a logged reason; the rest still mount.
 - **Credentials are write-only in the UI.** The API returns environment and

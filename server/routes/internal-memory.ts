@@ -98,8 +98,8 @@ export interface InternalMemoryDeps {
     body: unknown;
     authored: (messageId: string) => void;
     proposePage: (proposal: { pageId?: string; title: string; kind: string; content: string; path?: string; conversationOnly?: true; designSystem?: string; designTokens?: unknown; replace?: PageReplace }) =>
-      { ok: true; pageId: string; version: number; bytes: number; sha256: string; conversationOnly?: true; masked?: boolean; given?: PageSourceDigest; changedBy?: PageSourceChange[] } | { ok: false; status: 400 | 404 | 409; error: string };
-  }): { ok: true; messageId: string; masked?: boolean; pageId?: string; version?: number; conversationOnly?: true; bytes?: number; sha256?: string; given?: PageSourceDigest; changedBy?: PageSourceChange[]; answered?: { choice: string; question: string }; waitsForPerson?: true } | { ok: false; status: number; error: string };
+      { ok: true; pageId: string; version: number; bytes: number; sha256: string; conversationOnly?: true; masked?: boolean; given?: PageSourceDigest; changedBy?: PageSourceChange[]; publicLinksOff?: true } | { ok: false; status: 400 | 404 | 409; error: string };
+  }): { ok: true; messageId: string; masked?: boolean; pageId?: string; version?: number; conversationOnly?: true; bytes?: number; sha256?: string; given?: PageSourceDigest; changedBy?: PageSourceChange[]; publicLinksOff?: true; answered?: { choice: string; question: string }; waitsForPerson?: true } | { ok: false; status: number; error: string };
   authored(threadId: string, generation: string, messageId: string): void;
   proposePublishedPage(input: {
     pageId?: string;
@@ -113,6 +113,8 @@ export interface InternalMemoryDeps {
     designSystem?: string;
     designTokens?: unknown;
   }): { ok: true; page: { id: string; conversationOnly?: true }; version: { n: number; bytes?: number; sha256?: string } } | { ok: false; status: 400 | 404 | 409; error: string };
+  /** [D-20261210-032] False while this organization keeps public links closed. Absent: the tool result stays as before. */
+  pagesLinkSharing?(): boolean;
   validatePageActions?(principalId: string | undefined, botId: string, actions: readonly PageAction[]): Promise<boolean>;
   getPage(id: string): InternalMemoryPage | null | undefined;
   getPageByAddress?(address: string): InternalMemoryPage | null | undefined;
@@ -412,6 +414,7 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
             ok: true, pageId: proposed.page.id, version: proposed.version.n, ...stored,
             ...(proposed.page.conversationOnly ? { conversationOnly: true as const } : {}),
             ...(stored.sha256 !== given.sha256 ? { given, changedBy } : {}),
+            ...(deps.pagesLinkSharing?.() === false ? { publicLinksOff: true as const } : {}),
           };
         },
       });
@@ -421,6 +424,7 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
           ...("masked" in result && result.masked ? { masked: true } : {}),
           ...(result.pageId ? { pageId: result.pageId, version: result.version } : {}),
           ...(result.conversationOnly ? { conversationOnly: true } : {}),
+          ...(result.publicLinksOff ? { publicLinksOff: true } : {}),
           // #3488: the stored source's size and hash, to compare with a file
           ...(result.pageId && result.sha256 ? { bytes: result.bytes, sha256: result.sha256 } : {}),
           ...(result.pageId && result.given ? { given: result.given, changedBy: result.changedBy ?? [] } : {}),

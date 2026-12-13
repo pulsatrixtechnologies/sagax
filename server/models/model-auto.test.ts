@@ -371,6 +371,19 @@ describe("a server on this network under Auto", () => {
     expect(pickOrchestrationModel(networkRequest).selection.instanceId).toBe("claude");
     expect(pickWorkerModel({ ...networkRequest, task: { text: "Sync the tickets from the service desk, export them, then upload the backup to the shared drive." } }).selection.instanceId).toBe("claude");
   });
+
+  // #6152: an automatic per-turn pick also skips a row marked local, not
+  // only a row marked localNetwork.
+  it("skips a row marked local, the same way as a network row", () => {
+    const marked = onNetwork({ local: true });
+    expect(modelForTier(marked, "top", catalog)).toBeNull();
+    expect(modelForTier(marked, "fast", catalog)).toBeNull();
+    const localRequest = { base: claudeBase, engines: [claude, marked], catalog };
+    expect(pickOrchestrationModel(localRequest).selection.instanceId).toBe("claude");
+    const worker = pickWorkerModel({ ...localRequest, task: { text: "Sync the tickets from the service desk, export them, then upload the backup to the shared drive." } });
+    expect(worker.selection.instanceId).toBe("claude");
+    expect(worker.chain.every((entry) => entry.instanceId !== "compat-demo")).toBe(true);
+  });
 });
 
 describe("helpers", () => {

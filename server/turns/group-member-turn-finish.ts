@@ -103,7 +103,7 @@ if (providerDispatched) throw error;
 unregisterSetupStall();
     revokeInternalCapabilityGeneration(threadId, internalGeneration);
     if (ctx.roomRootOpened) {
-      // The root this turn opened at the claim ends here (OpenMausBot, #2204).
+      // The root this turn opened at the claim ends here (upstream, #2204).
       const stopReason = ctx.orchestration?.result?.stopReason;
       settleDirectCoordination(internalGeneration, {
         ok: roomHandoffSourceSucceeded,

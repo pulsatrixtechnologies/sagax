@@ -267,3 +267,24 @@ describe("turn trace (SAGAX_TURN_TRACE)", () => {
     expect(closeTurnServing(thread)).toEqual([]);
   });
 });
+
+describe("live startup timing", () => {
+  afterEach(() => { vi.restoreAllMocks(); clearTurnCounters(); });
+
+  it("publishes each start once and ends startup on the first answer", () => {
+    const seen: unknown[] = [];
+    setTurnTimingWriter((_id, timing) => seen.push(timing));
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+    turnTrace("luma", "start", true);
+    turnTrace("luma", "admitted");
+    expect(seen.at(-1)).toEqual({ wakeAt: 1000 });
+    now.mockReturnValue(3000);
+    turnTrace("luma", "tools-start");
+    expect(seen.at(-1)).toEqual({ wakeAt: 1000, toolsAt: 3000 });
+    now.mockReturnValue(6000);
+    turnTrace("luma", "send");
+    expect(seen.at(-1)).toMatchObject({ wakeAt: 1000, toolsAt: 3000, launchingAt: 6000 });
+    noteFirstResponse("luma", 9000);
+    expect(seen.at(-1)).not.toHaveProperty("launchingAt");
+  });
+});

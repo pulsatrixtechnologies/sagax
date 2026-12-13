@@ -7,16 +7,9 @@
 // left floating over the header or the composer.
 import { useLayoutEffect, type RefObject } from "react";
 
+import { composerFloor, composerDock } from "@/lib/composer-floor";
 import { placePopover } from "@/lib/popover-placement";
-
-/** The nearest ancestor that scrolls vertically, if any. */
-function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const overflow = getComputedStyle(node).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return node;
-  }
-  return null;
-}
+import { scrollParent } from "@/lib/scroll-parent";
 
 export function useAnchoredPopover(
   open: boolean,
@@ -28,6 +21,7 @@ export function useAnchoredPopover(
     if (!open) return;
     const anchorAtOpen = anchorRef.current;
     const scroller = anchorAtOpen ? scrollParent(anchorAtOpen) : null;
+    const transcript = anchorAtOpen?.closest("[data-transcript-viewport]");
     const place = () => {
       const anchor = anchorRef.current;
       const popup = popupRef.current;
@@ -41,7 +35,9 @@ export function useAnchoredPopover(
       const height = popup.scrollHeight + (popup.offsetHeight - popup.clientHeight);
       const rtl = getComputedStyle(anchor).direction === "rtl";
       const edge = (align === "end") !== rtl ? "right" : "left";
-      const view = { width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight };
+      const viewport = window.visualViewport?.height ?? window.innerHeight;
+      const floor = transcript && composerFloor(anchor);
+      const view = { width: window.innerWidth, height: Math.min(viewport, floor ?? viewport) };
       const spot = placePopover(box, { width: popup.offsetWidth, height }, view, { prefer, edge, gap });
       popup.style.left = `${spot.left}px`;
       popup.style.top = `${spot.top}px`;
@@ -61,11 +57,13 @@ export function useAnchoredPopover(
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     if (popupRef.current) observer?.observe(popupRef.current);
     if (anchorRef.current) observer?.observe(anchorRef.current);
+    const dock = transcript && anchorAtOpen && composerDock(anchorAtOpen);
+    if (dock) observer?.observe(dock);
     return () => {
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", place);
       window.visualViewport?.removeEventListener("resize", place);
       observer?.disconnect();
     };
-  }, [open, anchorRef, popupRef, prefer, align]);
+  }, [open, anchorRef, popupRef, prefer, align, gap]);
 }

@@ -138,3 +138,18 @@ describe("instancesForViewer reads the rows for its viewer (#5699)", () => {
     expect(readFor).toEqual(["pr_lea"]);
   });
 });
+
+it("overlays paired models on solo and hides a moved instance from new choices", async () => {
+  const rows = [{ instanceId: "compat-demo" }, { instanceId: "pi" }];
+  const overlay = vi.fn((instances: unknown[]) => instances);
+  const list = createInstancesForViewer(() => ({
+    IDENTITY: { kind: "solo" },
+    cfg: { instances: { "compat-demo": { config: { localEndpoint: "ownfixture" } } } },
+    personalProviderInstances: { visible: () => true, get: () => undefined },
+    providerAccountOwner: () => null, describeInstances: async () => rows, refusedModelsFor: () => [],
+    overlayModelServers: (instances: unknown[]) => instances, piModelServersForViewer: async () => [],
+    desktopLocalModels: { overlay },
+  }));
+  await list("ada");
+  expect(overlay).toHaveBeenCalledWith([rows[1]], "ada");
+});

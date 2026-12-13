@@ -273,3 +273,26 @@ test("revive does not retry a start that returned no child", async () => {
   assert.equal(await reviveAfterFailedSwitch(deps), false);
   assert.deepEqual(calls, ["start /data/previous"]);
 });
+
+// A retiring process can still own the lock when the switch starts.
+for (const persistent of [false, true]) {
+  test(`a busy folder ${persistent ? "stays protected and explains the refusal" : "opens after release"}`, async (t) => {
+    const { dir, cleanup } = realDir();
+    t.after(cleanup);
+    let attempts = 0;
+    const logs = [];
+    const { calls, deps } = makeDeps({
+      acquireLease() {
+        attempts++;
+        if (persistent || attempts === 1) throw Object.assign(new DataDirLeaseError("active session"), { code: "SAGAX_LEASE_BUSY" });
+      },
+      log: (line) => logs.push(line),
+    });
+    const result = await switchLocalEnvironment({ targetDir: dir, targetId: "sample", deps });
+    assert.equal(result.ok, !persistent);
+    assert.ok(attempts > 1);
+    assert.equal(calls.includes("start"), !persistent);
+    assert.equal(calls.includes("rollback"), persistent);
+    if (persistent) assert.match(logs.join(" "), /active session/);
+  });
+}

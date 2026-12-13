@@ -142,3 +142,20 @@ export function withoutSuperseded(text: string): string {
   }
   return text.split("\n").filter((_, index) => !dropped.has(index)).join("\n");
 }
+
+/** Headings and continuations of dated entries are not standalone notes. */
+export function undatedLines(text: string): string[] {
+  const dated = new Set<number>();
+  for (const entry of parseMemoryEntries(text)) {
+    for (let i = entry.line; i < entry.end; i++) dated.add(i);
+  }
+  return text.split("\n").map(line => line.trim())
+    .filter((line, i) => line && !line.startsWith("#") && !dated.has(i));
+}
+
+/** Lines as a person counts them: a file that ends in a newline has no
+ * extra empty line after it. Every budget check and every "N lines"
+ * message uses this one count. */
+export function memoryLineCount(text: string): number {
+  return text ? text.replace(/\n$/, "").split("\n").length : 0;
+}

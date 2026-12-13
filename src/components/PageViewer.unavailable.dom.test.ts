@@ -4,7 +4,7 @@
 // answer in the desktop app). The page says it is gone, with Close, and no
 // spinner; × and Escape close it in every state (loading, error, gone),
 // without any request; the page's surface is never a window drag region; and
-// the card says "App deleted", frames nothing but the page's own preview
+// the card says "Page deleted" (D-20261210-020), frames nothing but the page's own preview
 // address, and says "Preview unavailable" otherwise, never the app. A deleted
 // app still installed on this computer offers Uninstall (#6602).
 import { createElement } from "react";
@@ -171,12 +171,12 @@ describe("the page's card", () => {
     expect(spinner()).toBeNull();
   });
 
-  it("a deleted page's card says App deleted, frames nothing and does not open", async () => {
+  it("a deleted page's card says Page deleted, frames nothing and does not open", async () => {
     mode = "gone";
     card();
     await flush();
     expect(host.querySelector("[data-page-card-state]")?.getAttribute("data-page-card-state")).toBe("deleted");
-    expect(host.querySelector("[data-page-card-state]")?.textContent).toContain("App deleted");
+    expect(host.querySelector("[data-page-card-state]")?.textContent).toBe("Page · Page deleted");
     expect(host.querySelector("iframe")).toBeNull();
     expect((host.querySelector("[data-page-open]") as HTMLButtonElement).disabled).toBe(true);
   });

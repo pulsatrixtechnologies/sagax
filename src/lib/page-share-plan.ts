@@ -31,6 +31,13 @@ export function expiryFromHours(hours: number, now = Date.now()): number | null 
 
 /** Switching a page to "anyone with the link" asks the same second press as
  * a first publish. Pure. */
+/** [D-20261210-027] Whether a general-access choice is offered: while the
+ * organization keeps pages from being public, "Anyone with the link" is
+ * hidden (never greyed), unless the page already is one. */
+export function accessOffered(access: PageAccess, linkOff: boolean, current: PageAccess): boolean {
+  return !(access === "link" && linkOff && current !== "link");
+}
+
 export function needsLinkConfirm(current: PageAccess, next: PageAccess): boolean {
   return next === "link" && current !== "link";
 }

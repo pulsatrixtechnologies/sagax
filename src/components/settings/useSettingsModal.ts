@@ -13,7 +13,8 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { simpleHidesSettingsSection } from "@/lib/interface-visibility";
 import { applySettingsSearch, clearSettingsSearch, settingsSearchLabels } from "@/lib/settings-search";
 import { requestSettingsCard, takeRequestedSettingsCard } from "@/components/SettingsPrimitives";
-import { useStore, type AppSettingsSection } from "@/state/store";
+import { type AppSettingsSection } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useRetroSkin } from "../RetroChromeHost";
 import { useServerMode } from "../ServerModeSettings";
 import { workspacesAvailable } from "../WorkspacesSection";
@@ -34,12 +35,14 @@ import { resolveSubPage } from "./settings-sub-pages";
 import type { SettingsPageScope } from "../SettingsSubPage";
 
 export function useSettingsModal() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("appSettingsSection", "config", "appSettingsSubPage");
+  const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const retroSkin = useRetroSkin();
   const remoteActive = window.ogb?.remoteClient?.active === true;
   const current = currentSettingsSection(state.appSettingsSection);
-  const requested = remoteActive && !["organization", "updates", "general", "computer"].includes(current)
+  // A remote client shows this desktop's General and Permissions (its devices, D-20261211-004).
+  const requested = remoteActive && !["organization", "general", "security"].includes(current)
     ? "general"
     : current;
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -70,7 +73,7 @@ export function useSettingsModal() {
   // Whether a section id (a page, or a former page that is a card now) may
   // show for this viewer. A card keeps the rules its section had.
   const allowed = (id: AppSettingsSection): boolean => {
-    // The remote desktop includes Computer for Devices.
+    // The remote desktop includes Computer for Devices (on Permissions, D-20261211-004).
     if (remoteActive && !["computer", "appearance", "organization", "privacy", "notifications", "memory", "updates", "general", "about"].includes(id)) return false;
     // this app's own updates: where the desktop app answers
     if (id === "updates" && !window.ogb?.updater) return false;
@@ -125,7 +128,7 @@ export function useSettingsModal() {
   // #4360: a person alone reads no organization word in the rail or titles
   const sections = sectionsFor(organization);
   const availableSections = sections.filter((entry) => allowed(entry.id) || (HOSTED_CARDS[entry.id] ?? []).some(allowed));
-  // #4457: the rail draws the seven pages; Organization, off the rail, shows
+  // D-20261211-004: the rail draws the six pages; Organization, off the rail, shows
   // in it while a search finds it (its own address opens it too)
   // A page this viewer cannot see (an old link to Email where People is not
   // shown, a hidden page) draws the first page they can, at once.

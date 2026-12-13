@@ -120,6 +120,7 @@ export function pushesForFrame(payload: Record<string, unknown>, deps: FramePush
       ...(senderId ? { senderId } : {}),
       ...(note.avatarUrl ? { avatarUrl: note.avatarUrl } : {}),
       ...(senderLook ? { senderLook } : {}),
+      ...(raw.silent === true ? { silent: true } : {}),
       ...(note.requestId ? { requestId: note.requestId } : {}),
       ...(note.kind === "approval" || note.kind === "question" ? { prompt: note.kind as "approval" | "question" } : {}),
       ...(note.kind === "approval" && note.needsKey ? { needsKey: true } : {}),

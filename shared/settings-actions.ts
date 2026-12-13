@@ -23,7 +23,7 @@ import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
 import { engineRow, type EngineRow } from "./settings-engine-row.ts";
-import { USER_PREFERENCE_KEYS } from "./user-preferences.ts";
+import { FOLLOW_UP_SUGGESTIONS_KEY, USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 import { pageProactiveChoices } from "./proactive-choices-page.ts";
 import { contextUsagePercent } from "./context-usage.ts";
 import { vaultListing } from "./settings-vault-listing.ts";
@@ -844,9 +844,11 @@ pref("appearance.sidebarPeopleApart", "appearance", "sagax.sidebarPeopleApart.v1
 pref("appearance.accountMenuAbove", "appearance", "sagax.accountMenuAbove.v1", "enum:on|off", "Show the account menu above my name in the sidebar (off, the default; on keeps the menu rows open above the name)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.sidebarBotThreads", "appearance", "sagax.sidebarBotThreads.v1", "enum:on|off", "Show the Bot threads section in the sidebar (off, the default; on lists the conversations between bots, and shows the threads bots opened, hand-offs and start_thread, in each bot's normal thread list)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.personWorkThreads", "appearance", "sagax.personWorkThreads.v1", "enum:on|off", "Show threads bots opened for your work as regular threads (off, the default; on lists hand-offs and start_thread in each bot's normal thread list, even when Show Bot threads is off)", "Settings > General > Appearance > More appearance > Sidebar");
+pref("appearance.hideSettledThreads", "appearance", "sagax.hideSettledThreads.v1", "enum:on|off", "Hide archived threads and threads a bot closed (on, the default; off lists them again in the thread list)", "The thread list menu and the chat header's thread list");
 pref("appearance.primaryBotStyle", "appearance", "sagax.primaryBotStyle.v1", "enum:tile|row", "Primary Bot in the sidebar (tile, the large tile; row, a regular row)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.routinesBadge", "appearance", "sagax-show-routines-badge", "boolean", "Routines badge", "Settings > General > Appearance");
 pref("appearance.sidebarDensity", "appearance", "openmausbot.sidebarDensity", "string", "Sidebar density", "Settings > General > Appearance");
+pref("appearance.followUpSuggestions", "appearance", FOLLOW_UP_SUGGESTIONS_KEY, "enum:on|off", "Show follow-up suggestions after bot replies (on by default)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.keepAvatarOnFailure", "appearance", "sagax.keepAvatarOnFailure.v1", "enum:on|off", "Keep the avatar when a step fails", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.freshTopicAfter", "appearance", "sagax.freshTopicAfter.v1", "string", "Fresh topic after", "Settings > General > Appearance");
 pref("appearance.floatingBots", "appearance", "omb.floatingBots.prefs.v1", "object", "Desktop mascot", "Settings > General > Appearance > More appearance > Floating bots");
@@ -871,6 +873,7 @@ pref("models.composerVoiceMode", "models", "sagax.composerVoiceMode.v1", "enum:d
 pref("models.dictationLanguage", "models", "sagax.dictationLanguage.v1", "string", "The dictation's language (auto, the default: detected; or a language code such as fr, en)", "The chat bar > the voice button's arrow");
 pref("notifications.sounds", "notifications", "omb-notification-sounds", "boolean", "Notification sounds", "Settings > General > Notifications");
 pref("notifications.soundChoice", "notifications", "sagax.notificationSound.v1", "enum:system|tick|double-tick|chime-a|chime-b|blip", "Notification sound (the system's, Tick, Double tick, Chime A, Chime B, Blip)", "Settings > General > Notifications");
+pref("notifications.soundVolume", "notifications", "sagax.notificationSoundVolume.v1", "string", "Notification sound volume (0 to 100; 40 is the default, quieter than full; the tones share it)", "Settings > General > Notifications");
 pref("notifications.persistent", "notifications", "omb-notification-persistent", "boolean", "Persistent notifications", "Settings > General > Notifications");
 pref("notifications.dockBadge", "notifications", "omb-dock-badge", "boolean", "Dock badge", "Settings > General > Notifications");
 pref("notifications.approvalChime", "notifications", "omb-approval-chime", "boolean", "Approval chime", "Settings > General > Notifications");
@@ -880,8 +883,7 @@ pref("notifications.readReceipts", "notifications", "sagax.readReceipts.v1", "bo
 pref("notifications.presence", "notifications", "sagax.presenceVisible.v1", "boolean", "Show when online", "Settings > General > Notifications > Privacy");
 pref("notifications.analyticsOptOut", "notifications", "omb-analytics-opt-out", "boolean", "Analytics opt-out", "Settings > Permissions > Privacy");
 pref("models.voiceMode", "models", "omb.voiceMode.v1", "object", "Voice mode (voice, speed, language)", "Settings > Providers > Voice > Voice mode");
-// where bots run for the person (their own computer, routines, network): a
-// widening of where work goes, the person's Allow
+// Where bots run for the person: widening where work goes requires their Allow.
 // #1545: read back as {place, network}, the default filled in
 pref("computer.botWorkplace", "computer", "sagax.botWorkplace.v1", "object", "Where bots work for you ({place: computer|server, network: all|lan|off}; organization server)", "Settings > Computer > Bot workplace", always("rule-change"),
   (value) => parseBotWorkplace(value === undefined || value === null ? null : typeof value === "string" ? value : JSON.stringify(value)));
@@ -1700,8 +1702,7 @@ export function decodePreference(raw: unknown): unknown {
   }
 }
 
-/** Whether a server keeps this preference for the person (organization
- * server, /api/me/preferences). */
+/** Whether a server keeps this preference for the person (organization server, /api/me/preferences). */
 export function isSyncedPreference(storage: string): boolean {
   return (USER_PREFERENCE_KEYS as readonly string[]).includes(storage);
 }
@@ -1717,6 +1718,5 @@ export const DEVICE_PREFERENCE_KEYS: ReadonlySet<string> = new Set(
   SPECS.map((spec) => spec.write({}, "x")).flatMap((route) => (typeof route === "object" && "ui" in route && route.ui === "setPreference" ? [String(route.input.key)] : [])),
 );
 
-/** #1545: every key the device channel carries: the preferences kept on the
- * person's device and the settings that live only in their open app. */
+/** #1545: every key the device channel carries: device preferences and settings that live only in the open app. */
 export const DEVICE_REQUEST_KEYS: ReadonlySet<string> = new Set([...DEVICE_PREFERENCE_KEYS, ...Object.keys(DEVICE_ONLY_SETTINGS)]);

@@ -18,7 +18,7 @@ extension ChatView {
             // phone's: just after the conversation's newest line
             var opened = ref
             if let last = messages.map(\.at).max() { opened.openedAt = last + 1 }
-            withAnimation(.snappy(duration: 0.22)) { openPage = opened }
+            withAnimation(CardZoom.animation(reduce: UIAccessibility.isReduceMotionEnabled, closing: false)) { openPage = opened }
         }
     }
 
@@ -32,7 +32,7 @@ extension ChatView {
                 latestVersion: PageViewRules.latestVersion(in: messages, pageId: page.pageId),
                 onClose: {
                     composerFocused = false
-                    withAnimation(.snappy(duration: 0.22)) { openPage = nil }
+                    withAnimation(CardZoom.animation(reduce: UIAccessibility.isReduceMotionEnabled, closing: true)) { openPage = nil }
                 },
                 onShown: { summary, version in
                     guard var open = openPage, open.pageId == page.pageId else { return }
@@ -44,7 +44,7 @@ extension ChatView {
             )
             .id(page.pageId)
             .ignoresSafeArea(.container, edges: .bottom)
-            .transition(.opacity)
+            .modifier(CardZoomAppear())
         }
     }
 }

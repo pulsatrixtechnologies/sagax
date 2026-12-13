@@ -2,7 +2,9 @@
 // thread→instance binding and per-instance resume cursors — upstream's
 // ProviderSessionDirectory, recipe step 6: persist the binding from day
 // one). messages-<threadId>.json holds the folded transcript.
+import { advanceActivity, firstTaskIn, forgetOwners, ownerOf, taskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
+import { redactSkillBatch } from "./skills/skill-batch.ts";
 import { chmodSync, existsSync, readFileSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -42,8 +44,8 @@ import { withoutRunMarkersIn } from "../shared/routine-result.ts";
 import { splitRecordText } from "../shared/record-cards.ts";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, botAvatarUrlSchema, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
 import { bannerEffectsActive, botBannerPresetSchema, normalizeBannerEffects } from "../shared/bot-banner.ts";
-import { approvalModeFor, isApprovalException, isApprovalMode, modelSwitchNeedsAsk, type ApprovalException, type ApprovalMode, type PersonApprovalMode } from "../shared/approval-mode.ts";
-import { initialBotApprovalFields, keepsDelegatedApproval, projectTaskApproval } from "./approvals/store-approval-fields.ts";
+import { approvalModeFor, isApprovalException, isApprovalMode, modelSwitchNeedsAsk, type ApprovalException, type ApprovalMode } from "../shared/approval-mode.ts";
+import { initialBotApprovalFields, keepsDelegatedApproval, projectTaskApproval, type StoredApproval } from "./approvals/store-approval-fields.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer/computer-engine-removal.ts";
 import type { ProfileRequestChanges } from "../shared/profile-request.ts";
@@ -379,7 +381,9 @@ function redactBotAuthored<T extends Omit<Message, "id" | "at"> & { at?: number 
             : { ...operation },
       };
     }
-    if (card.skillRequest) {
+    if (card.skillRequest?.batch && card.skillRequest.batch.length > 1) {
+      card.skillRequest = redactSkillBatch(card.skillRequest, redactSecretsInText);
+    } else if (card.skillRequest) {
       const originalPreview = card.skillRequest.preview;
       const preview = originalPreview === undefined
         ? undefined
@@ -489,32 +493,13 @@ export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titl
 /** A bot record. Extends the shared wire shape; the extras below are
  * server-private (stripped by wireBot). avatarUrl is optional in the record
  * but always present (string | null) on the wire, so the record widens it. */
-export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
-  /** Creation default used until the current owner chooses a personal mode. */
-  approvalModeFallback?: PersonApprovalMode;
+export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks">, StoredApproval {
   /** every task this bot has, newest first */
   tasks?: TaskRecord[];
   /** App-owned attachment served as this bot's custom profile image. */
   avatarUrl?: string;
   /** provider-native continuation per instance (e.g. claude session id) */
   resumeCursors: Record<string, unknown>;
-  /** Server-private elevation journal. Full/Custom executes as Ask until
-   * Electron confirms the exact prepared reply and then activates it over
-   * the utility-process channel. Any marker surviving a restart is revoked
-   * during Store load. */
-  approvalGrant?: {
-    requestId: string;
-    mode: "full" | "custom";
-    phase: "prepared" | "confirmed" | "activated" | "committed";
-    /** Optional existing thread receiving this already-approved bot default. */
-    threadId?: string;
-    /** Composer grant: leave the bot default and other threads unchanged. */
-    threadOnly?: true;
-    /** Copy the saved bot default onto threadId, including standing approvals. */
-    refreshPermissions?: true;
-    /** Explicit bot-wide grant, including existing threads. */
-    allThreads?: true;
-  };
   /** Receipt committed with a confirmed profile, for retrying card settlement. */
   lastProfileRequestId?: string;
   /** Receipt committed with a reviewed team batch; prevents replay after a lost response. */
@@ -1375,26 +1360,10 @@ export class Store {
    * rewrite bots.json; the next snapshot and the startup repair read this. */
   private noteThreadActivity(threadId: string, at: number): void {
     if (!Number.isFinite(at)) return;
-    const advance = (current: number | undefined) => Math.max(current ?? 0, at);
-    for (const bot of this.bots) {
-      const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
-      if (!task) continue;
-      const next = advance(task.updatedAt);
-      if (task.updatedAt !== next) task.updatedAt = next;
-    }
-    for (const group of this.groups) {
-      const task = group.tasks?.find((candidate) => candidate.threadId === threadId);
-      if (!task) continue;
-      const next = advance(task.updatedAt);
-      if (task.updatedAt !== next) task.updatedAt = next;
-      // New activity is what an until-activity snooze waits for, as on a
-      // bot thread (setTaskActivity).
-      if (task.snoozedUntil === 0) {
-        delete task.snoozedUntil;
-        this.saveGroupsSoon();
-        this.emit({ type: "group", groupId: group.id });
-      }
-    }
+    advanceActivity(this, threadId, at, groupId => {
+      this.saveGroupsSoon();
+      this.emit({ type: "group", groupId });
+    });
   }
 
   /** Fill missing stamps, and raise a stamp that is older than the newest
@@ -1880,9 +1849,7 @@ export class Store {
   }
 
   groupByThread(threadId: string): GroupRecord | undefined {
-    return this.groups.find(
-      (group) => group.threadId === threadId || group.tasks?.some((task) => task.threadId === threadId),
-    );
+    return ownerOf(this.groups, threadId);
   }
 
   createGroup(
@@ -1965,6 +1932,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       this.rememberSections([patch.section]);
     }
     const previousBusyBotId = group.busyBotId;
+    if ("tasks" in patch) forgetOwners(this);
     Object.assign(group, patch);
     // The group's elapsed readout counts the busy member's turn from the
     // claim time — the group-side twin of a task's turnStartedAt. Derived,
@@ -2088,13 +2056,13 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
 
   activeGroupTask(groupId: string): GroupTaskRecord | undefined {
     const group = this.group(groupId);
-    return group?.tasks?.find((task) => task.threadId === group.threadId);
+    return group ? taskIn(group.tasks, group.threadId) : undefined;
   }
 
   groupTaskByThread(groupId: string, threadId: string): GroupTaskRecord | undefined {
     const group = this.group(groupId);
     if (!group || group.dm) return undefined;
-    return group.tasks?.find((task) => task.threadId === threadId);
+    return taskIn(group.tasks, threadId);
   }
 
   createGroupTask(groupId: string, title?: string, activate = true, projectId?: string): GroupTaskRecord | null {
@@ -2121,7 +2089,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
 
   switchGroupTask(groupId: string, threadId: string): GroupRecord | null {
     const group = this.group(groupId);
-    const task = group?.tasks?.find((candidate) => candidate.threadId === threadId);
+    const task = taskIn(group?.tasks, threadId);
     if (!group || group.dm || !task) return null;
     group.threadId = task.threadId;
     group.pinnedCwd = task.pinnedCwd;
@@ -2558,18 +2526,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   }
 
   botByThread(threadId: string) {
-    return this.bots.find((b) => b.threadId === threadId || b.tasks?.some((t) => t.threadId === threadId)) ?? null;
+    return ownerOf(this.bots, threadId) ?? null;
   }
 
   /** A confidential thread (server/threads/confidential-threads.ts): a bot thread
    * whose record carries `confidential: true`. Rooms never are. */
   isConfidentialThread(threadId: string): boolean {
     if (!threadId) return false;
-    for (const bot of this.bots) {
-      const task = bot.tasks?.find((t) => t.threadId === threadId);
-      if (task) return task.confidential === true;
-    }
-    return false;
+    return firstTaskIn(this.bots, threadId)?.confidential === true;
   }
 
   /** Make a thread confidential. One way only: nothing turns it back (the
@@ -2996,6 +2960,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     }
     // Runtime revocations must become effective in memory even when disk is
     // unavailable. Profile edits use the separate atomic path below.
+    if ("tasks" in patch) forgetOwners(this);
     Object.assign(bot, patch);
     if (levelChanged) {
       // #4200: one level per bot. It reaches every conversation of the bot,
@@ -3924,11 +3889,11 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
 
   activeTask(botId: string): TaskRecord | undefined {
     const bot = this.bot(botId);
-    return bot?.tasks?.find((t) => t.threadId === bot.threadId);
+    return bot ? taskIn(bot.tasks, bot.threadId) : undefined;
   }
 
   taskByThread(botId: string, threadId: string): TaskRecord | undefined {
-    return this.bot(botId)?.tasks?.find((t) => t.threadId === threadId);
+    return taskIn(this.bot(botId)?.tasks, threadId);
   }
 
   /** The thread `fromBotId` opened on this bot from its conversation
@@ -4020,7 +3985,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * instead of keeping one of them beside the new ones. */
   noteConversationTiming(threadId: string, timing: WireTurnTiming): void {
     const clean: WireTurnTiming = {};
-    for (const key of ["queueMs", "firstResponseMs", "firstWordMs", "engineStartMs", "totalMs"] as const) {
+    for (const key of ["queueMs", "firstResponseMs", "firstWordMs", "engineStartMs", "totalMs", "wakeAt", "toolsAt", "launchingAt"] as const) {
       const value = wholeMs(timing[key]);
       if (value !== undefined) clean[key] = value;
     }
@@ -4351,7 +4316,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * the thread (any bot's), or undefined. */
   threadSpeaker(threadId: string): TurnSpeaker | undefined {
     for (const bot of this.bots) {
-      const task = bot.tasks?.find((t) => t.threadId === threadId);
+      const task = taskIn(bot.tasks, threadId);
       if (task) return storedTurnSpeaker(task.speaker);
     }
     return undefined;
@@ -4363,7 +4328,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * Never reachable from the HTTP task PATCH: speaker is not a TASK_PATCH_FIELD. */
   setThreadSpeaker(threadId: string, speaker: TurnSpeaker): boolean {
     const bot = this.botByThread(threadId);
-    const task = bot?.tasks?.find((t) => t.threadId === threadId);
+    const task = taskIn(bot?.tasks, threadId);
     const kept = storedTurnSpeaker(speaker);
     if (!bot || !task || !kept) return false;
     if (sameStoredSpeaker(task.speaker, kept)) return true;
@@ -4452,7 +4417,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
 
   switchTask(botId: string, threadId: string): BotRecord | null {
     const bot = this.bot(botId);
-    const task = bot?.tasks?.find((t) => t.threadId === threadId);
+    const task = taskIn(bot?.tasks, threadId);
     if (!bot || !task) return null;
     this.commitBotChange(bot, "the thread switch", () => this.mirrorActiveTask(bot, task), undefined, true);
     this.emit({ type: "bot", botId });

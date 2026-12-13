@@ -6,7 +6,9 @@ import { screenSurfaceForTool, screenTouchingTool } from "../computer/screen-fra
 import { dropCancelledVoiceEvent } from "../voice/voice-call-duplex.ts";
 import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/phone-tools.ts";
 import { cwToolRowWidget } from "../widgets/cw-widget-actions.ts";
+import { followUpSuggestionsOf } from "../harness/special-token-filter.ts";
 import { mcpStepProblem } from "../../shared/mcp-failure.ts";
+import { listedRoutine } from "../routines/routine-lookup.ts";
 export function handleItemEvents(event: any, ctx: any, host: any): void {
   const {
     bot, pushMessage, pushAssistantText, routineRun, staleAssistant, liveTurnId,
@@ -17,7 +19,8 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
       if (event.itemType === "assistant_text") {
         // kept so "finished" can say what it finished with, rather than
         // just that something ended. A client abort stores no reply text.
-        pushAssistantText(event.text, event.turnId);
+        const choices = followUpSuggestionsOf(event);
+        pushAssistantText(event.text, event.turnId ?? (choices ? liveTurnId : undefined), choices);
       } else if (event.itemType === "assistant_image") {
         // #4205: a picture a tool returned to the model is what the bot read
         // (a ticket's scanned page, a screenshot it checked), not what it shows:
@@ -62,7 +65,7 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
           stepDurationMs = durationMs;
           // what a phone answered goes to the turn, never into the transcript
           const output = isPhoneToolCallName(toolName) ? PHONE_TOOL_OUTPUT_NOT_KEPT : event.output;
-          // port of OpenMausBot #5105: a failed step on one of the person's MCP servers says which server and why
+          // port of upstream: a failed step on one of the person's MCP servers says which server and why
           const mcpProblem = mcpStepProblem(toolName, event.ok, typeof event.output === "string" ? event.output : undefined, host.mcpServerNames?.() ?? []);
           host.store.patchMessage(event.threadId, messageId, {
             tool: { ...existing, name: toolName, ok: event.ok, output, ...(durationMs !== undefined ? { durationMs } : {}), ...(widget ? { widget } : {}), ...(mcpProblem ? { mcpProblem } : {}) }
@@ -92,7 +95,7 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
         // V9: content-free step journal (no args, no body). Fire-and-forget.
         if (bot) {
           const run = routineRun ?? (host.routines ? host.activeRoutineRunForThread(event.threadId) : null);
-          const routineName = run ? host.routines?.listRoutines().find((entry) => entry.id === run.routineId)?.name : undefined;
+          const routineName = run ? listedRoutine(host.routines, run.routineId)?.name : undefined;
           host.appendStep(DATA_DIR, host.stepFromToolEvent({
             botId: bot.id,
             threadId: event.threadId,

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { ThreadFile } from "@/lib/chat-files";
 import { api } from "@/state/store/api";
 import { listenLiveFrames } from "./live-events";
-import { looksLikeAbsoluteLocalPath, normalizeLocalPath } from "../../shared/local-path";
+import { desktopOpensPath, looksLikeAbsoluteLocalPath, normalizeLocalPath } from "../../shared/local-path";
 
 export interface ThreadFileLink {
   threadId: string;
@@ -93,6 +93,12 @@ function localBridge() {
   const ogb = typeof window === "undefined" ? undefined : window.ogb;
   if (!ogb || ogb.remoteClient?.active || !ogb.openLocalFile || !ogb.localFilesExist) return undefined;
   return ogb;
+}
+
+/** A path a bot cited that the desktop app opens itself, on its own computer:
+ * absolute or under the home folder (`~/Desktop/x.svg`, M-20261210-026). */
+export function canOpenLocalPath(path: string): boolean {
+  return Boolean(localBridge()) && desktopOpensPath(path.trim());
 }
 
 /** Can this path be checked on this computer: absolute or under the home folder. */

@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { useChatComposerShellClass } from "@/lib/chat-bubble-width";
 import { useComposerBottomSpaceStyle } from "@/lib/composer-bottom-space";
+import { clearChosenBrowserPage, useOpenBrowserPage } from "@/lib/open-browser-page";
 import { clearPageCiteDraft, usePageCiteDraft } from "@/lib/page-cite-draft";
 import { fixSendBlock } from "@/lib/send-state";
 import { effectivePlace } from "@/lib/place";
@@ -47,6 +48,7 @@ type AnyProps = Record<string, any>;
 /** Composes the composer chrome from the extracted hooks and presentational parts. */
 export function ComposerShell({
   session,
+  acceptsPinnedAnswer,
   draft,
   focus,
   commands,
@@ -65,6 +67,7 @@ export function ComposerShell({
   onRetryLast,
 }: {
   session: AnyProps;
+  acceptsPinnedAnswer: boolean;
   draft: AnyProps;
   focus: AnyProps;
   commands: AnyProps;
@@ -93,7 +96,7 @@ export function ComposerShell({
   const pickerBot = viewerLocal && bot ? botWithViewerSettings(bot, viewerOverride) : bot;
   // A pinned question can take an answer typed in the composer.
   const pinnedQuestions = pinned.current?.kind === "question" ? openQuestions : [];
-  const { draftId: draftIdValue, text, attachments, attachmentPending, failedSends, channelMode,
+  const { draftId: draftIdValue, attachments, attachmentPending, failedSends, channelMode,
     editText, editAttachments, addAttachments, removeAttachment, displayPasteInChatBox,
     attachmentNotice, setAttachmentNotice, engineSupportsImages } = draft;
   const {
@@ -111,14 +114,17 @@ export function ComposerShell({
     queuedMessages, canSteerQueued, steering, interruptTurn, steerQueued, editQueued, roomSteers,
   } = queue;
   const {
-    pickFiles, hasContent, sendLabelFor, sendTitleFor, retroSkin, retryFailedSend,
+    pickFiles, sendLabelFor, sendTitleFor, retroSkin, retryFailedSend,
     send, handlePaste, uploadImage, uploadFile,
   } = sendApi;
   const {
     dictation, recording, dictating, voiceNote, voiceNoting, engine,
     pressMic, releaseMic, clickMic, sendAfterDictation,
-    dictationShortcut, ctaTone, startDraftWith, goalModeOn, leaveGoalMode, plusItems,
+    dictationShortcut, ctaTone, startDraftWith, goalModeOn: draftGoalModeOn, leaveGoalMode, plusItems,
   } = voice;
+  // Typed goal text without chips goes to the pinned card while it takes an
+  // answer. A goal mode selected explicitly still belongs to the draft.
+  const goalModeOn = draftGoalModeOn && (channelMode === "goal" || !acceptsPinnedAnswer || attachments.length > 0);
 
   // Measured Grok HTML Pages: visible placeholder stays Message <botname>.
   // Source-derived j7O9JP Message about title is the stage-chat aria-label,
@@ -128,6 +134,9 @@ export function ComposerShell({
     ? t("composer.placeholder.page", { title: pageTitle.trim() })
     : t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") });
   const pageCiteDraft = usePageCiteDraft(threadId);
+  const openBrowserPage = useOpenBrowserPage();
+  // A page chosen for this conversation does not follow the person into another one.
+  useEffect(() => { clearChosenBrowserPage(); }, [threadId]);
   const pageCite = group ? null : pageCiteDraft;
 
   const sendMeme = (pick: MemeAttachmentPick) => {
@@ -278,6 +287,12 @@ export function ComposerShell({
           approvalBotFor={approvalBotFor}
           onCancelTurn={interruptTurn}
         />
+        {!group && openBrowserPage.chosen && (
+          <div data-browser-page-chip="" className="mb-2 flex items-center gap-2 px-1">
+            <span className="min-w-0 truncate rounded-full border border-hairline/50 bg-inset px-2 py-0.5 text-[12px] text-ink">{t("composer.page.chip", { title: openBrowserPage.chosen.title })}</span>
+            <button type="button" className="text-[12px] text-ink-secondary hover:text-ink" onClick={clearChosenBrowserPage} aria-label={t("composer.page.remove")}>{t("composer.page.remove")}</button>
+          </div>
+        )}
         <ComposerAttachments
           items={attachments}
           onAdd={addAttachments}
@@ -295,7 +310,7 @@ export function ComposerShell({
         <QueuedComposerMessages
           items={queuedMessages}
           onSteer={canSteerQueued && (!group || roomSteers) ? steerQueued : undefined}
-          steerInterrupts={!group && !canSteer}
+          steerInterrupts={queue.steerInterrupts}
           held={Boolean(group) && busy && !roomSteers}
           steerMode={group ? "next" : "all"}
           steering={steering}
@@ -359,7 +374,7 @@ export function ComposerShell({
             goalModeOn={goalModeOn}
             leaveGoalMode={leaveGoalMode}
             inputRef={inputRef}
-            text={text}
+            draftId={draftIdValue}
             onEditText={editText}
             setCaret={setCaret}
             setDismissedAt={setDismissedAt}
@@ -404,7 +419,8 @@ export function ComposerShell({
               retroSkin={retroSkin}
               send={send}
               attachmentPending={attachmentPending}
-              hasContent={hasContent}
+              draftId={draftIdValue}
+              needsGoalDescription={!group?.dm && !acceptsPinnedAnswer}
               sendBlock={sendBlock}
               busy={busy}
               canSteer={canSteer}

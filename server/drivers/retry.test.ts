@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 
 import { BACKOFF_BASE_MS, RETRY_MAX_ATTEMPTS, classifyError, computeBackoff, isGatewayWait, mayResendTurn } from "./retry.ts";
 
+it.each([
+  ["HTTP 429: queue position 404", "rate_limited"],
+  ["API Error: 502: batch 402", "server_error"],
+  ["(status 504): job 422", "server_error"],
+])("ignores incidental numbers beside an explicit status in %s", (text, reason) => {
+  for (const input of [new Error(text), { text }, { exitCode: 2, stderr: text }]) {
+    expect(classifyError(input)).toEqual({ transient: true, reason });
+  }
+});
+
+it("keeps a nested explicit refusal and a bare terminal status", () => {
+  for (const text of ["HTTP 502: gateway received HTTP 403", "403 forbidden"]) {
+    expect(classifyError({ text }).transient).toBe(false);
+  }
+});
+
 describe("isGatewayWait: the answer a model server on this network clears by itself", () => {
   it("takes the three statuses a gateway or a queue writes, in the shape a driver throws them", () => {
     for (const line of ["upstream HTTP 502: upstream unreachable", "upstream HTTP 503: queue timeout", "upstream HTTP 504: gateway timeout"]) {

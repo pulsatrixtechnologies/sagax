@@ -1,3 +1,4 @@
+import { csvCell } from "./csv-cell.ts";
 // Pure helpers behind the chat's rich blocks: email drafts, sandboxed
 // widgets, script-free charts, CSV tables and the GFM table toolbar. Every
 // function here takes model text as untrusted input and returns plain data or
@@ -400,8 +401,6 @@ export function nextSort(current: SortState, column: number): SortState {
   if (!current || current.column !== column) return { column, direction: "asc" };
   return current.direction === "asc" ? { column, direction: "desc" } : null;
 }
-
-const csvCell = (value: string) => (/[",\n\r]/.test(value) || /^\s|\s$/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
 /** RFC 4180 CSV with CRLF line ends, the form spreadsheets import cleanly.
  * A cell that starts with a formula trigger is prefixed with a quote so a

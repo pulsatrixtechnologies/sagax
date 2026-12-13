@@ -8,18 +8,19 @@ const atlas: Bot = {
   id: "atlas", threadId: "thread-atlas", name: "Atlas", title: "", description: "", notifications: true,
   color: "green", unread: false, messages: [], modelSelection: { instanceId: "claude", model: "test" },
 };
-const fixture = vi.hoisted(() => ({ bots: [] as Bot[] }));
+const fixture = vi.hoisted(() => ({ bots: [] as Bot[], dispatch: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, bots: fixture.bots }, dispatch: vi.fn() }) };
+  return { ...original, useStore: () => ({ state: { ...original.initialState, bots: fixture.bots }, dispatch: fixture.dispatch }) };
 });
 
-import { endCall } from "@/lib/call";
+import { endCall, startCall } from "@/lib/call";
+import { resetCallBarFolded, setCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { configureLiveMedia, liveMedia, resetLiveMedia, startLiveCall } from "@/lib/live-call-media";
 import { currentListening, startListening, stopListening } from "@/lib/listening/listening-session";
-import { LiveCallChip, LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
+import { CallReducedPill, LiveCallChip, LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
 
-type ElementProps = { children?: ReactNode; onClick?: () => void; [key: string]: unknown };
+type ElementProps = { children?: ReactNode; onClick?: (event?: { stopPropagation?: () => void }) => void; [key: string]: unknown };
 function findElement(tree: ReactNode, match: (props: ElementProps) => boolean): ReactElement<ElementProps> | undefined {
   for (const child of Children.toArray(tree)) {
     if (!isValidElement<ElementProps>(child)) continue;
@@ -47,11 +48,13 @@ function callAtlas() {
 
 beforeEach(() => {
   fixture.bots = [atlas];
+  fixture.dispatch.mockClear();
   vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
 });
 afterEach(() => {
   resetLiveMedia();
   endCall();
+  resetCallBarFolded();
   vi.unstubAllGlobals();
 });
 
@@ -197,5 +200,48 @@ describe("LiveCallChip", () => {
     renderToStaticMarkup(createElement(Capture));
     findElement(tree, (props) => props["data-live-chip"] === "call")?.props.onClick?.();
     expect(onOpen).toHaveBeenCalledWith("atlas", "thread-atlas");
+  });
+});
+
+describe("the sidebar row's green timer", () => {
+  it("shows the timer while that bot is on a call, and leaves opening the call to the row", () => {
+    expect(renderToStaticMarkup(createElement(LiveCallRowPill, { botId: "atlas" }))).toBe("");
+    callAtlas();
+    const started = Date.now() - 15_000;
+    let tree: ReactNode = null;
+    function Capture() {
+      tree = LiveCallRowPill({ botId: "atlas", forceStartedAt: started });
+      return tree;
+    }
+    const markup = renderToStaticMarkup(createElement(Capture));
+    expect(markup).toContain("bg-success");
+    expect(markup).toContain("text-white");
+    expect(markup).toContain(">0:15<");
+    expect(markup).toContain('title="Call with Atlas, 0:15"');
+    expect(markup).not.toContain("<button");
+    expect(markup).not.toContain("data-call-reduced");
+    expect(findElement(tree, (props) => props["data-live-row-pill"] !== undefined)?.props.onClick).toBeUndefined();
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe("the reduced call pill", () => {
+  it("shows the mascot and the timer, and opens the bar again", () => {
+    expect(renderToStaticMarkup(createElement(CallReducedPill, { bot: atlas, forceTime: "0:06" }))).toBe("");
+    startCall("atlas");
+    setCallBarFolded(true);
+    let tree: ReactNode = null;
+    function Capture() {
+      tree = CallReducedPill({ bot: atlas, forceTime: "0:06" });
+      return tree;
+    }
+    const markup = renderToStaticMarkup(createElement(Capture));
+    expect(markup).toContain("data-call-reduced");
+    expect(markup).toContain("data-call-reduced-mascot");
+    expect(markup).not.toMatch(/data-call-reduced-mascot="">\s*<\/span>/);
+    expect(markup).toContain(">0:06<");
+    expect(markup).toContain('aria-label="Call with Atlas, 0:06"');
+    findElement(tree, (props) => props["data-call-reduced"] !== undefined)?.props.onClick?.();
+    expect(renderToStaticMarkup(createElement(CallReducedPill, { bot: atlas, forceTime: "0:06" }))).toBe("");
   });
 });

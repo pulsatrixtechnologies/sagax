@@ -1,3 +1,4 @@
+import { memo, useEffect, useState } from "react";
 import { MessageSquareQuote, Reply, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -54,18 +55,68 @@ export function ReplyQuote({
   );
 }
 
-/** The message being replied to, as one soft strip at the top of the
- * composer box: the reply arrow, a one-line excerpt and a small x. Who it
- * answers is in its accessible name and tooltip. */
-export function ComposerReplyStrip({
-  message,
-  fallbackName,
-  onClear,
-}: {
+function observedAttr(name: string): string {
+  if (typeof document === "undefined") return "";
+  return document.documentElement.getAttribute(name) ?? "";
+}
+
+/** The document's skin or language. A memoized row cannot see a module
+ * variable, and the shell does not re-render for a skin or a catalog change. */
+function useObservedAttr(name: string): string {
+  const [value, setValue] = useState(() => observedAttr(name));
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+    const element = document.documentElement;
+    const pull = () => {
+      const next = element.getAttribute(name) ?? "";
+      setValue((current) => (current === next ? current : next));
+    };
+    const observer = new MutationObserver(pull);
+    observer.observe(element, { attributes: true, attributeFilter: [name] });
+    return () => observer.disconnect();
+  }, [name]);
+  return value;
+}
+
+interface ReplyStripProps {
   message: Message;
   fallbackName?: string;
   onClear?: () => void;
-}) {
+  /** The row's own state (kind and channel). A change draws the strip again. */
+  rowState?: string;
+  /** Active skin. A change draws the strip again. */
+  theme?: string;
+  /** Active catalog language. A change draws the strip again. */
+  locale?: string;
+  /** The person's profile name. A change draws the strip again. It is not written into the page. */
+  settingsName?: string;
+}
+
+function sameReplyStrip(prev: ReplyStripProps, next: ReplyStripProps): boolean {
+  return prev.message === next.message
+    && prev.rowState === next.rowState
+    && prev.theme === next.theme
+    && prev.locale === next.locale
+    && prev.settingsName === next.settingsName
+    && prev.fallbackName === next.fallbackName
+    && prev.onClear === next.onClear;
+}
+
+/** The message being replied to, as one soft strip at the top of the
+ * composer box: the reply arrow, a one-line excerpt and a small x. Who it
+ * answers is in its accessible name and tooltip. Memoized: a keystroke in
+ * the field does not redraw it, and its own message, state, theme, language
+ * or the person's settings still do. */
+export const ComposerReplyStrip = memo(function ComposerReplyStrip({
+  message,
+  fallbackName,
+  onClear,
+}: ReplyStripProps) {
+  // A skin or catalog change does not render the shell. Subscribing here
+  // draws the strip again so the label follows the language. The values are
+  // not copied onto the element: one of them was the profile name.
+  useObservedAttr("data-skin");
+  useObservedAttr("lang");
   const who = t("chat.reply.replyingTo", { name: replyAuthor(message, fallbackName) });
   const excerpt = replySnippet(peerLine(message)?.body ?? message.text ?? "");
   return (
@@ -92,4 +143,4 @@ export function ComposerReplyStrip({
       )}
     </div>
   );
-}
+}, sameReplyStrip);

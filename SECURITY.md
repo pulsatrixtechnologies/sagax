@@ -172,7 +172,7 @@ release.
 
 ## Out of scope
 
-- **The upstream project.** Sagax is based on OpenMausBot. Problems that exist
+- **The upstream project.** Sagax is based on upstream. Problems that exist
   only in the original project's code or its hosted services are not Sagax
   vulnerabilities; report them to that project separately. Sagax does not
   contact the original project's services. If you are not sure which side a

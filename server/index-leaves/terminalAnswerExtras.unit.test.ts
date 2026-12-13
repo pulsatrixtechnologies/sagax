@@ -107,14 +107,3 @@ describe("terminalAnswerExtras", () => {
     expect(answer).not.toHaveProperty("rows");
   });
 });
-
-// Defect found, not repaired
-//
-// The leaf keeps a numeric string size, where every other non-whole or
-// non-number value is dropped. Smallest counterexample:
-//   extras({ terminalSize: { cols: "80", rows: "24" } })
-// returns { cols: 80, rows: 24 }, because Number("80") is a whole number.
-// Left unfixed so a reviewer decides: either the rule is "the numbers are
-// whole and in bounds" (a numeric string then passes, as it does) or it is
-// "the size holds numbers" (then this should be dropped, and the case above
-// would move into the it.fails list).

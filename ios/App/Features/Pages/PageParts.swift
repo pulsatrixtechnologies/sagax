@@ -103,6 +103,8 @@ struct PageWebView: UIViewRepresentable {
     var dark = false
     /// The reader scrolled: the place, a whole number of pixels.
     var onPlace: ((Int) -> Void)?
+    /// The person typed in the page and did not save it (D-20261210-026).
+    var onTyping: ((Bool) -> Void)?
     /// The page's capability broker and the relay that posts its answers
     /// (the server's preview wrapper only, never the demo's document).
     var capabilities: PageCapabilityBroker?
@@ -118,7 +120,11 @@ struct PageWebView: UIViewRepresentable {
     static let placeWorld = "sagax-page-place"
     static let placeHandler = "sagaxPagePlace"
 
-    func makeCoordinator() -> Coordinator { Coordinator(apiBase: apiBase, onPlace: onPlace, capabilities: capabilities, onSelection: onSelection, onAsk: onAsk) }
+    func makeCoordinator() -> Coordinator {
+        let coordinator = Coordinator(apiBase: apiBase, onPlace: onPlace, capabilities: capabilities, onSelection: onSelection, onAsk: onAsk)
+        coordinator.onTyping = onTyping
+        return coordinator
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -159,6 +165,7 @@ struct PageWebView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.onPlace = onPlace
+        context.coordinator.onTyping = onTyping
         context.coordinator.onSelection = onSelection
         context.coordinator.onAsk = onAsk
         if let view = view as? PageAskWebView { view.askTitle = askTitle }
@@ -194,6 +201,7 @@ struct PageWebView: UIViewRepresentable {
     window.addEventListener("message",function(e){try{
     var f=window.frames&&window.frames[0];if(!f||e.source!==f)return;var d=e.data;
     if(d&&typeof d==="object"&&d.type==="sagax-page-selection"&&d.v===1){h.postMessage(d);return}
+    if(d&&typeof d==="object"&&d.type==="sagax-page-typing"&&d.v===1&&typeof d.typing==="boolean"){h.postMessage({type:"sagax-page-typing",v:1,typing:d.typing});return}
     if(!d||typeof d!=="object"||d.type!=="sagax-page-scroll"||d.v!==1||typeof d.y!=="number")return;
     h.postMessage({type:"sagax-page-scroll",v:1,y:d.y});}catch(x){}});
     if(location.protocol==="about:"){var t=0;window.addEventListener("scroll",function(){clearTimeout(t);t=setTimeout(function(){
@@ -204,6 +212,7 @@ struct PageWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let apiBase: URL?
         var onPlace: ((Int) -> Void)?
+        var onTyping: ((Bool) -> Void)?
         var onSelection: ((PageSelectionUpdate) -> Void)?
         var onAsk: (() -> Void)?
         var capabilities: PageCapabilityBroker?
@@ -236,6 +245,10 @@ struct PageWebView: UIViewRepresentable {
             // the page's selection, for the in-place ask
             if let update = PageViewRules.parseSelection(body) {
                 onSelection?(update)
+                return
+            }
+            if let typing = PageViewRules.parseTyping(body) {
+                onTyping?(typing)
                 return
             }
             guard let y = PageViewRules.parseScroll(body) else { return }

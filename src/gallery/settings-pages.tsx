@@ -70,6 +70,16 @@ if (permPlatform) {
   ogb.permAct = async () => ({ ok: true });
 }
 
+// &updater=1 (M-20261211-002): the desktop app's updater answers, so General > Updates draws its rows.
+if (params.get("updater")) {
+  const ogb = ((window as { ogb?: Record<string, unknown> }).ogb ??= {});
+  ogb.desktopAppVersion = "1.2.3";
+  ogb.updater = {
+    onState: (listener: (state: unknown) => void) => { listener({ status: "idle", channel: "stable", autoInstallWhenAway: true }); return () => {}; },
+    check: async () => {}, install: async () => {}, setChannel: async () => {}, setAutoInstallAway: async () => {},
+  };
+}
+
 if (params.get("keys") === "unreadable") {
   const ogb = ((window as { ogb?: Record<string, unknown> }).ogb ??= {});
   ogb.credentialStore ??= { unreadable: async () => true, reset: async () => ({ status: "failed", error: "gallery" }) };

@@ -2,6 +2,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { activeLocale, loadLocale, setLocale } from "@/lib/i18n";
 import { VoiceModeSettingsPanel, type VoiceModeSettingsPanelProps } from "./VoiceModeSettingsPanel";
 
 const VOICES = [
@@ -31,7 +32,9 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
     if (Array.isArray(value)) return value.forEach(walk);
     if (!isValidElement(value)) return;
     const element = value as ReactElement<Record<string, unknown>>;
-    if (typeof element.type === "function") return walk((element.type as (p: unknown) => ReactNode)(element.props));
+    // A memo() wrapper stands for the component it wraps: expand both.
+    const type = (element.type as { type?: unknown }).type ?? element.type;
+    if (typeof type === "function") return walk((type as (p: unknown) => ReactNode)(element.props));
     out.push(element);
     walk(element.props.children as ReactNode);
   };
@@ -47,30 +50,39 @@ describe("VoiceModeSettingsPanel", () => {
     expect(markup).toContain(">1.0x<");
     expect(markup).toContain('data-voice-list="voice"');
     expect(markup).toContain(">Ara<");
-    expect(markup).toContain(">Warm, clear<");
+    expect(markup).toContain(">Warm and clear<");
     expect(markup).toContain(">Language<");
     expect(markup).toContain(">Auto-detect<");
   });
 
-  it("lists Not set and every voice as a card; the chosen one is selected", () => {
+  // The old "Not set" card is the provider's default voice, marked. An empty
+  // saved voice still selects that card. Picking it stores the voice id.
+  it("marks the provider default and lists every voice; the chosen one is selected", () => {
     const markup = html(props());
     expect(markup).toContain('role="listbox"');
-    expect(markup).toContain(">Not set<");
-    expect(markup).toContain('data-voice-card=""');
+    expect(markup).not.toContain(">Not set<");
+    expect(markup).not.toContain('data-voice-card=""');
+    expect(markup).toContain('data-voice-default=""');
+    expect(markup).toContain(">Default<");
+    // The mark sits on the default card alone, not on the one in use.
+    expect(markup.match(/data-voice-default=""/g)).toHaveLength(1);
+    expect(markup).toMatch(/data-voice-card="ara"[^>]*>[\s\S]*?data-voice-default=""/);
     for (const voice of VOICES) {
       expect(markup).toContain(`data-voice-card="${voice.id}"`);
       expect(markup).toContain(`data-preview="${voice.id}"`);
     }
     expect(markup).toMatch(/aria-selected="true"[^>]*data-value="ara"|data-value="ara"[^>]*aria-selected="true"/);
+    const empty = html(props({ settings: { voice: "", speed: 1, language: "auto" } }));
+    expect(empty).toMatch(/aria-selected="true"[^>]*data-value="ara"|data-value="ara"[^>]*aria-selected="true"/);
   });
 
-  it("picks Not set and clears the voice", () => {
-    const p = props();
+  it("picking the marked default stores that voice", () => {
+    const p = props({ settings: { voice: "atlas", speed: 1, language: "auto" } });
     const tree = elements(VoiceModeSettingsPanel(p));
-    const unset = tree.find((el) => el.props["data-voice-card"] === "");
-    const pick = elements(unset).find((el) => el.type === "button");
+    const ara = tree.find((el) => el.props["data-voice-card"] === "ara");
+    const pick = elements(ara).find((el) => el.type === "button" && !("data-preview" in el.props));
     (pick!.props.onClick as () => void)();
-    expect(p.onChange).toHaveBeenCalledWith({ voice: "" });
+    expect(p.onChange).toHaveBeenCalledWith({ voice: "ara" });
     expect(p.onOpen).toHaveBeenCalledWith(null);
   });
 
@@ -93,8 +105,9 @@ describe("VoiceModeSettingsPanel", () => {
 
   it("picks a voice from a card and previews without picking", () => {
     const p = props();
+    // The preview buttons sit inside the cards; the voice grid holds the cards.
     const tree = elements(VoiceModeSettingsPanel(p));
-    const atlasCard = tree.find((el) => el.props["data-value"] === "atlas");
+    const atlasCard = tree.find((el) => el.props["data-voice-card"] === "atlas");
     const pick = elements(atlasCard).find((el) => el.type === "button" && !("data-preview" in el.props));
     (pick!.props.onClick as () => void)();
     expect(p.onChange).toHaveBeenCalledWith({ voice: "atlas" });
@@ -105,11 +118,20 @@ describe("VoiceModeSettingsPanel", () => {
     expect(p.onChange).toHaveBeenCalledTimes(1);
   });
 
-  it("sets speed from the slider and language from the list", () => {
+  it("sets speed from the slider one stop at a time, and language from the list", () => {
     const speed = props();
+    const markup = html(speed);
+    for (const stop of [0.75, 1, 1.25, 1.5, 1.75, 2]) expect(markup).toContain(`data-voice-speed-stop="${stop}"`);
     const slider = elements(VoiceModeSettingsPanel(speed)).find((el) => el.props["data-voice-speed-slider"] === "");
-    (slider!.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: "1.5" } });
-    expect(speed.onChange).toHaveBeenCalledWith({ speed: 1.5 });
+    expect(slider!.props.role).toBe("slider");
+    expect(slider!.props["aria-valuetext"]).toBe("1.0x");
+    const fire = (key: string) => (slider!.props.onKeyDown as (event: { key: string; preventDefault(): void; currentTarget: object }) => void)({
+      key, preventDefault() {}, currentTarget: {},
+    });
+    fire("ArrowRight");
+    expect(speed.onChange).toHaveBeenCalledWith({ speed: 1.25 });
+    fire("ArrowLeft");
+    expect(speed.onChange).toHaveBeenCalledWith({ speed: 0.75 });
     const language = props({ open: "language" });
     const french = elements(elements(VoiceModeSettingsPanel(language)).find((el) => el.props["data-value"] === "fr")).find((el) => el.type === "button");
     (french!.props.onClick as () => void)();
@@ -126,6 +148,122 @@ describe("VoiceModeSettingsPanel", () => {
   it("says when the voices cannot load", () => {
     expect(html(props({ voices: null, voicesError: "xAI rejected the key" }))).toContain("xAI rejected the key");
     expect(html(props({ voices: null }))).toContain("Loading voices");
+  });
+
+  it("keeps an ElevenLabs description and marks the first voice as its default", () => {
+    const markup = html(props({
+      settings: { voice: "rachel", speed: 1, language: "auto", tts: "elevenlabs" },
+      speeds: [0.7, 1, 1.2],
+      voices: [{ id: "ara", label: "Ara", description: "Warm studio read" }, { id: "rachel", label: "Rachel", description: "Calm narration" }],
+    }));
+    expect(markup).toContain("Warm studio read");
+    expect(markup).not.toContain("Warm and clear");
+    expect(markup).toContain('data-voice-speed-stop="0.7"');
+    expect(markup).not.toContain('data-voice-speed-stop="1.75"');
+    expect(markup).toContain('data-voice-default=""');
+    expect(markup).toMatch(/data-voice-card="ara"[\s\S]*data-voice-default/);
+  });
+
+  it("shows an OpenAI trait and selects the default voice when none is saved", () => {
+    const markup = html(props({
+      settings: { voice: "", speed: 1, language: "auto", tts: "openai" },
+      voices: [{ id: "marin", label: "Marin" }, { id: "cedar", label: "Cedar" }],
+    }));
+    expect(markup).toContain(">Clear and warm<");
+    expect(markup).toContain(">Calm and grounded<");
+    expect(markup).not.toContain(">Not set<");
+    expect(markup).toMatch(/aria-selected="true"[^>]*data-value="marin"|data-value="marin"[^>]*aria-selected="true"/);
+  });
+
+  function pressVoiceKey(p: VoiceModeSettingsPanelProps, id: string, key: string) {
+    const list = elements(VoiceModeSettingsPanel(p)).find((el) => el.props["data-voice-list"] === "voice" && el.props["aria-label"] === "Voice");
+    const event = {
+      key, preventDefault() {},
+      target: { closest: () => ({ getAttribute: () => id }) },
+      currentTarget: { querySelector: () => null },
+    };
+    (list!.props.onKeyDown as (e: typeof event) => void)(event);
+  }
+
+  it("moves the voice grid by one card with the arrow keys", () => {
+    const p = props();
+    // The old expectation counted Ara twice. In the rendered order Altair,
+    // Ara, Atlas, the card to the right of Ara is Atlas.
+    pressVoiceKey(p, "ara", "ArrowRight");
+    expect(p.onChange).toHaveBeenCalledWith({ voice: "atlas" });
+  });
+
+  it("moves one card right or one row down from a default in first position", () => {
+    const p = props({ voices: [VOICES[1]!, { id: "eve", label: "Eve" }, { id: "leo", label: "Leo" }] });
+    pressVoiceKey(p, "ara", "ArrowRight");
+    expect(p.onChange).toHaveBeenLastCalledWith({ voice: "eve" });
+    pressVoiceKey(p, "ara", "ArrowDown");
+    expect(p.onChange).toHaveBeenLastCalledWith({ voice: "leo" });
+  });
+
+  it("resets a saved local voice when the catalog names no default", () => {
+    const p = props({
+      settings: { voice: "willow", speed: 1, language: "auto", tts: "chatterbox" },
+      voices: [{ id: "willow", label: "Willow" }, { id: "default", label: "River" }],
+    });
+    const tree = elements(VoiceModeSettingsPanel(p));
+    const cards = tree.filter((el) => "data-voice-card" in el.props);
+    expect(cards.map((el) => el.props["data-voice-card"])).toEqual(["", "willow", "default"]);
+    const pick = elements(cards[0]).find((el) => el.type === "button" && !("data-preview" in el.props));
+    (pick!.props.onClick as () => void)();
+    expect(p.onChange).toHaveBeenCalledWith({ voice: "" });
+    pressVoiceKey(p, "willow", "ArrowLeft");
+    expect(p.onChange).toHaveBeenNthCalledWith(2, { voice: "" });
+    const reset = html({ ...p, settings: { ...p.settings, voice: "" } });
+    expect(reset).toContain('aria-selected="true" data-value="" data-voice-card=""');
+    expect(reset.match(/>Default</g)).toHaveLength(1);
+  });
+
+  it("uses the named local default without adding an empty alternative", () => {
+    const markup = html(props({
+      settings: { voice: "", speed: 1, language: "auto", tts: "chatterbox" },
+      voices: [{ id: "sky", label: "Sky" }, { id: "river", label: "River", isDefault: true }],
+    }));
+    expect(markup).not.toContain('data-voice-card=""');
+    expect(markup).toContain('aria-selected="true" data-value="river"');
+    expect(markup.match(/data-voice-default=""/g)).toHaveLength(1);
+  });
+
+  it("localizes both the supplied and the added empty card in French", async () => {
+    const previous = activeLocale();
+    try {
+      await loadLocale("fr-CA");
+      for (const voices of [[{ id: "", label: "Default" }], [{ id: "sky", label: "Sky" }]]) {
+        const markup = html(props({ settings: { voice: "", speed: 1, language: "auto", tts: "chatterbox" }, voices }));
+        expect(markup.match(/data-voice-card=""/g)).toHaveLength(1);
+        expect(markup).toContain(">Par défaut<");
+        expect(markup).not.toContain("Default");
+      }
+    } finally {
+      setLocale(previous);
+    }
+  });
+
+  // A local speech server that publishes no voice lists one unnamed card: the
+  // server's default. It stays listed and picking it stores the empty voice.
+  it("keeps the unnamed default card of a local speech server and stores the empty voice", () => {
+    const markup = html(props({
+      settings: { voice: "", speed: 1, language: "auto", tts: "chatterbox" },
+      voices: [{ id: "", label: "Default" }],
+    }));
+    expect(markup).toContain('data-voice-card=""');
+    expect(markup).toContain(">Default<");
+    // The one card needs no "Default" mark beside its name.
+    expect(markup).not.toContain('data-voice-default=""');
+    // Nothing saved yet: that card is the chosen one.
+    expect(markup).toMatch(/data-voice-card=""[^>]*aria-selected="true"|aria-selected="true"[^>]*data-voice-card=""/);
+    // A saved voice from another provider is not this one: no card selected.
+    const kept = props({ settings: { voice: "kept", speed: 1, language: "auto", tts: "chatterbox" }, voices: [{ id: "", label: "Default" }] });
+    expect(html(kept)).toContain('aria-selected="false" data-value="" data-voice-card=""');
+    const card = elements(VoiceModeSettingsPanel(kept)).find((el) => el.props["data-voice-card"] === "");
+    const pick = elements(card).find((el) => el.type === "button" && !("data-preview" in el.props));
+    (pick!.props.onClick as () => void)();
+    expect(kept.onChange).toHaveBeenCalledWith({ voice: "" });
   });
 });
 

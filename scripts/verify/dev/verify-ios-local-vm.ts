@@ -205,7 +205,7 @@ process.stdout.write(typeof result === 'string' ? result : JSON.stringify(result
     },
     stdio: ["ignore", "pipe", "inherit"],
   });
-  // A standalone companion prints its control link with the per-launch token (OpenMausBot #2930 port).
+  // A standalone companion prints its control link with the per-launch token (upstream port).
   let sidecarOut = "";
   sidecar.stdout?.on("data", (chunk) => { sidecarOut += chunk; process.stdout.write(chunk); });
   await waitFor(`http://127.0.0.1:${controlPort}/`, sidecar);

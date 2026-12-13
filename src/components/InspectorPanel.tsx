@@ -13,7 +13,8 @@
 // under ~/.sagax (server/harness/bus.ts, server/drivers/native.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bug, ChevronDown, ChevronRight, PanelRight, RefreshCw } from "lucide-react";
-import { api, useStore, visibleMessages, type Bot } from "@/state/store";
+import { api, visibleMessages, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { TabIndicator, TabIndicatorGroup } from "@/components/TabIndicator";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
@@ -32,7 +33,7 @@ type Lens = "run" | "events" | "raw";
 const LENS_LABEL = { run: "inspector.run.title", events: "inspector.events.title", raw: "inspector.raw.title" } as const;
 
 export function InspectorPanel({ bot }: { bot: Bot }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   // Docked flush under the Windows caption corner: drop the header 16px.
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();

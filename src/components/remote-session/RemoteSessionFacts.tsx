@@ -133,7 +133,7 @@ export function RemoteSessionFacts({ view, detailsOpen = false, botId }: { view:
           size={15}
           aria-hidden="true"
           className={cn(
-            "ml-auto shrink-0 text-ink-tertiary transition-transform duration-200 ease-out group-hover:text-ink-secondary motion-reduce:transition-none",
+            "ml-auto shrink-0 text-ink-tertiary transition-transform duration-ui ease-out-quint group-hover:text-ink-secondary motion-reduce:transition-none",
             open && "rotate-180",
           )}
         />
@@ -142,7 +142,7 @@ export function RemoteSessionFacts({ view, detailsOpen = false, botId }: { view:
         <div
           id={bodyId}
           data-remote-details=""
-          className="border-b border-hairline/40 bg-inset/40 transition-[opacity,translate] duration-200 ease-out last:border-b-0 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none"
+          className="border-b border-hairline/40 bg-inset/40 transition-[opacity,translate] duration-ui ease-out-quint last:border-b-0 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none"
         >
           {details.map((row) => <FactRow key={row.id} {...row} />)}
         </div>

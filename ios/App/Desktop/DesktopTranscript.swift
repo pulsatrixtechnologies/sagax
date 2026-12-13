@@ -630,6 +630,8 @@ struct DesktopPermissionCard: View {
             )
             if let detail = DesktopApprovalText.plain(card) {
                 DesktopApprovalBlock(text: detail, size: 12.5, theme: theme)
+                // M-20261210-001: what runs is shown whole; a record it names is a chip beside it
+                CardRecordRefs(text: detail).padding(.top, 6)
             }
             if let held = card.held, !held.isEmpty {
                 Text(verbatim: held)
@@ -682,6 +684,7 @@ struct DesktopPermissionCard: View {
         )
         .opacity(open ? 1 : 0.8)
         .frame(maxWidth: 840, alignment: .leading)
+        .cardRecordTexts(card)
     }
 }
 
@@ -708,7 +711,7 @@ enum DesktopApprovalText {
         case .updateSkill: return wants(name, .updateSkill)
         case .confirmProfileChange: return wants(name, .updateProfile)
         case .confirmRuleChange: return String(localized: "\(name) wants to change an approval rule")
-        case let .teamSetup(title): return title
+        case let .teamSetup(title), let .skillBatch(title): return title
         }
     }
 
@@ -775,7 +778,7 @@ struct DesktopApprovalHeading: View {
                 .frame(height: 20)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title)
+                CardRecordText(text: title)
                     .font(theme.font(14, .semibold))
                     .foregroundStyle(theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -788,9 +791,11 @@ struct DesktopApprovalHeading: View {
                             Text(verbatim: "·").accessibilityHidden(true)
                         }
                         if let summary {
+                            // M-20261210-001: the line may quote what runs: its words whole, a record beside them
                             Text(verbatim: summary)
                                 .lineLimit(2)
                                 .accessibilityIdentifier("approval-summary")
+                            CardRecordRefs(text: summary)
                         }
                     }
                     .font(theme.font(13))

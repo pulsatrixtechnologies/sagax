@@ -1,5 +1,5 @@
 // Fake /proc identities for the Linux kill-tree capture path (ported from
-// OpenMausBot 1d1559fb1 / f827be010). Real Linux regression lives in
+// upstream). Real Linux regression lives in
 // kill-tree.test.ts; this file stubs platform and /proc so Darwin CI covers
 // the same identity and reparenting rules.
 import type { ChildProcess } from "node:child_process";

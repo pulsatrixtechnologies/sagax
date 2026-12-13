@@ -2,9 +2,11 @@ import { accountHoldGate, accountHoldKey } from "@/lib/account-hold-ui";
 import { sendBlockStops } from "@/lib/send-state";
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { track } from "@/lib/analytics";
+import { clearChosenBrowserPage, questionKeepsItsWords, readChosenBrowserPage } from "@/lib/open-browser-page";
 import { currentOpenPage } from "@/lib/open-page";
 import { takePageCiteDraft } from "@/lib/page-cite-draft";
-import { ApiError, type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
+import { takeQuestionOtherText } from "@/lib/question-other-take";
+import { type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { consumeRetroCommand, retroSignal } from "@/lib/retro98";
 import { reportAchievement } from "@/lib/achievements";
@@ -12,15 +14,16 @@ import {
   draftRevision,
   changeDraftAttachmentPending,
   failedComposerSends,
-  forgetFailedComposerSend,
   useNetworkOnline,
-  rememberFailedComposerSend,
   sendFailedUnanswered,
-  isNetworkOffline,
   restoredSendId,
   restoredRequestText,
+  currentDraftText,
   type FailedComposerSend,
 } from "@/lib/drafts";
+import { releaseFailedSendRetry, reserveFailedSendRetry } from "@/lib/failed-send-keep";
+import { buildFailedSendRetry, sendRefusalReason, type RetryRoute } from "@/lib/failed-send-retry";
+import { viewerActorId } from "@/lib/viewer";
 import { pathForFile } from "../ComposerAttachments";
 import {
   clipboardHasImages,
@@ -42,7 +45,9 @@ import { isFeedbackCommand } from "../../../shared/feedback";
 import { useSendFeedback } from "@/lib/use-send-feedback";
 import { dataWindowEnabled } from "@/lib/feature-flags";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
-import { goalSubcommandBlock, goalSubcommandFromComposer, type GoalSubcommand } from "@/lib/composer-commands";
+import { goalSubcommandBlock } from "@/lib/composer-commands";
+import { goalSubcommandFromComposer, goalTextFromComposer, type GoalSubcommand } from "@/lib/composer-goal";
+import { pinnedQuestionAnswer } from "@/lib/pending-question";
 import { parseLoopCommand, type LoopCommand } from "@/lib/composer-loop";
 import { useRetroSkin } from "../RetroChromeHost";
 import type { ComposerDraftSnapshot } from "./types";
@@ -50,15 +55,12 @@ import { useStoreSelector } from "@/state/store-selector";
 
 export function useComposerSend({
   draftId,
-  text,
   setText,
   attachments,
   setAttachments,
   editText,
   editAttachments,
-  effectiveText,
-  effectiveChannelMode,
-  channelMode: _channelMode,
+  channelMode,
   setChannelMode,
   attachmentPending,
   engineSupportsImages,
@@ -92,17 +94,14 @@ export function useComposerSend({
   setCaret,
   setAttachmentNotice,
   refocusInput,
-  pinnedQuestion,
+  pinned,
 }: {
   draftId: string;
-  text: string;
   setText: (v: string) => void;
   attachments: Attachment[];
   setAttachments: Dispatch<SetStateAction<Attachment[]>>;
   editText: (next: string) => void;
   editAttachments: (next: SetStateAction<Attachment[]>) => void;
-  effectiveText: string;
-  effectiveChannelMode: "chat" | "goal";
   channelMode: "chat" | "goal";
   setChannelMode: (mode: "chat" | "goal") => void;
   attachmentPending: boolean;
@@ -138,9 +137,9 @@ export function useComposerSend({
   setCaret: Dispatch<SetStateAction<number>>;
   setAttachmentNotice: Dispatch<SetStateAction<string | null>>;
   refocusInput: () => void;
-  /** #3214: the pinned question the typed text answers, when one waits
-   * and takes a free answer (src/lib/pending-question.ts). */
-  pinnedQuestion: { requestId: string; answer: string; threadId?: string } | null;
+  /** #3214: the pinned card. Read at send time so the answer is the text
+   * the field holds now, not the text from the last chrome render. */
+  pinned: { current: Parameters<typeof pinnedQuestionAnswer>[0] };
 }) {
   const uploadImage = useCallback(async (file: File): Promise<Attachment | null> => {
     await startAttachmentUpload(draftId, file, true);
@@ -181,14 +180,11 @@ export function useComposerSend({
     }
     editAttachments((prev) => [...prev, pasteAttachment(pasted)]);
   };
-  const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const sendLabelFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queue") : t("composer.send.message");
   const sendTitleFor = () => busy && canSteer ? t("composer.send.steer") : busy ? t("composer.send.queueHint") : `${t("chat.send")} (${sendLabel})`;
   const retroSkin = useRetroSkin();
   const showSendRefusal = (reason: string, failure: unknown) => {
-    setAttachmentNotice(failure instanceof ApiError && failure.body?.code === "body_too_large"
-      ? t("composer.error.bodyTooLarge")
-      : reason);
+    setAttachmentNotice(sendRefusalReason(reason, failure));
     return true;
   };
   // #6578: the app's live connection to the server dropped (it had one).
@@ -196,61 +192,54 @@ export function useComposerSend({
     const current = getState();
     return current.everConnected && !current.connected;
   };
-  const retryFailedSend = (failed: FailedComposerSend) => {
-    const failedMode = failed.channelMode ?? "chat";
-    if (failed.requestText.includes("<attached-image ") && !imageTargetsSupport(failed.requestText, failedMode)) {
-      dispatch({ type: "error", message: t("composer.error.noImages") });
-      return;
-    }
+  const retryFailedSend = (failed: FailedComposerSend, automatic = false) => {
+    const route: RetryRoute | null = group ? { type: "sendGroup", groupId: group.id } : bot ? { type: "send", botId: bot.id } : null;
+    if (!route) return;
+    const person = viewerActorId(config);
     setAttachmentNotice(null);
-    forgetFailedComposerSend(draftId, failed.id);
-    const retry = {
-      sendId: failed.sendId,
-      text: failed.requestText,
-      replyToId: failed.replyToId,
-      threadId: failed.threadId,
-      onSent: () => forgetAttachmentUploads(failed.attachmentIds ?? []),
-      onError: (reason: string, failure?: unknown) => {
-        // Still no server: back in the outbox, sent again on its return.
-        const serverDown = sendFailedUnanswered(failure, streamDown()) && !isNetworkOffline();
-        rememberFailedComposerSend(draftId, {
-          ...(serverDown ? { offline: true, serverDown: true as const } : {}),
-          sendId: failed.sendId,
-          text: failed.text,
-          requestText: failed.requestText,
-          replyToId: failed.replyToId,
-          threadId: failed.threadId,
-          channelMode: failed.channelMode,
-          attachmentIds: failed.attachmentIds,
-        });
-        return serverDown || showSendRefusal(reason, failure);
+    const retry = buildFailedSendRetry(route, draftId, failed, {
+      imageTargetsSupport: (message, mode) =>
+        automatic && !group?.peopleDm && !getState().instances.length ? undefined : imageTargetsSupport(message, mode),
+      streamDown,
+      isCurrentPerson: () => {
+        const current = getState().config;
+        return current !== null && viewerActorId(current) === person;
       },
-    };
-    if (group) {
-      dispatch({ type: "sendGroup", groupId: group.id, mode: failedMode, ...retry });
-    } else if (bot) {
-      dispatch({ type: "send", botId: bot.id, ...retry });
-    }
+      showRefusal: (reason) => setAttachmentNotice(reason),
+      onDeferred: () => releaseFailedSendRetry(failed.id),
+    });
+    if (retry) dispatch(retry);
   };
   // A message queued with no network, or while the server did not answer
   // (#6578), goes out by itself once the network and the app's live
   // connection to the server are both back. The send id rides along, so a
   // send the server had already taken is not doubled.
   const online = useNetworkOnline();
-  const serverConnected = useStoreSelector((current) => current.connected);
+  const serverConnected = useStoreSelector((current) => current.connected && current.hydrated === true);
+  const person = config ? viewerActorId(config) : null;
   const retryFailedSendRef = useRef(retryFailedSend);
   retryFailedSendRef.current = retryFailedSend;
   useEffect(() => {
-    if (!online || !serverConnected) return;
+    if (!online || !serverConnected || !person) return;
     for (const queued of failedComposerSends(draftId)) {
       if (!queued.offline) continue;
-      // Hand it to the manual retry first, so a refusal never loops on reconnect.
-      queued.offline = false;
-      retryFailedSendRef.current(queued);
+      // The page flush may already be sending this one (#6615).
+      if (!reserveFailedSendRetry(queued.id)) continue;
+      retryFailedSendRef.current(queued, true);
     }
-  }, [online, serverConnected, draftId]);
+  }, [online, serverConnected, person, draftId]);
   const sendFeedback = useSendFeedback();
+  // The shell skips rendering on a plain key, so send and paste read the
+  // store instead of the text captured on the last render.
+  const liveDraft = () => {
+    const text = currentDraftText(draftId);
+    const typedGoalText = (group && !group.dm) || !group ? goalTextFromComposer(text) : null;
+    const effectiveText = typedGoalText ?? text;
+    const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
+    return { text, effectiveText, effectiveChannelMode };
+  };
   const send = () => {
+    const { text, effectiveText, effectiveChannelMode } = liveDraft();
     // The Hibou 98 easter egg: the secret command toggles the retro owl and
     // is never sent to anyone.
     if (consumeRetroCommand(text, attachments.length)) {
@@ -302,11 +291,18 @@ export function useComposerSend({
       refocusInput();
       return;
     }
+    // Explicit card drafts take precedence over the generic pinned answer.
+    if (attachments.length === 0 && takeQuestionOtherText(inputRef.current, threadId, pinned.current, text)) {
+      setText("");
+      refocusInput();
+      return;
+    }
     // #3214: a question pinned over the box takes what the person types as
     // its answer, the same way as the card's own "other" row: the card
     // settles at once, and comes back unanswered with the words restored
     // if the server refuses (unless it was answered elsewhere meanwhile).
-    if (pinnedQuestion && attachments.length === 0) {
+    const pinnedQuestion = attachments.length === 0 ? pinnedQuestionAnswer(pinned.current, text) : null;
+    if (pinnedQuestion) {
       // #3438: a question of an earlier topic is answered in its own thread
       const { requestId, answer } = pinnedQuestion;
       const askedIn = pinnedQuestion.threadId ?? threadId;
@@ -352,7 +348,7 @@ export function useComposerSend({
     // dataContext.page.selection with that page.
     const openPage = currentOpenPage();
     const takenCite = !group ? takePageCiteDraft(threadId) : null;
-    const pageForContext = openPage && !openPage.artifact
+    const pageForContext = openPage
       ? {
           ...openPage,
           ...(takenCite && takenCite.draft.pageId === openPage.pageId
@@ -374,6 +370,8 @@ export function useComposerSend({
       pageForContext,
       !group && bot ? { botId: bot.id } : undefined,
     );
+    // The open browser page rides beside the words. A goal is not a written question, so it leaves the page off.
+    const kept = questionKeepsItsWords(body, !group && effectiveChannelMode !== "goal" ? readChosenBrowserPage() : null);
     const sentDraft: ComposerDraftSnapshot = {
       draftId,
       revision: draftRevision(draftId),
@@ -386,7 +384,10 @@ export function useComposerSend({
       threadId,
       channelMode: group ? effectiveChannelMode : undefined,
     };
-    const onSent = () => forgetAttachmentUploads(sentDraft.attachments.map((attachment) => attachment.id));
+    const onSent = () => {
+      forgetAttachmentUploads(sentDraft.attachments.map((attachment) => attachment.id));
+      if (kept.browserPage) clearChosenBrowserPage();
+    };
     // A refused send puts the words back and says why, in the box they came
     // back to (#5954: the only trace was a line at the top of the transcript,
     // gone in six seconds, while the person was looking at the composer).
@@ -417,13 +418,14 @@ export function useComposerSend({
       dispatch({
         type: "send",
         botId: bot.id,
-        text: body,
+        text: kept.text,
         sendId: sentDraft.sendId,
         replyToId: replyTo?.id,
         threadId,
         ...(effectiveChannelMode === "goal" ? { mode: "goal" as const } : {}),
         ...(busyMode ? { busyMode } : {}),
         dataContext,
+        ...(kept.browserPage ? { browserPage: kept.browserPage } : {}),
         onSent,
         onError,
       });
@@ -453,6 +455,8 @@ export function useComposerSend({
    * @param e - Clipboard event from the composer textarea.
    */
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const { text, effectiveText, effectiveChannelMode } = liveDraft();
+    const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
     // an image from the clipboard becomes an uploaded attachment —
     // but only for engines that can open one; a grok bot politely
     // refuses instead of receiving a path it cannot read
@@ -540,7 +544,7 @@ export function useComposerSend({
   };
 
   return {
-    uploadImage, uploadFile, pickFiles, hasContent,
+    uploadImage, uploadFile, pickFiles,
     sendLabelFor, sendTitleFor, retroSkin, retryFailedSend, send, handlePaste,
   };
 }

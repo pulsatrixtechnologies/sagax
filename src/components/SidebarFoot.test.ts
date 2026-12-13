@@ -97,7 +97,9 @@ describe("foot row", () => {
   it("keeps the name uncut while it fits: it takes the room, the buttons never shrink", () => {
     const source = readFileSync(new URL("./SidebarFoot.tsx", import.meta.url), "utf8");
     expect(source).toContain("-mx-1.5 flex items-center gap-1.5");
-    expect(source).toContain("size-9 shrink-0");
+    // M-20261210-019: the round button (Connect apps and the Inbox bell) is one shared component now
+    const button = readFileSync(new URL("./SidebarFootButton.tsx", import.meta.url), "utf8");
+    expect(button).toContain("size-9 shrink-0");
     const menu = readFileSync(new URL("./SidebarProfileMenu.tsx", import.meta.url), "utf8");
     expect(menu).toContain("min-w-[3.5rem] flex-1");
   });

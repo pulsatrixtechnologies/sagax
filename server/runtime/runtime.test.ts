@@ -736,7 +736,7 @@ describe("Runtime: host-named roots and request marks", () => {
     invariants(w);
   });
 
-  // port de OpenMausBot #3325
+  // port de l'amont
   it("ends a root the host's watchdog stopped as stalled, any other failed root as a provider error", () => {
     const w = world();
     w.runtime.begin(beginReq({ id: "gen-3" }));

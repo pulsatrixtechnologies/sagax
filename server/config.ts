@@ -1,3 +1,5 @@
+import { FISH_TTS_MODELS, type FishTtsModel } from "../shared/fish-models.ts";
+import { forgetRecoveredConfigWarning, readStoredConfig } from "./stored-config.ts";
 import { signInFromEnv } from "./auth/account-signin.ts";
 // Config + data dirs. One file, ~/.sagax/config.json, env fallbacks:
 //   { "xai": {"key":"xai-…"}, "box": {"token":"…"},
@@ -50,10 +52,7 @@ const SSH_ALIAS = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const LEGACY_BROWSER_PROFILE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const BROWSER_PROFILE_ID = /^[a-z0-9_-]{1,40}$/;
 
-/** Fish Audio speech models (`tts.fishModel`). `s2.1-pro-free` is Fish's
- * free developer tier; an unset model means `s2.1-pro`. */
-export const FISH_TTS_MODELS = ["s2.1-pro", "s2.1-pro-free"] as const;
-export type FishTtsModel = (typeof FISH_TTS_MODELS)[number];
+export { FISH_TTS_MODELS, type FishTtsModel };
 
 export const DEFAULT_ROOM_TURN_TIMEOUT_MINUTES = 5;
 export const MIN_ROOM_TURN_TIMEOUT_MINUTES = 1;
@@ -140,7 +139,7 @@ const browserEngineConfigSchema = z.object({
     message: "browserEngine.attachCdpUrl must be a CDP port (1-65535) or an http(s)/ws(s) URL",
   }).optional(),
   /** What the bots' browsers may reach past the public internet
-   * (server/browser/egress/policy.ts, port of OpenMausBot #2930). */
+   * (server/browser/egress/policy.ts, port of upstream). */
   egress: browserEgressConfigSchema.optional(),
   idleTimeoutMinutes: z.number().int().min(1).max(60).optional(), // an unused browser closes after this (browserIdleMs)
 });
@@ -1081,8 +1080,9 @@ export function stripLegacyComposioConfig(value: JsonValue): JsonValue {
   return rest;
 }
 
+const normalizeStored = (value: JsonValue) => stripLegacyComposioConfig(foldLegacyLiveKey(foldLegacyNewBotEffort(value)));
 export function parseStoredConfig(value: JsonValue): AppConfig {
-  const parsed = storedAppConfigSchema.safeParse(stripLegacyComposioConfig(foldLegacyLiveKey(foldLegacyNewBotEffort(value))));
+  const parsed = storedAppConfigSchema.safeParse(normalizeStored(value));
   if (!parsed.success) throw new Error(schemaIssue(parsed.error, "Invalid stored configuration"));
   return parsed.data;
 }
@@ -1546,7 +1546,7 @@ function migrateLegacyNewBotEffort(): void {
 let lastIgnoredConfigWarning = "";
 const storedConfig = settledFileCache(
   () => join(DATA_DIR, "config.json"),
-  () => parseStoredConfig(parseJson(readFileSync(join(DATA_DIR, "config.json"), "utf8"))),
+  () => readStoredConfig(storedAppConfigSchema, join(DATA_DIR, "config.json"), normalizeStored),
 );
 
 export function loadConfig(): AppConfig {
@@ -1555,12 +1555,8 @@ export function loadConfig(): AppConfig {
     cfg = structuredClone(storedConfig.read());
     lastIgnoredConfigWarning = "";
   } catch (error) {
-    // No file yet is a normal first run: env fallbacks below. Any other failure
-    // (unreadable file, invalid JSON, a schema error in one field) means the
-    // whole file is being ignored for this process — every instance, account
-    // and setting in it — so say why instead of silently running on defaults.
-    // saveConfig() still merges into the raw file, so nothing on disk is lost;
-    // the user just needs to know which field to fix.
+    // A missing file is normal. Unreadable or unrecoverable files use defaults.
+    forgetRecoveredConfigWarning();
     if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
       // JSON.parse includes a fragment of the input in some error messages.
       // A malformed credential must never be copied into the server log.

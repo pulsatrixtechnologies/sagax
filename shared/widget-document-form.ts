@@ -10,7 +10,10 @@
 // then reports the created record, or the error, on the same card.
 import { WIDGET_LIMITS } from "./widget-limits.ts";
 import { parseWidgetInput } from "./widget.ts";
+import type { DocumentFormResult } from "./widget-document-form-state.ts";
 import type { WidgetRoot } from "./widget-node.ts";
+
+export type { DocumentFormResult, WidgetDocumentForm } from "./widget-document-form-state.ts";
 
 export const DOCUMENT_FORM_PRESENTATION = "document_form";
 export const DOCUMENT_FORM_ACTION = "create_record";
@@ -39,17 +42,6 @@ export interface DocumentFormField {
   corrected?: boolean;
 }
 
-export interface DocumentFormResult {
-  state: "created" | "failed";
-  /** What the created record is called. */
-  label?: string;
-  /** Where to open it. */
-  url?: string;
-  /** The same record as a Sagax record reference, when the connector has one. */
-  record?: { product: string; kind: string; id: string };
-  error?: string;
-}
-
 /** What Create will do, as the bot declared it: the connector action it will
  * call, and in plain words what that adds and where. */
 export interface DocumentFormTarget { tool: string; what: string; where: string }
@@ -60,12 +52,6 @@ export interface DocumentFormInput {
   pages?: { read: number; total?: number };
   target?: DocumentFormTarget;
   fields: DocumentFormField[];
-  result?: DocumentFormResult;
-}
-
-/** Durable state next to the tree: the person's corrections and the outcome. */
-export interface WidgetDocumentForm {
-  corrections: Record<string, string>;
   result?: DocumentFormResult;
 }
 

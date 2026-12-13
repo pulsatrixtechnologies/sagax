@@ -159,6 +159,30 @@ if (characterParam && (MASCOT_CHARACTERS as readonly string[]).includes(characte
   for (const member of team) member.mascotLook = look;
 }
 
+// ?settled=1: finished ticket threads beside the live ones. One the bot
+// closed, one the sweep archived, one the person archived. They stay in
+// the list until the person hides archived and closed threads. hide=0
+// remembers that choice off for a capture; hide=1 remembers it on.
+if (params.get("settled") === "1") {
+  const atlas = team.find((entry) => entry.id === "atlas");
+  const hide = params.get("hide");
+  try {
+    localStorage.setItem("sagax.personWorkThreads.v1", "on");
+    if (hide === "0" || hide === "1") localStorage.setItem("sagax.hideSettledThreads.v1", hide === "0" ? "off" : "on");
+  } catch {
+    // the gallery still renders with the defaults
+  }
+  if (atlas) {
+    const closedBy = { botId: "atlas", name: "Atlas", at: minutes(6) };
+    atlas.tasks = [
+      ...(atlas.tasks ?? []),
+      task("t-atlas-ticket", "Ticket 4821", minutes(6), { openedBy: { botId: "atlas", name: "Atlas", kind: "work", at: minutes(6) }, closedBy }),
+      task("t-atlas-filed", "Filed report", minutes(12), { openedBy: { botId: "atlas", name: "Atlas", at: minutes(12) }, archivedAt: minutes(3), autoArchived: true }),
+      task("t-atlas-old", "Old notes", minutes(40), { archivedAt: minutes(20) }),
+    ];
+  }
+}
+
 // ?threadlist=1: Atlas holds a long list of threads, some opened by a bot,
 // for the thread menu over a scrolled list and the nested row indent
 // (scripts/capture/sidebar-thread-list.mjs, 2026-11-04)

@@ -113,6 +113,22 @@ export interface InboxPayload {
    * quiet" whether or not a brief exists, then clears it
    * (POST /api/approvals/held/read). */
   held?: InboxHeldSignal[];
+  /** [D-20261211-016] The viewer's bots whose engine access is refused, each
+   * said once as a notice of the Inbox (also sent with `?count=1`). */
+  lostAccess?: InboxLostAccess[];
+}
+
+/** [D-20261211-016] One bot of the viewer stopped by a refused engine access
+ * (server/engines/lost-engine-access.ts): which bot, which engine, and which
+ * access, as the engine layer classified it. Never an id on screen. */
+export interface InboxLostAccess {
+  botId: string;
+  botName: string;
+  cause: "signed_out" | "plan_access" | "key_refused";
+  instanceId: string;
+  /** The engine's name as this person reads it. */
+  engine: string;
+  at: number;
 }
 
 /** #4233: one held signal on Today: its words and its conversation, with
@@ -188,21 +204,8 @@ export function searchInboxHistory(rows: readonly InboxHistoryEntry[], q: string
 
 const SCOPES: readonly InboxScopeFilter[] = ["all", "mine", "org", "team", "ignored"];
 
-/** The filters, as the part of the address after `#approvals`. Defaults are
- * left out, so the plain screen is just `#approvals`. */
-export function inboxHash(filters: InboxFilters): string {
-  const params = new URLSearchParams();
-  if (filters.tab !== "pending") params.set("tab", filters.tab);
-  if (filters.scope !== "all") params.set("scope", filters.scope);
-  if (filters.bot) params.set("bot", filters.bot);
-  if (filters.kind) params.set("kind", filters.kind);
-  if (filters.risky) params.set("risky", "1");
-  if (filters.tab !== "pending" && filters.q.trim()) params.set("q", filters.q.trim().slice(0, 200));
-  const query = params.toString();
-  return query ? `#approvals?${query}` : "#approvals";
-}
-
-/** Whether an address opens the Approvals screen. */
+/** Whether an address opens the Inbox (its tray at the bell): `#approvals`,
+ * then `?tab=…&scope=…&bot=…&kind=…&risky=1&q=…`, defaults left out. */
 export function isInboxHash(hash: string): boolean {
   return /^#approvals(?:\?|$)/.test(hash);
 }

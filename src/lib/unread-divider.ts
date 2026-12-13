@@ -46,7 +46,7 @@ export function firstUnreadMessageId(messages: readonly Line[], lastReadMessageI
 /** The read cursor of the conversation shown for this bot. */
 /** The New divider of an open conversation. A short page can end below the
  * boundary: then the cursor is kept so a scrollback page can place it
- * (port of OpenMausBot #4842). */
+ * (port of upstream). */
 export type UnreadDivider = { threadId: string; messageId: string | null; lastReadMessageId?: string };
 
 export function unreadDividerFor(threadId: string, messages: readonly Line[], lastReadMessageId: string | undefined, hasMore?: boolean): UnreadDivider | null {

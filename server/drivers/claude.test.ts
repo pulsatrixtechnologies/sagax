@@ -1010,6 +1010,9 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const text = deltas.filter((d: any) => d.streamKind === "assistant_text");
     // two streamed chunks, and NO third full-text fallback delta after them
     expect(text.map((d: any) => d.delta)).toEqual(["hello from ", "fake claude"]);
+    // A child's completed reply and its result must not settle or reset the parent stream.
+    expect(JSON.stringify(recorder.events)).not.toContain("Child draft");
+    expect(JSON.stringify(recorder.events)).not.toContain("Child conclusion");
     // subagent narration (parent_tool_use_id) never surfaces
     expect(text.some((d: any) => d.delta.includes("SUBAGENT"))).toBe(false);
     // reasoning streams on its own kind
@@ -1489,6 +1492,21 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(realpathSync(seen.env.CLAUDE_CONFIG_DIR)).toBe(realpathSync(personal));
   });
 
+  it("[D-20261210-021] a computer's model whose sign-in expired runs from the person's folder, never on the instance's key", async () => {
+    await create(undefined, { ANTHROPIC_API_KEY: "sk-ant-workspace-fixture" });
+    const personal = join(scratch, "principals", "pr_a", "claude");
+    mkdirSync(personal, { recursive: true });
+    const dump = join(scratch, "dump-local-row.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    // a model the computer no longer serves is not injected: no key may stand in for it
+    await instance.adapter.sendTurn({ threadId: "t-local-row", text: "hello", access: { via: "server", identity: "local:pr_a", claudeConfigDir: personal } });
+    await recorder.until((e) => e.type === "turn.completed" && e.threadId === "t-local-row");
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(seen.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+    expect(realpathSync(seen.env.CLAUDE_CONFIG_DIR)).toBe(realpathSync(personal));
+  });
+
   it("runs a teammate's reply resuming a person's turn in the same process, with the new token and depth", async () => {
     await create();
     const dump = join(scratch, "dump-continuation.json");
@@ -1771,6 +1789,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(seen.systemPrompt).toBe("You are Testy.");
     expect(existsSync(seen.argv[seen.argv.indexOf("--append-system-prompt-file") + 1])).toBe(false);
     expect(seen.argv).toContain("--session-id");
+    expect(seen.argv[seen.argv.indexOf("--name") + 1]).toBe("Sagax");
     expect(seen.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(seen.env.CLAUDECODE).toBeUndefined();
     expect(seen.env.CLAUDE_CODE_ENTRYPOINT).toBeUndefined();
@@ -3356,10 +3375,11 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(seen.argv).toContain("--strict-mcp-config");
     expect(seen.argv).not.toContain("--setting-sources");
     expect(seen.argv).not.toContain("--autocompact");
+    expect(seen.argv).not.toContain("--name");
   });
 
   it("passes every flag to a current CLI and raises no update notice", async () => {
-    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.267" });
+    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.285" });
     const snapshot = await instance.snapshot();
     expect(snapshot.update).toBeUndefined();
     expect(snapshot.warning).toBeUndefined();
@@ -3429,7 +3449,9 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     // from a modern CLI would silently re-open the context leak
     expect(claudeCliSupports(null, "--autocompact")).toBe(true);
 
-    expect(claudeCliUpdate("2.1.267 (Claude Code)", "claude")).toBeUndefined();
+    expect(claudeCliUpdate("2.1.267 (Claude Code)", "claude")?.title).toBe("Update Claude Code for smaller turns");
+    expect(claudeCliUpdate("2.1.284", "demo-cli")?.command).toBe("demo-cli update");
+    expect(claudeCliUpdate("2.1.285", "claude")).toBeUndefined();
     expect(claudeCliUpdate(null, "claude")).toBeUndefined();
     const olderSnapshot = claudeCliUpdate("2.1.232 (Claude Code)", "claude");
     expect(olderSnapshot?.message).toContain("--system-prompt-snapshot");
@@ -3890,6 +3912,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(seen.argv).toContain("--resume");
     expect(seen.argv).not.toContain("--session-id");
+    expect(seen.argv).not.toContain("--name");
     expect(seen.prompt.message.content).toEqual([
       {
         type: "image",
@@ -5635,8 +5658,27 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(onUsage.mock.calls).toEqual([[{ model: "claude-haiku-4-5-20251001", input: 33, output: 5, cachedInput: 20, costUsd: 0.004 }]]);
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(seen.argv[seen.argv.indexOf("--output-format") + 1]).toBe("json");
-    expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-haiku-4-5");
+    // D-20261210-017: the small model of the engine's own list (here the
+    // written catalog, live lists being off in tests), no longer an id in the driver
+    expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-haiku-5-5");
     expect(recorder.events).toEqual([]);
+  });
+
+  it("names the newest small model the account lists, never a written one (D-20261210-017)", async () => {
+    const configDir = join(scratch, "claude-config-newer-haiku");
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(join(configDir, "settings.json"), JSON.stringify({ extraModels: ["claude-haiku-6-1"] }));
+    await create(undefined, { CLAUDE_CONFIG_DIR: configDir });
+    await instance.refreshModels?.();
+    const dump = join(scratch, "one-shot-small-model.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    await expect(instance.generateText!("capture this")).resolves.toBe("fake generated text");
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-haiku-6-1");
+    // the same rule for the permission review, and for a call on a person's account
+    await expect(instance.reviewPermission!("review this request", undefined, { via: "subscription", identity: "subscription:p1", claudeConfigDir: join(scratch, "principals", "p1", "claude") })).resolves.toBe("fake generated text");
+    const review = JSON.parse(readFileSync(dump, "utf8"));
+    expect(review.argv[review.argv.indexOf("--model") + 1]).toBe("claude-haiku-6-1");
   });
 
   it.each([
@@ -5659,7 +5701,8 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     });
     const onUsage = vi.fn();
     await expect(instance.generateText!("summarize", { onUsage })).rejects.toThrow("synthetic billed failure");
-    expect(onUsage.mock.calls).toEqual([[{ model: "claude-haiku-4-5", input: undefined, output: undefined, cachedInput: undefined, costUsd: 0.01 }]]);
+    // D-20261210-017: the model named is the list's small model, the one the call ran on
+    expect(onUsage.mock.calls).toEqual([[{ model: "claude-haiku-5-5", input: undefined, output: undefined, cachedInput: undefined, costUsd: 0.01 }]]);
   });
 
   it.each(["not JSON", '{"type":"assistant"}'])("rejects malformed one-shot output without invented usage (%s)", async result => {

@@ -37,19 +37,24 @@ export function useOffscreenRowAnchor(
     if (!key || !scroller || !transcript || typeof ResizeObserver === "undefined") return;
     const heights = new WeakMap<Element, number>();
     const resize = new ResizeObserver((entries) => {
-      const changes: Array<{ top: number; previousHeight: number; height: number }> = [];
-      const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
+      const resized: Array<{ target: Element; previousHeight: number; height: number }> = [];
       for (const entry of entries) {
         const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
         const previousHeight = heights.get(entry.target);
         heights.set(entry.target, height);
-        if (previousHeight === undefined || previousHeight === height) continue;
-        // the row's top in the scroller's content, which its own change does not move
-        changes.push({ top: entry.target.getBoundingClientRect().top - origin, previousHeight, height });
+        if (followRef.current || previousHeight === undefined || previousHeight === height) continue;
+        resized.push({ target: entry.target, previousHeight, height });
       }
-      if (!changes.length || followRef.current) return;
-      const shift = offscreenAnchorShift(changes, scroller.scrollTop);
-      if (shift) scroller.scrollTop += shift;
+      if (!resized.length) return;
+      const scrollTop = scroller.scrollTop;
+      const origin = scroller.getBoundingClientRect().top - scrollTop;
+      const changes = resized.map(({ target, previousHeight, height }) => ({
+        top: target.getBoundingClientRect().top - origin,
+        previousHeight,
+        height,
+      }));
+      const shift = offscreenAnchorShift(changes, scrollTop);
+      if (shift) scroller.scrollTop = scrollTop + shift;
     });
     const watch = (node: Node) => {
       if (node instanceof Element && node.matches(TRANSCRIPT_ROW_SELECTOR)) resize.observe(node);

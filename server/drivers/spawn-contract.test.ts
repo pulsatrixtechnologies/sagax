@@ -147,4 +147,24 @@ describe("spawn contract", () => {
     expect(JSON.stringify(withoutTurnTokens(gated("cap-a")))).not.toContain("cap-a");
     expect(turnFiles(gated("cap-a"))).toEqual([file]);
   });
+
+  // D-20261210-015: the switches that only take tools away are covered on
+  // Claude, not compared: a card reply or a teammate's turn without
+  // select_computer or skill_manage reuses the person's process.
+  it("covers the tool-removing switches on request and keeps every other value", () => {
+    const agents = (select: string, phone: string, voice = "0") => ({ agents: { env: {
+      SAGAX_COMMS_TOKEN: "t", SAGAX_COMMS_TOKEN_FILE: "/f", SAGAX_SELECT_COMPUTER: select, SAGAX_SKILL_AUTHORING_ENABLED: select,
+      SAGAX_CLAIMS: select, SAGAX_GROK_BRIDGE: select, SAGAX_PHONE_TOOLS: phone, SAGAX_VOICE_CALL: voice,
+    } } });
+    const covered = (servers: Record<string, unknown>) => JSON.stringify(withoutTurnTokens(servers, { coveredSwitches: true }));
+    expect(covered(agents("0", "camera"))).toBe(covered(agents("1", "camera,location")));
+    // a call adds tools and takes others away: never covered
+    expect(covered(agents("1", "camera", "1"))).not.toBe(covered(agents("1", "camera", "0")));
+    // other drivers keep comparing them
+    expect(JSON.stringify(withoutTurnTokens(agents("0", "camera")))).not.toBe(JSON.stringify(withoutTurnTokens(agents("1", "camera"))));
+    const launched = turnSwitches(agents("1", "camera,location"));
+    expect(switchesCover(launched, turnSwitches(agents("0", "camera")))).toBe(true);
+    expect(switchesCover(turnSwitches(agents("0", "camera")), launched)).toBe(false);
+    expect(switchesCover(launched, turnSwitches(agents("1", "camera,contacts")))).toBe(false);
+  });
 });

@@ -1,19 +1,18 @@
-// The editor of a custom colour, duo-tone or mood (M-20261119-073, the
-// owner: « custom color picker for Colour, Duo-tone, Mood »), opened from the
-// custom swatch that ends each row of Settings > Appearance (SkinPicker.tsx).
-// Colour: one colour; Duo-tone: two colours and the gradient's angle; Mood:
-// its ground and two accents. Each colour is the system's colour well beside
-// its hex code. Every change is worn at once (the whole window is the live
-// preview), and the picker's own miniatures show it in light and in dark:
-// they open the same skin context the custom sheet colours
-// (src/lib/custom-colours.ts), where a label on the colour reads at 4.5:1.
-import { useEffect, useId, useState, type ReactNode } from "react";
+// The editor of a custom colour, duo-tone or mood (M-20261119-073), opened
+// from the custom swatch that ends each row of Settings > Appearance
+// (SkinPicker.tsx). Colour: one colour; Duo-tone: two colours and the
+// gradient's angle; Mood: its ground and two accents. Each colour is the
+// shared colour picker (ColourPicker.tsx). Every change is worn at once
+// (the whole window is the live preview), and the picker's own miniatures
+// show it in light and in dark: they open the same skin context the custom
+// sheet colours (src/lib/custom-colours.ts), where a label on the colour
+// reads at 4.5:1.
+import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { parseCustomTint, type CustomTint } from "@/lib/custom-tint";
 import { formatCustomTint } from "@/lib/custom-colours";
-import { FIELD } from "./SettingsPrimitives";
-import { cn } from "@/lib/cn";
+import { ColourPicker } from "./ColourPicker";
 
 type FieldKey = "color" | "from" | "to" | "ground";
 
@@ -30,46 +29,6 @@ const FIELDS: Record<CustomTint["kind"], { key: FieldKey; label: LocaleKey }[]> 
   ],
 };
 
-const HEX = /^#?([0-9a-fA-F]{6})$/;
-
-function ColourField({ label, value, fieldKey, onChange }: { label: string; value: string; fieldKey: FieldKey; onChange: (hex: string) => void }) {
-  const id = useId();
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  return (
-    <div className="flex min-h-9 items-center justify-between gap-3">
-      <label htmlFor={id} className="text-[13px] leading-[18px] text-ink">
-        {label}
-      </label>
-      <div className="flex items-center gap-2">
-        <input
-          id={id}
-          type="color"
-          value={value}
-          data-custom-colour={fieldKey}
-          onChange={(event) => onChange(event.target.value.toLowerCase())}
-          className="size-8 shrink-0 cursor-pointer rounded-full border-[0.5px] border-border bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-        />
-        <input
-          type="text"
-          value={draft}
-          spellCheck={false}
-          maxLength={7}
-          aria-label={t("settings.skin.custom.hex", { name: label })}
-          data-custom-hex={fieldKey}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            const m = HEX.exec(event.target.value.trim());
-            if (m) onChange(`#${m[1]!.toLowerCase()}`);
-          }}
-          onBlur={() => setDraft(value)}
-          className={cn(FIELD, "w-[92px] font-mono")}
-        />
-      </div>
-    </div>
-  );
-}
-
 export function CustomColourEditor({ tint, onChange, preview }: {
   /** The custom tint worn, in its stored form (src/lib/custom-tint.ts). */
   tint: string;
@@ -84,9 +43,17 @@ export function CustomColourEditor({ tint, onChange, preview }: {
   const angleId = `custom-angle-${parsed.kind}`;
   return (
     <div className="flex flex-col gap-3" data-custom-editor={parsed.kind}>
-      <div className="flex flex-col gap-1">
-        {FIELDS[parsed.kind].map((f) => (
-          <ColourField key={f.key} fieldKey={f.key} label={t(f.label)} value={value(f.key)} onChange={(hex) => set({ [f.key]: hex })} />
+      <div className="flex flex-col gap-3">
+        {FIELDS[parsed.kind].map((f, index, all) => (
+          <ColourPicker
+            key={f.key}
+            className={index < all.length - 1 ? "border-b border-hairline pb-3" : undefined}
+            fieldKey={f.key}
+            label={t(f.label)}
+            previewName={t(f.label)}
+            value={value(f.key)}
+            onChange={(hex) => set({ [f.key]: hex })}
+          />
         ))}
         {parsed.kind === "custom-duo" && (
           <div className="flex min-h-9 items-center justify-between gap-3">

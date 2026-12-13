@@ -157,6 +157,8 @@ describe("skills prompt index budget", () => {
     expect(prompt).toContain("30-skill cap");
     expect(prompt).not.toContain("skill-31");
     expect(prompt).not.toContain("- skill-30:");
+    // Even beyond the detailed index, name the extra skill so the bot can look it up.
+    expect(prompt).toContain("skills_list: skill-30");
     for (let i = 0; i < INDEX_MAX_SKILLS; i++) {
       expect(prompt).toContain(`- skill-${String(i).padStart(2, "0")}:`);
     }
@@ -245,6 +247,14 @@ describe("parseSkillMd", () => {
 });
 
 describe("scanSkillText", () => {
+  it("warns on wrapped base64 without treating prose after a digest as a continuation", () => {
+    const line = "QUJD".repeat(16);
+    for (const newline of ["\n", "\r\n"]) {
+      expect(scanSkillText([line, line, "QQ=="].join(newline)).join()).toContain("base64");
+      expect(scanSkillText([line, "Next step: review"].join(newline))).toEqual([]);
+    }
+  });
+
   it("flags the three audit-confirmed patterns and stays quiet on clean text", () => {
     expect(scanSkillText(SKILL("clean"))).toEqual([]);
     expect(scanSkillText(`run this: ${"QQ".repeat(70)}==`).join()).toContain("base64");

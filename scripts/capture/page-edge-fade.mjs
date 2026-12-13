@@ -119,7 +119,7 @@ function measure() {
     return Boolean(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(selector));
   };
   return {
-    barControlsReachable: { close: control("[data-page-close]"), title: control("[data-page-title]"), share: control("[data-page-share]") },
+    barControlsReachable: { close: control("[data-page-close]"), options: control("[data-page-more]") },
     bar: round(header?.getBoundingClientRect()),
     chatHeader: round(chatHeader?.getBoundingClientRect()),
     frame: round(at),
@@ -177,8 +177,6 @@ try {
     } else {
       await page.goto(`${base}/page-viewer.html?skin=${shot.skin}&lang=fr&window=1`, { waitUntil: "networkidle", timeout: 180_000 });
       await page.waitForSelector("iframe[data-page-viewer-frame]");
-      // the own window's bar shows while the pointer is over the window (#2336)
-      await page.mouse.move(640, 400);
     }
     if (shot.open) {
       // the open app's frame, never a card's thumbnail

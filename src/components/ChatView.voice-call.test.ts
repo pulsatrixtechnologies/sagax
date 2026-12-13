@@ -49,7 +49,11 @@ describe("voice call card", () => {
         message("t", "after the call", { at: at + 40_000 }),
       ]),
     }));
-    expect(markup).toContain("Voice · 00:34");
+    expect(markup).toContain("Voice chat · 00:34");
+    expect(markup).not.toContain("Voice · 00:34");
+    expect(markup).toContain("justify-center");
+    expect(markup).not.toContain("flex-1 truncate");
+    expect(markup.indexOf('aria-label="Thumbs up"')).toBeGreaterThan(markup.indexOf("Voice chat · 00:34"));
     expect(markup).toContain('data-voice-call="call-1"');
     expect(markup).toContain('data-voice-open="false"');
     expect(markup).toContain("after the call");
@@ -70,8 +74,21 @@ describe("voice call card", () => {
     }));
     expect(markup).toContain("spoken on live");
     expect(markup).toContain(">via call<");
-    expect(markup).toContain("Voice · 00:34");
+    expect(markup).toContain("Voice chat · 00:34");
     expect(markup).not.toContain("hello there");
     expect(markup).not.toContain("hi back");
+  });
+
+  it("speaks French on the same centred line", () => {
+    setLocale("fr");
+    const markup = renderToStaticMarkup(createElement(ChatView, {
+      bot: bot([
+        message("u", "bonjour", { voiceCall: { callId: "call-fr" } }),
+        message("b", "salut", { role: "bot", at: at + 18_000 }),
+      ]),
+    }));
+    expect(markup).toContain("Clavardage vocal · 00:18");
+    expect(markup).toContain("justify-center");
+    setLocale("en");
   });
 });

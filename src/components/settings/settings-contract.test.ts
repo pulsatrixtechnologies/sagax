@@ -106,10 +106,11 @@ describe("Settings search keywords", () => {
     expect(twice).toEqual([]);
   });
 
-  it("draws the seven pages of the rail (#4457), each with its intro line (Vault alone has none, #5988), no Grok Import card", async () => {
+  // Updated for D-20261211-004: the reference's six pages replace the seven.
+  it("draws the six pages of the rail (D-20261211-004), each with its intro line (Vault alone has none, #5988), no Grok Import card", async () => {
     const { SECTIONS, CARD_KEYWORDS, railSections } = await import("./settings-nav");
-    expect(railSections(SECTIONS)).toHaveLength(7);
-    expect(SECTIONS).toHaveLength(8); // and Organization, off the rail
+    expect(railSections(SECTIONS)).toHaveLength(6);
+    expect(SECTIONS).toHaveLength(7); // and Organization, off the rail
     // Permissions keeps the id "security"; Vault drops its intro (#5988 title alone)
     expect(SECTIONS.filter((entry) => entry.id !== "credentials").every((entry) => entry.introKey === `settings.intro.${entry.id}`)).toBe(true);
     expect(SECTIONS.find((entry) => entry.id === "credentials")?.introKey).toBeUndefined();
@@ -132,8 +133,9 @@ describe("Settings search keywords", () => {
         // #2658: the bot page's technical cards and the Claude Code switches
         "webhooks", "export zip", "embeddings", "skills folder", "always allowed", "daily logs"],
       security: ["people's tool access"],
-      updates: ["licence", "release notes", "tours", "send feedback"],
     };
+    // Updated for D-20261211-004: Updates and About are on General now.
+    home.general!.push("licence", "release notes", "tours", "send feedback");
     for (const [page, queries] of Object.entries(home)) {
       for (const query of queries) {
         const found = SECTIONS.filter((entry) => sectionMatches(entry, query)).map((entry) => entry.id);
@@ -154,7 +156,7 @@ describe("Settings search keywords", () => {
     for (const [card, page] of Object.entries(cards)) expect(CARD_HOME[card], card).toBe(page);
     // and where they open now (M-20261127-068: Advanced on General)
     expect(settingsTarget("general", "general.loopGuard")).toEqual({ section: "general", subPage: "general.advanced" });
-    expect(settingsTarget("general", "about.help")).toEqual({ section: "updates", subPage: "updates.about" });
+    expect(settingsTarget("general", "about.help")).toEqual({ section: "general", subPage: "updates.about" });
     expect(settingsTarget("general", "general.peopleToolAccess")).toEqual({ section: "security", subPage: "security.peopleToolAccess" });
   });
 });

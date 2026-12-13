@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ProviderInstance, ProviderSnapshot, TextGenerationOptions } from "../../contracts.ts";
+import { harnessAnswerSource } from "../../contracts.ts";
 import { cliVersionReader, execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { serverVersion } from "../../environment.ts";
 import { probeCodexSkills } from "../harness-command-probe.ts";
@@ -11,7 +12,7 @@ import { CODEX_SIGN_IN_EXPIRED, codexUserError } from "../codex-errors.ts";
 import { codexAccountEmail } from "../codex-identity.ts";
 import { readCodexLogin } from "../codex-login.ts";
 import { decodeCodexSelection } from "../codex-catalog.ts";
-import { codexBackgroundProviderArgs, codexBackgroundRoute, runCodexBackgroundRoute, runCodexOneShot } from "../codex-background-text.ts";
+import { codexBackgroundProviderArgs, codexBackgroundProviderConfig, codexBackgroundRoute, runCodexBackgroundRoute, runCodexOneShot } from "../codex-background-text.ts";
 import { DRIVER_KIND } from "./config.ts";
 import { chatgptPlanCodexArgs, codexAccessLaunch, codexReleaseUpdate, managedCodexArgs, ownerKeyCodexArgs } from "./launch-args.ts";
 
@@ -72,6 +73,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
         model: selection.model ?? id,
         modelProvider: selection.modelProvider,
         providerArgs: ownSignIn ? codexBackgroundProviderArgs(env, id) : providerArgs,
+        providerConfig: ownSignIn ? codexBackgroundProviderConfig(env, id) : null,
         options,
         describeError: (message) => codexUserError(message, accessRoute),
       });
@@ -85,7 +87,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
   const probe = await new Promise<ReturnType<typeof versionOf>>((resolve) => {
     execCli(config.cli, ["--version"], { timeout: 8000, env }, (err, stdout) => resolve(versionOf(err, stdout)));
   });
-  if (!("version" in probe)) return { state: "unavailable", reason: probe.reason, ...(plan ? { chatgptPlan: true } : {}) };
+  if (!("version" in probe)) return { state: "unavailable", ...probe, ...(plan ? { chatgptPlan: true } : {}) };
   const { version } = probe;
   bag.planTokens?.renewal.noteVersion(version);
   if (planAuth) return { state: "available", version, chatgptPlan: true, billing: "subscription", ...await planAuth.snapshot(), update: await codexReleaseUpdate(version, config.cli),
@@ -226,7 +228,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
       const finish = turn?.asks.get(requestId);
       if (!finish) return "unavailable"; // settled, timed out, or turn gone
       // Async questions return their own outcome after the steer settles.
-      return (await finish(decision.behavior, decision.message, "user"))
+      return (await finish(decision.behavior, decision.message, harnessAnswerSource(decision)))
         ?? (decision.behavior === "allow" ? "allowed-once" : decision.behavior === "answer" ? "answered" : "rejected");
     },
     hasSession: (threadId) => active.has(threadId) || sessions.has(threadId),

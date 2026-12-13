@@ -451,14 +451,21 @@ describe("the routine panel, edit mode", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     // Changed: the first time in When to run, an extra time and a switch in Advanced.
+    // D-20261206-088: the time field commits the resolved clock on blur, so this test focuses, types, then blurs before Save.
     fixture.lastUpsert = null;
     flushSync(() => root.unmount());
     root = createRoot(host);
     mount(routine({ type: "cron", expression: "30 8,12 * * 1-5", timeZone: "America/Toronto" }));
     edit();
     flushSync(() => host.querySelector<HTMLButtonElement>("[data-routine-when-row]")!.click());
-    setValue(host.querySelector<HTMLInputElement>("input[aria-label='Time 1']")!, "07:15");
-    setValue(host.querySelector<HTMLInputElement>("input[aria-label='Time 2']")!, "13:15");
+    const commitTime = (label: string, value: string) => {
+      const input = host.querySelector<HTMLInputElement>(`input[aria-label='${label}']`)!;
+      flushSync(() => input.focus());
+      setValue(input, value);
+      flushSync(() => input.blur());
+    };
+    commitTime("Time 1", "07:15");
+    commitTime("Time 2", "13:15");
     const present = host.querySelector("[data-routine-only-present] [role=switch]") as HTMLButtonElement;
     flushSync(() => present.click());
     expect(host.querySelector("[data-routine-advanced-summary]")?.textContent).toContain("Only when I'm here");

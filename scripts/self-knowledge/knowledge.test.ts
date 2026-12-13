@@ -40,8 +40,9 @@ describe("self-knowledge base", () => {
   // where they really are.
   it("places the bots link's technical fields in the xAI page's Advanced, not Providers > Advanced", () => {
     const card = fresh.sections.find((section) => section.id === "card:providers.linkedGrokBot.advanced");
-    expect(card?.where).toContain("Settings > Providers > SpaceXSI > Advanced > Your bots there");
-    expect(card?.where).toContain("Réglages > Fournisseurs > SpaceXSI > Avancé > Tes bots là-bas");
+    // Updated for D-20261211-004: the provider pages are one page further on Account (Connected accounts).
+    expect(card?.where).toContain("Settings > Account > SpaceXSI > Advanced > Your bots there");
+    expect(card?.where).toContain("Réglages > Compte > SpaceXSI > Avancé > Tes bots là-bas");
     const page = fresh.sections.find((section) => section.id === "card:providers.advanced");
     expect(card?.title).not.toBe(page?.title);
   });

@@ -1,6 +1,7 @@
 // Families of agents tools listed as one tool (agents-merged.ts): pinned as
 // the JSON the engines that list the whole catalog receive, measured against
 // the same catalog by tool, and read everywhere as the tool they run.
+import { RETIRED_AGENT_TOOLS } from "../../shared/agent-tool-renames.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,12 @@ describe("agents tools listed by family", () => {
     const merged = mergeByAction(availableTools(catalogProfileFromEnv(FULL.direct)));
     for (const [family, members] of Object.entries(MERGED_AGENT_TOOLS)) {
       const tool = merged.find((entry) => entry.name === family);
+      // M-20261210-003: a family whose tools all left the list is read for
+      // an engine that cached it, never listed
+      if (members.every((member) => Object.hasOwn(RETIRED_AGENT_TOOLS, member))) {
+        expect(tool, family).toBeUndefined();
+        continue;
+      }
       expect(tool, family).toBeDefined();
       expect((tool!.inputSchema as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(members);
     }
@@ -63,6 +70,26 @@ describe("agents tools listed by family", () => {
     const profile = catalogProfileFromEnv(FULL.direct);
     const merged = mergeByAction(withDeferredRareTools(availableTools(profile), profile));
     expect(merged.find((tool) => tool.name === "cloud_agents")?._meta).toEqual({ "anthropic/alwaysLoad": false });
+  });
+
+  // [D-20261210-015] One loaded family tool used to carry a deferred member's
+  // description and arguments into every Claude call (conversation_history
+  // loaded session_read, skills loaded skill_manage).
+  it("never loads a deferred member inside a loaded family: it stays deferred by its own name", () => {
+    const defer = { "anthropic/alwaysLoad": false };
+    const search = { name: "session_search", description: "Search.", inputSchema: { type: "object", properties: { query: { type: "string" } } } };
+    const read = { name: "session_read", description: "Read.", inputSchema: { type: "object", properties: { session_id: { type: "string" } } }, _meta: defer };
+    expect(mergeByAction([search, read])).toEqual([search, read]);
+    const both = [{ ...search, _meta: defer }, read];
+    expect(mergeByAction(both).map((tool) => [tool.name, tool._meta])).toEqual([["conversation_history", defer]]);
+    expect(mergeByAction([search, { ...read, _meta: undefined }]).map((tool) => tool.name)).toEqual(["conversation_history"]);
+    for (const known of [undefined, { core: "used" as const, pinned: new Set<string>() }]) {
+      const profile = catalogProfileFromEnv(FULL.direct);
+      const marked = withDeferredRareTools(availableTools(profile), { ...profile, knownUse: known });
+      const loaded = mergeByAction(marked).filter((tool) => tool._meta?.["anthropic/alwaysLoad"] !== false);
+      const loadedNames = loaded.flatMap((tool) => Object.hasOwn(MERGED_AGENT_TOOLS, tool.name) ? (tool.inputSchema as { properties: { tool: { enum: string[] } } }).properties.tool.enum : [tool.name]);
+      expect(loadedNames.sort()).toEqual(marked.filter((tool) => tool._meta?.["anthropic/alwaysLoad"] !== false).map((tool) => tool.name).sort());
+    }
   });
 
   it("reads a family call everywhere as the tool it runs, and refuses one that names none", () => {

@@ -76,7 +76,7 @@ describe("upload content check", () => {
     expect(() => assertContentMatches("text/x-bat", png, "enforce")).toThrow(/does not match/);
   });
 
-  it("takes any other content as an inert download, but still refuses an executable (port of OpenMausBot #5800)", () => {
+  it("takes any other content as an inert download, but still refuses an executable (port of upstream)", () => {
     expect(assertContentMatches("application/octet-stream", Buffer.from("<b>x</b>"), "enforce")).toBe("text");
     expect(assertContentMatches("application/octet-stream", Buffer.from([0x00, 0x01, 0x02]), "enforce")).toBe("unknown");
     expect(() => assertContentMatches("application/octet-stream", elf, "enforce")).toThrow(/executable/);

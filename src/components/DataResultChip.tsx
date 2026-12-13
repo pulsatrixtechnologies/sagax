@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Table2 } from "lucide-react";
-import { useStore, type Message } from "@/state/store";
+import type { Message } from "@/state/store";
+import { useStoreSelector } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { dataWindowEnabled } from "@/lib/feature-flags";
 import { openDataWindow } from "@/lib/data-window";
@@ -8,19 +9,19 @@ import { InlineDataChart } from "./data/InlineDataChart";
 
 /** The query is a receipt of what ran, not the viewer's mutable SQL draft. */
 export function DataResultChip({ message }: { message: Message }) {
-  const { state } = useStore();
+  const result = message.dataResult;
+  // By slice: one chip per result in a long chat, and only its bot being there and the window's switch matter to it.
+  const ownerName = useStoreSelector((state) => (result ? state.bots.find((bot) => bot.id === result.botId)?.name : undefined));
+  // The result opens in its bot's Data window (experimental): off, there is
+  // nowhere to open it.
+  const windowOn = useStoreSelector((state) => dataWindowEnabled(state.config));
   const [expanded, setExpanded] = useState(false);
   const queryId = useId();
-  const result = message.dataResult;
   if (!result) return null;
   const chart = result.kind === "chart";
   const Icon = chart ? ChartNoAxesCombined : Table2;
   const companion = window.ogb?.remoteClient?.active === true;
-  const owner = state.bots.find((bot) => bot.id === result.botId);
-  // The result opens in its bot's Data window (experimental): off, there is
-  // nowhere to open it.
-  const windowOn = dataWindowEnabled(state.config);
-  const available = !companion && windowOn && owner !== undefined;
+  const available = !companion && windowOn && ownerName !== undefined;
   return (
     <div data-data-result={result.cardId} className="max-w-full overflow-hidden rounded-xl border border-hairline/40 bg-panel text-sm">
       <div className="flex items-center gap-3 px-3 py-2">
@@ -35,7 +36,7 @@ export function DataResultChip({ message }: { message: Message }) {
           disabled={!available}
           title={companion ? t("data.openInWorkspace") : !windowOn ? t("dataWindow.off") : undefined}
           onClick={() => {
-            if (owner) void openDataWindow({ botId: owner.id, title: t("dataWindow.title", { name: owner.name }), cardId: result.cardId });
+            if (ownerName !== undefined) void openDataWindow({ botId: result.botId, title: t("dataWindow.title", { name: ownerName }), cardId: result.cardId });
           }}
           className={`ml-auto flex shrink-0 items-center gap-1 text-xs hover:underline disabled:opacity-40 ${chart ? "text-ink-tertiary hover:text-accent" : "text-accent"}`}
         >

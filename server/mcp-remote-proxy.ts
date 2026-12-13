@@ -11,7 +11,7 @@
 // the server says it changed, and a small catalog still passes through. The
 // same setting carries the bot's tool selection, so search, describe and
 // call_tool only ever see the tools the bot may use.
-import { createInterface } from "node:readline";
+import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
 import { maskValues, redactSecretsInText } from "../shared/redact.ts";
 import { allowsTool, MCP_SERVER_NAME, parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 
@@ -37,6 +37,7 @@ import {
   plainHttpProxyFetch,
   remoteMcpSpec,
 } from "./mcp/mcp-http.ts";
+import { configuredRemoteValues } from "./mcp/remote-error-detail.ts";
 // #3515: the refusal's words, read back in the reader's language (shared/connector-refusal.ts)
 import { MCP_CREDENTIALS_REFUSED } from "../shared/connector-refusal.ts";
 import { resolutionProposal, closeNamesSentence, closeServedNames, isUnknownToolText, resolveServedTool, unknownToolResultText } from "./mcp/mcp-tool-resolve.ts";
@@ -120,25 +121,8 @@ const logFit = (line: string) => { process.stderr.write(`mcp-remote-proxy: ${lin
 
 /** Characters of a server's own error message the engine may read. */
 const REMOTE_ERROR_CHARS = 1_000;
-/** Everything configured for this server that a remote error must not
- * echo: the address (whole, without its query, its path, long path
- * segments, query values) and every header value (whole and word by word). */
-const configured: string[] = (() => {
-  const values = new Set<string>([spec.url]);
-  try {
-    const url = new URL(spec.url);
-    values.add(url.href);
-    values.add(`${url.origin}${url.pathname}`);
-    if (url.pathname.length > 1) values.add(url.pathname);
-    for (const segment of url.pathname.split("/")) if (segment.length >= 16) values.add(segment);
-    for (const value of url.searchParams.values()) if (value.length >= 4) values.add(value);
-  } catch { /* checked by remoteMcpSpec */ }
-  for (const value of Object.values(spec.headers)) {
-    if (value.trim().length >= 4) values.add(value.trim());
-    for (const word of value.split(/\s+/)) if (word.length >= 8) values.add(word);
-  }
-  return [...values].filter((value) => value.length >= 4).sort((a, b) => b.length - a.length);
-})();
+/** Everything configured for this server that a remote error must not echo. */
+const configured: string[] = configuredRemoteValues(spec);
 /** A server's own error text, for the engine: what the model needs to fix
  * a call (a missing argument, an unknown id), with nothing configured and
  * nothing secret-shaped left in it, and bounded. */
@@ -150,7 +134,7 @@ function remoteErrorText(detail: string): string {
   return text || "Remote MCP request failed";
 }
 /** What a refused HTTP request means, in words a person can act on. The status code itself carries no secret. */
-function remoteStatusText(status: number | undefined, retryAfterMs?: number): string {
+function remoteStatusText(status: number | undefined, retryAfterMs?: number, detail?: string): string {
   if (status === 403) {
     return "This MCP server refused the request (HTTP 403). Its sign-in may be missing a permission (scope) it needs, "
       + "or the service may not be turned on for that account or project.";
@@ -158,7 +142,10 @@ function remoteStatusText(status: number | undefined, retryAfterMs?: number): st
   if (status === 404) return "This MCP server's address was not found (HTTP 404). Check its URL in Capabilities > Installed.";
   if (status === 429) return rateLimitGaveUpText(serverLabel(), retryAfterMs);
   if (status !== undefined && status >= 500) return `This MCP server had a problem on its side (HTTP ${status}). Try again later.`;
-  return status === undefined ? "Remote MCP request failed" : `Remote MCP request failed (HTTP ${status})`;
+  // What the server said in a JSON body (which revision it supports, what was wrong with the request), on one line.
+  const said = detail ? remoteErrorText(detail).replace(/\s+/g, " ") : undefined;
+  if (status === undefined) return said ?? "Remote MCP request failed";
+  return said ? `Remote MCP request failed (HTTP ${status}): ${said}` : `Remote MCP request failed (HTTP ${status})`;
 }
 /** What a person calls this server in a notice. */
 function serverLabel(): string { return context.title ?? (directory?.server ? `The ${directory.server} connector` : "This MCP server"); }
@@ -437,15 +424,14 @@ async function handle(message: Json): Promise<void> {
     if (failure instanceof Refusal) error(message.id, failure.code, failure.message);
     else if (failure instanceof McpRpcError) error(message.id, failure.code ?? -32603, remoteErrorText(failure.detail));
     else if (failure instanceof McpHttpError && failure.status === 401) error(message.id, -32603, MCP_CREDENTIALS_REFUSED);
-    else if (failure instanceof McpHttpError && failure.kind === "status" && !signal.aborted) error(message.id, -32603, remoteStatusText(failure.status, failure.retryAfterMs));
+    else if (failure instanceof McpHttpError && failure.kind === "status" && !signal.aborted) error(message.id, -32603, remoteStatusText(failure.status, failure.retryAfterMs, failure.responseDetail));
     else if (failure instanceof McpHttpError && failure.kind === "network" && failure.message === "request failed" && !signal.aborted) error(message.id, -32603, "Could not reach this MCP server. Check its URL and that it is online.");
     else if (failure instanceof McpHttpError && failure.kind === "protocol" && !signal.aborted) error(message.id, -32603, remoteErrorText(failure.message));
     else error(message.id, signal.aborted ? -32800 : -32603, signal.aborted ? "MCP request cancelled" : "Remote MCP request failed");
   } finally { pending.delete(id); }
 }
 
-const input = createInterface({ input: process.stdin });
-input.on("line", (line) => {
+const input = attachStdioFrameReader(process.stdin, (line) => {
   if (closing || !line.trim()) return;
   let value: unknown;
   try { value = JSON.parse(line); } catch { error(null, -32700, "Invalid JSON-RPC frame"); return; }
@@ -453,7 +439,7 @@ input.on("line", (line) => {
   const task = handle(value);
   tasks.add(task);
   void task.finally(() => tasks.delete(task)).catch(reportBackgroundError);
-});
+}, () => { void shutdown().catch(reportBackgroundError); });
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
@@ -464,6 +450,5 @@ async function shutdown(): Promise<void> {
   await client.close();
   process.exit(0);
 }
-input.on("close", () => { void shutdown().catch(reportBackgroundError); });
 process.on("SIGTERM", () => { void shutdown().catch(reportBackgroundError); });
 process.on("SIGINT", () => { void shutdown().catch(reportBackgroundError); });

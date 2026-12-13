@@ -150,11 +150,22 @@ export function browserExtractionCommand(archive, directory, { platform = proces
     : { file: "unzip", args: ["-q", archive, "-d", directory] };
 }
 
-function extract(archive, directory) {
-  const command = browserExtractionCommand(archive, directory);
-  const result = spawnSync(command.file, command.args, {
-    encoding: "utf8", windowsHide: true, timeout: 120_000,
-  });
+export function extract(archive, directory, { platform = process.platform, run = spawnSync } = {}) {
+  const command = browserExtractionCommand(archive, directory, { platform });
+  const options = { encoding: "utf8", windowsHide: true, timeout: 120_000 };
+  // Use the extractor itself to list every member before writing the first file.
+  const listing = run(command.file, [platform === "win32" ? "-tf" : "-Z1", archive], options);
+  if (listing.error || listing.status !== 0) {
+    throw new Error("Browser archive listing failed: " + (listing.error?.message ?? listing.stderr ?? listing.status));
+  }
+  const names = String(listing.stdout ?? "").replace(/\r?\n$/, "").split(/\r?\n/);
+  for (const name of names) {
+    if (!name || name.startsWith("/") || name.includes("\\") || /^[A-Za-z]:/.test(name)
+      || name.split("/").includes("..") || /\p{Cc}/u.test(name)) {
+      throw new Error("Unsafe browser archive member");
+    }
+  }
+  const result = run(command.file, command.args, options);
   if (result.error || result.status !== 0) throw new Error(`Browser archive extraction failed: ${result.error?.message ?? result.stderr ?? result.status}`);
 }
 

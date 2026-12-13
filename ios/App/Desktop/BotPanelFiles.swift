@@ -27,6 +27,7 @@ struct BotPanelFiles: View {
     @StateObject private var library = BotLibraryModel()
     @State private var opened: BotArtifact?
     /// A page of this bot (2026-10-28): open, Share, Delete (asked first).
+    @Namespace private var pageZoom
     @State private var openedPage: PublishedPageSummary?
     @State private var sharingPage: PublishedPageSummary?
     @State private var deletingPage: PublishedPageSummary?
@@ -63,6 +64,7 @@ struct BotPanelFiles: View {
         .fullScreenCover(item: $openedPage) { page in
             PageFullScreen(pageId: page.id, title: page.title) { library.replace($0) }
                 .environmentObject(session)
+                .modifier(CardZoomNavigation(sourceID: LibraryEntry.page(page).id, namespace: pageZoom))
         }
         .sheet(item: $sharingPage) { page in
             if let version = PageViewRules.versionToShow(page: page, asked: nil) {
@@ -106,7 +108,7 @@ struct BotPanelFiles: View {
             VStack(spacing: 8) {
                 Image(systemName: "folder")
                     .font(.system(size: 18))
-                Text("Files and artifacts from this chat show up here.")
+                Text("Files and pages from this chat show up here.")
                     .font(theme.font(13))
                     .multilineTextAlignment(.center)
             }
@@ -177,13 +179,14 @@ struct BotPanelFiles: View {
                         .foregroundStyle(theme.ink)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if case let .artifact(artifact) = entry, artifact.needsAttention {
+                    if entry.needsAttention {
                         Circle().fill(Theme.warning).frame(width: 6, height: 6).accessibilityHidden(true)
                     }
                 }
                 .contentShape(Rectangle())
                 .opacity(available ? 1 : 0.6)
             }
+            .modifier(CardZoomSource(sourceID: entry.id, namespace: pageZoom))
             .buttonStyle(.plain)
             .disabled(!available)
             .accessibilityLabel(Text("Open \(name)"))

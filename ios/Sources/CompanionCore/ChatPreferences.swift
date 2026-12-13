@@ -173,11 +173,17 @@ public func rosterPreview(_ messages: [Message], detail: ActivityDetail, words: 
     case let .voiceCall(card):
         return spokenLines(card.messages).last?.text ?? ""
     case let .incoming(line):
+        // the receipt's thread is the worker's: on its own row the line says
+        // who the work was for, on the row of the bot that asked whose work it was
+        let own = selfBotId == nil || line.messages[0].threadRef?.botId == selfBotId
         if let words, let outcome = line.outcome {
-            // the receipt's thread is the worker's: on its own row the line
-            // says who the work was for
-            let own = selfBotId == nil || line.messages[0].threadRef?.botId == selfBotId
-            return HandoffOutcomeWords.preview(outcome, worker: nil, own: own, words: words)
+            return HandoffOutcomeWords.preview(outcome, worker: line.worker?.name, own: own, words: words)
+        }
+        // [M-20261210-002] a request this bot received, running or done, in
+        // the reader's language, never the receipt's stored English name
+        if let words, own, selfBotId != nil, line.verb == .askedBy, IncomingLines.isHandoffReceipt(line.messages[0]) {
+            let name = line.exchanges[0].asker.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return "\(words.t("chat.incoming.askedBy")) \(name.isEmpty ? words.t("a teammate") : name)"
         }
         return previewText(of: line.messages[0])
     }
@@ -488,12 +494,16 @@ public func transcriptRows(_ messages: [Message], detail: ActivityDetail, showTh
             rows[rows.count - 1] = .incoming(line)
             continue
         }
-        // the place is the one rule's (ChatRelevance): a trace
-        if IncomingLines.place(message) == .trace {
-            let exchange = IncomingLines.exchange(message, replies: incomingReplies)
+        // the place is the one rule's (ChatRelevance): a trace. [M-20261210-002]
+        // an answer whose request is on an older page is its own names line,
+        // "Answer from [face] Beta", whatever the threads setting
+        let orphan = IncomingLines.isHandoffResult(message)
+        if orphan || IncomingLines.place(message) == .trace {
+            let exchange = orphan ? IncomingLines.answer(message) : IncomingLines.exchange(message, replies: incomingReplies)
             // a request that says how it ended keeps a line of its own: a
             // count of requests never hides it (desktop collapseIncomingLines)
-            if run.isEmpty, exchange.outcome == nil, case var .incoming(line)? = rows.last, line.exchanges.allSatisfy({ $0.outcome == nil }) {
+            if run.isEmpty, exchange.outcome == nil, case var .incoming(line)? = rows.last, line.verb == exchange.verb,
+               line.exchanges.allSatisfy({ $0.outcome == nil }) {
                 line.messages.append(message)
                 line.exchanges.append(exchange)
                 rows[rows.count - 1] = .incoming(line)

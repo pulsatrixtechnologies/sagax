@@ -11,6 +11,7 @@ import { loadLocale } from "@/lib/i18n";
 import { resetMaterialSupport } from "@/components/shape-material";
 import { LOCKED_UNTIL_LOADED, NOTHING_LOCKED } from "../../../shared/achievements";
 import { botMascotLook, MASCOT_SHAPES } from "../../../shared/mascot-look";
+import { loadBakedStill } from "@/components/shape-stills";
 import MascotPicker, { type MascotPickerProps } from "./MascotPicker";
 
 const render = (mascotLook: unknown, extra: Partial<MascotPickerProps> = {}, color = "green") =>
@@ -95,7 +96,10 @@ describe("the mascot picker", () => {
     const html = render({ character: "shape", shape: "cup" });
     expect(count(html, "data-mascot-color=")).toBe(12);
     expect(html).toMatch(/data-mascot-color="green"[^>]*aria-pressed="true"/);
-    expect(html).toContain('type="color"');
+    // The free colour opens the shared picker instead of the platform colour control,
+    // so the input is gone and the ring is a dialog [M-20261119-073] [D-20261206-088].
+    expect(html).not.toContain('type="color"');
+    expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain("data-mascot-picker-reset");
     expect(html).not.toContain("data-mascot-color-reset");
     expect(html).not.toContain("data-mascot-picker-title");
@@ -135,5 +139,18 @@ describe("the mascot picker", () => {
     expect(html).toMatch(/aria-checked="true"[^>]*data-skin-option="plain"/);
     expect(html).toMatch(/data-skin-option="gold"[^>]*data-locked=""/);
     expect(html).toContain("data-skin-unlock-hint");
+  });
+
+  it("previews the worn character in the free colour, not a fixed owl", async () => {
+    // The free-colour preview always drew an owl, so a cup (or any other colourable character) showed the wrong mascot.
+    // The shape's still is loaded first: until then the body is an empty box and the colour is not in the markup.
+    await loadBakedStill("cup");
+    const html = render({ character: "shape", shape: "cup", bodyColor: "#eab308" }, { initialLayer: "colour" });
+    const at = html.indexOf("data-colour-preview");
+    expect(at).toBeGreaterThan(-1);
+    const preview = html.slice(at);
+    expect(preview).toContain('data-shape="cup"');
+    expect(preview).not.toContain("data-owl");
+    expect(preview.toLowerCase()).toMatch(/#eab308|%23eab308/);
   });
 });

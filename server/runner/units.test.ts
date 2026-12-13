@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../contracts.ts";
+import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { capDiff, parseUnifiedDiff } from "./diff.ts";
 import { decisionFor, mapRuntimeEvent } from "./engine.ts";
@@ -53,8 +54,21 @@ describe("SecretStore", () => {
       { name: "bad name", value: "x", setup_only: false },
     ]);
     expect(problems.map((p) => p.name)).toEqual(["PATH", "ANTHROPIC_API_KEY", "bad name"]);
-    expect(statSync(join(root, "s", "DB_PASSWORD")).mode & 0o777).toBe(0o400);
-    expect(statSync(join(root, "s")).mode & 0o777).toBe(0o700);
+    const secretFile = join(root, "s", "DB_PASSWORD");
+    const secretDir = join(root, "s");
+    const fileMode = statSync(secretFile).mode & 0o777;
+    const dirMode = statSync(secretDir).mode & 0o777;
+    // Windows has no 0400 or 0700. chmod 0400 sets the read-only attribute,
+    // which Node reports as 0444, and a directory mode stays 0777. Privacy
+    // there is the owner-only ACL (#5258). POSIX keeps the Pod's exact modes.
+    if (process.platform === "win32") {
+      expect(fileMode & 0o222).toBe(0);
+      expect(isOwnerOnlyProtected(secretFile)).toBe(true);
+      expect(isOwnerOnlyProtected(secretDir, "directory")).toBe(true);
+    } else {
+      expect(fileMode).toBe(0o400);
+      expect(dirMode).toBe(0o700);
+    }
     expect(store.setupEnv()).toMatchObject({ DB_PASSWORD: "pw-123456", API_TOKEN: "tok-123456" });
     expect(store.eraseSetupOnly()).toEqual(["DB_PASSWORD"]);
     expect(existsSync(join(root, "s", "DB_PASSWORD"))).toBe(false);

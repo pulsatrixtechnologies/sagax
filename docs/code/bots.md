@@ -329,7 +329,7 @@ quote must be in the person's own message.
 
 - `sagax_approvals` (agents catalog, `server/drivers/agents-approvals-tools.ts`,
   every owned bot, not in `CHIEF_ONLY_TOOL_NAMES`; route `/api/internal/approvals`,
-  `server/approvals/primary-approvals.ts`): `list` (the person's Approvals screen,
+  `server/approvals/primary-approvals.ts`): `list` (the person's Inbox,
   `inboxPending`, kept by `primaryAnswerable`; a short handle `c` + 7 hex,
   never an id), `answer` (allow, always_allow, always_allow_this, deny,
   always_deny, answer for a question), `cancel` (the card's turn).
@@ -804,7 +804,7 @@ Bot (rules in `server/bots/bot-creation.ts`). Keep:
 
 ## Import a bot shared on x.ai (2026-10-19)
 
-Port of OpenMausBot #3073, without its optional Cursor sign-in (a third-party
+Port of upstream, without its optional Cursor sign-in (a third-party
 account token Sagax does not keep). New bot / first run (`AgentImport.tsx`) and
 the export of a bot shared on x.ai dropped on Bot templates > Import
 (`TemplateTools` readFile). Settings > Backups no longer holds a Grok Bot row

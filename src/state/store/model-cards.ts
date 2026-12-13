@@ -27,6 +27,8 @@ export interface OptionCardData {
   title: string;
   subtitle: string;
   options: string[];
+  /** M-20261210-001: the linked copy of some of the card's words (shared/wire.ts). */
+  recordTexts?: string[];
   /** 2026-10-30: a proactive proposal; answered through its own route
    * (shared/proactive-proposal.ts), options[0] accepts. */
   proactiveProposal?: { id: string };

@@ -27,13 +27,25 @@
  * receipt and its result row with the outcome as data); &record=0 is the
  * same two rows as they were stored before the outcome was data. Atlas reads
  * unread, as the server marks it (&read=1: once the person has opened it);
- * ?select=<other bot> shows its sidebar row. */
+ * &request=1 (M-20261211-008): the question Atlas ended on named Nova, a
+ * request for Nova, so the row says the expiry without that question;
+ * ?select=<other bot> shows its sidebar row.
+ * [M-20261210-019] &inbox=<n>: n requests wait on the person (the Inbox bell's
+ * badge, with the notices the shell's one source publishes). &update=1 is an
+ * update ready in the sidebar; &update=error is a failed update there
+ * [D-20261210-037]. &notice=perspicax is Perspicax unreachable in the sidebar
+ * [D-20261210-038]. Neither adds to the bell.
+ * [D-20261212-052] ?tray=three|one|none|closed|history|journal|ignored: the
+ * Inbox tray open above the bell on that state (inbox-tray-scene.ts). */
 import { memo, StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
 import { isProfilePage, isProfileViewName } from "../lib/profile-views";
 import { AppSidebar } from "../components/AppSidebar";
+import { InboxNoticesSource } from "../components/approvals/InboxNotices";
+import { InboxTrayHost } from "../components/approvals/InboxTrayHost";
+import { inboxSceneAsked, inboxSceneRoute, startInboxScene } from "./inbox-tray-scene";
 import { ChatView } from "../components/ChatView";
 import { BotChatWindow } from "../components/BotChatWindow";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
@@ -72,8 +84,9 @@ try {
 // width (a table, a question card, the account menu's usage list), on an
 // organization server's page so the menu shows every item it can hold
 // (Switch account with Personal, Sign out); &update=1 adds a downloaded
-// update waiting in the desktop bridge. Get the app on mobile stays out
-// until a public link exists (SAGAX_MOBILE_URL), as in the app.
+// update in the sidebar, &update=error a failed one (D-20261210-037). Get the
+// app on mobile stays out until a public link exists (SAGAX_MOBILE_URL), as
+// in the app.
 const parity = params.get("parity") === "1";
 const handoffExpired = params.get("handoff") === "expired";
 // #4163 ?pill=long: the chat header's pill with a long name and title;
@@ -81,14 +94,18 @@ const handoffExpired = params.get("handoff") === "expired";
 const longPill = params.get("pill") === "long";
 const selectParam = params.get("select");
 if (parity) {
-  const ready = { status: "downloaded", version: "9.9.9" };
+  const updateState = params.get("update") === "error"
+    ? { status: "error", version: "9.9.9" }
+    : params.get("update") === "1"
+      ? { status: "downloaded", version: "9.9.9" }
+      : null;
   const server = { active: true, id: "org-example", name: "Example org", origin: "https://bots.example.com" };
   (window as unknown as { ogb?: Record<string, unknown> }).ogb = {
     ...(window as unknown as { ogb?: Record<string, unknown> }).ogb,
     serverMode: { state: async () => server, leave: async () => {}, setName: async () => {} },
     accounts: { openPersonal: async () => {} },
-    ...(params.get("update") === "1"
-      ? { updater: { onState: (cb: (state: typeof ready) => void) => { cb(ready); return () => {}; }, check: async () => ready, install: async () => ready } }
+    ...(updateState
+      ? { updater: { onState: (cb: (state: NonNullable<typeof updateState>) => void) => { cb(updateState); return () => {}; }, check: async () => updateState, install: async () => updateState } }
       : {}),
   };
 }
@@ -113,6 +130,14 @@ const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
   if (url.pathname === "/api/config") return reply({ profile: { name: "Alex Gagnon" } });
+  // D-20261210-038: Perspicax unreachable, already past the quiet wait, drawn in the sidebar
+  if (params.get("notice") === "perspicax" && url.pathname === "/api/connector-status") {
+    return reply({ perspicax: { state: "unreachable", since: Date.now() - 60_000 } });
+  }
+  // [D-20261212-052] ?tray=<state>: the Inbox tray over this shell, on the scene's own requests
+  const tray = inboxSceneAsked ? inboxSceneRoute(url, init) : null;
+  if (tray) return tray;
+  if (url.pathname === "/api/approvals" && url.searchParams.get("count") === "1") return reply({ count: Number(params.get("inbox")) || 0 });
   if (url.pathname.endsWith("/send-state") && params.get("blocked") === "connect") {
     return reply({ block: { reason: "engine_not_connected", name: "Claude", message: "Claude is not connected for you.", action: { kind: "connect", instanceId: "gallery", engine: "Claude" } } });
   }
@@ -138,7 +163,10 @@ window.fetch = async (input, init) => {
   if (handoffExpired && url.pathname === "/api/threads/atlas-work/messages") {
     return reply({ hasMore: false, messages: [
       { id: "w-ask", role: "user", kind: "text", at: Date.UTC(2026, 10, 1, 13, 20), text: fr ? "Compte les billets ouverts du client et dis-moi lesquels sont en double." : "Count the client's open tickets and tell me which ones are duplicates." },
-      { id: "w-question", role: "bot", kind: "text", at: Date.UTC(2026, 10, 1, 13, 22), text: fr
+      { id: "w-question", role: "bot", kind: "text", at: Date.UTC(2026, 10, 1, 13, 22), text: params.get("request") === "1"
+        ? (fr ? "J'ai compté 42 billets ouverts.\n\nNEEDS INPUT: Nova, peux-tu relancer le fil de l'import pour que les totaux y soient saisis ?"
+          : "I counted 42 open tickets.\n\nNEEDS INPUT: Nova, can you restart the import thread so the totals land there?")
+        : fr
         ? "J'ai compté 42 billets ouverts.\n\nNEEDS INPUT: Est-ce que je ferme les 3 doublons, ou je te les liste seulement ?"
         : "I counted 42 open tickets.\n\nNEEDS INPUT: Do I close the 3 duplicates, or only list them for you?" },
     ] });
@@ -383,8 +411,14 @@ function ShellRow() {
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId) ?? current.bots[1]!);
   const profileFrame = useStoreSelector((current) => isProfilePage(current.activeView));
   const settingsOpen = useStoreSelector((current) => current.settingsOpen);
+  // ?tray=<state>: the question is Iris's, the command Milo's, the lost access Lina's
+  useEffect(() => {
+    if (inboxSceneAsked) startInboxScene([{ id: "iris", name: "Iris" }, { id: "milo", name: "Milo" }, { id: "lina", name: "Lina" }]);
+  }, []);
   return (
     <div className="flex h-dvh flex-col" data-app-shell="">
+      <InboxNoticesSource />
+      <InboxTrayHost />
       <div className="app-shell-row relative flex min-h-0 flex-1">
         <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">

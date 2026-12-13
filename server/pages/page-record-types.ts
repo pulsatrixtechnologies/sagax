@@ -7,6 +7,16 @@ import type { PageAudience } from "../../shared/page-audience.ts";
 import type { PageStateEntry } from "../../shared/page-state.ts";
 import type { PageThread } from "../../shared/page-threads.ts";
 import type { PageAccess, PageComment, PageInvites, PageKind, PageStatus, PageVersionState, ReaderComment } from "../../shared/published-pages.ts";
+import type { ArtifactBounds, ArtifactSource } from "../../shared/artifacts.ts";
+
+/** A page that refreshes itself from a source while private
+ * (server/pages/page-source-store.ts, M-20261210-003): what the server
+ * re-runs with no model turn, and how often. Its last run and last data are
+ * kept beside the index (page-sources.json), not in it. */
+export interface PageSelfRefresh {
+  source?: ArtifactSource;
+  intervalSeconds?: number;
+}
 
 export interface PageDataRefreshRecord {
   /** Whether the person set a schedule. */
@@ -36,6 +46,9 @@ export interface PageVersionRecord {
   /** #3488: SHA-256 (hex) of the stored source. Absent on a version stored
    * before it was recorded until its first source read (recordDigest). */
   sha256?: string;
+  /** The source this version re-ran, for a page that refreshes itself:
+   * putting the version back puts its source back. */
+  selfRefresh?: PageSelfRefresh;
 }
 
 export interface PageHistoryEntry {
@@ -97,6 +110,11 @@ export interface PageRecord {
    * personal, the default. */
   botShared?: boolean;
   dataRefresh?: PageDataRefreshRecord;
+  /** The page refreshes itself from a source while private (M-20261210-003). */
+  selfRefresh?: PageSelfRefresh;
+  /** The page's window: reopened in its own window when Sagax starts, and
+   * where it first goes. The person's choice, or the bot's suggestion. */
+  window?: { open?: true; bounds?: ArtifactBounds };
   /** A draft scoped to its conversation, with no reading link or audience. */
   conversationOnly?: true;
   /** The people and teams the person invited to read it (Share). */

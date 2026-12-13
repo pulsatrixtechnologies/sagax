@@ -16,6 +16,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { localServerAlias } from "../shared/desktop-local-models.ts";
 import { stripOpenAiEndpointSuffix } from "../shared/openai-compat-url.ts";
 import { COMPAT_SERVER_KEY_ENV, COMPAT_SERVER_PREFIX, isCompatServerId, type AppConfig } from "./config.ts";
 
@@ -43,9 +44,9 @@ const name = z.string().trim().min(1).max(80);
 const address = z.string().trim().max(500).refine(serverUrl, "an https address, or http on this machine or a private network");
 const key = z.string().trim().max(512);
 
-export const newCompatServerSchema = z.object({ displayName: name, url: address, key: key.optional(), model: z.string().trim().max(200).optional() }).strict();
+export const newCompatServerSchema = z.object({ displayName: name, url: address, local: z.boolean().optional(), key: key.optional(), model: z.string().trim().max(200).optional() }).strict();
 /** `key: ""` removes the key; absent keeps it. */
-export const editCompatServerSchema = z.object({ displayName: name.optional(), url: address.optional(), key: key.optional() }).strict()
+export const editCompatServerSchema = z.object({ displayName: name.optional(), url: address.optional(), local: z.boolean().optional(), key: key.optional() }).strict()
   .refine((body) => Object.keys(body).length > 0, "nothing to change");
 
 export type NewCompatServer = z.infer<typeof newCompatServerSchema>;
@@ -57,6 +58,7 @@ export interface CompatServerView {
   name: string;
   url: string;
   configured: boolean;
+  local?: boolean;
 }
 
 /** Who may see which named servers on an organization server. */
@@ -100,12 +102,13 @@ export function compatServers(
   viewer?: CompatServerViewer,
 ): CompatServerView[] {
   return Object.entries(cfg.instances ?? {})
-    .filter(([id, entry]) => isCompatServerId(id) && entry.driver === "openai-compat")
+    .filter(([id, entry]) => isCompatServerId(id) && entry.driver === "openai-compat" && !localServerAlias(entry.config))
     .filter(([id]) => !viewer || compatServerVisible(compatServerOwner(cfg.openaiCompatServers, id), viewer))
     .map(([id, entry]) => ({
       instanceId: id,
       name: entry.displayName?.trim() || id,
       url: String((entry.config as { url?: unknown } | undefined)?.url ?? ""),
+      ...((entry.config as { local?: unknown })?.local === true ? { local: true } : {}),
       configured: Boolean(cfg.openaiCompatServers?.[id]?.key),
     }));
 }
@@ -139,6 +142,7 @@ export function addCompatServer(
 ): { instanceId: string; instances: Instances; keys: Keys } {
   const instanceId = `${COMPAT_SERVER_PREFIX}${id()}`;
   const config: Record<string, unknown> = { url: strippedUrl(input.url), apiKeyEnv: COMPAT_SERVER_KEY_ENV };
+  if (input.local) config.local = true;
   if (input.model) config.model = input.model;
   return {
     instanceId,
@@ -163,6 +167,8 @@ export function editCompatServer(
   const entry = instances[instanceId];
   if (!isCompatServerId(instanceId) || !entry || entry.driver !== "openai-compat") return null;
   const config = { ...(entry.config as Record<string, unknown> | undefined) };
+  if (input.local === true) config.local = true;
+  if (input.local === false) delete config.local;
   if (input.url !== undefined) config.url = strippedUrl(input.url);
   config.apiKeyEnv = COMPAT_SERVER_KEY_ENV;
   const next = { ...entry, config, ...(input.displayName !== undefined ? { displayName: input.displayName.trim() } : {}) };

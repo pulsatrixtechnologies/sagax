@@ -101,10 +101,14 @@ export async function decideComparison(args: {
   const settled = { ref, label: labels.preferred, tone: "confirm" as const, at: Date.now(), ...(sendId ? { sendId } : {}) };
   // The kept answer is the conversation's answer, whole: a column holds only its share of the card's
   // budget, so an answer that was cut for the side-by-side view is read back from its run's thread.
+  // When that thread is gone, was continued, or no longer starts with this column, the cut share is
+  // what stays. The card's shortened note goes with it, so the next turn can tell the answer was cut.
   const whole = chosen.truncated ? args.wholeAnswer?.(chosen.threadId) : undefined;
+  const recovered = whole && whole.length > chosen.text.length ? whole : undefined;
+  const answerText = recovered ?? (chosen.truncated ? `${chosen.text}\n\n${labels.shortened}` : undefined);
   const patched = store.patchMessage(threadId, row.id, {
     ...withColumns(row, next, { preferred: chosen.id }),
-    ...(whole && whole.length > chosen.text.length ? { text: whole } : {}),
+    ...(answerText ? { text: answerText } : {}),
     widget: { ...row.widget!, root: { ...row.widget!.root, columns: next, preferred: chosen.id }, settled },
   });
   if (!patched) return { ok: false, status: 404, error: NOT_THERE };

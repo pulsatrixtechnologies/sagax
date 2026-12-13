@@ -1,4 +1,5 @@
-import { citationReplyAction } from "@/lib/citation-reply";
+import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
+import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
 import { TurnPresence } from "../TurnPresence";
@@ -38,7 +39,7 @@ import { ChatViewBanners } from "./ChatViewBanners";
 import { ChatViewHeader } from "./ChatViewHeader";
 import { ChatViewPagePanel } from "./ChatViewPagePanel";
 import { ChatViewSheets } from "./ChatViewSheets";
-import { ChatEdgeFade } from "@/components/ChatEdgeFade";
+import { CHAT_EDGE_FADE_PX, ChatEdgeFade } from "@/components/ChatEdgeFade";
 import { ThoughtsPanelHost } from "../ThoughtsPanel";
 import { HeavyLeaderContext } from "../HeavyTeamRow";
 import { useState } from "react";
@@ -184,6 +185,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <div
         ref={scrollRef}
         data-transcript-viewport=""
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: composerDock.pad }}
         data-virtual-root=""
         className={cn("h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]", backgroundEffect && "relative")}
         {...scrollHandlers}
@@ -232,6 +234,8 @@ export function ChatViewShell(m: Record<string, any>) {
           {windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn) && <EmptyChat bot={bot} />}
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><LiveTurnsContext value={liveTurns}><ChatBusyContext value={busy}>
             <ConversationGalleryProvider>
+            <FollowUpComposerProvider draftId={`bot:${bot.id}:${bot.threadId}`} dock={composerDockRef}
+              messages={messages} unavailable={busy || canWrite === false || Boolean(preview) || Boolean(m.pendingQueued?.[bot.threadId]?.length)}>
             <MessagesList
               confidential={confidential}
               messages={windowedMessages}
@@ -253,6 +257,7 @@ export function ChatViewShell(m: Record<string, any>) {
               onReply={selectReply}
               seen={seenRow}
             />
+            </FollowUpComposerProvider>
             </ConversationGalleryProvider>
           </ChatBusyContext></LiveTurnsContext></LiveToolsContext></ChatRowsContext.Provider>
           {laterCount > 0 && (
@@ -335,8 +340,8 @@ export function ChatViewShell(m: Record<string, any>) {
           at the bottom of the chat, just above the composer, on the message
           column, whatever the scroll. Part of the dock, so the transcript pad
           (measured from the dock) keeps the last message clear of it. */}
-      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4 [&:not(:has(.turn-presence))>div]:hidden">
-        <div className={cn(chatColumnClassName, "pb-1.5")}>
+      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4">
+        <div className={cn(chatColumnClassName, "pb-1.5", windowedMessages.length > 0 && "min-h-7", "empty:pb-0")}>
           <TurnPresence
             ultracode={ultracodeFromSelection(bot.modelSelection)}
             bot={bot}
@@ -346,10 +351,12 @@ export function ChatViewShell(m: Record<string, any>) {
             phase={activity.phase}
             quietSince={activity.stepSince ?? null}
             seed={`${bot.id}:${bot.threadId ?? ""}:${busySince ?? ""}`}
+            timing={currentTask?.turnTiming}
             since={busySince}
             answering={popping !== null}
             // D-20261204-015: the conversation's Stop, where the bar is
-            onStop={canWrite === false ? undefined : stopTurn}
+            // no turn to stop yet while the line only waits for the send's turn to start
+            onStop={canWrite === false || !bot.busy ? undefined : stopTurn}
           />
         </div>
       </div>
@@ -376,7 +383,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <CitationSelectionToolbar
         key={`${bot.id}:${bot.threadId}`}
         viewportRef={scrollRef}
-        onReply={(citation) => dispatch(citationReplyAction(citation, "bot", bot.id, bot.threadId))}
+        onReply={(citation) => sendCitationReply(dispatch, citation, "bot", bot.id, bot.threadId)}
         onAdd={(citation) => appendDraftAttachments(`bot:${bot.id}:${bot.threadId}`, [citation])}
       />
       )}

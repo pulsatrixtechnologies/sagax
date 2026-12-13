@@ -11,14 +11,15 @@ import { Gauge } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { roomContextWarnings, threadContextWarning } from "@/lib/context-warning";
 import { t } from "@/lib/i18n";
-import { api, useStore, type Bot, type Group, type Message } from "@/state/store";
+import { api, type Bot, type Group, type Message } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 
 const pill = "flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-[12.5px] text-ink";
 const action = "rounded-full px-1.5 font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline";
 
 /** One request at a time per control; a failure lands in the chat's error banner. */
 export function useCompact() {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [pending, setPending] = useState(false);
   const run = (path: string, body: unknown) => {
     if (pending) return;

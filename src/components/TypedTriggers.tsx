@@ -35,7 +35,8 @@ import {
 } from "../../shared/trigger-sources";
 import type { WebhookTrigger, WebhookTriggerInput } from "@/lib/webhooks";
 import { useBotInboundMail, type BotInboundMail } from "@/lib/bot-inbound-mail";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 import { Switch } from "./SettingsPrimitives";
 import { PageMenuItem, PageMenuSeparator } from "./content-page";
@@ -241,7 +242,7 @@ function connectorChoices(type: TriggerSourceType, options: GraphConnectorOption
 
 /** How events reach Sagax: manual Graph steps, a Microsoft connector, or a poller. */
 function ConnectionFields({ type, draft, onChange, secretSet }: { type: TriggerSourceType; draft: TypedDraft; onChange: (draft: TypedDraft) => void; secretSet?: boolean }) {
-  const { state } = useStore();
+  const state = useStoreFields("webhookGraphConnectors");
   const kinds = POLLER_KINDS_FOR[type] ?? [];
   const graph = GRAPH_TYPES.has(type);
   if (!graph && !kinds.length) return null;
@@ -545,7 +546,8 @@ export function TypedTriggerRow({
   onOpenChat: (threadId?: string) => void;
 }) {
   const confirm = useConfirm();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("webhookAttempts", "routineRuns");
+  const dispatch = useStoreDispatch();
   const profile = Boolean(expansion);
   const source = webhook.source!;
   const definition = TRIGGER_SOURCES[source.type];

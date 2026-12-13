@@ -110,7 +110,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
     return json(res, 409, { error: "send_to_bot is cross-bot only; to work on yourself, do it in this turn (start_thread opens a separate job where you have it)" });
   }
   // A thread on a teammate, asked by a turn on the runtime, is
-  // coordinate_bots with thread "new" (upstream OpenMausBot): a fresh
+  // coordinate_bots with thread "new" (upstream): a fresh
   // thread on the teammate titled by the call, answered with the
   // hand-off's receipts. Without that route, teamwork stays refused.
   const teammateThread = internalCapability.roomCoordination && target.id !== from.id && !oneWay;

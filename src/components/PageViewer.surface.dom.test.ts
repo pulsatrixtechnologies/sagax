@@ -10,10 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: Array<{ path: string; init?: RequestInit }> = [];
 let summary: Record<string, unknown>;
+let artifactDenied = false;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
+    if (path.startsWith("/api/bots/b1/artifacts/")) {
+      if (artifactDenied) throw Object.assign(new Error("No such artifact"), { status: 404 });
+      return {
+        artifact: { id: summary.id, html: "<p>Live artifact</p>", data: { value: 9, at: 2 } },
+        versions: [{ rev: 1, html: "<p>Historical artifact</p>", data: { value: 4, at: 1 } }],
+      };
+    }
     if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
     if (/\/export\?/.test(path)) return { filename: "bilan.html", html: "<p>Bilan</p>" };
     const version = /\/versions\/(\d+)$/.exec(path);
@@ -28,7 +36,11 @@ vi.mock("@/state/store", () => ({
   ApiError: class ApiError extends Error {},
 }));
 
-vi.mock("./WidgetFrame", () => ({ useWidgetTheme: () => ({ scheme: "dark", css: "" }) }));
+// Keep the real iframe sandbox attributes for the former artifact cases.
+vi.mock("./WidgetFrame", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./WidgetFrame")>(),
+  useWidgetTheme: () => ({ scheme: "dark", css: "" }),
+}));
 
 import { resetOpenPage, rememberPagePlace } from "@/lib/open-page";
 import { PageSurface } from "./PageViewer";
@@ -42,6 +54,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
   calls.length = 0;
+  artifactDenied = false;
   resetOpenPage();
   summary = { id: "abcdefgh12345678", title: "Bilan", status: "draft", access: "private", expiresAt: null, currentVersion: null, botId: "b1", threadId: "t1", createdAt: 1, updatedAt: 1, expired: false, versions: [version(1)] };
   host = document.createElement("div");
@@ -62,14 +75,46 @@ function render(props: Record<string, unknown>) {
 
 const frameSrc = () => host.querySelector("iframe[data-page-viewer-frame]")?.getAttribute("src") ?? "";
 
+// D-20261211-020 moves the former toolbar buttons into a portal.
+function menu() {
+  const button = host.querySelector<HTMLButtonElement>("[data-page-more]")!;
+  if (button.getAttribute("aria-expanded") !== "true") act(() => button.click());
+  return document.querySelector<HTMLElement>('[role="menu"]')!;
+}
+
 describe("the open page", () => {
   it("draws the page bare, in the app's theme, at the place its reader had", async () => {
     rememberPagePlace("abcdefgh12345678", 320);
     render({});
     await flush();
     expect(frameSrc()).toMatch(/^\/pages\/preview\/abcdefgh12345678\/1\?bare=1&theme=(light|dark)&y=320&appearance=application$/);
-    // the page is never handed over as a srcdoc
+    // Ordinary registry previews continue to use their server URL.
     expect(host.querySelector("iframe[srcdoc]")).toBeNull();
+  });
+
+  it.each([undefined, 1])("opens an authorized former artifact inside the reader (selected version %s)", async (selected) => {
+    const id = `art_${"a".repeat(60)}`;
+    summary = { ...summary, id, artifactPreview: true, versions: [version(1), version(2)] };
+    render({ pageId: id, ...(selected === undefined ? {} : { version: selected }) });
+    await flush();
+    const frame = host.querySelector<HTMLIFrameElement>("iframe[data-page-viewer-frame]");
+    expect(frame?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame?.getAttribute("srcdoc")).toContain("connect-src 'none'");
+    expect(frame?.getAttribute("srcdoc")).toContain(selected === undefined ? "Live artifact" : "Historical artifact");
+    expect(calls.some(({ path }) => path === `/api/bots/b1/artifacts/${id}`)).toBe(true);
+    expect(host.querySelector("button[data-page-title]")).toBeNull();
+    expect(menu().querySelector("[data-page-share], [data-page-comments], [data-page-edit], [data-page-annotate], [data-page-download-item]")).toBeNull();
+    expect(menu().querySelector("[data-page-versions]")).not.toBeNull();
+  });
+
+  it("removes the fallback frame when the artifact route refuses the read", async () => {
+    const id = "art_salesboard1";
+    summary = { ...summary, id, artifactPreview: true };
+    artifactDenied = true;
+    render({ pageId: id });
+    await flush();
+    expect(host.querySelector("iframe")).toBeNull();
+    expect(host.querySelector("[data-page-unavailable=gone]")).not.toBeNull();
   });
 
   it("the title pill renames on Enter, and Escape leaves the title as it was", async () => {
@@ -126,14 +171,13 @@ describe("the open page", () => {
       fitContent: async () => null,
       isAlwaysOnTop: async () => false,
       setAlwaysOnTop: async () => true,
-      onPointer: () => () => {},
     };
     try {
       render({ follow: true, onClose });
       await flush();
       expect(host.querySelector("[data-page-close]")).toBeNull();
       // the bar keeps its row and its other controls; nothing was disabled
-      expect(host.querySelector("[data-page-pin-bar]")).not.toBeNull();
+      expect(menu().querySelector("[data-page-pin-bar]")).not.toBeNull();
       expect(host.querySelector("[data-page-download]")).toBeNull();
       expect(host.querySelector("[data-page-title]")).not.toBeNull();
     } finally {
@@ -186,14 +230,6 @@ describe("the open page", () => {
 
 describe("top bar: chat toggle and download (#4099)", () => {
   const header = () => host.querySelector("[data-page-header]") as HTMLElement;
-  const rightButtons = () => [...header().querySelectorAll<HTMLElement>("button")].map((node) =>
-    node.hasAttribute("data-page-chat-toggle") ? "chat"
-      : node.hasAttribute("data-page-download") ? "download"
-        : node.hasAttribute("data-page-pin-bar") ? "pin"
-          : node.hasAttribute("data-page-share") ? "share"
-            : node.hasAttribute("data-page-more") ? "more"
-              : null).filter(Boolean);
-
   it("download is a row of the menu, not an icon of the bar, and saves the shown version (M-20261207-079)", async () => {
     const createObjectURL = vi.fn(() => "blob:page");
     const revokeObjectURL = vi.fn();
@@ -202,13 +238,11 @@ describe("top bar: chat toggle and download (#4099)", () => {
     render({});
     await flush();
     expect(header().querySelector("[data-page-download]")).toBeNull();
-    expect(rightButtons()).toEqual(["pin", "more", "share"]);
     act(() => (host.querySelector("[data-page-more]") as HTMLButtonElement).click());
     const items = [...document.querySelectorAll<HTMLButtonElement>("[data-page-download-item]")];
     expect(items).toHaveLength(1);
     expect(items[0].textContent).toContain(t("pages.download"));
-    expect(document.querySelector("[data-page-pin-bar-item]")).toBeNull();
-    expect([...document.querySelectorAll("[role=menuitem]")].some((node) => node.textContent?.includes(t("pages.pinToBar")) || node.textContent?.includes(t("pages.unpinFromBar")))).toBe(false);
+    expect(menu().querySelectorAll("[data-page-pin-bar]")).toHaveLength(1);
     await act(async () => { items[0].click(); });
     await flush();
     expect(calls.some((call) => call.path.endsWith("/api/pages/abcdefgh12345678/versions/1/export?theme=dark") && call.init?.method === "GET")).toBe(true);
@@ -222,23 +256,40 @@ describe("top bar: chat toggle and download (#4099)", () => {
     resetWebPanelsForTests();
     render({});
     await flush();
-    const pin = header().querySelector<HTMLButtonElement>("[data-page-pin-bar]")!;
+    const pin = menu().querySelector<HTMLButtonElement>("[data-page-pin-bar]")!;
     expect(pin).not.toBeNull();
-    expect(pin.getAttribute("aria-pressed")).toBe("false");
-    expect(pin.getAttribute("aria-label")).toBe(t("pages.pinToBar"));
+    expect(pin.getAttribute("aria-checked")).toBe("false");
+    expect(pin.textContent).toBe(t("pages.pinToBar"));
     act(() => pin.click());
     expect(latestWebPanels()).toEqual([{
       id: "panel-1",
       name: "Bilan",
       page: { pageId: "abcdefgh12345678", botId: "b1", threadId: "t1" },
     }]);
-    expect(pin.getAttribute("aria-pressed")).toBe("true");
-    act(() => pin.click());
+    const unpin = menu().querySelector<HTMLButtonElement>("[data-page-pin-bar]")!;
+    expect(unpin.getAttribute("aria-checked")).toBe("true");
+    expect(unpin.textContent).toBe(t("pages.unpinFromBar"));
+    act(() => unpin.click());
     expect(latestWebPanels()).toEqual([]);
     resetWebPanelsForTests();
   });
 
-  it("a narrow bar (390 px) still has one download row and no pin row (M-20261207-079)", async () => {
+  it("hides Pin when all slots are occupied", async () => {
+    const { setWebPanels } = await import("@/lib/web-panel-preferences");
+    const { MAX_WEB_PANELS } = await import("@/lib/web-panels");
+    setWebPanels(Array.from({ length: MAX_WEB_PANELS }, (_, i) => ({
+      id: `panel-${i + 1}`, name: `Report ${i}`, page: { pageId: `report00${i}`, botId: "b1", threadId: "t1" },
+    })));
+    try {
+      render({});
+      await flush();
+      expect(menu().querySelector("[data-page-pin-bar]")).toBeNull();
+    } finally {
+      act(() => setWebPanels([]));
+    }
+  });
+
+  it("a narrow bar (390 px) still has one download row and one pin row (M-20261207-079)", async () => {
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       return { width: this.hasAttribute("data-page-header") ? 390 : 0, height: 0, x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect;
     });
@@ -246,47 +297,45 @@ describe("top bar: chat toggle and download (#4099)", () => {
       render({});
       await flush();
       expect(header().querySelector("[data-page-download]")).toBeNull();
-      expect(header().querySelector("[data-page-pin-bar]")).not.toBeNull();
+      expect(header().querySelector("[data-page-pin-bar]")).toBeNull();
       act(() => (host.querySelector("[data-page-more]") as HTMLButtonElement).click());
       expect(document.querySelectorAll("[data-page-download-item]")).toHaveLength(1);
-      expect(document.querySelector("[data-page-pin-bar-item]")).toBeNull();
+      expect(menu().querySelectorAll("[data-page-pin-bar]")).toHaveLength(1);
     } finally {
       rect.mockRestore();
     }
   });
 
-  it("the chat toggle sits first at the right, says its state and calls back", async () => {
+  it("the chat toggle appears in Options, says its state and calls back", async () => {
     const onToggle = vi.fn();
     render({ chat: { open: false, onToggle } });
     await flush();
-    expect(rightButtons()).toEqual(["chat", "pin", "more", "share"]);
-    const toggle = header().querySelector<HTMLButtonElement>("[data-page-chat-toggle]")!;
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    expect(toggle.getAttribute("aria-label")).toBe(t("pages.showConversation"));
+    const toggle = menu().querySelector<HTMLButtonElement>("[data-page-chat-toggle]")!;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.textContent).toBe(t("pages.showConversation"));
     act(() => toggle.click());
     expect(onToggle).toHaveBeenCalledTimes(1);
     render({ chat: { open: true, onToggle } });
     await flush();
-    const pressed = header().querySelector<HTMLButtonElement>("[data-page-chat-toggle]")!;
-    expect(pressed.getAttribute("aria-pressed")).toBe("true");
-    expect(pressed.getAttribute("aria-label")).toBe(t("pages.hideConversation"));
+    const pressed = menu().querySelector<HTMLButtonElement>("[data-page-chat-toggle]")!;
+    expect(pressed.getAttribute("aria-checked")).toBe("true");
+    expect(pressed.textContent).toBe(t("pages.hideConversation"));
     // a narrow host can only cover: no toggle at all (hidden, not greyed),
     // but one still takes the conversation away if it is beside
     render({ chat: { open: false, disabled: true, onToggle } });
     await flush();
-    expect(header().querySelector("[data-page-chat-toggle]")).toBeNull();
-    expect(rightButtons()).toEqual(["pin", "more", "share"]);
+    expect(menu().querySelector("[data-page-chat-toggle]")).toBeNull();
     render({ chat: { open: true, disabled: true, onToggle } });
     await flush();
-    expect(header().querySelector<HTMLButtonElement>("[data-page-chat-toggle]")!.disabled).toBe(false);
+    expect(menu().querySelector<HTMLButtonElement>("[data-page-chat-toggle]")!.disabled).toBe(false);
   });
 
   it("a page with no conversation beside it (its own window) has no chat toggle", async () => {
     render({ follow: true });
     await flush();
-    expect(header().querySelector("[data-page-chat-toggle]")).toBeNull();
+    expect(menu().querySelector("[data-page-chat-toggle]")).toBeNull();
     expect(header().querySelector("[data-page-download]")).toBeNull();
-    expect(header().querySelector("[data-page-pin-bar]")).not.toBeNull();
+    expect(menu().querySelector("[data-page-pin-bar]")).not.toBeNull();
   });
 });
 
@@ -315,23 +364,18 @@ describe("page Full screen (#2043)", () => {
     delete (window as { ogb?: unknown }).ogb;
   });
 
-  it("keeps Full screen in the page toolbar next to Share", async () => {
+  it("keeps Full screen and Share together in Options (D-20261211-020)", async () => {
     render({});
     await flush();
-    const button = host.querySelector<HTMLButtonElement>("[data-page-fullscreen]");
-    const share = host.querySelector("[data-page-share]");
-    const frame = host.querySelector("[data-page-viewer-frame]");
-    expect(button).not.toBeNull();
-    expect(share).not.toBeNull();
-    expect(button!.parentElement).toBe(share!.parentElement);
-    expect(frame?.contains(button) ?? false).toBe(false);
+    expect(menu().querySelector("[data-page-fullscreen]")).not.toBeNull();
+    expect(menu().querySelector("[data-page-share]")).not.toBeNull();
   });
 
   it("asks the OS for full screen during the click and toggles the label", async () => {
     render({});
     await flush();
-    const button = () => host.querySelector<HTMLButtonElement>("[data-page-fullscreen]")!;
-    expect(button().getAttribute("aria-pressed")).toBe("false");
+    const button = () => menu().querySelector<HTMLButtonElement>("[data-page-fullscreen]")!;
+    expect(button().getAttribute("aria-checked")).toBe("false");
     let duringClick = false;
     let requestedDuringClick = false;
     requestFullscreen.mockImplementation(async function (this: Element) {
@@ -345,7 +389,7 @@ describe("page Full screen (#2043)", () => {
       duringClick = false;
     });
     expect(requestedDuringClick).toBe(true);
-    expect(button().getAttribute("aria-pressed")).toBe("true");
+    expect(button().getAttribute("aria-checked")).toBe("true");
     await act(async () => { button().click(); });
     expect(exitFullscreen).toHaveBeenCalled();
   });
@@ -365,18 +409,31 @@ describe("page Full screen (#2043)", () => {
     } as unknown as Window["ogb"];
     render({});
     await flush();
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-fullscreen]")!.click(); });
+    const fullscreen = menu().querySelector<HTMLButtonElement>("[data-page-fullscreen]")!;
+    await act(async () => { fullscreen.click(); });
     expect(set).toHaveBeenCalledWith(true);
     expect(requestFullscreen).not.toHaveBeenCalled();
     await act(async () => { for (const listener of listeners) listener(true); });
-    expect(host.querySelector<HTMLButtonElement>("[data-page-fullscreen]")!.getAttribute("aria-pressed")).toBe("true");
+    const exit = menu().querySelector<HTMLButtonElement>("[data-page-fullscreen]")!;
+    expect(exit.getAttribute("aria-checked")).toBe("true");
+    await act(async () => { exit.click(); });
+    await act(async () => { for (const listener of listeners) listener(false); });
+    // A previous OS exit must not clear the next mode before its own
+    // asynchronous fullscreen confirmation arrives.
+    const present = menu().querySelector<HTMLButtonElement>("[data-page-present]")!;
+    await act(async () => { present.click(); });
+    expect(host.querySelector("[data-page-mode]")?.getAttribute("data-page-mode")).toBe("present");
+    await act(async () => { for (const listener of listeners) listener(true); });
+    await act(async () => { for (const listener of listeners) listener(false); });
+    expect(host.querySelector("[data-page-mode]")).toBeNull();
   });
 
   it("Escape does not close the page while OS full screen is on", async () => {
     const onClose = vi.fn();
     render({ onClose });
     await flush();
-    await act(async () => { host.querySelector<HTMLButtonElement>("[data-page-fullscreen]")!.click(); });
+    const fullscreen = menu().querySelector<HTMLButtonElement>("[data-page-fullscreen]")!;
+    await act(async () => { fullscreen.click(); });
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });

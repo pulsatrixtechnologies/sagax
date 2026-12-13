@@ -426,7 +426,7 @@ export function GoalRunHeaderChip({ run, onShow }: { run: GroupGoalRunCardData; 
       onClick={onShow}
       title={run.goal}
       aria-label={t("goalRun.chip.aria", { turns })}
-      className="inline-flex h-7 max-w-[14rem] items-center gap-1.5 rounded-full border-[0.5px] border-hairline-weak bg-elevated px-2.5 text-[12px] text-ink transition-colors duration-[120ms] hover:bg-elevated-hover"
+      className="inline-flex h-7 max-w-[14rem] items-center gap-1.5 rounded-full border-[0.5px] border-hairline-weak bg-elevated px-2.5 text-[12px] text-ink transition-colors duration-micro hover:bg-elevated-hover"
     >
       <Target size={13} aria-hidden="true" className="shrink-0 text-accent" />
       <span className="truncate">{t("goalRun.chip.label")}</span>

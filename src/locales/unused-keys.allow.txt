@@ -129,7 +129,7 @@ chat.export.heading
 chat.export.menuAria
 chat.find
 chat.findShortcut
-chat.header.private
+# chat.header.private left this list on 2026-12-11: the call gallery reads it.
 chat.loadEarlier
 chat.more
 chat.run.showSteps
@@ -731,7 +731,7 @@ voice.grok.missingKey
 voice.grok.ready
 voice.grok.sharedKey
 voiceMode.collapse
-voiceMode.expand
+# voiceMode.expand left this list on 2026-12-11: the reduced call pill reads it.
 whop.disconnect
 whop.otherAppsSetup
 worksOn.browserTitle

@@ -2,7 +2,8 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { orgStateLabel, type OrgState } from "@/lib/team-map-format";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { BotAvatar } from "../Avatar";
 
 /** The small state dot on a bot's avatar: working pulses, waiting is orange,
@@ -16,7 +17,7 @@ export function StateDot({ state, ring = "var(--color-card)" }: { state: OrgStat
 
 /** The model's name the way the old card said it (Auto says so). */
 export function useModelLabel(bot: Bot): string {
-  const { state } = useStore();
+  const state = useStoreFields("instances");
   const instance = state.instances.find((item) => item.instanceId === bot.modelSelection.instanceId);
   if (bot.modelSelection.auto === true) return t("model.auto.label");
   return instance?.models.options.find((item) => item.id === bot.modelSelection.model)?.label ?? bot.modelSelection.model;
@@ -24,7 +25,7 @@ export function useModelLabel(bot: Bot): string {
 
 export function OrgBotAvatar({ bot, size, state, lead, ring }: { bot: Bot; size: number; state: OrgState; lead?: boolean; ring?: string }) {
   return (
-    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
+    <span data-morph-image="" className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
       <BotAvatar bot={bot} size={size} primary={lead} primaryRingClassName="ring-card" motion="none" motionKey={0} animated={false} />
       <span className="absolute -bottom-0.5 -right-0.5"><StateDot state={state} ring={ring} /></span>
     </span>
@@ -68,7 +69,7 @@ export function OrgCard({ bot, state, lead = false, arrangeable = false, selecte
       <OrgBotAvatar bot={bot} size={lead ? 36 : 28} state={state} lead={lead} />
       <span className="min-w-0 flex-1 leading-4">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-[13px] font-medium text-ink">{bot.name}</span>
+          <span data-morph-title="" className="truncate text-[13px] font-medium text-ink">{bot.name}</span>
           {lead && <span className="text-[11px] text-ink-tertiary">{t("teamMap.org.lead")}</span>}
           {state === "waiting" && <span className="ml-auto shrink-0 text-[11px] font-medium text-warning">{t("teamMap.org.needsYou")}</span>}
         </span>

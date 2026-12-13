@@ -39,6 +39,7 @@ import {
   type InboxApproval,
   type InboxBulkRefusal,
   type InboxHeldSignal,
+  type InboxLostAccess,
   type InboxPayload,
 } from "../../shared/approvals-inbox.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
@@ -98,6 +99,10 @@ export interface ApprovalsInboxDeps {
   /** #4233: the person read what was held up to `upTo` (ms): cleared. How
    * many were. */
   readHeld?(auth: RequestAuth, viewer: InboxViewer, upTo: number): number;
+  /** [D-20261211-016] The viewer's bots whose engine access is refused
+   * (server/engines/lost-engine-access.ts): the Inbox says each once, as a
+   * notice. Theirs alone: nobody else's row is ever returned. */
+  lostAccess?(auth: RequestAuth, viewer: InboxViewer): InboxLostAccess[];
   /** The clock of the waiting items' age (tests). */
   now?: () => number;
 }
@@ -162,7 +167,9 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       for (const row of deps.pending(auth, viewer)) {
         (ignored.has(row.key) ? hidden : active).push(row);
       }
-      if (countOnly) return json(res, 200, { count: active.length });
+      // [D-20261211-016] with the count the bell polls, so the notice needs no request of its own
+      const lostAccess = deps.lostAccess?.(auth, viewer) ?? [];
+      if (countOnly) return json(res, 200, { count: active.length, ...(lostAccess.length ? { lostAccess } : {}) });
       const pending = active.slice(0, 500);
       const payload: InboxPayload = {
         pending,
@@ -176,6 +183,7 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       // when the person has no brief; the brief takes what is still there
       const held = deps.held?.(auth, viewer) ?? [];
       if (held.length) payload.held = held;
+      if (lostAccess.length) payload.lostAccess = lostAccess;
       // #3512: what waits on the person, read from the same rows (the pinned
       // row asks for one bot's): Today, the pinned row and the connector's
       // list count the same items. #3543: each with its message, so the

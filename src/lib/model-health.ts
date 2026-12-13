@@ -15,6 +15,8 @@
 // policy, something pays for its turns (signed in, a valid key, or on an
 // organization server a connected engine), and, for a local model, the
 // engine can run it. A signed-out engine keeps its local models.
+import { codexCatalogModelId } from "../../shared/codex-model-id";
+import { isComputerRowId } from "../../shared/local-model-engines";
 import { isModelServerOption } from "../../shared/model-server-option";
 import { needsSignIn } from "@/lib/engine-sign-in";
 import { orgEngineState } from "@/lib/model-payers";
@@ -65,13 +67,21 @@ export function signInRequired(instance: InstanceInfo | undefined, context: Heal
 }
 
 function isLocalOption(option: Option, orgMode: boolean, localIds: ReadonlySet<string>): boolean {
-  return localIds.has(option.id) || Boolean(option.custom && option.id.includes("::") && !orgMode);
+  return localIds.has(option.id) || Boolean(option.custom && isComputerRowId(option.id) && !orgMode);
+}
+
+/** Resolve a saved Codex id against the catalog, including catalogs that still send the qualified row. */
+export function catalogModelId(instance: InstanceInfo | undefined, modelId: string): string {
+  if (instance?.driverKind !== "codex") return modelId;
+  const canonical = codexCatalogModelId(modelId);
+  return canonical !== modelId && instance.models.options.some((option) => option.id === canonical) ? canonical : modelId;
 }
 
 /** Whether this model of this engine can run a turn now. */
 export function modelUsable(instance: InstanceInfo, modelId: string, context: HealthContext): boolean {
   if (!engineRuns(instance, context)) return false;
-  const option = instance.models.options.find((candidate) => candidate.id === modelId);
+  const id = catalogModelId(instance, modelId);
+  const option = instance.models.options.find((candidate) => candidate.id === id);
   if (!option) return false;
   const localRows = localModelRows(instance.models.options, context.orgMode);
   const localIds = new Set(localRows.map((row) => row.id));

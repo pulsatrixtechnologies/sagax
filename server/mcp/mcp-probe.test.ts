@@ -58,6 +58,30 @@ describe("custom MCP probe", () => {
     });
   });
 
+  it("lists a command whose tools/list answer carries U+2028 and U+2029 as one frame", async () => {
+    // #6093: the probe reads through the shared frame reader, which splits on
+    // "\n" only. A reader that also ended a line at either separator would
+    // cut this answer in three and never see a complete tools/list.
+    const separator = " ";
+    const paragraph = " ";
+    // Keep the fixture name neutral so it needs no term exception.
+    const dir = mkdtempSync(join(tmpdir(), "probe-sep-"));
+    try {
+      writeFileSync(join(dir, "tools.json"), JSON.stringify([{
+        name: "sep_notes",
+        description: `first${separator}second${paragraph}third`,
+        inputSchema: { type: "object", properties: {} },
+      }]));
+      const result = await probeMcpServer({
+        command: process.execPath,
+        args: ["--experimental-strip-types", fakeServer],
+        env: { FAKE_MCP_TOOLS_FILE: join(dir, "tools.json") },
+        enabled: false,
+      }, 2_000);
+      expect(result).toEqual({ ok: true, tools: [{ name: "sep_notes", description: `first${separator}second${paragraph}third` }] });
+    } finally { await removeTempDir(dir); }
+  });
+
   it("times out a server that never completes initialization", async () => {
     await expect(probeMcpServer({
       command: process.execPath,
@@ -295,7 +319,7 @@ describe("remote MCP probe", () => {
       }
     });
 
-    // port of OpenMausBot #5105
+    // port of upstream
     describe("a server that answers an unknown tool before it asks who is calling, as Gmail's MCP server does", () => {
       const read = { name: "get_thread", annotations: { readOnlyHint: true, destructiveHint: false }, inputSchema: { type: "object", required: ["threadId"] } };
       const asked = { tryReadOnlyTool: true };
@@ -573,6 +597,82 @@ describe("remote MCP probe", () => {
         .resolves.toEqual({ ok: true, tools: [{ name: "read_[redacted]", description: "before [redacted] after" }] });
     } finally {
       await fake.close();
+    }
+  });
+
+  /** Answers each request with HTTP 400 and the JSON-RPC error `refusal` gives for it, or normally when it gives none:
+   * initialize with the revision it was offered, tools/list with the tools. */
+  async function strictServer(refusal: (frame: { method?: string; params?: { protocolVersion?: string } }, revision: string | undefined) => unknown) {
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; }).on("end", () => {
+        const frame = JSON.parse(body || "{}") as { id?: unknown; method?: string; params?: { protocolVersion?: string } };
+        if (frame.method?.startsWith("notifications/")) return void res.writeHead(202).end();
+        const error = refusal(frame, req.headers["mcp-protocol-version"] as string | undefined);
+        const result = frame.method === "initialize"
+          ? { protocolVersion: frame.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "strict", version: "1" } }
+          : { tools };
+        res.writeHead(error ? 400 : 200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: frame.id ?? null, ...(error ? { error } : { result }) }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`, close: () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }) };
+  }
+
+  it("connects to a server that accepts only the 2025-11-25 revision", async () => {
+    const strict = await strictServer((frame, revision) => ((frame.method === "initialize" ? frame.params?.protocolVersion : revision) === "2025-11-25"
+      ? null : { code: -32022, message: "Unsupported protocol version", data: { supported: ["2025-11-25"] } }));
+    try {
+      await expect(probeMcpServer({ type: "http", url: strict.url, headers: { Authorization: "Bearer tok-strict" }, enabled: false }, 2_000))
+        .resolves.toEqual({ ok: true, tools });
+    } finally {
+      await strict.close();
+    }
+  });
+
+  it("says what the server answered with a refused request, with nothing configured left in it", async () => {
+    const key = "plum-header-key-41", short = "qz7k2m", tiny = "k7q";
+    let said = `Bad request for ${key}`;
+    const strict = await strictServer((frame) => (frame.method === "initialize" ? null : { code: -32022, message: said, data: { supported: ["2025-11-25"] } }));
+    try {
+      const refused = await probeMcpServer({ type: "http", url: strict.url, headers: { Authorization: `Bearer ${key}` }, enabled: false }, 2_000);
+      expect(refused).toEqual({ ok: false, error: "The server answered HTTP 400: Bad request for [redacted] (supported: 2025-11-25)" });
+
+      said = `Refused\n  the   credential ${short}`;
+      const shortKey = await probeMcpServer({ type: "http", url: strict.url, headers: { Authorization: `Bearer ${short}` }, enabled: false }, 2_000);
+      expect(shortKey, "a short key after its scheme is hidden too, on one line").toEqual({ ok: false, error: "The server answered HTTP 400: Refused the credential [redacted] (supported: 2025-11-25)" });
+
+      said = `Refused the fixture header ${tiny}`;
+      const tinyHeader = await probeMcpServer({ type: "http", url: strict.url, headers: { "X-Fixture": tiny }, enabled: false }, 2_000);
+      expect(tinyHeader, "a three-character header is hidden too").toEqual({ ok: false, error: "The server answered HTTP 400: Refused the fixture header [redacted] (supported: 2025-11-25)" });
+
+      said = `${"x".repeat(230)} ${key}`;
+      const long = await probeMcpServer({ type: "http", url: strict.url, headers: { Authorization: `Bearer ${key}` }, enabled: false }, 2_000);
+      expect(long.ok).toBe(false);
+      if (!long.ok) {
+        expect(long.error, "hidden before it is cut short").not.toContain("plum");
+        expect(long.error).toContain("x".repeat(200));
+        expect(long.error.length).toBeLessThan(300);
+      }
+    } finally {
+      await strict.close();
+    }
+  });
+
+  it("keeps the refused keys verdict when time runs out while the refusal's body is still arriving", async () => {
+    const server = createServer((_req, res) => {
+      res.writeHead(403, { "content-type": "application/json" });
+      res.write("{\"error\":\"forbidden");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`;
+      await expect(probeMcpServer({ type: "http", url, headers: { "X-Api-Key": "k" }, enabled: false }, 150)).resolves.toEqual({
+        ok: false, error: "The server didn't accept the keys (HTTP 403). Check the header values.", reason: "keys", status: 403,
+      });
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 });

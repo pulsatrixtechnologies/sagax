@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BellRing, KeyRound, Lock, Mail, MessageCircle, Plug, ServerCog, Trash2 } from "lucide-react";
 
-import { useStore, type Bot, type BotSettingsSection } from "@/state/store";
+import { type Bot, type BotSettingsSection } from "@/state/store";
+import { useStoreDispatch, useStoreFields, useStoreCommands } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -118,7 +119,7 @@ export function ChannelsCard({ bot, slackUrl, open, onOpen }: {
   open: Channel | null;
   onOpen: (channel: Channel | null) => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [mail] = useBotInboundMailState(bot.id);
   const [reach] = useReachMe(bot.id);
   const [messages, setMessages] = useState<MessagesSetupStatus | null | undefined>(undefined);
@@ -207,8 +208,10 @@ export function ChannelsCard({ bot, slackUrl, open, onOpen }: {
               data-bot-profile-action="messages"
               aria-haspopup="dialog"
               onClick={() => {
-                // Connect apps' own window, over this page (#4420, #4470)
-                dispatch({ type: "togglePlugins", open: true, surface: "apps", inProfile: true });
+                // Connect apps' own window, over this page (#4420, #4470), on the
+                // Messages page ([M-20261211-003]: by the link itself, so a window
+                // not open yet lands there too; the event moves an open one)
+                dispatch({ type: "togglePlugins", open: true, surface: "apps", inProfile: true, page: "mac-messages" });
                 window.dispatchEvent(new CustomEvent("sagax:open-mac-messages"));
               }}
               className={cn(PILL, "shrink-0")}
@@ -259,7 +262,9 @@ export function AccountsCard({ bot, derived, vault }: {
   /** this viewer manages the bot's shared vault (teamVaultOffered) */
   vault: boolean;
 }) {
-  const { state, dispatch, flushBotPatches } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
+  const { flushBotPatches } = useStoreCommands();
   const { data, error, loading, reload } = useBotCapabilities(bot.id);
   const { servers, error: serversError, refresh } = useMcpServers();
   const logins = useTeamBotVault(bot.id, vault);

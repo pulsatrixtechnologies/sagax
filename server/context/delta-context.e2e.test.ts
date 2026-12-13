@@ -896,7 +896,7 @@ it.each(["SIGTERM", "SIGKILL"] as const)("runs each teammate turn a restart cut 
       expect(rows.filter((name: string) => name.startsWith("error:")), botId).toEqual([]);
     }
     // A person's own turn (#794) is a root the runtime holds since the
-    // OpenMausBot 0.1.107 sync (#2204): a quit, an update or a crash, it runs
+    // upstream 0.1.107 sync (#2204): a quit, an update or a crash, it runs
     // once more at the next start, in its own conversation, which says so.
     // Only a quit or update can say first why it stopped (a crash or
     // Windows' kill writes nothing). The lines are all it adds: no unread

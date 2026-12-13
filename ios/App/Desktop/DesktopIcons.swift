@@ -15,7 +15,7 @@ enum DesktopIcon: String, CaseIterable {
     // the bot panel (I4b)
     case panelRight, squareTerminal, activity, calendarClock, fileText
     // the sidebar footer's gamertag (I2b)
-    case trophy, tabletSmartphone, archive, x, command, check
+    case trophy, archive, x, command, check
     // the sidebar foot's Capabilities button (SidebarFoot.tsx AppsGridIcon), the composer's Model row
     case appsGrid, brain
     // the account menu of 2026-10-28 (Usage ›, Help ›, Tools ›)
@@ -154,7 +154,6 @@ enum DesktopIcon: String, CaseIterable {
             "M6 18a4 4 0 0 1-2-7.464", "M6.003 5.125a4 4 0 0 0-2.526 5.77",
         ]
         case .archive: [Self.rect(2, 3, 20, 5, 1), "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "M10 12h4"]
-        case .tabletSmartphone: [Self.rect(3, 8, 10, 14, 2), "M5 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2h-2.4", "M8 18h.01"]
         case .trophy: [
             "M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978",
             "M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978",
@@ -230,7 +229,6 @@ enum DesktopIcon: String, CaseIterable {
         case .eye: "eye"
         case .panelRight: "sidebar.right"
         case .trophy: "trophy"
-        case .tabletSmartphone: "ipad.and.iphone"
         case .archive: "archivebox"
         case .x: "xmark"
         case .command: "command"

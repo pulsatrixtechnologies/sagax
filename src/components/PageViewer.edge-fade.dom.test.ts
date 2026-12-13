@@ -130,7 +130,7 @@ describe("an app opened as a page has a bot chat's fades (M-20261207-049)", () =
   it("a side panel's first line starts past the bar's fade", async () => {
     await render();
     act(() => host.querySelector<HTMLButtonElement>("[data-page-more]")!.click());
-    const comments = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent?.startsWith(t("pages.comments.title")));
+    const comments = [...document.querySelectorAll<HTMLElement>("[data-page-comments]")].find((item) => item.textContent?.startsWith(t("pages.comments.title")));
     act(() => comments!.click());
     await flush();
     const side = host.querySelector<HTMLElement>("[data-page-side]")!;
@@ -142,7 +142,6 @@ describe("an app opened as a page has a bot chat's fades (M-20261207-049)", () =
   it("in a window of its own the bar stays a row above the app, with its hairline and no fade (M-20261207-027)", async () => {
     window.artifactWindowSelf = {
       fitContent: async () => null,
-      onPointer: () => () => {},
       isAlwaysOnTop: async () => false,
       setAlwaysOnTop: async () => true,
     } as unknown as NonNullable<typeof window.artifactWindowSelf>;

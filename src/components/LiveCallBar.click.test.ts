@@ -100,3 +100,28 @@ describe("LiveCallBar's notice button", () => {
     expect(openInBrowser).not.toHaveBeenCalled();
   });
 });
+
+// A suspended page drops local call audio. A hidden tab can lose its lock.
+it("renews the local call lock on return and releases it on teardown", async () => {
+  const release = vi.fn(async () => {});
+  const lock = { release, released: false };
+  const request = vi.fn(async () => lock);
+  vi.stubGlobal("navigator", { wakeLock: { request } });
+  try {
+    configureLiveMedia({
+      getUserMedia: microphone, createPeer: peer, capabilities: onServerPage,
+      request: vi.fn(async () => ({ call, transport: { type: "webrtc", sdp: "answer" } })) as never,
+    });
+    await startLiveCall({ botId: bot.id, threadId: bot.threadId });
+    render();
+    await Promise.resolve();
+    expect(request).toHaveBeenCalledExactlyOnceWith("screen");
+    lock.released = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(request).toHaveBeenCalledTimes(2);
+    flushSync(() => root.render(null));
+    await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

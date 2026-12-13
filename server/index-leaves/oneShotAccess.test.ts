@@ -2,8 +2,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { resolveEngineAccess } from "../engines/engine-credentials.ts";
+import { createOneShotSignIn } from "../engines/one-shot-sign-in.ts";
 import { createBotOneShotAccess, createOrgTurnAccess } from "./orgTurnAccess.ts";
 import { createSafetyReviewer } from "./safetyReviewer.ts";
+import { createWithPiModelServers } from "./withPiModelServers.ts";
 
 class EngineAccessLost extends Error {
   readonly refusal: unknown;
@@ -80,6 +82,28 @@ describe("a bot's one-shot account (#3519)", () => {
     // the person's sign-in marked expired: the turn's next step serves (here the organization's key)
     const expired = orgHost({ personExpired: true });
     expect((await createBotOneShotAccess(() => expired.host)(bot, instance)).access?.via).toBe("org-key");
+  });
+
+  // D-20261210-017: the server's step for pi model servers is async. A
+  // one-shot that kept its result unawaited handed the driver a pending value
+  // for its access, so every background call ran on this server's own expired
+  // sign-in folder instead of the person's (the turn awaited it and worked).
+  it("hands the call the account itself, through the server's own async pi step", async () => {
+    const { host } = orgHost();
+    const real = { ...host, withPiModelServers: createWithPiModelServers(() => host) };
+    const signIn = createOneShotSignIn({
+      account: (one: typeof bot, engine: typeof instance) => createBotOneShotAccess(() => real)(one, engine),
+      verdict: () => ({ kind: "other" }),
+      signInRefusal: () => null,
+      renew: async () => false,
+      log: () => {},
+    });
+    const seen: unknown[] = [];
+    await expect(signIn.run(bot, instance, async (access) => { seen.push(access); return "written"; })).resolves.toBe("written");
+    expect(seen[0]).not.toBeInstanceOf(Promise);
+    expect(seen[0]).toMatchObject({ via: "subscription", claudeConfigDir: "/data/principals/p1/claude" });
+    // the turn resolves the same account, as before
+    expect(await createOrgTurnAccess(() => real)("thread-1", bot, instance, { origin: "person", principalId: "p1" }, "claude-sonnet")).toEqual(seen[0]);
   });
 
   it("is the instance's own configuration on a solo server, as a solo turn", async () => {

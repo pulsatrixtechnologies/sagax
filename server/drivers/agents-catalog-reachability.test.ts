@@ -93,12 +93,15 @@ describe("reachability guard: an engine's own web search (2026-10-28)", () => {
 });
 
 describe("reachability guard: the turns a person really has", () => {
-  it("offers propose_page in a person's direct chat and routines, for every role, never in a room", () => {
+  // M-20261210-003 (the room case asserted propose_page absent): save_artifact
+  // left the list, and a page made in a room is propose_page, kept by the
+  // page store, private to whoever asked; its description says so there.
+  it("offers propose_page in a person's direct chat, routines and rooms, for every role", () => {
     for (const role of Object.values(ROLES)) {
       expect(names({ ...TURNS.direct, ...role })).toContain("propose_page");
       expect(names({ ...TURNS["direct-card"], ...role })).toContain("propose_page");
       expect(names({ ...TURNS.routine, ...role })).toContain("propose_page");
-      expect(names({ ...TURNS.room, ...role })).not.toContain("propose_page");
+      expect(names({ ...TURNS.room, ...role })).toContain("propose_page");
     }
   });
 
@@ -156,8 +159,9 @@ describe("reachability guard: a teammate one hop away (ask_bot, delegate_bot, ag
   // hop are gone, the one stop against chains and loops.
   const PEER_TOOLS = ["ask_bot", "delegate_bot", "check_delegation", "wait_delegation", "coordinate_bots", "send_to_bot",
     "list_room_targets", "start_thread", "route_message", "send_prompt", "await_turn", "create_agent", "delete_agent"];
+  // M-20261210-003: list_pages in place of save_artifact, which left the list
   const KEPT = ["memory_update", "memory_log", "attach_file", "propose_page", "show_widget", "make_video", "session_search",
-    "save_artifact", "request_credential", "list_bots"];
+    "list_pages", "request_credential", "list_bots"];
 
   it("keeps the teammate's own tools for every role", () => {
     for (const role of Object.values(ROLES)) {

@@ -22,6 +22,16 @@ public enum ReleaseNotes {
         return english.isEmpty ? french : english
     }
 
+    /// The text the notes page hands to Markdown. Same strip as the desktop
+    /// notes window: HTML comments (`<!-- ... -->`) come out, then the ends
+    /// are trimmed. Foundation's Markdown would otherwise show the date line
+    /// and an "à la une" block as text.
+    public static func shown(_ markdown: String, language: String) -> String {
+        section(markdown, language: language)
+            .replacingOccurrences(of: #"<!--[\s\S]*?-->"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Numeric version order ("0.4.10" after "0.4.9").
     public static func compare(_ a: String, _ b: String) -> ComparisonResult {
         let left = a.split(separator: ".").map { Int($0) ?? 0 }

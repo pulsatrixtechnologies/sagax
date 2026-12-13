@@ -9,7 +9,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { clearWritingLive, resetWritingLive, setWritingLive } from "@/lib/writing-live";
-import { StreamingPreview } from "@/state/store";
+import { BotEditorStore, StreamingPreview, type useStore } from "@/state/store";
+import { initialState, type Bot, type Group } from "@/state/store/model";
 import { LiveReply } from "./LiveReply";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -109,5 +110,69 @@ describe("LiveReply with declared writing phases", () => {
     draw();
     act(() => setWritingLive("th_other", [{ label: "Draft", state: "active" }, { label: "Polish", state: "waiting" }]));
     expect(host.querySelector("[data-live-writing]")).toBeNull();
+  });
+
+  it("clears an empty phase bubble when the thread stops being busy", () => {
+    const phases = [{ label: "Draft", state: "active" as const }, { label: "Polish", state: "waiting" as const }];
+    const mount = (busy: boolean) => {
+      const bot = {
+        id: "b1", threadId: THREAD, name: "Dev", color: "green", notifications: true, unread: false,
+        busy, activity: busy ? "working" : "idle", hasMore: false, messages: [],
+        modelSelection: { instanceId: "x", model: "m" },
+        tasks: [{ threadId: THREAD, title: "Chat", createdAt: 1, busy, activity: busy ? "working" : "idle" }],
+      } as unknown as Bot;
+      const value = {
+        state: { ...initialState, hydrated: true, bots: [bot], selectedId: "b1", activeView: "chat" },
+        dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
+      } as unknown as ReturnType<typeof useStore>;
+      act(() => root.render(createElement(BotEditorStore, {
+        value,
+        children: createElement(StreamingPreview, { streaming: {} }, createElement(LiveReply, { threadId: THREAD, botId: "b1" })),
+      })));
+    };
+    mount(true);
+    act(() => setWritingLive(THREAD, phases));
+    expect(host.querySelector("[data-live-writing]")).toBeTruthy();
+    expect(host.querySelector("[data-writing-words]")).toBeNull();
+    // the turn's end never arrived: the thread going idle takes the bubble and its clock away
+    mount(false);
+    expect(host.querySelector("[data-live-reply]")).toBeNull();
+    mount(true);
+    expect(host.querySelector("[data-live-reply]")).toBeNull();
+    // a room's thread does the same, and another conversation's phases stay
+    act(() => setWritingLive("th_other", phases));
+    const room = (working: boolean) => {
+      const value = {
+        state: {
+          ...initialState, hydrated: true, bots: [], activeView: "group", selectedId: "g1",
+          groups: [{
+            id: "g1", threadId: THREAD, working, busyBotId: working ? "b1" : undefined,
+            tasks: [{ threadId: THREAD, title: "Chat", working, busyBotId: working ? "b1" : undefined }],
+          } as unknown as Group],
+        },
+        dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
+      } as unknown as ReturnType<typeof useStore>;
+      act(() => root.render(createElement(BotEditorStore, {
+        value,
+        children: createElement(StreamingPreview, { streaming: {} }, createElement(LiveReply, { threadId: THREAD, botId: "b1" })),
+      })));
+    };
+    act(() => setWritingLive(THREAD, phases));
+    room(true);
+    expect(host.querySelector("[data-live-writing]")).toBeTruthy();
+    room(false);
+    expect(host.querySelector("[data-live-reply]")).toBeNull();
+    const other = {
+      state: {
+        ...initialState, hydrated: true, bots: [], activeView: "group", selectedId: "g1",
+        groups: [{ id: "g1", threadId: "th_other", working: true, busyBotId: "b1", tasks: [{ threadId: "th_other", title: "Other", working: true, busyBotId: "b1" }] } as unknown as Group],
+      },
+      dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
+    } as unknown as ReturnType<typeof useStore>;
+    act(() => root.render(createElement(BotEditorStore, {
+      value: other,
+      children: createElement(StreamingPreview, { streaming: {} }, createElement(LiveReply, { threadId: "th_other", botId: "b1" })),
+    })));
+    expect(host.querySelector("[data-live-writing]")).toBeTruthy();
   });
 });

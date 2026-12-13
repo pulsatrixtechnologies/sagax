@@ -227,8 +227,11 @@ describe("agents catalog budget strategy (#1703)", () => {
       ["watch shape", /kind:\\"watch\\", source:\{type: files\|command\|tool/],
       ["act_as empty string is own access", /\\"\\" = own access/],
     ];
+    // M-20261210-003: save_artifact and update_artifact left the list; a page
+    // that refreshes itself is propose_page with a source, which teaches the
+    // same rules (its sandbox line says "Sandboxed, no network").
     const ARTIFACT_RULES: Array<[string, RegExp]> = [
-      ["no network, strict CSP", /no network \(strict CSP\)/],
+      ["no network", /Sandboxed, no network/],
       ["window.sagax.data", /window\.sagax\.data/],
       ["window.sagax.onData", /window\.sagax\.onData/],
       ["tool source shape", /\{kind:\\"tool\\",tool,args\}/],
@@ -240,7 +243,7 @@ describe("agents catalog budget strategy (#1703)", () => {
       const tools = widest();
       for (const [name, rules] of [
         ["propose_routine", ROUTINE_RULES], ["propose_routine_action", ROUTINE_RULES],
-        ["save_artifact", ARTIFACT_RULES], ["update_artifact", ARTIFACT_RULES],
+        ["propose_page", ARTIFACT_RULES],
       ] as const) {
         const alone = JSON.stringify(tool(tools, name));
         for (const [rule, pattern] of rules) expect(alone, `${name}: ${rule}`).toMatch(pattern);

@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { isComputerModel } from "../../shared/model-provider.ts";
 import { CodexDriver } from "./codex.ts";
 import {
   decodeCodexSelection,
@@ -65,6 +66,15 @@ describe("decodeCodexSelection", () => {
     expect(decodeCodexSelection("omlx::Demo-Taggable-Chat:reasoning")).toEqual({
       model: "Demo-Taggable-Chat:reasoning",
       modelProvider: "omlx",
+    });
+  });
+
+  it("still resolves a stored built-in provider id from before as that cloud provider", () => {
+    const stored = encodeCodexSelection(OFFICIAL_CODEX_PROVIDER, "gpt-unlisted-demo");
+    expect(decodeCodexSelection(stored)).toEqual(decodeCodexSelection("gpt-unlisted-demo"));
+    expect(decodeCodexSelection(stored)).toEqual({
+      model: "gpt-unlisted-demo",
+      modelProvider: OFFICIAL_CODEX_PROVIDER,
     });
   });
 });
@@ -259,6 +269,44 @@ base_url = "http://127.0.0.1:9/v1"
     expect(catalog.options.map((option) => option.id)).not.toContain(
       encodeCodexSelection("omlx", "relative-home-model"),
     );
+  });
+
+  it("writes an unlisted model of the built-in cloud provider as a bare id", async () => {
+    const home = scratchHome({
+      "config.toml": `
+model_provider = "openai"
+model = "gpt-unlisted-demo"
+
+[model_providers.azure]
+name = "Azure demo"
+base_url = "https://cloud.example/v1"
+`,
+      "azure.config.toml": `
+model_provider = "azure"
+model = "demo-azure-chat"
+`,
+    });
+
+    const catalog = await readCodexModelCatalog({ HOME: home }, async () => {
+      throw new Error("live probe should not be required");
+    });
+
+    const bare = catalog.options.find((option) => option.id === "gpt-unlisted-demo");
+    const azure = catalog.options.find((option) => option.id === encodeCodexSelection("azure", "demo-azure-chat"));
+    expect(catalog.default).toBe("gpt-unlisted-demo");
+    expect(bare).toMatchObject({ id: "gpt-unlisted-demo", custom: true });
+    expect(catalog.options.some((option) => option.id === encodeCodexSelection("openai", "gpt-unlisted-demo"))).toBe(false);
+    expect(azure).toMatchObject({ id: encodeCodexSelection("azure", "demo-azure-chat"), custom: true });
+    expect(isComputerModel(bare!)).toBe(false);
+    expect(isComputerModel(azure!)).toBe(false);
+    expect(decodeCodexSelection(catalog.default)).toEqual({
+      model: "gpt-unlisted-demo",
+      modelProvider: OFFICIAL_CODEX_PROVIDER,
+    });
+    expect(decodeCodexSelection(azure!.id)).toEqual({
+      model: "demo-azure-chat",
+      modelProvider: "azure",
+    });
   });
 
   it("ignores invalid slugs and a default that is not in the catalog", async () => {

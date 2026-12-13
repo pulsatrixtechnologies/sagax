@@ -13,7 +13,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { filterVaultItems, resolveVaultFilterTab, vaultTabCounts, VAULT_MAIN_TABS, VAULT_MORE_TABS, type VaultFilterTab } from "@/lib/vault-filter";
 import type { LocaleKey } from "@/locales";
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import type { VaultItemKind } from "../../../shared/credential-vault";
 import { PageSearch } from "../content-page";
 import { AddMenu, type AddMenuItem } from "../bot-profile/BotProfilePage.tsx-parts/AddMenu";
@@ -81,7 +81,7 @@ const EMPTY_LINE: Record<VaultFilterTab, LocaleKey> = {
  * one list of items (each with Manage), the grey sentence under it. New item,
  * Manage, Import and Export open centered windows. */
 export function CredentialsSettings() {
-  const { state } = useStore();
+  const state = useStoreFields("bots");
   // Unreadable saved keys hold the vault key: restarting never opens it, "Reset saved keys" starts it empty.
   const keysUnreadable = useSavedKeysUnreadable();
   const [data, setData] = useState<CredentialVaultState | null>(null);
@@ -170,7 +170,8 @@ export function CredentialsSettings() {
         </div>
         <PageSearch compact value={query} onChange={setQuery} placeholder={t("vault.search")} label={t("vault.search")} data-vault-search="" />
         <div data-vault-new="" className="shrink-0">
-          <AddMenu items={menu} label={t("vault.new")} primary />
+          {/* M-20261211-002: the reference's words, "Add item" */}
+          <AddMenu items={menu} label={t("vault.addItem")} primary />
         </div>
       </div>
       <div id={listId} role="tabpanel" className="flex min-w-0 flex-col gap-1.5">

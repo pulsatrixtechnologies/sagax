@@ -64,9 +64,10 @@ describe("trust controls in the real renderer", () => {
     await ui("flag", "--set", "features.showToolCalls=true");
     await runControlOmb(["send", "--bot", bot.id, "--text", "Run the harmless fixture tool.", "--url", info.url]);
     await runControlOmb(["wait", "--bot", bot.id, "--timeout", "20", "--url", info.url]);
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Worked, 1 tool, press to see the detail");
-    await clickAccessible({ click, evaluate }, "Worked, 1 tool, press to see the detail");
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Ran a command");
+    // #7331: a successful call starts folded under the tool count.
+    await expect.poll(snapshot, { timeout: 10_000 }).toContain('button "1 tool used"');
+    await clickAccessible({ click, evaluate }, "1 tool used");
+    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Ran a command · echo fixture · Completed · Tool details");
     await ui("screenshot", "--out", `${info.logPath}.activity.png`);
 
     await evaluate("document.querySelector('.achievement-toast-close')?.click(); true");

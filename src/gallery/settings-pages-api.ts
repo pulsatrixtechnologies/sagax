@@ -238,6 +238,8 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       excluded: [{ instanceId: "codex", engineLabel: "Codex", reason: "reconnect" }, { instanceId: "mistral", engineLabel: "Mistral", reason: "credentials" }, { instanceId: "compat-azure", engineLabel: "Azure Foundry", model: "o4-mini", modelLabel: "o4-mini", reason: "modelOff" }], backups: [],
     }])),
     "/api/approval-rules": { rules },
+    // M-20261211-002: Permissions > Approvals' Review mode
+    "/api/approval-rules/default": { mode: "auto" },
     // &firstKey=1 (#4360): no key yet and no recent proof of the person
     "/api/security-keys": params.get("firstKey")
       ? { keys: [], classes: [], rpId: "localhost", needsSignIn: true }

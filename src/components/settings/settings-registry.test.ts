@@ -1,5 +1,6 @@
-// #4457 (the owner, 2026-11-16): Settings has the reference app's seven
-// entries with no group title, and every setting keeps a home. This test
+// #4457 (the owner, 2026-11-16), then M-20261211-002 and D-20261211-004
+// (2026-12-11): Settings has the reference app's six entries with no group
+// title, and every setting keeps a home. This test
 // walks the settings registry (the rail, the former page ids, the cards that
 // moved by themselves, the sub-pages) so no setting is orphaned: each old
 // place opens its new place, each sub-page belongs to a page of the rail and
@@ -25,9 +26,13 @@ function everySectionId(): AppSettingsSection[] {
   return [...union.matchAll(/\| "(\w+)"/g)].map((match) => match[1] as AppSettingsSection);
 }
 
-/** The table of the pull request: each former page, and where it lives now. */
+/** The table of the pull request: each former page, and where it lives now.
+ * Updated for D-20261211-004 (the six pages): Account and Bot are pages of
+ * the rail; Providers, Computer and Updates are not, so their ids, and the
+ * ids that opened them, open Account, Bot, Permissions or General. */
 const MOVES: Record<AppSettingsSection, { section: AppSettingsSection; subPage?: SettingsSubPageId }> = {
-  account: { section: "general" },
+  account: { section: "account" },
+  bot: { section: "bot" },
   // the theme and accent are on General's Appearance card
   appearance: { section: "general" },
   notifications: { section: "general", subPage: "general.notifications" },
@@ -38,23 +43,23 @@ const MOVES: Record<AppSettingsSection, { section: AppSettingsSection; subPage?:
   privacy: { section: "security" },
   permissions: { section: "security", subPage: "security.system" },
   credentials: { section: "credentials" },
-  providers: { section: "providers" },
-  connections: { section: "providers" },
-  engines: { section: "providers", subPage: "providers.models" },
-  decisionModel: { section: "providers", subPage: "providers.models" },
-  connectedApps: { section: "providers", subPage: "providers.models" },
-  voice: { section: "providers", subPage: "providers.voice" },
+  providers: { section: "account" },
+  connections: { section: "account" },
+  engines: { section: "account", subPage: "providers.models" },
+  decisionModel: { section: "account", subPage: "providers.models" },
+  connectedApps: { section: "account", subPage: "providers.models" },
+  voice: { section: "bot", subPage: "providers.voice" },
   usage: { section: "usage" },
-  computer: { section: "computer" },
-  updates: { section: "updates" },
+  computer: { section: "bot" },
+  updates: { section: "general" },
   developer: { section: "general", subPage: "general.advanced" },
   experimental: { section: "general", subPage: "general.advanced" },
-  about: { section: "updates", subPage: "updates.about" },
+  about: { section: "general", subPage: "updates.about" },
   organization: { section: "organization" },
   memory: { section: "organization" },
   // #6086: the former Remote access page is the Devices page, one page further
-  // on Computer, where the pairing and the phones paired here live again
-  companion: { section: "computer", subPage: "computer.devices" },
+  // on Permissions (D-20261211-004), where the pairing and the phones paired here live
+  companion: { section: "security", subPage: "computer.devices" },
   // hidden since 2026-10-14 (Account then, General now)
   activity: { section: "general" },
   mail: { section: "general" },
@@ -66,20 +71,24 @@ const MOVES: Record<AppSettingsSection, { section: AppSettingsSection; subPage?:
 
 const PLACES = new Set<string>([...RAIL_PAGES, ...OFF_RAIL_PAGES]);
 
-describe("Settings: seven entries (#4457)", () => {
-  it("the rail is General, Computer, Permissions, Vault, Providers, Usage, Updates, with no group title", () => {
-    expect(railSections(SECTIONS).map((entry) => entry.id)).toEqual(["general", "computer", "security", "credentials", "providers", "usage", "updates"]);
+describe("Settings: six entries (#4457, D-20261211-004)", () => {
+  // Updated for D-20261211-004: the reference's six pages replace the seven.
+  it("the rail is General, Account, Usage, Bot, Permissions, Vault, with no group title", () => {
+    expect(railSections(SECTIONS).map((entry) => entry.id)).toEqual(["general", "account", "usage", "bot", "security", "credentials"]);
     expect(SECTIONS.find((entry) => entry.id === "security")?.labelKey).toBe("settings.section.permissions");
     // Organization is off the rail; its page stays for the search and its address
     expect(SECTIONS.map((entry) => entry.id)).toContain("organization");
     expect(read("components/SettingsModal.tsx")).not.toMatch(/data-settings-nav-group|navGroupsFor/);
   });
 
+  // Updated for M-20261211-002: the rail is its own component now (SettingsRail.tsx), same link.
   it("the footer links to the organization console, and only when one is linked", () => {
     const modal = read("components/SettingsModal.tsx");
-    expect(modal).toMatch(/\{consoleIssuer && \(\s*<a\s/);
-    expect(modal).toContain('data-settings-console-link=""');
-    expect(modal).toContain('t("settings.consoleLink")');
+    expect(modal).toContain("consoleUrl={consoleIssuer ? perspicaxConsoleUrl(consoleIssuer) : undefined}");
+    const rail = read("components/settings/SettingsRail.tsx");
+    expect(rail).toMatch(/\{consoleUrl && \(\s*<a href=\{consoleUrl\}/);
+    expect(rail).toContain('data-settings-console-link=""');
+    expect(rail).toContain('t("settings.consoleLink")');
   });
 
   it("every former page id opens its new place (the table of the pull request)", () => {
@@ -113,7 +122,8 @@ describe("Settings: seven entries (#4457)", () => {
       expect(RAIL_PAGES as readonly string[], id).toContain(info.section);
       expect(content, id).toContain(`"${id}": {`);
       if (id === "security.rules") {
-        expect(read("components/SettingsModal.tsx")).toContain("<ApprovalRulesSections />");
+        // D-20261211-004: the Permissions page is SettingsSixPages.tsx's PermissionsPage
+        expect(read("components/settings/SettingsSixPages.tsx")).toContain("<ApprovalRulesSections />");
         expect(content).toMatch(/"security.rules": \{[\s\S]*?<MyApprovalRules \/>/);
         continue;
       }
@@ -143,11 +153,12 @@ describe("Settings: seven entries (#4457)", () => {
 
   it("the reducer opens an old page at its new place", async () => {
     const { initialState, reducer } = await import("@/state/store");
+    // Updated for D-20261211-004: Voice is on Bot and Account is a page again.
     const opened = reducer(initialState, { type: "toggleAppSettings", open: true, section: "voice" });
-    expect(opened.appSettingsSection).toBe("providers");
+    expect(opened.appSettingsSection).toBe("bot");
     expect(opened.appSettingsSubPage).toBe("providers.voice");
     const account = reducer(initialState, { type: "toggleAppSettings", open: true, section: "account" });
-    expect(account.appSettingsSection).toBe("general");
+    expect(account.appSettingsSection).toBe("account");
     expect(account.appSettingsSubPage).toBeNull();
   });
 });

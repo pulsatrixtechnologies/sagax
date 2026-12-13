@@ -6,11 +6,19 @@ import type { PublishedPageRouteDeps } from "./published-page-types.ts";
 
 type ListDeps = Pick<PublishedPageRouteDeps, "pages" | "owner" | "reader" | "ownerActive" | "mayUseBot" | "mayRemoveShared" | "teamsOf" | "personName">;
 
-export function publishedPageList(deps: ListDeps, auth: RequestAuth, includeShared: boolean, summary: (page: PageRecord) => PublishedPageSummary): PublishedPageSummary[] {
+/** `sourcePage`: the catalogue's entry for a page of this person's that
+ * refreshes itself (page-catalog.ts), null to leave it out; without it such
+ * a page is left out, as the older clients read it from their artifact list. */
+export function publishedPageList(deps: ListDeps, auth: RequestAuth, includeShared: boolean, summary: (page: PageRecord) => PublishedPageSummary,
+  sourcePage?: (page: PageRecord) => PublishedPageSummary | null): PublishedPageSummary[] {
   const owner = deps.owner(auth);
   const owned = deps.pages.list(owner)
     .filter((page) => !page.conversationOnly || deps.ownerActive?.(page) !== false)
-    .map(summary);
+    .flatMap((page) => {
+      if (!page.selfRefresh) return [summary(page)];
+      const entry = sourcePage?.(page);
+      return entry ? [entry] : [];
+    });
   const viewer = deps.reader?.(auth)?.principalId;
   if (!viewer || !owner) return owned;
 

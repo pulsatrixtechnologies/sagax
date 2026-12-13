@@ -247,15 +247,24 @@ it("S2 parks a teammate on NEEDS INPUT, passes her question to the Chief once, c
   expect(work).not.toBe(f.mira.activeTaskId);
   await expect.poll(async () => (await f.chips(job, "needs your input")).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   expect((await f.chips(job, "needs your input")).some((message: any) => chipText(message).includes("which repository?"))).toBe(true);
+  // D-20261210-019: Clive and Mira are the same person's bots, and the card
+  // is the one a hand-over between two people's bots posts: answered in
+  // place, it names Mira's waiting work.
+  const card = (await f.chips(job, "needs your input")).find((message: any) => chipText(message).includes("which repository?"));
+  expect(card.inputRequest).toMatchObject({ botId: f.mira.id, threadId: work, question: expect.stringContaining("which repository?") });
   // Clive is resumed once with her question, says what it needs, and waits again.
   await expect.poll(async () => await f.said(job, "C-ASKED: Mira needs the repository.") === 1 && f.roots()[0]?.status === "waiting", { timeout: 30_000 }).toBe(true);
   const chiefTurns = () => (f.turns(f.clive.id) as Array<{ planKey?: string; resumed?: boolean }>).map((record) => [record.planKey, record.resumed]);
   expect(chiefTurns()).toEqual([["C0", false], ["C-ASKED", false]]);
   expect((await f.messages(job)).filter((message: any) => message.tool?.name === "Resumed with a question from Mira, reviewing")).toHaveLength(1);
+  // Its wake sends the person to that card, never to Mira's conversation.
+  expect(f.own(f.turn("C-ASKED"))).toContain("as a card where you asked for that work");
+  expect(f.own(f.turn("C-ASKED"))).not.toContain("teammate's conversation");
 
-  // The person answers in Mira's work thread, the route a person uses to
-  // message a thread. The answer rides her next assignment turn.
-  await f.say(f.mira.id, work, "the main one");
+  // The person answers on the card (InputRequestCard): their line goes into
+  // the thread it names, Mira's work thread. The answer rides her next
+  // assignment turn.
+  await f.say(card.inputRequest.botId, card.inputRequest.threadId, "the main one");
   await expect.poll(() => f.turns(f.mira.id).map((record: any) => record.planKey), { timeout: 30_000 }).toEqual(["M1", "M2"]);
   expect(f.turns(f.mira.id).map((record: any) => record.threadId)).toEqual([work, work]);
   const answered = f.own(f.turn("M2"));
@@ -276,6 +285,8 @@ it("S2 parks a teammate on NEEDS INPUT, passes her question to the Chief once, c
   expect(f.children()[0].question).toBeUndefined();
   expect(f.eventsOf(parked.id).map((event: any) => event.kind)).toEqual(expect.arrayContaining(["parked", "answered", "settled", "reported"]));
   expect((await f.messages(job)).filter((message: any) => message.tool?.name === "Mira replied")).toHaveLength(1);
+  // the card reads answered
+  expect((await f.chips(job, "needs your input")).find((message: any) => message.id === card.id)?.inputRequest).toMatchObject({ answered: true });
 }), hostTimeout(60_000));
 
 // S2c. Clive hands work to Mira and Theo. Mira stops on a question, so

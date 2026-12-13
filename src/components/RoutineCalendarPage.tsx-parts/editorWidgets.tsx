@@ -11,7 +11,8 @@ import { focusComposer } from "@/lib/composer-focus";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { openBotThread, useStore, type Bot } from "@/state/store";
+import { openBotThread, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 
 export function AttachmentChips({
   attachments,
@@ -132,7 +133,7 @@ export function formatWithAiRequest(routine: Pick<Routine, "id" | "name">): stri
  * through its routine edit tool (propose_routine_action), under the bot's
  * own approval mode. Nothing here closes. */
 export function FormatWithAiButton({ bot, routine }: { bot: Bot; routine: Routine }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const threadsShown = useShowThreads();
   const open = () => {
     const threadId = bot.threadId;

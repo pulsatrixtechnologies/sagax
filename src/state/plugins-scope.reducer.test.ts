@@ -18,6 +18,15 @@ describe("Connect apps opened from a bot", () => {
   });
 });
 
+describe("[M-20261211-003] the manage page and the Messages page by a link", () => {
+  it("a bot's Manage opens the manage page on that bot; a link to Messages, like any other tab, on the person's own", () => {
+    const manage = reducer(initialState, { type: "togglePlugins", open: true, botId: "maya", page: "manage" });
+    expect(manage).toMatchObject({ pluginsOpen: true, pluginsPage: "manage", pluginsBotId: "maya" });
+    const messages = reducer(initialState, { type: "togglePlugins", open: true, botId: "maya", page: "mac-messages" });
+    expect(messages).toMatchObject({ pluginsPage: "mac-messages", pluginsBotId: null });
+  });
+});
+
 describe("a routine line in the conversation opens the routine", () => {
   it("opens its bot page on the Routines sub-page and asks for that routine's page once", () => {
     const state = { ...initialState, bots: [{ id: "maya", name: "Maya", hidden: false }] } as unknown as typeof initialState;

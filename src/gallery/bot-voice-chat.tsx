@@ -25,6 +25,7 @@ const bot = (id: string, name: string) => ({ id, threadId: id, name, title: name
 const voices = [{ id: "eve", label: "Eve" }, { id: "ara", label: "Ara" }, { id: "rex", label: "Rex" }];
 
 function Column({ b }: { b: Bot }) {
+  const [botSettings, setBotSettings] = useState(b);
   const stored = useVoiceModeSettings();
   const [open, setOpen] = useState<VoiceModeList | null>(null);
   return (
@@ -41,7 +42,7 @@ function Column({ b }: { b: Bot }) {
         />
       </div>
       <div className="rounded-2xl border border-hairline/40 bg-panel px-4 pb-4 pt-3" data-gallery-panel="page">
-        <VoiceChatCard bot={b} onPatch={() => {}} />
+        <VoiceChatCard bot={botSettings} onPatch={(patch) => setBotSettings((current) => ({ ...current, ...patch }))} />
       </div>
     </div>
   );

@@ -10,7 +10,8 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useOrgApprovalPolicy } from "@/lib/org-approval-policy";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { parseRecipientEntry, recipientEntryKey } from "../../../shared/allowed-recipients";
 import { DescribedRow, PILL, PillSelect, PLAIN_FIELD, useSettingsSurface } from "../SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
@@ -27,7 +28,8 @@ export function recipientLabel(key: string, bots: ReadonlyArray<{ id: string; na
 }
 
 export function AllowedRecipientsRow({ bot }: { bot: Bot }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

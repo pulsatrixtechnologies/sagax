@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { SessionModelControls } from "./session-model-controls.ts";
+import { confirmedSessionModel, SessionModelControls } from "./session-model-controls.ts";
 
 const thought = (value = "low") => ({ id: "thought_level", type: "select", category: "thought_level", currentValue: value,
   options: [{ value: "low", name: "Low" }, { value: "max", name: "Max" }] });
@@ -20,6 +20,16 @@ function fixture(model = "two") {
 }
 
 describe("ACP session model controls", () => {
+  it("a driver that sets its own model confirms it from session/set_model, even when the CLI lists no models (upstream #8630)", () => {
+    expect(confirmedSessionModel({}, undefined)).toBeNull();
+    expect(confirmedSessionModel({ models: { currentModelId: "two" } }, undefined)).toBe("two");
+    // The session's own model option wins over the legacy state.
+    expect(confirmedSessionModel({ ...modern("one"), models: { currentModelId: "two" } }, undefined)).toBe("one");
+    // A driver whose model the core selects is confirmed by its option only, as before.
+    expect(confirmedSessionModel({ models: { currentModelId: "two" } }, { configId: "model" })).toBeNull();
+    expect(confirmedSessionModel(modern("two"), { configId: "model" })).toBe("two");
+  });
+
   it("keeps a confirmed notification when the modern setter replies with an empty acknowledgement", async () => {
     const { controls } = fixture();
     controls.receive(modern("one"), true);

@@ -1,3 +1,4 @@
+import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { ArrowUpRight, Eye } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
@@ -61,7 +62,8 @@ export function renderClassicTop(p: ClassicTopProps): ReactNode {
               data-manage-in-connect-apps="skills"
               onClick={() => {
                 dispatch({ type: "toggleSettings", open: false });
-                dispatch({ type: "togglePlugins", open: true });
+                // [M-20261211-003] the manage page, on its Skills section
+                dispatch({ type: "togglePlugins", open: true, page: "skills" });
               }}
               className="flex items-center gap-1 self-start rounded-lg px-1 py-1 text-[12.5px] font-medium text-accent-text hover:underline"
             >
@@ -170,7 +172,7 @@ export function renderClassicSkillRow(a: SkillRowActions, skill: ManagedSkill) {
               </button>
             </div>
           ) : skill.warnings.length > 0 ? (
-            <div className="mt-1 text-[10.5px] text-warning">{skill.warnings.join(" · ")}</div>
+            <div className="mt-1 text-[10.5px] text-warning">{skill.warnings.map(skillScanWarningText).join(" · ")}</div>
           ) : null}
         </div>
   );

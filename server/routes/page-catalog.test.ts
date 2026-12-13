@@ -15,6 +15,7 @@ import { createArtifactThumbnails } from "../artifacts/artifact-thumbnail.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { CLIENT_ALLOW } from "../auth/client-allow.ts";
 import { json, readBody } from "../harness/http.ts";
+import { createPageSourceStore, joinArtifactStores } from "../pages/page-source-store.ts";
 import { PublishedPages } from "../pages/published-pages.ts";
 import type { PublishedPageSummary } from "../../shared/published-pages.ts";
 import { createArtifactRoutes, type ArtifactRouteDeps } from "./artifacts.ts";
@@ -42,11 +43,14 @@ type Answer = { status: number; headers: Record<string, unknown>; raw: Buffer; b
  * the catalogue ahead of the page routes, then the artifact routes. Ada and
  * Bo both use `shared-bot`; only Ada uses `ada-bot`. An artifact with an
  * owner is its owner's (private threads on), as on that server. */
-function server(over: { captures?: string[]; thumbnail?: ArtifactRouteDeps["thumbnail"] } = {}) {
+function server(over: { captures?: string[]; thumbnail?: ArtifactRouteDeps["thumbnail"]; migrated?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sagax-page-catalog-"));
   dirs.push(dir);
   const pages = new PublishedPages(dir, () => now);
-  const artifacts = createArtifactStore({ file: join(dir, "artifacts.json"), now: () => now });
+  const legacy = createArtifactStore({ file: join(dir, "artifacts.json"), now: () => now });
+  const artifacts = over.migrated
+    ? joinArtifactStores(createPageSourceStore({ pages, file: join(dir, "page-sources.json"), now: () => now }), legacy)
+    : legacy;
   const uses = (principalId: string | undefined, botId: string) => botId === "shared-bot" || (botId === "ada-bot" && principalId === "pr_ada");
   const stills = createArtifactThumbnails(async (document) => {
     const html = document();
@@ -156,6 +160,22 @@ describe("a former artifact in the one catalogue", () => {
     expect(entry.versions.at(-1)).toMatchObject({ kind: "html", state: "proposed", bytes: Buffer.byteLength(live.html), botId: "shared-bot" });
     // by id: the same entry
     expect((await s.call(ada, "GET", `/api/pages/${saved.id}`)).body).toEqual({ page: entry });
+  });
+
+  it("identifies preview fallback only for callers allowed to read the artifact", async () => {
+    for (const migrated of [false, true]) {
+      const s = server({ migrated });
+      const saved = s.save("shared-bot", "Open tickets", "pr_ada");
+      const admin = session("pr_bo", ["client", "admin"]);
+      const page = `/api/pages/${saved.id}`;
+      const artifact = `/api/bots/shared-bot/artifacts/${saved.id}`;
+      const ownerView = (await s.call(ada, "GET", page)).body!.page;
+      expect(ownerView.artifactPreview).toBe(migrated ? undefined : true);
+      expect((await s.call(admin, "GET", page)).body!.page).toMatchObject({ artifactPreview: true, artifact: { id: saved.id } });
+      expect((await s.call(admin, "GET", artifact)).body!.artifact.html).toBe(HTML);
+      expect((await s.call(bo, "GET", page)).status).toBe(404);
+      expect((await s.call(bo, "GET", artifact)).status).toBe(404);
+    }
   });
 
   it("stays in its own list alone for a caller that does not ask for the catalogue", async () => {

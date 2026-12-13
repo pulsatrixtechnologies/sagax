@@ -24,6 +24,8 @@ describe("providerCallOptions", () => {
   it("announces the full speed and language lists for xAI and OpenAI", () => {
     const xai = providerCallOptions("xai");
     expect(xai.speeds).toContain(1.25);
+    // Six stops from 0.75x to 2x (#7288): the same list every hosted provider announces.
+    expect(xai.speeds).toEqual([0.75, 1, 1.25, 1.5, 1.75, 2]);
     expect(xai.languages?.some((l) => l.code === "fr")).toBe(true);
     expect(providerCallOptions("openai").speeds).toEqual(xai.speeds);
   });

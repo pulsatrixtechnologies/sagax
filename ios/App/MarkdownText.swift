@@ -460,17 +460,19 @@ struct MarkdownText: View {
         let desktopKey = desktop.map { theme in
             "\(theme.skin)|\(theme.dark)|\(String(describing: theme.tint))|\(theme.depth)|\(theme.texture)|\(theme.face)|\(findKey)"
         }
+        let hasAttachmentScope = attachmentScope != nil
         let key = cacheable
-            ? MarkdownParseCache.styleKey(text, mentions: mentions, everyone: mentionEveryone, revealed: revealed, desktop: desktopKey)
+            ? MarkdownParseCache.styleKey(text, mentions: mentions, everyone: mentionEveryone, revealed: revealed, hasAttachmentScope: hasAttachmentScope, desktop: desktopKey)
             : nil
         if let key, let hit = MarkdownParseCache.styled(key) { return hit.value }
         // the desktop drops a link whose address holds a raw backtick (not a
         // URL its sanitizer keeps) and draws its text as written: a code
         // span stays a code span (`[`x`](x`)`), never a blue link
-        let inlineSource = desktop == nil ? text : Self.droppingBacktickLinks(text)
-        let parsed = cacheable ? MarkdownParseCache.inline(inlineSource) : MarkdownParseCache.parseInline(inlineSource)
+        let dropped = desktop == nil ? text : Self.droppingBacktickLinks(text)
+        let parsed = cacheable ? MarkdownParseCache.inline(dropped) : MarkdownParseCache.parseInline(dropped)
         let styled = parsed.map { parsed -> AttributedString in
             var attributed = parsed
+            LocalMessageLink.linkCodePaths(in: &attributed, hasAttachmentScope: hasAttachmentScope)
             if let desktop {
                 // a custom face takes no bold or italic from the intent: set
                 // the weight and the slant on the run (Geist has no italic;
@@ -722,8 +724,9 @@ enum MarkdownParseCache {
 
     /// The text plus everything the phone's styling reads: the skin (its
     /// colours and face), the mentions, and which spoilers are open.
-    static func styleKey(_ text: String, mentions: [MentionPeer], everyone: Bool, revealed: Set<String>, desktop: String? = nil) -> NSString {
+    static func styleKey(_ text: String, mentions: [MentionPeer], everyone: Bool, revealed: Set<String>, hasAttachmentScope: Bool, desktop: String? = nil) -> NSString {
         var style = Hasher()
+        style.combine(hasAttachmentScope)
         style.combine(desktop)
         style.combine(ThemeRuntime.palette.id)
         style.combine(ThemeRuntime.palette.isDark)

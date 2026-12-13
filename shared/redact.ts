@@ -47,7 +47,7 @@ const KEY_PREFIXES: RegExp[] = [
   /\bom[dg]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // desktop device and model-only credentials
   /\bsgx_brg_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // sandbox Perspicax bridge token (#4081)
   /\bsk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}/g, // anthropic / openai
-  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g, // stripe secret and restricted keys (port de OpenMausBot #3037)
+  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g, // stripe secret and restricted keys (port de l'amont)
   /\bxai-[A-Za-z0-9_-]{20,}/g, // xai (grok)
   /\bgsk_[A-Za-z0-9]{40,}/g, // groq
   /\bcsk-[A-Za-z0-9]{32,}/g, // cerebras
@@ -138,11 +138,33 @@ export function redactCutSecrets(text: string): string {
 /** What a held secret becomes wherever it would have appeared (upstream tip). */
 export const HELD_SECRET_MASK = "••••••";
 
-const heldSecretScrubbers = new Set<(text: string) => string>();
+/** The end of a text that starts a held value without finishing it: where that end starts (the text's length when
+ * it starts none) and how many more characters the longest such value still needs. */
+export interface OpenValue { start: number; more: number }
 
-/** Register a scrubber for held secret values; returns its removal. */
-export function addHeldSecretScrubber(scrub: (text: string) => string): () => void {
-  heldSecretScrubbers.add(scrub);
+/** OpenValue of `text` for a list of values. A value that is whole in the text is the scrubber's to mask. */
+export function openValueAt(text: string, values: Iterable<string>): OpenValue {
+  const open = { start: text.length, more: 0 };
+  if (!text) return open;
+  const last = text.charCodeAt(text.length - 1);
+  for (const value of values) {
+    for (let length = Math.min(value.length - 1, text.length); length > 0; length--) {
+      if (value.charCodeAt(length - 1) !== last || !text.endsWith(value.slice(0, length))) continue;
+      open.start = Math.min(open.start, text.length - length);
+      open.more = Math.max(open.more, value.length - length);
+    }
+  }
+  return open;
+}
+
+/** Each scrubber, with the OpenValue of a text for the values it holds when it can tell. */
+const heldSecretScrubbers = new Map<(text: string) => string, ((text: string) => OpenValue) | undefined>();
+
+/** Register a scrubber for held secret values; returns its removal. `open` is what lets a text read in pieces
+ * (server/harness/stream-log-mask.ts) keep back an end that starts one of those values: a list of values registers
+ * it, with openValueAt. */
+export function addHeldSecretScrubber(scrub: (text: string) => string, open?: (text: string) => OpenValue): () => void {
+  heldSecretScrubbers.set(scrub, open);
   return () => { heldSecretScrubbers.delete(scrub); };
 }
 
@@ -150,8 +172,61 @@ export function addHeldSecretScrubber(scrub: (text: string) => string): () => vo
 export function scrubHeldSecrets(text: string): string {
   if (!text || heldSecretScrubbers.size === 0) return text;
   let out = text;
-  for (const scrub of heldSecretScrubbers) out = scrub(out);
+  for (const scrub of heldSecretScrubbers.keys()) out = scrub(out);
   return out;
+}
+
+/** OpenValue of `text` over every registered list of held values. */
+export function openHeldSecretAt(text: string): OpenValue {
+  const open = { start: text.length, more: 0 };
+  for (const tell of heldSecretScrubbers.values()) {
+    const found = tell?.(text);
+    if (!found) continue;
+    open.start = Math.min(open.start, found.start);
+    open.more = Math.max(open.more, found.more);
+  }
+  return open;
+}
+
+// ── a text read in pieces ─────────────────────────────────────────────
+// What server/harness/stream-log-mask.ts has to know about the shapes above. It lives here so that a shape and
+// these facts change together: that module knows no shape of its own.
+
+/** The most words (runs of characters with no white space) one match of a shape above can touch:
+ * `Authorization : "Basic value`. A new shape that touches more raises this. The two secrets that can touch more say
+ * so themselves: a private key block (openPrivateKeyAt) and a held value (openHeldSecretAt). */
+export const SECRET_SHAPE_WORDS = 4;
+
+const PEM_BEGIN_START = "-----BEGIN";
+const PEM_BEGIN_UNFINISHED = /^-----BEGIN[A-Z ]*-{0,4}$/;
+
+/** Where the private key block still open at the end of `text` starts: a BEGIN line with no END line after it, or
+ * the end of the text when it may be a BEGIN line still being written. -1 when nothing is open. The body of a block
+ * is masked only once its END line has arrived. */
+export function openPrivateKeyAt(text: string): number {
+  for (let from = 0, at = text.indexOf(PEM_BEGIN_START); at !== -1; at = text.indexOf(PEM_BEGIN_START, from)) {
+    PEM_BEGIN.lastIndex = at;
+    const begin = PEM_BEGIN.exec(text);
+    if (begin?.index !== at) {
+      if (PEM_BEGIN_UNFINISHED.test(text.slice(at))) return at;
+      from = at + 1;
+      continue;
+    }
+    const end = privateKeyEndAt(text, at + begin[0].length);
+    if (end === -1) return at;
+    from = end;
+  }
+  for (let length = Math.min(PEM_BEGIN_START.length - 1, text.length); length > 0; length--) {
+    if (text.endsWith(PEM_BEGIN_START.slice(0, length))) return text.length - length;
+  }
+  return -1;
+}
+
+/** The end of the first END line of a private key block at or after `from`, or -1. */
+export function privateKeyEndAt(text: string, from = 0): number {
+  PEM_END.lastIndex = from;
+  const end = PEM_END.exec(text);
+  return end ? end.index + end[0].length : -1;
 }
 
 export function redactSecretsInText(text: string): string {

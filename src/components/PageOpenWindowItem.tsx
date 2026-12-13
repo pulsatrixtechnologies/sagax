@@ -7,17 +7,15 @@ import { AppWindow } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { openPage } from "@/lib/open-page";
-import { MenuItem } from "./bot-settings/FilesSection";
+import type { PageAction } from "./PageToolbar";
 
-export function PageOpenWindowItem({ page, close }: {
-  page: { pageId: string; botId?: string; threadId?: string; title?: string };
-  close(): void;
-}) {
-  return (
-    <MenuItem icon={<AppWindow size={14} />} label={t("pages.openWindow")} data-page-open-window="" onClick={() => {
-      close();
-      if (!page.botId || !page.threadId) return;
-      void openPage({ pageId: page.pageId, botId: page.botId, threadId: page.threadId, title: page.title ?? "" }, "window");
-    }} />
-  );
+export function pageOpenWindowAction(page: {
+  pageId: string; botId?: string; threadId?: string; title?: string;
+}): PageAction | null {
+  const { botId, threadId } = page;
+  if (!botId || !threadId) return null;
+  return {
+    id: "open-window", Icon: AppWindow, label: t("pages.openWindow"),
+    run: () => { void openPage({ pageId: page.pageId, botId, threadId, title: page.title ?? "" }, "window"); },
+  };
 }

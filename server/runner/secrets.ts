@@ -7,6 +7,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import type { RunnerSecret } from "./protocol.ts";
 
 export const DEFAULT_SECRETS_DIR = "/dev/shm/px-secrets";
@@ -32,6 +33,9 @@ export class SecretStore {
     const problems: SecretProblem[] = [];
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     chmodSync(this.dir, 0o700);
+    // Windows reports 0777 for a directory. The owner-only ACL is the
+    // protection there (#5258). No-op on POSIX, where 0700 stands.
+    ensureOwnerOnlyAcl(this.dir, { directory: true });
     const seen = new Set<string>();
     for (const secret of secrets) {
       if (!NAME_RE.test(secret.name)) { problems.push({ name: secret.name.slice(0, 64), reason: "nom invalide" }); continue; }
@@ -41,6 +45,9 @@ export class SecretStore {
       const file = join(this.dir, secret.name);
       rmSync(file, { force: true });
       writeFileSync(file, secret.value, { mode: 0o400, flag: "wx" });
+      // ACL first, then 0400: icacls must not clear the read-only bit that
+      // chmod 0400 is on Windows (reported as 0444). No-op ACL on POSIX.
+      ensureOwnerOnlyAcl(file);
       chmodSync(file, 0o400);
       this.secrets.push(secret);
     }

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { clearEngineRefusal, noteEngineRefusal } from "../engines/engine-refusals.ts";
 import { createAccountRemapStartTurn } from "./start-turn-prepare-account.ts";
 
-const LOCAL = "demo-desk::demo-local-7b";
+const LOCAL = "deskab12cd::demo-local-7b";
 const engines = ["demo-first", "demo-second"].map((instanceId) => ({
   instanceId, driverKind: "claudeAgent", models: { options: [{ id: "demo-cloud" }, { id: LOCAL, local: true }] },
 }));

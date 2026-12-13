@@ -138,6 +138,12 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 - Colonne de lecture étroite et centrée (environ 70 caractères). Les messages du bot sont
   des blocs à fond légèrement plus clair, coins d'environ 12 px, sans avatar répété à
   chaque message. Les messages de la personne s'alignent à droite.
+- Lecture à voix haute (D-20261210-046, M-20261211-001). Sous une réponse lisible,
+  la barre de message ajoute le haut-parleur entre Répondre et le menu. Le mini-lecteur
+  s'ouvre sous la barre, avec lecture et pause, progression, temps, vitesse et arrêt.
+  Un fond léger suit la phrase, un fond plus marqué suit le mot. Un clic sur un mot
+  y saute. Au clavier, les flèches déplacent le focus entre les mots et Entrée active
+  le mot. Le mouvement réduit garde les deux surlignages et enlève leur transition.
 - Encre de la bulle de la personne (#4096) : la référence écrit toute bulle en couleur
   d'accent en blanc (son jeton « texte sur primaire », blanc en clair et presque blanc en
   sombre), jamais en foncé, et elle garde pour chaque teinte sa propre nuance de bulle,
@@ -187,19 +193,28 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
   la ligne s'efface et seul son Stop reste là où elle était, révélé de la même façon
   (toute la bande), jusqu'à la fin du tour ; au téléphone, sous la bulle qui s'écrit. La barre du compositeur n'a plus de Stop ;
   Échap dans un champ vide et un message « stop » arrêtent toujours le tour.
-- Rangée du tour (#3581, #4437) : comme dans la référence (chaque message du bot est
-  sa propre rangée, les appels d'outils ne sont jamais mêlés aux textes), chaque texte
-  que le bot écrit à la personne pendant un tour est sa propre bulle, dans l'ordre,
-  dès son premier mot, gardée après le tour et après un rechargement. Seul le travail
-  se range : les étapes entre deux textes passent derrière une rangée d'étape
-  (StepRow, chevron discret), « Au travail » qui scintille tant que l'étape roule,
-  puis « A travaillé 38 s ». Sans « Appels d'outils », aucune rangée n'est dessinée.
-  Même règle au chat direct, dans un salon, dans la fenêtre d'une exécution de
-  routine ou d'un échange (le détail d'activité rend chaque texte du tour, `said`)
-  et dans l'app du téléphone. Tests : `src/lib/activity-runs.test.ts`,
-  `src/components/ChatView.turn-fold.dom.test.ts`, `src/lib/routine-run-exchange.test.ts`.
-  La rangée ne nomme jamais l'étape (la ligne de travail le fait). Une délégation
-  échouée reste visible hors de la rangée. Même rangée que « A travaillé » d'un salon.
+- Activité du tour (#3581, #4437, M-20261211-001). Chaque texte du bot reste une
+  bulle dans l'ordre du chat, dès son premier mot et après le rechargement.
+  Dans le chat direct desktop et web, la bulle d'activité du tour en cours et
+  celle du dernier tour terminé présentent chaque appel avec son état et son
+  minuteur. La carte rejoint la réponse adjacente du même tour. Pendant un
+  appel, le temps part de son `at`. À la fin, il vient de `tool.durationMs`.
+  Le chatoiement « Au travail » reste dans l'en-tête. Les réussites sont
+  grises et les erreurs utilisent la couleur danger. Un appel ouvre ses
+  arguments et son résultat déjà expurgés, avec Copier et Tout afficher.
+  Après réussite, la carte se replie en « 5 outils utilisés ». Tant qu'une
+  erreur attend, elle reste ouverte par défaut. Réessayer appartient à
+  l'appel seulement si le moteur peut reprendre précisément cet appel.
+  « Appels d'outils » règle la visibilité des rangées. Les tours plus anciens,
+  les salons, les exécutions de routine et les échanges gardent le pli
+  `ActivityRun` et la rangée `StepRow`. Une délégation échouée garde sa
+  rangée. Tests `src/lib/activity-runs.test.ts`,
+  `src/components/ChatView.turn-fold.dom.test.ts` et
+  `src/components/StepRow.test.ts`.
+- Suggestions de suite : jusqu'à trois pastilles sous la dernière bulle écrite
+  d'un tour terminé, après les actions de la réponse. Un appui remplit le
+  compositeur et place le curseur à la fin. Un nouvel envoi retire les
+  pastilles. Réglages > Apparence > Conversation donne le choix de les afficher.
 - Compositeur : une capsule flottante, détachée du bas, largeur de la colonne. À gauche
   un bouton +, au centre « Message » suivi du nom du bot, à droite le micro (dictée)
   puis un bouton rond plein à la couleur du bot (mode voix). Le + ouvre un petit menu
@@ -266,7 +281,7 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   `src/gallery/bot-panel-head.html`).
 - **Ouverture (#6319, D-20261204-019)** : le panneau glisse de la droite avec un léger
   ressort, comme une feuille iOS (96 px à côté du chat, toute la largeur quand il couvre
-  le chat sur un téléphone ; il dépasse sa place de 4 px puis s'y pose, 340 ms). Puis la
+  le chat sur un téléphone ; il dépasse sa place de 4 px puis s'y pose, en `enter`, 320 ms). Puis la
   mascotte et le nom, les onglets et chaque carte montent de 10 px l'un après l'autre,
   20 ms d'écart, tout en place vers 350 ms. Un changement de bot panneau ouvert (#5228)
   et un changement d'onglet ne rejouent rien ; « Réduire les animations » (système ou
@@ -626,9 +641,19 @@ Chez nous (`BotProfilePage.tsx-parts/Outcomes.tsx`, `BotProfileTabs.tsx`) :
 ### 2.5 Réglages
 
 **Bureau.** Une colonne de sections à gauche (icône monochrome et libellé, la choisie en
-rangée remplie arrondie), le contenu à droite. Référence : Général, Ordinateur,
-Permissions, Coffre, Utilisation et facturation, Mises à jour. Sagax a plus de sections
-(Compte, Sécurité, Coffre, Modèles, Voix, Apparence, Organisation...) et les garde.
+rangée remplie arrondie), le contenu à droite. Les six pages de la référence, dans son
+ordre (M-20261211-002, D-20261211-004) : Général (Apparence, Saisie, Mises à jour, puis
+Notifications et Système de Sagax), Compte (Profil, Comptes connectés : l'ancienne page
+Fournisseurs), Utilisation, Bot (Personnalisation : le fuseau ; Voix ; Ordinateur des bots),
+Permissions (Approbations, Exceptions : Demander d'abord, Ne jamais demander, Toujours
+refuser ; Cet ordinateur ; Confidentialité ; Connexion et achats ; Appareils), Coffre.
+Chaque ancienne page s'ouvre à sa nouvelle place (`PAGE_MOVES`, `src/lib/settings-sections.ts`).
+En bas de la colonne, « Inviter des coéquipiers » sur un serveur d'organisation, pour ses
+admins (le formulaire de nouvelle personne de la console), caché sur un serveur solo
+(D-20261211-005). Grand titre de page en haut ; quand la page défile, un petit titre centré
+reste en haut avec un filet dessous. Cartes à grand coin, un filet entre les rangées, rangées
+de 14 px d'environ 60 px, pilules et interrupteur aux mesures de la référence : règles
+limitées à la fenêtre (`[data-settings-window]`, `src/styles.css`).
 
 - Page : titre en haut, puis des groupes. Un groupe = un petit libellé gris au-dessus
   d'une carte de rangées. Une seule profondeur de carte (pas de boîte dans une boîte).
@@ -1219,10 +1244,10 @@ captures `scripts/capture/usage-page.mjs`.
 
 ### 2.12 Pages publiées
 
-Une page ouverte couvre la conversation (le fil reste monté dessous) : × « Retour au
-fil » en haut à gauche, pastille de titre centrée avec l'icône du type (clic pour
-renommer), puis à droite, dans l'ordre : le bouton de conversation, Télécharger,
-« … » pour le reste, Plein écran et Partager en pilule. Le compositeur flottant se
+Une page ouverte couvre la conversation qui reste montée dessous. La pastille
+du titre est centrée. À droite, Options et Fermer sont côte à côte. Un clic sur
+le titre le transforme en champ. Entrée enregistre le titre (D-20261211-020).
+Le compositeur flottant se
 pose sur la page avec le même texte (« Message » et le nom du bot). Contenu par défaut :
 grand titre, un paragraphe d'état daté, onglets texte soulignés avec compte, grille de
 statistiques (grand chiffre, libellé, une ligne de couleur seulement pour un état),
@@ -1271,24 +1296,35 @@ les clics. La fenêtre
 propre d'une page garde sa rangée avec un filet (M-20261207-027), comme la fenêtre
 propre d'un chat : pas de fondu.
 
-**Barre du haut, bouton de conversation et Télécharger (#4099, 2026-11-13).** La
-version installée de la référence (relevée en lecture seule, valeurs seulement) n'a
-pas encore ces deux boutons sur sa page : ses barres d'en-tête dessinent chaque action
-d'icône avec un seul bouton rond d'icône, au même style que la fermeture. On suit
-donc la capture de JC et la conception de #4099 : deux boutons ronds d'icône du style
-de la barre (36 px, bordure fine, fond surélevé, icône 17 px, 8 px entre deux
-boutons), à droite, avant « … », Plein écran et Partager. Le bouton de conversation
-met le fil à côté de la page et l'enlève (même geste qu'avant dans « … ») ; il dit
-son état (`aria-pressed`, « Afficher la conversation » ou « Masquer la conversation »)
-et n'est pas affiché quand l'hôte est trop étroit pour mettre le fil à côté (la page
-ne peut alors que couvrir : une option impossible est masquée, jamais grisée). Il
-n'existe que sur une page ouverte par-dessus sa conversation, jamais dans la fenêtre
-propre d'une page. Télécharger enregistre la version affichée (l'export existant, en HTML) ;
-il ne figure plus dans « … », sauf sur une barre étroite (moins de 34rem, un
-téléphone) : là il passe dans « … » pour laisser sa place à la pastille de titre, un
-seul endroit par largeur. La barre est une grille de trois colonnes : les côtés ne
-passent jamais sous leurs boutons et se partagent le reste, la pastille de titre reste
-centrée tant qu'elle peut et se coupe avant de passer sous un bouton (390 px compris).
+**Options (D-20261211-020).** Un bouton rond ouvre le menu des actions disponibles
+à toute largeur. Chaque ligne montre son icône et son libellé. Une coche indique
+les options actives. Afficher la conversation et Masquer la conversation alternent
+selon la position du fil. La commande disparaît si le fil ne peut pas se placer à
+côté de la page ou dans une fenêtre autonome. Télécharger enregistre en HTML la
+version affichée. Le titre se raccourcit pour laisser les commandes accessibles
+à 390 px. Le nom du mode et Terminer restent visibles pendant le mode.
+
+**Panneau d'un mode (M-20261212-003).** Commentaires, Annoter, Versions, Modifier et
+Design system s'ouvrent à droite de la page dans un seul panneau, sur le fond de la
+fenêtre avec le filet des panneaux de l'app, 380 px au plus (40 % de la fenêtre quand
+elle est étroite). En-tête de 48 : une tuile de 28 avec l'icône du mode, son nom (16,
+poids moyen) et son compte en pastille. Pas de second × (M-20261212-007) : Terminer,
+dans la barre de la page, et Échap quittent le mode, pour ne pas le confondre avec
+fermer la page. Le seul bouton Fermer ferme la page. Corps qui défile, 16 de marge,
+16 entre deux groupes, 8 entre deux cartes.
+Pied collé au bas pour les actions : une seule action principale, en pilule pleine.
+Le contenu se dessine en cartes de Réglages (même fond, même filet), jamais en bloc
+brut : un passage de la page est une citation avec le type d'élément en petite
+pastille (son chemin reste dans l'info-bulle), le message envoyé au bot se lit derrière
+un dépli, fermé par défaut. Une liste de choix (versions, design systems) est une carte
+de rangées à deux lignes, la rangée choisie remplie avec sa coche à l'accent. Chaque
+mode a son état vide (une icône fine, une phrase), sa forme de chargement et son
+message d'échec avec Réessayer ; rien de ce qu'on pouvait faire avant ne disparaît.
+Le focus entre dans le panneau à l'ouverture et revient à Options à la fermeture. Le
+panneau arrive par la droite au pas `ui` et repart au pas `micro` ; pendant sa sortie
+il ne prend ni touche, ni clic, ni focus. La consigne du mode Annoter est dans le
+panneau, plus en bandeau sur la page. Captures :
+`node scripts/capture/page-mode-panels.mjs`.
 
 **Éditer une page par sa sélection, mesuré (2026-11-17, #4099, valeurs lues en lecture
 seule dans l'app de référence installée, sans la lancer).** Le texte choisi dans la
@@ -1884,12 +1920,25 @@ quelles dans les habillages Pulsatrix, Studio et Atelier.
 
 ### Mouvement
 
-- Courbes par jeton (`--ease-standard`, `--ease-emphasized`, `--ease-exit`), 150 à
-  250 ms. Pas de rebond, sauf à l'ouverture d'un bot : le panneau du bot arrive avec un
-  léger ressort, voir 2.3 (D-20261204-019).
+- Un seul langage (M-20261210-020), des jetons seulement (`src/styles.css`,
+  `src/lib/motion.ts`) : court `micro` 120 ms (survol, pression, couleur, menu ou
+  popover qui apparaît), moyen `ui` 200 ms (fenêtre, panneau, barre latérale, onglet,
+  carte qui arrive dans la conversation), long `enter` 320 ms (feuille, page, toast
+  qui apparaît). La sortie prend le pas plus court que l'entrée. Un menu ou un
+  popover sort en `instant` 50 ms. Courbes : `--ease-out-quint` (arrivée ordinaire),
+  `--ease-emphasized` (arrivée qui mérite un temps de plus : fenêtre, page, réponse),
+  `--ease-exit` (sortie), `--ease-standard` (changement d'état dans les deux sens),
+  `--ease-spring-out` (chaque jambe du ressort du panneau du bot). Pas de rebond, sauf à
+  l'ouverture d'un bot : le panneau du bot arrive avec un léger ressort, voir 2.3
+  (D-20261204-019). Le test `scripts/testing/motion-tokens.guard.test.ts` refuse une
+  durée ou une courbe brute ; les mascottes, le film d'accueil et une célébration
+  gardent leur propre rythme.
 - Ce qui bouge : chevron qui tourne, panneau qui glisse, pastille qui apparaît en fondu,
-  scintillement d'une étape en cours, mascottes vivantes.
-- `prefers-reduced-motion` : tout passe en fondu court ou rien.
+  scintillement d'une étape en cours, mascottes vivantes. Seulement `transform` et
+  `opacity` pour une surface qui arrive ou repart.
+- `prefers-reduced-motion` (ou le réglage de l'app) : rien ne bouge ; une surface qui
+  glissait ou grandissait (menu, popover, carte, panneau, fenêtre, réponse) apparaît en
+  fondu court (`--transition-duration-fade`, 120 ms, jamais réduit à zéro).
 
 ### Densité et états
 
@@ -2037,7 +2086,7 @@ porte UX (section 6).
 
 #### Sidebar look (owner's reference window, 2026-10-11 and 2026-10-12)
 
-The owner compared Sagax with an OpenMausBot window side by side and asked
+The owner compared Sagax with an upstream window side by side and asked
 for the sidebar to look like it, keeping every Sagax feature; a second pass
 measured that window (a 2x capture) and matched it. The plus glyph,
 sentence-case headers and title-free rows are upstream main's own; the
@@ -2602,12 +2651,11 @@ fields). Tests: `src/components/my-profile/ColleagueProfilePage.dom.test.ts`,
 
 The account row at the foot of the sidebar (`SidebarProfileMenu`) opens
 the menu in this order (D-20261207-013): Usage alone, a hairline, My profile
-and My apps, Inbox (M-20261209-037), a hairline, Settings and Help (then Archived bots when there are
+and My apps, a hairline, Settings and Help (then Archived bots when there are
 any), a hairline, then Switch account or Switch organization and Sign out. A
 row that is not there leaves no hairline at the top, at the end or twice in a
 row, and the keyboard follows the drawn order
-(`SidebarProfileMenu.order.dom.test.ts`). Inbox opens Today on Waiting and
-shows the same live count at the Usage value position when actions are waiting. Connected
+(`SidebarProfileMenu.order.dom.test.ts`). Connected
 apps (puzzle) and Browse Bots (2x2 grid) stay rows above that row
 (`SidebarPlaces`) while Settings > Appearance > Sidebar shortcuts is on
 (2026-10-14, `src/lib/sidebar-shortcuts-preferences.ts`, per person in
@@ -2664,6 +2712,82 @@ purpose (Settings > General > App tour sets `tourOpen`) or when a tour the
 person had already begun is resumed after a reload (`tourInProgress`). The
 first-conversation spotlights (`FirstConversationTour.tsx`) are not mounted
 for the same reason. Tests: `GuidedTour.test.ts`, `guided-tour.test.ts`.
+
+#### Inbox bell and notices (M-20261210-019, M-20261210-022, D-20261210-037, D-20261210-038, D-20261210-039)
+
+The Inbox is no longer a menu row: it is a bell, the foot's own round button
+(`SidebarFootButton.tsx`, the same 36px circle, hover and focus as Connect
+apps; bare on the rail), immediately left of Connect apps
+(`SidebarInboxBell.tsx`). It opens the Inbox tray on Waiting and closes it
+again (see "Inbox tray" below); while the tray is open it keeps its hovered
+look. Its iOS-style badge is a
+filled pill at the top right in the skin's danger fill and its ink
+(`--color-danger-ink`), bold tabular digits, "99+" above 99, nothing at zero
+(D-20261210-039: the digits keep that ink);
+its number is the Waiting tab's (the requests waiting on the person plus the
+Inbox's notices, `inboxWaitingTotal` in `src/lib/inbox-notices.ts`). Its name
+is "Inbox, N waiting" / « Boîte de réception, N en attente ». The app's
+notices are computed once in the shell (`approvals/InboxNotices.tsx`): only
+the update ready and a failed update (D-20261210-037), its release notes
+("What's new"), the server restarting or upgrading, the server unavailable
+and Perspicax unreachable (D-20261210-038) stay in the sidebar's stack
+(`SidebarNoticeStack.tsx`; on the rail behind one button wearing the top
+notice's glyph, never a second bell; the kept update card wears the spark
+glyph). Every other notice (an account to reconnect, a usage limit, failed
+routine runs, the shared-workspace tip) is a row of the tray's Waiting tab,
+after the requests, with its words, its action and its close (the same
+"closed" memory, M-20261209-042). A failed update and Perspicax unreachable
+are sidebar cards, so the bell does not count them. Tests:
+`SidebarInboxBell.dom.test.ts`, `SidebarNoticeStack.test.ts`,
+`approvals/InboxNotices*.test.ts`, `src/lib/inbox-notices.test.ts`.
+
+#### Inbox tray (D-20261212-052, D-20261212-005, M-20261212-001)
+
+The Inbox is a tray that opens above the bell, over the conversation, never
+a screen of its own (`approvals/InboxTray.tsx`, mounted once in the shell by
+`InboxTrayHost.tsx`; its open state is `src/lib/inbox-tray.ts`). It is the
+app's menu surface (`popover-surface menu-surface`), placed by
+`AnchoredPopover` over the foot row (over the bell on the rail, at the
+window's bottom left corner when no bell is on screen) and moved by the
+shared menu motion (`useMenuMotion`): 420px wide, at most 640px tall, 20px
+corners, 12px over the bell, its left edge on the avatar's; under the app's
+windows (Settings, a confirmation). A closing tray is inert.
+
+- Head: no title and no sentence. Three text tabs (`PillTabs`: Waiting with
+  its count as a grey figure, History, Journal), then three quiet icon
+  buttons (`ui-icon-button`): Filters (a dot when a filter is on; absent on History, which
+  only searches), More options, Close.
+- Waiting: the requests stacked oldest first, one open at a time. The open
+  one is a 14px card in the surface's inset fill: a row naming the bot,
+  where and since when, with "See in the conversation" (an arrow), Ignore
+  (eye-off) and Skip (X), then the conversation's own card drawn flat inside
+  it (`QuestionCard` embedded; `PendingApprovalPanel` and
+  `PendingApprovalActions` as the transcript draws them; the X draft card; a
+  bot's "needs you" card). The others are 52px rows: mascot, name and place,
+  what it asks, the age pill. A notice is a row marked with its family (To
+  fix in the danger tint); open, it carries its words, its action and its
+  close. An answered request folds in its place to two lines (what was
+  decided, what the bot does next) until the tray closes.
+- Menus: the app's menu rows (`menu-look`). Filters holds All, Mine,
+  Organization and Team where they mean something, Ignored with its count,
+  the bots, Permissions, Questions, Risky only, Clear filters; on the
+  Journal, the outcome, the bot and the window. More options holds Select
+  several (ticks, then one floating bar and one confirmation), Restore the
+  ignored, Keyboard shortcuts.
+- Focus and keys: a keyboard open moves focus onto the tray itself and the
+  open item wears the focus ring; a pointer open moves no focus. Escape
+  closes a menu, leaves a field, drops the ticks, then closes the tray and
+  returns focus to the bell. J and K move; Y, N, S, X and a choice's letter
+  answer once per press, only with the keyboard inside the tray. A press
+  outside closes the tray, as it closes every menu.
+- Entries: the bell, the avatar's waiting dot, a widget's "open approvals"
+  button, the address `#approvals` (with `?tab=`, `scope=`, `bot=`, `kind=`,
+  `risky=1`, `q=`), `#inbox` and `?view=inbox`. None changes the view behind.
+
+Tests: `approvals/InboxTray.dom.test.ts`, `approvals/InboxTray.keys.dom.test.ts`,
+`src/lib/inbox-tray.test.ts`, `src/lib/view-hash.dom.test.ts`. Gallery:
+`app-shell-sidebar.html?tray=three|one|none|closed|history|journal|ignored`
+(the tray in the real shell) and `approvals-page.html` (the tray alone).
 
 ### 8.3 Mascottes, formes et bots flottants
 
@@ -3565,7 +3689,7 @@ Read on the installed reference app's bundle (2026-11-13), values only.
   platform, one per line.
 - Sagax keeps under the pill, as quiet 12px text links in the secondary
   ink, Release notes (opens the notes in the app), GitHub, Documentation
-  and License, then "Based on OpenMausBot x.y.z" in 11px tertiary ink. Its
+  and License, then the kept credit line with the base version in 11px tertiary ink. Its
   copy: version, build date, platform, upstream base.
 
 #### Keyboard shortcuts
@@ -3863,6 +3987,10 @@ with its id; the rest is an agent's choice, named as such.
 - **One window for every record of every plugin** (M-20261127-101): the head
   (the plugin's mark, the kind and number, the title renamed in place, the
   state pills, close), the tabs, the body, and the foot of the opened card.
+- **Opening and closing** (D-20261210-041, D-20261210-044). In the app the frame
+  grows from its preview or chip in `ui` (200 ms) and returns to the visible
+  chip in `micro` (120 ms). A missing chip or Reduce Motion gives a 120 ms
+  fade. On desktop the default separate window fades in its own document.
 - **Moved and resized** (M-20261127-101): moved by its head (a double-click
   on its empty part puts it back in the middle), resized by its sides, its
   bottom edge and its bottom corners with the app's one handle look.
@@ -4840,9 +4968,9 @@ ce sont des sections de Mon profil.
 
 ### Today inbox
 
-Keep Waiting, History and Journal in the existing page segment. Waiting
-lists the requests the person can answer, with the Organization, Team and
-bot filters. Use the existing filter chip for Ignored, and the standard
-secondary button for Ignore and Restore in the row and detail. Ignored
-requests stay available in their filter and leave the Waiting and profile
-menu counts.
+The Inbox is the tray at the sidebar's bell (section 8.2, "Inbox tray"). Keep
+Waiting, History and Journal as its three text tabs. Waiting lists the
+requests the person can answer; the Organization, Team and bot filters and
+the Ignored view are in its Filters menu. Ignore is the eye-off control of
+the open card and Restore the pill of an ignored row. Ignored requests stay
+available in their view and leave the Waiting and bell counts.

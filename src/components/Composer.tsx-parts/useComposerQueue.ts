@@ -6,7 +6,9 @@ import {
   composerCanSteerQueuedMessages,
   doubleEnterSteerWindowExpiresAt,
   roomSteersQueued,
+  queueNeedsInterrupt,
 } from "../ComposerQueuedMessages";
+import { registerComposerAttach } from "./composer-attach";
 import { COMPOSER_ATTACH_EVENT, NO_QUEUED } from "./constants";
 import { useStoreSelector } from "@/state/store-selector";
 
@@ -30,6 +32,7 @@ export function useComposerQueue({
   busy,
   locked,
   canSteer,
+  steerImages,
   groupBusyBotId,
   approval,
   dispatch,
@@ -44,6 +47,7 @@ export function useComposerQueue({
   busy: boolean;
   locked: boolean;
   canSteer: boolean;
+  steerImages?: boolean;
   groupBusyBotId?: string | null;
   approval: unknown;
   dispatch: Dispatch<Action>;
@@ -52,6 +56,7 @@ export function useComposerQueue({
   // 1:1 chats. Keeping a channel follow-up in this component used to lose its
   // auto-send intent whenever navigation unmounted the composer.
   const queuedMessages = useStoreSelector((current) => current.pendingQueued[threadId]) ?? NO_QUEUED;
+  const steerInterrupts = queueNeedsInterrupt(queuedMessages, canSteer, steerImages, Boolean(group));
   const pendingCount = queuedMessages.length;
   const canSteerQueued = composerCanSteerQueuedMessages(
     busy,
@@ -78,7 +83,7 @@ export function useComposerQueue({
       } else {
         settle();
       }
-    } else if (bot && canSteer) {
+    } else if (bot && !steerInterrupts) {
       // A steer-capable engine folds the queued words into the running turn
       // through the server; it never interrupts the turn to do it.
       dispatch({ type: "steerQueued", botId: bot.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
@@ -149,12 +154,16 @@ export function useComposerQueue({
       if ((event as CustomEvent<{ botId?: string }>).detail?.botId === attachBotId) fileInput.current?.click();
     };
     window.addEventListener(COMPOSER_ATTACH_EVENT, onAttach);
-    return () => window.removeEventListener(COMPOSER_ATTACH_EVENT, onAttach);
-  }, [attachBotId, fileInput]);
+    const unregister = registerComposerAttach(attachBotId, threadId, () => fileInput.current?.click());
+    return () => {
+      window.removeEventListener(COMPOSER_ATTACH_EVENT, onAttach);
+      unregister();
+    };
+  }, [attachBotId, fileInput, threadId]);
 
   return {
     queuedMessages, pendingCount, canSteerQueued, steering, setSteering,
     interruptTurn, queueHeadId, steerQueued, editQueued, steerAgainUntilRef,
-    roomSteers,
+    roomSteers, steerInterrupts,
   };
 }

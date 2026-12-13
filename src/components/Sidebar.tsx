@@ -27,10 +27,8 @@ import {
   Star,
   EyeOff,
   FolderInput,
-  FolderOpen,
   FolderPlus,
   Loader2,
-  Lock,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -90,7 +88,7 @@ import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
 import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
 import { Layers, LogOut, PanelLeft, UserRound } from "lucide-react";
-import { backgroundThreads, isListedBotThread, listedRows, personThreads, type ThreadListChoice } from "../../shared/background-threads";
+import { backgroundThreads, isListedBotThread, listedRows, nextThreadListMode, personThreads, type ThreadListChoice, type ThreadListMode } from "../../shared/background-threads";
 import { hideFromSidebar } from "@/lib/sidebar-hidden";
 import { PersonAvatar } from "./MessageAuthor";
 import { useGroupPicture } from "@/hooks/use-group-picture";
@@ -132,17 +130,20 @@ import {
   placeFolder,
 } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead, markGroupFolderRead } from "@/lib/folder-read";
+import { UngroupedThreads } from "./UngroupedThreads";
 import { personPickerThreads } from "@/lib/person-threads";
 import { liveActivityLabel } from "@/lib/live-activity";
 import {
   orderedThreadList,
   SidebarThreadRow,
+  keepWhenHidingSettled,
   stampClock,
   threadRecency,
   useRelativeNow,
   useSnoozeExpiry,
   visibleSidebarThreads,
 } from "./SidebarThreadRow";
+import { useFolderMemory } from "./sidebar-folder-memory";
 import { SIDEBAR_RAIL_WIDTH, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { PulsatrixMark } from "./PulsatrixMark";
@@ -150,6 +151,7 @@ import { PulsatrixMark } from "./PulsatrixMark";
 import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
+import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-threads";
 import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { openBotConversationActions } from "./thread-home";
 import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
@@ -187,6 +189,7 @@ import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
 import { SidebarMultiSelectBar } from "./Sidebar.tsx-parts/SidebarMultiSelectBar";
+import { ThreadListMenu } from "./Sidebar.tsx-parts/ThreadListMenu";
 import { SidebarOverlays } from "./Sidebar.tsx-parts/SidebarOverlays";
 import { SidebarResizeHandle } from "./Sidebar.tsx-parts/SidebarResizeHandle";
 import { MoveToSectionItem, MoveToTeamList } from "./Sidebar.tsx-parts/MoveToTeamList";
@@ -471,7 +474,9 @@ export function GroupThreadList({ group, selected, density = "comfortable", quer
       activity: waiting ? "waiting-on-you" as const : undefined,
     };
   });
-  const visible = orderedThreadList(visibleSidebarThreads(tasks, group.threadId, query, [], showAll));
+  const hideSettled = useHideSettledThreads();
+  const visible = orderedThreadList(visibleSidebarThreads(tasks, group.threadId, query, [], showAll, undefined, hideSettled));
+  const listCount = hideSettled ? tasks.filter((task) => keepWhenHidingSettled(task, group.threadId)).length : tasks.length;
   useRevealedThreadRow(state.revealThread, selected ? group.threadId : null);
   // One set of row actions per room; they read the room as it is when used.
   const latest = useRef(group);
@@ -492,7 +497,7 @@ export function GroupThreadList({ group, selected, density = "comfortable", quer
       <SidebarThreadRow task={task} ownerId={group.id} current={selected && task.threadId === group.threadId} compact={density === "compact"}
         now={stampClock(threadRecency(task), now)} locale={locale} {...actions} />
     </VirtualRow>)}
-    {!query && !showAll && tasks.length > visible.length && <button type="button" onClick={() => setShowAll(true)} className="pl-6 pr-3 py-1.5 text-[11px] text-sidebar-ink-secondary hover:text-sidebar-ink">{t("task.showAll", { count: tasks.length })}</button>}
+    {!query && !showAll && listCount > visible.length && <button type="button" onClick={() => setShowAll(true)} className="pl-6 pr-3 py-1.5 text-[11px] text-sidebar-ink-secondary hover:text-sidebar-ink">{t("task.showAll", { count: listCount })}</button>}
   </div>;
 }
 
@@ -1194,7 +1199,7 @@ type ThreadTreeActions = Omit<Parameters<typeof SidebarThreadRow>[0], "task" | "
  * One tree for every owner of threads: a bot (BotThreadList) and a
  * conversation with a person (PersonThreadList); the owner decides only
  * where its actions go. */
-function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, tasks: ownTasks, projects, selected, density, query, hidden, actions, rowState, activeActivityLabel, onNew, onNewKind, onNewInFolder, onReorder, canMarkRead, markRead, bulk, background, apartRows, children }: {
+function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, tasks: ownTasks, projects, selected, density, query, hidden, actions, rowState, activeActivityLabel, onNew, onNewKind, onNewInFolder, onReorder, canMarkRead, markRead, bulk, background, apartRows, listChoice, children }: {
   ownerId: string;
   ownerName: string;
   owner: FolderOwnerKind;
@@ -1231,16 +1236,21 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   /** Rows that count toward six of their own in the folded list (the
    * threads bots opened, with Show Bot threads on, #5289). */
   apartRows?: (task: ThreadTreeTask) => boolean;
+  /** Present for a bot: the default list draws a swept thread open, and the
+   * archived view classifies the same rows before that projection. */
+  listChoice?: ThreadListChoice;
   children?: React.ReactNode;
 }) {
   const confirm = useConfirm();
-  const [showBackground, setShowBackground] = useState(false);
-  const backgroundShown = showBackground && Boolean(background?.length);
-  const tasks = backgroundShown ? background! : ownTasks;
+  const [listMode, setListMode] = useState<ThreadListMode>("default");
+  const backgroundShown = listMode === "background" && Boolean(background?.length);
+  const settledView = listMode === "archived";
+  // Archived wins over Show background. It reads the original rows, not the
+  // default list's copy that clears a sweep archive.
+  const tasks = settledView ? ownTasks : backgroundShown ? background! : listChoice ? listedRows(ownTasks, listChoice) : ownTasks;
   const revealThread = useStoreSelector((current) => current.revealThread);
   const dispatch = useStoreDispatch();
   const now = useRelativeNow();
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(projects.map((project) => project.id)));
   const [folderMenu, setFolderMenu] = useState<{ projectId: string; left: number; top: number } | null>(null);
   const [markingRead, setMarkingRead] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
@@ -1261,19 +1271,14 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   const listMenuRef = useRef<HTMLDivElement>(null);
   const listMenuMotion = useHeldMenuMotion(listMenu);
   const currentProjectId = tasks.find((task) => task.threadId === openThreadId)?.projectId;
-  useEffect(() => {
-    if (selected && currentProjectId) setCollapsed((previous) => {
-      if (!previous.has(currentProjectId)) return previous;
-      const next = new Set(previous);
-      next.delete(currentProjectId);
-      return next;
-    });
-  }, [selected, currentProjectId]);
+  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentProjectId, revealThread);
   useSnoozeExpiry(tasks);
   // Pin, then newest update. Search keeps the same order among matches.
   // Background threads are listed whole, archived ones included: the
-  // server archives them once they are done.
-  const visibleTasks = orderedThreadList(visibleSidebarThreads(tasks, openThreadId, query, projects, showAll || backgroundShown, backgroundShown ? undefined : apartRows));
+  // server archives them once they are done. Hiding settled threads folds
+  // archived and closed rows, including on show all (#7159).
+  const hideSettled = useHideSettledThreads();
+  const visibleTasks = orderedThreadList(visibleSidebarThreads(tasks, openThreadId, query, projects, showAll || backgroundShown, backgroundShown ? undefined : apartRows, hideSettled && !backgroundShown && !settledView, settledView));
   // A folder rises with the thread of its that sits highest in that order.
   // An empty index sorts last. Saved order breaks ties, and still governs
   // move up and down.
@@ -1291,7 +1296,6 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
         now={stampClock(threadRecency(task), now)} locale={locale} {...actions} />
     </VirtualRow>;
   };
-  const ungrouped = visibleTasks.filter((task) => !projects.some((project) => project.id === task.projectId));
   const projectIds = projects.map((project) => project.id);
   const projectForIcon = projects.find((project) => project.id === iconProject);
   const saveOrder = (ids: string[], onSaved?: () => void) => {
@@ -1381,7 +1385,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
         const projectTasks = tasks.filter((task) => task.projectId === project.id);
         const visible = visibleTasks.filter((task) => task.projectId === project.id);
         if (query && visible.length === 0 && !project.name.toLowerCase().includes(query.toLowerCase())) return null;
-        const open = Boolean(query) || !collapsed.has(project.id);
+        const open = Boolean(query) || isOpen(project.id);
         const waiting = projectTasks.some((task) => task.activity === "waiting-on-you");
         const working = projectTasks.some((task) => task.busy);
         return <div key={project.id} data-sidebar-project={project.id}>
@@ -1421,11 +1425,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
             className={cn("group/folder flex items-center gap-0.5 rounded-md pl-0.5 text-sidebar-ink-secondary transition-colors duration-fast ease-out-quint hover:bg-sidebar-hover",
               threadDrop === project.id && "bg-sidebar-hover ring-1 ring-inset ring-accent/50",
               folderDrop?.id === project.id && draggingFolder.current !== project.id && (folderDrop.place === "before" ? "shadow-[0_-2px_var(--color-accent)]" : "shadow-[0_2px_var(--color-accent)]"))}>
-            <button type="button" aria-expanded={open} onClick={() => setCollapsed((previous) => {
-              const next = new Set(previous);
-              if (next.has(project.id)) next.delete(project.id); else next.add(project.id);
-              return next;
-            })} className="flex size-6 shrink-0 items-center justify-center rounded outline-none hover:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
+            <button type="button" aria-expanded={open} onClick={() => toggleFolder(project.id)} className="flex size-6 shrink-0 items-center justify-center rounded outline-none hover:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
               <ChevronRight aria-hidden="true" size={11} className={cn("shrink-0 transition-transform", open && "rotate-90")} />
             </button>
             <button type="button" ref={(node) => { if (node) iconButtonRefs.current.set(project.id, node); else iconButtonRefs.current.delete(project.id); }} aria-label={t("folder.iconNamed", { name: project.name })} title={t("folder.iconNamed", { name: project.name })} aria-expanded={iconProject === project.id} aria-haspopup="dialog" onClick={() => setIconProject((current) => current === project.id ? null : project.id)} className="flex size-6 shrink-0 items-center justify-center rounded hover:bg-sidebar-hover"><FolderIcon emoji={project.emoji} size={14} /></button>
@@ -1438,11 +1438,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
                 }}
               />
             ) : (
-              <button type="button" data-sidebar-folder-label={project.id} draggable={!reordering} aria-expanded={open} onClick={() => setCollapsed((previous) => {
-                const next = new Set(previous);
-                if (next.has(project.id)) next.delete(project.id); else next.add(project.id);
-                return next;
-              })} className="flex min-h-8 min-w-0 flex-1 cursor-grab select-none items-center gap-1.5 py-1 text-left text-[13px] font-semibold active:cursor-grabbing" title={project.name}>
+              <button type="button" data-sidebar-folder-label={project.id} draggable={!reordering} aria-expanded={open} onClick={() => toggleFolder(project.id)} className="flex min-h-8 min-w-0 flex-1 cursor-grab select-none items-center gap-1.5 py-1 text-left text-[13px] font-semibold active:cursor-grabbing" title={project.name}>
                 <span className="truncate">{project.name}</span>
                 <span className="shrink-0 text-[10px] font-normal opacity-50">{projectTasks.length}</span>
                 {!open && (waiting ? <span className="text-[10px] text-warning">{t("task.waiting")}</span> : working ? <Loader2 size={10} className="shrink-0 animate-spin text-success" /> : projectTasks.some((task) => task.unread) ? <span className="size-1.5 shrink-0 rounded-full bg-unread" aria-label={t("task.unreadMany")} /> : null)}
@@ -1473,32 +1469,19 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
       <span role="status" className="sr-only">{reorderStatus}</span>
       {readError && <p role="alert" className="px-2.5 py-1 text-[12px] text-danger">{readError}</p>}
       <span role="status" className="sr-only">{readStatus}</span>
+      {settledView && <div data-settled-view="" className="flex items-center gap-1.5 pl-6 pr-3 pt-1 pb-0.5 text-[11px] text-sidebar-ink-secondary"><span className="min-w-0 flex-1 truncate">{t("task.archived")}</span><button type="button" onClick={() => setListMode("default")} className="shrink-0 hover:text-sidebar-ink">{t("task.settled.hide")}</button></div>}
       {backgroundShown && <div data-background-threads="" className="flex items-center gap-1.5 pl-6 pr-3 pt-1 pb-0.5 text-[11px] text-sidebar-ink-secondary">
         <Layers size={11} aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{t("task.background.heading", { count: background!.length })}</span>
-        <button type="button" onClick={() => setShowBackground(false)} className="shrink-0 hover:text-sidebar-ink">{t("task.background.hide")}</button>
+        <button type="button" onClick={() => setListMode("default")} className="shrink-0 hover:text-sidebar-ink">{t("task.background.hide")}</button>
       </div>}
-      {ungrouped.map(renderThread)}
-      {!query && !showAll && !backgroundShown && tasks.length > visibleTasks.length && <button type="button" onClick={() => setShowAll(true)} className="pl-6 pr-3 py-1.5 text-[11px] text-sidebar-ink-secondary hover:text-sidebar-ink">{t("task.showAll", { count: tasks.length })}</button>}
+      <UngroupedThreads tasks={tasks} visible={visibleTasks} projectIds={projectIds} activeId={openThreadId} apart={apartRows} hideSettled={hideSettled}
+        expanded={Boolean(query.trim()) || backgroundShown || settledView} showAll={showAll} setShowAll={setShowAll} render={renderThread} />
       {children}
-      {listMenuMotion.shown && listMenuPosition && createPortal(<div ref={listMenuRef} data-sidebar-thread-list-actions role="menu" aria-label={t("task.namedList", { name: ownerName })}
-        style={listMenuPosition} className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50", listMenuMotion.className)} {...listMenuMotion.exitProps}
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setListMenu(null); } else navigateThreadMenu(event); }}>
-        {onNewKind ? onNewKind.choices.map((choice) => <button key={choice.label} type="button" role="menuitem" data-new-thread-kind={choice.confidential ? "confidential" : "ordinary"} onClick={() => { setListMenu(null); onNewKind.create(choice.confidential); }} className={MENU_ROW}>{choice.lock ? <Lock size={12} /> : <Plus size={12} />}{t(choice.label)}</button>)
-          : <button type="button" role="menuitem" onClick={() => { setListMenu(null); onNew(); }} className={MENU_ROW}><Plus size={12} />{t("task.newShort")}</button>}
-        {onNewInFolder && <button type="button" role="menuitem" onClick={() => { setListMenu(null); onNewInFolder(); }} className={MENU_ROW}><FolderOpen size={12} />{t("task.folder.new")}</button>}
-        <button type="button" role="menuitem" onClick={() => { setListMenu(null); setCreatingProject(true); }} className={MENU_ROW}><FolderPlus size={12} />{t("folder.new")}</button>
-        {background && <button type="button" role="menuitemcheckbox" aria-checked={backgroundShown} data-menu-item="show-background-threads" disabled={!background.length}
-          onClick={() => { setListMenu(null); setShowBackground(!backgroundShown); }}
-          className={MENU_ROW}>
-          <Layers size={12} /><span className="min-w-0 flex-1 truncate">{backgroundShown ? t("task.background.hide") : t("task.background.show")}</span>
-          <span className="shrink-0 tabular-nums text-ink-secondary">{background.length}</span></button>}
-        {bulk && !backgroundShown && <>
-          <MenuDivider />
-          <button type="button" role="menuitem" data-menu-item="archive-all-threads" disabled={bulk.archive === 0} onClick={() => { setListMenu(null); bulk.onArchiveAll(); }} className={MENU_ROW}><Archive size={12} />{t("task.archiveAll")}</button>
-          <button type="button" role="menuitem" data-menu-item="delete-all-threads" disabled={bulk.delete === 0} onClick={() => { setListMenu(null); bulk.onDeleteAll(); }} className={MENU_ROW_DANGER}><Trash2 size={12} />{t("task.deleteAll")}</button>
-        </>}
-      </div>, document.body)}
+      {listMenuMotion.shown && listMenuPosition && <ThreadListMenu menuRef={listMenuRef} position={listMenuPosition} motion={listMenuMotion} ownerName={ownerName}
+        onClose={() => setListMenu(null)} onNew={onNew} onNewKind={onNewKind} onNewInFolder={onNewInFolder} onNewFolder={() => setCreatingProject(true)}
+        backgroundCount={background ? background.length : undefined} backgroundShown={backgroundShown} onToggleBackground={() => setListMode((mode) => nextThreadListMode(mode, "background"))} bulk={bulk}
+        hideSettled={hideSettled} onToggleSettled={() => hideSettledThreads.set(hideSettled ? "off" : "on")}
+        settledView={settledView} onToggleSettledView={() => setListMode((mode) => nextThreadListMode(mode, "archived"))} />}
       <div ref={createAnchorRef} className="pointer-events-none absolute left-2 top-2 size-0" aria-hidden="true" />
       {creatingProject && <BotProjectDialog bot={folderOwner} owner={owner} anchorRef={createAnchorRef} onClose={() => setCreatingProject(false)} />}
       {projectForIcon && (
@@ -1531,10 +1514,10 @@ export function BotThreadList({ bot, selected, density = "comfortable", query = 
   // threads" on (both off by default), a hand-off and a thread a bot opened
   // are rows here (#5289, D-20261127-040). Person-work alone lists them as
   // regular rows; Show Bot threads alone keeps them in their own six (apart).
-  const listChoice: ThreadListChoice = { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads() };
-  // A row the background sweep archived is drawn open (listedRows); Archive
-  // all and Delete all keep to the person's own threads (botListedThreads).
-  const tasks = listedRows(personThreads(bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }], bot.threadId, listChoice), listChoice)
+  const listChoice: ThreadListChoice = { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads(), hideSettled: useHideSettledThreads() };
+  // Original rows. The tree's default list still clears a sweep archive.
+  // Archive all keeps to the person's own threads (botListedThreads).
+  const tasks = personThreads(bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }], bot.threadId, listChoice)
     .map((task) => ({ ...task, queued: Boolean(pendingQueued[task.threadId]?.length) }));
   const apartRows = listChoice.botThreads ? (task: ThreadTreeTask) => isListedBotThread(task, listChoice) : undefined;
   const background = backgroundThreads(bot.tasks ?? [], listChoice);
@@ -1594,7 +1577,7 @@ export function BotThreadList({ bot, selected, density = "comfortable", query = 
   return (
     <ThreadTree ownerId={bot.id} ownerName={bot.name} owner="bot" folderOwner={bot} openThreadId={bot.threadId} tasks={tasks} projects={bot.projects ?? []}
       selected={selected} density={density} query={query} hidden={hidden} actions={actions} rowState={rowState} activeActivityLabel={activeActivityLabel} bulk={bulk}
-      background={background} apartRows={apartRows}
+      background={background} apartRows={apartRows} listChoice={listChoice}
       onNew={(projectId) => dispatch({ type: "newTask", botId: bot.id, ...(projectId ? { projectId } : {}) })}
       onNewKind={{ choices: newThreadChoices(confidentialByDefault), create: (confidential) => dispatch({ type: "newTask", botId: bot.id, confidential }) }}
       onNewInFolder={canChooseFolder && advanced ? () => setFolderDialog(true) : undefined}
@@ -2440,7 +2423,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         // in the flow. Keep translate scoped to max-drawer: so the desktop
         // sidebar cannot become a containing block for fixed overlays.
         "max-drawer:absolute max-drawer:inset-y-0 max-drawer:left-0 max-drawer:z-40",
-        "max-drawer:transition-transform max-drawer:duration-200",
+        "max-drawer:transition-transform max-drawer:duration-ui",
         open ? "max-drawer:translate-x-0" : "max-drawer:-translate-x-full",
       )}
     >
@@ -2495,7 +2478,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
 
       <SidebarUnreadPillAbove density={density} count={unread.moreUnread.above} onJump={() => unread.jumpToUnread("above")} />
       {/* Bot list. GET /api/org 404 keeps this roster. */}
-      <div ref={listFade.ref} onScroll={() => { listFade.onScroll(); unread.measureUnread(); }} style={listFade.style} className={cn("flex-1 overflow-y-auto overflow-x-hidden pb-6 pt-1", density === "icons" ? "px-2" : "pl-3 pr-[13px]")}
+      <div ref={listFade.ref} onScroll={() => { listFade.onScroll(); unread.measureUnread(); }} style={listFade.style} className={cn("overscroll-y-none flex-1 overflow-y-auto overflow-x-hidden pb-6 pt-1", density === "icons" ? "px-2" : "pl-3 pr-[13px]")}
         data-virtual-root=""
         data-sidebar-rail={density === "icons" ? "" : undefined}
         onKeyDown={density === "icons" ? moveRailFocus : undefined}

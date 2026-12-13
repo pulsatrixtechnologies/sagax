@@ -44,8 +44,11 @@ describe("Settings placement (the owner 2026-11-08)", () => {
   it("search finds the moved options on General (Advanced is the former Developer), not on Updates", () => {
     const general = SECTIONS.find((s) => s.id === "general")!.keywords;
     for (const k of ["advanced mode", "scheduled update", "github oauth", "server environment", "prompt cache"]) expect(general).toContain(k);
-    const updates = SECTIONS.find((s) => s.id === "updates")!.keywords;
-    for (const k of ["advanced mode", "scheduled update", "github oauth", "server environment", "prompt cache"]) expect(updates).not.toContain(k);
+    // Updated for D-20261211-004: Updates is a card of General, no page of its own; the words stay on
+    // General and on no other page.
+    for (const other of SECTIONS.filter((s) => s.id !== "general")) {
+      for (const k of ["advanced mode", "scheduled update", "github oauth", "server environment", "prompt cache"]) expect(other.keywords, `${other.id}: ${k}`).not.toContain(k);
+    }
     expect(CARD_KEYWORDS["general.interface"]).toEqual([]);
   });
 });

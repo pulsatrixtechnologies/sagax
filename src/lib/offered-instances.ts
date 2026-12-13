@@ -5,7 +5,8 @@
 // organization did not give the person, so they can connect their own).
 // Solo: every engine, unchanged.
 import { useMemo } from "react";
-import { useStore, type ConfigStatus, type InstanceInfo } from "@/state/store";
+import { type ConfigStatus, type InstanceInfo } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import type { EngineOfferContext } from "../../shared/offered-engines";
 import { offeredModels, type ModelSwitches } from "../../shared/offered-models";
 import { useMyEngines, usePerspicaxOrg, type MyEngine } from "@/lib/perspicax-org";
@@ -27,7 +28,7 @@ export function modelSwitches(config: ConfigStatus | null | undefined): ModelSwi
  * provider the organization hid is left out unless `keep` names it (the
  * engine a bot is already on, D-20261126-018). */
 export function useOfferedInstances(purpose: "pick" | "settings" = "pick", keep?: string | readonly string[]): InstanceInfo[] {
-  const { state } = useStore();
+  const state = useStoreFields("config", "instances");
   const org = usePerspicaxOrg();
   const mine = useMyEngines();
   const context = engineOfferContext(state.config, org !== null, mine);

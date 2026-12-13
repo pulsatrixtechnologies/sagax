@@ -49,7 +49,10 @@ describe("window drag regions", () => {
     expect(bar).toContain('"content-topbar",');
     expect(bar).toContain('"@container/chathead ');
     for (const source of [chatView, groupView]) {
-      const header = source.slice(source.indexOf("<ChatHeaderBar"), source.indexOf("<ChatHeaderBar") + 900);
+      // The opening tag's props, comments included: 1400 characters. The chat
+      // header's opt-out sat 945 characters in once the call bar and pinned
+      // pages props were added above it, past the 900 read before (#7370).
+      const header = source.slice(source.indexOf("<ChatHeaderBar"), source.indexOf("<ChatHeaderBar") + 1400);
       expect(header).toContain("{...(headerDragProps");
       expect(header).toContain("centerStyle={headerNoDragStyle}");
     }

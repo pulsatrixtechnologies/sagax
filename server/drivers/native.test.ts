@@ -64,7 +64,7 @@ describe("appendNative", () => {
   });
 });
 
-describe("appendNative inline data (port de OpenMausBot #3129)", () => {
+describe("appendNative inline data (port de l'amont)", () => {
   it("logs a screenshot's and a data URL's length, never their base64", () => {
     const base64 = "A".repeat(4096);
     const msg = {

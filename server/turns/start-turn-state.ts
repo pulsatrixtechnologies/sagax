@@ -51,6 +51,7 @@ export type TurnState = {
   payer: any;
   peerHop: any;
   peerToolsMounted: any;
+  skillAuthoringOffered: any;
   person: any;
   personLine: any;
   placedText: any;
@@ -99,6 +100,8 @@ export type TurnState = {
   connectorPlan: any;
   prompt: any;
   tagged: any;
+  /** Slugs of connected apps named in this message. A preference only. */
+  preferredApps: any;
   builtPrompt: any;
   coldPrompt: any;
   computerKind: any;
@@ -237,6 +240,7 @@ export function createTurnState(init: {
     payer: undefined,
     peerHop: undefined,
     peerToolsMounted: undefined,
+    skillAuthoringOffered: undefined,
     person: undefined,
     personLine: undefined,
     placedText: undefined,
@@ -277,6 +281,7 @@ export function createTurnState(init: {
     connectorPlan: undefined,
     prompt: undefined,
     tagged: undefined,
+    preferredApps: undefined,
     builtPrompt: undefined,
     coldPrompt: undefined,
     computerKind: undefined,

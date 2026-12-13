@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENTS_DIR, ensureDirs } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
-import { EventBus } from "./bus.ts";
+import { EventBus, GATE_MAX_MS } from "./bus.ts";
 
 const redactCalls = vi.hoisted(() => ({ texts: [] as string[] }));
 vi.mock("../redact.ts", async (importOriginal) => {
@@ -104,7 +104,7 @@ describe("EventBus", () => {
     expect(logged).toContain("«redacted");
   });
 
-  it("redacts and serializes each event once on its way to the log (port de OpenMausBot #3130)", async () => {
+  it("redacts and serializes each event once on its way to the log (port de l'amont)", async () => {
     const key = "sk-ant-api03-" + "z".repeat(48);
     const bus = new EventBus();
     redactCalls.texts.length = 0;
@@ -443,14 +443,20 @@ describe("EventBus streamed text", () => {
     vi.advanceTimersByTime(20);
     expect(summary(seen)).toEqual(["thread-1:assistant_text:Hel", "thread-1:assistant_text:lo, world"]);
     expect(seen[1]).toMatchObject({ eventId: "d2", turnId: "turn-1" });
-    await bus.flush();
-    expect(summary(logged("thread-1"))).toEqual(["thread-1:assistant_text:Hel", "thread-1:assistant_text:lo, world"]);
 
     bus.publish(delta("!", { eventId: "d4" }));
     expect(seen).toHaveLength(2);
     vi.advanceTimersByTime(50);
     expect(summary(seen)).toEqual(["thread-1:assistant_text:Hel", "thread-1:assistant_text:lo, world", "thread-1:assistant_text:!"]);
+    // Changed with the masking of secrets cut across texts (stream-log-mask.ts): this test read the log in the
+    // middle of the stream and expected one line per published text. The log now writes a stream's text once it
+    // can no longer be part of a secret, so its lines are not cut where the listener's are, and a flush in the
+    // middle of a stream writes what is held as a mask. What the log owes is the whole text by the turn's end.
+    bus.publish(testEvent({ eventId: "end", type: "turn.completed", ok: true, turnId: "turn-1" }));
     await bus.flush();
+    const lines = logged("thread-1");
+    expect(lines.filter((line) => line.type === "content.delta").map((line) => line.delta).join("")).toBe("Hello, world!");
+    expect(lines.at(-1)?.type).toBe("turn.completed");
   });
 
   it("flushPendingText publishes held deltas at once without waiting for the merge timer (#1971)", async () => {
@@ -500,7 +506,15 @@ describe("EventBus streamed text", () => {
     ];
     expect(summary(seen)).toEqual(expected);
     await bus.flush();
-    expect(summary(logged("thread-1"))).toEqual(expected);
+    // Changed with the masking of secrets cut across texts (stream-log-mask.ts): this test expected the log's lines
+    // in the listener's order, each text before the event that follows it. The listener's order is unchanged (the
+    // line above). In the log, a stream's last words wait for its next text or for the turn's end, so they can be
+    // written after an event published after them: the other events keep their order, the whole text is written,
+    // and all of it comes before the turn's end.
+    const lines = logged("thread-1");
+    expect(summary(lines.filter((line) => line.type !== "content.delta"))).toEqual(["thread-1:item.started", "thread-1:item.completed", "thread-1:turn.completed"]);
+    expect(lines.filter((line) => line.type === "content.delta").map((line) => line.delta).join("")).toBe("Let me checkDone late");
+    expect(lines.at(-1)?.type).toBe("turn.completed");
   });
 
   it("never merges across threads, stream kinds, turns or synthetic text", async () => {
@@ -576,6 +590,53 @@ describe("publish gate (parité R10)", () => {
     bus.subscribe((event) => { seen.push(event); });
     bus.publish(opened("t1", { screenApp: { label: "Forged", bundleId: "x", team: "y" } }));
     expect("screenApp" in (seen[0] as object)).toBe(false);
+  });
+});
+
+describe("publish gate probe hold", () => {
+  // A routine limit is decided from the sign-in cache without waiting. The
+  // failed turn is held until that probe finishes. The probe's own timeout
+  // is longer than the screen-app cap, so the hold names its own cap.
+  const failed = {
+    type: "turn.completed", ok: false, threadId: "run-1", provider: "claude", eventId: "limit", createdAt: "2026-10-21T00:00:00.000Z",
+  } as unknown as RuntimeEvent;
+
+  it("still releases at the screen-app cap when the hold names nothing longer", async () => {
+    vi.useFakeTimers();
+    try {
+      const bus = new EventBus(() => {});
+      const seen: string[] = [];
+      bus.subscribe((event) => { seen.push(event.eventId); });
+      bus.setPublishGate(() => new Promise(() => {}));
+      bus.publish(failed);
+      await vi.advanceTimersByTimeAsync(GATE_MAX_MS - 1);
+      expect(seen).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(seen).toEqual(["limit"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits out a sign-in probe that takes longer than the screen-app cap", async () => {
+    vi.useFakeTimers();
+    try {
+      const bus = new EventBus(() => {});
+      const seen: string[] = [];
+      bus.subscribe((event) => { seen.push(event.eventId); });
+      bus.setPublishGate(() => {
+        const pending = new Promise<RuntimeEvent>(() => {}) as Promise<RuntimeEvent> & { maxMs?: number };
+        pending.maxMs = GATE_MAX_MS + 5_000;
+        return pending;
+      });
+      bus.publish(failed);
+      await vi.advanceTimersByTimeAsync(GATE_MAX_MS);
+      expect(seen).toEqual([]);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(seen).toEqual(["limit"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

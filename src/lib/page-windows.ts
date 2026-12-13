@@ -8,7 +8,7 @@
 // Share, « ⋯ »), so both ways share the same drawing and actions.
 import { artifactWindowPath, PAGE_WINDOW_PREFIX } from "@/components/artifacts/artifact-windows";
 
-const ID = /^[A-Za-z0-9_-]{8,40}$/;
+import { isPageReaderId } from "../../shared/page-catalog";
 
 export function pageWindowId(pageId: string): string {
   return `${PAGE_WINDOW_PREFIX}${pageId}`;
@@ -18,13 +18,13 @@ export function pageWindowId(pageId: string): string {
 export function pageIdOfWindow(id: string): string | null {
   if (!id.startsWith(PAGE_WINDOW_PREFIX)) return null;
   const pageId = id.slice(PAGE_WINDOW_PREFIX.length);
-  return ID.test(pageId) ? pageId : null;
+  return isPageReaderId(pageId) ? pageId : null;
 }
 
 /** Open a page in its own window, or bring that window forward. Resolves
  * false when nothing could be opened. */
 export async function openPageInOwnWindow(page: { id: string; botId: string; title: string }): Promise<boolean> {
-  if (!ID.test(page.id)) return false;
+  if (!isPageReaderId(page.id)) return false;
   const desktop = typeof window !== "undefined" ? window.ogb?.artifactWindow : undefined;
   if (desktop) {
     const result = await desktop.open({ botId: page.botId, artifactId: pageWindowId(page.id), title: page.title }).catch(() => "refused" as const);

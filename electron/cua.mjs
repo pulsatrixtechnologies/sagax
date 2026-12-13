@@ -390,7 +390,7 @@ export async function startCua() {
 
 /** A Mac driver that stopped answering without exiting, or a standalone one
  * whose exit nothing here sees, counts as one that died: the helper's bounded
- * restarts take it from there (port of OpenMausBot #5126). */
+ * restarts take it from there (port of upstream). */
 function watchMacDriver(connection) {
   driverWatch?.stop();
   driverWatch = null;

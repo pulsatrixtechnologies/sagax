@@ -215,7 +215,7 @@ export function runAsBotEngine<T>(botId: string, send: () => T): T {
 /** POSIX session ids of the engines that run bots' turns (each leads its own
  * session). A server opened by any process in one counts as the bot's, even
  * after the shell that started it exits: a bot's browser may open it on a
- * server host (server/browser/egress, port of OpenMausBot #2930). `bots`
+ * server host (server/browser/egress, port of upstream). `bots`
  * names the bot each session was started for, when it is known. */
 export function botEngineSessions(): { live: ReadonlySet<number>; ended: ReadonlySet<number>; bots: ReadonlyMap<number, string> } {
   return engineSessions;
@@ -371,18 +371,7 @@ export function execCli(
   }).catch(reportBackgroundError);
 }
 
-/** Concurrent probes on a busy machine can outlast the timeout, so a CLI that answered before keeps its last version. */
-export function cliVersionReader(cli: string): (err: Error | null, stdout: string) => { version: string } | { reason: string } {
-  let last: string | null = null;
-  return (err, stdout) => {
-    const version = err ? "" : stdout.trim();
-    if (version) return { version: (last = version) };
-    const failure = err as (NodeJS.ErrnoException & { killed?: boolean }) | null;
-    const timedOut = failure?.killed === true && typeof failure.code !== "string";
-    if (timedOut && last) return { version: last };
-    return { reason: timedOut ? `\`${cli}\` took longer than 8 seconds to answer --version. The machine may be busy; check again.` : `\`${cli}\` CLI not found` };
-  };
-}
+export { cliVersionReader } from "./cli-version-reader.ts";
 
 /** Whether `cli` (a bare name or a path) runs one of the built-in engines. */
 export function isEngineCli(cli: string): boolean {

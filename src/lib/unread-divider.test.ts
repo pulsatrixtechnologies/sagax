@@ -134,7 +134,7 @@ describe("the divider in the store", () => {
     expect(reducer(read, { type: "select", id: "room" }).unreadDivider).toEqual({ threadId: "room-t", messageId: "b3" });
   });
 
-  // port of OpenMausBot #4842: a switch loads a short page; the divider waits for its boundary
+  // port of upstream: a switch loads a short page; the divider waits for its boundary
   it("waits above a short switch page until scrollback reaches the boundary", () => {
     const tail = [line("b4", "bot"), line("b5", "bot")];
     const short = { ...base, bots: [bot("other"), bot("pepper", { unread: true, hasMore: true, messages: tail,

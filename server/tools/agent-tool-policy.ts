@@ -49,8 +49,10 @@ export const READ_ONLY_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "claim_list",
   // Grok bridge (#2193): listing leases changes none.
   "bridge_list_leases",
-  // Artifacts (server/artifacts/artifacts.ts): the bot's own saved widgets, settings only.
+  // Pages (server/routes/page-list-tools.ts): the bot's own pages for this
+  // person, settings only; list_artifacts is its retired name.
   "list_artifacts",
+  "list_pages",
   // Connectors (server/routes/internal-connectors.ts, #3347): the speaker's own
   // connectors and their tools, as the registry holds them.
   "connectors",

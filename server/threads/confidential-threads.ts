@@ -93,6 +93,8 @@ export function confidentialPatch(current: { confidential?: unknown }, body: { c
 const REFUSED_INTERNAL_ROUTES: Record<string, string> = {
   "/api/internal/memory": "memory",
   "/api/internal/memory/log": "memory",
+  "/api/internal/memory/record": "memory",
+  "/api/internal/memory/record/add": "memory",
   "/api/internal/group-memory": "memory",
   "/api/internal/team-memory": "memory",
   "/api/internal/workspace/rules": "workspace",

@@ -270,6 +270,8 @@ const toolDefinitions = (externalRuntime: boolean) => [
   transcriptsTools.DEF_WORKSPACE_SEARCH,
   teamTools.DEF_RETRY_THREAD,
   coreTools.DEF_MEMORY_LOG,
+  coreTools.DEF_MEMORY_RECORD,
+  coreTools.DEF_MEMORY_RECORD_ADD,
   extrasTools.DEF_GROUP_MEMORY_UPDATE,
   extrasTools.DEF_SKILLS_FIND,
   coreTools.DEF_SESSION_SEARCH,
@@ -431,6 +433,7 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "connectors",
   // #3348: one call of one of those connectors, through the hub
   "call_connector",
+  "memory_record", "memory_record_add",
 ]);
 
 /** #1276: the tools at the heart of a chat turn, listed whole in a compact
@@ -698,7 +701,7 @@ function coreCatalogTools(profile: CatalogProfile) {
   const TOOLS = toolDefinitions(profile.externalRuntime);
   const BOT_SCOPED_TOOLS = TOOLS.filter((tool) =>
     (profile.botId === WATCHER_OPTIONS_CARD_BOT_ID || !WATCHER_TOOL_NAMES.has(tool.name)) &&
-    (profile.memoryEnabled !== false || (tool.name !== "memory_update" && tool.name !== "memory_log")) &&
+    (profile.memoryEnabled !== false || (tool.name !== "memory_update" && tool.name !== "memory_log" && tool.name !== "memory_record" && tool.name !== "memory_record_add")) &&
     (tool.name !== "group_memory_update" || profile.groupMemory === true) &&
     (tool.name !== "select_computer" || profile.selectComputer !== false));
   const AUTHORING_TOOLS = profile.skillAuthoring

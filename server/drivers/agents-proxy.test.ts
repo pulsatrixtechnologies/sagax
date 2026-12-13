@@ -845,6 +845,8 @@ describe("agents-proxy MCP surface", () => {
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",

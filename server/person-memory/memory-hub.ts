@@ -80,25 +80,30 @@ export interface PersonMemoryHubDeps {
 export interface PersonMemoryHub {
   /** The Memory of the person behind this request; null when there is none. */
   of(auth: RequestAuth): PersonMemory | null;
+  /** The same Memory, opened for a turn by the bot's own person. One cache. */
+  ofOwner(owner: MemoryOwner): PersonMemory | null;
   deps: PersonMemoryHubDeps;
 }
 
 export function createPersonMemoryHub(deps: PersonMemoryHubDeps): PersonMemoryHub {
   const open = new Map<string, PersonMemory>();
+  const openOwner = (owner: MemoryOwner): PersonMemory | null => {
+    const root = memoryRoot(deps.dataDir, owner);
+    if (!root) return null;
+    let memory = open.get(root);
+    if (!memory) {
+      const records = new PersonRecords({ root, seal: { scope: deps.sealScope(owner), label: owner.person ?? "operator" }, ...(deps.now ? { now: deps.now } : {}) });
+      memory = { owner, records, migration: new RecordMigration(records, deps.now ? { now: deps.now } : {}) };
+      open.set(root, memory);
+    }
+    return memory;
+  };
   return {
     deps,
     of(auth) {
       const owner = deps.ownerOf(auth);
-      if (!owner) return null;
-      const root = memoryRoot(deps.dataDir, owner);
-      if (!root) return null;
-      let memory = open.get(root);
-      if (!memory) {
-        const records = new PersonRecords({ root, seal: { scope: deps.sealScope(owner), label: owner.person ?? "operator" }, ...(deps.now ? { now: deps.now } : {}) });
-        memory = { owner, records, migration: new RecordMigration(records, deps.now ? { now: deps.now } : {}) };
-        open.set(root, memory);
-      }
-      return memory;
+      return owner ? openOwner(owner) : null;
     },
+    ofOwner: openOwner,
   };
 }

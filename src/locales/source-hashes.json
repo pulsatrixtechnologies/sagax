@@ -13719,6 +13719,8 @@
       "screenMarks.msg.introVm": "33b55453b8433a55e17a664fb62bab4dc70136e264ccb77cf320a59205620423",
       "screenMarks.msg.introRemote": "b7ece2124a235857732689509100b571bc658f26d6a9182e94af89fe90b1a099",
       "shortcuts.item.toggleScreenPanel": "3b3a4937401f2e832af5e229d7e1913334d6c639c53994c1f9a548688909f944",
+      "shortcuts.item.openInbox": "94835ea2fcf775cd77cb9c9cee01b5cbd9bc515467aab1215f48a5ade9ca5274",
+      "shortcuts.item.openNotices": "00a05fce19732187139d3c10ae67862b78e2820586ac7b044eb29daa5c3b6654",
       "shortcuts.hint.toggleScreenPanel": "8a9dc502cd4aa146d73a2316a0dc50b8a92763da57df0d153481f50b08150c54",
       "screenMarks.toggle": "c47d011c95957251ad3dbbd612facb5b0b8c99ffe75641021473caff0ac03bb4",
       "screenMarks.tools": "0d0bba7b71264ff64a06db1de042caafb6ca388522f0b309b866b1310689dbed",

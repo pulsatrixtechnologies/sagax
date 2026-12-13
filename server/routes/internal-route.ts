@@ -29,6 +29,9 @@ export interface InternalCapabilityView {
   deliversSavedFiles?: boolean;
   /** Wall clock when the turn minted its capability (I4 attach_file). */
   turnStartedAt?: number;
+  /** Full access: attach_file may hand any readable file outside hidden
+   * folders and secret stores. The route still refuses a VM turn. */
+  anyReadableFiles?: boolean;
   /** attach_file calls this turn has made. Mutable on the live capability. */
   attachedFiles?: number;
   /** Browser session id mounted for this turn (I1 /api/internal/browser/mcp). */

@@ -52,6 +52,10 @@ export type InternalCapability = {
   /** When this turn's record was minted: a file saved outside the folders
    * must be newer than this to be delivered. Set by mintInternalCapability. */
   turnStartedAt?: number;
+  /** Full access on a host engine: attach_file may hand any readable file
+   * outside hidden folders and secret stores. Never Ask, Auto, Custom, a
+   * VM turn, a Cloud home or a hosted workspace. */
+  anyReadableFiles?: boolean;
   /** post_to_room calls this turn has made. */
   roomPosts?: number;
   /** react_to_message calls this turn has made (MAX_BOT_REACTIONS_PER_TURN). */

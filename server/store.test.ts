@@ -1,6 +1,6 @@
-// Store persistence contract: bots.json + messages-<threadId>.json are
-// the durable record — everything here must survive a process restart
-// except `busy`, which never does (no turn survives one either).
+import { savedRoster } from "./testing/saved-roster.ts";
+// The persisted roster survives a restart except for busy state.
+import { REGISTRY_DB } from "./bots/bot-registry.ts";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -207,7 +207,7 @@ describe("Store", () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "Corrupt selection fixture" });
     flushOwnedFilesSync();
-    const bots = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const bots = JSON.parse(savedRoster(DATA_DIR));
     bots[0].toolScope = { allow: "all" };
     writeFileSync(join(DATA_DIR, "bots.json"), JSON.stringify(bots));
     const restored = new Store(selection).bot(bot.id)!;
@@ -340,7 +340,7 @@ describe("Store", () => {
     const room = store.createGroup("Room", [bot.id], false, "Delivery");
     store.patchBot(bot.id, { title: "General assistant" });
     flushOwnedFilesSync();
-    const disk = () => ["bots.json", "groups.json", "section-contexts.json"].map(name => readFileSync(join(DATA_DIR, name), "utf8"));
+    const disk = () => [savedRoster(DATA_DIR), ...["groups.json", "section-contexts.json"].map(name => readFileSync(join(DATA_DIR, name), "utf8"))];
     const before = disk();
     const internals = store as unknown as { saveGroups: (...args: unknown[]) => void };
     vi.spyOn(internals, "saveGroups").mockImplementationOnce(() => { throw new Error("disk unavailable"); });
@@ -473,14 +473,14 @@ describe("Store", () => {
     expect(encoded).toContain('"durationMs":4200');
   });
 
-  it("keeps surface pin provenance server-private and round-trips it through bots.json", () => {
+  it("keeps surface pin provenance server-private and round-trips it through the registry", () => {
     const store = new Store(selection);
     const bot = store.createBot({}, { seedMessages: false });
     store.patchTask(bot.id, bot.threadId, { surface: "local", surfaceSource: "user" });
     const reloaded = new Store(selection);
     expect(reloaded.taskByThread(bot.id, bot.threadId)).toMatchObject({ surface: "local", surfaceSource: "user" });
     expect(toWireTask(reloaded.taskByThread(bot.id, bot.threadId)!, selection())).not.toHaveProperty("surfaceSource");
-    const saved = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as any[];
+    const saved = JSON.parse(savedRoster(DATA_DIR)) as any[];
     expect(saved[0].tasks[0]).toMatchObject({ surface: "local", surfaceSource: "user" });
   });
 
@@ -507,7 +507,7 @@ describe("Store", () => {
     expect(changes).toHaveBeenCalledTimes(1);
     // A cleared pin leaves no residue in the durable record…
     await flushOwnedFiles();
-    const saved = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as any[];
+    const saved = JSON.parse(savedRoster(DATA_DIR)) as any[];
     const savedCleared = saved[0].tasks.find((task: any) => task.threadId === autoMismatch.threadId);
     expect(savedCleared).not.toHaveProperty("surface");
     expect(savedCleared).not.toHaveProperty("surfaceSource");
@@ -538,14 +538,15 @@ describe("Store", () => {
   // Every turn re-saves the same resume cursor and the same context model;
   // OwnedFile skips a write whose text equals the last one written, without
   // reading the file back (#4151).
-  it("leaves bots.json alone when a save changes nothing, and writes the next real change", async () => {
-    const file = join(DATA_DIR, "bots.json");
+  it("leaves the registry alone when a save changes nothing, and writes the next real change", async () => {
     const store = new Store(selection);
     const bot = store.createBot({}, { seedMessages: false });
     store.setResumeCursor(bot.id, "claude", { sessionId: "s-1" }, bot.threadId);
     store.patchTask(bot.id, bot.threadId, { lastContextModel: "claude-sonnet-5" });
     await flushOwnedFiles();
-    const saved = statSync(file).ino;
+    const db = new DatabaseSync(join(DATA_DIR, REGISTRY_DB));
+    const version = () => db.prepare("PRAGMA data_version").get()?.data_version;
+    const saved = version();
     const events: unknown[] = [];
     store.onChange((change) => events.push(change));
 
@@ -554,24 +555,23 @@ describe("Store", () => {
     // An unchanged task field still emits, but OwnedFile skips the write.
     store.patchTask(bot.id, bot.threadId, { lastContextModel: "claude-sonnet-5" });
     await flushOwnedFiles();
-    expect(statSync(file).ino).toBe(saved);
+    expect(version()).toBe(saved);
     expect(events).toEqual([{ type: "bot", botId: bot.id }]);
 
     store.setResumeCursor(bot.id, "claude", { sessionId: "s-2" }, bot.threadId);
     await flushOwnedFiles();
-    expect(statSync(file).ino).not.toBe(saved);
+    expect(version()).not.toBe(saved);
+    db.close();
     expect(new Store(selection).taskByThread(bot.id, bot.threadId)?.resumeCursors).toEqual({ claude: { sessionId: "s-2" } });
   });
 
-  it("skips an unchanged save without reading a bots.json edited on disk, and a real change puts memory back", async () => {
-    // OwnedFile compares against the last write, not the disk: a hand edit
-    // under an identical in-memory save stays until the next real change.
+  it("keeps a pending JSON restore separate from live registry edits", async () => {
     const file = join(DATA_DIR, "bots.json");
     const store = new Store(selection);
     const bot = store.createBot({ name: "Original" }, { seedMessages: false });
     store.setResumeCursor(bot.id, "claude", { sessionId: "s-1" }, bot.threadId);
     await flushOwnedFiles();
-    const edited = JSON.parse(readFileSync(file, "utf8"));
+    const edited = JSON.parse(savedRoster(DATA_DIR));
     edited[0].name = "Edited on disk";
     writeFileSync(file, JSON.stringify(edited, null, 2));
 
@@ -579,7 +579,8 @@ describe("Store", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))[0].name).toBe("Edited on disk");
     store.setResumeCursor(bot.id, "claude", { sessionId: "s-2" }, bot.threadId);
     await flushOwnedFiles();
-    expect(JSON.parse(readFileSync(file, "utf8"))[0].name).toBe("Original");
+    expect(JSON.parse(savedRoster(DATA_DIR))[0].name).toBe("Original");
+    expect(new Store(selection).bot(bot.id)?.name).toBe("Edited on disk");
   });
 
   it.skipIf(process.platform === "win32")("writes the bot and group registries owner-only and tightens loose ones on load", () => {
@@ -588,19 +589,19 @@ describe("Store", () => {
     const bot = store.createBot({}, { seedMessages: false });
     store.createGroup("Team", [bot.id]);
     flushOwnedFilesSync();
-    expect(mode("bots.json")).toBe(0o600);
+    expect(mode(REGISTRY_DB)).toBe(0o600);
     expect(mode("groups.json")).toBe(0o600);
     // A registry left behind by an older release (or loosened by hand) is
     // tightened before anything else happens, not only on the next save.
-    for (const name of ["bots.json", "groups.json"]) chmodSync(join(DATA_DIR, name), 0o644);
+    for (const name of [REGISTRY_DB, "groups.json"]) chmodSync(join(DATA_DIR, name), 0o644);
     const reloaded = new Store(selection);
-    expect(mode("bots.json")).toBe(0o600);
+    expect(mode(REGISTRY_DB)).toBe(0o600);
     expect(mode("groups.json")).toBe(0o600);
     expect(reloaded.bots.map((record) => record.id)).toContain(bot.id);
     // ...and a save after that keeps them owner-only.
     reloaded.createGroup("Second team", [bot.id]);
     reloaded.createBot({}, { seedMessages: false });
-    expect(mode("bots.json")).toBe(0o600);
+    expect(mode(REGISTRY_DB)).toBe(0o600);
     expect(mode("groups.json")).toBe(0o600);
   });
 
@@ -735,7 +736,7 @@ describe("Store", () => {
     const botMessages = original.messagesFor(bot.threadId);
     const groupMessages = original.messagesFor(group.threadId);
     flushOwnedFilesSync();
-    const bots = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const bots = JSON.parse(savedRoster(DATA_DIR));
     const groups = JSON.parse(readFileSync(join(DATA_DIR, "groups.json"), "utf8"));
     delete bots[0].tasks; delete bots[0].soulHash;
     delete groups[0].tasks; delete groups[0].defaultResponder;
@@ -752,12 +753,12 @@ describe("Store", () => {
       expect(restored.messagesFor(bot.threadId)).toEqual(botMessages);
       expect(restored.messagesFor(group.threadId)).toEqual(groupMessages);
       flushOwnedFilesSync();
-      expect(JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"))[0].tasks).toHaveLength(1);
+      expect(JSON.parse(savedRoster(DATA_DIR))[0].tasks).toHaveLength(1);
       expect(JSON.parse(readFileSync(join(DATA_DIR, "groups.json"), "utf8"))[0].tasks).toHaveLength(1);
       expect(warning.mock.calls.some(([message]) => String(message).includes("[teams] Startup could not register"))).toBe(true);
       const beforeBots = structuredClone(restored.bots);
       const beforeGroups = structuredClone(restored.groups);
-      const beforeBotsFile = readFileSync(join(DATA_DIR, "bots.json"), "utf8");
+      const beforeBotsFile = savedRoster(DATA_DIR);
       const beforeGroupsFile = readFileSync(join(DATA_DIR, "groups.json"), "utf8");
       expect(() => restored.setBotsSection([bot.id], "Do not create")).toThrow(/left unchanged/);
       expect(() => restored.createBot({ name: "Must not appear", section: "Do not create" })).toThrow(/left unchanged/);
@@ -765,7 +766,7 @@ describe("Store", () => {
       expect(() => restored.patchGroup(group.id, { name: "Must not rename", section: "Do not create" })).toThrow(/left unchanged/);
       expect(restored.bots).toEqual(beforeBots);
       expect(restored.groups).toEqual(beforeGroups);
-      expect(readFileSync(join(DATA_DIR, "bots.json"), "utf8")).toBe(beforeBotsFile);
+      expect(savedRoster(DATA_DIR)).toBe(beforeBotsFile);
       expect(readFileSync(join(DATA_DIR, "groups.json"), "utf8")).toBe(beforeGroupsFile);
       expect(new Store(selection).messagesFor(group.threadId)).toEqual(groupMessages);
       expect(readFileSync(SECTION_CONTEXTS_FILE, "utf8")).toBe(malformed);
@@ -1043,7 +1044,7 @@ describe("Store", () => {
     // Write the legacy fields straight into bots.json, as an older release
     // would have persisted them, then reload: the Store strips them.
     flushOwnedFilesSync();
-    const disk = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as Record<string, unknown>[];
+    const disk = JSON.parse(savedRoster(DATA_DIR)) as Record<string, unknown>[];
     for (const record of disk) {
       if (record.id === granted.id) {
         record.composio = true;
@@ -1197,7 +1198,7 @@ describe("Store", () => {
 
     flushOwnedFilesSync();
 
-    const persisted: BotRecord[] = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const persisted: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     expect(persisted.find((candidate) => candidate.id === bot.id)).toMatchObject({
       approvalMode: "ask",
       autoApprove: false,
@@ -1249,7 +1250,7 @@ describe("Store", () => {
     const fleet = store.createBot();
     expect(missing.host).toEqual({ kind: "fleet" });
     flushOwnedFilesSync();
-    const raw: BotRecord[] = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const raw: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     delete raw.find((bot) => bot.id === missing.id)!.host;
     raw.find((bot) => bot.id === machine.id)!.host = { kind: "machine", userId: "morgan@example.test", deviceId: "laptop" };
     raw.find((bot) => bot.id === fleet.id)!.host = { kind: "fleet" };
@@ -1261,7 +1262,7 @@ describe("Store", () => {
     expect(reloaded.bot(fleet.id)?.host).toEqual({ kind: "fleet" });
 
     flushOwnedFilesSync();
-    const saved: BotRecord[] = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const saved: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     expect(saved.find((bot) => bot.id === missing.id)?.host).toEqual({ kind: "fleet" });
     expect(saved.find((bot) => bot.id === machine.id)?.host).toEqual({ kind: "machine", userId: "morgan@example.test", deviceId: "laptop" });
     expect(saved.find((bot) => bot.id === fleet.id)?.host).toEqual({ kind: "fleet" });
@@ -1274,7 +1275,7 @@ describe("Store", () => {
     const invalid = store.createBot();
     const absent = store.createBot();
     flushOwnedFilesSync();
-    const raw: BotRecord[] = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const raw: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     raw.find((bot) => bot.id === boat.id)!.cloudBackend = "box";
     raw.find((bot) => bot.id === vps.id)!.cloudBackend = "vps";
     (raw.find((bot) => bot.id === invalid.id) as unknown as { cloudBackend: string }).cloudBackend = "daytona";
@@ -1288,7 +1289,7 @@ describe("Store", () => {
     expect(reloaded.bot(absent.id)?.cloudBackend).toBeUndefined();
 
     flushOwnedFilesSync();
-    const saved: BotRecord[] = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const saved: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     expect(saved.find((bot) => bot.id === boat.id)?.cloudBackend).toBe("box");
     expect(saved.find((bot) => bot.id === vps.id)?.cloudBackend).toBe("vps");
     expect(saved.find((bot) => bot.id === invalid.id)).not.toHaveProperty("cloudBackend");
@@ -1310,7 +1311,7 @@ describe("Store", () => {
       ],
     }));
     flushOwnedFilesSync();
-    const bots: BotRecord[] = JSON.parse(readFileSync(botsFile, "utf8"));
+    const bots: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     bots.find((bot) => bot.id === first.id)!.browserProfile = "Work";
     bots.find((bot) => bot.id === duplicate.id)!.browserProfile = "Work";
     bots.find((bot) => bot.id === caseVariant.id)!.browserProfile = "work";
@@ -1322,7 +1323,7 @@ describe("Store", () => {
     expect(reloaded.bot(caseVariant.id)?.browserProfile).toBe("work");
 
     flushOwnedFilesSync();
-    const persisted: BotRecord[] = JSON.parse(readFileSync(botsFile, "utf8"));
+    const persisted: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     expect(persisted.find((bot) => bot.id === first.id)?.browserProfile).toBe("work-2");
     expect(persisted.find((bot) => bot.id === duplicate.id)?.browserProfile).toBe("work-2");
     expect(persisted.find((bot) => bot.id === caseVariant.id)?.browserProfile).toBe("work");
@@ -1350,7 +1351,7 @@ describe("Store", () => {
       ],
     }));
     flushOwnedFilesSync();
-    const bots: BotRecord[] = JSON.parse(readFileSync(botsFile, "utf8"));
+    const bots: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     bots.find((bot) => bot.id === upper.id)!.browserProfile = "Work";
     bots.find((bot) => bot.id === canonical.id)!.browserProfile = "work";
     bots.find((bot) => bot.id === suffixed.id)!.browserProfile = "work-2";
@@ -1362,7 +1363,7 @@ describe("Store", () => {
     expect(reloaded.bot(suffixed.id)?.browserProfile).toBe("work-2");
 
     flushOwnedFilesSync();
-    const persisted: BotRecord[] = JSON.parse(readFileSync(botsFile, "utf8"));
+    const persisted: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     expect(persisted.find((bot) => bot.id === upper.id)?.browserProfile).toBe("work-3");
     expect(persisted.find((bot) => bot.id === canonical.id)?.browserProfile).toBe("work");
     expect(persisted.find((bot) => bot.id === suffixed.id)?.browserProfile).toBe("work-2");
@@ -1392,7 +1393,7 @@ describe("Store", () => {
 
     flushOwnedFilesSync();
 
-    const persisted: BotRecord[] = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const persisted: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     expect(persisted.find((bot) => bot.id === requester.id)?.alwaysAllow).toEqual(
       reloaded.bot(requester.id)?.alwaysAllow,
     );
@@ -1425,7 +1426,7 @@ describe("Store", () => {
 
     flushOwnedFilesSync();
 
-    const persisted: BotRecord[] = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const persisted: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     expect(persisted.find((candidate) => candidate.id === bot.id)?.alwaysAllow).toEqual(
       reloaded.bot(bot.id)?.alwaysAllow,
     );
@@ -1857,7 +1858,7 @@ describe("Store", () => {
       const bot = original.createBot({ name: "Keeper" });
       const file = join(DATA_DIR, "bots.json");
       flushOwnedFilesSync();
-      const saved = readFileSync(file, "utf8");
+      const saved = savedRoster(DATA_DIR);
       writeFileSync(file, broken);
       const restored = new Store(selection);
       expect(restored.bots).toEqual([]);
@@ -2013,7 +2014,7 @@ describe("Store", () => {
     const store = new Store(selection);
     const bot = store.createBot();
     flushOwnedFilesSync();
-    const raw: BotRecord[] = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+    const raw: BotRecord[] = JSON.parse(savedRoster(DATA_DIR));
     raw.find((b) => b.id === bot.id)!.busy = true;
     writeFileSync(join(DATA_DIR, "bots.json"), JSON.stringify(raw));
 
@@ -2783,7 +2784,7 @@ describe("soul", () => {
     const store = new Store(selection);
     const bot = store.createBot();
     flushOwnedFilesSync();
-    const raw = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as Record<string, unknown>[];
+    const raw = JSON.parse(savedRoster(DATA_DIR)) as Record<string, unknown>[];
     for (const record of raw) {
       delete record.soul;
       delete record.soulHash;
@@ -2820,7 +2821,7 @@ describe("soul", () => {
     expect(bot).toEqual(before);
     expect(readFileSync(soulFile(bot.id), "utf8")).toBe("");
     flushOwnedFilesSync();
-    expect(JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"))[0].name).toBe(before.name);
+    expect(JSON.parse(savedRoster(DATA_DIR))[0].name).toBe(before.name);
     save.mockRestore();
     const emit = vi.fn();
     store.onChange(emit);

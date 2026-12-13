@@ -2,7 +2,8 @@
 // Full access on a solo server, the organization's policy on an organization
 // server, and the one-time move of older bots from Ask to Approve for me never
 // runs where new bots start on Ask (or on Full).
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { registrySnapshot } from "./bots/bot-registry.ts";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -43,7 +44,7 @@ describe("the level a new bot starts on", () => {
     // the earlier bot does not move
     expect(store.bot(asked.id)).toMatchObject({ approvalMode: "ask" });
     flushOwnedFilesSync();
-    const saved = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as Array<{ id: string; approvalMode: string }>;
+    const saved = registrySnapshot(DATA_DIR)!;
     expect(saved.find((bot) => bot.id === asked.id)?.approvalMode).toBe("ask");
   });
 

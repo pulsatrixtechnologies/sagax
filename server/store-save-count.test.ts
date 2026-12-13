@@ -11,6 +11,7 @@ import { setImmediate as nextTick } from "node:timers/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OwnedFile, flushOwnedFiles, flushOwnedFilesSync } from "./atomic.ts";
+import { registrySnapshot } from "./bots/bot-registry.ts";
 import { DATA_DIR } from "./config.ts";
 import { Store } from "./store.ts";
 
@@ -77,8 +78,8 @@ describe("one turn's saves (#3663)", () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
-  it("persists a single task without rewriting the JSON registry in SQLite mode", () => {
-    vi.stubEnv("SAGAX_REGISTRY_STORAGE", "sqlite");
+  it("persists a single task without rewriting the JSON registry by default", () => {
+    vi.stubEnv("SAGAX_REGISTRY_STORAGE", undefined);
     try {
       const store = new Store(selection);
       const bot = store.createBot({ name: "Fern" }, { seedMessages: false });
@@ -169,28 +170,29 @@ describe("one turn's saves (#3663)", () => {
   it("has creating a bot, a new thread, a change of access and a room's membership on disk when the call returns", async () => {
     const store = new Store(selection);
     await flushOwnedFiles();
-    const onDisk = (name: string) => JSON.parse(readFileSync(join(DATA_DIR, name), "utf8")) as Array<Record<string, unknown>>;
+    const onDisk = () => registrySnapshot(DATA_DIR)!;
     const bot = store.createBot({ name: "Durable" }, { seedMessages: false });
-    expect(onDisk("bots.json").map((saved) => saved.id)).toContain(bot.id);
+    expect(onDisk().map((saved) => saved.id)).toContain(bot.id);
     store.patchBot(bot.id, { toolScope: { allow: [] } });
-    expect(onDisk("bots.json").find((saved) => saved.id === bot.id)?.toolScope).toEqual({ allow: [] });
+    expect(onDisk().find((saved) => saved.id === bot.id)?.toolScope).toEqual({ allow: [] });
     const other = store.createBot({ name: "Member" }, { seedMessages: false });
     const room = store.createGroup("Durable room", [bot.id], false);
     store.patchGroup(room.id, { memberIds: [bot.id, other.id] });
-    expect(onDisk("groups.json").find((saved) => saved.id === room.id)?.memberIds).toEqual([bot.id, other.id]);
+    const groups = JSON.parse(readFileSync(join(DATA_DIR, "groups.json"), "utf8")) as Array<Record<string, unknown>>;
+    expect(groups.find((saved) => saved.id === room.id)?.memberIds).toEqual([bot.id, other.id]);
     const task = store.createTask(bot.id, "New thread", false)!;
-    const tasks = (onDisk("bots.json").find((saved) => saved.id === bot.id)?.tasks ?? []) as Array<{ threadId: string }>;
+    const tasks = (onDisk().find((saved) => saved.id === bot.id)?.tasks ?? []) as Array<{ threadId: string }>;
     expect(tasks.map((saved) => saved.threadId)).toContain(task.threadId);
     // Deleting a bot is written before it returns: its data is erased only once its removal is on disk.
     store.deleteBot(other.id);
-    expect(onDisk("bots.json").map((saved) => saved.id)).not.toContain(other.id);
+    expect(onDisk().map((saved) => saved.id)).not.toContain(other.id);
   });
 
   it("ends with the second of two changes in a row, and shutdown writes what is still queued", async () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "First" }, { seedMessages: false });
     store.patchBot(bot.id, { name: "Second" });
-    const onDisk = () => (JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as Array<{ id: string; name: string }>)
+    const onDisk = () => registrySnapshot(DATA_DIR)!
       .find((saved) => saved.id === bot.id)?.name;
     expect(onDisk()).toBe("Second");
     store.patchBot(bot.id, { name: "Third" });

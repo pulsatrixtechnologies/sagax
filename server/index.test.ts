@@ -1,3 +1,4 @@
+import { REGISTRY_DB } from "./bots/bot-registry.ts";
 // API smoke test: boots the real harness server (node server/index.ts)
 // against a throwaway home directory and exercises the HTTP surface the
 // app depends on. The config pins one deliberately-unknown driver so the
@@ -8296,7 +8297,7 @@ describe("harness HTTP API", () => {
 
   it("does not switch voice providers when per-agent voices cannot be cleared", async () => {
     let botId = "";
-    const botsPath = join(home, ".sagax", "bots.json");
+    const botsPath = join(home, ".sagax", REGISTRY_DB);
     const backupPath = `${botsPath}.voice-switch-test`;
     let blocked = false;
     try {
@@ -12709,11 +12710,11 @@ describe("bot memory API", () => {
 
   it("keeps mixed-request runtime revocations effective when profile persistence fails", async () => {
     const bot = (await api("POST", "/api/bots", { name: "Mixed profile safety" })).body.bot;
-    const botsFile = join(home, ".sagax", "bots.json");
-    let saved: string | undefined;
+    const botsFile = join(home, ".sagax", REGISTRY_DB);
+    let saved: Buffer | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { soul: "old", browser: true, browserProfile: "guest" })).status).toBe(200);
-      saved = readFileSync(botsFile, "utf8");
+      saved = readFileSync(botsFile);
       rmSync(botsFile);
       mkdirSync(botsFile);
       const failed = await api("PATCH", `/api/bots/${bot.id}`, { soul: "new", browser: false, browserProfile: null });

@@ -104,10 +104,6 @@ export function registrySnapshot(root: string): BotRecord[] | undefined {
 
 export function botRegistry(file: string): OwnedFile {
   const path = join(dirname(file), REGISTRY_DB);
-  // Once migrated, never silently reopen the stale pre-migration snapshot.
-  if (!existsSync(path) && process.env.SAGAX_REGISTRY_STORAGE?.trim().toLowerCase() !== "sqlite") {
-    return new OwnedFile(file, { mode: 0o600 });
-  }
   return new OwnedFile(path, { mode: 0o600 }, {
     read: () => transaction(path, (db) => load(db, file)),
     write: (text) => transaction(path, (db) => save(db, text)),

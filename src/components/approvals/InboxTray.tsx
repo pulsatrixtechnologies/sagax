@@ -185,11 +185,10 @@ export function InboxTray({ request, open, motion }: {
   }, []);
   useEffect(() => { setMenu(null); }, [tab]);
 
-  // A keyboard open moves focus into the tray, onto the tray itself, never
-  // onto an answer; a pointer open moves none.
+  // D-20261212-125: every open gives the tray the keyboard, never an answer button.
   useLayoutEffect(() => {
-    if (open && request.focus) root.current?.focus({ preventScroll: true });
-  }, [open, request.nonce, request.focus]);
+    if (open) root.current?.focus({ preventScroll: true });
+  }, [open, request.nonce]);
   // A press outside the tray closes it, as it closes every menu of the app;
   // a press inside it only closes its open menu.
   useEffect(() => {

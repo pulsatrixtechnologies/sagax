@@ -7,8 +7,8 @@ import type { IncomingMessage } from "node:http";
 
 import { BOT_ZIP_MAX_BYTES, type BotZipPreview } from "../../shared/bot-zip.ts";
 import type { BotCapabilities } from "../../shared/capabilities.ts";
-import { botSpeech } from "../../shared/voice-mode.ts";
 import type { VoiceTtsProvider } from "../../shared/voice-providers.ts";
+import { sharedBotSpeech } from "../voice/shared-bot-speech.ts";
 import type { AdminBot, AdminBotReach, AdminPerson } from "./org-admin-routes.ts";
 import {
   badRequest,
@@ -290,11 +290,9 @@ export function botsRoutes(deps: BotsDeps): ConsoleRoute[] {
         if (!entry || !detail) return notFound("No such bot.");
         const owner = entry.reach.ownerPrincipalId;
         const voice = deps.voice;
-        let autoProvider: VoiceTtsProvider | undefined;
-        try { autoProvider = await voice?.autoProvider?.(owner); } catch { autoProvider = undefined; }
-        const speech = voice ? botSpeech(voice.preference(owner), entry.bot.id, voice.language(entry.bot.id), {
-          voiceSpeed: voice.speed?.(entry.bot.id), persona: voice.persona?.(entry.bot.id),
-        }, autoProvider) : null;
+        const speech = voice ? await sharedBotSpeech(voice.preference(owner), {
+          id: entry.bot.id, voiceLanguage: voice.language(entry.bot.id), voiceSpeed: voice.speed?.(entry.bot.id), persona: voice.persona?.(entry.bot.id),
+        }, async () => voice.autoProvider?.(owner)) : null;
         return ok({ bot: { ...entry.bot, ...detail, ...(speech ? { speech } : {}) } });
       },
     },

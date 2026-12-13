@@ -1549,15 +1549,19 @@ Content-Type: application/json
 - When another provider also serves that person, the same `200` adds
   `providers`: an array of `{provider, voice_keys}` in the app's own
   per-provider order. The xAI entry's `voice_keys` are the list above. Each
-  other entry is that provider's own chain (`source`, `auth`, and `key` when
-  one was already issued). A computer is named with no `key`, so a list does
-  not issue its grant. An older console ignores `providers`. A Sagax that
+  other entry is that provider's own chain (`source`, `auth`, and `key` for
+  a vendor's key). A computer and a declared server are named with no
+  `key`: the Sagax server reaches them itself, so no grant is issued and no
+  key leaves without its address. An older console ignores `providers`. A Sagax that
   omits it is the xAI list alone. `voice_keys` itself stays the xAI chain.
 - No key serves that person: `200` with an empty `voice_keys` and `cause`, the
   app's own refusal cause (`no_credentials`, `server_engine_not_allowed`,
   `payer_disabled`, `perspicax_unreachable`). `providers` may still name
-  another provider when the cause is `no_credentials`. A refusal
-  (`payer_disabled` and the others) does not add `providers`.
+  another provider when the cause is `no_credentials`,
+  `server_engine_not_allowed` or `perspicax_unreachable`: the person keeps
+  their computer and their own keys, as in the app. A person who is turned
+  off (`payer_disabled`) gets no `providers`. The answer never waits on
+  another provider past a short bound: then it is the xAI list alone.
 - The rights are the app's: the organization's key only for a person it was
   given to, nothing for a person turned off. Only the keys of the person `sub`
   names, never another person's.

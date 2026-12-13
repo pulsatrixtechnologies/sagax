@@ -349,8 +349,8 @@ import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
 import { keyLast4 } from "./voice/voice-keys.ts";
-import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, resolveVoiceKeys, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
-import { phoneVoiceChains } from "./voice/voice-provider-routing.ts";
+import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
+import { phoneLineVoice } from "./voice/phone-line-voice.ts";
 import { sharedBotSpeech } from "./voice/shared-bot-speech.ts";
 import { createVideoInternalRoutes } from "./routes/video-internal.ts";
 import { VideoGenerations, VideoJobError } from "./video/video-generation.ts";
@@ -34058,17 +34058,8 @@ const orgLink = createOrgLinkRoutes({
   grokSignIn: (principalId) => grokLiveAccessOf(principalId),
   // #5200: the organization's own Grok account, for what names no person
   orgAccount: orgGrokAccountAccess,
-  // The owner's decision of 2026-11-19: a phone line speaks on the keys the
-  // app's own voice would use for the person who owns it. The same function
-  // as every voice route of the app, called for that person: the same order,
-  // the same rights (`serverKeyAllowed` included), never another person's key.
-  // phoneLine keeps that person's accounts for call fallback. A paid key
-  // enters the list only when paidKeyConfirmed is set (same setting as the
-  // in-app voice).
-  voiceKeys: (principalId) => resolveVoiceKeys(voiceModeDeps, voiceSpeakerOf(principalId), undefined, { phoneLine: true }),
-  // The same resolution's other providers (a computer, a declared server,
-  // any provider the app already chains). The xAI list above is unchanged.
-  voiceChains: (principalId, resolved) => phoneVoiceChains(voiceModeDeps, voiceSpeakerOf(principalId), resolved),
+  // a phone line's voice: the app's own keys and chains for the person who owns it
+  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf),
 });
 /** Lot C.3: the words each bot is writing now, for the member API's
  * streamed turn (server/people/member-live-text.ts). */
@@ -34712,11 +34703,8 @@ const agentApi = createAgentApi({
       // page persona, and its speech with the caller's own voice preference
       persona: botPersona(bot),
       ...(caller.kind === "person" ? {
-        speech: await sharedBotSpeech(
-          voiceModeDeps.preference?.({ principalId: caller.id.trim().toLowerCase() }),
-          { id: bot.id, voiceLanguage: bot.voiceLanguage, voiceSpeed: bot.voiceSpeed, persona: bot.soul },
-          () => voiceModeRoutes.autoSpeakingProvider(voiceSpeakerOf(caller.id.trim().toLowerCase())),
-        ),
+        speech: await sharedBotSpeech(voiceModeDeps.preference?.({ principalId: caller.id.trim().toLowerCase() }), { id: bot.id, voiceLanguage: bot.voiceLanguage, voiceSpeed: bot.voiceSpeed, persona: bot.soul },
+          () => voiceModeRoutes.autoSpeakingProvider(voiceSpeakerOf(caller.id.trim().toLowerCase()))),
         // #4879: which of the person's paths to this bot is live now
         live_via: botLiveVia(bot, caller.id),
       } : {}),

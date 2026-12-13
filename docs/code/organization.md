@@ -559,8 +559,11 @@ rules, covered by `server/org/org-link-routes.test.ts` and
   every voice route of the app: `{voice_keys: [{source, auth, key}]}` in the
   app's order, or an empty list with the app's refusal `cause`. When another
   provider serves, `providers` carries that provider's own chain beside the
-  xAI list; an older console ignores it, and a computer is named without a
-  key. The line
+  xAI list, for whoever that chain serves in the app (a person the
+  organization gave no xAI voice keeps their computer and their own keys);
+  an older console ignores it, and a computer or a declared server is named
+  without a key. The chains are awaited for a bounded time
+  (`VOICE_CHAINS_WAIT_MS`); past it the answer is the xAI list alone. The line
   tries them in that order (`phoneLine` on `resolveVoiceKeys`). Under the
   credential policy the line keeps that person's accounts; a paid key enters
   the list only when the person permitted the paid fallback (same setting as

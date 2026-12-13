@@ -1,8 +1,8 @@
-// The speech a shared bot's profile answers for the person reading it.
-// The admin page already resolves Auto (server/org/org-admin-bots.ts). This
-// is that same resolve for the shared-bot profile, so Auto is not reported
-// as xAI when another provider serves the person. A failure to resolve
-// leaves the spoken-voice fallback, which is xAI.
+// The speech a bot answers for the person reading it, with Auto resolved to
+// the provider that serves that person. One copy for the two readers: the
+// admin bot page (server/org/org-admin-bots.ts) and the shared-bot profile,
+// so Auto is not reported as xAI when another provider serves the person. A
+// failure to resolve leaves the spoken-voice fallback, which is xAI.
 import { botSpeech, type BotSpeech } from "../../shared/voice-mode.ts";
 import type { VoiceTtsProvider } from "../../shared/voice-providers.ts";
 

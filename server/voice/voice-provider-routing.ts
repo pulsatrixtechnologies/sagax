@@ -46,7 +46,7 @@ export async function voiceProviderRoutes(
   speaker: VoiceSpeaker,
   choice: Pick<EffectiveVoiceChoice, "tts" | "stt">,
   resolved: VoiceKeys,
-  options: { list?: boolean; device?: DeviceAskContext },
+  options: { list?: boolean; device?: DeviceAskContext; signal?: AbortSignal },
 ) {
   const byProvider = new Map<VoiceProviderId, VoiceCandidate[]>();
   if (resolved.ok) byProvider.set("xai", resolved.keys);
@@ -73,7 +73,7 @@ export async function voiceProviderRoutes(
     if (enabled && deps.mediaSourcesFor && (options.list || isCatalogVoiceProvider(picked))) {
       // A status read lists the catalog: no computer grant is issued until a voice is used.
       const list = options.list === true;
-      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list, ...(!list ? { provider: picked } : {}) }).catch(() => []);
+      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list, ...(!list ? { provider: picked } : {}), ...(options.signal ? { signal: options.signal } : {}) }).catch(() => []);
       for (const source of sources) {
         const candidate = catalogVoiceCandidate(source, use, speaker);
         if (!candidate) continue;
@@ -110,8 +110,9 @@ export function callSpeechKeys(
   return own?.length ? [...own, ...keys.filter((candidate) => candidateProvider(candidate) !== picked)] : [...keys];
 }
 
-/** One provider's credentials on a phone line. `key` is left out when it
- * was not issued: listing a computer does not issue its grant. */
+/** One provider's credentials on a phone line. `key` is left out for a
+ * computer and for a declared server: the server that holds their address
+ * is the one that reaches them, so their key has no use anywhere else. */
 export interface PhoneVoiceCredential {
   source: string;
   auth: VoiceKeyAuth;
@@ -126,25 +127,30 @@ export interface PhoneVoiceChain {
   voice_keys: PhoneVoiceCredential[];
 }
 
+/** How long a phone answer waits on a declared speech server before it
+ * names the other providers without it. */
+export const PHONE_SOURCE_WAIT_MS = 1_500;
+
 /** The speech chains of every provider except xAI, from the same route the
  * app uses (`voiceProviderRoutes` with `list`, so a computer grant is not
- * issued). A refusal other than "no xAI credential" returns nothing, so a
- * person who is turned off is not given a bypass. No xAI credential still
- * lists the other providers. */
+ * issued). Who is served is that route's own rule and nothing more: a
+ * person who is turned off gets nothing, and a person the organization gave
+ * no xAI voice keeps their computer and their own keys, as in the app. A
+ * declared server that does not answer in time is left out alone. */
 export async function phoneVoiceChains(
   deps: VoiceModeDeps,
   speaker: VoiceSpeaker,
   resolved: VoiceKeys,
+  waitMs = PHONE_SOURCE_WAIT_MS,
 ): Promise<PhoneVoiceChain[]> {
-  if (!resolved.ok && resolved.cause !== "no_credentials") return [];
-  const routes = await voiceProviderRoutes(deps, speaker, { tts: "auto", stt: "auto" }, resolved, { list: true });
+  const routes = await voiceProviderRoutes(deps, speaker, { tts: "auto", stt: "auto" }, resolved, { list: true, signal: AbortSignal.timeout(waitMs) });
   const chains: PhoneVoiceChain[] = [];
   for (const [provider, candidates] of routes.speech.serving) {
     if (provider === "xai" || !candidates.length) continue;
     chains.push({
       provider,
       voice_keys: candidates.map((candidate) => {
-        const key = issuedKey(candidate);
+        const key = isCatalogVoiceProvider(provider) ? "" : issuedKey(candidate);
         return { source: candidate.source, auth: voiceKeyAuth(candidate), ...(key ? { key } : {}) };
       }),
     });

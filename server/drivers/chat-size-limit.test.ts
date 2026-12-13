@@ -9,7 +9,7 @@ import { recordEvents } from "../testing/events.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { LOCAL_MODEL_FAILURE_EN, localModelFailureWords } from "../../shared/local-model-failure-words.ts";
-import { IMAGE_OMITTED, fixedPartPastFold, forgetTightChatWindow, narrowCompactForWindow, refusesRequestSize, rememberTightChatWindow, smallerResend, tightChatWindow, TOOL_OUTPUT_SHORTENED } from "./chat-size-limit.ts";
+import { IMAGE_OMITTED, fixedPartPastFold, forgetTightChatWindow, narrowCompactForWindow, refusesRequestSize, shareThatFits, rememberTightChatWindow, smallerResend, tightChatWindow, TOOL_OUTPUT_SHORTENED } from "./chat-size-limit.ts";
 import { replyRoom } from "./chat-reply-room.ts";
 import type { OpenAIChatMessage } from "./openai-chat.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
@@ -62,8 +62,26 @@ describe("refusesRequestSize", () => {
     [429, '{"error":{"message":"Rate limit reached for requests"}}'],
     [500, "Internal Server Error"],
     [502, NGINX_413.replaceAll("413 Request Entity Too Large", "502 Bad Gateway")],
+    // Counts in the message of a 500 are a server failure, not a size refusal.
+    [500, '{"error":{"type":"invalid_request_error","message":"request exceeds the context window: prompt (8000 tokens) leaves no room to answer in the context (2000); requests are never truncated"}}'],
   ])("leaves HTTP %i %j alone", (status, body) => {
     expect(refusesRequestSize(status, body)).toBe(false);
+  });
+});
+
+describe("shareThatFits", () => {
+  const strata = (prompt: number, context: number) =>
+    `{"error":{"type":"invalid_request_error","message":"request exceeds the context window: prompt (${prompt} tokens) leaves no room to answer in the context (${context}); requests are never truncated"}}`;
+
+  it("reads the prompt and window counts out of the refusal message", () => {
+    expect(refusesRequestSize(400, strata(8000, 2000))).toBe(true);
+    expect(shareThatFits(strata(8000, 2000))).toBeCloseTo(2000 / 8000 * 0.8);
+    expect(shareThatFits(strata(2000, 2000))).toBeCloseTo(0.8);
+    // A prompt already under the window is not a share the next send should chase.
+    expect(shareThatFits(strata(1500, 2000))).toBeUndefined();
+    expect(shareThatFits('{"error":{"type":"invalid_request_error","message":"invalid model: nope"}}')).toBeUndefined();
+    expect(shareThatFits('{"error":{"type":"exceed_context_size_error","n_prompt_tokens":400,"n_ctx":100}}')).toBeCloseTo(0.2);
+    expect(shareThatFits('{"error":{"type":"exceed_context_size_error","n_prompt_tokens":"400","n_ctx":"100"}}')).toBeUndefined();
   });
 });
 
@@ -180,6 +198,13 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
         res.end(JSON.stringify(announce.props ?? { error: { code: 404, message: "File Not Found", type: "not_found_error" } }));
         return;
       }
+      // The local refresh also reads the native catalog. This fixture has none, so a 404
+      // leaves the published window in place. The empty GET must not be parsed as a chat body.
+      if (req.url === "/api/v1/models") {
+        res.writeHead(404, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { code: 404, message: "File Not Found", type: "not_found_error" } }));
+        return;
+      }
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const raw = Buffer.concat(chunks);
@@ -231,6 +256,24 @@ describe("an OpenAI-compatible provider that refuses large requests", () => {
   const transcript = (count: number, bytes: number) => Array.from({ length: count }, (_, index) =>
     ({ role: index % 2 ? "assistant" as const : "user" as const, text: `earlier ${index} ${"x".repeat(bytes)}` }));
   const above = (limit: number) => (bytes: number) => bytes > limit ? { status: 413, body: NGINX_413 } : null;
+
+  it("sizes the next send from the prompt and window counts in the refusal text", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const body = '{"error":{"type":"invalid_request_error","message":"request exceeds the context window: prompt (8000 tokens) leaves no room to answer in the context (2000); requests are never truncated"}}';
+    const share = 2000 / 8000 * 0.8;
+    let refusedBytes: number | undefined;
+    const f = await provider((bytes) => {
+      if (refusedBytes === undefined) {
+        refusedBytes = bytes;
+        return { status: 400, body };
+      }
+      return bytes > Math.floor(refusedBytes * share) ? { status: 400, body } : null;
+    });
+    const done = await f.run({ system: "Fixture system prompt.", transcript: transcript(20, 3_000) });
+    expect(done).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(2);
+    expect(f.requests[1]!.bytes).toBeLessThanOrEqual(Math.floor(f.requests[0]!.bytes * share));
+  });
 
   it("resends once with the oldest history dropped on a structured HTTP 400 context length refusal", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -434,11 +477,13 @@ process.stdin.on("data", (chunk) => {
     expect(fixedPartPastFold(bytesOf(fat.find((tool) => tool.name === "run_with_engine")!.description), announced)).toBe(true);
     expect(sent.messages.slice(1, -1)).toEqual(history.map(({ role, text }) => ({ role, content: text })));
     expect(f.retries()).toEqual([]);
+    // The fixture listens on this machine, so the turn is a local model turn. Guide-only names stay one
+    // search away (D-20261212-010). The short list is the turn's own pins, which this window holds, so
+    // the agents server is listed once and the chat-turn core is not mounted a second time.
     const recorded = readFileSync(seen, "utf8").trim().split("\n").filter(Boolean);
-    expect(recorded).toHaveLength(2);
-    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used", pinned: expect.arrayContaining(["send_status", "task_list", "run_with_engine", "start_thread"]) });
-    expect(JSON.parse(recorded[1]!)).toMatchObject({ core: "used", pinned: ["send_status", "task_list"] });
-    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(1);
+    expect(recorded).toHaveLength(1);
+    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used", pinned: ["send_status", "task_list"] });
+    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(0);
     forgetTightChatWindow("window-pins");
   });
 

@@ -39,8 +39,9 @@ export interface AcpTurnSteering {
   /** True for the agent's answer to a steer still out, which is never part of the reply. */
   swallow(chunk: string): boolean;
   steer(text: string): Promise<SteerOutcome>;
-  /** The turn's own prompt is answered: no new steer starts. Null when no steer is out; otherwise resolves once they
-   * have ended, and a steer the agent ran as a prompt of its own streams into this turn until then. */
+  /** The turn's own prompt is answered. A command or request steer stops here. A prompt steer can still take another
+   * message while one it already sent is running, and this waits until the last of those ends. Null when nothing is
+   * still out. */
   promptAnswered(): Promise<void> | null;
   /** Replies of the steer prompts that ended, once `promptAnswered` has resolved. */
   replies?: unknown[];
@@ -146,7 +147,9 @@ export function acpPromptSteering(running: () => boolean, send: (text: string) =
     swallow: () => false,
     async steer(text) {
       const guidance = text.trim();
-      if (!guidance || answered || !running()) return "refused";
+      // A steered prompt keeps the turn running after the turn's own prompt answered, so another steer can join it
+      // until the last one settles.
+      if (!guidance || !running() || (answered && pending.size === 0)) return "refused";
       const sent = send(guidance).then(
         (reply) => { steering.replies!.push(reply); },
         (error) => { steering.failure ??= error; },
@@ -156,7 +159,11 @@ export function acpPromptSteering(running: () => boolean, send: (text: string) =
     },
     promptAnswered() {
       answered = true;
-      return pending.size ? Promise.all(pending).then(() => undefined) : null;
+      if (!pending.size) return null;
+      return (async () => {
+        // Steers added while these are awaited extend the turn, so drain until none is left.
+        while (pending.size) await Promise.all(pending);
+      })();
     },
   };
   return steering;

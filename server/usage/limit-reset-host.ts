@@ -25,36 +25,34 @@ import type { PlanAccount, PlanUsageReport } from "./plan-usage.ts";
 /** The server's own engine accounts. */
 export const SERVER_LIMIT_SCOPE = "server";
 
-/** A hold ended before the reset it named: fresh usage showed the window was
- * emptied, the person chose Try again now, or a turn on that engine worked.
- * Waiting conversations go back at their next turn, on every engine. The
- * order of backups is unchanged; this only ends the wait. */
-export function limitHoldRelease(deps: {
-  /** How many waiting rows went back. `payer` is whose hold ended. */
-  recoverHold: (engine: string, heldUntil: number, payer?: string) => number;
+/** Fresh usage can end a Codex refusal before the reset that refusal named:
+ * the conversations waiting on that reset go back at their next turn, and
+ * what was scheduled for it is pulled forward.
+ * Codex only: the other engines' named reset is their own clock, and a
+ * reading that shows room is no promise the window closed at its start. */
+export function codexHoldRelease(deps: {
+  driverKind: (engine: string) => string | undefined;
+  /** How many waiting rows went back. */
+  recoverHold: (engine: string, heldUntil: number) => number;
   tick: () => Promise<unknown>;
   report: (error: unknown) => void;
-}): (engine: string, heldUntil: number, scope?: string) => void {
-  return (engine, heldUntil, scope) => {
-    // Match this clock's resumes and failovers first; the tick then takes
-    // only what that match made due. The argument is the clock (`server`, or
-    // the id after `person:`). Rows store that clock beside the dispatch key.
-    const payer = scope === undefined ? undefined : scope.startsWith("person:") ? scope.slice("person:".length) : scope;
-    const moved = payer === undefined ? deps.recoverHold(engine, heldUntil) : deps.recoverHold(engine, heldUntil, payer);
-    if (moved > 0) void deps.tick().catch(deps.report);
+}): (engine: string, heldUntil: number) => void {
+  return (engine, heldUntil) => {
+    if (deps.driverKind(engine) !== "codex") return;
+    if (deps.recoverHold(engine, heldUntil) > 0) void deps.tick().catch(deps.report);
   };
 }
 
 export function limitHoldOptions(
   dataDir: string,
+  registry: { get(engine: string): { driverKind: string } | undefined },
   store: Pick<LimitFailoverStore, "recoverHold">,
   failover: Pick<LimitFailoverHost, "tick">,
 ) {
   return {
-    onHoldReleased: limitHoldRelease({
-      recoverHold: (engine, heldUntil, payer) => payer === undefined
-        ? store.recoverHold(engine, heldUntil)
-        : store.recoverHold(engine, heldUntil, payer),
+    onHoldReleased: codexHoldRelease({
+      driverKind: (engine) => registry.get(engine)?.driverKind,
+      recoverHold: (engine, heldUntil) => store.recoverHold(engine, heldUntil),
       tick: () => failover.tick(),
       report: reportBackgroundError,
     }),
@@ -116,7 +114,7 @@ export function createLimitResetHost(options: LimitClockOptions & {
       waiting: () => options.reportHeld?.(key) === true || options.routines().some((routine) =>
         waitingOn(routine) && routine.schedule.at === null && scopeOf(routine, routine.schedule.engine) === key),
       ...(options.onScopeUsage ? { onUsage: (report: PlanUsageReport) => options.onScopeUsage?.(key, report) } : {}),
-      onHoldReleased: (engine, heldUntil) => options.onHoldReleased?.(engine, heldUntil, key),
+      onHoldReleased: (engine, heldUntil) => options.onHoldReleased?.(engine, heldUntil),
       onChange: () => {
         options.onChange?.();
         let runs: ReadonlyArray<{ routineId: string; scheduledFor: number }> | undefined;

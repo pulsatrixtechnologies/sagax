@@ -1,6 +1,6 @@
 // Chrome for Testing zip URLs for the Linux architectures the image installs.
-// linux-arm64 is published (same stable channel as linux64). The installer
-// has refused that zip, so the image downloads it itself.
+// linux-arm64 is published (same stable channel as linux64). The agent-browser
+// 0.38.2 installer still refuses that zip, so the image downloads it itself.
 export const CHROME_FOR_TESTING_VERSION = "155.0.8059.79";
 export const CHROME_LINUX_PLATFORMS = ["linux64", "linux-arm64"];
 export const CHROME_LINUX_SHA256 = Object.freeze({

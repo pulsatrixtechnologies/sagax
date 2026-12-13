@@ -226,8 +226,8 @@ beforeAll(async () => {
       // #5657: a JSON answer large enough to be cut, so the notice has to say
       // how to read it back (a roster of machines, not a formatted roster).
       res.writeHead(200, { "content-type": "application/json" });
-      // Match the route's object envelope. A bare array fails the harness
-      // contract before this test can exercise retention and pagination.
+      // #7545: the harness expects the route's { computers: [...] } object.
+      // A bare array fails before this test can exercise retention and pagination.
       const computers = Array.from({ length: 60 }, (_, i) => ({ id: `host-${i}`, name: `Machine-${i}`, note: "n".repeat(400) }));
       return res.end(JSON.stringify({ computers }));
     }

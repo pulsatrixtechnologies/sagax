@@ -8,7 +8,7 @@ function vm(patch: Partial<ContainerComputerStatus> = {}): ContainerComputerStat
     platform: "darwin", runtime: "podman", available: ["podman"], daemonUp: true, image: true, imageMatches: true, managed: true,
     container: "running", network: "loopback", security: "hardened", persistence: "durable", desktopReady: true, desktop_error: null,
     resumable: false, create_supported: true, ready: true, problem: null, image_ref: "img", image_id: "id", base_image_ref: "base",
-    driver_version: "0.20.0", container_name: "openmausbot-computer", target_key: "shared", workspace_path: "/tmp/vm-home",
+    driver_version: "0.58.1", container_name: "fixture-computer", target_key: "shared", workspace_path: "/tmp/vm-home",
     workspace_guest_path: "/home/cua/workspace", viewer_port: 6080, viewer_url: "http://127.0.0.1:6080/vnc.html",
     ...patch,
   };

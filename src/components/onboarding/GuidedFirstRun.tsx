@@ -31,10 +31,12 @@ import { createAutoFirstBot } from "@/lib/first-bot";
 import { FIRST_RUN_STEPS, conversationHistoryExists, firstRunAlreadyDone, firstRunInitialStep, firstRunStepIndex, type FirstRunStep } from "@/lib/first-run";
 import { t } from "@/lib/i18n";
 import { completionPatch, engineSummary, organisationSignIn } from "@/lib/onboarding";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { AgentImportDialog } from "@/components/AgentImport";
 import { showBotZipImport } from "@/lib/bot-zip";
 import { EnginesBeat } from "./beats/EnginesBeat";
+import { WelcomeLanguage } from "./WelcomeLanguage";
 import { PrimaryButton, QuietButton } from "./beats/shared";
 import { ProgressDots } from "./ProgressDots";
 
@@ -65,7 +67,8 @@ export function GuidedFirstRun({
   /** The engines step's server row opens the launch screen's server mode. */
   onOpenServer?: () => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("instances", "bots", "config", "selectedId");
+  const dispatch = useStoreDispatch();
   const organisation = organisationSignIn(window.ogb, { hosted: false });
   const summary = engineSummary(state.instances ?? [], engineReady, { company: Boolean(organisation) });
   const engineReadyNow = summary.ready.length > 0 || summary.company > 0;
@@ -193,6 +196,7 @@ export function GuidedFirstRun({
           </span>
           <h1 className="font-semibold text-ink text-[18px]">{stepTitle(step)}</h1>
         </div>
+        <WelcomeLanguage />
 
         <div key={step} className={cn("flex flex-col", step === "engine" ? "min-h-0" : "shrink-0")}>
           {step === "engine" && (

@@ -4,7 +4,8 @@
 // computer's models and the person's model servers for pi.
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { api, useStore, type InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
+import { useStoreFields, useStoreCommands } from "@/state/store-selector";
 import { useOfferedInstances } from "@/lib/offered-instances";
 import { useMyEngines, type MyEngine } from "@/lib/perspicax-org";
 import { loadLocalModels, saveLocalModels, type LocalModelSettings } from "@/lib/desktop-local-models";
@@ -159,7 +160,8 @@ export interface ProviderList {
 }
 
 export function useProviderList(): ProviderList {
-  const { state, refreshModels } = useStore();
+  const state = useStoreFields("config", "instances");
+  const { refreshModels } = useStoreCommands();
   const { member, org, keys, installation } = useModelsVoiceAccess();
   const organization = org !== null;
   const offered = useOfferedInstances("settings");

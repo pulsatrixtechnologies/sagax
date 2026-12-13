@@ -31,6 +31,21 @@ describe("GET/PUT /api/me/models", () => {
     return { handler, saved, stars };
   };
 
+  it("sets and clears a title model for just the current person", async () => {
+    const choices = new Map<string, unknown>();
+    const handler = createModelSwitchRoutes({
+      org: () => [], owner: (auth) => (auth as unknown as { who: string }).who,
+      mine: () => [], save: () => {}, favorites: () => [], saveFavorites: () => {},
+      summaryModel: { read: (owner) => choices.get(owner), save: (owner, value) => { choices.set(owner, value); } },
+    });
+    const summaryModel = { instanceId: "demo", model: "mini" };
+    expect((await call(handler, "PUT", { summaryModel }))?.body).toMatchObject({ summaryModel });
+    expect((await call(handler, "GET", undefined, { who: "p2" }))?.body).toMatchObject({ summaryModel: null });
+    expect((await call(handler, "PUT", { summaryModel: {} }))?.status).toBe(400);
+    expect((await call(handler, "GET"))?.body).toMatchObject({ summaryModel });
+    expect((await call(handler, "PUT", { summaryModel: null }))?.body).toMatchObject({ summaryModel: null });
+  });
+
   it("reads both levels and saves the person's own list, cleaned", async () => {
     const { handler } = setup();
     expect(await call(handler, "GET")).toEqual({ status: 200, body: { org: ["claude/opus"], mine: [], favoriteModels: [] } });

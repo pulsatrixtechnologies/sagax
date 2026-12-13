@@ -16,7 +16,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, Server } from "lucide-react";
 
-import { api, useStore, type InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useOfferedInstances } from "@/lib/offered-instances";
@@ -27,6 +28,8 @@ import { isComputerModel, providerOfInstance } from "../../../shared/model-provi
 import { modelKeys, modelOffer, modelOfferAcross, switchedModelKeys, type ModelSwitches } from "../../../shared/offered-models";
 import { cleanSummaryModel, providerSummaryChoice, summaryCatalogWriters, summaryChoiceOnList, type SummaryListRow, type SummaryModel } from "../../../shared/summary-choice";
 import { providerCatalog, type CatalogEngine, type CatalogProviderKind } from "../../../shared/provider-catalog";
+import { toolTestKey } from "../../../shared/model-tool-test";
+import { ModelToolTest, type useToolTests } from "./ModelToolTest";
 import { engineReady } from "../EngineLibrary";
 import { ShowMoreFold } from "../ShowMoreFold";
 import { InstanceProviderMark } from "../ProviderIcons";
@@ -112,15 +115,16 @@ export interface ActiveProvider {
  * computer. Every instance still goes into the catalog, so a provider's
  * place matches the Providers list.
  */
-export function activeModelProviders(instances: readonly (InstanceInfo & { canWrite?: boolean })[], place: HarnessPlace, ready: (instance: InstanceInfo) => boolean = engineReady): ActiveProvider[] {
+export function activeModelProviders(instances: readonly (InstanceInfo & { canWrite?: boolean })[], place: HarnessPlace, ready: (instance: InstanceInfo) => boolean = engineReady, includeComputer = false): ActiveProvider[] {
   const catalog = providerCatalog({
     place,
     instances: instances.map((instance) => ({
       ...instance,
-      models: { ...instance.models, options: ready(instance) ? (instance.models?.options ?? []).filter((option) => !option.local && !option.id.includes("::")) : [] },
+      models: { ...instance.models, options: (instance.models?.options ?? []).filter(option =>
+        isComputerModel(option) ? includeComputer && instance.snapshot.state === "available" : ready(instance) && !option.id.includes("::")) },
     })),
   });
-  return catalog.providers.filter((provider) => provider.kind !== "computer" && provider.models.length > 0).map((provider) => ({
+  return catalog.providers.filter((provider) => (includeComputer || provider.kind !== "computer") && provider.models.length > 0).map((provider) => ({
     id: provider.id,
     label: provider.label,
     kind: provider.kind,
@@ -231,7 +235,7 @@ export interface SummaryControl {
  * (#4376: "confusing to go between two different pages"), the same rows on
  * the same state (useModelSwitches). `inPage`: the fold's line is the count
  * itself, under the page's Models heading. */
-export function ProviderModels({ provider, instance, switches, mayEdit, onToggle, busy, inPage = false, summary }: {
+export function ProviderModels({ provider, instance, switches, mayEdit, onToggle, busy, toolTests, assigned, inPage = false, summary }: {
   provider: ActiveProvider;
   /** The provider's own engine, for its mark. */
   instance?: InstanceInfo;
@@ -239,6 +243,8 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
   mayEdit: boolean;
   onToggle: (keys: readonly string[], on: boolean) => void;
   busy: boolean;
+  toolTests?: ReturnType<typeof useToolTests>;
+  assigned?: (model: ActiveModel) => string[];
   inPage?: boolean;
   /** The summary mark on this same list. Absent: the switches alone, as before. */
   summary?: SummaryControl;
@@ -271,21 +277,35 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
         )}
         <ShowMoreFold items={shown} shown={searching ? shown.length : MODELS_SHOWN} toggleAttr="data-model-switches-fold" render={(model) => {
           const offer = modelOfferAcross(switches, model.engines);
+          const offered = (
+            <Switch
+              checked={offer === "on"}
+              disabled={!mayEdit || busy || offer === "adminOff"}
+              aria-label={t("modelSwitches.switch", { name: model.label })}
+              onClick={() => onToggle(model.keys, offer !== "on")}
+            />
+          );
+          // The summary mark sits beside the switch on every row, a row with a tool test included.
+          const control = summary ? (
+            <span className="flex shrink-0 items-center gap-2">
+              <SummaryEngineMark name={model.label} engines={model.engines} summary={summary} disabled={!mayEdit || busy} />
+              {offered}
+            </span>
+          ) : offered;
+          if (toolTests && offer !== "adminOff" && model.engines.length) {
+            const result = toolTests.tests[toolTestKey(provider.id, model.id)];
+            return <div key={model.id} data-model-switch={model.id} data-model-offer={offer}>
+              <ModelToolTest label={model.label} result={result} names={result ? assigned?.(model) ?? [] : []}
+                start={() => void toolTests.start(provider.id, model.id, model.engines.map(engine => engine.instanceId))}>{control}</ModelToolTest>
+            </div>;
+          }
           return (
             <div key={model.id} data-model-switch={model.id} data-model-offer={offer} className="flex min-h-[36px] items-center justify-between gap-3">
               <span className="min-w-0">
                 <span className={cn("block truncate text-[13px]", offer === "adminOff" ? "text-ink-secondary" : "text-ink")}>{model.label}</span>
                 {offer === "adminOff" && <span className="block text-[12px] leading-4 text-ink-secondary">{t("modelSwitches.adminOff")}</span>}
               </span>
-              <span className="flex shrink-0 items-center gap-2">
-              <SummaryEngineMark name={model.label} engines={model.engines} summary={summary} disabled={!mayEdit || busy} />
-              <Switch
-                checked={offer === "on"}
-                disabled={!mayEdit || busy || offer === "adminOff"}
-                aria-label={t("modelSwitches.switch", { name: model.label })}
-                onClick={() => onToggle(model.keys, offer !== "on")}
-              />
-              </span>
+              {control}
             </div>
           );
         }} />
@@ -298,7 +318,8 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
  * a provider's page (GET/PUT /api/me/models): a switch on one shows on the
  * other, the store's config holding the answer. */
 export function useModelSwitches() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const org = usePerspicaxOrg();
   const [mine, setMine] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);

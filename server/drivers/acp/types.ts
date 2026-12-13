@@ -357,6 +357,7 @@ export interface AcpSupport {
   steer?: AcpSteerSupport;
   /** Route workspace file access through ACP so edits retain approval cards. */
   clientFileSystem?: boolean;
+  sessionOutputRoot?(env: AcpSession["env"], sessionId: string): Promise<{ path: string; canonical: string } | undefined>;
   /** Sent as `clientCapabilities._meta` on initialize, where agents read vendor capabilities. */
   clientCapabilitiesMeta?: Record<string, unknown>;
   /** Do not retain stderr from providers that may place OAuth material there. */

@@ -1,5 +1,5 @@
 {
- "driver": "cua-driver 0.61.3 (macOS), `cua-driver describe <tool>` input_schema",
+ "driver": "cua-driver 0.63.3 (macOS), `cua-driver describe <tool>` input_schema",
  "tools": {
   "bring_to_front": {
    "properties": {
@@ -1499,6 +1499,9 @@
       "desktop"
      ],
      "type": "string"
+    },
+    "cursor_badge": {
+     "type": "object"
     },
     "cursor_motion": {
      "additionalProperties": false,

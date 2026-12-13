@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TURN_CLOCK_MARKER, clockAtHandoff, turnClockEnabled, turnClockIn, turnClockNote, turnTimeZone, withTurnClock, zonedNow } from "./turn-clock.ts";
+import { TURN_CLOCK_MARKER, clockAtHandoff, turnClockEnabled, turnClockIn, turnClockNote, turnTimeZone, withTrailingTurnClock, withTurnClock, zonedNow } from "./turn-clock.ts";
 import { withoutTurnClock } from "../testing/turn-clock-text.ts";
 
 describe("turn clock", () => {
@@ -71,4 +71,11 @@ describe("turn clock", () => {
     expect(turnClockEnabled({ SAGAX_TURN_CLOCK: "on" })).toBe(true);
     expect(turnClockEnabled({ SAGAX_TURN_CLOCK: " OFF " })).toBe(false);
   });
+});
+
+it("preserves clock notes for Codex and leaves plain or empty messages intact", () => {
+  const clock = turnClockNote(new Date(0), "UTC");
+  expect(withTrailingTurnClock(`${clock}\nReminder\n\nSketch`)).toBe(`Sketch\n\n${clock}\nReminder`);
+  expect(withoutTurnClock(withTrailingTurnClock(`${clock}\n\nSketch`))).toBe("Sketch");
+  for (const text of ["Sketch", clock, `${clock}\n\n`]) expect(withTrailingTurnClock(text)).toBe(text);
 });

@@ -39,6 +39,14 @@ for await(const line of createInterface({input:process.stdin})){
  if(!msg.method)continue;
  if(msg.method==='initialize'){emit({jsonrpc:'2.0',id:msg.id,result:{protocolVersion:1}});continue;}
  if(msg.method==='session/new'){
+  if(mode==='late'||mode==='burst'){
+   const first=result();
+   first.configOptions[0].options=modelOptions.slice(0,1);
+   emit({jsonrpc:'2.0',id:msg.id,result:first});
+   const announce=()=>emit({jsonrpc:'2.0',method:'session/update',params:{sessionId:first.sessionId,update:{sessionUpdate:'config_option_update',configOptions:result().configOptions}}});
+   if(mode==='burst')announce();else setTimeout(announce,35);
+   continue;
+  }
   if(mode==='exit'){process.exit(3);}
   if(mode==='legacy'){emit({jsonrpc:'2.0',id:msg.id,result:legacyResult()});continue;}
   if(mode==='no-models'){emit({jsonrpc:'2.0',id:msg.id,result:{sessionId:'fake-session'}});continue;}
@@ -200,4 +208,10 @@ describe("custom ACP catalog discovery (isolated fake CLI)", () => {
       { id: "good-model", label: "Good Model" },
     ]);
   });
+});
+
+it.each(["late", "burst"])("uses a larger session catalog after the cached model (%s)", async (mode) => {
+  const fixture = await fake(mode);
+  const catalog = await discoverAcpModels(fixture.env, fixture.config.cli, [], { lateCatalogMs: 800 });
+  expect(catalog.options.map((option) => option.id)).toContain("flash");
 });

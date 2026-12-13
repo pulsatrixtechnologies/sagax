@@ -7,6 +7,7 @@
 // size in force. Drawn only with a choice to make. The values and their
 // words come from src/lib/context-size.ts.
 import { useStore, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { useOfferedInstances } from "@/lib/offered-instances";
 import { botChoosesContextSize, botContextSizes, contextSizeShown, providerContextSizes, saveContextDefault, useContextDefaults, type ContextSizeChoice } from "@/lib/context-size";
@@ -65,7 +66,7 @@ export function pickBotContextSize(dispatch: ReturnType<typeof useStore>["dispat
 /** "Context size" of one of the person's bots. No state of its own: the bot
  * and the person's defaults are the state. */
 export function useBotContextSizes(bot: Pick<Bot, "id" | "modelSelection" | "contextWindow">): ContextSizeChoice[] {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   // the bot's own engine stays, even one the organization hid (D-20261126-018)
   const instances = useOfferedInstances("pick", bot.modelSelection.instanceId);
   const { defaults } = useContextDefaults(botChoosesContextSize(instances, bot.modelSelection));

@@ -7,7 +7,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { ProviderMark } from "./ProviderIcons";
+import { PresetProviderMark, ProviderMark } from "./ProviderIcons";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -26,6 +26,13 @@ const chip = (driverKind: string, size = 14) => act(() => root.render(
     createElement(ProviderMark, { driverKind, size }),
     createElement("span", { className: "min-w-0 flex-1 truncate" }, "Qwen 3.8 27B")),
 ));
+
+it("uses the wide OpenRouter mark at the requested size", () => {
+  act(() => root.render(createElement(PresetProviderMark, { preset: "openrouter", size: 23 })));
+  const svg = host.querySelector("svg")!;
+  expect(svg.getAttribute("width")).toBe("23");
+  expect(svg.getAttribute("viewBox")).toBe("19.82 17.199 365.556 258.298");
+});
 
 describe("ProviderMark fallback", () => {
   it.each(["openai-compat", "azureFoundry", "ollama"])("draws a server glyph at the asked size for %s, never a letter", (driverKind) => {

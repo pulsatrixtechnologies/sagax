@@ -6,7 +6,8 @@ import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { viewerActorId, viewerBotsReadOnly, viewerCanCreateBots } from "@/lib/viewer";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useOrgPeople, type OrgDirectoryPerson } from "@/lib/perspicax-org";
 import { personAvatarSrc } from "@/lib/profile-management";
 import { BotAvatar } from "./Avatar";
@@ -116,7 +117,8 @@ function KeyHint({ n }: { n: number }) {
  * then creates the channel.
  */
 export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: () => void; startInGroup?: boolean }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "bots", "botCreationPending");
+  const dispatch = useStoreDispatch();
   const { dragStyle, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const showThreads = useShowThreads();
   const [query, setQuery] = useState("");

@@ -2,7 +2,8 @@ import { Check, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useStore, type Message } from "@/state/store";
+import { type Message } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { quizScore, quizView, type QuizRef } from "../../../shared/widget-quiz";
 import type { WidgetPayload } from "../../../shared/widget";
 import { ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON } from "../AskCard";
@@ -25,7 +26,7 @@ function Mark({ right }: { right: boolean }) {
 export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
   botId: string; threadId?: string; messageId: string; payload: WidgetPayload; fallback?: string;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const view = quizView(payload.root);
   const [pending, setPending] = useState<QuizRef>();
   const [problem, setProblem] = useState<string>();

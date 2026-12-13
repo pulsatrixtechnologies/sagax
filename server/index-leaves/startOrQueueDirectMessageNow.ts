@@ -1,9 +1,10 @@
 // @ts-nocheck
 /** startOrQueueDirectMessageNow (#1388). Pure move from server/index.ts. */
+import { questionWithBrowserPage } from "../attached-browser-page.ts";
 export type Host = Record<string, any>;
 
 export function createStartOrQueueDirectMessageNow(getHost: () => Host): any {
-async function startOrQueueDirectMessageNow(botId: string, threadId: string, text: string, replyTo?: Message, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, speaker?: TurnSpeaker, voiceCall?: Message["voiceCall"], via?: "call", callId?: string, dataContext?: DataContext) {
+async function startOrQueueDirectMessageNow(botId: string, threadId: string, text: string, replyTo?: Message, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, speaker?: TurnSpeaker, voiceCall?: Message["voiceCall"], via?: "call", callId?: string, dataContext?: DataContext, browserPageBlock?: string) {
   const host = getHost();
   const { queueSteeredMessage } = host;
   const decision = host.admit("direct", {}, {
@@ -28,7 +29,7 @@ async function startOrQueueDirectMessageNow(botId: string, threadId: string, tex
       sendId,
       dataContext,
       reason: decision.reason,
-      prompt: host.promptWithReply(host.promptWithDataContext(text, dataContext), replyTo, host.cfg.profile?.name?.trim() || "User"),
+      prompt: host.promptWithReply(questionWithBrowserPage(text, dataContext, browserPageBlock), replyTo, host.cfg.profile?.name?.trim() || "User"),
       sender,
       trigger,
       speaker,
@@ -38,7 +39,7 @@ async function startOrQueueDirectMessageNow(botId: string, threadId: string, tex
     });
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, reason: decision.reason };
   }
-  const message = await host.startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...(via ? { via } : {}), ...(callId ? { callId } : {}), ...(dataContext ? { dataContext } : {}) });
+  const message = await host.startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...(via ? { via } : {}), ...(callId ? { callId } : {}), ...(dataContext ? { dataContext } : {}), ...(browserPageBlock ? { browserPageBlock } : {}) });
   return { ok: true as const, threadId, message };
 
 }

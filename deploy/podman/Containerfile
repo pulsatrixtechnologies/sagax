@@ -2,7 +2,7 @@
 # Build both server and renderer from this checkout, never mix release artifacts.
 FROM node:24.21.0-trixie-slim AS build
 WORKDIR /src
-RUN npm install -g pnpm@10.34.6
+RUN npm install -g pnpm@10.34.6 --no-audit --no-fund
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/docs/package.json ./apps/docs/package.json
@@ -28,6 +28,8 @@ RUN curl -fsSL https://github.com/podman-container-tools/podman/releases/downloa
     && install -m 0755 /tmp/bin/podman-remote-static-linux_amd64 /usr/local/bin/podman \
     && rm /tmp/podman.tgz /tmp/bin/podman-remote-static-linux_amd64
 WORKDIR /app
+ARG ENGINES=""
+RUN if [ -n "$ENGINES" ]; then HOME=/tmp/engine-install npm install -g --no-audit --no-fund $ENGINES && rm -rf /tmp/engine-install; fi
 COPY --from=build --chown=maus:maus /src/dist-native/duckdb/linux-x64 ./duckdb
 COPY --from=build --chown=maus:maus /src/dist-server ./dist-server
 COPY --from=build --chown=maus:maus /src/dist ./dist
@@ -40,8 +42,6 @@ COPY --from=build /src/TRADEMARKS.md ./licenses/
 COPY --from=build --chown=maus:maus /src/business/LICENSE ./licenses/business-LICENSE
 COPY --from=build --chown=maus:maus /src/business/ADDITIONAL-PERMISSION.md ./licenses/business-ADDITIONAL-PERMISSION.md
 LABEL org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Pulsatrix-Noncommercial"
-ARG ENGINES=""
-RUN if [ -n "$ENGINES" ]; then npm install -g $ENGINES; fi
 ENV HOME=/data \
     SAGAX_DUCKDB_DIR=/app/duckdb \
     OMB_DATA_DIR=/data/.openmausbot \

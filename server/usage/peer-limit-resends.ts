@@ -22,10 +22,10 @@ export function createPeerLimitResends(dispatches: ReadonlyMap<string, LimitDisp
       if (!dispatch?.peerRetry || !event.turnId || event.synthetic) return;
       if (event.type === "turn.started" && !dispatch.peerTurnId) dispatch.peerTurnId = event.turnId;
       if (event.turnId !== dispatch.peerTurnId) return;
+      // A preamble can be repeated. A tool, image or interaction cannot.
       if (event.type === "request.opened" || event.type === "cap.exhausted" || event.type === "steer.received"
-        || (event.type === "content.delta" && event.streamKind === "assistant_text" && event.delta.trim())
         || ((event.type === "item.started" || event.type === "item.updated" || event.type === "item.completed") && event.itemType === "tool")
-        || (event.type === "item.completed" && (event.itemType === "assistant_text" || event.itemType === "assistant_image"))) {
+        || (event.type === "item.completed" && event.itemType === "assistant_image")) {
         dispatch.peerRetry = undefined;
       }
     },

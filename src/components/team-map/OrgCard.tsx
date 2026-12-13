@@ -2,7 +2,8 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { orgStateLabel, type OrgState } from "@/lib/team-map-format";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { BotAvatar } from "../Avatar";
 
 /** The small state dot on a bot's avatar: working pulses, waiting is orange,
@@ -16,7 +17,7 @@ export function StateDot({ state, ring = "var(--color-card)" }: { state: OrgStat
 
 /** The model's name the way the old card said it (Auto says so). */
 export function useModelLabel(bot: Bot): string {
-  const { state } = useStore();
+  const state = useStoreFields("instances");
   const instance = state.instances.find((item) => item.instanceId === bot.modelSelection.instanceId);
   if (bot.modelSelection.auto === true) return t("model.auto.label");
   return instance?.models.options.find((item) => item.id === bot.modelSelection.model)?.label ?? bot.modelSelection.model;

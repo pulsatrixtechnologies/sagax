@@ -114,7 +114,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               }
               return api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
-                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, followUpSuggestions: followUpSuggestions.get(), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(voiceCall ? { voiceCall } : {}), ...(busyMode === "auto" ? { routeWhileBusy: true } : busyMode ? { busyMode } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(typeof action.perspicaxRole === "string" ? { perspicaxRole: action.perspicaxRole } : {}), ...devPodsTurnField(), ...singleStreamTurnField() }),
+                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, followUpSuggestions: followUpSuggestions.get(), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(voiceCall ? { voiceCall } : {}), ...(busyMode === "auto" ? { routeWhileBusy: true } : busyMode ? { busyMode } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.browserPage ? { browserPage: action.browserPage } : {}), ...(typeof action.perspicaxRole === "string" ? { perspicaxRole: action.perspicaxRole } : {}), ...devPodsTurnField(), ...singleStreamTurnField() }),
               });
             })
             .then((body) => {
@@ -218,6 +218,9 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 });
               }
               const response = await respond();
+              if (response?.skillReceipt) {
+                rawDispatch({ type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: response.skillReceipt });
+              }
               if (response?.settlementPending && typeof response.message === "string") {
                 showError(new Error(response.message));
               }
@@ -285,7 +288,13 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                       ? { terminalDestination: action.terminalDestination }
                       : {}),
                   }),
-                }).then((reply) => { openCardAnswer(reply, dispatch); });
+                }).then((reply) => {
+                  if (reply?.skillReceipt) rawDispatch({
+                    type: "cardSettled", threadId: action.threadId ?? host.threadId,
+                    requestId: card.requestId!, patch: reply.skillReceipt,
+                  });
+                  openCardAnswer(reply, dispatch);
+                });
               }
               if (inRoom) return;
               // #4475: the card is settled where it lives (its own thread)

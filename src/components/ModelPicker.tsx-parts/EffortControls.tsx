@@ -1,6 +1,7 @@
 // Effort and ACP variant controls (extracted from ModelPicker.tsx, #1383).
 import { type ReactNode } from "react";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import type { ModelVariantOption } from "../../../shared/runtime-events";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -46,7 +47,8 @@ export function EffortRow({
    * the levels in a pill menu at the right. */
   pill?: { label: string; help?: ReactNode };
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
   const selection = bot.modelSelection;
   const instance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
   if (instance?.capabilities?.modelVariants) {
@@ -201,7 +203,8 @@ export function ModelVariantRow({ bot, threadId, updateBotDefault, viewerLocal =
   label?: ReactNode;
   compact?: boolean;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("instances", "modelVariantSessions");
+  const dispatch = useStoreDispatch();
   const selection = bot.modelSelection;
   const instance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
   if (!instance?.capabilities?.modelVariants) return null;

@@ -2,7 +2,7 @@ import type { Bot, Group, Message } from "@/state/store";
 import type { RoomMentionPerson } from "@/lib/person-mentions";
 import type { ComposerSendSnapshot } from "@/lib/drafts";
 
-export type MentionChoice = { id: string; name: string; bot?: Bot; person?: RoomMentionPerson; all?: true };
+export type MentionChoice = { id: string; name: string; bot?: Bot; person?: RoomMentionPerson; all?: true; app?: { slug: string } };
 
 export interface ComposerDraftSnapshot extends ComposerSendSnapshot {
   reply: Message | null;

@@ -29,7 +29,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Mail, MessageSquare, Settings, Users, X } from "lucide-react";
 
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
@@ -110,7 +110,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 /** The Profile tab: who they are, then what the viewer shares with them (each list only when it has a row). */
 function PersonProfileTab({ person, personId, directory }: { person: PanelPerson | null; personId: string; directory: OrgDirectory | null }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("groups", "bots");
+  const dispatch = useStoreDispatch();
   const teams = personTeams(person, directory);
   const groups = sharedGroups(state.groups, personId);
   const bots = personSharedBots(state.bots, personId);
@@ -168,7 +169,8 @@ function PersonProfileTab({ person, personId, directory }: { person: PanelPerson
 }
 
 export function PersonPanel({ personId, directory: given, initialTab = "profile" }: { personId: string; directory?: OrgDirectory | null; initialTab?: PersonTab }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "groups", "activeView", "selectedId");
+  const dispatch = useStoreDispatch();
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();
   const org = usePerspicaxOrg();

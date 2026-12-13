@@ -10,7 +10,7 @@ import { MentionText } from "./MentionText";
  * line break never calls this, so a plain key still measures nothing. */
 function parkCaret(input: HTMLTextAreaElement): void {
   if ((input.selectionEnd ?? 0) < input.value.length) return;
-  const pad = Number.parseFloat(getComputedStyle(input).paddingBottom) || 0;
+  const pad = metricsFor(input, false).paddingBottom;
   const max = input.scrollHeight - input.clientHeight;
   const reveal = Math.max(0, max - (pad + 1));
   if (input.scrollTop > reveal) input.scrollTop = reveal;
@@ -42,6 +42,58 @@ function genuinelyShort(text: string): boolean {
   return !text.includes("\n") && text.length < GUTTER_SKIP_UNDER;
 }
 
+/** True when `after` is `before` with text inserted and nothing removed or replaced.
+ * A field that only grew cannot have dropped a line or the classic bar, so a
+ * key can reuse the last style read. */
+export function onlyInserted(before: string, after: string): boolean {
+  if (after.length < before.length) return false;
+  let head = 0;
+  while (head < before.length && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < before.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  return head + tail === before.length;
+}
+
+type FieldMetrics = {
+  direction: string;
+  border: number;
+  paddingBottom: number;
+  maxHeight: number;
+};
+
+const fieldMetrics = new WeakMap<HTMLTextAreaElement, FieldMetrics>();
+
+function readFieldMetrics(input: HTMLTextAreaElement): FieldMetrics {
+  const style = getComputedStyle(input);
+  const metrics: FieldMetrics = {
+    direction: style.direction,
+    border: (Number.parseFloat(style.borderLeftWidth) || 0) + (Number.parseFloat(style.borderRightWidth) || 0),
+    paddingBottom: Number.parseFloat(style.paddingBottom) || 0,
+    maxHeight: Number.parseFloat(style.maxHeight),
+  };
+  fieldMetrics.set(input, metrics);
+  return metrics;
+}
+
+function metricsFor(input: HTMLTextAreaElement, refresh: boolean): FieldMetrics {
+  if (!refresh) {
+    const cached = fieldMetrics.get(input);
+    if (cached) return cached;
+  }
+  return readFieldMetrics(input);
+}
+
+/** A skin, theme, font or text-size change can move padding and direction.
+ * The next key must not keep the previous read. */
+const THEME_METRICS = ["data-skin", "data-theme", "data-font", "data-chat-text-size"];
+
+function watchThemeMetrics(onChange: () => void): () => void {
+  if (typeof MutationObserver === "undefined") return () => {};
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: THEME_METRICS });
+  return () => observer.disconnect();
+}
+
 /** Characters that still fit in five lines at this width. The sixth line is
  * the cap, and the bar appears as that line fills. */
 function charsBeforeScroll(width: number): number {
@@ -69,11 +121,10 @@ function draftMayScroll(text: string, width: number, gutterSet: boolean): boolea
 /** Hibou 98's classic bar narrows the textarea. The mirror does not scroll,
  * so without this its text wraps wider than the caret. Overlay skins have
  * no bar; the variables stay 0 and the padding does not move. */
-function syncMirrorGutter(input: HTMLTextAreaElement, mirror: HTMLElement): void {
-  const style = getComputedStyle(input);
-  const border = (Number.parseFloat(style.borderLeftWidth) || 0) + (Number.parseFloat(style.borderRightWidth) || 0);
-  const bar = Math.max(0, Math.round(input.offsetWidth - input.clientWidth - border));
-  const rtl = style.direction === "rtl";
+function syncMirrorGutter(input: HTMLTextAreaElement, mirror: HTMLElement, refresh = false): void {
+  const metrics = metricsFor(input, refresh);
+  const bar = Math.max(0, Math.round(input.offsetWidth - input.clientWidth - metrics.border));
+  const rtl = metrics.direction === "rtl";
   const width = bar > 0 ? `${bar}px` : "0px";
   const end = rtl ? "0px" : width;
   const start = rtl ? width : "0px";
@@ -98,7 +149,7 @@ function applyMirrorGutter(input: HTMLTextAreaElement, mirror: HTMLElement): voi
     clearMirrorGutter(mirror);
     return;
   }
-  syncMirrorGutter(input, mirror);
+  syncMirrorGutter(input, mirror, true);
 }
 
 /** The first observation is the mount size; the layout effect already
@@ -176,7 +227,7 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     const input = inputRef.current;
     const sizer = sizerRef.current;
     if (!input || !sizer) return;
-    const max = parseFloat(getComputedStyle(input).maxHeight);
+    const max = metricsFor(input, false).maxHeight;
     applyHeight(Number.isFinite(max) ? Math.min(sizer.scrollHeight, max) : sizer.scrollHeight);
   }, [inputRef, applyHeight]);
   useLayoutEffect(() => {
@@ -238,6 +289,7 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     let follow = 0;
     let fieldWidth = -1;
     const onInput = () => {
+      const before = latest.current;
       // A shrink must not let the previous frame measure the bar back on.
       if (!draftMayScroll(input.value, fieldWidth, gutterIsSet(mirror)) && follow) {
         cancelAnimationFrame(follow);
@@ -280,7 +332,9 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
               return;
             }
             if (input.value.includes("\n")) parkCaret(input);
-            syncMirrorGutter(input, mirror);
+            // Inserting text cannot drop a line or the classic bar, so the
+            // style read from the last shrink, width change or theme stays.
+            syncMirrorGutter(input, mirror, !onlyInserted(before, input.value));
             mirror.scrollTop = input.scrollTop;
             mirror.scrollLeft = input.scrollLeft;
           });
@@ -291,9 +345,11 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     };
     input.addEventListener("input", onInput);
     const stopWidth = watchMirrorWidth(input, mirror, (next) => { fieldWidth = next; });
+    const stopTheme = watchThemeMetrics(() => applyMirrorGutter(input, mirror));
     return () => {
       input.removeEventListener("input", onInput);
       stopWidth();
+      stopTheme();
       if (frame) cancelAnimationFrame(frame);
       if (follow) cancelAnimationFrame(follow);
     };
@@ -306,7 +362,7 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     const mirror = mirrorRef.current;
     if (!input || !mirror) return;
     applyMirrorGutter(input, mirror);
-  }, [shown, inputRef]);
+  }, [shown, inputRef, props.className]);
   const plainShown = mentionRanges(shown, peers, everyone).length === 0;
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
     {/* The input is deeper than the probe so its resize can be reported in

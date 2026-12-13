@@ -11,6 +11,7 @@ import { stopWordPlacement } from "../room-holds.ts";
 import { autoReplyBot, autoRoomDefault } from "../room-routing-members.ts";
 import { roomTurnNarrationIds } from "../room-reply.ts";
 import { mentionedBots, roomResponders } from "../store.ts";
+import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
 import { channelTurnGate } from "../workers.ts";
 import { randomUUID } from "node:crypto";
@@ -213,26 +214,25 @@ function startGroupTurn(
     if (!responders.length) return message;
   }
 
-  // The snippet is only the fallback name here too. The member about to
-  // answer supplies the same cheap one-shot the bot path uses, and the
-  // swap lands only while the row still carries the snippet — a rename by
-  // the person always wins. Channel tasks carry no peer provenance (no
-  // assignment opens them), and a member whose engine offers no text
-  // one-shot simply keeps the snippet.
+  // Store the request only. The first speaker may be any member of the round.
   const titleText = extractTurnImages(text).text;
-  const startTitle = (titleBot: (typeof members)[number]) => {
-    const titleInstance = host.registry.get(titleBot.modelSelection.instanceId);
-    // An engine the organisation disallows never receives the text, even for a title.
-    if (titled && snippet && titleText.trim() && host.personalFeatureOn("llmThreadTitles", llmThreadTitlesEnabled(host.cfg), host.vaultPrincipalForThread(threadId)) && titleInstance?.generateText && !host.policyModelRefusal(titleInstance)) {
-      void host.generateThreadTitle(host.botTitleEngine(titleBot, titleInstance), titleText)
-        .then((title) => {
-          if (title) host.store.retitleGroupTask(group.id, threadId, snippet, title);
-        })
-        .catch(() => undefined);
+  const startTitle = () => {
+    if (shouldArmTitle({
+      peer: false,
+      snippet,
+      request: titleText,
+      enabled: Boolean(titled && host.personalFeatureOn("llmThreadTitles", llmThreadTitlesEnabled(host.cfg), host.vaultPrincipalForThread(threadId))),
+    })) {
+      armTitleAfterReply({
+        threadId,
+        groupId: group.id,
+        snippet,
+        request: titleText,
+      });
     }
   };
   // An Auto round titles with whoever the decision picks, once it has.
-  if (!autoRoute) startTitle(goalCoordinator ?? responders[0]!);
+  if (!autoRoute) startTitle();
 
   const operation = host.beginGroupTurnOperation(
     groupId,
@@ -321,7 +321,7 @@ function startGroupTurn(
         }
         // What a routed round holds from the start, like any other round.
         for (const responder of round) operation.botIds.add(responder.id);
-        if (round[0]) startTitle(round[0]);
+        if (round[0]) startTitle();
       }
       const spoken = new Set<string>();
       const skillAuthoringClaim = { claimed: false };

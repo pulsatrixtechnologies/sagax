@@ -443,14 +443,20 @@ describe("EventBus streamed text", () => {
     vi.advanceTimersByTime(20);
     expect(summary(seen)).toEqual(["thread-1:assistant_text:Hel", "thread-1:assistant_text:lo, world"]);
     expect(seen[1]).toMatchObject({ eventId: "d2", turnId: "turn-1" });
-    await bus.flush();
-    expect(summary(logged("thread-1"))).toEqual(["thread-1:assistant_text:Hel", "thread-1:assistant_text:lo, world"]);
 
     bus.publish(delta("!", { eventId: "d4" }));
     expect(seen).toHaveLength(2);
     vi.advanceTimersByTime(50);
     expect(summary(seen)).toEqual(["thread-1:assistant_text:Hel", "thread-1:assistant_text:lo, world", "thread-1:assistant_text:!"]);
+    // Changed with the masking of secrets cut across texts (stream-log-mask.ts): this test read the log in the
+    // middle of the stream and expected one line per published text. The log now writes a stream's text once it
+    // can no longer be part of a secret, so its lines are not cut where the listener's are, and a flush in the
+    // middle of a stream writes what is held as a mask. What the log owes is the whole text by the turn's end.
+    bus.publish(testEvent({ eventId: "end", type: "turn.completed", ok: true, turnId: "turn-1" }));
     await bus.flush();
+    const lines = logged("thread-1");
+    expect(lines.filter((line) => line.type === "content.delta").map((line) => line.delta).join("")).toBe("Hello, world!");
+    expect(lines.at(-1)?.type).toBe("turn.completed");
   });
 
   it("flushPendingText publishes held deltas at once without waiting for the merge timer (#1971)", async () => {
@@ -500,7 +506,15 @@ describe("EventBus streamed text", () => {
     ];
     expect(summary(seen)).toEqual(expected);
     await bus.flush();
-    expect(summary(logged("thread-1"))).toEqual(expected);
+    // Changed with the masking of secrets cut across texts (stream-log-mask.ts): this test expected the log's lines
+    // in the listener's order, each text before the event that follows it. The listener's order is unchanged (the
+    // line above). In the log, a stream's last words wait for its next text or for the turn's end, so they can be
+    // written after an event published after them: the other events keep their order, the whole text is written,
+    // and all of it comes before the turn's end.
+    const lines = logged("thread-1");
+    expect(summary(lines.filter((line) => line.type !== "content.delta"))).toEqual(["thread-1:item.started", "thread-1:item.completed", "thread-1:turn.completed"]);
+    expect(lines.filter((line) => line.type === "content.delta").map((line) => line.delta).join("")).toBe("Let me checkDone late");
+    expect(lines.at(-1)?.type).toBe("turn.completed");
   });
 
   it("never merges across threads, stream kinds, turns or synthetic text", async () => {

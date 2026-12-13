@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { DomainRows, domainRows, useProactiveReceive } from "../settings/ProactiveReceiveSettings";
 import { SettingsGroup } from "../SettingsPrimitives";
 
@@ -14,7 +15,7 @@ import { SettingsGroup } from "../SettingsPrimitives";
  * proactive rows). #3581: the quiet mode row that stood first here is gone;
  * what it did is how every bot behaves. */
 export function BotFollowsRows({ bot, domains = true }: { bot: Bot; domains?: boolean }) {
-  const { state: store } = useStore();
+  const store = useStoreFields("bots");
   const { state, setDomain, setWatch } = useProactiveReceive();
   const rows = domains && state ? domainRows(state, bot.id) : [];
   if (!rows.length) return null;

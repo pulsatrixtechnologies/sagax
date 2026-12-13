@@ -120,6 +120,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
       if (!directTurnClaimIsCurrent(state.bot.id, state.dispatchClaimId, state.threadId)) throw new DirectTurnSetupCancelled("turn stopped while the engine was read");
       if (!state.warmOnly) turnTrace(state.threadId, "engines-read");
     }
+    if (!state.warmOnly) turnTrace(state.threadId, "tools-start");
     // Perspicax token exchange, session open/verify and tools/list do not
     // need custom mount names. Start them beside
     // compaction, context selection and prompt build; await before mounts.

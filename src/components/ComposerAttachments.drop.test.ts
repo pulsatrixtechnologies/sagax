@@ -1,0 +1,75 @@
+// @vitest-environment happy-dom
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { expect, it, vi } from "vitest";
+import { ComposerAttachments } from "./ComposerAttachments";
+
+it("routes a file through the overlay to the split leaf under the pointer", () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const pending = [vi.fn(), vi.fn()];
+  try {
+    flushSync(() => root.render(pending.map((onPendingChange, i) => (
+      createElement("div", { key: i, "data-split-leaf": i }, createElement(ComposerAttachments, {
+        items: [], notice: null, onAdd: vi.fn(), onNotice: vi.fn(), onRemove: vi.fn(),
+        onChangeCitation: vi.fn(), onDisplayInChatBox: vi.fn(), uploadImage: async () => null, uploadFile: async () => null, onPendingChange,
+      }))
+    ))));
+    Array.from(host.children).forEach((leaf, i) => {
+      vi.spyOn(leaf, "getBoundingClientRect").mockReturnValue(new DOMRect(i * 350, 0, 350, 600));
+    });
+    const drop = new MouseEvent("drop", { clientX: 480, clientY: 170, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], files: [new File(["note"], "leaf.txt")] } });
+    window.dispatchEvent(drop);
+    expect(pending[0]).not.toHaveBeenCalled();
+    expect(pending[1]).toHaveBeenCalledWith(true);
+    expect(drop.defaultPrevented).toBe(true);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+it.each(["side-thread", "activity-conversation", "wizard-conversation", "coding-status"])(
+  "routes through the main drag veil to the visible data-%s surface",
+  (surface) => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const main = vi.fn();
+    const visible = vi.fn();
+    const composer = (onPendingChange: (pending: boolean) => void) => createElement(ComposerAttachments, {
+      items: [], notice: null, onAdd: vi.fn(), onNotice: vi.fn(), onRemove: vi.fn(),
+      onChangeCitation: vi.fn(), onDisplayInChatBox: vi.fn(), uploadImage: async () => null,
+      uploadFile: async () => null, onPendingChange,
+    });
+    const panel = createElement("section", { [`data-${surface}`]: "active" }, createElement("p"), composer(visible));
+    const coding = surface === "coding-status";
+    const transfer = { types: ["Files"], files: [new File(["note"], "note.txt")] };
+    const previous = Object.getOwnPropertyDescriptor(document, "elementsFromPoint");
+    try {
+      flushSync(() => root.render(createElement("div", null,
+        createElement("div", { "data-split-leaf": "main" }, composer(main), coding && panel),
+        !coding && panel,
+      )));
+      const leaf = host.querySelector("[data-split-leaf]")!;
+      leaf.getBoundingClientRect = () => new DOMRect(0, 0, 700, 600);
+      flushSync(() => window.dispatchEvent(Object.assign(new Event("dragenter"), { dataTransfer: transfer })));
+      const veilText = leaf.querySelector("[data-drop-composer]")!.nextElementSibling!.firstElementChild!;
+      const hit = host.querySelector("p")!;
+      Object.defineProperty(document, "elementsFromPoint", {
+        configurable: true, value: () => [veilText, veilText.parentElement, hit, hit.parentElement, leaf],
+      });
+      const drop = new MouseEvent("drop", { clientX: 480, clientY: 170, cancelable: true, bubbles: true });
+      veilText.dispatchEvent(Object.assign(drop, { dataTransfer: transfer }));
+      expect(visible).toHaveBeenCalledWith(true);
+      expect(main).not.toHaveBeenCalled();
+      expect(drop.defaultPrevented).toBe(true);
+    } finally {
+      if (previous) Object.defineProperty(document, "elementsFromPoint", previous);
+      else Reflect.deleteProperty(document, "elementsFromPoint");
+      root.unmount();
+      host.remove();
+    }
+  },
+);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The Inbox tray's keyboard and focus [D-20261212-052]. Focus moves into the
-// tray on a keyboard open and returns to the bell on close; a pointer open
-// moves none. J and K walk the stack; Y, N, S, X and a choice's letter
+// tray on every open [D-20261212-125] and returns to the bell on close.
+// J and K walk the stack. Y, N, S, X and a choice's letter
 // answer the open request, once per press and only with the keyboard inside
 // the tray: a held or repeated key never answers the request that moved up,
 // and a key typed elsewhere never answers one. Escape steps back (a menu, a
@@ -138,18 +138,42 @@ describe("the Inbox tray's focus", () => {
     expect(document.activeElement?.matches("[data-decision], [data-ask-choice], button")).toBe(false);
   });
 
-  it("moves no focus on a pointer open, and a key typed next answers nothing", async () => {
+  // D-20261212-125 replaces the extra click or J after a pointer open.
+  it("answers only the open request on the first Y after a pointer open", async () => {
     await mount();
     bell().focus();
     await press("pointer");
-    expect(tray()).not.toBeNull();
-    expect(document.activeElement).toBe(bell());
-    for (const typed of ["y", "n", "s", "x", "a", "b", "Enter", " "]) await key(typed);
-    expect(decided()).toEqual([]);
+    expect(document.activeElement).toBe(tray());
+    expect(opened()).toBe("t-a:req-a");
+    await key("y");
+    expect(decided()).toEqual([expect.objectContaining({ threadId: "t-a", requestId: "req-a", behavior: "allow" })]);
+    expect(opened()).toBe("t-q:req-q");
+    expect(tray()!.querySelector("[data-bulk-bar]")).toBeNull();
+  });
+
+  it("leaves folded permissions alone while a question is open", async () => {
+    fixture.payload.pending = [question("first", 50), permission("folded", 10)];
+    await mount();
+    await press("pointer");
+    for (const typed of ["y", "n", "x", "Enter", " "]) await key(typed);
     expect(fixture.dispatch).toEqual([]);
     expect(tray()!.querySelector("[data-bulk-bar]")).toBeNull();
-    // the bell's own Enter and Space are its click: here they are only keys, and nothing was answered
-    expect(opened()).toBe("t-a:req-a");
+    expect(opened()).toBe("t-first:req-first");
+  });
+
+  it("picks a choice immediately after a pointer open but leaves typing to the question field", async () => {
+    fixture.payload.pending = [question("first", 50), question("next", 40), permission("folded", 10)];
+    await mount();
+    await press("pointer");
+    await key("b");
+    expect(decided()).toEqual([expect.objectContaining({ threadId: "t-first", message: expect.stringContaining("Production") })]);
+    expect(opened()).toBe("t-next:req-next");
+    await click(Array.from(tray()!.querySelectorAll("[data-inbox-open] [data-ask-choice]")).at(-1));
+    expect(document.activeElement).toBe(tray()!.querySelector("textarea[data-question-field]"));
+    const before = fixture.dispatch.slice();
+    for (const typed of ["a", "b", "y", "n", "s"]) await key(typed);
+    expect(fixture.dispatch).toEqual(before);
+    expect(opened()).toBe("t-next:req-next");
   });
 
   it("answers nothing from a key typed in the conversation behind the tray", async () => {
@@ -225,7 +249,7 @@ describe("the Inbox tray's keys", () => {
     expect(opened()).toBe("t-q:req-q");
     await key("Escape");
     await wait(MENU_EXIT_MS + 40);
-    // a pointer open leaves focus on the bell: J brings the keyboard into the tray
+    // After focus returns to the bell, J brings it back into the tray
     await press("pointer");
     bell().focus();
     await key("j");

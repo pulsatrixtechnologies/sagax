@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Install the pinned Chrome for Testing build into the server image.
-// agent-browser 0.38.2 still refuses the linux-arm64 zip even though that
+// The installer has refused the linux-arm64 zip even though that
 // zip is published; this script downloads the official archive for the
 // build architecture and places chrome where the image already looks.
 //

@@ -1,10 +1,4 @@
-import { z } from "zod";
-
-/** Stored summary model on a solo server. Null clears it. */
-export const summaryModelConfigSchema = z.object({
-  instanceId: z.string().min(1).max(200),
-  model: z.string().min(1).max(200),
-}).nullable().optional();
+import { readSummaryModel, type SummaryChoice } from "./mode-models.ts";
 
 /** [M-20261211-005] One summary model, chosen on the existing provider list.
  * Local models come first. Titles and follow-up suggestions reuse that
@@ -12,10 +6,9 @@ export const summaryModelConfigSchema = z.object({
  * After a long idle gap the summary uses that model, unless the bot's
  * model is an explicit choice. A second picker is refused. */
 
-export interface SummaryModel {
-  instanceId: string;
-  model: string;
-}
+/** The stored choice: one type with the setting main already keeps
+ * (SummaryChoice, shared/mode-models.ts), so there is one shape to save. */
+export type SummaryModel = SummaryChoice;
 
 export interface SummaryListRow {
   instanceId: string;
@@ -24,8 +17,6 @@ export interface SummaryListRow {
   /** "providers" is the one list. Anything else is a second picker and is refused. */
   list?: string;
 }
-
-const MAX_ID = 200;
 
 export function orderSummaryList<T extends { local: boolean }>(rows: readonly T[]): T[] {
   return [...rows.filter((row) => row.local), ...rows.filter((row) => !row.local)];
@@ -88,17 +79,9 @@ export function providerSummaryChoice<T extends SummaryListRow>(
   return { rows: listed, ...summaryChoiceOnList(listed, choice) };
 }
 
-/** The stored setting, or null. A bad shape is null, never a guess. */
-export function cleanSummaryModel(raw: unknown): SummaryModel | null {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw !== "object" || Array.isArray(raw)) return null;
-  const { instanceId, model } = raw as Record<string, unknown>;
-  if (typeof instanceId !== "string" || typeof model !== "string") return null;
-  const id = instanceId.trim();
-  const name = model.trim();
-  if (!id || !name || id.length > MAX_ID || name.length > MAX_ID) return null;
-  return { instanceId: id, model: name };
-}
+/** The stored setting, or null. A bad shape is null, never a guess. The one
+ * reader of that setting (readSummaryModel), under the name this file used. */
+export const cleanSummaryModel: (raw: unknown) => SummaryModel | null = readSummaryModel;
 
 /** Titles and follow-up suggestions. The bot's own model until a summary
  * model is chosen. */

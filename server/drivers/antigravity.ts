@@ -6,7 +6,8 @@
 // ~/.gemini MCP config and could not surface interactive approvals. Official
 // ACP mounts MCP servers per session and uses the same trusted approval cards
 // as Sagax's other ACP engines.
-import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { realpath, rm } from "node:fs/promises";
 import { killCliTree, type spawnCli } from "../procs.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { antigravityAccount } from "./antigravity-account.ts";
@@ -96,6 +97,12 @@ const support: AcpSupport = {
   // A new process resuming a session opened under an older app bearer still sends that bearer.
   freshSessionOnBearerChange: true,
   clientFileSystem: true,
+  async sessionOutputRoot(env, sessionId) {
+    if (!env.GEMINI_HOME || !/^[\w-]+$/.test(sessionId)) return;
+    // The profile may itself live under an alias. Never follow links inside it.
+    const suffix = join("antigravity-acp", "brain", sessionId, ".system_generated");
+    return { path: join(env.GEMINI_HOME, suffix), canonical: join(await realpath(env.GEMINI_HOME), suffix) };
+  },
   redactStderr: true,
   sanitizeToolPayload: true,
   resolveModelsOnCreate: false,
@@ -251,7 +258,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
         // A failed first install has no promoted executable yet. Preserve
         // why it failed across closing/reopening setup in this app session.
         return snapshot.state === "unavailable" && installFailure
-          ? { ...snapshot, reason: installFailure }
+          ? { ...snapshot, reason: installFailure, reasonCode: undefined }
           : snapshot;
       },
       ...(antigravityManagedInstallAvailable()

@@ -61,6 +61,13 @@ describe("managed engine setup errors", () => {
     return renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
   }
 
+  it("renders a translated probe reason in place of its fallback", () => {
+    const engine = managed({ state: "unavailable", reason: "legacy fallback", reasonCode: { code: "cli-not-found", params: { cli: "orchard" } } });
+    const markup = render(engine);
+    expect(markup).toContain("`orchard` CLI not found");
+    expect(markup).not.toContain("legacy fallback");
+  });
+
   it("shows profile failures without claiming the runtime is missing", () => {
     const reason = "Cannot write Antigravity profile settings (EACCES).";
     const engine = managed({ state: "unavailable", reason });

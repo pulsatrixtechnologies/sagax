@@ -31,7 +31,7 @@ export function botTextShowsSpeaker(items: readonly ActivityTranscriptItem[], in
   for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
     const prev = items[cursor];
     if (!prev) continue;
-    if (prev.kind === "run") {
+    if (prev.kind === "run" || prev.kind === "files") {
       const speaker = prev.messages[0]?.from?.botId;
       if (speaker && speaker !== message.from.botId) return true;
       continue;
@@ -58,7 +58,7 @@ export function runShowsSpeaker(items: readonly ActivityTranscriptItem[], index:
   for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
     const prev = items[cursor];
     if (!prev) continue;
-    if (prev.kind === "run") {
+    if (prev.kind === "run" || prev.kind === "files") {
       const speaker = prev.messages[0]?.from?.botId;
       if (speaker === botId && localDay(prev.messages[0]!.at) === localDay(first.at)) return false;
       if (speaker && speaker !== botId) return true;

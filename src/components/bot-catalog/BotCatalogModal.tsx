@@ -12,7 +12,8 @@ import { t } from "@/lib/i18n";
 import { orgPackagePreview } from "@/lib/org-library";
 import { teamImportPreview, type PendingTeamImport } from "@/lib/team-import";
 import type { PackageDocument } from "../../../shared/package-format";
-import { api, closeBotCatalog, useStore, type ApiError } from "@/state/store";
+import { api, closeBotCatalog, type ApiError } from "@/state/store";
+import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
 import { xaiMarketplaceToPackage, type XaiMarketplaceBotAnswer } from "../../../shared/xai-marketplace";
 import { GrokImportError, type GrokLeftOut } from "../../../shared/grok-import";
 import { packageFile } from "../AgentImport";
@@ -105,7 +106,7 @@ function categoryFromInput(value: string): string {
 /** Browse Bots' own centred window (CATEGORY_MODAL shell). Opened by
  * openBotCatalog; Capabilities also embeds BotCatalogPane on its Bots tab. */
 export function BotCatalogModal() {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const retroSkin = useRetroSkin();
   const dialogRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<(() => boolean) | null>(null);
@@ -178,7 +179,8 @@ export interface BotCatalogPaneProps {
 /** Browse Bots' content, in its own window (BotCatalogModal) or in Connect
  * apps' (src/components/PluginsPanel.tsx, its Bots tab). */
 export function BotCatalogPane({ onClose, backRef, trail, tabLabel, sources, focus }: BotCatalogPaneProps) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("botCatalogTarget", "config", "bots");
+  const dispatch = useStoreDispatch();
   const profile = useProfileLook();
   const profilePane = useRef<HTMLDivElement>(null);
   const showThreads = useShowThreads();

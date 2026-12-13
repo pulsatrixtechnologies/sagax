@@ -827,3 +827,11 @@ describe("writeMemoryFile atomicity", () => {
     expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 });
+
+it("drops only markers emptied by removing handwritten notes", () => {
+  writeMemoryFile(BOT, "# Notes\n  - amber\n* birch\n• cedar\n+ elm\n7) drift\n8. ember\n- keep frost\n");
+  for (const oldText of ["amber", "birch", "cedar", "elm", "drift", "ember", " frost"]) {
+    expect(updateMemory(BOT, { action: "remove", oldText })).toMatchObject({ ok: true });
+  }
+  expect(readMemoryFile(BOT).text).toBe("# Notes\n- keep\n");
+});

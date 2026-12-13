@@ -22,7 +22,7 @@ describe("view hash", () => {
     const loc = { hash: "#approvals?tab=history&q=rm", pathname: "/app", search: "?x=1" };
     const historyApi = { state: { k: 1 }, replaceState: vi.fn() };
     expect(followViewHash(dispatch, loc, historyApi)).toBe(true);
-    expect(inboxTrayOpen()).toMatchObject({ filters: { tab: "history", q: "rm", scope: "all" }, key: null, focus: false });
+    expect(inboxTrayOpen()).toMatchObject({ filters: { tab: "history", q: "rm", scope: "all" }, key: null });
     expect(dispatch).not.toHaveBeenCalled();
     expect(historyApi.replaceState).toHaveBeenCalledWith({ k: 1 }, "", "/app?x=1");
     followViewHash(dispatch, { hash: "#approvals?scope=mine&kind=question&risky=1", pathname: "/", search: "" }, historyApi);

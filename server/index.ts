@@ -651,6 +651,7 @@ import { sameModelSelection } from "../shared/thread-model.ts";
 import { allowedFallbackSelection, engineAllowed } from "../shared/org-allowed-engines.ts";
 import { offeredEngines } from "../shared/offered-engines.ts";
 import { cleanDisabledModels, cleanFavoriteModels, modelOffer, type ModelSwitches } from "../shared/offered-models.ts";
+import { createModelToolTests } from "./routes/model-tool-tests.ts";
 import { createModelSwitchRoutes } from "./routes/model-switches.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer/computer-engine-removal.ts";
 import { dismissStalePeerCards, peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
@@ -677,6 +678,7 @@ import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnse
 import { extractTurnImages, videoFramesWithin } from "./turns/turn-images.ts";
 import { fitImageForModel, fitTurnImagesForModel, MODEL_IMAGE_MAX_BYTES, modelImageCopyPath } from "./models/model-image.ts";
 import { callTitleExcerpt } from "./threads/thread-title.ts";
+import { installTitleAfterReply } from "./index-leaves/title-after-reply-settle.ts";
 import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, TurnWatchdog } from "./turns/turn-watchdog.ts";
 import { createIdleThreads } from "./host/idle-threads.ts";
 import { TurnResources, type TurnOwner } from "./turns/turn-resources.ts";
@@ -1548,7 +1550,7 @@ import { createThreadModelRoutes } from "./routes/thread-models.ts";
 import { createUndoRoutes } from "./routes/undo.ts";
 import { createBotVersionRoutes } from "./routes/bot-versions.ts";
 import { createDesktopViewer, desktopViewerUrl, SANDBOX_VIEWER_TARGET } from "./routes/desktop-viewer.ts";
-import { localDesktopTarget, localVmViewerStatus, sandboxDesktopTarget, viewerTargetId } from "./desktop/desktop-viewer-targets.ts";
+import { localDesktopTarget, localVmViewerStatus, perBotLocalVmScreenAllows, sandboxDesktopTarget, viewerTargetId } from "./desktop/desktop-viewer-targets.ts";
 import { createAntigravityLeftoverRoutes } from "./routes/antigravity-leftovers.ts";
 import { createAntigravityAccountRoutes } from "./routes/antigravity-accounts.ts";
 import { findAntigravityLeftovers, removeAntigravityLeftovers } from "./drivers/antigravity-temp.ts";
@@ -1654,6 +1656,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
+import { roomIncidentAudience, roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
@@ -10163,13 +10166,7 @@ const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
 // process. It carries desktop-only messages (owner identity, trusted
 // approvals, browser cleanup, phone secrets) to the embedded server without
 // putting them in the renderer. Plain Node/dev launches have no parentPort.
-type UtilityParentPort = {
-  on(event: "message", listener: (event: { data?: object }) => void): void;
-  postMessage(message: object): void;
-};
-// SAFETY: Electron's utility-process runtime is the only environment that
-// supplies parentPort; plain Node intentionally leaves it absent.
-const utilityParentPort = (process as NodeJS.Process & { parentPort?: UtilityParentPort }).parentPort;
+import { desktopParent as utilityParentPort } from "./parent-port.ts";
 
 // Browser data of a deleted bot or profile: the engine's saved session
 // state, cleared here on every host (the desktop no longer owns a browser).
@@ -13898,11 +13895,10 @@ const groupTurnOperations = new Map<string, Set<GroupTurnOperation>>();
 const groupSpeakers = new Map<string, { botId: string; name: string; color: string; since?: number }>();
 const groupApprovalRequests = new Map<string, { messageId: string }>();
 
-
-
 /** The central runtime fold uses this to hide a coordinator's private
  * decision envelope from both streaming UI and the durable transcript. */
 type GroupGoalCoordinatorTurn = {
+  botId: string;
   token: symbol;
   turnId?: string;
   assistantItems: string[];
@@ -14822,7 +14818,7 @@ function newestQuestionCard(threadId: string, aboutThreadId: string): Message | 
 /** The person answered in the waiting thread: its cards say so. Only the
  * person's own line answers (start-turn-prepare-admit.ts); a parked question
  * closed without them says "expired" or "default answer used" (0.8.46). */
-const groupUsageReader = new GroupUsageReader(DATA_DIR);
+const groupUsageReader = new GroupUsageReader(DATA_DIR, () => store.groups.length > 0);
 try { groupUsageReader.refresh(); } catch { /* accounting must not block startup */ }
 /** Where the person stopped reading a conversation: its newest message now.
  * The New divider of the next unread visit goes after it. */
@@ -15227,11 +15223,10 @@ const desktopViewer = createDesktopViewer({
         return connection;
       } };
     }
-    const targets = [SHARED_LOCAL_VM_TARGET, ...store.bots.map(bot => perBotLocalVmTarget(bot.id)),
-      ...Array.from({ length: localVmMaxInstances(cfg) }, (_, seat) => poolLocalVmTarget(seat))];
+    const targets = [SHARED_LOCAL_VM_TARGET, ...store.bots.map(bot => perBotLocalVmTarget(bot.id)), ...Array.from({ length: localVmMaxInstances(cfg) }, (_, seat) => poolLocalVmTarget(seat))];
     const target = targets.find(target => viewerTargetId(target) === id);
     return target && localDesktopTarget(target, {
-      // A viewer can repair a sick CUA driver; skip desktop health probes.
+      allows: perBotLocalVmScreenAllows(target, () => localVmMode(cfg), store.bots, callerOwnsBot),
       status: target => containerComputerStatus(undefined, undefined, target, { probeDesktop: false }),
       touch: target => localVmIdleFor(target).touch()
     });
@@ -16864,7 +16859,7 @@ const limitReset = createLimitResetHost({
     try { return routines?.listRunsRaw() ?? []; }
     catch { return []; }
   },
-  ...limitHoldOptions(DATA_DIR, registry, limitFailoverStore, limitFailover),
+  ...limitHoldOptions(DATA_DIR, limitFailoverStore, limitFailover),
 });
 
 /** A reset as the English line says it, in this server's zone. */
@@ -20524,6 +20519,8 @@ function generateThreadTitle(...args: any[]) {
   return (_generateThreadTitleImpl ??= createGenerateThreadTitle(getLeafHost) as any)(...args);
 }
 
+installTitleAfterReply(getLeafHost);
+
 /** Whether a generated title may be asked for on behalf of `bot` now, and from
  * which engine, or why not. Generated titles are on; a hosted policy allows
  * the bot's model; that model has a one-shot (generateText); the organisation
@@ -20598,8 +20595,8 @@ async function startTurn(
     computerMovesSoFar?: number;
     /** Earlier text message this user turn is replying to. */
     replyTo?: Message;
-    /** Words said on a voice call (Message.voiceCall). */
     voiceCall?: Message["voiceCall"];
+    callBrainFallback?: boolean;
     /** Stable identity supplied by the composer so a network retry cannot
      * dispatch the same user action twice. */
     sendId?: string;
@@ -21557,10 +21554,15 @@ routines = new RoutineManager({
     const blocked = run.status === "blocked";
     const title = blocked ? routineRunTitle(notificationBot.name, run, "blocked") ?? "Routine blocked" : routineRunTitle(notificationBot.name, run, "failed");
     // #4250: told once per run and status, a restart included
-    tellPerson(routineRunPerson(run, notificationBot), {
-      key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
-      notification: { notification: deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {}) },
-    });
+    const room = IDENTITY.kind === "perspicax" && run.threadId ? store.groupByThread(run.threadId) : undefined;
+    const audience = isRoom(room) ? roomIncidentAudience(getLeafHost(), room, effectiveRunAs(run)) : undefined;
+    const notice = deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
+    for (const person of audience ?? [routineRunPerson(run, notificationBot)]) {
+      tellPerson(person, {
+        key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
+        notification: { notification: audience && notice ? { ...notice, audience: [person] } : notice },
+      });
+    }
     // 2026-10-30: the bot may look into its own failed run (never a failed wake of its own)
     // 2026-11-01: nor a restart's cut or a missed occurrence (runFailureWakesBot)
     if (runFailureWakesBot(run)) offerProactive({
@@ -23905,7 +23907,7 @@ const workspaceBackupAccess = {
     // 2026-10-19: a person an admin gave backup.workspace exports, never
     // restores (upload, preview, restore stay an admin's).
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    const restoring = ["upload", "preview", "restore"].some((step) => path === `/api/workspace-backup/${step}`);
+    const restoring = /^\/api\/workspace-backup\/(?:uploads?|preview(?:-jobs)?|restore)(?:\/|$)/.test(path);
     const delegate = !restoring && current?.kind === "session" && !current.scopes.includes("admin")
       && IDENTITY.kind === "perspicax" && sessionPermits(current.session, "backup.workspace");
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&
@@ -30841,6 +30843,29 @@ ROUTES.push(createPersonSettingsRoutes({
   }
 }));
 const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
+ROUTES.push(createModelToolTests({
+  owner: auth => personSettingsPrincipal(IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : actorPrincipalId(auth)),
+  settings: personSettings, organization: IDENTITY.kind === "perspicax",
+  catalog: harnessCatalogFor, engine: id => registry.get(id), disabled: orgDisabledModels,
+  defaults: personHarnessDefaults,
+  account: (owner, threadId, driverKind, model, current, pool) => {
+    const payer = IDENTITY.kind === "perspicax" ? owner : "server";
+    return accountSwitch.choose({ payer, threadId, driverKind, model, current, pool, fresh: true })?.instanceId;
+  },
+  access: async (owner, thread, engine, model) => {
+    withholdHostToolsFor(engine);
+    const bot = { id: thread, ownerUserId: owner, modelSelection: { instanceId: engine.instanceId, model } };
+    return IDENTITY.kind === "perspicax"
+      ? orgTurnAccess(thread, bot, engine, { origin: "person", principalId: owner }, model)
+      : (await botOneShotAccess(bot, engine)).access;
+  },
+  run: (owner, model, driver, work) => withDesktopModelPerson(owner, () => {
+    if (IDENTITY.kind === "perspicax") desktopLocalModels.assertAvailable(owner, model, driver);
+    return work();
+  }),
+  cleanup: thread => turnAccessByThread.delete(thread),
+}));
+
 // 2026-10-30 (lot 2): the person's own model switches (Settings > Models)
 ROUTES.push(createModelSwitchRoutes({
   org: () => orgDisabledModels(),
@@ -31722,8 +31747,8 @@ const voiceModeDeps: VoiceModeDeps = {
       }
       voiceWarmup.begin(target.threadId, callId, (signal) => new Promise<void>((resolve) => {
         void startTurn(bot.id, "", {
-          threadId: target.threadId,
-          warmOnly: true,
+          threadId: target.threadId, warmOnly: true,
+          callBrainFallback: !realtimeBotHangups.has(callId),
           warmSignal: signal,
           speaker: speakerFor(auth),
           voiceCall: { callId, ...(language && language !== "auto" ? { language } : {}) },
@@ -33580,6 +33605,7 @@ const orgOpsDeps: OpsDeps = {
   },
   logs: (input) => serverLog.read(input),
   problems: (from) => readProblems(DATA_DIR, { from }),
+  roomReadable: (threadId, person) => roomReadable(getLeafHost(), threadId, person),
   botsOwnedBy: (principalId) => store.bots.filter((bot) => effectiveBotOwner(bot) === principalId).map((bot) => bot.id),
   settings: () => {
     const selection = cfg.newBotDefaults?.profile.modelSelection ?? cfg.defaultModelSelection;
@@ -36385,6 +36411,7 @@ ROUTES.push(createGroupOrderRoutes({
 }));
 ROUTES.push(createGroupsHttpRoutes({
   store,
+  dataDir: DATA_DIR,
   roomMemberContexts,
   visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
   viewerId: (auth) => channelFilterViewerId(auth),
@@ -37999,6 +38026,7 @@ const startTurnRunner = createStartTurn({
   latestCompaction,
   lightenColdPrompt,
   limitBackupRefusedInThread,
+  limitScopeFor,
   limitFailover,
   limitTakeovers,
   limitResumeText,
@@ -39022,5 +39050,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 utilityParentPort?.on("message", (event) => {
   if (isGracefulStopMessage(event?.data)) gracefulShutdown();
 });
+utilityParentPort?.seal();
 
 // #1388: populate shared leaf host after all bindings exist (getHost is lazy).

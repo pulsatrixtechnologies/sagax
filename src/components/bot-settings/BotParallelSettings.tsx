@@ -6,14 +6,15 @@
 // (server/routes/bot-runtime-settings.ts).
 import { t } from "@/lib/i18n";
 import { BOT_THREAD_LIMITS, botParallelLimit, botThreadLimit } from "@/lib/bot-runtime-settings";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { maxParallelPerPersonFor } from "../../../shared/parallel-tasks";
 import { DescribedRow, HelpTip, PillSelect, SettingsGroup } from "../SettingsPrimitives";
 import { useBotRuntimeSettings } from "./useBotRuntimeSettings";
 
 export function BotParallelSettings({ bot }: { bot: Bot }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const { shown, save, saving, error } = useBotRuntimeSettings(bot);
   const threads = botThreadLimit(shown, state.config);
   const perPerson = botParallelLimit(shown, state.config);

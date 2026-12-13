@@ -64,3 +64,17 @@ export function cleanModeModels(raw: unknown): ModeModels {
 export function modeModelsEmpty(value: ModeModels): boolean {
   return !value.fast && !value.expert && !value.heavy?.length;
 }
+
+export type SummaryChoice = Pick<ModeModelChoice, "instanceId" | "model">;
+
+/** A stored small-task choice, or null. A bad shape is null, never a guess. */
+export function readSummaryModel(raw: unknown): SummaryChoice | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { instanceId, model } = raw as Record<string, unknown>;
+  if (typeof instanceId !== "string" || typeof model !== "string") return null;
+  const id = instanceId.trim();
+  const name = model.trim();
+  if (!id || !name || id.length > MAX_ID || name.length > MAX_ID) return null;
+  return { instanceId: id, model: name };
+}

@@ -66,11 +66,13 @@ export function rememberRoutineWake(userData, keepAwake) {
  */
 export function createRoutineWakeHold(deps) {
   let blockerId = null;
+  let generation = 0;
+  const holding = () => blockerId !== null && deps.blocker.isStarted(blockerId);
   let timer = null;
   let last = { hold: false, reason: "idle", at: null };
 
   const apply = (decision) => {
-    if (decision.hold && blockerId === null) {
+    if (decision.hold && !holding()) {
       blockerId = deps.blocker.start(ROUTINE_WAKE_BLOCKER);
       deps.log?.(`routine wake: holding this computer awake (${decision.reason}${decision.at ? ` at ${new Date(decision.at).toISOString()}` : ""})`);
     } else if (!decision.hold && blockerId !== null) {
@@ -82,9 +84,11 @@ export function createRoutineWakeHold(deps) {
   };
 
   const poll = async () => {
+    const current = generation;
     const status = await Promise.resolve()
       .then(() => deps.fetchStatus())
       .catch(() => null);
+    if (generation !== current) return state();
     apply(routineWakeDecision({ enabled: deps.settings().keepAwake, onBattery: deps.isOnBattery(), status }));
     return state();
   };
@@ -100,12 +104,13 @@ export function createRoutineWakeHold(deps) {
       timer.unref?.();
     },
     stop() {
+      generation++;
       if (timer) clearInterval(timer);
       timer = null;
       apply({ hold: false, reason: "stopped", at: null });
     },
     poll,
     state,
-    holding: () => blockerId !== null,
+    holding,
   };
 }

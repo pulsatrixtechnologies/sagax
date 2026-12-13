@@ -115,6 +115,16 @@ describe("who gets the welcome flow", () => {
     expect(tree?.props.hosted).toBe(true);
   });
 
+  it("lands in the chat after the first hosted finish, without a what's-new tour", () => {
+    const { tree } = gate({ hosted: true, canSave: true });
+    const onDone = tree && tree.type === WelcomeFlow ? tree.props.onDone as () => void : undefined;
+    if (typeof onDone !== "function") throw new Error("hosted welcome has no finish");
+    onDone();
+    const types = store.dispatch.mock.calls.map((call) => (call[0] as { type?: string }).type);
+    expect(types).toContain("toggleWelcome");
+    expect(types).not.toContain("toggleTour");
+  });
+
   it("gives an organization server's admin the guided first run, which asks for no profile", async () => {
     // the desktop app joined an organization server: the page is the server's
     // (reduced bridge) and the server's answer decides, never a guess. The

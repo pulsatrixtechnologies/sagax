@@ -8,6 +8,9 @@ vi.mock("../org/org-problem-log.ts", () => ({
 
 import { setSameOwner } from "../peers/peer-roster.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
+import { createIncidentRefused } from "./incidentRefused.ts";
+import { deliverableNotification } from "../notify.ts";
+import { roomReadable } from "./roomIncidentAudience.ts";
 import { createReportIncident } from "./reportIncident.ts";
 
 /** #3581: who hears of a failed turn depends on whose the thread is. */
@@ -124,7 +127,7 @@ function orgWorld(options: { memberHasPrimary?: boolean; sharedIsPrimary?: boole
   setSameOwner((a, b) => ownerOf(a as { ownerUserId?: string }) === ownerOf(b as { ownerUserId?: string }));
   const reportIncident = createReportIncident(() => host);
   const fail = (threadId: string, kind: "failed" | "could-not-start" = "failed") => reportIncident({ kind, bot: shared, threadId, detail: "the run ended without a result" });
-  return { fail, turns, appended, notified };
+  return { fail, turns, appended, notified, host, shared, reportIncident };
 }
 
 describe("reportIncident: a shared bot's failure is reported to the person whose conversation it is (D-20261210-003)", () => {
@@ -198,5 +201,160 @@ describe("reportIncident: a shared bot's failure is reported to the person whose
     fail("t-unowned");
     expect(turns.map((turn) => turn.botId)).toEqual(["chief-ada"]);
     expect(notified).toEqual([]);
+  });
+});
+
+// The admitted message and the last line differ. Billing and the bot's
+// owner cannot stand in for the writer, even when both are room members.
+describe("room incident isolation (D-20261212-007)", () => {
+  afterEach(() => setSameOwner(null));
+
+  function room(readers: string[], writer?: string, primary = true) {
+    problems.length = 0;
+    const w = orgWorld({ memberHasPrimary: primary });
+    const group = { id: "g", name: "Moon harbor", threadId: "t-room" };
+    const lines = [{ id: "first", sender: { id: writer } }, { id: "later", sender: { id: "pr_ada" } }];
+    Object.assign(w.host.store, {
+      groupByThread: () => group, messagesFor: () => lines,
+      bot: (id: string) => w.host.store.bots.find((bot) => bot.id === id),
+    });
+    const state = {
+      groupApprovalRequests: new Map(writer ? [["t-room", { messageId: "first" }]] : []),
+      turnTriggers: new Map(), turnSpeakers: new Map(), activeInternalGenerationByThread: new Map(), directCoordinationSettlers: new Map(),
+      principals: { list: () => ["pr_ada", "pr_beck", "pr_cove", "pr_outside"].map((id) => ({ id })) },
+      groupVisible: (_room: unknown, id: string) => readers.includes(id),
+      deliverableNotification, failedTurnTool: vi.fn(),
+    };
+    Object.assign(w.host, state, {
+      effectiveRunAs: ({ runAs }: { runAs?: string }) => runAs || w.shared.ownerUserId,
+    });
+    return { ...w, ...state, run: (runAs?: string) => w.reportIncident({
+      kind: "routine-failed", bot: w.shared, threadId: "t-room", detail: "failed", routine: { routineId: "r", runAs },
+    }) };
+  }
+
+  it.each([
+    ["the owner wrote", "pr_ada", ["pr_ada", "pr_beck"], "ada"],
+    ["a member wrote and the owner is outside", "PR_Beck", ["pr_beck"], "beck"],
+    ["a member wrote and the owner is inside", "pr_beck", ["pr_beck", "pr_ada"], "beck"],
+  ] as const)("%s", (_, writer, readers, target) => {
+    const w = room([...readers], writer);
+    w.fail("t-room");
+    expect(w.turns.map((turn) => turn.botId)).toEqual([`chief-${target}`]);
+    expect(w.turns[0]!.text).toContain("Moon harbor");
+    expect(w.appended.map((entry) => entry.threadId)).toEqual([`chief-${target}-incidents`]);
+    expect(w.notified).toEqual([]);
+    expect(problems).toMatchObject([{ personPrincipalId: `pr_${target}`, roomAudience: [`pr_${target}`] }]);
+  });
+
+  it("only the writer gets the fallback notification, including after a refused Primary Bot turn", () => {
+    const w = room(["pr_ada", "pr_beck"], "pr_beck", false);
+    w.fail("t-room");
+    expect(w.turns).toEqual([]);
+    expect(w.appended).toEqual([]);
+    expect(w.notified).toMatchObject([{ audience: ["pr_beck"] }]);
+    const refuse = createIncidentRefused(() => w.host);
+    refuse({ ownerUserId: "pr_beck" }, "chief-beck-incidents", [{ botId: "shared", incident: { threadId: "t-room" } }], "busy");
+    expect(w.notified.map((note) => note.audience)).toEqual([["pr_beck"], ["pr_beck"]]);
+  });
+
+  it.each(["routine", "peer", "wake"])("%s follows the represented reader only", (kind) => {
+    const w = room(["pr_beck", "pr_cove"]);
+    if (kind === "routine") w.run("pr_beck");
+    else {
+      if (kind === "peer") w.turnSpeakers.set("t-room", { origin: "peer", principalId: "pr_beck" });
+      else w.turnTriggers.set("t-room", { kind: "routine", runAsPrincipalId: "pr_beck" });
+      w.fail("t-room");
+    }
+    expect(w.turns.map((turn) => turn.botId)).toEqual(["chief-beck"]);
+    expect(w.appended.map((line) => line.threadId)).toEqual(["chief-beck-incidents"]);
+    expect(problems).toMatchObject([{ roomAudience: ["pr_beck"] }]);
+    expect(w.notified).toEqual([]);
+  });
+
+  it.each(["generation", "restart", "handoff"])("a resumed %s uses the root writer before a later speaker or stale trigger", (kind) => {
+    const w = room(["pr_ada", "pr_beck", "pr_cove"], "pr_beck");
+    w.groupApprovalRequests.clear();
+    w.turnSpeakers.set("t-room", { origin: "person", principalId: "pr_ada" });
+    w.turnTriggers.set("t-room", { kind: "routine", runAsPrincipalId: "pr_cove" });
+    const root = { threadId: "t-room", botId: "shared", request: "first" };
+    const child = { threadId: "t-room", botId: "shared", parentId: "root", rootId: "root" };
+    w.activeInternalGenerationByThread.set("t-room", kind === "generation" ? "root" : "new");
+    if (kind === "restart") w.directCoordinationSettlers.set("new", { nodeId: "root" });
+    Object.assign(w.host.coordinator, {
+      node: (id: string) => id === "root" ? root : undefined,
+      runningIn: () => [child],
+    });
+    w.fail("t-room");
+    expect(w.turns.map(turn => turn.botId)).toEqual(["chief-beck"]);
+    expect(w.notified).toEqual([]);
+    expect(problems).toMatchObject([{ roomAudience: ["pr_beck"] }]);
+  });
+
+  it("a person resuming without a request takes precedence over a previous routine", () => {
+    const w = room(["pr_ada", "pr_beck", "pr_cove"]);
+    w.turnSpeakers.set("t-room", { origin: "person", principalId: "pr_beck" });
+    w.turnTriggers.set("t-room", { kind: "routine", runAsPrincipalId: "pr_ada" });
+    w.fail("t-room");
+    expect(w.turns.map(turn => turn.botId)).toEqual(["chief-beck"]);
+    expect(w.notified).toEqual([]);
+    expect(problems).toMatchObject([{ roomAudience: ["pr_beck"] }]);
+  });
+
+  it("distinguishes known private threads from missing rooms in the console", () => {
+    const w = room([]);
+    Object.assign(w.host.store, {
+      groupByThread: (id: string) => id === "dm" ? { dm: true } : undefined,
+      botByThread: (id: string) => id === "private" ? w.shared : null,
+    });
+    expect(roomReadable(w.host, "deleted", "pr_ada")).toBe(false);
+    expect(roomReadable(w.host, "private", "pr_ada")).toBe("private");
+    expect(roomReadable(w.host, "dm", "pr_ada")).toBe("private");
+  });
+
+  it("console visibility follows current room access", () => {
+    const readers = ["pr_beck"];
+    const w = room(readers);
+    expect(roomReadable(w.host, "t-room", "pr_beck")).toBe(true);
+    readers.pop();
+    expect(roomReadable(w.host, "t-room", "pr_beck")).toBe(false);
+  });
+
+  it("a routine without explicit runAs follows its effective principal", () => {
+    const w = room(["pr_ada", "pr_beck", "pr_cove"]);
+    w.run();
+    expect(w.turns.map(turn => turn.botId)).toEqual(["chief-ada"]);
+    expect(problems).toMatchObject([{ roomAudience: ["pr_ada"] }]);
+  });
+
+  // D-20261212-007: only an unknown principal permits a room-wide fallback.
+  it.each(["routine", "peer", "wake", "person"])("a known %s principal outside the room gets no substitute", kind => {
+    const w = room(["pr_beck", "pr_cove"]);
+    if (kind === "routine") w.run("pr_ada");
+    else {
+      if (kind === "wake") w.turnTriggers.set("t-room", { kind: "routine", runAsPrincipalId: "pr_ada" });
+      else w.turnSpeakers.set("t-room", { origin: kind, principalId: "pr_ada" });
+      w.fail("t-room");
+    }
+    expect([w.turns, w.appended, w.notified]).toEqual([[], [], []]);
+    expect(problems).toMatchObject([{ roomAudience: [] }]);
+  });
+
+  it("automation with an unknown principal reaches only readers, once", () => {
+    const w = room(["pr_beck", "pr_cove"]);
+    w.turnTriggers.set("t-room", { kind: "routine", runAsPrincipalId: undefined });
+    w.fail("t-room");
+    expect(w.turns.map((turn) => turn.botId)).toEqual(["chief-beck"]);
+    expect(w.appended.map((line) => line.threadId)).toEqual(["chief-beck-incidents"]);
+    expect(w.notified.map((note) => note.audience)).toEqual([["pr_cove"]]);
+    expect(problems).toMatchObject([{ roomAudience: ["pr_beck", "pr_cove"], personPrincipalId: null }]);
+  });
+
+  it("no reader or a departed writer never redirects the report to the owner", () => {
+    for (const w of [room([]), room(["pr_ada"], "pr_beck")]) {
+      w.fail("t-room");
+      expect([w.turns, w.appended, w.notified]).toEqual([[], [], []]);
+      expect(problems.at(-1)?.roomAudience).toEqual([]);
+    }
   });
 });

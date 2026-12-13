@@ -923,5 +923,11 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"GET","kind":"pattern","route":"^\\/api\\/workers\\/([\\w-]+)\\/turns\\/([\\w.-]+)$","tier":"read","readOnly":true,"scope":"workers:read","defaultEnabled":false},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/workers\\/([\\w-]+)\\/turns\\/([\\w.-]+)$","tier":"write","readOnly":false,"scope":"workers:write","defaultEnabled":false},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/workers\\/queue\\/([\\w-]+)\\/cancel$","tier":"write","readOnly":false,"scope":"workers:write","defaultEnabled":true},
+  {"method":"ANY","kind":"pattern","route":"^\\/api\\/workspace-backup\\/(?:uploads?|preview(?:-jobs)?|restore)(?:\\/|$)","tier":"write","readOnly":false,"scope":"workspace-backup:write","defaultEnabled":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/workspace-backup\\/download\\/([\\w-]+)$","tier":"read","readOnly":true,"scope":"workspace-backup:read","defaultEnabled":true},
+  {"method":"GET","kind":"pattern","route":"^\\/api\\/workspace-backup\\/preview-jobs\\/([\\w-]+)$","tier":"read","readOnly":true,"scope":"workspace-backup:read","defaultEnabled":true},
+  {"method":"POST","kind":"pattern","route":"^\\/api\\/workspace-backup\\/preview-jobs\\/([\\w-]+)$","tier":"write","readOnly":false,"scope":"workspace-backup:write","defaultEnabled":true},
+  {"method":"DELETE","kind":"pattern","route":"^\\/api\\/workspace-backup\\/uploads\\/([\\w-]+)$","tier":"admin","readOnly":false,"scope":"workspace-backup:admin","defaultEnabled":false,"destructive":true},
+  {"method":"GET","kind":"pattern","route":"^\\/api\\/workspace-backup\\/uploads\\/([\\w-]+)$","tier":"read","readOnly":true,"scope":"workspace-backup:read","defaultEnabled":true},
+  {"method":"PUT","kind":"pattern","route":"^\\/api\\/workspace-backup\\/uploads\\/([\\w-]+)$","tier":"write","readOnly":false,"scope":"workspace-backup:write","defaultEnabled":true},
 ];

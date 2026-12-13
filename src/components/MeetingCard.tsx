@@ -5,7 +5,8 @@
 // provider; Full access still never joins on its own (isolation hold).
 import { useState } from "react";
 import { CalendarClock, LogOut } from "lucide-react";
-import { useStore, api, type Message } from "@/state/store";
+import { api, type Message } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useOrgApprovalPolicy } from "@/lib/org-approval-policy";
@@ -45,7 +46,7 @@ export function MeetingCard({ botId, botName, threadId, message }: {
   threadId: string;
   message: Message;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const orgPolicy = useOrgApprovalPolicy();
   const orgIssuer = usePerspicaxOrg()?.org.identity.issuer ?? "";
   const [leaving, setLeaving] = useState(false);

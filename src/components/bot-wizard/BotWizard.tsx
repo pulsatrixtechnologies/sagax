@@ -14,7 +14,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Bot as BotIcon, ClipboardList, Download, LayoutTemplate, Library, Loader2, MessagesSquare, PlugZap, Send, Trash2 } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { isBackShortcut } from "@/lib/back-shortcut";
@@ -78,7 +79,8 @@ const GUIDED_POLL_MS = 2_500;
 type WizardPhase = "loading" | "choose" | "template" | "import-zip" | "import-agent" | "steps";
 
 export function BotWizard() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("botWizard", "bots", "config", "instances", "botCreationPending");
+  const dispatch = useStoreDispatch();
   const opened = state.botWizard;
   const language = activeLocale();
   const cardRef = useRef<HTMLDivElement>(null);

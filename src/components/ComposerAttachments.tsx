@@ -2,6 +2,7 @@
 // file drop that creates them. A long paste collapses into a card of its
 // first lines instead of flooding the composer; a file dropped anywhere
 // on the window attaches by path.
+import { MAIN_LEAF_ID } from "@/lib/split-view";
 import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, File as FileIcon, FileArchive, Image as ImageIcon, LoaderCircle, MessageSquareText, X } from "lucide-react";
@@ -15,7 +16,8 @@ import {
   type PasteAttachment,
   type FileAttachment,
 } from "@/lib/composer-attachments";
-import { AttachmentPreviewDialog, previewImage, type PreviewImage } from "./AttachmentPreview";
+import { AttachmentPreviewDialog } from "./AttachmentPreview";
+import { composerImagePreviews } from "@/lib/composer-image-preview";
 import { ArchiveContents } from "./ArchiveContents";
 import { CitationBadge } from "./CitationUI";
 import type { CitationAttachment } from "@/lib/citations";
@@ -23,6 +25,25 @@ import type { CitationAttachment } from "@/lib/citations";
 /** Electron 32 removed File.path — only the preload can name a file. */
 export function pathForFile(file: File): string {
   return window.ogb?.getPathForFile?.(file) ?? "";
+}
+
+// The full-window drag overlay hides the underlying leaf from event.target.
+function dropComposer(event: DragEvent) {
+  const marker = "[data-drop-composer]";
+  const surface = "[data-coding-status], [data-side-thread], [data-activity-conversation], [data-wizard-conversation], [data-split-leaf]";
+  for (const hit of document.elementsFromPoint?.(event.clientX, event.clientY) ?? []) {
+    if (hit.closest("[data-drop-veil]")) continue;
+    const owner = hit.closest(surface);
+    // A covered chat must not take a file when the foreground sheet has no composer.
+    if (owner) return owner.querySelector(marker);
+  }
+  for (const leaf of document.querySelectorAll("[data-split-leaf]")) {
+    const box = leaf.getBoundingClientRect();
+    if (event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom) {
+      return leaf.querySelector(marker);
+    }
+  }
+  return document.querySelector(`[data-split-leaf="${MAIN_LEAF_ID}"] ${marker}`) ?? document.querySelector(marker);
 }
 
 /** Renders pending attachments and their composer actions. */
@@ -54,9 +75,12 @@ export function ComposerAttachments({
   onRetry?: (id: string) => void;
 }) {
   const [dragging, setDragging] = useState(false);
-  const [preview, setPreview] = useState<PreviewImage | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const imageQueue = composerImagePreviews(items);
+  const preview = imageQueue.find((entry) => entry.id === previewId) ?? null;
   // dragenter/dragleave fire once per element crossed, so the overlay
   // tracks depth rather than the last event it happened to see
+  const anchor = useRef<HTMLSpanElement>(null);
   const depth = useRef(0);
   const callbacks = useRef({ onAdd, onNotice, onPendingChange, allowImages, uploadImage, uploadFile });
   callbacks.current = { onAdd, onNotice, onPendingChange, allowImages, uploadImage, uploadFile };
@@ -86,7 +110,10 @@ export function ComposerAttachments({
       setDragging(false);
       // A drop target inside the app took it (a bot's avatar): not an attachment.
       if (e.defaultPrevented) return;
+      const owner = dropComposer(e);
+      if (owner && owner !== anchor.current) return;
       e.preventDefault();
+      if (!owner) return;
       const files = Array.from(e.dataTransfer?.files ?? []);
       // Same intake the attach button uses: a dropped file and a picked one
       // must not appear in a different order.
@@ -121,8 +148,9 @@ export function ComposerAttachments({
 
   return (
     <>
+      <span hidden ref={anchor} data-drop-composer="" />
       {dragging && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
+        <div data-drop-veil="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
           <div className="rounded-2xl border-2 border-dashed border-accent/70 bg-panel/90 px-8 py-6 text-[14px] font-medium text-ink shadow-2xl">
             {t("composer.dropToAttach")}
           </div>
@@ -182,9 +210,7 @@ export function ComposerAttachments({
                 <button
                   type="button"
                   onClick={() => {
-                    const image = previewImage(a.path, a.name);
-                    const src = image?.src ?? a.previewUrl;
-                    if (src) setPreview(image ?? { src, name: a.name });
+                    if (attachmentImageUrl(a.path) || a.previewUrl) setPreviewId(a.id);
                   }}
                   disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
                   aria-busy={a.uploading || undefined}
@@ -237,7 +263,15 @@ export function ComposerAttachments({
           )}
         </div>
       )}
-      {preview && <AttachmentPreviewDialog image={preview} onClose={() => setPreview(null)} />}
+      {preview && (
+        <AttachmentPreviewDialog
+          key={preview.id}
+          image={preview.image}
+          images={imageQueue.length > 1 ? imageQueue.map((entry) => entry.image) : undefined}
+          initialIndex={imageQueue.findIndex((entry) => entry.id === preview.id)}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
     </>
   );
 }

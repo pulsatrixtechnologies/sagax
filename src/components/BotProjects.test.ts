@@ -6,6 +6,11 @@ import { BotProjectDialog, FolderActions, FolderIcon, NewThreadButton } from "./
 
 vi.mock("react-dom", async (original) => ({ ...await original<object>(), createPortal: (children: unknown) => children }));
 const dispatch = vi.hoisted(() => vi.fn());
+// The test invokes the component directly to inspect its action handlers.
+vi.mock("@/state/store-selector", async original => ({
+  ...await original<typeof import("@/state/store-selector")>(),
+  useStoreDispatch: () => dispatch,
+}));
 vi.mock("@/state/store", async (original) => ({
   ...await original<object>(),
   useStore: () => ({ dispatch }),

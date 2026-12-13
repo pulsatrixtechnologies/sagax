@@ -59,7 +59,9 @@ describe("composer customize behaviours (D-20261126-014, D-20261127-001)", () =>
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const shared = readFileSync(join(import.meta.dirname, "../ui-customize/UiCustomizeMenu.tsx"), "utf8");
-    expect(shared).toMatch(/useMenuInWindow\(menuRef,\s*menu\)/);
+    // The shared menu can derive a fresh anchor when its actions change.
+    // UiCustomizeMenu.dom.test.ts verifies the resulting position on resize.
+    expect(shared).toMatch(/useMenuInWindow\(menuRef,\s*(?:menu|placement)\)/);
     expect(shared).toMatch(/from "\.\.\/menu-look"/);
     // Never a second context menu component: the message bar's own one retired
     // with the account-menu row, and the shared menu answers every zone.

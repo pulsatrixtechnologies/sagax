@@ -13,7 +13,8 @@ import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { PILL, SettingsGroup, SettingsIntro, SettingsTextRow, SwitchRow } from "./SettingsPrimitives";
-import { api, useStore, type Message } from "@/state/store";
+import { api, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import {
   type PageAccess,
   type PagesPolicy,
@@ -330,7 +331,8 @@ export function OrganizationPages() {
  * same pages are never listed twice. An organization admin's list stays in
  * Settings > Organization (`personal` false draws it here too). */
 export function PublishedPagesSettings({ personal = false }: { personal?: boolean }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const organization = usePerspicaxOrg() !== null;
   const admin = !personal && organization && (state.config?.viewer?.role === "admin" || state.config?.viewer?.role === "owner");
   return (

@@ -180,6 +180,27 @@ describe("the right-click entry (M-20261129-029)", () => {
     expect(action()?.textContent).toBe("Customize");
   });
 
+  it("flips the shared menu above its anchor and keeps its right edge inside the window", () => {
+    const x = window.innerWidth - 100;
+    const y = window.innerHeight - 80;
+    flushSync(() => {
+      el("[data-el-search]")!.dispatchEvent(pointEvent("contextmenu", x, y));
+    });
+    const popup = menu()!;
+    popup.getBoundingClientRect = () => new DOMRect(0, 0, 160, 120);
+    window.dispatchEvent(new Event("resize"));
+    expect(popup.hasAttribute("data-menu-flipped")).toBe(true);
+    expect(popup.style.top).toBe(`${y - 120}px`);
+    expect(popup.style.left).toBe(`${window.innerWidth - 160 - 8}px`);
+
+    // Once the menu fits, reuse the original click instead of the clamped position.
+    popup.getBoundingClientRect = () => new DOMRect(0, 0, 80, 60);
+    window.dispatchEvent(new Event("resize"));
+    expect(popup.hasAttribute("data-menu-flipped")).toBe(false);
+    expect(popup.style.top).toBe(`${y}px`);
+    expect(popup.style.left).toBe(`${x}px`);
+  });
+
   it("Customize enters the mode with that element highlighted, not the others", () => {
     rightClick(el("[data-el-search]")!);
     click(action()!);

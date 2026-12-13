@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { browserUnavailableReason, type FeatureFlagConfig } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { openSettings, settingsLinkParts, settingsPlaceLabel, type SettingsLinkTarget } from "@/lib/settings-link";
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { useSettingsSurface } from "./SettingsPrimitives";
 
 /** Renders `{name}` in `text` as a button that opens that settings target.
@@ -20,7 +20,7 @@ export function SettingsText({
    * underlined. A plain settings surface implies it. */
   plain?: boolean;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const surface = useSettingsSurface();
   const flat = plain || surface === "plain";
   return (

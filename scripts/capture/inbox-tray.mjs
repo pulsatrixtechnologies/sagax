@@ -61,7 +61,7 @@ const STATES = [
   { name: "select", tray: "three", act: async (page) => { await page.locator("[data-inbox-options]").click(); await page.locator("[data-inbox-select]").click(); await page.locator("[data-inbox-tick]").first().click(); } },
   { name: "ignored", tray: "ignored" },
   // opened from the keyboard: focus is on the tray, the open request wears the ring
-  { name: "keyboard", tray: "three", focus: "1" },
+  { name: "keyboard", tray: "closed", act: (page) => page.locator("[data-sidebar-inbox-bell]").press("Enter") },
 ];
 
 let browser;
@@ -75,7 +75,7 @@ try {
   const shoot = async (state, skin, lang) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 803 }, deviceScaleFactor: 1.5 });
     page.on("pageerror", (error) => errors.push(`${state.name}: ${error.message}`));
-    await page.goto(`${base}?${new URLSearchParams({ tray: state.tray, skin: skin.id, lang, select: "nova", ...(state.focus ? { focus: state.focus } : {}) })}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${base}?${new URLSearchParams({ tray: state.tray, skin: skin.id, lang, select: "nova" })}`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[data-sidebar-inbox-bell]", { timeout: 60_000 });
     if (state.tray !== "closed") await page.waitForSelector("[data-inbox-tray]", { timeout: 30_000 });
     await page.waitForTimeout(900);

@@ -9,6 +9,7 @@ import { noteFirstResponse, noteTurnSettled } from "../turns/turn-trace.ts";
 import { dropCancelledVoiceEvent, isStaleAssistantOutput } from "../voice/voice-call-duplex.ts";
 import { stripChatSpecialTokens } from "../../shared/chat-special-tokens.ts";
 import { cleanReplyStyle } from "../../shared/reply-style.ts";
+import { noteFirstReplyForTitle } from "../threads/title-after-reply.ts";
 import { videoMessagesFromText } from "../video/video-widget-turn.ts";
 export function runRuntimeEventPreamble(event: any, host: any): any | null {
   if (host.shouldIgnoreProviderEvent(event)) return;
@@ -233,6 +234,7 @@ export function runRuntimeEventPreamble(event: any, host: any): any | null {
     const roomRan = !bot && speaker ? host.roomTurnRuns.get(event.threadId) : undefined;
     const ran = bot ? host.turnRunByThread.get(event.threadId) : roomRan && roomRan.botId === speaker?.botId ? roomRan.run : undefined;
     pushMessage({ role: "bot", kind: "text", text: spoken.text, turnId, ...(followUpSuggestions ? { followUpSuggestions } : {}), ...(ran ? { turnRun: ran } : {}) });
+    noteFirstReplyForTitle(event.threadId, spoken.text, goalCoordinatorTurn?.botId ?? speaker?.botId ?? bot?.id);
     for (const videoMsg of written.messages) pushMessage({ ...videoMsg, turnId });
     host.lastReply.set(event.threadId, spoken.text);
   };

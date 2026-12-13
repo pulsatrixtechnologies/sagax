@@ -54,6 +54,15 @@ const narrowTitled = [
   "```",
 ].join("\n");
 
+const diagram = [
+  "The lamps along the harbor.",
+  "",
+  "```mermaid",
+  "flowchart LR",
+  "  Lamp-->Harbor",
+  "```",
+].join("\n");
+
 function Bubble({ width, label, children }: { width: string; label: string; children: ReactNode }) {
   return (
     <section data-capture={label} className="bg-app p-4 text-ink" style={{ width }}>
@@ -75,6 +84,9 @@ createRoot(document.getElementById("root")!).render(
       </Bubble>
       <Bubble width="300px" label="narrow-file">
         <ChatMarkdown text={narrowTitled} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} />
+      </Bubble>
+      <Bubble width="720px" label="diagram">
+        <ChatMarkdown text={diagram} />
       </Bubble>
     </div>
   </StrictMode>,

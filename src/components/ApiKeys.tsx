@@ -1,10 +1,12 @@
 // Paste-a-key rows. Packaged Electron saves secrets in the OS-backed store;
 // browser development falls back to PUT /api/config. Secrets are write-only
 // either way: GET /api/config returns configured flags, never values.
-import { useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Check, CircleHelp, ExternalLink, Loader2, TriangleAlert } from "lucide-react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { loadPerspicaxOrg } from "@/lib/perspicax-org";
+import { imeComposing } from "@/lib/send-key";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -352,6 +354,15 @@ export function looksLikeKey(value: string): boolean {
   return value.length > 0 && !/\s/.test(value);
 }
 
+function confirmField(event: ReactKeyboardEvent<HTMLInputElement>, confirm: () => void) {
+  if (imeComposing(event.nativeEvent)) {
+    event.stopPropagation();
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    confirm();
+  }
+}
+
 export function ApiKeyRow({
   section,
   onSaved,
@@ -368,7 +379,8 @@ export function ApiKeyRow({
    * Test button to check the saved key again. */
   testProvider?: TestableProvider;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -456,7 +468,7 @@ export function ApiKeyRow({
             onPaste={() => { saveAfterPaste.current = true; }}
             onBlur={() => save()}
             disabled={saving}
-            onKeyDown={(e) => e.key === "Enter" && save()}
+            onKeyDown={(e) => confirmField(e, save)}
             placeholder={configured ? t("keys.replace") : credential.placeholder}
             aria-label={credential.label}
             autoComplete="off"
@@ -506,7 +518,8 @@ export function ApiKeyRow({
  * back names, never keys, and hands the keys to OpenCode alone. Saved in the
  * server's own config, on the desktop and on a Cloud alike. */
 export function OpenCodeProviderKeys() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const names = state.config?.opencodeGo?.providerKeys ?? [];
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
@@ -571,7 +584,7 @@ export function OpenCodeProviderKeys() {
             type="text"
             value={name}
             onChange={(e) => { setError(null); setName(e.target.value); }}
-            onKeyDown={(e) => e.key === "Enter" && add()}
+            onKeyDown={(e) => confirmField(e, add)}
             disabled={busy}
             placeholder="VENICE_API_KEY"
             aria-label={t("keys.opencode.otherProviders.name")}
@@ -583,7 +596,7 @@ export function OpenCodeProviderKeys() {
             type="password"
             value={key}
             onChange={(e) => { setError(null); setKey(e.target.value); }}
-            onKeyDown={(e) => e.key === "Enter" && add()}
+            onKeyDown={(e) => confirmField(e, add)}
             disabled={busy}
             placeholder={t("keys.opencode.otherProviders.keyPlaceholder")}
             aria-label={t("keys.opencode.otherProviders.key")}
@@ -607,7 +620,8 @@ export function OpenCodeProviderKeys() {
 
 /** Non-secret Docker-over-SSH target. Keys and passwords stay with SSH. */
 export function VpsConnection() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [alias, setAlias] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -657,7 +671,7 @@ export function VpsConnection() {
           type="text"
           value={alias}
           onChange={(e) => setAlias(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && save()}
+          onKeyDown={(e) => confirmField(e, save)}
           placeholder="my-vps"
           aria-label={t("keys.vps.aria")}
           autoComplete="off"
@@ -685,7 +699,8 @@ export function VpsConnection() {
  * OpenRouter, Groq, Together or OpenAI itself are one field away. Saves when
  * the field is left or Enter is pressed, like the key above it. */
 export function OpenAiCompatUrl({ azure = false }: { azure?: boolean } = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const saved = state.config?.openaiCompat?.url ?? "";
   const [value, setValue] = useState(saved);
   const [saving, setSaving] = useState(false);
@@ -719,7 +734,7 @@ export function OpenAiCompatUrl({ azure = false }: { azure?: boolean } = {}) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={save}
-          onKeyDown={(e) => e.key === "Enter" && save()}
+          onKeyDown={(e) => confirmField(e, save)}
           placeholder={azure ? "https://my-resource.openai.azure.com" : "https://api.groq.com/openai/v1"}
           aria-label={label}
           spellCheck={false}
@@ -740,7 +755,8 @@ export function OpenAiCompatUrl({ azure = false }: { azure?: boolean } = {}) {
  * hand: on Azure, a deployment name, offered even when the resource's
  * deployments cannot be listed. Saves like the URL above it. */
 export function OpenAiCompatModel({ azure = false, compact = false }: { azure?: boolean; compact?: boolean } = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const saved = state.config?.openaiCompat?.model ?? "";
   const [value, setValue] = useState(saved);
   const [saving, setSaving] = useState(false);
@@ -771,7 +787,7 @@ export function OpenAiCompatModel({ azure = false, compact = false }: { azure?: 
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={save}
-          onKeyDown={(e) => e.key === "Enter" && save()}
+          onKeyDown={(e) => confirmField(e, save)}
           placeholder={azure ? "gpt-4.1" : "meta-llama/llama-3.3-70b-instruct"}
           aria-label={label}
           spellCheck={false}

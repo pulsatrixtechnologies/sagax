@@ -8,7 +8,8 @@ import { t } from "@/lib/i18n";
 import { botTurnPayer, groupBotPayerPath } from "@/lib/bot-runtime-settings";
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
 import { viewerBotsReadOnly } from "@/lib/viewer";
-import { api, useStore, type Bot, type Group } from "@/state/store";
+import { api, type Bot, type Group } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import type { TurnPayerMode } from "../../shared/turn-payer";
 import { CompactRow, HelpTip, PillSelect, SettingsGroup } from "./SettingsPrimitives";
 import { payerLabel } from "./bot-settings/BotPayerSettings";
@@ -25,7 +26,7 @@ export function groupPayerBots(group: Pick<Group, "memberIds" | "dm" | "peopleDm
 }
 
 export function GroupBotPayers({ group }: { group: Group }) {
-  const { state } = useStore();
+  const state = useStoreFields("config", "bots");
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [local, setLocal] = useState<Record<string, Choice>>({});

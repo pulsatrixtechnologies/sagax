@@ -6,7 +6,7 @@
 // conversation titles is a switch of General > Advanced > Experimental
 // features again.
 import { ChevronRight, SlidersHorizontal } from "lucide-react";
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { SettingsGroup } from "../SettingsPrimitives";
 import { StatusText } from "./SettingsPatterns";
@@ -16,7 +16,7 @@ import { VoiceProviderSettings } from "./VoiceProviderSettings";
 
 /** The state of the installation's live calls, on the Live calls row. */
 function LiveCallsState() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const live = state.config?.live;
   const on = Boolean(live?.enabled && live.configured);
   return <StatusText tone={on ? "success" : "neutral"}>{t(on ? "settings.card.on" : "settings.card.off")}</StatusText>;

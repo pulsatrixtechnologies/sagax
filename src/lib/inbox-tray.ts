@@ -15,9 +15,6 @@ export interface InboxTrayRequest {
   filters?: Partial<InboxFilters>;
   /** the request to open in the tray (its inbox key), when the entry names one */
   key?: string;
-  /** a keyboard open: focus moves into the tray. A pointer open moves none,
-   * so a key typed next never lands on an answer. */
-  focus?: boolean;
 }
 
 export interface InboxTrayOpen {
@@ -25,7 +22,6 @@ export interface InboxTrayOpen {
   nonce: number;
   filters: InboxFilters;
   key: string | null;
-  focus: boolean;
 }
 
 let open: InboxTrayOpen | null = null;
@@ -43,7 +39,6 @@ export function openInboxTray(request: InboxTrayRequest = {}): void {
     nonce: ++nonce,
     filters: { ...DEFAULT_INBOX_FILTERS, ...request.filters },
     key: request.key ?? null,
-    focus: request.focus === true,
   });
 }
 

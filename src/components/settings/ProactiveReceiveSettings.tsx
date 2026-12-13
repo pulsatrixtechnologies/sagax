@@ -18,8 +18,8 @@
 // pointer links to the selected bot's page. A review whose holder is no
 // longer among the person's bots stays listed here.
 import { useCallback, useEffect, useState } from "react";
-import { api, useStore, type Bot } from "@/state/store";
-import { useStoreDispatch } from "@/state/store-selector";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import type { BotUpdatePatch } from "@/state/bot-patch-queue";
 import { activeLocale, t } from "@/lib/i18n";
 import { openBotProfile } from "@/lib/open-bot-profile";
@@ -328,7 +328,7 @@ function BotPagePointer({ botId }: { botId: string | undefined }) {
 }
 
 export function ProactiveReceiveSettings() {
-  const { state: store } = useStore();
+  const store = useStoreFields("bots", "selectedId");
   const dispatch = useStoreDispatch();
   const { state, setDomain, setWatch, setBot } = useProactiveReceive();
   if (!state) return null;

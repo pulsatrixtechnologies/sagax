@@ -2,7 +2,7 @@
 /** handleItemEvents (#1388). Pure move from server/index.ts bus.subscribe. */
 import { DATA_DIR } from "../config.ts";
 import { saveImage } from "../attachments/attachments.ts";
-import { screenSurfaceForTool, screenTouchingTool } from "../computer/screen-frame-gate.ts";
+import { screenPictureTool, screenSurfaceForTool, screenTouchingTool } from "../computer/screen-frame-gate.ts";
 import { dropCancelledVoiceEvent } from "../voice/voice-call-duplex.ts";
 import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/phone-tools.ts";
 import { cwToolRowWidget } from "../widgets/cw-widget-actions.ts";
@@ -174,7 +174,7 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
           const touches = screenTouchingTool(toolName);
           const surface = screenSurfaceForTool(toolName);
           if (touches || /computer|screenshot|click|type_text|press_key|scroll|open_url|wait_for|browser_/i.test(toolName)) {
-            host.pokeScreenPoller(event.threadId, touches, surface);
+            host.pokeScreenPoller(event.threadId, touches, surface, screenPictureTool(toolName));
           }
         }
       }

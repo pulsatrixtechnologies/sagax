@@ -1,3 +1,5 @@
+import { FISH_TTS_MODELS, type FishTtsModel } from "../shared/fish-models.ts";
+import { forgetRecoveredConfigWarning, readStoredConfig } from "./stored-config.ts";
 import { signInFromEnv } from "./auth/account-signin.ts";
 // Config + data dirs. One file, ~/.sagax/config.json, env fallbacks:
 //   { "xai": {"key":"xai-…"}, "box": {"token":"…"},
@@ -35,7 +37,6 @@ import { turnBudgetConfigSchema, type TurnBudgetConfig } from "./host/turn-budge
 import { EFFORT_LEVELS } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
 import { MAX_WINDOW_MINUTES } from "./cache-keepwarm.ts";
-import { summaryModelConfigSchema } from "../shared/summary-choice.ts";
 import { PROVIDER_ICON_PRESETS, providerIconError } from "../shared/provider-icon.ts";
 import { featureConfigSchema, type FeatureConfig } from "./config-features.ts";
 import { helperStoredShape, type HelperConfig } from "./helper-config.ts";
@@ -51,10 +52,7 @@ const SSH_ALIAS = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const LEGACY_BROWSER_PROFILE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const BROWSER_PROFILE_ID = /^[a-z0-9_-]{1,40}$/;
 
-/** Fish Audio speech models (`tts.fishModel`). `s2.1-pro-free` is Fish's
- * free developer tier; an unset model means `s2.1-pro`. */
-export const FISH_TTS_MODELS = ["s2.1-pro", "s2.1-pro-free"] as const;
-export type FishTtsModel = (typeof FISH_TTS_MODELS)[number];
+export { FISH_TTS_MODELS, type FishTtsModel };
 
 export const DEFAULT_ROOM_TURN_TIMEOUT_MINUTES = 5;
 export const MIN_ROOM_TURN_TIMEOUT_MINUTES = 1;
@@ -619,6 +617,7 @@ const appConfigSchema = z.object({
   })).optional(),
   /** A solo server's person: learned routing among their accounts. Off until set. */
   learnedRouting: z.boolean().optional(),
+  summaryModel: z.object({ instanceId: z.string().trim().min(1).max(200), model: z.string().trim().min(1).max(200) }).nullable().optional(),
   /** M-20261125-074: on a solo server, its person's own modes: the model
    * (and reasoning) of Fast and Expert, Heavy's experts (shared/mode-models.ts). */
   modeModels: z.object({
@@ -626,8 +625,6 @@ const appConfigSchema = z.object({
     expert: z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200), effort: z.enum(["none", "low", "medium", "high", "xhigh", "max", "ultracode"]).optional() }).optional(),
     heavy: z.array(z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200) })).max(MODE_MAX_EXPERTS).optional(),
   }).optional(),
-  /** [M-20261211-005] A solo server's summary model. Null clears it. */
-  summaryModel: summaryModelConfigSchema,
   /** Historical config section name "box" (the persisted config.json key); the
    * provider is Boat now and the key is kept for compatibility. */
   box: z.object({ token: optionalText }).optional(),
@@ -906,10 +903,9 @@ export interface AppConfig extends HelperConfig {
   accountSwitchByProvider?: Record<string, { strategy: "high-water" | "most-free" | "fill-up"; threshold: number }>;
   /** A solo server's person: learned routing among their accounts. Off until set. */
   learnedRouting?: boolean;
+  summaryModel?: import("../shared/mode-models.ts").SummaryChoice | null;
   /** M-20261125-074: a solo server's person's own modes (shared/mode-models.ts). */
   modeModels?: import("../shared/mode-models.ts").ModeModels;
-  /** [M-20261211-005] A solo server's summary model. Null clears it. */
-  summaryModel?: import("../shared/summary-choice.ts").SummaryModel | null;
   /** Persisted under the historical config key "box" (ascii.dev renamed Box to Boat). */
   box?: { token?: string };
   /** A named host from the user's SSH config. Authentication stays with SSH. */
@@ -1086,8 +1082,9 @@ export function stripLegacyComposioConfig(value: JsonValue): JsonValue {
   return rest;
 }
 
+const normalizeStored = (value: JsonValue) => stripLegacyComposioConfig(foldLegacyLiveKey(foldLegacyNewBotEffort(value)));
 export function parseStoredConfig(value: JsonValue): AppConfig {
-  const parsed = storedAppConfigSchema.safeParse(stripLegacyComposioConfig(foldLegacyLiveKey(foldLegacyNewBotEffort(value))));
+  const parsed = storedAppConfigSchema.safeParse(normalizeStored(value));
   if (!parsed.success) throw new Error(schemaIssue(parsed.error, "Invalid stored configuration"));
   return parsed.data;
 }
@@ -1522,7 +1519,7 @@ function migrateLegacyNewBotEffort(): void {
 let lastIgnoredConfigWarning = "";
 const storedConfig = settledFileCache(
   () => join(DATA_DIR, "config.json"),
-  () => parseStoredConfig(parseJson(readFileSync(join(DATA_DIR, "config.json"), "utf8"))),
+  () => readStoredConfig(storedAppConfigSchema, join(DATA_DIR, "config.json"), normalizeStored),
 );
 
 export function loadConfig(): AppConfig {
@@ -1531,12 +1528,8 @@ export function loadConfig(): AppConfig {
     cfg = structuredClone(storedConfig.read());
     lastIgnoredConfigWarning = "";
   } catch (error) {
-    // No file yet is a normal first run: env fallbacks below. Any other failure
-    // (unreadable file, invalid JSON, a schema error in one field) means the
-    // whole file is being ignored for this process — every instance, account
-    // and setting in it — so say why instead of silently running on defaults.
-    // saveConfig() still merges into the raw file, so nothing on disk is lost;
-    // the user just needs to know which field to fix.
+    // A missing file is normal. Unreadable or unrecoverable files use defaults.
+    forgetRecoveredConfigWarning();
     if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
       // JSON.parse includes a fragment of the input in some error messages.
       // A malformed credential must never be copied into the server log.
@@ -1930,8 +1923,8 @@ export function saveConfig(
   if (checkedPatch.contextByProvider !== undefined) disk.contextByProvider = checkedPatch.contextByProvider;
   if (checkedPatch.accountSwitchByProvider !== undefined) disk.accountSwitchByProvider = checkedPatch.accountSwitchByProvider;
   if (checkedPatch.learnedRouting !== undefined) disk.learnedRouting = checkedPatch.learnedRouting;
-  if (checkedPatch.modeModels !== undefined) disk.modeModels = checkedPatch.modeModels;
   if (checkedPatch.summaryModel !== undefined) disk.summaryModel = checkedPatch.summaryModel;
+  if (checkedPatch.modeModels !== undefined) disk.modeModels = checkedPatch.modeModels;
   if (checkedPatch.identityMigratedAt !== undefined) disk.identityMigratedAt = checkedPatch.identityMigratedAt;
   if (checkedPatch.privateThreadsMigratedAt !== undefined) disk.privateThreadsMigratedAt = checkedPatch.privateThreadsMigratedAt;
   if (checkedPatch.invites !== undefined) disk.invites = checkedPatch.invites;

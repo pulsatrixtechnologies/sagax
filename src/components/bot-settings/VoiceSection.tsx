@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 
 import { t } from "@/lib/i18n";
 import { requestNotificationPermission } from "@/lib/notify";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { saveViewerBotOverride, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { DescribedRow, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { VoiceProviderSettings } from "../settings/VoiceProviderSettings";
@@ -26,7 +27,8 @@ export function NotifyMeRow({ bot, derived, icon, keywords }: {
 }) {
   const { patch } = derived;
   const { draft, bulk, mixedFields } = useBotEditor();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const viewerLocal = viewerLocalBotSettings(state.config, bot);
   const override = useViewerBotOverride(bot.id, viewerLocal);
   const notifications = viewerLocal && override?.notifications !== undefined ? override.notifications : bot.notifications !== false;

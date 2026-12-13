@@ -99,7 +99,7 @@ export interface ModelSwitchRouteDeps {
   };
   /** [M-20261211-005] The owner's summary model. Null clears it. */
   summaryModel?: {
-    read(owner: string | "installation"): SummaryModel | null;
+    read(owner: string | "installation"): unknown;
     /** Why this choice cannot be saved for this owner, or null. Absent: a well-shaped pair is saved. */
     refusal?(owner: string | "installation", value: SummaryModel): string | null | Promise<string | null>;
     save(owner: string | "installation", value: SummaryModel | null): void | Promise<void>;

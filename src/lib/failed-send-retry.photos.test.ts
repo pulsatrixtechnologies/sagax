@@ -5,10 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Bot, Group, InstanceInfo } from "@/state/store";
 import { currentTaskBot } from "@/state/store/model";
-import { withCatalogPictures } from "../../shared/picture-read";
+import { engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures, photoChoiceReadsPictures, withCatalogPictures } from "../../shared/picture-read";
 import { setLocale } from "@/lib/i18n";
 import type { FailedComposerSend } from "./drafts";
 import { buildFailedSendRetry, composerImageTargetsSupport } from "./failed-send-retry";
+import { captureTarget } from "./screen-capture-to-bot";
 
 const engine = (
   instanceId: string,
@@ -132,5 +133,98 @@ describe("direct chat counts an eligible photo model", () => {
   it("does not count the photo model for a room", () => {
     const room = { id: "g1", peopleDm: false } as Group;
     expect(support([textOnly, lens(true)], bot(), room).imageTargetsSupport(photoText, "chat")).toBe(false);
+  });
+
+  it("refuses a retry when the pinned model cannot read pictures, even if its engine can and the photo engine is offline", () => {
+    // Mixed catalogue: one row reads pictures, the pinned row does not.
+    // The saved photo engine is offline, so only the main model could accept.
+    const mixed = engine("writer", true, [{ id: "nimbus-large", images: false }, { id: "nimbus-eye", images: true }]);
+    const pinned = bot({
+      modelSelection: { instanceId: "writer", model: "nimbus-large" },
+      imageModelSelection: { instanceId: "lens", model: "lens-eye" },
+    });
+    const offline = [mixed, lens(true, "unavailable")];
+    expect(support(offline, pinned).botSupportsImages(pinned)).toBe(false);
+    expect(support(offline, pinned).imageTargetsSupport(photoText, "chat")).toBe(false);
+    const showRefusal = vi.fn();
+    const action = buildFailedSendRetry({ type: "send", botId: "bot-1" }, "draft-1", failed, {
+      imageTargetsSupport: support(offline, pinned).imageTargetsSupport,
+      streamDown: () => false,
+      isCurrentPerson: () => true,
+      showRefusal,
+      onDeferred: () => {},
+    });
+    expect(action).toBeNull();
+    expect(showRefusal).toHaveBeenCalled();
+  });
+});
+
+/** Paste, send, drop, the durable queue, retry and a screen capture ask the
+ * direct-chat answer. The settings row and the photo menu ask the same row
+ * test. None of them may accept a pinned blind row on their own. */
+function pictureGates(instances: InstanceInfo[], current: Bot) {
+  const check = support(instances, current);
+  const showRefusal = vi.fn();
+  const retry = buildFailedSendRetry({ type: "send", botId: current.id }, "draft-1", failed, {
+    imageTargetsSupport: check.imageTargetsSupport,
+    streamDown: () => false,
+    isCurrentPerson: () => true,
+    showRefusal,
+    onDeferred: () => {},
+  });
+  const own = instances.find((instance) => instance.instanceId === current.modelSelection.instanceId);
+  const photoEngine = instances.find((instance) => instance.instanceId === current.imageModelSelection?.instanceId);
+  const room = { id: "g1", defaultResponder: { kind: "member", botId: current.id } } as Group;
+  const roomCheck = composerImageTargetsSupport(instances, current, room, [current], "ada");
+  return [
+    { name: "paste, send, drop and the queue", accept: check.imageTargetsSupport(photoText, "chat") === true },
+    { name: "retry", accept: retry !== null },
+    { name: "screen capture", accept: captureTarget({ selectedId: current.id, bots: [current], instances })?.images === true },
+    { name: "settings row", accept: mainModelReadsPictures(own, current.modelSelection) },
+    { name: "photo choice", accept: photoChoiceReadsPictures(photoEngine, current.imageModelSelection) },
+    { name: "room send", accept: roomCheck.imageTargetsSupport(photoText, "chat") === true },
+  ];
+}
+
+describe("every picture gate shares the row test", () => {
+  const mixed = engine("writer", true, [{ id: "nimbus-large", images: false }, { id: "nimbus-eye", images: true }]);
+  const offline = lens(true, "unavailable");
+  const pinned = bot({
+    modelSelection: { instanceId: "writer", model: "nimbus-large" },
+    imageModelSelection: { instanceId: "lens", model: "lens-eye" },
+  });
+
+  it("walks the list and refuses a pinned blind row when the photo engine is offline", () => {
+    const gates = pictureGates([mixed, offline], pinned);
+    for (const gate of gates) expect(gate.accept, gate.name).toBe(false);
+    const blind = mixed.models.options.find((option) => option.id === "nimbus-large");
+    const eye = mixed.models.options.find((option) => option.id === "nimbus-eye");
+    expect(modelReadsPictures(blind)).toBe(false);
+    expect(modelReadsPictures(eye)).toBe(true);
+    expect(engineOffersPictureModel(mixed)).toBe(true);
+  });
+
+  it("walks the list and keeps Auto, a readable sibling, and an available photo model", () => {
+    const auto = bot({
+      modelSelection: { instanceId: "writer", model: "nimbus-large", auto: true },
+      imageModelSelection: { instanceId: "lens", model: "lens-eye" },
+    });
+    const sibling = bot({
+      modelSelection: { instanceId: "writer", model: "nimbus-eye" },
+      imageModelSelection: { instanceId: "lens", model: "lens-eye" },
+    });
+    for (const gate of pictureGates([mixed, offline], auto)) {
+      const allowed = gate.name === "paste, send, drop and the queue" || gate.name === "retry" || gate.name === "screen capture" || gate.name === "settings row" || gate.name === "room send";
+      expect(gate.accept, gate.name).toBe(allowed);
+    }
+    for (const gate of pictureGates([mixed, offline], sibling)) {
+      const allowed = gate.name !== "photo choice";
+      expect(gate.accept, gate.name).toBe(allowed);
+    }
+    const photoOnly = pictureGates([textOnly, lens(true)], bot());
+    for (const gate of photoOnly) {
+      const allowed = gate.name !== "settings row" && gate.name !== "room send";
+      expect(gate.accept, gate.name).toBe(allowed);
+    }
   });
 });

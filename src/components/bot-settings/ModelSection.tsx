@@ -19,7 +19,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
 import { fallbackWithModel } from "../../../shared/handoff-model";
-import { modelReadsPictures } from "../../../shared/picture-read";
+import { engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures } from "../../../shared/picture-read";
 import { currentTaskBot, useStore, visibleMessages, type Bot, type InstanceInfo } from "@/state/store";
 import { pendingApprovals } from "../PendingApproval";
 import { engineOfferContext, useOfferedInstances } from "@/lib/offered-instances";
@@ -110,17 +110,15 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
   const { state, dispatch } = useStore();
   const plain = useSettingsSurface() === "plain";
   const saved = bot.imageModelSelection ?? null;
-  const photoEngine = (instance: InstanceInfo) => instance.capabilities?.images === true && instance.models.options.some((option) => modelReadsPictures(option));
+  const photoEngine = (instance: InstanceInfo) => engineOffersPictureModel(instance);
   const reads = state.instances.filter(photoEngine);
   const engine = saved ? reads.find((instance) => instance.instanceId === saved.instanceId) : undefined;
   const row = saved ? engine?.models.options.find((option) => option.id === saved.model) : undefined;
   const missing = Boolean(saved) && (!row || !modelReadsPictures(row) || engine?.snapshot.state !== "available");
   const own = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
-  const ownRow = own?.models.options.find((option) => option.id === bot.modelSelection.model);
-  // Promise that the bot's model reads the photos only when its engine takes
-  // pictures and the pinned model is not known to be blind. On Auto the
-  // engine's answer is enough: that turn picks a model that reads pictures.
-  const ownReads = Boolean(own?.capabilities?.images) && (bot.modelSelection.auto === true || modelReadsPictures(ownRow));
+  // The same answer paste, send and retry use. On Auto the engine's answer
+  // is enough: that turn picks a model that reads pictures.
+  const ownReads = mainModelReadsPictures(own, bot.modelSelection);
   const name = saved ? row?.label ?? saved.model : t("botModel.photos.same");
   const save = (imageModelSelection: { instanceId: string; model: string } | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection } });
   const label = (

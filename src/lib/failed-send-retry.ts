@@ -1,4 +1,4 @@
-import { modelReadsPictures } from "../../shared/picture-read";
+import { directChatAcceptsPicture, mainModelReadsPictures } from "../../shared/picture-read";
 import { ApiError, type Action, type AppState, type Bot, type Group } from "@/state/store/model";
 import { forgetAttachmentUploads } from "./attachment-uploads";
 import { isNetworkOffline, requeueFailedComposerSend, sendFailedUnanswered, takeFailedComposerSendForRetry, type FailedComposerSend } from "./drafts";
@@ -34,25 +34,21 @@ export function composerImageTargetsSupport(
   const botSupportsImages = (candidate?: Bot) => {
     if (!candidate) return false;
     const own = instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
-    if (own) return Boolean(own.capabilities?.images);
+    // The same answer as Bot > Model: the engine must take pictures, and a
+    // pinned row known not to read them does not, even on an engine that does.
+    if (own) return mainModelReadsPictures(own, candidate.modelSelection);
     if (candidate.publicProfile) return group?.memberImageSupport?.[candidate.id] === true;
-    // upstream #8829: an engine list that was not read (empty) is unknown,
-    // not a no. The picture goes up and the server decides, unless the room
-    // already said this member's engine opens none.
+    // An engine list that was not read (empty) is unknown, not a no. The
+    // picture goes up and the server decides, unless the room already said
+    // this member's engine opens none.
     return instances.length === 0 && group?.memberImageSupport?.[candidate.id] !== false;
   };
-  // A direct chat whose own engine takes no pictures can still attach one
-  // when the bot's photo model is available and can read it. A room does not.
-  const photoChoiceReads = (candidate?: Bot) => {
-    const photo = candidate?.imageModelSelection;
-    if (!photo?.instanceId || !photo.model) return false;
-    const engine = instances.find((instance) => instance.instanceId === photo.instanceId);
-    if (!engine || engine.capabilities?.images !== true || engine.snapshot.state !== "available") return false;
-    const option = engine.models.options.find((row) => row.id === photo.model);
-    return modelReadsPictures(option);
-  };
+  // A direct chat whose own model takes no pictures can still attach one
+  // when the bot's photo model is available and can read it. Paste, send,
+  // drop, retry, the queue and a screen capture share that answer. A room
+  // does not count the photo model.
   const imageTargetsSupport = (message: string, mode: SendMode) => {
-    if (!group) return botSupportsImages(bot) || photoChoiceReads(bot);
+    if (!group) return directChatAcceptsPicture(instances, bot);
     if (mode === "goal") {
       return botSupportsImages(goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined);
     }

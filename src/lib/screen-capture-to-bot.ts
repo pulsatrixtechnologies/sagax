@@ -3,17 +3,18 @@
 // image attachment in the open bot's composer draft, the same keyed draft
 // the composer reads (src/lib/drafts.ts), so nothing here touches the
 // composer itself. Nothing is sent: the person writes and sends it.
+import { directChatAcceptsPicture, type PictureEngine, type PicturePick } from "../../shared/picture-read";
 
 export interface CaptureBot {
   id: string;
   threadId: string;
   hidden?: boolean;
-  modelSelection: { instanceId: string };
+  modelSelection: PicturePick;
+  imageModelSelection?: PicturePick | null;
 }
 
-export interface CaptureInstance {
+export interface CaptureInstance extends PictureEngine {
   instanceId: string;
-  capabilities?: { images?: boolean } | null;
 }
 
 export interface CaptureTarget {
@@ -30,7 +31,9 @@ export function captureTarget(input: { selectedId: string; bots: readonly Captur
   const selected = input.bots.find((bot) => bot.id === input.selectedId);
   const bot = selected ?? input.bots.find((candidate) => !candidate.hidden);
   if (!bot) return null;
-  const images = Boolean(input.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.images);
+  // The same answer as a paste: the pinned row, or the photo model when that
+  // row cannot read pictures. An engine flag alone does not decide.
+  const images = directChatAcceptsPicture(input.instances, bot);
   return { botId: bot.id, draftId: `bot:${bot.id}:${bot.threadId}`, open: !selected, images };
 }
 

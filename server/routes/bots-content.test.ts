@@ -264,7 +264,7 @@ describe("formatted skills and personal links", () => {
   });
 });
 
-it("keeps legacy row order and counts assigned skills when only the overview is requested", async () => {
+it("keeps legacy row order and ignores hidden assignments when the library is off", async () => {
   const { INDEX_MAX_SKILLS } = await import("../skills/skills.ts");
   const { deleteLibrarySkill } = await import("../skills/skill-library.ts");
   const rows = ["zulu", "alpha"].map(name => ({ ...baseDeps().listBotSkills(bot)[0]!, name }));
@@ -275,7 +275,8 @@ it("keeps legacy row order and counts assigned skills when only the overview is 
     const req = context("/api/bots/b1/skills", "GET", sessionOwner, {}, "?overview=1");
     await handler(req.ctx);
     // Each row also carries the open conversation's use count, zero here.
-    expect(req.json.mock.calls[0]?.[2]).toEqual({ skills: rows.map(row => ({ ...row, uses: 0 })), remaining: INDEX_MAX_SKILLS - 1, staged: [] });
+    // Both visible rows are disabled. The saved assignment is inert while the library is off.
+    expect(req.json.mock.calls[0]?.[2]).toEqual({ skills: rows.map(row => ({ ...row, uses: 0 })), remaining: INDEX_MAX_SKILLS, staged: [] });
   } finally {
     deleteLibrarySkill("order-audit");
   }
@@ -347,4 +348,49 @@ it("returns only the requested conversation's used skills and rejects foreign th
     if (id === "story") expect(json.mock.calls[0]![2]).toEqual({ usage: { notes: 2, report: 1 } });
     else expect(json.mock.calls[0]![1]).toBe(404);
   }
+});
+
+it("counts the linked personal row returned by the legacy listing", async () => {
+  const { INDEX_MAX_SKILLS } = await import("../skills/skills.ts");
+  const personal = { ...baseDeps().listBotSkills(bot)[0]!, name: "weekly", origin: "me", enabled: true };
+  const handler = createBotsContentRoutes(baseDeps({
+    skillsLibraryEnabled: () => false,
+    listBotSkills: () => [personal],
+  }));
+  const req = context("/api/bots/b1/skills", "GET", sessionOwner, {}, "?overview=1");
+  await handler(req.ctx);
+  expect(req.json.mock.calls[0]?.[2]).toMatchObject({ skills: [personal], remaining: INDEX_MAX_SKILLS - 1 });
+});
+
+it("sorts linked personal skills by last use and counts them in the library overview", async () => {
+  const { INDEX_MAX_SKILLS } = await import("../skills/skills.ts");
+  const { recordUses } = await import("../skills/skill-usage.ts");
+  const { resetWorkspaceUsageCache } = await import("../workspace/workspace-usage.ts");
+  const personal = ["alpha", "weekly"].map(name => ({ name, enabled: true }));
+  const handler = createBotsContentRoutes(baseDeps({
+    personalSkills: { list: () => personal, root: () => "unused-personal-library" } as never,
+  }));
+  try {
+    recordUses(bot.id, ["weekly"], () => "me");
+    const req = context("/api/bots/b1/skills");
+    await handler(req.ctx);
+    expect(req.json.mock.calls[0]?.[2]).toMatchObject({
+      skills: [{ name: "weekly", origin: "me" }, { name: "alpha", origin: "me" }],
+      remaining: INDEX_MAX_SKILLS - 2,
+    });
+  } finally {
+    resetWorkspaceUsageCache();
+  }
+});
+
+it("counts a personal skill read once when both fields contain its recorded path", async () => {
+  const { skillUsagePath } = await import("../skills/skill-usage.ts");
+  const path = skillUsagePath("weekly", "me");
+  const store = storeStub({
+    taskByThread: () => ({}),
+    activePath: () => [{ kind: "activity", tool: { name: "workspace_read", input: path, summary: path, ok: true } }],
+  });
+  const req = context("/api/bots/b1/skills", "GET", sessionOwner, {}, "?usage=1&threadId=story");
+  await createBotsContentRoutes(baseDeps({ store }))(req.ctx);
+  expect(req.json.mock.calls[0]?.[2]).toEqual({ usage: { weekly: 1 } });
 });

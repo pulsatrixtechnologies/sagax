@@ -257,7 +257,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       rows.push(...unshadowedNativeSkills(own, natives));
       return json(res, 200, {
         skills: rows.map(counted),
-        ...(url.searchParams.has("overview") ? { remaining: remainingPlaces(bot.id, bot.assignedSkills) } : {}),
+        ...(url.searchParams.has("overview") ? { remaining: remainingPlaces(bot.id, bot.assignedSkills, rows) } : {}),
         staged: listStaged(m[1]).map(stagedSkillListing),
       });
     }

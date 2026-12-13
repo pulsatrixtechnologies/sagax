@@ -1,4 +1,3 @@
-import { savedRoster } from "../testing/saved-roster.ts";
 // The bot wire projection is the security boundary between server-private
 // BotRecord fields and every client payload. BotWirePrivateKeys enforces the
 // boundary at compile time, but a `...rest` spread does not fail typecheck
@@ -11,8 +10,9 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { registrySnapshot } from "../bots/bot-registry.ts";
 import { freePortBlock } from "../testing/ports.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 
@@ -82,80 +82,62 @@ describe("bot wire privacy against the real server", () => {
     return { status: response.status, body: await response.json().catch(() => ({})) };
   };
 
-  beforeAll(() => {
+  beforeEach(() => {
     chmodSync(FAKE_CLI, 0o755);
     home = mkdtempSync(join(tmpdir(), "omb-bot-wire-privacy-"));
     data = join(home, "data");
     mkdirSync(data, { recursive: true });
   });
-  afterAll(async () => {
+  afterEach(async () => {
     await stop();
     if (home) await removeTempDir(home);
   });
-  afterEach(async () => { await stop(); });
 
-  it("never serializes assignedSkills, flag off or on, even when the record carries assignments", async () => {
-    await start(false);
-    const created = await api("POST", "/api/bots", { name: "Wire Privacy Bot" });
+  // Assign through the server so the committed registry already contains the
+  // private field. Editing legacy JSON would test a restore on the next boot.
+  async function assignThenDisableLibrary(botName: string, name: string) {
+    const instructions = `---\nname: ${name}\ndescription: Serves through the assigned-skill route.\n---\n\n# ${name}\n\nReads through the library.\n`;
+    const installed = installLibrarySkill({
+      name, instructions, source: "test", reviewState: "approved", root: join(data, "skills-library"),
+    });
+    expect("error" in installed).toBe(false);
+    await start(true);
+    const created = await api("POST", "/api/bots", { name: botName });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const botId = created.body.bot.id as string;
-    await stop();
+    expect(await api("PUT", `/api/bots/${botId}/skills-library`, { skills: [name] }))
+      .toMatchObject({ status: 200, body: { assignedSkills: [name] } });
+    expect(await api("PATCH", "/api/config", { features: { skillsLibrary: false } }))
+      .toMatchObject({ status: 200, body: { features: { skillsLibrary: false } } });
+    return { botId, instructions };
+  }
 
-    // Seed the server-private field the way a flag-off-on-flag-on cycle or
-    // an applied pending-assignments sweep leaves it behind on disk.
-    const bots = JSON.parse(savedRoster(data)) as any[];
-    bots.find((bot) => bot.id === botId)!.assignedSkills = ["some-library-skill"];
-    writeFileSync(join(data, "bots.json"), JSON.stringify(bots, null, 2));
+  function storedAssignment(botId: string) {
+    return registrySnapshot(data)?.find((bot) => bot.id === botId)?.assignedSkills;
+  }
 
+  it("never serializes assignedSkills, flag off or on, even when the record carries assignments", async () => {
+    const { botId } = await assignThenDisableLibrary("Wire Privacy Bot", "some-library-skill");
     for (const flag of [false, true]) {
-      await start(flag);
+      if (flag) await start(true);
       const listed = await api("GET", "/api/bots?messages=0");
       expect(listed.status, JSON.stringify(listed.body)).toBe(200);
       expect(listed.body.bots.some((bot: any) => bot.id === botId)).toBe(true);
       expect(JSON.stringify(listed.body)).not.toContain("assignedSkills");
       await stop();
+      expect(storedAssignment(botId)).toEqual(["some-library-skill"]);
     }
-
-    // The field was live on the record in the server that produced those
-    // payloads — the assertion above was not checking an empty bot.
-    const stored = (JSON.parse(savedRoster(data)) as any[]).find((bot) => bot.id === botId)!;
-    expect(stored.assignedSkills).toEqual(["some-library-skill"]);
   });
 
   it("serves an assigned library-only skill on the single-skill GET route only while the library is on", async () => {
-    // Install into the spawned server's library root from this process:
-    // the store is plain files under DATA_DIR/skills-library, so the
-    // server sees the entry on its next boot.
-    const instructions = "---\nname: route-library-skill\ndescription: Serves through the assigned-skill route.\n---\n\n# route-library-skill\n\nReads through the library.\n";
-    const installed = installLibrarySkill({
-      name: "route-library-skill",
-      instructions,
-      source: "test",
-      reviewState: "approved",
-      root: join(data, "skills-library"),
-    });
-    expect("error" in installed).toBe(false);
-
-    await start(false);
-    const created = await api("POST", "/api/bots", { name: "Library Route Bot" });
-    expect(created.status, JSON.stringify(created.body)).toBe(201);
-    const botId = created.body.bot.id as string;
+    const { botId, instructions } = await assignThenDisableLibrary("Library Route Bot", "route-library-skill");
+    const path = `/api/bots/${botId}/skills/route-library-skill`;
+    expect(await api("GET", path)).toMatchObject({ status: 404 });
     await stop();
-    const bots = JSON.parse(savedRoster(data)) as any[];
-    bots.find((bot) => bot.id === botId)!.assignedSkills = ["route-library-skill"];
-    writeFileSync(join(data, "bots.json"), JSON.stringify(bots, null, 2));
+    expect(storedAssignment(botId)).toEqual(["route-library-skill"]);
 
-    // Flag off: the route keeps the per-bot behavior — a library-only
-    // skill has no bot-local copy, so the read stays a 404.
-    await start(false);
-    expect(await api("GET", `/api/bots/${botId}/skills/route-library-skill`)).toMatchObject({ status: 404 });
-    await stop();
-
-    // Flag on: the assignment the listing already resolves now reads
-    // through the library instead of 404-ing for want of a local copy.
     await start(true);
-    expect(await api("GET", `/api/bots/${botId}/skills/route-library-skill`))
-      .toMatchObject({ status: 200, body: { text: instructions } });
+    expect(await api("GET", path)).toMatchObject({ status: 200, body: { text: instructions } });
     await stop();
   });
 });

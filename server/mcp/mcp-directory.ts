@@ -586,7 +586,7 @@ export class ToolDirectory {
   }
 
   /** search_tools, describe_tool and call_tool, described for this server. */
-  listed(context: DirectoryContext): Json[] {
+  listed(context: DirectoryContext): CatalogTool[] {
     const who = `the "${context.server}" MCP server${context.title && context.title !== context.server ? ` (${oneLine(context.title, 80)})` : ""}`;
     const about = oneLine(context.instructions, ABOUT_CHARS);
     const nameField = { type: "string", description: `The tool's exact name, as ${SEARCH_TOOL} gave it.` };

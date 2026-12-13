@@ -1,5 +1,5 @@
 // bot-attachment.ts: what a bot may hand to the chat, from where, and as what.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,7 @@ import { assertContentMatches } from "../attachments/upload-content-check.ts";
 // attachments.ts reads DATA_DIR at import time.
 const DATA_ROOT = mkdtempSync(join(tmpdir(), "omb-bot-attachment-"));
 process.env.SAGAX_DATA_DIR = join(DATA_ROOT, "data");
-const { attachForTurn, deliveredCopy, guestWorkspaceToHost, saveBotAttachment } = await import("./bot-attachment.ts");
+const { attachAnyReadable, attachForTurn, deliveredCopy, grantsAnyReadableFile, guestWorkspaceToHost, saveBotAttachment } = await import("./bot-attachment.ts");
 const { ATTACHMENTS_DIR, FILE_MAX_BYTES } = await import("../attachments/attachments.ts");
 
 const WORK = join(DATA_ROOT, "work");
@@ -311,6 +311,115 @@ describe("saveBotAttachment for a file a turn saved outside its folders", () => 
     await expect(saveBotAttachment({ path: report, ...turn })).rejects.toMatchObject({ status: 413 });
     await expect(saveBotAttachment({ path: "nope.pdf", ...turn })).rejects.toMatchObject({ status: 404 });
     await expect(saveBotAttachment({ path: join(DESIGNS, "nope.pdf"), ...turn })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("saveBotAttachment for any readable file in full access", () => {
+  const DESIGNS = join(DATA_ROOT, "Desktop", "notes");
+  const refuse = [process.env.SAGAX_DATA_DIR!];
+  const grant = { refuse };
+  const hourAgo = () => new Date(Date.now() - 3_600_000);
+  const storeNames = () => {
+    try { return readdirSync(ATTACHMENTS_DIR).sort(); } catch { return []; }
+  };
+  beforeAll(() => mkdirSync(DESIGNS, { recursive: true }));
+
+  it("hands over an older readable file outside the working folder and leaves the original", async () => {
+    const source = join(DESIGNS, "quarter-notes.txt");
+    writeFileSync(source, "quarter notes\n");
+    utimesSync(source, hourAgo(), hourAgo());
+    const saved = await saveBotAttachment({
+      path: source,
+      roots: [WORK],
+      savedThisTurn: { since: Date.now(), refuse },
+      anyReadable: grant,
+    });
+    expect(saved.attachment).toMatchObject({ kind: "file", name: "quarter-notes.txt" });
+    expect(saved.attachment.path.startsWith(ATTACHMENTS_DIR)).toBe(true);
+    expect(readFileSync(saved.attachment.path, "utf8")).toBe("quarter notes\n");
+    expect(readFileSync(source, "utf8")).toBe("quarter notes\n");
+  });
+
+  it("keeps a file inside the working folder on the roots, and a source file whose name only looks like a credential", async () => {
+    writeFileSync(join(WORK, "inside.txt"), "inside the folder\n");
+    const inside = await saveBotAttachment({ path: "inside.txt", roots: [WORK], anyReadable: grant });
+    expect(readFileSync(inside.attachment.path, "utf8")).toBe("inside the folder\n");
+    // A source file whose name only looks like a credential is not a secret.
+    // Full access hands it over as a download: refusing the type was a limit
+    // nobody asked for (D-20261212-072).
+    writeFileSync(join(DESIGNS, "token.ts"), "export const sample = 1;\n");
+    const handed = await saveBotAttachment({ path: join(DESIGNS, "token.ts"), roots: [WORK], anyReadable: grant });
+    expect(handed.attachment).toMatchObject({ kind: "file", name: "token.ts" });
+    expect(handed.attachment.path.startsWith(ATTACHMENTS_DIR)).toBe(true);
+    expect(readFileSync(handed.attachment.path, "utf8")).toBe("export const sample = 1;\n");
+    expect(readFileSync(join(DESIGNS, "token.ts"), "utf8")).toBe("export const sample = 1;\n");
+  });
+
+  it("keeps the size cap on a download of a readable file outside the working folder", async () => {
+    const big = join(DESIGNS, "big-notes.ts");
+    writeFileSync(big, "x");
+    truncateSync(big, FILE_MAX_BYTES + 1);
+    await expect(saveBotAttachment({ path: big, roots: [WORK], anyReadable: grant })).rejects.toMatchObject({ status: 413 });
+  });
+
+  it("stays refused without the grant, for a VM turn, and for a relative path", async () => {
+    const source = join(DESIGNS, "older.txt");
+    writeFileSync(source, "older notes\n");
+    utimesSync(source, hourAgo(), hourAgo());
+    const refusal = { status: 403, code: "outside_workspace" };
+    await expect(saveBotAttachment({ path: source, roots: [WORK] })).rejects.toMatchObject(refusal);
+    await expect(saveBotAttachment({
+      path: source,
+      roots: [WORK],
+      guest: { root: "/home/cua/workspace", host: VM_HOME },
+      anyReadable: grant,
+    })).rejects.toMatchObject(refusal);
+    await expect(saveBotAttachment({ path: "../Desktop/notes/older.txt", roots: [WORK], anyReadable: grant })).rejects.toMatchObject(refusal);
+  });
+
+  it("refuses a hidden folder, a secret store, a credential name and the app data, and copies none of them", async () => {
+    const before = storeNames();
+    const hidden = join(DATA_ROOT, ".cache");
+    mkdirSync(hidden, { recursive: true });
+    writeFileSync(join(hidden, "page.txt"), "hidden page\n");
+    const cookies = join(DATA_ROOT, "Library", "Cookies");
+    mkdirSync(cookies, { recursive: true });
+    writeFileSync(join(cookies, "note.txt"), "store page\n");
+    writeFileSync(join(DESIGNS, "credentials.txt"), "sample-marker\n");
+    mkdirSync(join(process.env.SAGAX_DATA_DIR!, "workspaces"), { recursive: true });
+    writeFileSync(join(process.env.SAGAX_DATA_DIR!, "workspaces", "MEMORY.md"), "# private\n");
+    const paths = [
+      join(hidden, "page.txt"),
+      join(cookies, "note.txt"),
+      join(DESIGNS, "credentials.txt"),
+      join(process.env.SAGAX_DATA_DIR!, "workspaces", "MEMORY.md"),
+    ];
+    for (const path of paths) {
+      await expect(saveBotAttachment({ path, roots: [WORK], anyReadable: grant }), path).rejects.toMatchObject({ status: 403 });
+    }
+    expect(storeNames()).toEqual(before);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a link that leads into a hidden folder", async () => {
+    const hidden = join(DATA_ROOT, ".cache");
+    mkdirSync(hidden, { recursive: true });
+    writeFileSync(join(hidden, "linked.txt"), "linked page\n");
+    symlinkSync(join(hidden, "linked.txt"), join(DESIGNS, "plain.txt"));
+    await expect(saveBotAttachment({ path: join(DESIGNS, "plain.txt"), roots: [WORK], anyReadable: grant }))
+      .rejects.toMatchObject({ status: 403, code: "secret_file" });
+  });
+
+  it("grants the wider read only at full access, on a host engine, with no VM", () => {
+    expect(grantsAnyReadableFile({ level: "full", deliversSavedFiles: true, guest: false })).toBe(true);
+    for (const level of ["ask", "auto", "custom", "edits"]) {
+      expect(grantsAnyReadableFile({ level, deliversSavedFiles: true, guest: false }), level).toBe(false);
+    }
+    expect(grantsAnyReadableFile({ level: "full", deliversSavedFiles: false, guest: false })).toBe(false);
+    expect(grantsAnyReadableFile({ level: "full", deliversSavedFiles: true, guest: true })).toBe(false);
+    expect(attachAnyReadable({ anyReadableFiles: true, deliversSavedFiles: true, guest: false })).toBe(true);
+    expect(attachAnyReadable({ deliversSavedFiles: true, guest: false })).toBe(false);
+    expect(attachAnyReadable({ anyReadableFiles: true, deliversSavedFiles: false, guest: false })).toBe(false);
+    expect(attachAnyReadable({ anyReadableFiles: true, deliversSavedFiles: true, guest: true })).toBe(false);
   });
 });
 

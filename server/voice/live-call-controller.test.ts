@@ -765,6 +765,47 @@ describe("LiveCallController relay", () => {
     });
   });
 
+  function handoff(id: string): Message {
+    return { id: "row-" + id, role: "bot", kind: "activity", roomRequest: { id, phase: "result" },
+      from: { botId: "proof", name: "Proof", color: "blue" },
+      tool: { name: "Proof replied", ok: true, output: "The proof is ready." } } as Message;
+  }
+
+  it("reads the actual teammate result once without claiming the next unrelated answer", async () => {
+    const t = await live();
+    t.settings.readTypedReplies = false;
+    const result = handoff("review");
+    t.message(result);
+    t.message(result);
+    t.patch(result);
+    t.patch({ id: "other", text: "Unrelated", turnTerminal: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary").map(row => row.content)).toEqual(["The proof is ready."]);
+  });
+
+  it("matches the return to the handoff even when a different person or a typed line intervenes", async () => {
+    const t = await live();
+    t.settings.readTypedReplies = false;
+    for (const id of ["spoken", "typed", "other"]) {
+      t.message({ id, role: "user", text: "Check", ...(id === "spoken" ? { via: "call" as const } :
+        id === "typed" ? { sendId: "draft" } : { sender: { id: "else", name: "Else" }, sendId: "other" }) });
+      t.message({ id: "sent-" + id, kind: "activity", tool: { name: "Sent", handoffId: id, ok: true } });
+      t.patch({ id: "ack-" + id, requestMessageId: id, text: "Checking", turnTerminal: true });
+    }
+    t.message(handoff("typed"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary").map(row => row.content)).toEqual(["Checking"]);
+    t.settings.readTypedReplies = true;
+    t.message(handoff("typed"));
+    t.message(handoff("other"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary")).toHaveLength(1);
+    t.settings.readTypedReplies = false;
+    t.message(handoff("spoken"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary").map(row => row.content)).toEqual(["Checking", "The proof is ready."]);
+  });
+
   it("speaks the bot's summary once after a teammate returns without a new prompt", async () => {
     const t = await live();
     t.message({ id: "arrival", kind: "activity", roomRequest: { id: "review", phase: "result" } });

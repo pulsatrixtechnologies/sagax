@@ -28,9 +28,7 @@ import { useGroupHarnessCommands, useHarnessCommands } from "@/lib/harness-comma
 import { useShowThreads } from "@/lib/thread-preferences";
 import { startNewTopic } from "@/state/store";
 import { typedCommandAppAction, type HarnessCommandAppAction } from "../../../shared/harness-commands";
-import { appMentionToken } from "../../../shared/app-mentions";
-import { useMentionApps } from "@/lib/use-mention-apps";
-import { useRoomSlashSkills, useSlashSkills } from "@/lib/use-slash-skills";
+import { useSlashSkills } from "@/lib/use-slash-skills";
 import { LOOP_SUBCOMMANDS, loopRoutineName, type LoopCommand } from "@/lib/composer-loop";
 import { useMenuMotion } from "../MenuMotion";
 import { mentionQueryAt } from "./mentionQueryAt";
@@ -103,15 +101,9 @@ export function useComposerCommands({
   const commandViewerId = config?.viewer?.principalId ?? null;
   const engineCommands = useHarnessCommands(api, !group ? bot?.id : undefined, threadId || undefined, Boolean(slash) && !group, commandViewerId);
   // The bot's own enabled skills, each run for one turn with `/name`
-  // (shared/skill-command.ts). A room offers the skills every member has
-  // enabled. A read-only room still lists them.
+  // (shared/skill-command.ts). A 1:1 chat only: in a room the command would
+  // reach several bots, each with its own skills.
   const slashSkills = useSlashSkills(!group ? bot?.id : undefined, threadId || "", Boolean(slash) && slash?.start !== dismissedSlashAt && !group);
-  const roomMemberIds = group && !group.dm ? (members ?? []).filter((member) => !member.hidden).map((member) => member.id) : [];
-  const roomSlashSkills = useRoomSlashSkills(
-    roomMemberIds,
-    threadId || "",
-    Boolean(group && !group.dm && slash && slash.start !== dismissedSlashAt),
-  );
   // In a group: the commands of the bot(s) the command would reach, per bot.
   const groupSlashOpen = Boolean(groupSlash);
   const groupSlashBotId = groupSlash?.botId;
@@ -232,22 +224,15 @@ export function useComposerCommands({
         bot: { id: target.bot.id, name: target.bot.name },
         commands: groupEngineCommands.lists.find((list) => list.botId === target.bot.id)?.answer.commands ?? [],
         mention: target.mention,
-      })) : [], slash.query, roomSlashSkills)
+      })) : [], slash.query)
       : composerCommandMenu(available, builtIns ? (engineCommands.answer?.commands ?? []) : [], slash.query, slashSkills);
-  }, [slash, dismissedSlashAt, group, members, bot, config, instances, locale, engineCommands.answer, groupTargets, groupEngineCommands.lists, groupSlashBotId, learnAvailable, goalStatus, slashSkills, roomSlashSkills]);
+  }, [slash, dismissedSlashAt, group, members, bot, config, instances, locale, engineCommands.answer, groupTargets, groupEngineCommands.lists, groupSlashBotId, learnAvailable, goalStatus, slashSkills]);
   const commandPickerOpen = commandCandidates.length > 0;
 
   // Tag another bot; the agent reaches it via ask_bot. In a room, tag a
   // person too: they get a notification (server/rooms/room-mentions.ts), and
   // @all tags all of them when the room allows it.
   const mention = mentionQueryAt(text, caret);
-  // A connected app in this bot's own chat. Naming it prefers tools the bot
-  // already has. [M-20261211-005] It grants no new server.
-  const mentionApps = useMentionApps(
-    !group ? bot : undefined,
-    Boolean(!group && mention && mention.start !== dismissedAt),
-    storeBots.map((member) => member.name),
-  );
   const orgPeople = useOrgPeople();
   const roomPeople = useMemo(
     () => (group ? roomMentionPeople(group, orgPeople, viewerActorId(config)) : []),
@@ -263,17 +248,11 @@ export function useComposerCommands({
           ...(members ?? []).map((member) => ({ id: member.id, name: member.name, bot: member })),
           ...roomPeople.map((person) => ({ id: `person:${person.id}`, name: person.name, person })),
         ]
-      : [
-          ...storeBots
-            .filter((member) => member.id !== bot?.id && !member.hidden)
-            .map((member) => ({ id: member.id, name: member.name, bot: member })),
-          ...mentionApps.flatMap((app) => {
-            const name = appMentionToken(app);
-            return name ? [{ id: `app:${app.slug}`, name, app: { slug: app.slug } }] : [];
-          }),
-        ];
+      : storeBots
+          .filter((member) => member.id !== bot?.id && !member.hidden)
+          .map((member) => ({ id: member.id, name: member.name, bot: member }));
     return mentionChoicesForQuery(pool, mention.query);
-  }, [mention, dismissedAt, storeBots, bot?.id, group, members, roomPeople, mentionAll, mentionApps]);
+  }, [mention, dismissedAt, storeBots, bot?.id, group, members, roomPeople, mentionAll]);
   // @everyone reaches the room's visible bots. Hidden members stay out of
   // the count so the line matches who the server will actually answer.
   const mentionEveryoneCount = (members ?? []).filter((member) => !member.hidden).length;

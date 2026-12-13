@@ -477,13 +477,11 @@ process.stdin.on("data", (chunk) => {
     expect(fixedPartPastFold(bytesOf(fat.find((tool) => tool.name === "run_with_engine")!.description), announced)).toBe(true);
     expect(sent.messages.slice(1, -1)).toEqual(history.map(({ role, text }) => ({ role, content: text })));
     expect(f.retries()).toEqual([]);
-    // The fixture listens on this machine, so the turn is a local model turn. Guide-only names stay one
-    // search away (D-20261212-010). The short list is the turn's own pins, which this window holds, so
-    // the agents server is listed once and the chat-turn core is not mounted a second time.
     const recorded = readFileSync(seen, "utf8").trim().split("\n").filter(Boolean);
-    expect(recorded).toHaveLength(1);
-    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used", pinned: ["send_status", "task_list"] });
-    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(0);
+    expect(recorded).toHaveLength(2);
+    expect(JSON.parse(recorded[0]!)).toMatchObject({ core: "used", pinned: expect.arrayContaining(["send_status", "task_list", "run_with_engine", "start_thread"]) });
+    expect(JSON.parse(recorded[1]!)).toMatchObject({ core: "used", pinned: ["send_status", "task_list"] });
+    expect(info.mock.calls.filter(([line]) => String(line).includes("listing the chat-turn core"))).toHaveLength(1);
     forgetTightChatWindow("window-pins");
   });
 

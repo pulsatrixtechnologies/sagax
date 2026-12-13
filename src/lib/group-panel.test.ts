@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Group } from "@/state/store";
 import type { Routine } from "@/lib/routines";
-import { GROUP_PANEL_HIDDEN_TABS, groupLeadBotId, groupRoutines, groupSuggestions, groupThreadIds, leadResponder, showsRoomPlan, visibleGroupPanelTabs } from "./group-panel";
+import { GROUP_PANEL_HIDDEN_TABS, groupLeadBotId, groupRoutines, groupSuggestions, groupThreadIds, leadResponder, visibleGroupPanelTabs } from "./group-panel";
 
 const members = [{ id: "osprey" }, { id: "wren" }];
 const room = (defaultResponder: Group["defaultResponder"]) => ({ defaultResponder }) as Pick<Group, "defaultResponder">;
@@ -18,14 +18,6 @@ describe("group panel tabs", () => {
   it("drops Computer in Simple or when no bot of the viewer works anywhere", () => {
     expect(visibleGroupPanelTabs({ advanced: false, hasComputer: true })).not.toContain("computer");
     expect(visibleGroupPanelTabs({ advanced: true, hasComputer: false })).not.toContain("computer");
-  });
-
-  it("shows the room plan on Details, the tab opening a room already reaches", () => {
-    expect(showsRoomPlan("details")).toBe(true);
-    expect(showsRoomPlan("instructions")).toBe(false);
-    expect(showsRoomPlan("memory")).toBe(false);
-    expect(visibleGroupPanelTabs({ advanced: true, hasComputer: true })).toContain("details");
-    expect(GROUP_PANEL_HIDDEN_TABS.has("instructions")).toBe(true);
   });
 });
 

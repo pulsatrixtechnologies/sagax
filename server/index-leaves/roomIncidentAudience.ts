@@ -1,7 +1,10 @@
 import { isRoom } from "../rooms/room-ask-cards.ts";
 import type { GroupRecord } from "../store.ts";
 import type { Coordinator } from "../runtime/coordinator-types.ts";
-import type { Host } from "./reportIncident.ts";
+
+// Each leaf names the host it is handed. Importing the type from
+// reportIncident.ts, which imports this file, made an import cycle.
+type Host = Record<string, any>;
 
 export function roomReadable(host: Host, threadId: string, person: string): boolean | "private" {
   const group = host.store.groupByThread(threadId);

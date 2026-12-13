@@ -26,6 +26,15 @@ speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
 
+Shopping uses the ordinary thread in both call engines. The widget writer
+(`server/widgets/call-products.ts`) associates Product cards with the spoken
+request and skips offers already shown for that request. A new request can
+show the same offers again. The local speech fence and realtime work host
+use `shared/spoken-products.ts` to read the title, price, currency and known
+stock from the stored cards. The realtime host follows queued sends by
+their send id. Fixtures in `server/voice/spoken-shopping.test.ts` cover
+both paths, including replay and delivery after a thread switch.
+
 A model server says how its hearing and its speaking model can stream in
 the same `capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
 `shared/local-model-engines.ts`): `stt.stream` is the streaming shape of

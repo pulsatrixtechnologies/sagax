@@ -24588,9 +24588,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       const formAsk = Boolean(ask && (ask.questions !== undefined || ask.items !== undefined));
       const raises = harnessQuestionThread(cardThread) || Boolean(room && keyedAsk) || Boolean(personThread) || Boolean(reception) || formAsk;
       const posted = createAgentCard({
-        store,
-        bot,
-        threadId: cardThread,
+        store, bot, threadId: cardThread,
+        requestMessageId: cardThread === threadId ? directRequestOwners.get(threadId)?.messageId : undefined,
         input: askChoiceProseLinked(body, (text) => recordLinksInReply(text, threadId, bot)),
         routineSchedule: (id) => routineScheduleForChat(id, owning, person, cardRoom?.id),
         // a card raised in the run's room is not the run's own line
@@ -31683,14 +31682,15 @@ const voiceModeDeps: VoiceModeDeps = {
         work: realtimeWork({
           onChange: (listener) => store.onChange(listener),
           threadId,
+          language: () => voiceCalls.active(threadId)?.language,
           send: async (text) => {
             if (!liveSignedIn(auth)) throw new Error("signed out");
             if ("error" in voiceModeDeps.target(auth, target.botId, threadId)) throw new Error("conversation unavailable");
             const activeRequest = directRequestOwners.get(threadId)?.messageId;
             const language = voiceCalls.active(threadId)?.language;
+            const sendId = randomUUID().replaceAll("-", "");
             const receipt = await acceptDirectSend({
-              botId: target.botId, threadId, text,
-              sendId: randomUUID().replaceAll("-", ""),
+              botId: target.botId, threadId, text, sendId,
               sender: messageSender(auth),
               trigger: usageTriggerFor(auth),
               speaker: speakerFor(auth),
@@ -31700,7 +31700,7 @@ const voiceModeDeps: VoiceModeDeps = {
               personPresent: true
             });
             return "queued" in receipt
-              ? { queued: true as const }
+              ? { queued: true as const, sendId }
               : { messageId: "steered" in receipt && activeRequest ? activeRequest : receipt.message.id };
           },
           answer: async (requestId, text) => (await respondToCard({ auth, threadId, requestId, behavior: "answer", message: text, callId })).ok,

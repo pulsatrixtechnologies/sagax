@@ -157,6 +157,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
 
   useLiveCallEngineTurns({
     bot,
+    callId,
     call,
     state,
     messages,

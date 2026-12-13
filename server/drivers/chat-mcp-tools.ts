@@ -106,7 +106,7 @@ const SERVER_TOOL_COUNT = 1_000;
  * this runtime are held to the same bound until a different one is known. */
 export const DEFAULT_TOOL_LIMIT = 128;
 export const PROVIDER_TOOL_LIMITS: Readonly<Record<string, number>> = {
-  grok: 128, "openai-compat": 128, groq: 128, mistral: 128, cerebras: 128, minimax: 128,
+  grok: 128, "openai-compat": 128, groq: 128, mistral: 128, cerebras: 128, minimax: Infinity,
 };
 export function providerToolLimit(driverKind: string): number {
   return PROVIDER_TOOL_LIMITS[driverKind] ?? DEFAULT_TOOL_LIMIT;

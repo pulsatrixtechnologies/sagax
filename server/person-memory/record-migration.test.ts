@@ -178,7 +178,7 @@ describe("today's memory copied into records", () => {
     const { records, migration } = fresh();
     const { readers, all } = stores();
     // the first run stops when it reaches the groups: the server goes down there
-    await expect(migration.run({ ...readers, groups: () => { throw new Error("stopped"); }, library: () => { throw new Error("stopped"); } })).resolves.toMatchObject({ state: "done" });
+    await expect(migration.run({ ...readers, groups: () => { throw new Error("stopped"); }, library: () => { throw new Error("stopped"); } })).resolves.toMatchObject({ state: "idle", matches: false });
     expect(records.list("group")).toEqual([]);
     // worse: a record was written but the table never heard of it
     const table = join(records.root, ".state", "migration.json");
@@ -283,4 +283,50 @@ describe("undo of the copy", () => {
     expect(kept.factCount).toBe(0);
     expect(kept.text).toContain("Ask Legal before sharing one.");
   });
+});
+
+it("resolves a term before its person, revisits accepted proposals and keeps counts exact when a source shrinks", async () => {
+  const { migration, records } = fresh();
+  const pending = entry("p", "decision", "Launch", "Ship in June", { status: "proposed" });
+  const entries = [ENTRIES[4]!, ENTRIES[0]!, pending];
+  await migration.run(stores({ entries }).readers);
+  expect(records.read("people/ada-example")!.aliases).toContain("AEx");
+  pending.status = "accepted";
+  const result = await migration.run(stores({ entries: [pending] }).readers);
+  expect(result.stores.find((row) => row.store === "person-entries")).toMatchObject({ read: 1, landed: 1, waiting: 0, matches: true });
+  expect(recordSources(records.list("decision")[0]!.doc)[0]!.quote).toBe("Ship in June");
+  expect(records.read("people/ada-example")).not.toBeNull();
+});
+
+it("removes a fact with two copied sources but preserves a source already on disk", async () => {
+  const { migration, records } = fresh();
+  const files = [FILES[0]!, { ...FILES[1]!, holder: FILES[0]!.holder }];
+  await migration.run(stores({ files }).readers);
+  const doc = records.read("documents/quote-2026-pdf")!;
+  expect(doc.factCount).toBe(1);
+  expect(recordSources(doc.doc)).toHaveLength(2);
+  await migration.undo();
+  expect(records.list()).toEqual([]);
+  records.save(doc.id, doc.text, { actor: "person", via: "ui" });
+  migration.allow();
+  await migration.run(stores({ files }).readers);
+  await migration.undo();
+  expect(recordSources(records.read(doc.id)!.doc)).toHaveLength(2);
+});
+
+it("recovers the first of two same-name records after a restart between writes and can undo both", async () => {
+  const { records, migration } = fresh();
+  const apply = records.applyInBackground.bind(records);
+  records.applyInBackground = async (changes, meta) => {
+    await apply(changes.slice(0, 1), meta);
+    throw new Error("restart");
+  };
+  const readers = { groups: stores().readers.groups! };
+  await expect(migration.run(readers)).rejects.toThrow("restart");
+  const reopened = new PersonRecords({ root: records.root });
+  const resumed = new RecordMigration(reopened);
+  expect(await resumed.run(readers)).toMatchObject({ matches: true, landed: 3 });
+  expect(reopened.list("group").map((record) => record.factCount)).toEqual([2, 1]);
+  await resumed.undo();
+  expect(reopened.list()).toEqual([]);
 });

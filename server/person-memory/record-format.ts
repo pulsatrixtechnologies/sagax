@@ -147,7 +147,7 @@ export function isRecordMark(value: unknown): value is string {
  * would be read as syntax. */
 function writeValue(value: string, inList: boolean): string {
   const flat = value.replace(/\s+/g, " ").trim();
-  const risky = flat === "" || /^["'\[]/.test(flat) || /["']$/.test(flat) || (inList && /[,\]]/.test(flat));
+  const risky = flat === "" || /^["'[]/.test(flat) || /["']$/.test(flat) || (inList && /[",\]]/.test(flat));
   return risky ? JSON.stringify(flat) : flat;
 }
 
@@ -277,10 +277,14 @@ export function renderFact(fact: RecordFact): string {
 function parseFacts(lines: readonly string[]): Array<RecordFact | RecordText> {
   const marks = new Map<number, { mark: string; replacedBy: string | null }>();
   const bare = lines.map((line, index) => {
-    const m = /^- \d{4}-\d{2}-\d{2} · /.test(line) ? MARKED.exec(line) : null;
+    const m = /^- (?:~~)?\d{4}-\d{2}-\d{2} · /.test(line) ? MARKED.exec(line) : null;
     if (!m) return line;
     marks.set(index, { mark: m[2]!, replacedBy: m[3] ?? null });
-    return m[1]!;
+    // An editor may use a short source label and strike the entire dated
+    // sentence. Normalize those two spellings for the shared entry parser.
+    return m[1]!
+      .replace(/^- ~~(\d{4}-\d{2}-\d{2} · [^·]+ · )(.*)~~$/, "- $1~~$2~~")
+      .replace(/^(- \d{4}-\d{2}-\d{2} · )(?!(?:from|readers) )([^·]+) · (?!until \d{4}-)/, "$1from $2 · ");
   });
   const entries = parseMemoryEntries(bare.join("\n"));
   const out: Array<RecordFact | RecordText> = [];
@@ -328,13 +332,13 @@ export function renderSource(source: RecordSource): string {
   if (source.read) parts.push(`read ${source.read}`);
   if (source.sure !== null) parts.push(`sure ${formatSure(source.sure)}`);
   parts.push(...source.extra.map(cleanField).filter(Boolean));
-  if (source.quote !== null) parts.push(JSON.stringify(source.quote.replace(/\s+/g, " ").trim()));
+  if (source.quote !== null) parts.push(JSON.stringify(source.quote));
   return parts.join(SEP);
 }
 
 function formatSure(value: number): string {
   const bounded = Math.min(1, Math.max(0, value));
-  return String(Math.round(bounded * 100) / 100);
+  return String(bounded);
 }
 
 function parseSource(line: string): RecordSource | null {

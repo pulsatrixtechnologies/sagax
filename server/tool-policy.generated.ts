@@ -714,7 +714,6 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"POST","kind":"pattern","route":"^\\/api\\/groups\\/([\\w-]+)\\/members\\/([\\w-]+)\\/compact$","tier":"admin","readOnly":false,"scope":"groups:admin","defaultEnabled":false},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/groups\\/([\\w-]+)\\/memory$","tier":"write","readOnly":false,"scope":"groups:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/groups\\/([\\w-]+)\\/messages$","tier":"write","readOnly":false,"scope":"groups:write","defaultEnabled":true},
-  {"method":"ANY","kind":"pattern","route":"^\\/api\\/groups\\/([\\w-]+)\\/plan$","tier":"write","readOnly":false,"scope":"groups:write","defaultEnabled":true},
   {"method":"PATCH","kind":"pattern","route":"^\\/api\\/groups\\/([\\w-]+)\\/projects(?:\\/([\\w-]+))?$","tier":"write","readOnly":false,"scope":"groups:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/groups\\/([\\w-]+)\\/queue\\/([\\w-]+)\\/steer$","tier":"write","readOnly":false,"scope":"groups:write","defaultEnabled":true},
   {"method":"DELETE","kind":"pattern","route":"^\\/api\\/groups\\/([\\w-]+)\\/queue\\/([\\w-]+)$","tier":"admin","readOnly":false,"scope":"groups:admin","defaultEnabled":false,"destructive":true},

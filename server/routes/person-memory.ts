@@ -20,12 +20,13 @@
 // here like anyone, never a member's.
 import { z } from "zod";
 
-import { MemoryStoreError } from "../memory/memory-store.ts";
+import { hashMemoryText, MemoryStoreError } from "../memory/memory-store.ts";
 import type { BotNoteFile, PersonMemory, PersonMemoryHub } from "../person-memory/memory-hub.ts";
 import {
   OWN_RECORD_ID,
   RECORD_KINDS,
   emptyRecord,
+  newMark,
   parseRecord,
   recordFacts,
   recordSources,
@@ -34,8 +35,9 @@ import {
   type RecordKind,
 } from "../person-memory/record-format.ts";
 import type { PersonMemoryChange } from "../person-memory/record-journal.ts";
-import { memorySources } from "../person-memory/record-sources.ts";
+import { memorySources, renderSourcesFile } from "../person-memory/record-sources.ts";
 import { parseRecordId, searchWords, type StoredRecord } from "../person-memory/record-store.ts";
+import { memoryDate } from "../workspace/workspace.ts";
 import { foldForMatch } from "../memory/memory-entries.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -103,6 +105,16 @@ function personText(text: string, kind: RecordHeaderKind, title: string): string
   const doc = parseRecord(text, { kind, title });
   doc.header.kind = kind;
   doc.header.edited = true;
+  const marks = new Set(recordFacts(doc).map((fact) => fact.mark));
+  const sources = new Set(recordSources(doc).map((line) => line.mark));
+  for (const fact of recordFacts(doc)) {
+    if (!fact.mark) fact.mark = newMark(fact.date + fact.text, marks);
+    marks.add(fact.mark);
+    if (!sources.has(fact.mark)) {
+      fact.source = "you";
+      doc.sources.push({ kind: "source", mark: fact.mark, source: "you", item: null, read: fact.date, sure: 1, quote: null, extra: [] });
+    }
+  }
   return serializeRecord(doc);
 }
 
@@ -128,9 +140,15 @@ export function createPersonMemoryRoutes(hub: PersonMemoryHub): RouteHandler {
 
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (!PATHS.has(path)) return PASS;
+    res.setHeader("cache-control", "no-store");
     const memory = hub.of(auth);
     if (!memory) return json(res, 403, { error: "The Memory belongs to a signed-in person." });
     const { records, migration, owner } = memory;
+    const notify = (change: PersonMemoryChange | null) => {
+      if (!change) return;
+      deps.changed?.(memory, auth, change.files.map((file) => file.path));
+      records.writeSourcesList(renderSourcesFile(memorySources(records.list())));
+    };
     try {
       if (path === "/api/me/memory-records" && method === "GET") {
         startCopy(memory, auth);
@@ -159,9 +177,11 @@ export function createPersonMemoryRoutes(hub: PersonMemoryHub): RouteHandler {
       if (path === "/api/me/memory-records/record" && method === "POST") {
         const body = createBody.safeParse(await readBody(req));
         if (!body.success) return json(res, 400, { error: "a record needs a kind and a title" });
-        const id = records.freeId(body.data.kind, body.data.title);
+        const dated = body.data.kind === "decision" || body.data.kind === "promise";
+        const id = records.freeId(body.data.kind, body.data.title, dated ? memoryDate() + "-" : "");
         const text = body.data.text?.trim() ? body.data.text : serializeRecord(emptyRecord(body.data.kind, body.data.title));
-        const saved = records.save(id, personText(text, body.data.kind, body.data.title), { actor: "person", via: "ui", expectedHash: records.read(id)?.hash });
+        const saved = records.save(id, personText(text, body.data.kind, body.data.title), { actor: "person", via: "ui", expectedHash: hashMemoryText("") });
+        notify(saved.change);
         return json(res, 201, { record: recordView(saved.record), change: saved.change ? changeView(saved.change) : null });
       }
       if (path === "/api/me/memory-records/record" && method === "PUT") {
@@ -174,6 +194,7 @@ export function createPersonMemoryRoutes(hub: PersonMemoryHub): RouteHandler {
           via: "ui",
           ...(body.data.expectedHash !== undefined ? { expectedHash: body.data.expectedHash } : {}),
         });
+        notify(saved.change);
         return json(res, 200, { record: recordView(saved.record), change: saved.change ? changeView(saved.change) : null });
       }
       if (path === "/api/me/memory-records/record" && method === "DELETE") {
@@ -181,6 +202,7 @@ export function createPersonMemoryRoutes(hub: PersonMemoryHub): RouteHandler {
         if (!ref || !records.read(ref.id)) return json(res, 404, { error: "no such record" });
         const expectedHash = url.searchParams.get("expectedHash") ?? undefined;
         const change = records.remove(ref.id, { actor: "person", via: "ui", ...(expectedHash !== undefined ? { expectedHash } : {}) });
+        notify(change);
         return json(res, 200, { ok: true, change: change ? changeView(change) : null });
       }
       if (path === "/api/me/memory-records/search" && method === "GET") {
@@ -210,6 +232,7 @@ export function createPersonMemoryRoutes(hub: PersonMemoryHub): RouteHandler {
         if (!body.success) return json(res, 400, { error: "an undo names a change by its id, or none for the last one" });
         const result = records.undo(body.data.id);
         if (!result.ok) return json(res, result.status, { error: result.error });
+        notify(result.change);
         return json(res, 200, { ok: true, undone: result.undone.id, change: result.change ? changeView(result.change) : null });
       }
       if (path === "/api/me/memory-records/migration" && method === "GET") {

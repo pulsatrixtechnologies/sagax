@@ -28,7 +28,7 @@ export interface MemoryOwner {
 /** The person behind a request, or nobody: a bot's shell or a service has
  * no Memory, and neither has a session with no person behind it. */
 export function memoryOwnerOf(auth: RequestAuth, viewer: { operator(auth: RequestAuth): boolean; principal(auth: RequestAuth): string | null | undefined }): MemoryOwner | null {
-  if (auth.kind === "loopback" && auth.trust === "service") return null;
+  if (auth.kind === "loopback" && (auth.trust === "service" || auth.relay === "worker")) return null;
   if (viewer.operator(auth)) return { person: null };
   if (auth.kind !== "session") return null;
   const person = personSettingsPrincipal(viewer.principal(auth));
@@ -73,6 +73,7 @@ export interface PersonMemoryHubDeps {
   /** Sources outside the records that exist for this person today (the
    * organization console's notes when the server is linked to one). */
   otherSources?(owner: MemoryOwner, auth: RequestAuth): string[];
+  changed?(memory: PersonMemory, auth: RequestAuth, paths: string[]): void;
   now?: () => number;
 }
 

@@ -229,3 +229,11 @@ describe("the journal of a person's Memory", () => {
     expect(store.read("people/ada")!.title).toBe("Ada E.");
   });
 });
+
+it("refuses a named undo over a later edit", () => {
+  const store = records();
+  const first = store.save("companies/acme", company("Acme", ["First"]), MACHINE);
+  const later = store.save("companies/acme", company("Acme", ["Second"]), PERSON);
+  expect(store.undo(first.change!.id)).toMatchObject({ ok: false, status: 409 });
+  expect(store.read("companies/acme")!.text).toBe(later.record.text);
+});

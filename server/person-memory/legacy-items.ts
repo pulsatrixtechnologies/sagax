@@ -19,7 +19,7 @@ import { factIdentity, parseMemoryEntries } from "../memory/memory-entries.ts";
 import { topicBody } from "../memory/memory-topics.ts";
 import type { NewFact, RecordHeaderKind } from "./record-format.ts";
 
-export const LEGACY_STORES = ["about-me", "person-entries", "company", "groups", "library"] as const;
+export const LEGACY_STORES = ["about-me", "person-entries", "company", "groups", "library", "console"] as const;
 export type LegacyStore = (typeof LEGACY_STORES)[number];
 
 /** The sources a copied fact names, as the person's list of sources shows them. */
@@ -36,6 +36,7 @@ export interface LegacyTarget {
   /** Leads the file name of a dated record (a decision's day). */
   prefix?: string;
   aliases?: string[];
+  tags?: string[];
 }
 
 export interface LegacyItem {
@@ -49,6 +50,7 @@ export interface LegacyItem {
   as: "fact" | "alias" | "record" | "term" | "waiting";
   fact?: NewFact;
   alias?: string;
+  linkKeys?: string[];
   term?: { name: string; detail: string };
 }
 
@@ -111,6 +113,7 @@ export function personEntryItems(input: { entries: readonly PersonEntryInput[]; 
     const detail = oneLine(entry.detail);
     const day = input.dayOf(entry.source.at || entry.updatedAt);
     const from: NewFact["from"] = { source: SOURCE_CHAT, item: entry.source.threadId ? `thread:${entry.source.threadId}` : null, read: input.dayOf(entry.updatedAt || entry.source.at), sure: UNMEASURED };
+    if (entry.kind === "decision") from.quote = entry.detail || entry.name;
     const base = { store: "person-entries" as const, key: entry.id };
     if (entry.status !== "accepted") {
       out.push({ ...base, target: { kind: "document", title: name }, as: "waiting" });

@@ -9,16 +9,18 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
-import { saveGroupMemory } from "../memory/group-memory.ts";
+import { deleteGroupMemory, saveGroupMemory } from "../memory/group-memory.ts";
 import { personMemoryKey } from "../memory/team-memory-scope.ts";
 import { dispatchRoutes, type RouteHandler } from "../routes/table.ts";
 import type { ThreadFile } from "../threads/thread-files.ts";
 import { wirePersonMemoryRecords } from "./personMemoryRecords.ts";
 
+const roomsToRemove: string[] = [];
 const servers: Server[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
+  for (const id of roomsToRemove.splice(0)) deleteGroupMemory(id);
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -88,9 +90,9 @@ function host(organization: boolean, groupIds: { ada: string; bob: string }) {
     teamMemoryPersonScoped: () => organization,
     teamMemoryKeyFor: (_section: string, owner: string) => personMemoryKey(owner),
     teamMemory: { list: (key: string) => team[key] ?? [] },
-    memoryOverview: (botId: string) => ({ index: { bytes: (notes[botId]?.["MEMORY.md"] ?? "").length }, topics: notes[botId]?.["memory/company.md"] ? [{ path: "memory/company.md", name: "company.md", bytes: 10, modifiedAt: 5 }] : [], logs: [] }),
+    memoryOverview: (botId: string) => ({ index: { bytes: (notes[botId]?.["MEMORY.md"] ?? "").length }, topics: notes[botId]?.["memory/company.md"] ? [{ path: "memory/company.md", name: "company.md", bytes: 10, modifiedAt: 5 }] : [], logs: botId === "bot-ada" ? [{ path: "memory/log/2026-11-08.md", name: "2026-11-08.md", bytes: 8, modifiedAt: 7 }] : [] }),
     readMemoryDoc: (botId: string, path: string) => ({ text: notes[botId]?.[path] ?? "" }),
-    store: { bots, groups, sections: ["Sales"], groupTasks: () => [] },
+    store: { bots, groups, isConfidentialThread: (id: string) => id === "t-scratch", sections: ["Sales"], groupTasks: () => [] },
   };
   const seen: string[] = [];
   wirePersonMemoryRecords(() => bag, async (threadId) => { seen.push(threadId); return files[threadId] ?? []; });
@@ -115,6 +117,7 @@ let serial = 0;
 function rooms(): { ada: string; bob: string } {
   serial += 1;
   const ids = { ada: `g-ada-${process.pid}-${serial}`, bob: `g-bob-${process.pid}-${serial}` };
+  roomsToRemove.push(ids.ada, ids.bob);
   saveGroupMemory(ids.ada, "- 2026-11-05 · from chat \"Room\" · Ada's room meets on Mondays");
   saveGroupMemory(ids.bob, "- 2026-11-05 · from chat \"Room\" · Bob's room meets on Tuesdays");
   return ids;
@@ -137,11 +140,11 @@ describe("a member of a server several people use", () => {
     for (const other of ["Bob", "operator", "Eve Partner", "Finn Lead", "6 pm", "Tuesdays"]) expect(mine.text).not.toContain(other);
     expect((await call(ada, "GET", `${BASE}/record?id=people/me`)).body.record.title).toBe("Ada Example");
     // only her own conversations were listed for files, as her own Library lists them: her bots' and her room's
-    expect([...new Set(seen)].sort()).toEqual(["t-ada", "t-room-ada", "t-scratch"]);
+    expect([...new Set(seen)].sort()).toEqual(["t-ada", "t-room-ada"]);
 
     // her bots' own notes are listed where they are: not Bob's, not a hidden bot's
     const notes = (await call(ada, "GET", `${BASE}/list?kind=notes`)).body.notes;
-    expect(notes.map((note: { botId: string; path: string }) => [note.botId, note.path])).toEqual([["bot-ada", "MEMORY.md"], ["bot-ada", "memory/company.md"]]);
+    expect(notes.map((note: { botId: string; path: string }) => [note.botId, note.path])).toEqual([["bot-ada", "MEMORY.md"], ["bot-ada", "memory/company.md"], ["bot-ada", "memory/log/2026-11-08.md"]]);
     expect((await call(ada, "GET", `${BASE}/search?q=note`)).body.notes.map((note: { botId: string }) => note.botId)).toEqual(["bot-ada"]);
     expect((await call(ada, "GET", `${BASE}/search?q=Bob`)).body).toMatchObject({ hits: [], notes: [] });
   });

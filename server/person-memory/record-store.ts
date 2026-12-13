@@ -151,7 +151,7 @@ export class PersonRecords {
   // ── paths ───────────────────────────────────────────────────────────
 
   private contentFiles(): string[] {
-    const files = [join(this.root, SOURCES_FILE), join(this.root, ".journal", "changes.ndjson")].filter((path) => existsSync(path));
+    const files = [join(this.root, ".state", "migration.json"), join(this.root, ".state", "written.json"), join(this.root, SOURCES_FILE), join(this.root, ".journal", "changes.ndjson")].filter((path) => existsSync(path));
     for (const folder of FOLDER_KINDS.keys()) for (const name of this.names(folder)) files.push(join(this.root, folder, `${name}.md`));
     return files;
   }
@@ -194,19 +194,34 @@ export class PersonRecords {
     return join(this.root, ".state", name);
   }
 
-  /** A machine file of `.state/`: JSON, or null when missing or unreadable
-   * (it is rebuilt or resumed, never trusted over the records). */
+  /** Never replace unreadable migration state with a fresh import. */
   readState<T>(name: string): T | null {
     try {
       return JSON.parse(readAtRestTextSync(this.statePath(name))) as T;
-    } catch {
-      return null;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
     }
   }
 
   writeState(name: string, value: unknown, durable = true): void {
     mkdirSync(join(this.root, ".state"), { recursive: true, mode: 0o700 });
     writeFileAtomic(this.statePath(name), `${JSON.stringify(value, null, 1)}\n`, { mode: 0o600, durable });
+    noteAtRestWrite(this.statePath(name), this.scope);
+  }
+
+  /** Recover the machine stamp if the process stopped after writing a file
+   * but before writing the batch's hashes. Only identical bytes qualify. */
+  recoverWritten(expected: Record<string, string>): Set<string> {
+    const found = new Set<string>();
+    for (const [id, hash] of Object.entries(expected)) {
+      if (this.read(id)?.hash !== hash) continue;
+      this.machineHashes()[id] = hash;
+      this.cache.delete(id);
+      found.add(id);
+    }
+    if (found.size) this.writeState("written.json", this.machineHashes());
+    return found;
   }
 
   private machineHashes(): Record<string, string> {
@@ -328,7 +343,7 @@ export class PersonRecords {
   freeId(kind: RecordKind, title: string, prefix = ""): string {
     const folder = RECORD_FOLDERS[kind];
     const taken = new Set(this.names(folder).map((name) => name.toLowerCase()));
-    const base = `${prefix}${recordSlug(title)}`;
+    const base = `${prefix}${recordSlug(redactSecretsInText(title))}`;
     let name = base;
     for (let n = 2; taken.has(name) || (kind === "person" && name === "me"); n += 1) name = `${base}-${n}`;
     return `${folder}/${name}`;
@@ -464,7 +479,7 @@ export class PersonRecords {
     if (!row.canRevert) return { ok: false, status: 400, error: row.revertUnavailableReason ?? "this change cannot be reverted" };
     try {
       const change = this.apply(
-        row.files.map((file) => ({ id: file.path, text: file.kind === "created" ? null : file.before ?? "" })).reverse(),
+        row.files.map((file) => ({ id: file.path, text: file.kind === "created" ? null : file.before ?? "", expectedHash: file.afterHash ?? hashMemoryText("") })).reverse(),
         { actor: meta.actor ?? "person", via: "revert", label: `Undo: ${row.label}`, undoes: row.id, ...(meta.threadId ? { threadId: meta.threadId } : {}) },
       );
       return { ok: true, undone: row, change };

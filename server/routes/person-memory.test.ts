@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
+import { policyFor } from "../tools/tool-policy.ts";
 import { json, readBody } from "../harness/http.ts";
 import { aboutMeItems, libraryItems, personEntryItems } from "../person-memory/legacy-items.ts";
 import { createPersonMemoryHub, memoryOwnerOf, memoryRoot, type BotNoteFile, type MemoryOwner } from "../person-memory/memory-hub.ts";
@@ -108,6 +109,7 @@ describe("a person's own Memory", () => {
     ];
     for (const [method, path] of routes) {
       expect(requiredScope(method, path, { orgDirectory: true, orgPairing: true }), `${method} ${path}`).toBe("client");
+      expect(policyFor(method, path)).toMatchObject({ matched: true, tier: method === "GET" ? "read" : "write", defaultEnabled: true });
       expect(requiredScope(method, path, {}), `${method} ${path}`).toBe("client");
     }
     expect(requiredScope("GET", `${BASE}/people/pr_ada`, {})).toBe("admin");
@@ -178,6 +180,7 @@ describe("a person's own Memory", () => {
 
     const saved = await call(ADA, "PUT", `${BASE}/record`, { id: "projects/order-portal", text: text.replace("## Facts", "## Facts\n- 2026-12-13 · from you · Goes live in March"), expectedHash: hash });
     expect(saved.status).toBe(200);
+    expect(saved.body.record.facts[0].sources).toEqual([expect.objectContaining({ source: "you", sure: 1 })]);
     expect(saved.body.record.facts).toEqual([expect.objectContaining({ date: "2026-12-13", source: "you", text: "Goes live in March" })]);
 
     // a second window still holds the first version
@@ -294,10 +297,25 @@ describe("one person's Memory is never another's", () => {
     expect(memoryOwnerOf(session("PR_Ada "), viewer)).toEqual({ person: "pr_ada" });
     expect(memoryOwnerOf(ADMIN, viewer)).toEqual({ person: "pr_admin" });
     expect(memoryOwnerOf(BOT_SHELL, viewer)).toBeNull();
+    expect(memoryOwnerOf({ kind: "loopback", scopes: ["client"], relay: "worker" }, viewer)).toBeNull();
     expect(memoryOwnerOf(NOBODY, viewer)).toBeNull();
     expect(memoryOwnerOf(session("../pr_ada"), viewer)).toBeNull();
     expect(memoryRoot("/data", { person: null })).toBe(join("/data", "memory"));
     expect(memoryRoot("/data", { person: "pr_ada" })).toBe(join("/data", "principals", "pr_ada", "memory"));
     for (const bad of ["../pr_ada", "pr_ada/..", "", ".", "a/b"]) expect(memoryRoot("/data", { person: bad })).toBeNull();
   });
+});
+
+it("counts all seven record kinds separately from the person's own record and working notes", async () => {
+  const { call } = serve();
+  await call(ADA, "POST", BASE + "/migration", { action: "run" });
+  for (const kind of ["company", "project", "decision", "promise", "group"]) {
+    const created = await call(ADA, "POST", BASE + "/record", { kind, title: "Review" });
+    expect(created.status).toBe(201);
+    if (kind === "promise" || kind === "decision") expect(created.body.record.id).toMatch(/s\/\d{4}-\d{2}-\d{2}-review$/);
+  }
+  const { body } = await call(ADA, "GET", BASE);
+  expect(body.total).toBe(8);
+  expect(body.kinds.map((tile: { count: number }) => tile.count)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+  expect(body.me.id).toBe("people/me");
 });

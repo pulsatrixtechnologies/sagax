@@ -261,3 +261,18 @@ describe("round trip", () => {
     }), { numRuns: 300 });
   });
 });
+
+it("reads short source labels, a struck dated sentence and exact evidence", () => {
+  const doc = parseRecord([
+    "## Facts",
+    "- ~~2026-01-01 · email · Old~~ · ^abcd · replaced by ^ffff",
+    "- 2026-02-01 · call notes · New · ^ffff",
+    "## Sources",
+    '^ffff · source calls · sure 0.713 · "one   two"',
+  ].join("\n"));
+  expect(recordFacts(doc)).toMatchObject([
+    { source: "email", text: "Old", struck: true, replacedBy: "ffff" },
+    { source: "call notes", text: "New", struck: false },
+  ]);
+  expect(recordSources(parseRecord(serializeRecord(doc)))[0]).toMatchObject({ sure: 0.713, quote: "one   two" });
+});

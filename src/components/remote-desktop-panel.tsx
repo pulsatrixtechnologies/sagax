@@ -3,6 +3,7 @@ import { CalendarClock, CalendarDays, Globe, ImageOff, Loader2, Monitor, Plus, X
 
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
+import { createAdaptiveScheduler } from "@/lib/adaptive-poll";
 import { usePageVisible } from "@/lib/page-visible";
 import { boatCapableEngine, isRemoteScreenshotContention, localVmScreenshotSource, releaseDesktopViewerControl, remoteScreenshotSource } from "@/lib/remote-desktop";
 import type { Routine } from "@/lib/routines";
@@ -89,7 +90,8 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
   const [viewerOpen, setViewerOpen] = useState(false);
   const pageVisible = usePageVisible();
   const previewBusy = useRef(bot.busy);
-  useEffect(() => { previewBusy.current = bot.busy; }, [bot.busy]);
+  const reschedule = useRef<(() => void) | null>(null);
+  useEffect(() => { previewBusy.current = bot.busy; reschedule.current?.(); }, [bot.busy]);
   const [creatingRoutine, setCreatingRoutine] = useState(false);
   // The host runs this bot on its Local VM: preview, control and viewer all go to that desktop, not the cloud computer.
   const localVm = bot.computer === "vm";
@@ -146,9 +148,13 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
     let lastAttemptAt = -Infinity;
     let retryDelay: number | null = null;
     let contentionSince: number | null = null;
+    const remaining = () => lastAttemptAt + (retryDelay ?? (previewBusy.current ? 4000 : 30_000)) - Date.now();
+    const scheduler = createAdaptiveScheduler(remaining, () => void shoot());
+    const schedule = () => { if (!requestRunning && !controller.signal.aborted) scheduler.schedule(); };
+    reschedule.current = schedule;
     const shoot = async () => {
       if (requestRunning || controller.signal.aborted) return;
-      if (Date.now() - lastAttemptAt < (retryDelay ?? (previewBusy.current ? 4000 : 30_000))) return;
+      if (remaining() > 0) return schedule();
       requestRunning = true;
       retryDelay = null;
       try {
@@ -182,13 +188,14 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
         if (!controller.signal.aborted && retryDelay === null) setPreviewPending(false);
         requestRunning = false;
         lastAttemptAt = Date.now();
+        schedule();
       }
     };
     void shoot();
-    const timer = window.setInterval(shoot, 1000);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      reschedule.current = null;
+      scheduler.cancel();
     };
   }, [bot.id, localVm, pageVisible, viewerOpen, pending, view]);
 

@@ -1,8 +1,6 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn computer mount half (host/VPS/Boat/browser/agents).
 // Never imports server/index.ts.
-import { customMcpServers } from "../config.ts";
-import { appsTheBotMayUse, taggedAllowedApps } from "../../shared/app-mentions.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState } from "./start-turn-state.ts";
 import { turnTeamPrompts } from "./turn-team-prompt.ts";
@@ -274,17 +272,6 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
           state.sectionPeers,
         )
       : [];
-    // [M-20261211-005] Prefer apps named in this bot's own chat. The mention
-    // does not change state.bot.mcpServers or any grant.
-    const appOnly = Array.isArray(state.bot?.mcpServers) ? state.bot.mcpServers : undefined;
-    const connectedApps = Object.keys(customMcpServers(cfg, appOnly, state.bot?.id)).map((slug) => ({ slug, label: slug }));
-    const takenAppNames = [
-      ...(state.sectionPeers ?? []).map((peer: { name?: string }) => peer?.name).filter(Boolean),
-      state.bot?.name,
-    ];
-    state.preferredApps = store.groupByThread(state.threadId)
-      ? []
-      : taggedAllowedApps(String(state.providerText ?? ""), appsTheBotMayUse(connectedApps, appOnly ?? null, takenAppNames)).map((app) => app.slug);
     // A person's request that names a teammate: its engine starts now, in
     // the work thread coordinate_bots would use, so the delegation does not
     // wait for a cold start (perf round 3).

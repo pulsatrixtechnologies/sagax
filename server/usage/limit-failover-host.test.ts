@@ -1629,6 +1629,60 @@ describe("a turn whose backup standing in for the conversation's own engine is r
     w.host.stop();
   });
 
+  // Both plans are spent. The message waits on whichever engine resets first,
+  // and the clock stored beside it is that engine's. The shared plan resets
+  // in two hours and the personal backup in four: releasing the shared clock
+  // makes the one message due. The other order waits on the backup, and only
+  // that backup's clock starts it.
+  it("stores the clock of the engine the message waits on, in either order", async () => {
+    const member = "ada";
+    const shared = "server";
+    const personal = "person:ada";
+    const limitIn = (hours: number) => `You've hit your usage limit. Try again in ${hours} hours.`;
+    const spent = async (homeHours: number, backupHours: number) => {
+      const w = world({ allowed: ["claude", "codex"] });
+      const note = (selection: ModelSelection, scope: string) => w.host.noteDispatch("thread", {
+        botId: "bot", engine: { instanceId: selection.instanceId, driverKind: DRIVERS[selection.instanceId]! },
+        selection, payer: member, scope, at: w.clock.now,
+      });
+      note(A, shared);
+      w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: limitIn(homeHours) });
+      await w.host.idle();
+      expect(w.state.selection).toEqual(B);
+      w.state.request = { messageId: "m1", turnId: "turn-2", origin: { kind: "user" } };
+      note(B, personal);
+      w.host.turnFailed({ threadId: "thread", turnId: "turn-2", cause: limitIn(backupHours) });
+      await w.host.idle();
+      return w;
+    };
+    const due = (w: ReturnType<typeof world>) => w.store.takeDue().map((row) => row.kind === "message" ? row.messageId : row.routineId);
+
+    const homeFirst = await spent(2, 4);
+    const homeUntil = homeFirst.store.blockedUntil(member, "claude");
+    expect(homeUntil).toBe(homeFirst.clock.now + 2 * HOUR);
+    expect(homeFirst.store.resumes()).toEqual([expect.objectContaining({
+      kind: "message", messageId: "m1", engine: "claude", payer: member, scope: shared, at: homeUntil! + homeFirst.store.afterResetMs,
+    })]);
+    expect(homeFirst.store.recoverHold("claude", homeUntil!, shared)).toBe(2);
+    expect(homeFirst.store.blockedUntil(member, "claude")).toBeNull();
+    expect(homeFirst.store.blockedUntil(member, "codex")).toBe(homeFirst.clock.now + 4 * HOUR);
+    expect(due(homeFirst)).toEqual(["m1"]);
+
+    const backupFirst = await spent(4, 2);
+    const backupUntil = backupFirst.store.blockedUntil(member, "codex");
+    const orgUntil = backupFirst.store.blockedUntil(member, "claude");
+    expect(backupUntil).toBe(backupFirst.clock.now + 2 * HOUR);
+    expect(orgUntil).toBe(backupFirst.clock.now + 4 * HOUR);
+    expect(backupFirst.store.resumes()).toEqual([expect.objectContaining({
+      kind: "message", messageId: "m1", engine: "codex", payer: member, scope: personal, at: backupUntil! + backupFirst.store.afterResetMs,
+    })]);
+    expect(backupFirst.store.recoverHold("claude", orgUntil!, shared)).toBe(1);
+    expect(due(backupFirst)).toEqual([]);
+    expect(backupFirst.store.resumes().map((row) => row.kind === "message" ? row.messageId : row.routineId)).toEqual(["m1"]);
+    expect(backupFirst.store.recoverHold("codex", backupUntil!, member)).toBe(1);
+    expect(due(backupFirst)).toEqual(["m1"]);
+  });
+
   it("says the conversation's own engine gave no reset time when its return is only Sagax's estimate", async () => {
     const switching = world();
     await onStandIn(switching, { first: "You've hit your usage limit." });

@@ -573,9 +573,14 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       const wait: LimitFailoverLine = standInFirst
         ? { kind: "waiting", from: deps.engineName(dispatch.engine.instanceId), resetsAt, ...(estimated ? { estimated: true as const } : {}) }
         : { kind: "waiting", ...waitFor };
+      // The message goes again on the engine that resets first. The clock
+      // stored beside it is that engine's, so a release of the other plan
+      // leaves the message where it is.
+      const resumePayer = standInFirst ? dispatch.payer : (home.payer ?? dispatch.payer);
+      const resumeScope = standInFirst ? dispatch.scope : home.scope;
       if (store.schedule({
         kind: "message", botId: dispatch.botId, threadId, messageId: own.messageId, engine: (standInFirst ? dispatch.engine : homeEngine).instanceId,
-        at: (standInFirst ? resetsAt : homeReset) + store.afterResetMs, payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}), ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
+        at: (standInFirst ? resetsAt : homeReset) + store.afterResetMs, payer: resumePayer, ...(resumeScope ? { scope: resumeScope } : {}), ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
         ...(dispatch.trigger !== undefined ? { trigger: dispatch.trigger } : {}),
       })) {
         deps.replaceFailure(threadId, turnId, { ...wait, ...(dispatch.owner ? { owner: true as const } : {}) }, dispatch.at);

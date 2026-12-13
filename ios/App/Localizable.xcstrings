@@ -47441,7 +47441,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preneur de notes en réunion (Google Meet)"
+            "value": "Preneur de notes en réunion (Google Meet et Zoom)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting notetaker (Google Meet and Zoom)"
           }
         }
       }

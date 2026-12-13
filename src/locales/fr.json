@@ -10812,7 +10812,7 @@
   "pages.delete": "Supprimer",
   "pages.cancel": "Annuler",
   "meeting.card.title": "{bot} veut rejoindre une réunion {platform} pour prendre des notes",
-  "meeting.card.unsupported": "Les réunions {platform} ne sont pas encore prises en charge. Vous pouvez utiliser {providers}.",
+  "meeting.card.unsupported": "Les réunions {platform} ne sont pas encore prises en charge. Tu peux utiliser {providers}.",
   "meeting.card.name": "Nom affiché dans la réunion : {name}",
   "meeting.card.consent": "Tu es responsable d'obtenir le consentement de chaque participant avant d'ajouter le bot. L'audio de la réunion est transcrit par un fournisseur externe, xAI, hors du Québec ; l'audio n'est pas gardé. Le bot s'annonce dans le clavardage de la réunion, n'enregistre rien avant et quitte si quelqu'un s'y oppose.",
   "meeting.card.approve": "Rejoindre et prendre des notes",

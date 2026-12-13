@@ -67,7 +67,7 @@ struct PhoneToolsSettingsSections: View {
 
     private func grantLine(_ grant: PhoneToolGrant) -> String {
         if grant.key == "alarms:write:start_timer" { return String(localized: "Start timers") }
-        if grant.key == "alarms:write:cancel_timer" { return String(localized: "Cancel timers") }
+        if grant.key == "alarms:write:cancel_timer" { return String(localized: "Cancel timers and alarms") }
         let name = PhoneTool(rawValue: grant.tool).map(PhoneToolWords.name) ?? grant.tool
         return grant.access == "write" ? String(localized: "\(name): add") : String(localized: "\(name): read")
     }

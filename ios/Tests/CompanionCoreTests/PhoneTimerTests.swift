@@ -23,6 +23,10 @@ private final class Clock: PhoneTimerSystem {
         return id
     }
 
+    func create(id: UUID, alarm: PhoneAlarm) async throws -> UUID {
+        try await start(id: id, seconds: 3600)
+    }
+
     func status(id: UUID) throws -> String? {
         guard let end = deadlines[id] else { return nil }
         return now < end ? "countdown" : "alerting"
@@ -127,5 +131,75 @@ final class PhoneTimerTests: XCTestCase {
         clock.ignoreCancel = true
         await reject(try request("stop", cancel: id))
         XCTAssertEqual(clock.deadlines.count, 1)
+    }
+
+    // A reserved ID with no scheduled item must be retried, unlike a completed timer.
+    func testInterruptedReservationIsRetried() async throws {
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        clock.ignoreStart = true
+        await reject(try request())
+        clock.ignoreStart = false
+        let result = try await timers.run(request(), connection: "demo")
+        XCTAssertEqual(result.object?["status"], .string("countdown"))
+        XCTAssertEqual(clock.starts, 2)
+        XCTAssertEqual(clock.deadlines.count, 1)
+    }
+
+    func testOneDayLimit() async throws {
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        await reject(try request(seconds: 86401))
+        _ = try await timers.run(request(seconds: 86400), connection: "demo")
+        XCTAssertEqual(clock.deadlines.values.first, clock.now.addingTimeInterval(86400))
+    }
+
+    func testAlarmReturnsAssignedIDAndCanOnlyBeCancelledByOwner() async throws {
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let id = UUID()
+        clock.assigned = id
+        var create = try request()
+        create.args = ["action": .string("create"), "label": .string("Wake"), "hour": .number(7), "minute": .number(0)]
+        let result = try await timers.run(create, connection: "demo")
+        XCTAssertEqual(result.object?["created"]?.object?["timerId"], .string(id.uuidString))
+        var cancel = try request("stop", cancel: id)
+        await reject(cancel, connection: "other")
+        cancel.botId = "other"
+        await reject(cancel)
+        XCTAssertEqual(clock.deadlines.count, 1)
+        cancel.botId = create.botId
+        let card = timers.card(cancel, connection: "demo")
+        XCTAssertEqual(card.string("label"), "Wake")
+        XCTAssertEqual(card.flag("isAlarm"), true)
+        let stopped = try await timers.run(cancel, connection: "demo")
+        XCTAssertEqual(stopped.object?["status"], .string("cancelled"))
+        let repeated = try await timers.run(cancel, connection: "demo")
+        XCTAssertEqual(repeated.object?["status"], .string("inactive"))
+    }
+
+    func testPairingReplacementAndDemoKeepDistinctOwners() async throws {
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        func owner(_ id: String, _ person: String) throws -> String {
+            let connection = Connection(id: id, name: "Desk", host: "example.invalid", port: 443)
+            return try XCTUnwrap(PhoneTimers.owner(connection, principal: person, demo: false))
+        }
+        let first = try owner("a", "one")
+        let next = try owner("b", "one")
+        let demo = try XCTUnwrap(PhoneTimers.owner(nil, principal: nil, demo: true))
+        XCTAssertNotEqual(first, demo)
+        var row = try request()
+        row.args["label"] = .string("Tea")
+        let result = try await timers.run(row, connection: first)
+        let replay = try await timers.run(row, connection: next)
+        XCTAssertEqual(result, replay)
+        XCTAssertEqual(clock.starts, 1)
+        let id = try XCTUnwrap(result.object?["timerId"]?.string.flatMap(UUID.init))
+        let cancel = try request("stop", cancel: id)
+        let card = timers.card(cancel, connection: next)
+        XCTAssertEqual(PhoneToolDetails.fields(card).first?.value, "Tea")
+        XCTAssertNil(timers.card(cancel, connection: demo).string("label"))
+        await reject(cancel, connection: try owner("b", "two"))
+        _ = try await timers.run(cancel, connection: next)
+        XCTAssertTrue(clock.deadlines.isEmpty)
+        _ = try await timers.run(row, connection: demo)
+        XCTAssertEqual(clock.starts, 2)
     }
 }

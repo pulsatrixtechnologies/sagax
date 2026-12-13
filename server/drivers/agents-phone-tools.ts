@@ -5,6 +5,7 @@
 // lists exactly those. The route re-checks the turn, the person and the
 // phone on every call. Definition and call live here so agents-catalog.ts
 // and agents-call.ts each gain one line.
+import { MAX_TIMER_SECONDS } from "../../shared/phone-timers.ts";
 import {
   HEALTH_AGGREGATIONS,
   HEALTH_CATEGORIES,
@@ -38,7 +39,7 @@ const WHAT: Record<PhoneToolId, string> = {
   reminders: "reminders: action list (incomplete reminders, optionally of one list) or create (title, due ISO date, notes, list).",
   calendar: "calendar: action list (from and to as ISO dates, at most 31 days) or create (title, start, end, location, notes).",
   home: "home: action list (homes, their scenes and accessories, optionally one home by name) or run (one scene by its exact name). Running a scene can turn things on or off in that home.",
-  alarms: "alarms: action list or create (label, hour 0-23, minute 0-59). For timers use start_timer (durationSeconds) or cancel_timer (returned timerId).",
+  alarms: `alarms: list, create (label, hour 0-23, minute 0-59), start_timer (durationSeconds 1-${MAX_TIMER_SECONDS}, optional label), cancel_timer (timerId from start_timer or created.timerId for an alarm).`,
   photos: "photos: the person picks up to max photos (default 1, max 3) on the phone; you receive them as images.",
   photo_library: "photo_library: the phone's photo library (all photos, or only the ones the person chose to share with Sagax: limited true says so). action list_albums (album ids and names), search (album id or name, from and to as ISO dates, favorite, media photo or video; newest first; ids for read and export; pass next back as cursor), read (details of ids: date, file name, size, favorite, position), or export (up to 3 ids, sent to you as images, resized; original true sends the largest that fits). iOS gives no search by person, place name or keyword: use the person's Mac (mac_photos_search) for those.",
   music: "music: Apple Music on the phone, played inside the Sagax app with the person's Apple Music permission. action now_playing, search (query; scope library (default) or catalog, which needs an Apple Music subscription to play; kind songs (default), albums or playlists; ids for play), play (id from search, kind song, album or playlist, the same scope; shuffle), pause, resume, next or previous. iOS does not let an app set the phone's volume.",
@@ -71,7 +72,7 @@ export function phoneToolDefinition(tools: readonly PhoneToolId[]) {
         scene: { type: "string" },
         home: { type: "string", description: "Home name, when the phone has more than one." },
         label: { type: "string" },
-        durationSeconds: { type: "integer", minimum: 1 },
+        durationSeconds: { type: "integer", minimum: 1, maximum: MAX_TIMER_SECONDS },
         timerId: { type: "string" },
         hour: { type: "integer", minimum: 0, maximum: 23 },
         minute: { type: "integer", minimum: 0, maximum: 59 },

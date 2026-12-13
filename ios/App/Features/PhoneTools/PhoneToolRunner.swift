@@ -41,9 +41,9 @@ enum PhoneToolRunner {
         case .calendar: return try await calendar(request)
         case .home: return try await home(request)
         case .alarms:
-            if request.action == "start_timer" || request.action == "cancel_timer" {
+            if request.action == "create" || request.action == "start_timer" || request.action == "cancel_timer" {
                 guard #available(iOS 26.0, *), let connection else {
-                    throw PhoneToolError.unavailable("Timers require a connected phone with iOS 26 or later.")
+                    throw PhoneToolError.unavailable("Alarms and timers require a connected phone with iOS 26 or later.")
                 }
                 return try await PhoneTimerRunner.timers.run(request, connection: connection)
             }
@@ -213,20 +213,6 @@ enum PhoneToolRunner {
         let manager = AlarmManager.shared
         let state = try await manager.requestAuthorization()
         guard state == .authorized else { throw PhoneToolError.permission("Alarms") }
-        if request.action == "create" {
-            guard let label = request.string("label"),
-                  let hour = request.int("hour"), (0...23).contains(hour),
-                  let minute = request.int("minute"), (0...59).contains(minute)
-            else { throw PhoneToolError.invalid("alarms create needs label, hour and minute.") }
-            let stop = AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle")
-            let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: label), stopButton: stop)
-            let attributes = AlarmAttributes<PhoneAlarmMetadata>(presentation: AlarmPresentation(alert: alert), tintColor: .orange)
-            let time = Alarm.Schedule.Relative.Time(hour: hour, minute: minute)
-            let schedule = Alarm.Schedule.relative(.init(time: time, repeats: .never))
-            let configuration = AlarmManager.AlarmConfiguration<PhoneAlarmMetadata>.alarm(schedule: schedule, attributes: attributes)
-            _ = try await manager.schedule(id: UUID(), configuration: configuration)
-            return PhoneToolShaping.createdAlarm(PhoneAlarm(label: label, hour: hour, minute: minute, enabled: true))
-        }
         let found = try manager.alarms.compactMap(listedAlarm)
         return PhoneToolShaping.alarms(found, limit: request.int("limit"))
     }
@@ -598,7 +584,7 @@ private final class HomeLookup: NSObject, HMHomeManagerDelegate {
 
 /// No extra fields travel with an alarm. The label is the alert title.
 @available(iOS 26.0, *)
-private struct PhoneAlarmMetadata: AlarmMetadata {}
+struct PhoneAlarmMetadata: AlarmMetadata {}
 
 /// One Core Location fix, with a 15 s limit. Asks When In Use the first time.
 @MainActor

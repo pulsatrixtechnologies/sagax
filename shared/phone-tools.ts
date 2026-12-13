@@ -310,6 +310,7 @@ const homeSchema = z.object({
   accessories: list(homeAccessorySchema, 50).optional(),
 });
 const alarmSchema = z.object({
+  timerId: z.string().uuid().optional(),
   label: short,
   hour: z.number().int().min(0).max(23),
   minute: z.number().int().min(0).max(59),

@@ -27,3 +27,14 @@ it("requires a timer response matching the operation and ID, including on older 
   expect(checkPhoneToolResult("alarms", cancel, running).ok).toBe(false);
   expect(checkPhoneToolResult("alarms", cancel, { ...stopped, timerId: crypto.randomUUID() }).ok).toBe(false);
 });
+
+// The phone must be able to name the target and receive its ID through the server.
+it("accepts a named day timer and rejects longer durations", () => {
+  expect(parsePhoneToolArgs("alarms", { ...start, label: "Tea", durationSeconds: 86400 }).ok).toBe(true);
+  expect(parsePhoneToolArgs("alarms", { ...start, durationSeconds: 86401 }).ok).toBe(false);
+});
+it("keeps the cancellation ID of a created alarm", () => {
+  const args = { action: "create", label: "Tea", hour: 7, minute: 0 };
+  const created = { label: "Tea", hour: 7, minute: 0, enabled: true, timerId };
+  expect(checkPhoneToolResult("alarms", args, { created })).toEqual({ ok: true, result: { created } });
+});

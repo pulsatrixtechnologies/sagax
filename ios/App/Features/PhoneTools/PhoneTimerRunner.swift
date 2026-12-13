@@ -23,11 +23,18 @@ struct PhoneTimerRunner: PhoneTimerSystem {
         return try await manager.schedule(id: id, configuration: configuration).id
     }
 
+    func create(id: UUID, alarm: PhoneAlarm) async throws -> UUID {
+        let stop = AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle")
+        let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: alarm.label), stopButton: stop)
+        let attributes = AlarmAttributes<PhoneAlarmMetadata>(presentation: AlarmPresentation(alert: alert), tintColor: .orange)
+        let time = Alarm.Schedule.Relative.Time(hour: alarm.hour, minute: alarm.minute)
+        let schedule = Alarm.Schedule.relative(.init(time: time, repeats: .never))
+        let configuration = AlarmManager.AlarmConfiguration<PhoneAlarmMetadata>.alarm(schedule: schedule, attributes: attributes)
+        return try await manager.schedule(id: id, configuration: configuration).id
+    }
+
     func status(id: UUID) throws -> String? {
         guard let alarm = try manager.alarms.first(where: { $0.id == id }) else { return nil }
-        guard alarm.schedule == nil, alarm.countdownDuration != nil else {
-            throw PhoneToolError.invalid("The requested item is not a timer.")
-        }
         switch alarm.state {
         case .scheduled: return "scheduled"
         case .countdown: return "countdown"

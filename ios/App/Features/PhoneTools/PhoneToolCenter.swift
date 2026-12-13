@@ -45,8 +45,8 @@ final class PhoneToolCenter: ObservableObject {
 
     /// The stream is live: say what this phone can do, then look.
     func streamOpened(_ session: Session) {
-        guard !session.isDemo else { return }
         self.session = session
+        guard !session.isDemo else { return }
         Task { await register() }
         Task { await refresh() }
         Task { await showIntroOnce() }
@@ -86,9 +86,17 @@ final class PhoneToolCenter: ObservableObject {
         await next()
     }
 
+    private var timerOwner: String? {
+        guard let session else { return nil }
+        return PhoneTimers.owner(session.connection, principal: session.account?.principalId ?? session.viewer?.principalId, demo: session.isDemo)
+    }
+
     private func next() async {
         guard current == nil, !queue.isEmpty else { return }
-        let request = queue.removeFirst()
+        var request = queue.removeFirst()
+        if #available(iOS 26.0, *), request.tool == .alarms, let timerOwner {
+            request = PhoneTimerRunner.timers.card(request, connection: timerOwner)
+        }
         let offeredSet = Set(offered)
         let protected = session?.phoneCredentialTransportIsProtected ?? false
         // plain local Wi-Fi: no card, a refusal that says why (owner 2026-10-21)
@@ -149,7 +157,7 @@ final class PhoneToolCenter: ObservableObject {
         guard let tool = request.tool else { return }
         let content = UNMutableNotificationContent()
         content.title = request.botName.isEmpty ? String(localized: "A bot") : request.botName
-        content.body = String(localized: "Used \(PhoneToolWords.name(tool)) on this phone (always allowed).")
+        content.body = String(localized: "Used \(PhoneToolWords.runName(tool, request: request)) on this phone (always allowed).")
         content.userInfo = ["kind": "phone-tool", "threadId": request.threadId, "botId": request.botId]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "sagax.phone-tool.\(request.id)", content: content, trigger: nil))
     }
@@ -183,7 +191,7 @@ final class PhoneToolCenter: ObservableObject {
         let answer: PhoneToolAnswer
         do {
             let result: WidgetJSON
-            if let prepared { result = prepared } else { result = try await PhoneToolRunner.run(request, photos: photos, connection: session?.connection?.id) }
+            if let prepared { result = prepared } else { result = try await PhoneToolRunner.run(request, photos: photos, connection: timerOwner) }
             answer = PhoneToolAnswer(decision: decision, result: result)
         } catch {
             answer = PhoneToolAnswer(decision: decision, error: error.localizedDescription)

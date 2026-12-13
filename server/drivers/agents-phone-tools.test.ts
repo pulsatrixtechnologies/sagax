@@ -108,3 +108,10 @@ describe("health_read and health_write", () => {
     expect(healthOutcomeText({ status: "failed", error: "The person has not allowed reading sleep in Santé on this phone." }).text).toContain("Santé");
   });
 });
+
+// Agents need the same upper bound in both the description and the argument schema.
+it("advertises the timer duration range", () => {
+  const tool = phoneToolDefinition(["alarms"]);
+  expect(tool.inputSchema.properties.durationSeconds).toMatchObject({ minimum: 1, maximum: 86400 });
+  expect(tool.description).toContain("86400");
+});

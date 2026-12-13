@@ -32,6 +32,16 @@
         }
       }
     },
+    "Cancel alarm %@.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler l’alarme %@."
+          }
+        }
+      }
+    },
     "Start timers": {
       "localizations": {
         "fr": {
@@ -42,12 +52,12 @@
         }
       }
     },
-    "Cancel timers": {
+    "Cancel timers and alarms": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Annuler des minuteries"
+            "value": "Annuler des minuteries et des alarmes"
           }
         }
       }

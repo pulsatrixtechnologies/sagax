@@ -411,8 +411,10 @@ public enum PhoneToolShaping {
         return .object(["alarms": .array(rows)])
     }
 
-    public static func createdAlarm(_ alarm: PhoneAlarm) -> WidgetJSON {
-        .object(["created": alarmRow(alarm)])
+    public static func createdAlarm(_ alarm: PhoneAlarm, timerId: UUID? = nil) -> WidgetJSON {
+        var row = alarmRow(alarm).object ?? [:]
+        if let timerId { row["timerId"] = .string(timerId.uuidString) }
+        return .object(["created": .object(row)])
     }
 
     public static func clipboard(_ text: String?) -> WidgetJSON {
@@ -686,7 +688,7 @@ public enum PhoneToolDetails {
         case .reminders where request.action == "create": keys = ["title", "due", "list", "notes"]
         case .calendar where request.action == "create": keys = ["title", "start", "end", "location", "notes"]
         case .home where request.action == "run": keys = ["scene", "home"]
-        case .alarms where request.action == "create": keys = ["label"]
+        case .alarms: keys = ["label"]
         case .shortcut: keys = ["name", "input"]
         default: keys = []
         }

@@ -4,6 +4,7 @@ import Foundation
 public protocol PhoneTimerSystem {
     func authorize() async throws
     func start(id: UUID, seconds: Double) async throws -> UUID
+    func create(id: UUID, alarm: PhoneAlarm) async throws -> UUID
     func status(id: UUID) throws -> String?
     func cancel(id: UUID) throws
 }
@@ -18,34 +19,76 @@ public final class PhoneTimers {
         self.defaults = defaults
     }
 
+    // Pairing IDs rotate. Scope people to their server, and keep the demo separate.
+    public static func owner(_ connection: Connection?, principal: String?, demo: Bool) -> String? {
+        if demo { return "demo" }
+        guard let connection else { return nil }
+        let server = connection.serverEnvironmentId ?? "\(connection.host.lowercased()):\(connection.port)"
+        return try? JSONEncoder().encode([server, principal ?? ""]).base64EncodedString()
+    }
+
     private enum Failure: String, LocalizedError {
-        case invalid = "A timer needs a positive whole number of seconds."
-        case unknown = "No matching timer was started by this bot on this phone."
+        case invalid = "A timer needs 1 to 86400 whole seconds."
+        case alarm = "An alarm needs a label, hour and minute."
+        case unknown = "No matching timer or alarm was started by this bot on this phone."
         case unconfirmed = "The phone could not confirm the timer change."
         var errorDescription: String? { rawValue }
     }
 
+    private struct Entry: Codable {
+        var id: UUID
+        let label: String?
+        let isAlarm: Bool
+        var confirmed = false
+    }
+
     private var pending: [String: Task<WidgetJSON, Error>] = [:]
+
+    private func scope(_ owner: String, _ bot: String) throws -> String {
+        "phoneTimers." + (try JSONEncoder().encode([owner, bot])).base64EncodedString()
+    }
+
+    private func records(_ scope: String) throws -> [String: Entry] {
+        guard let data = defaults.data(forKey: scope) else { return [:] }
+        return try JSONDecoder().decode([String: Entry].self, from: data)
+    }
+
+    private func remember(_ entry: Entry, key: String, scope: String) throws {
+        var entries = try records(scope)
+        entries[key] = entry
+        defaults.set(try JSONEncoder().encode(entries), forKey: scope)
+    }
+
+    private func target(_ request: PhoneToolRequest, scope: String) throws -> Entry {
+        guard let id = request.string("timerId").flatMap(UUID.init),
+              let entry = try records(scope).values.first(where: { $0.id == id }) else { throw Failure.unknown }
+        return entry
+    }
+
+    // Only local records supply the cancellation label and kind.
+    public func card(_ request: PhoneToolRequest, connection: String) -> PhoneToolRequest {
+        guard request.tool == .alarms, request.action == "cancel_timer" else { return request }
+        var copy = request
+        let entry = try? target(request, scope: scope(connection, request.botId))
+        copy.args["label"] = entry?.label.map(WidgetJSON.string)
+        copy.args["isAlarm"] = .bool(entry?.isAlarm == true)
+        return copy
+    }
 
     public func run(_ request: PhoneToolRequest, connection: String) async throws -> WidgetJSON {
         guard request.writes, request.tool == .alarms, !connection.isEmpty,
               !request.botId.isEmpty, !request.id.isEmpty else { throw Failure.unknown }
-        let scope = "phoneTimers." + (try JSONEncoder().encode([connection, request.botId])).base64EncodedString()
+        let scope = try scope(connection, request.botId)
         switch request.action {
-        case "start_timer":
-            guard let seconds = request.args["durationSeconds"]?.number,
-                  seconds > 0, Int(exactly: seconds) != nil else { throw Failure.invalid }
+        case "start_timer", "create":
             let key = scope + "." + request.id
             if let task = pending[key] { return try await task.value }
-            let task = Task {
-                try await self.start(scope: scope, request: request.id, seconds: seconds)
-            }
+            let task = Task { try await self.start(scope: scope, request: request) }
             pending[key] = task
             defer { pending[key] = nil }
             return try await task.value
         case "cancel_timer":
-            guard let id = request.string("timerId").flatMap(UUID.init),
-                  records(scope).values.contains(id.uuidString) else { throw Failure.unknown }
+            let id = try target(request, scope: scope).id
             try await system.authorize()
             guard try system.status(id: id) != nil else { return result(id, "inactive") }
             try system.cancel(id: id)
@@ -56,28 +99,42 @@ public final class PhoneTimers {
         }
     }
 
-    private func records(_ scope: String) -> [String: String] {
-        defaults.dictionary(forKey: scope) as? [String: String] ?? [:]
-    }
-
-    private func remember(_ id: UUID, for request: String, scope: String) {
-        var entries = records(scope)
-        entries[request] = id.uuidString
-        defaults.set(entries, forKey: scope)
-    }
-
-    private func start(scope: String, request: String, seconds: Double) async throws -> WidgetJSON {
-        try await system.authorize()
-        if let id = records(scope)[request].flatMap(UUID.init) {
-            return result(id, try system.status(id: id) ?? "inactive")
+    private func start(scope: String, request: PhoneToolRequest) async throws -> WidgetJSON {
+        let label = request.string("label")
+        let alarm: PhoneAlarm?
+        let seconds = request.args["durationSeconds"]?.number ?? 0
+        if request.action == "create" {
+            guard let label, let hour = request.int("hour"), (0...23).contains(hour),
+                  let minute = request.int("minute"), (0...59).contains(minute) else { throw Failure.alarm }
+            alarm = PhoneAlarm(label: label, hour: hour, minute: minute)
+        } else {
+            guard (1...86400).contains(seconds), Int(exactly: seconds) != nil else { throw Failure.invalid }
+            alarm = nil
         }
-        // Reserve the ID before suspension so a relaunch can reconcile with AlarmKit.
-        let proposed = UUID()
-        remember(proposed, for: request, scope: scope)
-        let id = try await system.start(id: proposed, seconds: seconds)
-        if id != proposed { remember(id, for: request, scope: scope) }
-        guard let status = try system.status(id: id) else { throw Failure.unconfirmed }
-        return result(id, status)
+        try await system.authorize()
+        var entry = try records(scope)[request.id] ?? Entry(id: UUID(), label: label, isAlarm: alarm != nil)
+        var status = try system.status(id: entry.id)
+        if !entry.confirmed {
+            // Reuse the reservation after interruption, including a crash just after scheduling.
+            if status == nil {
+                try remember(entry, key: request.id, scope: scope)
+                if let alarm {
+                    entry.id = try await system.create(id: entry.id, alarm: alarm)
+                } else {
+                    entry.id = try await system.start(id: entry.id, seconds: seconds)
+                }
+                try remember(entry, key: request.id, scope: scope)
+                status = try system.status(id: entry.id)
+            }
+            guard status != nil else { throw Failure.unconfirmed }
+            entry.confirmed = true
+            try remember(entry, key: request.id, scope: scope)
+        }
+        if let alarm {
+            guard status != nil else { throw Failure.unconfirmed }
+            return PhoneToolShaping.createdAlarm(alarm, timerId: entry.id)
+        }
+        return result(entry.id, status ?? "inactive")
     }
 
     private func result(_ id: UUID, _ status: String) -> WidgetJSON {

@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+export const MAX_TIMER_SECONDS = 86400;
+
 export const timerActions = (reason: z.ZodOptional<z.ZodString>) => [
-  z.object({ action: z.literal("start_timer"), reason, durationSeconds: z.number().int().positive().safe() }).strict(),
+  z.object({ action: z.literal("start_timer"), reason, durationSeconds: z.number().int().positive().max(MAX_TIMER_SECONDS), label: z.string().trim().min(1).max(80).optional() }).strict(),
   z.object({ action: z.literal("cancel_timer"), reason, timerId: z.string().uuid() }).strict(),
 ] as const;
 

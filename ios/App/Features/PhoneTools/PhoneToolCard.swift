@@ -178,6 +178,13 @@ enum PhoneToolWords {
         }
     }
 
+    static func runName(_ tool: PhoneTool, request: PhoneToolRequest) -> String {
+        if tool == .alarms, request.action == "start_timer" || (request.action == "cancel_timer" && !request.flag("isAlarm")) {
+            return String(localized: "Timer")
+        }
+        return name(tool)
+    }
+
     static func what(_ request: PhoneToolRequest) -> String {
         switch request.tool {
         case .location:
@@ -207,7 +214,9 @@ enum PhoneToolWords {
                 return String(localized: "Start a timer for \(time).")
             }
             if request.action == "cancel_timer", let id = request.string("timerId") {
-                return String(localized: "Cancel timer \(id).")
+                let shortID = String(id.prefix(8))
+                if request.flag("isAlarm") { return String(localized: "Cancel alarm \(shortID).") }
+                return String(localized: "Cancel timer \(shortID).")
             }
             if request.action == "create" { return String(localized: "Add the alarm “\(request.string("label") ?? "")”.") }
             return String(localized: "Read your alarms.")

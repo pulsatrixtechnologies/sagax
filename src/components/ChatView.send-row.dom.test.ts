@@ -101,3 +101,10 @@ describe("a send in the open chat", () => {
     expect(document.querySelector("[data-turn-presence-slot] [data-turn-stop]")).not.toBeNull();
   });
 });
+
+it("labels the first message of a quick exchange only once in the normal conversation", async () => {
+  await apply({ type: "send", botId: "wren", text: "Check the list", sendId: "quick-bar-1234567890" });
+  expect(sentRow().textContent).toContain("Quick bar");
+  await apply({ type: "send", botId: "wren", text: "Continue", sendId: "another-1234567890" });
+  expect(sentRow().textContent).not.toContain("Quick bar");
+});

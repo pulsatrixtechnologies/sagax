@@ -20,7 +20,9 @@ import { useContext, useLayoutEffect, useMemo, type MutableRefObject } from "rea
 import { cn } from "@/lib/cn";
 import { useChatBubbleWidthClasses, useChatRoomFitClass } from "@/lib/chat-bubble-width";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
+import { prefersReducedMotion } from "@/lib/motion";
 import { prefersWideBubble } from "@/lib/rich-blocks";
+import { usePacedLiveText } from "@/lib/stream-pacer";
 import { roomThreadWorking } from "@/lib/room-threads";
 import { useStreamReplies } from "@/lib/stream-replies-preference";
 import type { MentionPeer } from "@/lib/mentions";
@@ -93,7 +95,10 @@ export function LiveReply({
   const enabled = useStreamReplies();
   // this thread's text only: another bot's stream does not render it (#3624)
   const raw = useStreamSelector((stream) => (threadId ? stream.streaming[threadId] ?? "" : ""));
-  const text = enabled && !hidden ? liveReplyText(raw) : "";
+  const full = enabled && !hidden ? liveReplyText(raw) : "";
+  // The store keeps the whole reply. What is drawn arrives in steady chunks,
+  // and a reduced-motion reader, a hidden page, or a finished reply sees it all.
+  const text = usePacedLiveText(threadId, full, !full || prefersReducedMotion());
   // #4437: every text is a bubble from its first word
   const visible = Boolean(text.trim());
   // a piece of writing the bot declared in phases keeps its phases in the

@@ -534,7 +534,15 @@ const bridge = {
     return () => ipcRenderer.removeListener("desktop:notification-reply", listener);
   },
   /** The visible bots in shortcut order: [{id, name, color, working, unread}], at most nine. */
-  setBotRoster: (roster) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : []),
+  setBotRoster: (roster, quick) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : [], quick),
+  ...(process.platform === "darwin" ? { quickBar: {
+    snapshot: data => ipcRenderer.send("quick:snapshot", data),
+    subscribe(cb) {
+      const listener = (_, action) => cb(action);
+      ipcRenderer.on("quick:action", listener);
+      return () => ipcRenderer.removeListener("quick:action", listener);
+    },
+  } } : {}),
   /** A bot opened by its Cmd+Shift+N shortcut. */
   onOpenBot: (cb) => {
     const listener = (_event, value) => { if (value && typeof value.botId === "string") cb(value.botId); };

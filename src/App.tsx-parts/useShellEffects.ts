@@ -1,3 +1,4 @@
+import { useQuickMenu } from "@/components/quick-bar/useQuickBar";
 import { useEffect, useRef } from "react";
 import { releaseDesktopViewerControl } from "@/lib/remote-desktop";
 import { openNotificationTarget, type AppSettingsSection } from "@/state/store";
@@ -149,9 +150,10 @@ export function useShellEffects(shell: ShellNavigation) {
     })),
     (a, b) => a.length === b.length && a.every((row, index) => shallowEqual(row, b[index])),
   );
-  const botRosterKey = JSON.stringify(botRoster);
+  const quick = useQuickMenu();
+  const botRosterKey = JSON.stringify([botRoster, quick]);
   useEffect(() => {
-    window.ogb?.setBotRoster?.(botRoster);
+    window.ogb?.setBotRoster?.(botRoster, quick);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botRosterKey]);
   // The capture key (bots' chord with 0): a picture of the screen in the

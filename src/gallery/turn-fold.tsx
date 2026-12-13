@@ -5,7 +5,7 @@
  * of them with 17 texts and 40 steps). `pane=room` draws the neighbour: a
  * room's turn, its texts as bubbles and its steps folded. No server.
  * Every name and text is synthetic. Not shipped.
- * ?skin=<id>&lang=en|fr&moment=settled|run1|run2|run3|heavy&tools=1&pane=chat|room&open=1 */
+ * ?skin=<id>&lang=en|fr&moment=settled|run1|run2|run3|heavy|files&tools=1&pane=chat|room&open=1 */
 import { StrictMode, useCallback, useMemo, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -25,7 +25,7 @@ const lang = params.get("lang") ?? "en";
 await loadLocale(lang);
 const fr = lang === "fr";
 const tools = params.get("tools") === "1";
-const moment = (params.get("moment") ?? "settled") as "settled" | "run1" | "run2" | "run3" | "heavy";
+const moment = (params.get("moment") ?? "settled") as "settled" | "run1" | "run2" | "run3" | "heavy" | "files";
 const pane = params.get("pane") === "room" ? "room" : "chat";
 const running = moment.startsWith("run");
 
@@ -93,6 +93,26 @@ function heavyTurns(): Message[] {
   return rows;
 }
 
+/** Two files of one reply, with a progress sentence between them. The
+ * sentence stays a bubble. Both files stay one card. */
+function filesOfOneReply(): Message[] {
+  const speaker = { botId: "reviewer", name: "Reviewer", color: "violet" };
+  const file = (id: string, name: string, at: number): Message => ({
+    id, role: "bot", kind: "text", at, text: "", turnId: "turn-files", from: speaker,
+    attachments: [{ kind: "file", path: `/files/${name}`, name, mime: "application/pdf" }],
+  }) as Message;
+  const progress = {
+    id: "progress", role: "bot", kind: "text", at: start + 2_000, turnId: "turn-files", from: speaker,
+    text: say("Saving the map and the notes.", "J'enregistre la carte et les notes."),
+  } as Message;
+  return [
+    user("u-files", start, say("Send the map and the notes.", "Envoie la carte et les notes.")),
+    file("file-a", "map.pdf", start + 1_000),
+    progress,
+    file("file-b", "notes.pdf", start + 3_000),
+  ];
+}
+
 const ask = say("Summarize ticket 1042 and tell me what to do with it.", "Résume le billet 1042 et dis-moi quoi en faire.");
 const earlier: Message[] = [
   user("e-u", start - 600_000, say("Hi, are you there?", "Salut, es-tu là?")),
@@ -100,6 +120,11 @@ const earlier: Message[] = [
 ];
 type Moment = typeof moment;
 function messagesFor(at: Moment): Message[] {
+  if (at === "files") {
+    const rows = filesOfOneReply();
+    rows.forEach((message, i) => { message.parentId = i > 0 ? rows[i - 1]!.id : null; });
+    return rows;
+  }
   const turnMoment = at === "heavy" ? "run3" : at === "settled" ? "settled" : at;
   const rows: Message[] = [
     ...(at === "heavy" ? heavyTurns() : earlier),
@@ -166,7 +191,7 @@ function RoomPane() {
           nameOf={nameOf}
           renderStep={(row) => <ToolActivity tool={row.tool!} />}
         />
-      ) : item.message.kind === "activity" ? null : (
+      ) : item.kind === "files" || item.message.kind === "activity" ? null : (
         <div key={item.message.id} className={item.message.role === "user" ? "self-end rounded-[18px] bg-bubble-user px-3 py-2 text-[14px] text-ink" : "self-start rounded-[18px] bg-bubble-bot px-3 py-2 text-[14px] text-ink"}>{item.message.text}</div>
       ))}
     </div>

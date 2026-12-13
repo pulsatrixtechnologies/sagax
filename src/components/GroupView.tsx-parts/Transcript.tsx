@@ -274,8 +274,8 @@ export const Transcript = memo(function Transcript({
         const key = item.kind === "exchange" ? `exchange:${item.run.id}` : `voice:${item.callId}`;
         return { first: edge.first, last: edge.last, author: { kind: "none" as const, key } };
       }
-      const first = item.kind === "run" ? item.messages[0] : item.message;
-      const last = item.kind === "run" ? item.messages.at(-1)! : item.message;
+      const first = item.kind === "run" || item.kind === "files" ? item.messages[0] : item.message;
+      const last = item.kind === "run" || item.kind === "files" ? item.messages.at(-1)! : item.message;
       return { first, last, author: roomAuthor(first, state.config, directory) };
     });
     const joinsAbove = entries.map((entry, i) => {
@@ -396,12 +396,13 @@ export const Transcript = memo(function Transcript({
             </div>
           );
         }
+        const message = item.kind === "files" ? item.messages[0]! : item.message;
         return (
           <RoomMessageItem
-            key={rowKeys.get(item.message.id) ?? item.message.id}
-            message={item.message}
+            key={rowKeys.get(message.id) ?? message.id}
+            message={message}
             askedBy={item.kind === "message" ? item.askedBy : undefined}
-            accessPlace={accessPlaces.get(item.message.id)}
+            accessPlace={accessPlaces.get(message.id)}
             run={runs[i]!}
             newDay={newDay}
             divider={divider}
@@ -420,7 +421,7 @@ export const Transcript = memo(function Transcript({
             roomBusy={roomBusy}
             liveTools={liveTools}
             retryRoom={retryRoom}
-            stopGoalRun={item.message.id === activeGoalRunMessageId ? stopGoalRun : undefined}
+            stopGoalRun={message.id === activeGoalRunMessageId ? stopGoalRun : undefined}
             latestGoalRunMessageId={latestGoalRunMessageId}
             runGoalAgain={runGoalAgain}
             showToolCalls={showToolCalls}

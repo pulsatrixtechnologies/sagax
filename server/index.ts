@@ -678,6 +678,7 @@ import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnse
 import { extractTurnImages, videoFramesWithin } from "./turns/turn-images.ts";
 import { fitImageForModel, fitTurnImagesForModel, MODEL_IMAGE_MAX_BYTES, modelImageCopyPath } from "./models/model-image.ts";
 import { callTitleExcerpt } from "./threads/thread-title.ts";
+import { installTitleAfterReply } from "./index-leaves/title-after-reply-settle.ts";
 import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, TurnWatchdog } from "./turns/turn-watchdog.ts";
 import { createIdleThreads } from "./host/idle-threads.ts";
 import { TurnResources, type TurnOwner } from "./turns/turn-resources.ts";
@@ -13863,11 +13864,10 @@ const groupTurnOperations = new Map<string, Set<GroupTurnOperation>>();
 const groupSpeakers = new Map<string, { botId: string; name: string; color: string; since?: number }>();
 const groupApprovalRequests = new Map<string, { messageId: string }>();
 
-
-
 /** The central runtime fold uses this to hide a coordinator's private
  * decision envelope from both streaming UI and the durable transcript. */
 type GroupGoalCoordinatorTurn = {
+  botId: string;
   token: symbol;
   turnId?: string;
   assistantItems: string[];
@@ -20488,6 +20488,8 @@ function shownScreenHash(threadId: string): string | undefined {
 function generateThreadTitle(...args: any[]) {
   return (_generateThreadTitleImpl ??= createGenerateThreadTitle(getLeafHost) as any)(...args);
 }
+
+installTitleAfterReply(getLeafHost);
 
 /** Whether a generated title may be asked for on behalf of `bot` now, and from
  * which engine, or why not. Generated titles are on; a hosted policy allows
@@ -30880,6 +30882,19 @@ ROUTES.push(createModelSwitchRoutes({
         personSettings.setHarnessDefaults(owner, map);
       }
       await applyHarnessDefaults(owner, auth, cleared);
+    },
+  },
+  summaryModel: {
+    read: (owner) => {
+      const own = owner === "installation" ? undefined : personSettings.get(owner).summaryModel;
+      return own === undefined ? cfg.summaryModel : own;
+    },
+    save: (owner, summaryModel) => {
+      if (owner !== "installation") personSettings.setSummaryModel(owner, summaryModel);
+      else {
+        saveConfig({ summaryModel });
+        cfg.summaryModel = summaryModel;
+      }
     },
   },
   // M-20261125-074: the person's own modes, read per turn

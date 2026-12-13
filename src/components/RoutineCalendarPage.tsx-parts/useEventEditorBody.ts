@@ -187,13 +187,7 @@ export function useEventEditorBody({
     target: routineTarget,
     ...(routineTarget === "room-goal" && groupId ? { groupId } : {}),
   });
-  const [runAs, setRunAs] = useState<string | undefined>(undefined);
-  const runAsChosen = runAs ?? runAsOptions?.current?.principalId;
-  const runAsName = runAsChosen ? (runAsOptions?.people.find((person) => person.principalId === runAsChosen)?.name ?? runAsOptions?.current?.name) : undefined;
-  useEffect(() => {
-    // A person who cannot run the newly chosen bot is no longer the choice.
-    if (runAs && runAsOptions && !runAsOptions.people.some((person) => person.principalId === runAs && person.selectable)) setRunAs(undefined);
-  }, [runAs, runAsOptions]);
+  const { runAs, setRunAs, runAsName } = useRunAsSelection(runAsOptions);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [attachmentNotice, setAttachmentNotice] = useState("");
@@ -458,4 +452,15 @@ export function useEventEditorBody({
     at, bots, lockedBotId, seed, onDuplicate, onStartEdit,
     onCancelEdit, presentation, routinesOnly, page, setBotIds, setRoutineTarget, setScheduleDraft, setRecurrence, onClose, whenIconName,
   };
+}
+
+function useRunAsSelection(runAsOptions: ReturnType<typeof useRunAsOptions>) {
+  const [runAs, setRunAs] = useState<string | undefined>(undefined);
+  const runAsChosen = runAs ?? runAsOptions?.current?.principalId;
+  const runAsName = runAsChosen ? (runAsOptions?.people.find((person) => person.principalId === runAsChosen)?.name ?? runAsOptions?.current?.name) : undefined;
+  useEffect(() => {
+    // A person who cannot run the newly chosen bot is no longer the choice.
+    if (runAs && runAsOptions && !runAsOptions.people.some((person) => person.principalId === runAs && person.selectable)) setRunAs(undefined);
+  }, [runAs, runAsOptions]);
+  return { runAs, setRunAs, runAsName };
 }

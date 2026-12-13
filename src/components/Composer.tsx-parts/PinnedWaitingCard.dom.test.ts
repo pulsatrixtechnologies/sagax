@@ -467,6 +467,26 @@ describe("the pinned card skips every kind (#3471)", () => {
     expect(JSON.parse(String(done![1].body))).toEqual({ botId: "orla", threadId: "main", messageId: "digest" });
   });
 
+  it("marks only the folded report handled and leaves the newer report open", async () => {
+    const report = (id: string, at: number) => ({ id, at, role: "bot", kind: "text", from: { botId: "orla" },
+      attention: { kind: "question", botId: "orla", botName: "Orla", threadId: "work", sourceMessageId: id,
+        routineRunId: "one", items: [{ text: "Which folder?" }] } } as unknown as Message);
+    await renderItems([served(report("older", 5), "earlier"), served(report("newer", 6), "earlier")]);
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-waiting-group-toggle]")!.click(); });
+    const folded = host.querySelector("[data-waiting-folded]");
+    const done = folded?.querySelector<HTMLButtonElement>("[data-report-done]");
+    expect(done).toBeTruthy();
+    expect(folded?.querySelector("[data-card-skip]")).toBeNull();
+    await act(async () => { done!.click(); });
+    await flush();
+    const handled = () => calls().filter(([url]) => String(url).includes("/api/approvals/handled"))
+      .map(([, init]) => JSON.parse(String(init.body)));
+    expect(handled()).toEqual([{ botId: "orla", threadId: "earlier", messageId: "older" }]);
+    expect(host.querySelector("[data-waiting-group-toggle]")).toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-report-done]")!.click(); });
+    expect(handled()[1]).toEqual({ botId: "orla", threadId: "earlier", messageId: "newer" });
+  });
+
   it("skips a question in words a routine run left, through the card's skip", async () => {
     const routine = { id: "rq", at: 5, role: "bot", kind: "text", text: "Orla has a question for you", from: { botId: "orla", name: "Orla" },
       attention: { kind: "question", botId: "orla", botName: "Orla", threadId: "run-1", sourceMessageId: "src", routineName: "Morning check", items: [{ text: "Close the ticket?" }] } } as unknown as Message;

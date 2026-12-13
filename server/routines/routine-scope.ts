@@ -13,7 +13,8 @@
 //         owner or run-as person is in one of the caller's teams, or whose
 //         bot is shared with one of the caller's teams
 //   all   routines.viewAll or an admin: every routine
-// A routine or run outside `mine` comes without its instructions,
+// An invitation grants results and launch access, keeping instructions and threads private.
+// Otherwise a routine or run outside `mine` comes without its instructions,
 // attachments, threads or outputs (`redacted: true`): the schedule at large,
 // never someone else's work. `canRun` and `canEdit` come from the existing
 // write gates, so a wider scope never opens a write.
@@ -59,12 +60,16 @@ export interface RoutineScopeDeps<W extends object> {
   /** The caller's own view (the rule GET /api/routines always had). */
   mine(value: Routine | RoutineRun): boolean;
   facts(value: { botId: string; runAs?: string }): RoutineScopeFacts;
+  invited?(routine: Routine): boolean;
+  fullReport?(run: RoutineRun): string | undefined;
   canRun(routine: Routine): boolean;
   canEdit(routine: Routine): boolean;
   /** The routine as the wire carries it (routineOnWire). */
   wire(routine: Routine): W;
   teamName(teamId: string): string | undefined;
 }
+
+type ScopedRun = RoutineRun & ({ report?: string } | { redacted: true });
 
 export type ScopedRoutine<W extends object> = W & {
   owner: { id: string; name: string; avatarUrl?: string };
@@ -131,9 +136,9 @@ function matchesFacts(query: RoutineScopeQuery, botId: string, facts: RoutineSco
   return true;
 }
 
-const REDACTED_ROUTINE_FIELDS = ["requires", "prompt", "attachments", "sourceThreadId", "resultsThreadId"] as const;
+const REDACTED_ROUTINE_FIELDS = ["phoneLine", "requires", "prompt", "attachments", "sourceThreadId", "resultsThreadId"] as const;
 const REDACTED_RUN_FIELDS = [
-  "requires", "readiness", "readinessEngine", "prompt", "attachments", "output", "attention", "denials",
+  "phoneLine", "requires", "readiness", "readinessEngine", "prompt", "attachments", "output", "report", "attention", "denials",
   // the room cards it drew (#4219)
   "roomCards", "completionNotes",
   "executionThreadId", "sourceThreadId", "resultsThreadId", "threadId", "webhookId", "deliveryId",
@@ -149,6 +154,11 @@ export function redactRun<R extends object>(run: R): R & { redacted: true } {
   for (const key of REDACTED_RUN_FIELDS) delete out[key];
   if (typeof out.error === "string") out.error = out.error.slice(0, 300);
   return { ...(out as R), redacted: true };
+}
+
+export function sharedRun(run: RoutineRun): RoutineRun {
+  const { redacted: _redacted, ...summary } = redactRun(run);
+  return { ...summary, output: run.output };
 }
 
 function redactRoutine<W extends object>(routine: W): W {
@@ -171,18 +181,21 @@ export function scopedRoutineListing<W extends object>(
   routines: readonly Routine[],
   runs: readonly RoutineRun[],
   deps: RoutineScopeDeps<W>,
-): { routines: ScopedRoutine<W>[]; runs: Array<RoutineRun | (RoutineRun & { redacted: true })> } & RoutineScopeInfo {
+): { routines: ScopedRoutine<W>[]; runs: ScopedRun[] } & RoutineScopeInfo {
   const teams = new Map<string, RoutineScopeChoice>();
   const owners = new Map<string, RoutineScopeChoice>();
   const botChoices = new Map<string, RoutineScopeChoice>();
   if (query.scope === "team") for (const id of caller.teamIds) teams.set(id, { id, name: deps.teamName(id) || id });
 
+  const invited = new Set<string>();
   const shown = new Map<string, Routine>();
   const listed: ScopedRoutine<W>[] = [];
   for (const routine of routines) {
     const mine = deps.mine(routine);
     const facts = deps.facts(routine);
-    if (!inRoutineScope(query.scope, caller, mine, facts)) continue;
+    const shared = Boolean(deps.invited?.(routine));
+    if (shared) invited.add(routine.id);
+    if (!inRoutineScope(query.scope, caller, mine || shared, facts)) continue;
     // The filters' choices cover the whole scope.
     if (facts.ownerId) owners.set(facts.ownerId, { id: facts.ownerId, name: facts.ownerName || facts.ownerId, ...(facts.ownerAvatarUrl ? { avatarUrl: facts.ownerAvatarUrl } : {}) });
     botChoices.set(routine.botId, { id: routine.botId, name: facts.bot.name || routine.botId });
@@ -196,7 +209,7 @@ export function scopedRoutineListing<W extends object>(
       owner: { id: facts.ownerId, name: facts.ownerName, ...(facts.ownerAvatarUrl ? { avatarUrl: facts.ownerAvatarUrl } : {}) },
       teamIds: [...facts.teamIds],
       bot: { ...facts.bot },
-      canRun: mine && deps.canRun(routine),
+      canRun: shared || (mine && deps.canRun(routine)),
       canEdit: mine && deps.canEdit(routine),
       ...(mine ? {} : { redacted: true as const }),
     });
@@ -204,7 +217,7 @@ export function scopedRoutineListing<W extends object>(
 
   const known = new Set(routines.map((routine) => routine.id));
   const unfiltered = query.scope === "mine" && !query.botId && !query.ownerId && !query.teamId && !query.status;
-  const listedRuns: Array<RoutineRun | (RoutineRun & { redacted: true })> = [];
+  const listedRuns: ScopedRun[] = [];
   for (const run of runs) {
     // A run follows its routine; a run whose routine is gone is judged alone.
     if (known.has(run.routineId)) {
@@ -216,7 +229,15 @@ export function scopedRoutineListing<W extends object>(
       const facts = deps.facts(run);
       if (!inRoutineScope(query.scope, caller, deps.mine(run), facts) || !matchesFacts(query, run.botId, facts)) continue;
     }
-    listedRuns.push(deps.mine(run) ? run : redactRun(run));
+    const mine = deps.mine(run);
+    if (!mine && !invited.has(run.routineId)) {
+      listedRuns.push(redactRun(run));
+      continue;
+    }
+    // Only the original run has the thread needed to recover the full report.
+    const report = deps.fullReport?.(run);
+    const visible = mine ? run : sharedRun(run);
+    listedRuns.push(report ? { ...visible, report } : visible);
   }
 
   return {

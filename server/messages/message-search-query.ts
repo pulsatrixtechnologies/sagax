@@ -183,8 +183,11 @@ interface HitRow {
 
 function hitOf(row: HitRow, haystack: string, needle: string): SearchHit {
   const hit = matchSpan(haystack, needle) ?? { start: 0, length: 0 };
-  const start = Math.max(0, hit.start - 60);
-  const end = Math.min(haystack.length, hit.start + hit.length + 90);
+  let start = Math.max(0, hit.start - 60);
+  let end = Math.min(haystack.length, hit.start + hit.length + 90);
+  // A code point above the BMP spans the proposed cut if it starts one unit before it.
+  if ((haystack.codePointAt(start - 1) ?? 0) > 0xffff) start--;
+  if ((haystack.codePointAt(end - 1) ?? 0) > 0xffff) end++;
   const head = start > 0 ? "…" : "";
   const body = haystack.slice(start, end).replace(/\s+/g, " ").trim();
   const snippet = head + body + (end < haystack.length ? "…" : "");

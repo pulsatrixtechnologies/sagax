@@ -1,3 +1,4 @@
+import { imeComposing } from "./ime-composing";
 import { useSyncExternalStore } from "react";
 
 import { activeLocale } from "./i18n";
@@ -24,12 +25,7 @@ export function parseSendKey(value: string | null | undefined, fallback: SendKey
   return SEND_KEYS.find((mode) => mode === value) ?? fallback;
 }
 
-/** An input method is composing, so this key (Enter, an arrow, Tab, Escape)
- * is its own: isComposing, or keyCode 229 for the confirming Enter WebKit
- * delivers after compositionend. A box's pickers and send leave it alone. */
-export function imeComposing(event: Pick<KeyboardEvent, "isComposing" | "keyCode">): boolean {
-  return event.isComposing || event.keyCode === 229;
-}
+export { imeComposing };
 
 /** Whether this keydown in a multi-line message box sends it; otherwise the
  * browser inserts the line break. Never while an input method is composing.

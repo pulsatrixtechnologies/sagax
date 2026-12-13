@@ -9911,6 +9911,8 @@
   "screenMarks.msg.introVm": "J’ai annoté l’écran de ta VM. L’image montre mes marques.",
   "screenMarks.msg.introRemote": "J’ai annoté ton ordinateur distant. L’image montre mes marques.",
   "shortcuts.item.toggleScreenPanel": "Écran du bot",
+  "shortcuts.item.openInbox": "Boîte de réception",
+  "shortcuts.item.openNotices": "Avis",
   "shortcuts.hint.toggleScreenPanel": "Afficher ou masquer",
   "screenMarks.toggle": "Annoter l’écran",
   "screenMarks.tools": "Outils d’annotation",

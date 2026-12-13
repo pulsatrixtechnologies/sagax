@@ -9958,6 +9958,8 @@
   "screenMarks.msg.introVm": "I marked up your VM screen. The picture shows my marks.",
   "screenMarks.msg.introRemote": "I marked up your remote computer. The picture shows my marks.",
   "shortcuts.item.toggleScreenPanel": "Bot’s screen",
+  "shortcuts.item.openInbox": "Inbox",
+  "shortcuts.item.openNotices": "Notices",
   "shortcuts.hint.toggleScreenPanel": "Show or hide",
   "screenMarks.toggle": "Mark up the screen",
   "screenMarks.tools": "Marking tools",

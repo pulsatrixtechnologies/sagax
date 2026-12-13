@@ -1,6 +1,6 @@
 // attach-file and vm-exec for internal session routes (#1383).
 import { ATTACHMENTS_DIR, deleteAttachment } from "../attachments/attachments.ts";
-import { botAttachmentMaxBytes, saveBotAttachment, saveBotAttachmentBytes, type SaveBotAttachmentInput } from "../bots/bot-attachment.ts";
+import { attachAnyReadable, botAttachmentMaxBytes, saveBotAttachment, saveBotAttachmentBytes, type SaveBotAttachmentInput } from "../bots/bot-attachment.ts";
 import type { Message } from "../store.ts";
 import { createAttachmentDelivery } from "../bots/attachment-delivery.ts";
 import { VM_WORKSPACE_GUEST } from "../computer/container-computer.ts";
@@ -39,6 +39,13 @@ export async function handleInternalSessionsFiles(
             ...(vm ? { guest: { root: VM_WORKSPACE_GUEST, host: vm.workspaceDir } } : {}),
             ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined
               ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [deps.dataDir()] } }
+              : {}),
+            ...(attachAnyReadable({
+              anyReadableFiles: capability.anyReadableFiles,
+              deliversSavedFiles: capability.deliversSavedFiles,
+              guest: Boolean(vm),
+            })
+              ? { anyReadable: { refuse: [deps.dataDir()] } }
               : {}),
           });
         } catch (error) {

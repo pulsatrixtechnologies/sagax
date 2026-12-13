@@ -170,6 +170,8 @@ describe("the reference design's app-wide chords", () => {
     expect(keysOf("quote-selection")).toEqual(["⌘", "L"]);
     expect(keysOf("new-group")).toEqual(["⌘", "⇧", "N"]);
     expect(keysOf("toggle-screen-panel")).toEqual(["⌘", "⇧", "B"]);
+    expect(keysOf("open-inbox")).toEqual(["⌘", "⇧", "E"]);
+    expect(keysOf("open-notices")).toEqual(["⌘", "⇧", "Y"]);
     for (const platform of ["macKeys", "winKeys"] as const) {
       const chords = items.map((item) => item[platform].join("+"));
       expect(new Set(chords).size).toBe(chords.length);
@@ -191,11 +193,15 @@ describe("the reference design's app-wide chords", () => {
       const items = SHORTCUT_GROUPS.flatMap((group) => group.items);
       expect(items.find((item) => item.id === "toggle-sidebar")?.description).toBe("Barre latérale");
       expect(items.find((item) => item.id === "toggle-sidebar")?.hint).toBe("Afficher ou masquer");
+      expect(items.find((item) => item.id === "open-inbox")?.description).toBe("Boîte de réception");
+      expect(items.find((item) => item.id === "open-notices")?.description).toBe("Avis");
       expect(SHORTCUT_GROUPS[0].category).toBe("L’essentiel");
       expect(SHORTCUT_GROUPS[1].category).toBe("Conversation");
       setLocale("en");
       expect(items.find((item) => item.id === "toggle-sidebar")?.description).toBe("Sidebar");
       expect(items.find((item) => item.id === "toggle-sidebar")?.hint).toBe("Show or hide");
+      expect(items.find((item) => item.id === "open-inbox")?.description).toBe("Inbox");
+      expect(items.find((item) => item.id === "open-notices")?.description).toBe("Notices");
       expect(SHORTCUT_GROUPS[1].category).toBe("Chat");
     } finally {
       setLocale("en");
@@ -215,6 +221,13 @@ describe("the reference design's app-wide chords", () => {
     expect(shell).toMatch(/chord === "focus-composer"\) \{\s*if \(focusComposer\(\)\) e\.preventDefault\(\);/);
     expect(shell).toMatch(/chord === "search-everything"\) \{\s*e\.preventDefault\(\);\s*openCommandPalette\(\);/);
     expect(shell).toMatch(/chord === "new-group"\) \{\s*e\.preventDefault\(\);\s*setComposeGroup\(true\);\s*setComposeOpen\(true\);/);
+    expect(shell).toContain('document.querySelector("dialog[open], [role=dialog]")');
+    // The tray request no longer has a focus flag: answer keys are active as
+    // soon as the tray opens, and the shortcut opens it through that request.
+    expect(shell).toMatch(/panel === "open-inbox"\) \{\s*e\.preventDefault\(\);\s*toggleInboxTray\(\);/);
+    expect(shell).not.toMatch(/InboxTray\(\s*\{[^)]*\bfocus\b/);
+    expect(shell).toContain("focusNotices()");
+    expect(read("../components/approvals/InboxTray.tsx")).toContain('role="region"');
     expect(shell).toContain('<ComposeToPicker key={composeGroup ? "group" : "browse"} startInGroup={composeGroup}');
     expect(read("../components/ComposeToPicker.tsx")).toContain('useState<ComposeMode>(startInGroup ? "group" : "browse")');
     expect(read("../components/CitationUI.tsx")).toMatch(/appShortcutFor\(event\) === "quote-selection"\) \{[\s\S]*?addRef\.current\(captured\.citation\);/);
@@ -224,6 +237,50 @@ describe("the reference design's app-wide chords", () => {
     ].join("\n");
     expect(chatFind).toContain('(event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "f")');
     expect(read("../components/GroupView.tsx")).toContain('(event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "f")');
+  });
+});
+
+describe("inbox and notices shortcuts", () => {
+  const press = (key: string, overrides: Partial<KeyboardEvent> & { code?: string; repeat?: boolean } = {}) => ({
+    key, metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, isComposing: false, defaultPrevented: false, repeat: false, ...overrides,
+  });
+  const ready = { settingsOpen: false, dialogOpen: false, noticesAvailable: true, drawerOpen: false };
+
+  it("opens the inbox and the notices on two different chords", async () => {
+    const { appShortcutFor, openPanelShortcut } = await import("./keyboard-shortcuts");
+    expect(appShortcutFor(press("E"), true)).toBe("open-inbox");
+    expect(appShortcutFor(press("Y"), true)).toBe("open-notices");
+    expect(appShortcutFor(press("e", { ctrlKey: true, metaKey: false }), false)).toBe("open-inbox");
+    expect(appShortcutFor(press("y", { ctrlKey: true, metaKey: false }), false)).toBe("open-notices");
+    expect(openPanelShortcut(press("E"), ready, true)).toBe("open-inbox");
+    expect(openPanelShortcut(press("Y"), ready, true)).toBe("open-notices");
+    expect(openPanelShortcut(press("E"), ready, true)).not.toBe("open-notices");
+  });
+
+  it("uses the physical key when the typed letter is not Latin", async () => {
+    const { openPanelShortcut } = await import("./keyboard-shortcuts");
+    expect(openPanelShortcut(press("ы", { code: "KeyE" }), ready, true)).toBe("open-inbox");
+    expect(openPanelShortcut(press("ы", { code: "KeyY" }), ready, true)).toBe("open-notices");
+    expect(openPanelShortcut(press("e", { code: "KeyY" }), ready, true)).toBe("open-inbox");
+  });
+
+  it("does nothing while settings or a dialog is open, while a key is held, or for notices when none are shown", async () => {
+    const { openPanelShortcut } = await import("./keyboard-shortcuts");
+    for (const state of [
+      { ...ready, settingsOpen: true },
+      { ...ready, dialogOpen: true },
+    ]) {
+      expect(openPanelShortcut(press("E"), state, true)).toBeNull();
+      expect(openPanelShortcut(press("Y"), state, true)).toBeNull();
+    }
+    expect(openPanelShortcut(press("E", { repeat: true }), ready, true)).toBeNull();
+    expect(openPanelShortcut(press("Y", { isComposing: true }), ready, true)).toBeNull();
+    expect(openPanelShortcut(press("Y", { altKey: true }), ready, true)).toBeNull();
+    expect(openPanelShortcut(press("E", { defaultPrevented: true }), ready, true)).toBeNull();
+    expect(openPanelShortcut(press("Y"), { ...ready, noticesAvailable: false }, true)).toBeNull();
+    expect(openPanelShortcut(press("E"), { ...ready, noticesAvailable: false }, true)).toBe("open-inbox");
+    expect(openPanelShortcut(press("E"), { ...ready, drawerOpen: true }, true)).toBe("close-drawer");
+    expect(openPanelShortcut(press("Y"), { ...ready, drawerOpen: true }, true)).toBe("close-drawer");
   });
 });
 

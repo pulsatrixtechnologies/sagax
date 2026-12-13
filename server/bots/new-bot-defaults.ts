@@ -33,6 +33,7 @@ export const botDefaultsProfileSchema = profilePatchSchema.extend({
   computer: z.enum(["cloud", "vm", "local", "browser", "off"]).nullable().optional(),
   cloudBackend: z.enum(["box", "vps"]).optional(),
   autoStartVps: z.boolean().optional(),
+  keepDesktopRunning: z.boolean().optional(),
   cwd: z.string().max(4096).nullable().optional(),
   approvalMode: z.enum(["ask", "auto", "full", "custom"]).optional(),
   alwaysAllow: strings(200, 500).optional(),

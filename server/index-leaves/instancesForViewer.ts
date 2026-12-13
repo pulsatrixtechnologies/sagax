@@ -51,7 +51,7 @@ async function instancesForViewer(person: string | null) {
   // #2983: solo, pi lists the server's own model servers
   if (host.IDENTITY.kind !== "perspicax") {
     const served = host.overlayModelServers(instances, await host.piModelServersForViewer(null).catch(() => []));
-    return host.desktopLocalModels?.overlay(served, person) ?? served;
+    return withCliToolUpdates(host, host.desktopLocalModels?.overlay(served, person) ?? served);
   }
   // #2024: pi lists the viewer's Perspicax model servers with their thinking levels
   // #3085: pi offers only the providers the viewer's keys (or the
@@ -66,14 +66,26 @@ async function instancesForViewer(person: string | null) {
   // verdict, the one GET /api/me/engines words, so Providers and the model
   // menu never disagree (a manager reads `authenticated`; a member's copy drops it)
   const entries = person && host.myEngineAccess ? host.registry.entries() : [];
-  return host.desktopLocalModels.overlay(served, person).map((instance) => {
+  const overlaid = host.desktopLocalModels.overlay(served, person).map((instance) => {
     const own = host.accountNames?.get(person, instance.instanceId);
     const entry = entries.find((candidate) => candidate.instanceId === instance.instanceId);
     const authenticated = entry ? personSignInState(host.myEngineAccess(person, entry)) : undefined;
     const named = own ? { ...instance, displayName: own } : instance;
     return authenticated === undefined ? named : { ...named, snapshot: { ...named.snapshot, authenticated } };
   });
+  return withCliToolUpdates(host, overlaid);
 
 }
   return instancesForViewer;
+}
+
+/** Attach an update offer. Preparing the list never starts an update. */
+async function withCliToolUpdates(host: Host, list: any[]) {
+  const updates = host.cliToolUpdates;
+  if (!updates || !Array.isArray(list)) return list;
+  if (typeof updates.prepare === "function") await updates.prepare(list.map((item) => item.instanceId));
+  return list.map((instance) => {
+    const offer = updates.offer?.(instance.instanceId);
+    return offer?.state === "offered" ? { ...instance, cliToolUpdate: offer } : instance;
+  });
 }

@@ -4,7 +4,10 @@ import SwiftUI
 import WidgetKit
 
 @available(iOS 26.0, *)
-struct PhoneTimerMetadata: AlarmMetadata {}
+struct PhoneTimerMetadata: AlarmMetadata {
+    /// The name the bot gave the timer; nil for an unnamed one.
+    var label: String?
+}
 
 @available(iOS 26.0, *)
 struct PhoneTimerCountdown: View {
@@ -32,10 +35,15 @@ struct PhoneTimerCountdown: View {
 @available(iOS 26.0, *)
 struct PhoneTimerBanner: View {
     let mode: AlarmPresentationState.Mode
+    var label: String?
 
     var body: some View {
         HStack {
-            Label("Timer", systemImage: "timer").font(.headline)
+            Group {
+                if let label { Label(label, systemImage: "timer") } else { Label("Timer", systemImage: "timer") }
+            }
+            .font(.headline)
+            .lineLimit(1)
             Spacer()
             PhoneTimerCountdown(mode: mode)
                 .font(.largeTitle)
@@ -49,11 +57,11 @@ struct PhoneTimerBanner: View {
 struct PhoneTimerActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<PhoneTimerMetadata>.self) { context in
-            PhoneTimerBanner(mode: context.state.mode)
+            PhoneTimerBanner(mode: context.state.mode, label: context.attributes.metadata?.label)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.center) {
-                    PhoneTimerBanner(mode: context.state.mode)
+                    PhoneTimerBanner(mode: context.state.mode, label: context.attributes.metadata?.label)
                 }
             } compactLeading: {
                 Image(systemName: "timer")

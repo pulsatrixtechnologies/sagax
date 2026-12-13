@@ -14,11 +14,13 @@ struct PhoneTimerRunner: PhoneTimerSystem {
         }
     }
 
-    func start(id: UUID, seconds: Double) async throws -> UUID {
+    func start(id: UUID, seconds: Double, label: String?) async throws -> UUID {
         let stop = AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle")
-        let alert = AlarmPresentation.Alert(title: "Timer", stopButton: stop)
-        let presentation = AlarmPresentation(alert: alert, countdown: .init(title: "Timer"))
-        let attributes = AlarmAttributes<PhoneTimerMetadata>(presentation: presentation, tintColor: .orange)
+        // Two timers of one bot are told apart by the name it gave each.
+        let title: LocalizedStringResource = label.map { LocalizedStringResource(stringLiteral: $0) } ?? "Timer"
+        let alert = AlarmPresentation.Alert(title: title, stopButton: stop)
+        let presentation = AlarmPresentation(alert: alert, countdown: .init(title: title))
+        let attributes = AlarmAttributes<PhoneTimerMetadata>(presentation: presentation, metadata: PhoneTimerMetadata(label: label), tintColor: .orange)
         let configuration = AlarmManager.AlarmConfiguration<PhoneTimerMetadata>.timer(duration: seconds, attributes: attributes)
         return try await manager.schedule(id: id, configuration: configuration).id
     }

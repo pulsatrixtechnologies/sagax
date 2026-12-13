@@ -3,7 +3,8 @@ import Foundation
 @MainActor
 public protocol PhoneTimerSystem {
     func authorize() async throws
-    func start(id: UUID, seconds: Double) async throws -> UUID
+    /// `label`: the name the bot gave the timer, shown on its countdown and alert.
+    func start(id: UUID, seconds: Double, label: String?) async throws -> UUID
     func create(id: UUID, alarm: PhoneAlarm) async throws -> UUID
     func status(id: UUID) throws -> String?
     func cancel(id: UUID) throws
@@ -25,6 +26,13 @@ public final class PhoneTimers {
         guard let connection else { return nil }
         let server = connection.serverEnvironmentId ?? "\(connection.host.lowercased()):\(connection.port)"
         return try? JSONEncoder().encode([server, principal ?? ""]).base64EncodedString()
+    }
+
+    /// The signed-in account loads after launch. A timer filed before it is known sits under
+    /// nobody, and the same person can no longer cancel it once the account has loaded: the
+    /// phone asks who is signed in before it takes a timer or alarm change.
+    public static func needsAccount(_ requests: [PhoneToolRequest], accountLoaded: Bool, demo: Bool) -> Bool {
+        !accountLoaded && !demo && requests.contains { $0.tool == .alarms && $0.writes }
     }
 
     private enum Failure: String, LocalizedError {
@@ -121,7 +129,7 @@ public final class PhoneTimers {
                 if let alarm {
                     entry.id = try await system.create(id: entry.id, alarm: alarm)
                 } else {
-                    entry.id = try await system.start(id: entry.id, seconds: seconds)
+                    entry.id = try await system.start(id: entry.id, seconds: seconds, label: entry.label)
                 }
                 try remember(entry, key: request.id, scope: scope)
                 status = try system.status(id: entry.id)

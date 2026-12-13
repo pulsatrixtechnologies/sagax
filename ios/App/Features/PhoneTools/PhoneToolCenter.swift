@@ -78,6 +78,10 @@ final class PhoneToolCenter: ObservableObject {
         guard let session, UIApplication.shared.applicationState == .active else { return }
         var fetched: [PhoneToolRequest] = []
         await session.perform(quietly: true) { client in fetched = try await client.phoneToolRequests() }
+        // a timer is filed under the signed-in person: know who that is before the first one runs
+        if PhoneTimers.needsAccount(fetched, accountLoaded: session.account != nil, demo: session.isDemo) {
+            await session.loadAccount()
+        }
         let open = fetched.filter { !answered.contains($0.id) && !PhoneToolRules.isExpired($0) }
         let ids = Set(open.map(\.id))
         // answered or expired elsewhere: the card goes

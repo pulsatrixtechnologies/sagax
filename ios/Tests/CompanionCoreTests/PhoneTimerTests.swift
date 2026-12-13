@@ -11,20 +11,22 @@ private final class Clock: PhoneTimerSystem {
     var ignoreStart = false
     var assigned: UUID?
     var starts = 0
+    var labels: [String?] = []
 
     func authorize() async throws {
         if !authorized { throw CocoaError(.fileReadNoPermission) }
     }
 
-    func start(id: UUID, seconds: Double) async throws -> UUID {
+    func start(id: UUID, seconds: Double, label: String?) async throws -> UUID {
         starts += 1
+        labels.append(label)
         let id = assigned ?? id
         if !ignoreStart { deadlines[id] = now.addingTimeInterval(seconds) }
         return id
     }
 
     func create(id: UUID, alarm: PhoneAlarm) async throws -> UUID {
-        try await start(id: id, seconds: 3600)
+        try await start(id: id, seconds: 3600, label: alarm.label)
     }
 
     func status(id: UUID) throws -> String? {
@@ -201,5 +203,38 @@ final class PhoneTimerTests: XCTestCase {
         XCTAssertTrue(clock.deadlines.isEmpty)
         _ = try await timers.run(row, connection: demo)
         XCTAssertEqual(clock.starts, 2)
+    }
+
+    // Two timers of one bot are told apart on the phone by the name it gave each.
+    func testNamedTimerReachesThePhoneWithItsLabel() async throws {
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        var pasta = try request("pasta")
+        pasta.args["label"] = .string("Pasta")
+        _ = try await timers.run(pasta, connection: "demo")
+        _ = try await timers.run(request("plain"), connection: "demo")
+        XCTAssertEqual(clock.labels, ["Pasta", nil])
+    }
+
+    // Just after launch the account is not loaded yet: a timer filed then would sit under
+    // nobody and the same person could not cancel it later, so the phone asks first.
+    func testTimerChangesWaitForTheSignedInAccount() async throws {
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let connection = Connection(id: "a", name: "Desk", host: "example.invalid", port: 443)
+        let early = try XCTUnwrap(PhoneTimers.owner(connection, principal: nil, demo: false))
+        let loaded = try XCTUnwrap(PhoneTimers.owner(connection, principal: "one", demo: false))
+        let started = try await timers.run(request(), connection: early)
+        let id = try XCTUnwrap(started.object?["timerId"]?.string.flatMap(UUID.init))
+        await reject(try request("stop", cancel: id), connection: loaded)
+        XCTAssertEqual(clock.deadlines.count, 1)
+
+        let start = try request()
+        var list = start
+        list.access = "read"
+        list.args = ["action": .string("list")]
+        XCTAssertTrue(PhoneTimers.needsAccount([list, start], accountLoaded: false, demo: false))
+        XCTAssertTrue(PhoneTimers.needsAccount([try request("stop", cancel: id)], accountLoaded: false, demo: false))
+        XCTAssertFalse(PhoneTimers.needsAccount([start], accountLoaded: true, demo: false))
+        XCTAssertFalse(PhoneTimers.needsAccount([start], accountLoaded: false, demo: true))
+        XCTAssertFalse(PhoneTimers.needsAccount([list], accountLoaded: false, demo: false))
     }
 }

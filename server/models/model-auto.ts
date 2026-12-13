@@ -9,7 +9,7 @@
 // facts are passed in as data. Nothing here reads the registry, the network
 // or the clock, so the same inputs always give the same pick.
 import type { ModeModels } from "../../shared/mode-models.ts";
-import { modelReadsPictures } from "../../shared/picture-read.ts";
+import { engineModelReadsPictures, modelReadsPictures } from "../../shared/picture-read.ts";
 import type { EffortLevel, ModelSelection } from "../../shared/wire.ts";
 import type { AccountPick } from "../../shared/account-switch.ts";
 import { effortAcceptedByEngine } from "../../shared/ultracode-effort.ts";
@@ -450,6 +450,8 @@ export interface Candidate {
   facts: CatalogFacts;
   variant: boolean;
   context: number;
+  /** The row's own pictures flag, when the engine announced one. */
+  images?: boolean;
 }
 
 function candidatesOf(engine: AutoEngine, catalog: CatalogLookup, skip: readonly AutoChainEntry[]): Candidate[] {
@@ -472,6 +474,7 @@ function candidatesOf(engine: AutoEngine, catalog: CatalogLookup, skip: readonly
         facts,
         variant: isVariant(engine, option.id),
         context: facts.context ?? option.contextWindow ?? 0,
+        ...(option.images === undefined ? {} : { images: option.images }),
       }];
     });
   // Variants (thinking, preview, pro, dated snapshots) only when the engine
@@ -499,7 +502,10 @@ export const candidatePrice = priceOf;
 /** The model of one tier on one engine, or null when the engine has none. */
 export function modelForTier(engine: AutoEngine, tier: Tier, catalog: CatalogLookup, skip: readonly AutoChainEntry[] = []): Candidate | null {
   let pool = candidatesOf(engine, catalog, skip);
-  if (tier === "vision") pool = pool.filter((candidate) => candidate.facts.vision === true);
+  // The row decides, as everywhere (shared/picture-read.ts): an announced
+  // flag wins over the catalogue, so a row marked as not reading pictures is
+  // never the vision pick, whatever the catalogue says of that model.
+  if (tier === "vision") pool = pool.filter((candidate) => modelReadsPictures(candidate, candidate.facts));
   if (!pool.length) return null;
 
   const patternsFor = (candidate: Candidate): readonly RegExp[] | null => {
@@ -689,12 +695,11 @@ export function pickPhotoModel(request: AutoRequest, role: AutoPick["role"]): Au
   const { base } = request;
   if (base.auto !== true && wanted.instanceId === base.instanceId && wanted.model === base.model) return null;
   const engine = request.engines.find((candidate) => candidate.instanceId === wanted.instanceId);
-  if (!engine || engine.images !== true) return null;
-  const row = engine.models.options.find((option) => option.id === wanted.model) ?? engine.unranked?.find((option) => option.id === wanted.model);
+  const row = engine?.models.options.find((option) => option.id === wanted.model) ?? engine?.unranked?.find((option) => option.id === wanted.model);
   // The same answer the menu and the composer read (shared/picture-read.ts):
-  // an announced flag wins, and a silent row the catalogue says cannot read
-  // pictures is not a photo model.
-  if (!row || !modelReadsPictures(row, request.catalog(engine.driverKind, row.id))) return null;
+  // the engine takes pictures, lists the model, an announced flag wins, and
+  // a silent row the catalogue says cannot read pictures is not a photo model.
+  if (!engine || !row || !engineModelReadsPictures(engine, wanted.model, request.catalog, "listed")) return null;
   if ((request.skip ?? []).some((entry) => entry.instanceId === wanted.instanceId && entry.model === wanted.model)) return null;
   const own = request.engines.find((candidate) => candidate.instanceId === base.instanceId);
   const first: AutoChainEntry = { instanceId: engine.instanceId, model: row.id };

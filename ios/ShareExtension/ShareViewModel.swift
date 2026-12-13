@@ -681,7 +681,11 @@ final class ShareViewModel: ObservableObject {
                     subtitle: ConfidentialRedaction.shareSubtitle(for: bot),
                     kind: .bot,
                     latestActivity: bot.messages?.map(\.at).max() ?? bot.createdAt,
-                    supportsImages: imageCapableInstances.contains(bot.modelSelection.instanceId)
+                    // The computer's own answer for the conversation the
+                    // share goes to; its engine's flag only for an older
+                    // computer that publishes none.
+                    supportsImages: PictureSupport.published(bot: bot, threadId: SingleStream.home(of: bot))
+                        ?? imageCapableInstances.contains(bot.modelSelection.instanceId)
                 )
             }
         let channels = fleet.groups.map { room in
@@ -696,6 +700,7 @@ final class ShareViewModel: ObservableObject {
                 // possible member avoids sending an image to a text-only bot
                 // when channel routing changes based on shared text.
                 supportsImages: !room.memberIds.isEmpty && room.memberIds.allSatisfy { id in
+                    if let published = PictureSupport.published(room: room, memberId: id) { return published }
                     guard let bot = botByID[id] else { return false }
                     return imageCapableInstances.contains(bot.modelSelection.instanceId)
                 }

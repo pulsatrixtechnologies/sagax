@@ -265,7 +265,7 @@ export interface Group extends GroupPicture {
   working?: boolean;
   /** Every bot in the room as each person in it sees it, whoever owns it
    * (shared/bot-public-profile.ts): read through groupMemberBots. */ memberProfiles?: BotPublicProfile[];
-  /** #7048: whether each member's engine opens pictures, computed server-side from the engine it runs on (shared/room-member-engines.ts); only the boolean goes on the wire. */ memberImageSupport?: import("../../../shared/room-member-engines").RoomMemberImageSupport;
+  /** #7048: whether each member reads a picture, computed server-side from the model it runs on (shared/room-member-engines.ts); only the boolean goes on the wire. */ memberImageSupport?: import("../../../shared/room-member-engines").RoomMemberImageSupport;
   /** the room's shared desk — where member turns run their shell tools,
    * overriding each member's own folder; absent = each member's own */
   cwd?: string;

@@ -27,9 +27,9 @@ export function composerImageTargetsSupport(
   // #7048: a bot the viewer knows only through the room (someone else's,
   // shared with them) comes from its public profile (groupMemberBots), which
   // names no engine, so its own frame never answers. The server sends a
-  // boolean per member (group.memberImageSupport) computed from the engine the
-  // member runs on; when that engine is not in the viewer's instance list, read
-  // that boolean instead of looking it up. Only the boolean reaches the wire,
+  // boolean per member (group.memberImageSupport) computed with the same
+  // picture test from the model the member runs on; when its engine is not in
+  // the viewer's instance list, read that boolean instead of looking it up. Only the boolean reaches the wire,
   // never the owner's engine id.
   const botSupportsImages = (candidate?: Bot) => {
     if (!candidate) return false;
@@ -40,7 +40,7 @@ export function composerImageTargetsSupport(
     if (candidate.publicProfile) return group?.memberImageSupport?.[candidate.id] === true;
     // An engine list that was not read (empty) is unknown, not a no. The
     // picture goes up and the server decides, unless the room already said
-    // this member's engine opens none.
+    // this member reads none.
     return instances.length === 0 && group?.memberImageSupport?.[candidate.id] !== false;
   };
   // A direct chat whose own model takes no pictures can still attach one

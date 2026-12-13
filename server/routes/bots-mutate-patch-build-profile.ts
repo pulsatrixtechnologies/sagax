@@ -1,6 +1,7 @@
 // PATCH /api/bots/:id profile and presentation fields (#1383).
 // Never imports server/index.ts.
 import { checkedPhotoModel } from "../bots/photo-model.ts";
+import { pictureEngineOf } from "../models/picture-engines.ts";
 import type { ModelSelection } from "../../shared/model-selection.ts";
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { requirePinnedClientThread } from "./bots-mutate-helpers.ts";
@@ -249,7 +250,8 @@ export async function buildBotPatchProfile(env: BotsMutateEnv, state: BotPatchSt
   if (body.imageModelSelection !== undefined) {
     const photo = checkedPhotoModel(body.imageModelSelection, {
       checked: (raw) => env.checkedModelSelection(raw, undefined, false, env.sessionPrincipal(env.auth), existingBot ? env.effectiveBotOwner(existingBot) : undefined),
-      engine: (instanceId) => { const engine = env.registry.get(instanceId); return engine ? { images: engine.adapter.capabilities.images === true } : undefined; },
+      engine: (instanceId) => pictureEngineOf(env.registry, instanceId),
+      catalog: env.autoCatalogLookup,
       main: normalizedSelection ?? existingBot?.modelSelection,
     });
     if (!photo.ok) {

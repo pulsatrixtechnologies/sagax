@@ -12,7 +12,7 @@ import { interBotConversations } from "../peers/inter-bot-conversations.ts";
 import { toWireTask, type BotRecord, type Store, type TaskRecord } from "../store.ts";
 
 interface BotWireViewDeps {
-  store: Pick<Store, "activityOf" | "bot" | "bots" | "messagesFor" | "messagesTail" | "tasks">;
+  store: Pick<Store, "activityOf" | "bot" | "bots" | "botByThread" | "messagesFor" | "messagesTail" | "tasks">;
   threadsWithActiveCoordination(): ReadonlySet<string>;
   cacheKeepWarmStatus(threadId: string): KeepWarmStatus | undefined;
   turnContinuationPending: (threadId: string) => boolean;
@@ -23,6 +23,10 @@ interface BotWireViewDeps {
   workFolderFor(bot: BotRecord): Pick<WireBot, "workFolder">;
   isOrganization(): boolean;
   defaultTurnPayerFor(bot: BotRecord): TurnPayerMode;
+  /** The shared picture test for one conversation (botAcceptsPictures,
+   * server/models/picture-engines.ts): the model it runs on, or the bot's
+   * photo model. Absent: no answer is published. */
+  picturesAccepted?(bot: Pick<BotRecord, "modelSelection" | "imageModelSelection">): boolean;
 }
 
 export const HELD_ACTIVITY = { busy: true, activity: "working" } as const;
@@ -44,17 +48,22 @@ export function createBotWireViews({
   workFolderFor,
   isOrganization,
   defaultTurnPayerFor,
+  picturesAccepted,
 }: BotWireViewDeps) {
+  /** WireBot.picturesAccepted and WireTask.picturesAccepted: a thread is
+   * judged on the model it runs on, with its bot's photo model. */
+  const pictures = (modelSelection: ModelSelection, owner: Pick<BotRecord, "imageModelSelection"> | null | undefined) =>
+    picturesAccepted ? { picturesAccepted: picturesAccepted({ modelSelection, imageModelSelection: owner?.imageModelSelection }) } : {};
   /** One thread as a client sees it. `botModel` is its bot's model: a thread
    * without a model of its own runs on it (toWireTask). */
-  const wireTask = (task: TaskRecord, botModel: ModelSelection, coordinated: ReadonlySet<string> = threadsWithActiveCoordination()): WireTask => {
+  const wireTask = (task: TaskRecord, botModel: ModelSelection, coordinated: ReadonlySet<string> = threadsWithActiveCoordination(), owner: Pick<BotRecord, "imageModelSelection"> | null | undefined = picturesAccepted ? store.botByThread(task.threadId) : undefined): WireTask => {
     // Time-based snoozes heal on read against the server clock. The client
     // needs no timer and avoids device skew. The 0 sentinel ("until new activity") is not a
     // time and survives reads; only a wake event in the store clears it.
     const { snoozedUntil, ...base } = toWireTask(task, botModel);
     const keepWarm = cacheKeepWarmStatus(task.threadId);
     const closed = Boolean(task.closedBy);
-    const wired = { ...base, ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
+    const wired = { ...base, ...pictures(task.modelSelection ?? botModel, owner), ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
       ...(!closed && !task.busy && turnContinuationPending(task.threadId) ? HELD_ACTIVITY : {}) };
     const asleep = snoozedUntil === 0 || (snoozedUntil !== undefined && snoozedUntil > Date.now());
     return asleep ? { ...wired, snoozedUntil } : wired;
@@ -121,7 +130,8 @@ export function createBotWireViews({
       // #2092: the folder the settings show when the bot has none of its own
       ...workFolderFor(bot),
       ...(isOrganization() ? { turnPayerDefault: defaultTurnPayerFor(bot) } : {}),
-      avatarUrl: visible.avatarUrl ?? null, ...(lead ? { instructionsLead: lead } : {}), ...(tasks ? { tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated)) } : {}) };
+      ...pictures(bot.modelSelection, bot),
+      avatarUrl: visible.avatarUrl ?? null, ...(lead ? { instructionsLead: lead } : {}), ...(tasks ? { tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated, bot)) } : {}) };
   };
 
   /** The open card a waiting bot waits on: its selected thread first, then

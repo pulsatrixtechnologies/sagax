@@ -19,7 +19,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
 import { fallbackWithModel } from "../../../shared/handoff-model";
-import { engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures } from "../../../shared/picture-read";
+import { engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures, photoChoiceReadsPictures } from "../../../shared/picture-read";
 import { currentTaskBot, visibleMessages, type Bot, type InstanceInfo } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { pendingApprovals } from "../PendingApproval";
@@ -113,11 +113,13 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
   const dispatch = useStoreDispatch();
   const plain = useSettingsSurface() === "plain";
   const saved = bot.imageModelSelection ?? null;
+  // Every answer on this row is the shared picture test (shared/picture-read.ts):
+  // the engines offered, the rows offered, the saved choice, and the bot's own model.
   const photoEngine = (instance: InstanceInfo) => engineOffersPictureModel(instance);
   const reads = state.instances.filter(photoEngine);
-  const engine = saved ? reads.find((instance) => instance.instanceId === saved.instanceId) : undefined;
+  const engine = saved ? state.instances.find((instance) => instance.instanceId === saved.instanceId) : undefined;
   const row = saved ? engine?.models.options.find((option) => option.id === saved.model) : undefined;
-  const missing = Boolean(saved) && (!row || !modelReadsPictures(row) || engine?.snapshot.state !== "available");
+  const missing = Boolean(saved) && !photoChoiceReadsPictures(engine, saved);
   const own = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
   // The same answer paste, send and retry use. On Auto the engine's answer
   // is enough: that turn picks a model that reads pictures.

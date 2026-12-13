@@ -889,9 +889,9 @@ row puts the bot's own model back. A chosen model no engine offers now stays
 named and says the bot's own model reads meanwhile. `sagax_settings` writes it as `bot.photoModel`. PATCH
 `/api/bots/:id` `imageModelSelection` goes through the same check as the
 bot's model (`checkedModelSelection`, then `checkedPhotoModel` in
-`server/bots/photo-model.ts`): an engine this server does not have or one
-that takes no pictures is refused, null clears it, and the model the bot
-already writes with keeps none. A member sets it on their own bot with no
+`server/bots/photo-model.ts`): an engine this server does not have, one
+that takes no pictures, or a model known not to read them is refused, null
+clears it, and the model the bot already writes with keeps none. A member sets it on their own bot with no
 permission key (`MEMBER_BOT_FIELDS`). An engine that is retired or an account
 that leaves clears it (`server/store.ts`), and a bot package does not carry it.
 
@@ -915,10 +915,49 @@ catalogue never ranks counts, since the owner picked it by hand
 runs as if none was set. While the photo model cannot run, the turn runs as
 if none was set and the choice is kept. Each turn it takes says who answered,
 in one line (`explainPick`, reason `photos`; in the person's language through
-`photoModelLine`). A direct chat whose own engine takes no pictures still
-accepts a photo when this choice is available and can read it (paste, send,
-and retry). A room member's turn does not read it yet, and the phone and
-tablet settings do not show the row. Tests:
+`photoModelLine`). A room member's turn does not run it yet, and the phone
+and tablet settings do not show the row.
+
+One test decides whether a model reads a picture (`shared/picture-read.ts`).
+The engine must take pictures; then the model's row decides
+(`modelReadsPictures`): a pictures flag the row announces wins, a row that
+announces none follows the catalogue, and stays when the catalogue says
+nothing. A model the engine does not list has no row, so its engine's answer
+stands, except for a photo model, which must be listed and on an engine that
+is up. On Auto the engine's answer is enough: the turn picks a model that
+reads pictures. `engineModelReadsPictures` asks that for one model,
+`mainModelReadsPictures` for a bot's own model, `photoChoiceReadsPictures`
+for its photo model, and `conversationAcceptsPicture` for a conversation
+(its own model, or its photo model). Every place goes through it:
+- the app: paste, send, drop, the durable queue and a failed send's retry
+  (`composerImageTargetsSupport`, `src/lib/failed-send-retry.ts`), a screen
+  capture (`src/lib/screen-capture-to-bot.ts`), the settings row and the
+  photo menu (`PhotoModelRow`). The list the app holds carries the
+  catalogue's answer on each silent row (`withCatalogPictures` in
+  `instancesForViewer`), so the app asks no catalogue;
+- the server: the turn's photo pick and Auto's vision tier
+  (`pickPhotoModel`, `modelForTier`), the save (`checkedPhotoModel`), and the
+  answers it publishes for a client that holds no engine list
+  (`server/models/picture-engines.ts`): `picturesAccepted` on a bot and on
+  each of its threads (`botAcceptsPictures`, wired in `botWireViews.ts`), and
+  a room's `memberImageSupport` per member bot, on the model it runs on
+  (`roomMemberReadsPictures`). Only a boolean is sent, never whose engine or
+  which model;
+- the phone and the tablet: a share and a send read the published answer
+  (`PictureSupport`, `ios/Sources/CompanionCore/PictureSupport.swift` and
+  `android/core/.../PictureSupport.kt`); the engine's own flag stands in only
+  for an older computer that publishes none.
+How a picture travels is another matter and is not this test: a driver
+hands a picture over natively or as a note by its own table (`imageInput`),
+and a running turn takes one only on an engine that steers pictures
+(`steerImages`).
+`shared/picture-read.test.ts` walks that list of places, and fails when any
+other file reads an engine's pictures flag or the catalogue's vision fact.
+`shared/picture-read.fixtures.ts` generates every combination of engine, row,
+catalogue, Auto and photo model (2,352) with the expected answers written by
+hand; `shared/picture-read.test.ts`, `server/models/picture-places.test.ts`
+and `src/lib/failed-send-retry.photos.test.ts` check each place against them.
+Tests:
 `server/models/model-auto.photos.test.ts`,
 `server/index-leaves/autoPickForTurn.photos.test.ts`,
 `server/index-leaves/autoEnginesFor.photos.test.ts`,
@@ -927,7 +966,8 @@ tablet settings do not show the row. Tests:
 `src/components/bot-settings/ModelSection.photos.dom.test.ts`,
 `src/components/ModelPicker.tsx-parts/buildSections.photoModels.test.ts`,
 `src/lib/auto-model.photos.test.ts`,
-`src/lib/failed-send-retry.photos.test.ts`. Gallery:
+`src/lib/failed-send-retry.photos.test.ts`,
+`ios/Tests/CompanionCoreTests/PictureSupportTests.swift`. Gallery:
 `src/gallery/bot-photo-model.html` (`scripts/capture/bot-photo-model.mjs`).
 
 ## Run a part on another engine: run_with_engine (2026-10-28)

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group, InstanceInfo } from "@/state/store";
 import { currentTaskBot } from "@/state/store/model";
 import { engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures, photoChoiceReadsPictures, withCatalogPictures } from "../../shared/picture-read";
+import { caseBot, caseCatalog, caseEngines, expectedConversation, expectedMain, expectedPhoto, pictureCases } from "../../shared/picture-read.fixtures";
 import { setLocale } from "@/lib/i18n";
 import type { FailedComposerSend } from "./drafts";
 import { buildFailedSendRetry, composerImageTargetsSupport } from "./failed-send-retry";
@@ -225,6 +226,29 @@ describe("every picture gate shares the row test", () => {
     for (const gate of photoOnly) {
       const allowed = gate.name !== "settings row" && gate.name !== "room send";
       expect(gate.accept, gate.name).toBe(allowed);
+    }
+  });
+});
+
+describe("every picture gate of the app, on every generated combination", () => {
+  // The list the app holds is the server's, with the catalogue's answer
+  // stamped on each silent row (instancesForViewer). The expected answers are
+  // the table written by hand in shared/picture-read.fixtures.ts.
+  it("gives the shared answer at paste, send, drop, the queue, retry, a screen capture, the settings row and a room send", () => {
+    const cases = pictureCases();
+    expect(cases).toHaveLength(2352);
+    for (const c of cases) {
+      const instances = withCatalogPictures(caseEngines(c), caseCatalog(c)) as unknown as InstanceInfo[];
+      const current = bot({ ...caseBot(c), imageModelSelection: caseBot(c).imageModelSelection ?? null } as Partial<Bot>);
+      const gates = Object.fromEntries(pictureGates(instances, current).map((gate) => [gate.name, gate.accept]));
+      expect(gates, c.name).toEqual({
+        "paste, send, drop and the queue": expectedConversation(c),
+        retry: expectedConversation(c),
+        "screen capture": expectedConversation(c),
+        "settings row": expectedMain(c),
+        "photo choice": expectedPhoto(c),
+        "room send": expectedMain(c),
+      });
     }
   });
 });

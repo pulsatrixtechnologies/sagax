@@ -2562,9 +2562,12 @@ final class Session: ObservableObject {
     private func imageSupported(by chat: Chat, capableInstances: Set<String>) -> Bool {
         switch chat {
         case let .bot(bot):
-            return capableInstances.contains(bot.currentTaskModelSelection.instanceId)
+            // The computer's own answer for this conversation; its engine's
+            // flag only for an older computer that publishes none.
+            return PictureSupport.published(bot: bot) ?? capableInstances.contains(bot.currentTaskModelSelection.instanceId)
         case let .room(room):
             return !room.memberIds.isEmpty && room.memberIds.allSatisfy { id in
+                if let published = PictureSupport.published(room: room, memberId: id) { return published }
                 guard let bot = state.bot(id) else { return false }
                 return capableInstances.contains(bot.modelSelection.instanceId)
             }

@@ -4,6 +4,7 @@
 // one). messages-<threadId>.json holds the folded transcript.
 import { advanceActivity, firstTaskIn, forgetOwners, ownerOf, taskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
+import { redactSkillBatch } from "./skills/skill-batch.ts";
 import { chmodSync, existsSync, readFileSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -380,7 +381,9 @@ function redactBotAuthored<T extends Omit<Message, "id" | "at"> & { at?: number 
             : { ...operation },
       };
     }
-    if (card.skillRequest) {
+    if (card.skillRequest?.batch && card.skillRequest.batch.length > 1) {
+      card.skillRequest = redactSkillBatch(card.skillRequest, redactSecretsInText);
+    } else if (card.skillRequest) {
       const originalPreview = card.skillRequest.preview;
       const preview = originalPreview === undefined
         ? undefined

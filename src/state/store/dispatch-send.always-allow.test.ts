@@ -57,3 +57,32 @@ it.each([true, false])("appends a grant before answering (task: %s)", async (tas
     method: "POST", body: JSON.stringify({ requestId: "demo-approval", behavior: "allow" }),
   }]);
 });
+
+it("folds the server's batch receipt even when the live patch is delayed", async () => {
+  const skillReceipt = { answered: "allow", skillRequest: { batch: [
+    { name: "alpha", outcome: "installed" }, { name: "beta", outcome: "failed" },
+  ] } };
+  api.mockResolvedValue({ ok: true, skillReceipt });
+  const rawDispatch = vi.fn();
+  const ids = { threadId: "thread", requestId: "request" };
+  dispatchSendEffects({ type: "decideRequest", ...ids, behavior: "allow" }, {
+    rawDispatch, stateRef: { current: { bots: [] } }, waitForExecutionSettings: async () => {},
+    showError: vi.fn(), executionBotsBeforeAction: [],
+  } as unknown as DispatchEnv);
+  await expect.poll(() => rawDispatch.mock.calls[0]?.[0]).toEqual({ type: "cardSettled", ...ids, patch: skillReceipt });
+});
+
+it("delivers the server receipt when answering a linked skill card directly", async () => {
+  const rawDispatch = vi.fn();
+  const skillReceipt = { answered: "deny", skillRequest: { threadId: "task", requestId: "r", batch: [
+    { outcome: "refused" }, { outcome: "refused" },
+  ] } };
+  api.mockResolvedValue({ ok: true, skillReceipt });
+  dispatchSendEffects({ type: "answerCard", botId: "bot", threadId: "main", messageId: "copy", answer: "Deny" }, {
+    rawDispatch, waitForExecutionSettings: async () => {}, executionBotsBeforeAction: [], showError: vi.fn(),
+    cardTarget: () => ({ host: { threadId: "main" }, card: { requestId: "origin:m", skillRequest: {} } }),
+  } as unknown as DispatchEnv);
+  await expect.poll(() => rawDispatch.mock.calls[0]?.[0]).toEqual({
+    type: "cardSettled", threadId: "main", requestId: "origin:m", patch: skillReceipt,
+  });
+});

@@ -691,9 +691,9 @@ function messageFileHeaders(mime: string, bytes: number, inline: boolean, name: 
 }
 
 /** One stored message. A store that can read by id does not load the transcript. */
-function oneThreadMessage(store: ThreadsHttpStore, threadId: string, messageId: string): Message | undefined {
+function oneThreadMessage(store: ThreadsHttpRouteDeps["store"], threadId: string, messageId: string): Message | undefined {
   if (store.messageById) return store.messageById(threadId, messageId) ?? undefined;
-  return store.messagesFor(threadId).find((candidate) => candidate.id === messageId);
+  return store.messagesFor(threadId).find((candidate: { id?: string }) => candidate.id === messageId);
 }
 
 async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteContext): Promise<typeof PASS | void> {
@@ -754,7 +754,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       // no parentId until the full load assigns the chain.
       const history = store.messagesFor(threadId);
       const linked = message.parentId === undefined
-        ? history.find((candidate) => candidate.id === message.id) ?? message
+        ? history.find((candidate: { id?: string }) => candidate.id === message.id) ?? message
         : message;
       return deliveredCopy(history, linked, name, href);
     };

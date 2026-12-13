@@ -1,13 +1,15 @@
 import { ChevronRight } from "lucide-react";
+import { t } from "@/lib/i18n";
 import { memoryLeanChips, type MemoryLeanEntry } from "../../../shared/memory-lean";
 
 /** The records a reply leaned on: the name, and a chevron. Opening the
- * record at the fact waits for the side panel. */
+ * record at the fact waits for the side panel. The chips are one group
+ * named "Memory", so a screen reader says what the names are. */
 export function MemoryLeanRefs({ entries }: { entries: readonly MemoryLeanEntry[] }) {
   const chips = memoryLeanChips(entries);
   if (!chips.length) return null;
   return (
-    <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
+    <div role="group" aria-label={t("memoryManager.title")} className="mt-2 flex min-w-0 flex-wrap gap-1.5">
       {chips.map((chip) => (
         <button
           key={chip.id}

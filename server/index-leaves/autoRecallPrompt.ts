@@ -34,10 +34,14 @@ function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, opt
     let leaned = [];
     if (!confidential) {
       try {
-        const records = host.personRecordsForBot?.(bot) ?? null;
+        // the conversation decides whose records open: another person's opens none
+        const records = host.personRecordsForBot?.(bot, threadId) ?? null;
         if (records) {
+          // a room's thread reads as that room even when the caller named no audience
+          const room = opts.audience ? null : host.store.groupByThread(threadId);
+          const audience = opts.audience ?? (room ? { kind: "room", id: room.id } : undefined);
           const cards = cardsFor(records, message, {
-            ...(opts.audience ? { audience: opts.audience } : {}),
+            ...(audience ? { audience } : {}),
             ...(typeof host.memoryDate === "function" ? { today: host.memoryDate() } : {}),
           });
           const fitted = fitRecordLines(cards, opts.budget?.chars ?? RECALL_MAX_CHARS);

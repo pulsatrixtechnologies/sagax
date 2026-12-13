@@ -1,5 +1,6 @@
 // A turn reads the person's records and says so, including a name too short
-// for the older recall query. A confidential thread gets none of them.
+// for the older recall query. A confidential thread gets none of them, and a
+// room gets only what was said in that room.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { addFact, emptyRecord, serializeRecord } from "../person-memory/record-f
 import { PersonRecords } from "../person-memory/record-store.ts";
 import { takeTurnLean } from "../person-memory/turn-lean.ts";
 import { RECALL_CLOSE, RECALL_OPEN } from "../recall/recall.ts";
+import { handleMemoryRecord } from "../routes/internal-memory-records.ts";
 import { createAutoRecallPrompt } from "./autoRecallPrompt.ts";
 
 const dirs: string[] = [];
@@ -24,7 +26,10 @@ function store(): PersonRecords {
   return records;
 }
 
-function hostFor(records: PersonRecords | null, confidential = false) {
+/** The threads that are a room's, by thread id. */
+const ROOM_THREADS: Record<string, { id: string }> = { "t-room-1": { id: "r-1" }, "t-room-2": { id: "r-2" } };
+
+function hostFor(records: PersonRecords | null, confidential = false, opened?: Array<[string, string]>) {
   return {
     cfg: {},
     autoRecallEnabled: () => true,
@@ -34,9 +39,10 @@ function hostFor(records: PersonRecords | null, confidential = false) {
     recordMastery: () => undefined,
     achievementThreadPerson: () => "",
     memoryDate: () => "2026-12-13",
-    personRecordsForBot: () => records,
+    personRecordsForBot: (of: { id: string }, threadId: string) => { opened?.push([of.id, threadId]); return records; },
     store: {
       groups: [],
+      groupByThread: (threadId: string) => ROOM_THREADS[threadId] ?? null,
       taskByThread: () => null,
       noteCarriedThreads: () => undefined,
       isConfidentialThread: () => confidential,
@@ -70,5 +76,53 @@ describe("a turn leans on the person's records", () => {
     expect(quiet).not.toContain("Ada Example");
     const text = createAutoRecallPrompt(() => hostFor(store()))(bot, "t-mine", "ada", { conversations: false, userName: "Sam" });
     expect(text).toContain("Ada Example");
+  });
+
+  const say = (records: PersonRecords, text: string, roomId?: string) => handleMemoryRecord({
+    action: "add", records, confidential: false, memoryEnabled: true, threadId: roomId ? "t-room-1" : "t-own", botId: bot.id,
+    body: { id: "people/ada-example", text, date: "2026-12-13" }, ...(roomId ? { roomId } : {}),
+  });
+  const recall = (records: PersonRecords, threadId: string, roomId?: string) => createAutoRecallPrompt(() => hostFor(records))(bot, threadId, "ada", {
+    conversations: false, userName: "Sam", ...(roomId ? { audience: { kind: "room", id: roomId } } : {}),
+  });
+
+  it("a fact said in a direct conversation is not in a room's block, and is still in its person's", () => {
+    const records = store();
+    expect(say(records, "Is leaving the company in March").status).toBe(200);
+    const inRoom = recall(records, "t-room-1", "r-1");
+    expect(inRoom).not.toContain("Is leaving the company in March");
+    // the fact the store was seeded with has no mark: it is its person's own too
+    expect(inRoom).not.toContain("Approves purchases up to 5,000");
+    expect(takeTurnLean("t-room-1")).toBeNull();
+    const own = recall(records, "t-own");
+    expect(own).toContain("Is leaving the company in March");
+    expect(own).toContain("Approves purchases up to 5,000");
+    expect(takeTurnLean("t-own")?.map((entry) => entry.id)).toEqual(["people/ada-example"]);
+  });
+
+  it("a fact said in a room is in that room's block only", () => {
+    const records = store();
+    expect(say(records, "Chairs the Tuesday review", "r-1").status).toBe(200);
+    expect(recall(records, "t-room-1", "r-1")).toContain("Chairs the Tuesday review");
+    expect(recall(records, "t-room-2", "r-2")).not.toContain("Chairs the Tuesday review");
+    for (const threadId of ["t-room-1", "t-room-2"]) takeTurnLean(threadId);
+  });
+
+  it("a turn in a room's thread reads as that room even when no audience was passed", () => {
+    const records = store();
+    say(records, "Is leaving the company in March");
+    say(records, "Chairs the Tuesday review", "r-1");
+    const text = recall(records, "t-room-1");
+    expect(text).toContain("Chairs the Tuesday review");
+    expect(text).not.toContain("Is leaving the company in March");
+    expect(recall(records, "t-room-2")).not.toContain("Ada Example");
+    for (const threadId of ["t-room-1", "t-room-2"]) takeTurnLean(threadId);
+  });
+
+  it("opens the records for this turn's conversation, so the wiring can refuse another person's", () => {
+    const opened: Array<[string, string]> = [];
+    createAutoRecallPrompt(() => hostFor(store(), false, opened))(bot, "t-theirs", "ada", { conversations: false, userName: "Sam" });
+    expect(opened).toEqual([["bot-1", "t-theirs"]]);
+    takeTurnLean("t-theirs");
   });
 });

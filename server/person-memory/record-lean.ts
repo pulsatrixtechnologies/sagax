@@ -3,6 +3,7 @@
 // short cards ride inside today's recalled block: the same opening line, the
 // same character budget, in front of the message, never in the system prompt.
 //
+// A room gets only the facts marked for that room (record-audience.ts).
 // A colleague's bot never opens this person's folder. sharedView draws the
 // facts a share may show (dates, one source word, no excerpt, no item). The
 // copy into the colleague's own folder is a later step; this turn reads only
@@ -140,8 +141,9 @@ export function cardsFor(records: PersonRecords, message: string, options: Cards
 /** The facts a colleague may lean on. Not the file: dates, one source word,
  * no excerpt, no item, no original sentence of a decision. Null when this
  * person is not in the record's shared list. The id is scoped so it cannot
- * be mixed with the viewer's own record. */
-export function sharedView(record: StoredRecord, viewerId: string, ownerId: string): RecordCard | null {
+ * be mixed with the viewer's own record. A fact with a last day is shown
+ * until that day, as a card of the person's own turn shows it. */
+export function sharedView(record: StoredRecord, viewerId: string, ownerId: string, today: string = memoryDate()): RecordCard | null {
   const viewer = viewerId.trim();
   const owner = ownerId.trim();
   if (!viewer || !owner || viewer === owner) return null;
@@ -159,7 +161,7 @@ export function sharedView(record: StoredRecord, viewerId: string, ownerId: stri
     };
   }
   const facts = liveFacts(record.doc)
-    .filter((fact) => !fact.until && factIdentity(fact.text))
+    .filter((fact) => holds(fact, today))
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, RECORD_FACTS_PER_CARD)
     .map((fact) => ({

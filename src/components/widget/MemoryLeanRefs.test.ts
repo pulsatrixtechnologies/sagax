@@ -18,6 +18,8 @@ describe("MemoryLeanRefs", () => {
     expect(html).toContain('data-fact-mark="c3d4"');
     expect(html).not.toContain("Empty");
     expect(html).not.toContain("What I already knew");
+    // a screen reader hears what the names are: one named group, as the chips beside it
+    expect(html).toMatch(/<div role="group" aria-label="[^"]+"/);
     expect(html).not.toContain("Approves purchases");
   });
 });

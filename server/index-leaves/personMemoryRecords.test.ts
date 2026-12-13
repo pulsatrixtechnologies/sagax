@@ -11,6 +11,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
 import { deleteGroupMemory, saveGroupMemory } from "../memory/group-memory.ts";
 import { personMemoryKey } from "../memory/team-memory-scope.ts";
+import { recordsForTurnBot } from "../person-memory/turn-records.ts";
 import { dispatchRoutes, type RouteHandler } from "../routes/table.ts";
 import type { ThreadFile } from "../threads/thread-files.ts";
 import { wirePersonMemoryRecords } from "./personMemoryRecords.ts";
@@ -92,7 +93,12 @@ function host(organization: boolean, groupIds: { ada: string; bob: string }, acc
     teamMemory: { list: (key: string) => team[key] ?? [] },
     memoryOverview: (botId: string) => ({ index: { bytes: (notes[botId]?.["MEMORY.md"] ?? "").length }, topics: notes[botId]?.["memory/company.md"] ? [{ path: "memory/company.md", name: "company.md", bytes: 10, modifiedAt: 5 }] : [], logs: botId === "bot-ada" ? [{ path: "memory/log/2026-11-08.md", name: "2026-11-08.md", bytes: 8, modifiedAt: 7 }] : [] }),
     readMemoryDoc: (botId: string, path: string) => ({ text: notes[botId]?.[path] ?? "" }),
-    store: { bots, groups, isConfidentialThread: (id: string) => id === "t-scratch", sections: ["Sales"], groupTasks: () => [] },
+    store: {
+      bots, groups, isConfidentialThread: (id: string) => id === "t-scratch", sections: ["Sales"], groupTasks: () => [],
+      bot: (id: string) => bots.find((bot) => bot.id === id),
+      // a direct conversation another member opened with Ada's bot
+      taskByThread: (botId: string, threadId: string) => (botId === "bot-ada" && threadId === "t-ada-with-bob" ? { ownerPrincipalId: "pr_bob" } : undefined),
+    },
   };
   const seen: string[] = [];
   wirePersonMemoryRecords(() => bag, async (threadId) => { seen.push(threadId); return files[threadId] ?? []; }, access);
@@ -158,6 +164,25 @@ describe("a member of a server several people use", () => {
     expect(own.text).toContain("The operator writes this.");
     for (const other of ["Ada", "Bob", "Cleo", "Dax"]) expect(own.text).not.toContain(other);
     expect((await call(OPERATOR, "GET", `${BASE}/record?id=people/me`)).body.record.title).toBe("Olive Operator");
+  });
+});
+
+describe("the records a turn may open", () => {
+  it("on a server several people use: the bot's own person's, and nothing in another member's conversation", () => {
+    host(true, rooms());
+    const own = recordsForTurnBot("bot-ada", "t-ada");
+    expect(own?.root).toContain(join("principals", "pr_ada"));
+    // a room she is in opens her records too; what shows there is decided fact by fact
+    expect(recordsForTurnBot("bot-ada", "t-room-ada")?.root).toBe(own!.root);
+    // another member talking to her bot opens neither her records nor anyone's
+    expect(recordsForTurnBot("bot-ada", "t-ada-with-bob")).toBeNull();
+    expect(recordsForTurnBot("bot-missing", "t-ada")).toBeNull();
+  });
+
+  it("on a personal server every conversation is its one person's", () => {
+    const { dataDir } = host(false, rooms());
+    expect(recordsForTurnBot("bot-local", "t-local")?.root).toBe(join(dataDir, "memory"));
+    expect(recordsForTurnBot("bot-ada", "t-ada-with-bob")).not.toBeNull();
   });
 });
 

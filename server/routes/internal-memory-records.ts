@@ -1,7 +1,10 @@
 // memory_record and memory_record_add. Both are POST, so a confidential
 // thread is refused before this runs; the handler refuses again so a read
-// gives nothing either. The store is the bot's own person's, never another's.
+// gives nothing either. The store is the bot's own person's, never another's:
+// a conversation that belongs to someone else opens none (turn-records.ts).
+// A fact is marked where it is said: the person's own conversation, or the room.
 import type { MemoryDestination } from "../memory/memory-audience.ts";
+import { factStamp } from "../person-memory/record-audience.ts";
 import { addRecordFact, readRecordFor } from "../person-memory/record-lean.ts";
 import { recordsForTurnBot } from "../person-memory/turn-records.ts";
 import { noteTurnLean } from "../person-memory/turn-lean.ts";
@@ -20,6 +23,7 @@ export interface MemoryRecordCall {
   memoryEnabled: boolean;
   /** Set when the room is visible to fewer people than the bot. */
   narrowerRoom?: boolean;
+  /** Set on a room's turn, whatever the id. Absent: the person's own conversation. */
   roomId?: string;
   threadId: string;
   botId: string;
@@ -33,7 +37,11 @@ export function handleMemoryRecord(input: MemoryRecordCall): { status: number; b
   if (input.narrowerRoom) return { status: 403, body: { error: NARROW_ROOM } };
   const id = typeof input.body.id === "string" ? input.body.id.trim() : "";
   if (!id || !input.records) return { status: 404, body: { error: `no such record: ${id}` } };
-  const audience: MemoryDestination | undefined = input.roomId && ROOM_ID.test(input.roomId) ? { kind: "room", id: input.roomId } : undefined;
+  // A room stays a room when its id cannot be written as a mark: it then
+  // reads no fact, and never reads as the person's own conversation.
+  const audience: MemoryDestination | undefined = input.roomId === undefined
+    ? undefined
+    : { kind: "room", ...(ROOM_ID.test(input.roomId) ? { id: input.roomId } : {}) };
   const options = { ...(audience ? { audience } : {}), ...(input.today ? { today: input.today } : {}) };
   if (input.action === "read") {
     const read = readRecordFor(input.records, id, options);
@@ -48,7 +56,7 @@ export function handleMemoryRecord(input: MemoryRecordCall): { status: number; b
     text,
     date,
     source: "conversation",
-    ...(audience ? { readers: `room:${audience.id}` } : {}),
+    readers: factStamp(audience),
     item: input.threadId,
     meta: { actor: "bot", via: "tool", botId: input.botId, threadId: input.threadId },
   });
@@ -69,7 +77,7 @@ export async function answerMemoryRecord(
   const room = deps.groupByThread(threadId);
   const result = handleMemoryRecord({
     action,
-    records: recordsForTurnBot(sender.id),
+    records: recordsForTurnBot(sender.id, threadId),
     confidential: deps.isConfidentialThread(threadId),
     memoryEnabled: sender.memoryEnabled !== false,
     ...(room ? { roomId: room.id, narrowerRoom: !deps.roomFeedsBot(room, sender) } : {}),

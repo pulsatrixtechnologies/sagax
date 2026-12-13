@@ -13,6 +13,7 @@ import { registerTurnRecords } from "../person-memory/turn-records.ts";
 import { ownRooms, personLibraryGroups, type PersonLibraryBot, type PersonLibraryRoom } from "../routes/person-library.ts";
 import { createPersonMemoryRoutes } from "../routes/person-memory.ts";
 import type { ThreadFile } from "../threads/thread-files.ts";
+import { threadOwner } from "../threads/thread-privacy.ts";
 export type Host = Record<string, any>;
 
 const key = (id: unknown) => (typeof id === "string" ? id.trim().toLowerCase() : "");
@@ -113,16 +114,23 @@ export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (thre
     },
   });
   getHost().ROUTES.push(createPersonMemoryRoutes(hub));
-  const recordsForBot = (bot: { ownerUserId?: unknown }) => {
+  // The records a turn of this bot opens: its own person's. On a server
+  // several people use, a direct conversation is one person's
+  // (server/threads/thread-privacy.ts); when that person is not the bot's
+  // own, the turn opens nothing. A room's thread is nobody's task, so it
+  // opens the owner's records and shows only the facts marked for that room.
+  const recordsForBot = (bot: { id?: string; ownerUserId?: unknown }, threadId?: string) => {
     const host = getHost();
     const ownerId = key(host.effectiveBotOwner(bot));
+    if (threadId && bot.id && host.IDENTITY.kind === "perspicax"
+      && threadOwner(host.store.taskByThread(bot.id, threadId), ownerId) !== ownerId) return null;
     const local = key(host.localPrincipalId());
     const owner: MemoryOwner = !ownerId || ownerId === local ? { person: null } : { person: ownerId };
     return hub.ofOwner(owner)?.records ?? null;
   };
   getHost().personRecordsForBot = recordsForBot;
-  registerTurnRecords((botId) => {
+  registerTurnRecords((botId, threadId) => {
     const bot = getHost().store.bot(botId);
-    return bot ? recordsForBot(bot) : null;
+    return bot ? recordsForBot(bot, threadId) : null;
   });
 }

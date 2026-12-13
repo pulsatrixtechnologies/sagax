@@ -82,10 +82,13 @@ describe("cards for a turn", () => {
     addFact(doc, { date: "2026-12-03", source: "call", text: "Prefers the phone", readers: "room:r-2", from: { source: "chat" } });
     addFact(doc, { date: "2026-12-04", source: "email", text: "Invoices twice a year", from: { source: "mail" } });
     store.save("companies/acme-furniture", serializeRecord(doc), { actor: "person", via: "ui" });
+    // A fact with no mark is its person's own: nothing proves it was said in
+    // a room, so no room shows it. It was expected in both rooms before; a
+    // fact said in a direct conversation reached every room that way.
     const inThisRoom = cardsFor(store, "acme furniture", { audience: { kind: "room", id: "r-1" } });
-    expect(inThisRoom[0]!.facts.map((fact) => fact.text)).toEqual(["Invoices twice a year", "Renewal on 2027-01-19"]);
+    expect(inThisRoom[0]!.facts.map((fact) => fact.text)).toEqual(["Renewal on 2027-01-19"]);
     const inAnotherRoom = cardsFor(store, "acme furniture", { audience: { kind: "room", id: "r-2" } });
-    expect(inAnotherRoom[0]!.facts.map((fact) => fact.text)).toEqual(["Invoices twice a year", "Prefers the phone"]);
+    expect(inAnotherRoom[0]!.facts.map((fact) => fact.text)).toEqual(["Prefers the phone"]);
     expect(cardsFor(store, "acme furniture", { audience: { kind: "person" } })[0]!.facts).toHaveLength(4);
   });
 
@@ -170,16 +173,20 @@ describe("the recalled block", () => {
     const store = records();
     const doc = emptyRecord("company", "Acme Furniture");
     addFact(doc, { date: "2026-12-01", source: "you", text: "Quiet fact for the person only", readers: "person", from: { source: "you" } });
-    addFact(doc, { date: "2026-12-02", source: "email", text: "Open fact anyone may see", from: { source: "mail" } });
+    // The fact the room sees is marked for that room: a fact with no mark is
+    // its person's own and is held back like the quiet one (it was shown before).
+    addFact(doc, { date: "2026-12-02", source: "email", text: "Fact said in this room", readers: "room:r-1", from: { source: "mail" } });
+    addFact(doc, { date: "2026-12-03", source: "email", text: "Fact with no mark", from: { source: "mail" } });
     store.save("companies/acme-furniture", serializeRecord(doc), { actor: "person", via: "ui" });
     const cards = cardsFor(store, "acme furniture", { audience: { kind: "room", id: "r-1" } });
     const block = recallWithRecords({ recalled: "", cards, maxChars: RECALL_MAX_CHARS });
-    expect(block.text).toContain("Open fact anyone may see");
+    expect(block.text).toContain("Fact said in this room");
     expect(block.text).not.toContain("Quiet fact");
+    expect(block.text).not.toContain("Fact with no mark");
     expect(block.leanedOn).toEqual([{
       id: "companies/acme-furniture",
       title: "Acme Furniture",
-      facts: [{ mark: block.leanedOn[0]!.facts[0]!.mark, date: "2026-12-02", text: "Open fact anyone may see" }],
+      facts: [{ mark: block.leanedOn[0]!.facts[0]!.mark, date: "2026-12-02", text: "Fact said in this room" }],
     }]);
   });
 
@@ -267,6 +274,19 @@ describe("a shared view", () => {
     expect(packed).toContain("Approves purchases up to 5,000");
   });
 
+  it("keeps a fact until its last day, and drops it after", () => {
+    const store = records();
+    const doc = emptyRecord("company", "Acme Furniture");
+    doc.header.shared = ["viewer-b"];
+    addFact(doc, { date: "2026-12-01", source: "email", text: "Closed for the holidays", until: "2026-12-31", from: { source: "mail" } });
+    addFact(doc, { date: "2026-11-01", source: "email", text: "Moving offices this month", until: "2026-11-30", from: { source: "mail" } });
+    store.save("companies/acme-furniture", serializeRecord(doc), { actor: "person", via: "ui" });
+    const record = store.read("companies/acme-furniture")!;
+    expect(sharedView(record, "viewer-b", "owner-a", "2026-12-13")!.facts.map((fact) => fact.text)).toEqual(["Closed for the holidays"]);
+    expect(sharedView(record, "viewer-b", "owner-a", "2026-12-31")!.facts.map((fact) => fact.text)).toEqual(["Closed for the holidays"]);
+    expect(sharedView(record, "viewer-b", "owner-a", "2027-01-01")).toBeNull();
+  });
+
   it("hides a decision's original sentence", () => {
     const store = records();
     const doc = emptyRecord("decision", "Renew the contract");
@@ -350,6 +370,72 @@ describe("memory_record", () => {
     expect(read.status).toBe(200);
     const texts = (read.body.facts as Array<{ text: string }>).map((fact) => fact.text);
     expect(texts).not.toContain("Wants the portal live before the holidays");
-    expect(texts).toContain("Approves purchases up to 5,000");
+    // The fact with no mark is its person's own: the room does not read it
+    // (it did before, which is how a private fact reached a room).
+    expect(texts).not.toContain("Approves purchases up to 5,000");
+    const inItsRoom = handleMemoryRecord({
+      action: "read", records: store, confidential: false, memoryEnabled: true, roomId: "r-1",
+      threadId: "t-room", botId: "bot-1", body: { id: "people/ada-example" },
+    });
+    expect((inItsRoom.body.facts as Array<{ text: string }>).map((fact) => fact.text)).toEqual(["Wants the portal live before the holidays"]);
+  });
+
+  const ACME = "companies/acme-furniture";
+  const turn = (store: PersonRecords, action: "read" | "add", body: Record<string, unknown>, roomId?: string) => handleMemoryRecord({
+    action, records: store, confidential: false, memoryEnabled: true, threadId: roomId ? "t-room" : "t-own", botId: "bot-1",
+    body: { id: ACME, ...body }, ...(roomId !== undefined ? { roomId } : {}),
+  });
+  const read = (store: PersonRecords, roomId?: string) => ((turn(store, "read", {}, roomId).body.facts ?? []) as Array<{ text: string }>).map((fact) => fact.text);
+  const placed = (store: PersonRecords, roomId?: string) => cardsFor(new PersonRecords({ root: store.root }), "acme furniture", roomId ? { audience: { kind: "room", id: roomId } } : {})
+    .flatMap((card) => card.facts.map((fact) => fact.text));
+
+  it("a fact said in a direct conversation never reaches a room, and stays with its person", () => {
+    const store = company();
+    expect(turn(store, "add", { text: "Pays late since the spring", date: "2026-12-13" })).toMatchObject({ status: 200, body: { added: true } });
+    expect(readFileSync(join(store.root, "companies", "acme-furniture.md"), "utf8")).toContain("- 2026-12-13 · from conversation · readers person · Pays late since the spring · ^");
+    // not in a room's recalled block, not through the room's read
+    expect(placed(store, "r-1")).toEqual([]);
+    const block = recallWithRecords({ recalled: "", cards: cardsFor(store, "acme furniture", { audience: { kind: "room", id: "r-1" } }), maxChars: RECALL_MAX_CHARS });
+    expect(block).toMatchObject({ text: "", leanedOn: [] });
+    expect(read(store, "r-1")).toEqual([]);
+    // still there for the person, in their own conversation
+    expect(placed(store)).toEqual(["Pays late since the spring"]);
+    expect(read(store)).toEqual(["Pays late since the spring"]);
+  });
+
+  it("a fact said in a room shows in that room and with its person, never in another room", () => {
+    const store = company();
+    expect(turn(store, "add", { text: "Signs the renewal in January", date: "2026-12-13" }, "r-1").status).toBe(200);
+    expect(readFileSync(join(store.root, "companies", "acme-furniture.md"), "utf8")).toContain("· readers room:r-1 · Signs the renewal in January");
+    expect(placed(store, "r-1")).toEqual(["Signs the renewal in January"]);
+    expect(read(store, "r-1")).toEqual(["Signs the renewal in January"]);
+    expect(placed(store, "r-2")).toEqual([]);
+    expect(read(store, "r-2")).toEqual([]);
+    expect(placed(store)).toEqual(["Signs the renewal in January"]);
+  });
+
+  it("a fact already on disk with no mark, or with a mark that names no place, is its person's own", () => {
+    const store = records();
+    const doc = emptyRecord("company", "Acme Furniture");
+    addFact(doc, { date: "2026-12-01", source: "conversation", text: "Written before facts were marked", from: { source: "chat" } });
+    addFact(doc, { date: "2026-12-02", source: "conversation", text: "Marked for nobody known", readers: "everyone", from: { source: "chat" } });
+    store.save(ACME, serializeRecord(doc), { actor: "person", via: "ui" });
+    expect(placed(store, "r-1")).toEqual([]);
+    expect(read(store, "r-1")).toEqual([]);
+    // the person keeps both; the unknown mark is read as words of the fact, not as a place
+    expect(placed(store).sort()).toEqual(["Written before facts were marked", "readers everyone · Marked for nobody known"]);
+    expect(read(store).sort()).toEqual(["Written before facts were marked", "readers everyone · Marked for nobody known"]);
+  });
+
+  it("a room whose id cannot be written as a mark reads nothing, and what is said there is its person's own", () => {
+    const store = company();
+    turn(store, "add", { text: "Signs the renewal in January", date: "2026-12-13" }, "r-1");
+    for (const unsafe of ["", "r 1", "r-1/../r-2"]) {
+      expect(read(store, unsafe)).toEqual([]);
+      expect(turn(store, "add", { text: `Said in an unnamed room ${unsafe.length}`, date: "2026-12-13" }, unsafe).status).toBe(200);
+    }
+    const file = readFileSync(join(store.root, "companies", "acme-furniture.md"), "utf8");
+    expect(file.match(/readers person · Said in an unnamed room/g)).toHaveLength(3);
+    expect(placed(store, "r-1")).toEqual(["Signs the renewal in January"]);
   });
 });

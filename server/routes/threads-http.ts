@@ -61,6 +61,8 @@ export interface ThreadsHttpStore {
   taskByThread(botId: string, threadId: string): { threadId: string; title?: string } | null | undefined;
   groupTaskByThread(groupId: string, threadId: string): { threadId: string; title?: string } | null | undefined;
   messagesFor(threadId: string): readonly Message[];
+  /** One message. When present, a download uses it instead of loading the transcript. */
+  messageById?(threadId: string, messageId: string): Message | null | undefined;
   activeLeaf(threadId: string): string | null | undefined;
   activePath(threadId: string): readonly Message[];
   markRead(threadId: string, viewer: string, messageId: string): void;
@@ -292,7 +294,7 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       if (!store.botByThread(m[1]) && !store.groupByThread(m[1])) {
         return json(res, 404, { error: "no such conversation" });
       }
-      const message = store.messagesFor(m[1]).find((msg: any) => msg.id === m![2]);
+      const message = oneThreadMessage(store, m[1], m[2]!);
       if (!message?.png) return json(res, 404, { error: "no image on that message" });
       // A shared room's screen belongs to the person whose turn it is, and
       // only while that turn still holds the workplace. A private 1:1 thread
@@ -688,6 +690,12 @@ function messageFileHeaders(mime: string, bytes: number, inline: boolean, name: 
   };
 }
 
+/** One stored message. A store that can read by id does not load the transcript. */
+function oneThreadMessage(store: ThreadsHttpStore, threadId: string, messageId: string): Message | undefined {
+  if (store.messageById) return store.messageById(threadId, messageId) ?? undefined;
+  return store.messagesFor(threadId).find((candidate) => candidate.id === messageId);
+}
+
 async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteContext): Promise<typeof PASS | void> {
   const {
     store,
@@ -715,7 +723,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     const group = directBot ? undefined : store.groupByThread(threadId);
     if (!directBot && !group) return json(res, 404, { error: "no such conversation" });
 
-    const message = store.messagesFor(threadId).find((candidate: any) => candidate.id === m![2]);
+    const message = oneThreadMessage(store, threadId, m[2]!);
     if (!message) return json(res, 404, { error: "no such message" });
     const body = method === "POST" ? await readBody(req) : null;
     // A file the bot's own tool wrote is granted by that tool's activity
@@ -741,7 +749,14 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     let servedHref = href;
     const deliveredForReply = () => {
       const name = referencedFileName(href);
-      return name ? deliveredCopy(store.messagesFor(threadId), message, name, href) : null;
+      if (!name) return null;
+      // The parent walk needs the transcript. A point read of an old row has
+      // no parentId until the full load assigns the chain.
+      const history = store.messagesFor(threadId);
+      const linked = message.parentId === undefined
+        ? history.find((candidate) => candidate.id === message.id) ?? message
+        : message;
+      return deliveredCopy(history, linked, name, href);
     };
     let downloadName: string | undefined;
     // A file the bot attached with attach_file lives in the private

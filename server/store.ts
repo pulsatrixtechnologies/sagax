@@ -2268,6 +2268,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return this.thread(threadId).messages;
   }
 
+  /** One message by id. A thread already in memory answers from it;
+   * otherwise one indexed read, and the conversation is not loaded. */
+  messageById(threadId: string, messageId: string): Message | null {
+    const state = this.threads.get(threadId);
+    if (state) return state.messages.find((message) => message.id === messageId) ?? null;
+    return mdb.readOneMessage(threadId, messageId);
+  }
+
   /** #4587: a thread's option cards still following a routine check's run
    * (`card.checkRunId`) and no other. A thread already in memory answers
    * from it; otherwise one indexed read decodes only those rows, the

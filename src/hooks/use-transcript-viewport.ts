@@ -26,7 +26,6 @@ import {
   tailWindowStart,
 } from "@/lib/transcript-window";
 import { useTranscriptReturn } from "@/hooks/use-transcript-return";
-import { readPlaceKept } from "@/lib/kept-read-place";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 
 export const AUTO_EXPAND_TOP_THRESHOLD = 250;
@@ -51,7 +50,7 @@ function nestedCanScrollUp(target: EventTarget | null, root: HTMLElement | null)
   return false;
 }
 
-export function useTranscriptViewport<T extends { id: string; role?: string; sendId?: string }>({
+export function useTranscriptViewport<T extends { id: string; role?: string }>({
   ownerId,
   threadId,
   messages,
@@ -192,9 +191,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     seenUserRow.current = { key: transcriptKey, id: lastUserRowId };
   } else if (lastUserRowId !== null && lastUserRowId !== seenUserRow.current.id) {
     seenUserRow.current.id = lastUserRowId;
-    // An ask about the passage on screen is a send that must not pull the
-    // reader to the bottom, nor open the live tail over the rows they are reading.
-    if (transcriptShown && !readPlaceKept(lastUserRowId, lastRow?.sendId)) {
+    if (transcriptShown) {
       if (transcriptWindow.end !== null) setTranscriptWindow({ key: transcriptKey, start: tailStart, end: null });
       if (!followRef.current) setBottomFollow(true);
     }

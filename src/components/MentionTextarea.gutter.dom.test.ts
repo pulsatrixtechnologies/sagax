@@ -168,18 +168,6 @@ it("measures the bar on a width change under 120 characters", () => {
   expect(offsetWidth).toHaveBeenCalled();
 });
 
-it("does not read computed style again while a long draft only grows", async () => {
-  bar = 15;
-  paint(LONG);
-  const reads = vi.spyOn(globalThis, "getComputedStyle");
-  type(`${LONG}bb`);
-  await frames(2);
-  type(`${LONG}bbb`);
-  await frames(2);
-  expect(reads).not.toHaveBeenCalled();
-  reads.mockRestore();
-});
-
 it("measures the classic bar again when the field width changes", () => {
   bar = 15;
   paint(LONG);

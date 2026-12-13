@@ -698,7 +698,7 @@ export async function loadData(ctx: DataContext, input: LoadInput): Promise<Load
     const attach = plan.attach!;
     // A foreign database is attached read-only for the snapshot and detached
     // again whatever happens: the connection string never persists.
-    const alias = `db_src_${randomUUID().replaceAll("-", "")}`;
+    const alias = `omb_src_${Date.now().toString(36)}`;
     await ctx.database.run(`ATTACH ${quoteLiteral(attach.connection)} AS ${quoteIdent(alias)} (TYPE ${attach.type}, READ_ONLY)`, runOptions(ctx, { extensions: [attach.type] }));
     try {
       let chosen: Array<{ schema: string; table: string }>;

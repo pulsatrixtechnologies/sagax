@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { MEETING_PROVIDER_LABELS, SUPPORTED_MEETING_PROVIDERS, supportedMeetingProviders, findMeetingLink, meetingDisplayName, parseMeetingUrl } from "../../shared/meeting-links.ts";
+import { MEETING_PROVIDER_LABELS, SUPPORTED_MEETING_PROVIDERS, findMeetingLink, meetingDisplayName } from "../../shared/meeting-links.ts";
 import { MEETINGS_DISABLED, MEETING_LIVE_STATUSES, type MeetingRequestCardData } from "../../shared/meeting-request.ts";
 import { meetingAnnouncement } from "./meet-scripts.ts";
 import { MeetingSession, type MeetingBrowser, type MeetingOutcome, type TranscriptLine } from "./meeting-session.ts";
@@ -206,7 +206,7 @@ export function createMeetingService(deps: MeetingServiceDeps) {
         reason: args.reason.trim().slice(0, MAX_REASON),
         supported,
         status: supported ? "pending" : "declined",
-        ...(supported ? {} : { detail: `${MEETING_PROVIDER_LABELS[link.provider]} meetings are not supported yet. Supported providers include ${supportedMeetingProviders("en")}.` }),
+        ...(supported ? {} : { detail: `${MEETING_PROVIDER_LABELS[link.provider]} meetings are not supported yet; Google Meet is.` }),
       };
       // other people are in that meeting: the isolation hold keeps this
       // consent card at Full (full-access-gate.ts); full-access: isolation
@@ -253,11 +253,6 @@ export function createMeetingService(deps: MeetingServiceDeps) {
         deps.audit?.({ kind: "meeting.declined", botId: data.botId, threadId: args.threadId, requestId: args.requestId, principalId: args.principalId });
         return { claimed: true, outcome: "rejected" };
       }
-      const link = parseMeetingUrl(data.url);
-      if (!link || link.provider !== data.provider || link.code !== data.code || !SUPPORTED_MEETING_PROVIDERS.has(link.provider)) {
-        patch(args.threadId, args.requestId, { status: "failed" }, { answered: "deny", held: undefined });
-        return { claimed: true, outcome: "rejected" };
-      }
       const browserRefusal = deps.browserRefusal(data.botId);
       if (browserRefusal) return refuse(browserRefusal);
       // Reserve before the first await: a second tap, or another card of the
@@ -297,7 +292,7 @@ export function createMeetingService(deps: MeetingServiceDeps) {
       }
       const started = now();
       const options = {
-        url: link.url,
+        url: data.url,
         displayName: data.displayName,
         botName: deps.store.bot(data.botId)?.name ?? "",
         announcement: meetingAnnouncement(data.displayName, args.personName),

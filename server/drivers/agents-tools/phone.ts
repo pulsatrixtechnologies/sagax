@@ -18,7 +18,7 @@ export const DEF_END_CALL = {
 
 export const DEF_JOIN_MEETING = {
     name: "join_meeting",
-    description: "Join a Google Meet or Zoom meeting as a notetaker (link from the person or a calendar event). Posts a consent card; nothing joins until they approve. You get the transcript after, to post notes.",
+    description: "Join a Google Meet as a notetaker (link from the person or a calendar event). Posts a consent card; nothing joins until they approve. You get the transcript after, to post notes.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -44,7 +44,7 @@ export async function callPhoneFamilyTool(name: string, args: Json, context: Too
     const r = await api("/api/internal/meetings/join", { method: "POST", body: JSON.stringify({ url, reason }) });
     if (r.error) return { text: String(r.error), isError: true };
     if (r.supported === false) {
-      return { text: "This meeting platform is not supported yet (Google Meet and Zoom are). A card in the chat says so; tell the person and end this turn." };
+      return { text: "This meeting platform is not supported yet (Google Meet is). A card in the chat says so; tell the person and end this turn." };
     }
     return { text: "A consent card is in the chat. End this turn: nothing joins until the person approves it, and they should tell the other participants first. You will get the transcript after the meeting to post a summary and action items." };
   }

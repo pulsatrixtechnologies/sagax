@@ -121,12 +121,3 @@ describe("MeetingCard Always allow (#3367)", () => {
     expect(host.querySelector("[data-always-allow]")).toBeNull();
   });
 });
-
-it("lists available providers once even on a saved Teams card with stale detail", () => {
-  mount({ meetingRequest: {
-    ...message().card!.meetingRequest!, provider: "teams", supported: false, status: "declined",
-    detail: "Microsoft Teams meetings are not supported yet; Google Meet is.",
-  } });
-  expect(host.textContent).toContain("Google Meet and Zoom");
-  expect(host.textContent?.match(/Google Meet/g)).toHaveLength(1);
-});

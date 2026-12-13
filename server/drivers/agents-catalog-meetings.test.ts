@@ -15,8 +15,3 @@ describe("agents catalog: join_meeting (experimental meeting notetaker)", () => 
     expect(names({ SAGAX_MEETINGS: "1", SAGAX_EXTERNAL_RUNTIME: "1" })).not.toContain("join_meeting");
   });
 });
-
-it("offers both supported providers to the notetaker", () => {
-  const tools = availableTools(catalogProfileFromEnv({ SAGAX_BOT_ID: "b1", SAGAX_MEETINGS: "1" }));
-  expect(tools.find(tool => tool.name === "join_meeting")?.description).toMatch(/Google Meet.*Zoom/);
-});

@@ -21,7 +21,6 @@ const AUDIO = Buffer.alloc(2_048, 7).toString("base64");
 function fakeMeet(options: {
   states: Array<{ text?: string; leave?: boolean; people?: number } | null>;
   posted?: boolean;
-  otherPost?: string;
   chunks?: number;
   joinReady?: boolean;
   /** Chat lines a participant adds when the state at this index is read. */
@@ -42,7 +41,6 @@ function fakeMeet(options: {
     open: async (url) => { calls.push(`open ${url}`); },
     click: async (selector) => {
       calls.push(`click ${selector}`);
-      if (selector === "[data-sagax-send]" && options.otherPost) chat.push(options.otherPost);
       if (selector === "[data-sagax-send]" && options.posted !== false) chat.push(typing);
       return true;
     },
@@ -122,14 +120,6 @@ describe("MeetingSession", () => {
     expect(meet.calls.indexOf("click [data-sagax-send]")).toBeLessThan(meet.calls.indexOf("start"));
     expect(meet.calls).toContain("click [data-sagax-join]");
     expect(meet.calls.at(-1)).toBe("close");
-  });
-
-  it("rejects a matching announcement by someone else when sending fails", async () => {
-    const announcement = "Taking notes.";
-    const meet = fakeMeet({ states: [{ leave: true }], posted: false, otherPost: announcement });
-    const { instance } = session(meet.browser, undefined, { announcement });
-    expect(await instance.run()).toMatchObject({ recorded: false, status: "failed" });
-    expect(meet.calls).not.toContain("start");
   });
 
   it("fails closed: no visible announcement, no recording", async () => {

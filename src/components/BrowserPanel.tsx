@@ -22,6 +22,7 @@ import { useLiveBrowserFlags } from "./BrowserPanel.tsx-parts/useLiveBrowserFlag
 import { useAddressBar } from "./BrowserPanel.tsx-parts/useAddressBar";
 import { useLiveBrowserMenu } from "./BrowserPanel.tsx-parts/useLiveBrowserMenu";
 import { followActiveUrl, shownAddress } from "@/lib/browser-page";
+import { publishOpenBrowserPage } from "@/lib/open-browser-page";
 
 interface BrowserTab { tabId: string; title: string; url: string; active: boolean }
 const RECONNECT_DELAYS = [1_000, 2_000, 4_000, 8_000, 15_000];
@@ -328,6 +329,12 @@ export function LiveBrowser({ bot, control: allowed = true, placeholder, teach =
     if (recordingNow.current && recordingViewer.current) void action({ type: "record-discard" }, recordingViewer.current).catch(() => {});
     recordingNow.current = false;
   }, [action]);
+  // The composer can attach the active page only while this window shows it.
+  useEffect(() => {
+    const active = tabs.find((tab) => tab.active);
+    publishOpenBrowserPage(active ? { url: active.url, title: active.title } : null);
+  }, [tabs]);
+  useEffect(() => () => publishOpenBrowserPage(null), []);
   const startRecording = async () => {
     setTeachNote(""); setError("");
     try {

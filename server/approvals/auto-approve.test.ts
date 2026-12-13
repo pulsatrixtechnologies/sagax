@@ -102,6 +102,11 @@ describe("autoVerdict", () => {
     expect(autoVerdict("full", "Read", { ownFilesRead: true }).source).toBe("own-files");
     expect(autoVerdict("ask", "Bash", { ownFilesRead: false })).toEqual({ approve: null, source: "no-grant" });
   });
+  it("keeps an organization rule in front of a read of files already attached to this chat", () => {
+    expect(autoVerdict("ask", "Bash", { ownFilesRead: true, customRule: { behavior: "ask", id: "orule_harbor" } })).toEqual({ approve: null, source: "custom-rule-ask" });
+    expect(autoVerdict("full", "Read", { ownFilesRead: true, customRule: { behavior: "deny", id: "orule_harbor" } })).toEqual({ approve: null, source: "custom-rule-deny" });
+    expect(autoVerdict("auto", "Bash", { ownFilesRead: true, customRule: { behavior: "ask", id: "person_harbor" } }).approve).toBeNull();
+  });
   it("a send the person saved with Always allow runs; without it the outbound card stays (2026-11-06)", () => {
     for (const mode of ["ask", "edits", "auto", "custom"] as const) {
       expect(autoVerdict(mode, "mcp__composio__GMAIL_SEND_DRAFT", { commandAllowed: true }).source).toBe("command-allowlist");

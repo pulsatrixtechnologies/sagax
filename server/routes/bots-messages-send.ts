@@ -14,7 +14,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { Message } from "../store.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
 import { approvalModeFor } from "../../shared/approval-mode.ts";
-import { promptWithDataContext } from "../../shared/data-context.ts";
+import { browserPageForSend, questionWithBrowserPage } from "../attached-browser-page.ts";
 import { isBusySendRequest } from "../../shared/parallel-tasks.ts";
 import { isStopIntent } from "../../shared/stop-intent.ts";
 import { PERSON_STOP_TOOL_OUTPUT } from "../threads/subagent-cleanup.ts";
@@ -103,6 +103,7 @@ async function runSequencedBotSend(input: {
   bot: any;
   busyMode: BusySendRequest;
   dataContext: any;
+  browserPageBlock?: string;
   guarded: boolean;
   replyTo: ReplyTarget | undefined;
   sendId: string | undefined;
@@ -147,7 +148,7 @@ async function runSequencedBotSend(input: {
   stoppingThreads: any;
 }): Promise<any> {
   const {
-    auth, body, bot, busyMode, dataContext, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall, spokenLine,
+    auth, body, bot, busyMode, dataContext, browserPageBlock, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall, spokenLine,
     store, messageSender, cfg, threadBusy,
     IDENTITY, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
     activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
@@ -271,7 +272,7 @@ async function runSequencedBotSend(input: {
       replyToId: replyTo?.id,
       sendId,
       ...(dataContext ? { dataContext } : {}),
-      prompt: promptWithReply(promptWithDataContext(text, dataContext), replyTo, cfg.profile?.name?.trim() || "User"),
+      prompt: promptWithReply(questionWithBrowserPage(text, dataContext, browserPageBlock), replyTo, cfg.profile?.name?.trim() || "User"),
       sender: messageSender(auth),
       trigger,
       speaker: speakerFor(auth),
@@ -288,6 +289,7 @@ async function runSequencedBotSend(input: {
       botId: bot.id, threadId, text, replyTo, sendId, sender: messageSender(auth), trigger,
       speaker: speakerFor(auth), principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth,
       ...(voiceCall ? { voiceCall } : {}),
+      ...(browserPageBlock ? { browserPageBlock } : {}),
     });
     // a call request past the bot's parallel limit waits in the queue
     return callMode ? parallelOrWait(start, () => queueAfter("capacity")) : start();
@@ -339,7 +341,7 @@ async function runSequencedBotSend(input: {
     };
     if (busyAdmission.action === "steer" && instance?.adapter.steer) {
       // The pictures go as native input, their tags out of the words (acceptDirectSend does the same).
-      const words = promptWithReply(promptWithDataContext(resolvedAttachments.text, dataContext), replyTo, cfg.profile?.name?.trim() || "User");
+      const words = promptWithReply(questionWithBrowserPage(resolvedAttachments.text, dataContext, browserPageBlock), replyTo, cfg.profile?.name?.trim() || "User");
       if (routable) routableSteers.open(steerId, { botId: bot.id, threadId, text, context: routeContext });
       steered = await instance.adapter
         .steer(threadId, voiceCallSteerPrompt(routable ? orchestratedSteerText(steerId, words) : words, voiceCall), { steerId, ...(resolvedAttachments.images.length > 0 ? { images: resolvedAttachments.images } : {}) })
@@ -364,7 +366,7 @@ async function runSequencedBotSend(input: {
         // they were written into ended first, so they start the
         // next one (a phone has no composer to resend from).
         if (voiceCall) {
-          return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext);
+          return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
         }
         throw Object.assign(
           new Error("the running turn ended before the steered message could be recorded"),
@@ -415,7 +417,7 @@ async function runSequencedBotSend(input: {
     }
     routableSteers.drop(steerId);
     if (!current.busy) {
-      return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext);
+      return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
     }
     // Auto, and the running turn cannot take the words live (this
     // engine cannot steer, or the steer was refused): the server
@@ -427,8 +429,8 @@ async function runSequencedBotSend(input: {
       const after = store.projectBotForTask(bot.id, threadId);
       if (!after || !store.taskByThread(bot.id, threadId)) throw Object.assign(new Error("the target task no longer exists"), { status: 409 });
       // the running turn ended while the model answered: a plain turn
-      if (!after.busy) return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext);
-      if (decided.mode === "parallel") return startParallelTask({ botId: bot.id, threadId, text, ...routeContext });
+      if (!after.busy) return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
+      if (decided.mode === "parallel") return startParallelTask({ botId: bot.id, threadId, text, ...routeContext, ...(browserPageBlock ? { browserPageBlock } : {}) });
     }
     // 2026-10-28: the person's words never wait for the whole turn.
     // The running turn stops at its next safe point (the end of its
@@ -443,7 +445,7 @@ async function runSequencedBotSend(input: {
       && (auth.kind === "session" || DESKTOP_MANAGED || IDENTITY.kind !== "perspicax")
       && !store.taskByThread(bot.id, threadId)?.routineRunId && !store.groupByThread(threadId)
       && orgJoinsRunningTurn(current, threadId, speakerFor(auth));
-    const words = promptWithReply(promptWithDataContext(text, dataContext), replyTo, cfg.profile?.name?.trim() || "User");
+    const words = promptWithReply(questionWithBrowserPage(text, dataContext, browserPageBlock), replyTo, cfg.profile?.name?.trim() || "User");
     const queued = queueSteeredMessage(current.id, threadId, text, {
       replyToId: replyTo?.id,
       sendId,
@@ -464,7 +466,7 @@ async function runSequencedBotSend(input: {
   // receipt said "started" for words the person chose to park. The same
   // decision the seam makes, made here: the words wait in the queue.
   if (parksBehindCoordination(bot.id, threadId)) return queueAfter();
-  return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext);
+  return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
 }
 
 async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteContext): Promise<typeof PASS | void> {
@@ -767,6 +769,12 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
       confirmStop(threadId, stoppedTurnId);
       return json(res, 200, { ok: true, threadId, stopped: true, message });
     }
+    // After stop: a refused page must not start a goal, and "stop" still stops.
+    const pageDecision = browserPageForSend({
+      guarded, pressed: Boolean(press), goal: body.mode === "goal" || solo.kind === "start", page: body.browserPage,
+    });
+    if (pageDecision.error) return json(res, 400, { error: pageDecision.error });
+    const browserPageBlock = pageDecision.block;
     if (pressKey) widgetPressesInFlight.set(pressKey, sendId);
     // #1372: the goal starts only now, after every refusal above; a send
     // refused below puts back what was there. A person writing again in a
@@ -789,7 +797,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           return prepared.mark;
         };
         const result = await runSequencedBotSend({
-          auth, body, bot, busyMode, dataContext, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall,
+          auth, body, bot, busyMode, dataContext, browserPageBlock, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall,
           spokenLine: !guarded && isSpokenCallSend(parsedVoiceCall ?? undefined),
           store, messageSender, cfg, threadBusy,
           IDENTITY, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
@@ -821,7 +829,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     }
     // a correction into the running turn (steer, queued into it) counts for Prompter
     recordMastery(masterySendFacts({ threadId, text, steered: busyMode === "steer" && (receipt as { queued?: unknown }).queued === true }, person));
-    return json(res, 202, receipt);
+    return json(res, 202, browserPageBlock && receipt && typeof receipt === "object" ? { ...receipt, page: true } : receipt);
   }
   return PASS;
 }

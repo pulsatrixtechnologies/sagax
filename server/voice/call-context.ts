@@ -1,5 +1,9 @@
 import type { Message } from "../store.ts";
-import type { LiveHistoryMessage } from "./live-call.ts";
+
+export interface LiveHistoryMessage {
+  role: "user" | "assistant";
+  text: string;
+}
 
 export type HistoryRow = Pick<Message, "role" | "kind" | "text" | "call" | "callId" | "outbound" | "sender" | "requestMessageId"> & { id?: string };
 export interface HistoryScope {

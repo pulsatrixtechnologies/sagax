@@ -1366,14 +1366,14 @@ describe("structured tool execution boundaries", () => {
       .toMatchObject({ content: text, reasoning_content: "Synthetic reasoning." });
   });
 
-  it("stops at 200 tool calls in one turn without running the batch that crosses it", async () => {
+  it("stops at a configured 200 tool calls in one turn without running the batch that crosses it", async () => {
     // The turn's total is separate from the 32-per-reply bound.
     const f = await fixture((_body, response, round) => sse(response, [chunk({
       tool_calls: Array.from({ length: 25 }, (_, index) => ({
         ...toolCall("audit_write", `{"name":"r${round}","value":"${index}"}`, `call_${round}_${index}`), index,
       })),
     }, "tool_calls")]));
-    await f.start({ approvalMode: "full" });
+    await f.start({ approvalMode: "full", maxReplyActions: 200 });
     expect(await f.completed()).toMatchObject({ ok: false, stopReason: "error" });
     // Eight replies of 25 ran (exactly 200); the ninth would pass 200, so none of it ran.
     expect(f.requests).toHaveLength(9);
@@ -1381,6 +1381,17 @@ describe("structured tool execution boundaries", () => {
     expect(f.recorder.events.filter((event) => event.type === "runtime.error")).toEqual([expect.objectContaining({
       message: "Stopped after 200 tool calls without a final answer. The steps so far already ran, so ask only for what's left.",
     })]);
+  });
+
+  it("runs past 200 tool calls when the action setting is blank", async () => {
+    const f = await fixture((_body, response, round) => round <= 9 ? sse(response, [chunk({
+      tool_calls: Array.from({ length: 25 }, (_, index) => ({
+        ...toolCall("audit_write", `{"name":"r${round}","value":"${index}"}`, `call_${round}_${index}`), index,
+      })),
+    }, "tool_calls")]) : answer(response));
+    await f.start({ approvalMode: "full" });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.effects()).toHaveLength(225);
   });
 
   it("keeps Grok's native log small on a long turn with large tool results", async () => {

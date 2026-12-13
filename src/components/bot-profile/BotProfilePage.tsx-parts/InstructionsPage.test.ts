@@ -98,7 +98,8 @@ const SKILLS: SkillsAnswer = {
 const skillText = "---\nname: weekly-report\ndescription: Writes the weekly report.\n---\n" + "Check each item.\n".repeat(120) + "Last step.";
 const request = vi.fn(async (path: string, _init?: RequestInit): Promise<unknown> => {
   if (path.endsWith("/skills/weekly-report")) return { text: skillText, editable: true, files: [], warnings: [], source: "taught" };
-  if (path === `/api/bots/${bot.id}/skills`) return SKILLS;
+  // The listing names the open conversation, whose use counts the rows show.
+  if (path.split("?")[0] === `/api/bots/${bot.id}/skills`) return SKILLS;
   if (path === `/api/bots/${bot.id}/soul`) return { soul: bot.soul, revision: "1", bytes: 10, limit: 24000, file: "SOUL.md", drift: false };
   return {};
 });
@@ -335,7 +336,8 @@ describe("extension review in Skills", () => {
     expect(add?.textContent).toContain("Add 2 skills");
     await press(add, "Add");
     expect(uploads()).toEqual([uploads()[0], { ...uploads()[0], mode: "install" }]);
-    expect(request.mock.calls.at(-1)?.[0]).toBe(`/api/bots/${bot.id}/skills`);
+    // The refresh after the install is the listing of the open conversation.
+    expect(request.mock.calls.at(-1)?.[0]).toBe(`/api/bots/${bot.id}/skills?threadId=${bot.threadId}`);
     expect(q("[data-extension-pending]")).toBeNull();
     expect(modal()).toBeNull();
   });

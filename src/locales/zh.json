@@ -2575,5 +2575,12 @@
   "routines.shareRuns": "受邀者可以查看运行记录并启动此例程。",
   "providers.account.remaining": "剩余 {percent}%",
   "providers.account.noBalance": "余额未知",
-  "chat.step.noProgress": "已连接，但没有新输出"
+  "chat.step.noProgress": "已连接，但没有新输出",
+  "botPanel.skills.uses": "使用次数：{count}",
+  "botPanel.skills.workRules": "工作规则",
+  "botPanel.skills.editors": "可以编辑这些技能的其他机器人",
+  "botPanel.skills.noPeers": "无",
+  "botPanel.skills.myPeers": "我已连接的机器人",
+  "botPanel.skills.actions": "每次回复的操作次数",
+  "botPanel.skills.unlimited": "无限制"
 }

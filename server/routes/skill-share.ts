@@ -3,6 +3,7 @@
 // installation and needs skills.library (or the solo computer owner).
 import { z } from "zod";
 
+import type { AnonymizeNames } from "../feedback/anonymize.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import {
   sharePrivateSkillToMe,
@@ -23,6 +24,7 @@ const unshareBody = z.object({
 
 export function createSkillShareRoutes(deps: {
   enabled: () => boolean;
+  privateNames?: () => AnonymizeNames;
   bot: (id: string) => ShareBotRef | null;
   botsOfPerson: (person: string | null) => ShareBotRef[];
   allBots: () => ShareBotRef[];
@@ -57,6 +59,7 @@ export function createSkillShareRoutes(deps: {
           const person = deps.person(auth);
           if (!person) return json(res, 403, { error: "Sign in to share a skill into your own library." });
           const result = sharePrivateSkillToMe({
+            privateNames: deps.privateNames,
             author,
             bots: deps.botsOfPerson(person),
             name,
@@ -68,6 +71,7 @@ export function createSkillShareRoutes(deps: {
         const orgRefusal = deps.mayShareOrganization(auth);
         if (orgRefusal) return json(res, orgRefusal.status, orgRefusal.body);
         const result = sharePrivateSkillToOrganization({
+          privateNames: deps.privateNames,
           author,
           bots: deps.allBots(),
           name,

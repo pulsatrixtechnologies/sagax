@@ -13511,7 +13511,23 @@ ROUTES.push(createPersonalSkillRoutes({
     assignedSkills: bot.assignedSkills
   }))
 }));
+function privateNames() {
+  const { name: ownerName, computerName } = computerOwnerFields();
+  let osUser = "";
+  try { osUser = userInfo().username; } catch { /* no passwd entry */ }
+  return {
+    people: [
+      ownerName,
+      ...principals.list().flatMap((person) => [personDisplayName(person), person.name, person.login, person.email?.split("@")[0]]),
+    ].filter((name): name is string => typeof name === "string" && Boolean(name.trim()) && name !== "Owner"),
+    orgs: [process.env.SAGAX_ORG_NAME?.trim() ?? ""].filter(Boolean),
+    bots: store.bots.map((bot) => bot.name),
+    hosts: [computerName, computerName.replace(/\.local$/i, "")].filter(Boolean),
+    other: [osUser].filter(Boolean),
+  };
+}
 ROUTES.push(createSkillShareRoutes({
+  privateNames,
   enabled: () => skillsLibraryEnabled(cfg),
   bot: (id) => {
     const bot = store.bot(id);
@@ -33096,6 +33112,8 @@ const orgBotsDeps: BotsDeps = {
       ...(source.loopGuard !== undefined ? { loopGuard: source.loopGuard } : {}),
       ...(storedTeamMemorySharing(source) ? { teamMemorySharing: "private" as const } : {}),
       ...(source.memoryUpkeep !== undefined ? { memoryUpkeep: source.memoryUpkeep } : {}),
+      ...(source.skillEditors !== undefined ? { skillEditors: source.skillEditors } : {}),
+      ...(source.maxReplyActions !== undefined ? { maxReplyActions: source.maxReplyActions } : {}),
       ...(source.skillLearning !== undefined ? { skillLearning: source.skillLearning } : {}),
       ...(source.builtinPlugins !== undefined ? { builtinPlugins: { ...source.builtinPlugins } } : {}),
       ...(source.products !== undefined ? { products: { ...source.products } } : {}),
@@ -36112,21 +36130,7 @@ const feedbackService = createFeedbackService({
   dataDir: DATA_DIR,
   store,
   config: () => readFeedbackConfig(DATA_DIR),
-  names: () => {
-    const { name: ownerName, computerName } = computerOwnerFields();
-    let osUser = "";
-    try { osUser = userInfo().username; } catch { /* no passwd entry */ }
-    return {
-      people: [
-        ownerName,
-        ...principals.list().flatMap((person) => [personDisplayName(person), person.name, person.login, person.email?.split("@")[0]]),
-      ].filter((name): name is string => typeof name === "string" && Boolean(name.trim()) && name !== "Owner"),
-      orgs: [process.env.SAGAX_ORG_NAME?.trim() ?? ""].filter(Boolean),
-      bots: store.bots.map((bot) => bot.name),
-      hosts: [computerName, computerName.replace(/\.local$/i, "")].filter(Boolean),
-      other: [osUser].filter(Boolean),
-    };
-  },
+  names: privateNames,
   engine: (botId) => {
     const bot = store.bot(botId);
     if (!bot) return {};

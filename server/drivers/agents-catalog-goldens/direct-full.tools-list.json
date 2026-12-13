@@ -4014,7 +4014,7 @@
     },
     {
       "name": "skill_manage",
-      "description": "Submit a new or updated reusable SKILL.md. Never update unless the user explicitly asked to revise that named skill. If the result is pending, a create stays inactive and an update leaves the current version unchanged. Your own routines, skills, profile or model change at once (the person sees an Undo); another bot's change may wait for confirmation. If applied, carry on; only a pending result ends the turn. Never claim success without an applied result.",
+      "description": "Submit SKILL.md. Update only a named skill the user explicitly asked to revise. Pending changes stay inactive. Your own routines, skills, profile or model change at once (the person sees an Undo); another bot's change may wait for confirmation. If applied, carry on; only a pending result ends the turn. Never claim success without an applied result.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -4027,9 +4027,13 @@
             ],
             "description": "Create a uniquely named skill, or update one existing learned skill."
           },
+          "target_bot_id": {
+            "type": "string",
+            "description": "Peer bot ID for an authorized update only."
+          },
           "skill_name": {
             "type": "string",
-            "description": "Required for update: the exact existing name from skills_list. Omit for create."
+            "description": "Update only: exact skill name (required)."
           },
           "skill_md": {
             "type": "string",

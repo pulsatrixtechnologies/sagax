@@ -184,7 +184,7 @@ export const DEF_SKILLS_LIST = {
 export const DEF_SKILL_MANAGE = {
     name: "skill_manage",
     description:
-      "Submit a new or updated reusable SKILL.md. Never update unless the user explicitly asked to revise that named skill. If the result is pending, a create stays inactive and an update leaves the current version unchanged." + SELF_CHANGE_OUTCOME,
+      "Submit SKILL.md. Update only a named skill the user explicitly asked to revise. Pending changes stay inactive." + SELF_CHANGE_OUTCOME,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -194,9 +194,10 @@ export const DEF_SKILL_MANAGE = {
           enum: ["create", "update"],
           description: "Create a uniquely named skill, or update one existing learned skill.",
         },
+        target_bot_id: { type: "string", description: "Peer bot ID for an authorized update only." },
         skill_name: {
           type: "string",
-          description: "Required for update: the exact existing name from skills_list. Omit for create.",
+          description: "Update only: exact skill name (required).",
         },
         skill_md: {
           type: "string",
@@ -487,6 +488,7 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
         fromBotId: BOT_ID,
         fromThreadId: THREAD_ID,
         action: args.action,
+        target_bot_id: args.target_bot_id,
         skill_name: skillName || undefined,
         skill_md: skillMd,
         gist: typeof args.gist === "string" ? args.gist : undefined,

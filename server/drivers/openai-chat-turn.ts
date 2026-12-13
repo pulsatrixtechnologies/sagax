@@ -29,7 +29,6 @@ import {
   MAX_CHAT_ROUNDS,
   MAX_DELIVERED_THREADS,
   MAX_MODEL_SWITCHES,
-  MAX_TURN_TOOL_CALLS,
   CORRECTIVE_ROUND,
   NUDGE_ANNOUNCED_ACTION,
   TEXT_ONLY_SCREENSHOT_NOTE,
@@ -707,7 +706,9 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
         seenCalls.add(call.id);
       }
       // The whole batch is refused before any of it runs.
-      if (seenCalls.size > MAX_TURN_TOOL_CALLS) throw new ChatProtocolError(stoppedAfter(`${MAX_TURN_TOOL_CALLS} tool calls`));
+      if (turn.maxReplyActions != null && seenCalls.size > turn.maxReplyActions) {
+        throw new ChatProtocolError(stoppedAfter(`${turn.maxReplyActions} tool calls`));
+      }
       messages.push({ ...assistantReply(completion, completion.text || null), tool_calls: completion.toolCalls });
       cutOffs = 0;
       // A failure stays pending only until the bot runs tools again: one that went on to use more tools has read the error

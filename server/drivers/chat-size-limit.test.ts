@@ -364,9 +364,9 @@ process.stdin.on("data", (chunk) => {
     forgetTightChatWindow("window-core");
   });
 
-  // The tight-window fallback measures the list the turn arrives with: a short list (openai-chat-tool-list.ts) can be
-  // wider than that list, the prompts and the guides naming tools it leaves to a search. A window that fits the
-  // original pins must not lose them.
+  // D-20261206-089: since D-20261212-010 a local turn searches for guide-only tools.
+  // Name both tools in the prompt so the first list still exceeds the fold
+  // and the fallback has to restore the original pins.
   it("keeps the original pins when the tight window falls back from a short list wider than the fold", async () => {
     forgetTightChatWindow("window-pins");
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
@@ -376,8 +376,8 @@ process.stdin.on("data", (chunk) => {
     const seen = join(dir, "seen.txt");
     writeFileSync(seen, "");
     const script = join(dir, "agents.mjs");
-    // The old 1 kB guide fit easily and the empty history hid any trimming.
-    // This guide alone crosses the fold, and adding history would exceed the window.
+    // The old 1 kB description fit easily and the empty history hid any trimming.
+    // This description alone crosses the fold, and adding history would exceed the window.
     const catalog = (names: string[]) => names.map((name) => ({
       name, description: "d".repeat(name === "run_with_engine" ? 20_000 : 1_000), inputSchema: { type: "object", properties: {}, additionalProperties: false },
     }));
@@ -408,7 +408,7 @@ process.stdin.on("data", (chunk) => {
   }
 });
 `);
-    // A window that cannot hold the short list (the guides alone push it past the fold) but holds the original pins.
+    // A window that cannot hold the short list (run_with_engine alone pushes it past the fold) but holds the original pins.
     const announced = 6_000;
     const f = await provider(
       (bytes) => bytes > announced * 4 ? { status: 400, body: '{"error":{"code":"context_length_exceeded","message":"past the window"}}' } : null,
@@ -420,7 +420,7 @@ process.stdin.on("data", (chunk) => {
       threadId: "window-pins",
       text: "Reply with one word.",
       images: [],
-      system: "Fixture system prompt.",
+      system: "Use run_with_engine and start_thread when needed.",
       contextWindow: announced,
       compactPrompt: { agents: { core: "default", pinned: ["send_status", "task_list"] }, pinned: {} },
       integrations: { agents: { command: process.execPath, args: [script], env: { SEEN: seen, SAGAX_BOT_ID: "bot-fresh" } } },

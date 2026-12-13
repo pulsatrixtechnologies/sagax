@@ -29,23 +29,6 @@ export interface SkillRequestCardData {
   /** An update that applied without a person: the SKILL.md it replaced, so
    * Undo can put it back while the skill is unchanged since. */
   previous?: { preview: string; source: string };
-  /** Several installs already waiting on approval, settled by this one card. */
-  batch?: SkillBatchCardItem[];
-}
-
-export type SkillBatchOutcome = "installed" | "refused" | "failed" | "waiting";
-
-export interface SkillBatchCardItem {
-  stagedId: string;
-  name: string;
-  action: SkillRequestAction;
-  gist: string;
-  source?: string;
-  preview?: string;
-  sha256?: string;
-  warnings?: string[];
-  outcome?: SkillBatchOutcome;
-  detail?: string;
 }
 
 /** The hash a current client may echo after it displayed the complete

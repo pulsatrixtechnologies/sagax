@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { consoleItems, consolePerson, type ConsoleAccess } from "./console-items.ts";
 import { recordSources } from "./record-format.ts";
@@ -25,7 +25,7 @@ it("copies only personal notes once, preserves tags, quotes and collection order
       "collections/c": { id: "c", scope: "me", title: "Reading", items: [{ rank: 1, note_scope: "me", note_id: "n" }] },
     };
     const access: ConsoleAccess = {
-      issuer: "https://example.test", linked: () => true,
+      issuer: "https://example.test", linked: () => true, mirror: { push: vi.fn(), forget: vi.fn() },
       client: { async call(person, method, path) {
         if (person !== "pr_ada" || method !== "GET") throw new Error("wrong caller");
         const name = path.replace("/api/v1/memory/read/", "");
@@ -45,7 +45,6 @@ it("copies only personal notes once, preserves tags, quotes and collection order
     const manual = records.read("documents/manual")!;
     expect(manual.tags).toEqual(["work"]);
     expect(recordSources(manual.doc)[0]!.quote).toBe(content);
-    // Whole records stay local. The route wiring test covers the old mirror boundary.
     await migration.undo();
     expect(records.list()).toEqual([]);
   } finally { rmSync(root, { recursive: true, force: true }); }

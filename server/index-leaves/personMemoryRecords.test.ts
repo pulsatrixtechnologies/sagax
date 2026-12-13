@@ -171,21 +171,50 @@ describe("a personal server", () => {
   });
 });
 
-it("keeps manual edits of imported records out of the legacy console mirror", async () => {
+// Manual edits now copy the full record, including imported sources, to the saver alone.
+it.each([
+  ["me", "people/me"], ["group", "groups/ada-s-room"], ["document", "documents/ada-quote-pdf"],
+  ["person", "people/cleo-supplier"], ["company", "companies/my-organization"],
+  ["project", ""], ["decision", ""], ["promise", ""],
+])("mirrors manual %s saves only to the saver's linked personal space", async (kind, importedId) => {
   const mirror = { push: vi.fn(), forget: vi.fn() };
   const issuer = "https://example.test";
-  const access = { issuer, linked: () => true, client: { call: vi.fn() }, mirror };
+  let linked = false;
+  const access = { issuer, linked: () => linked, client: { call: vi.fn() }, mirror };
   const { call } = host(true, rooms(), access);
   const ada = session("pr_ada");
   if (ada.kind !== "session") throw new Error("expected a session");
   Object.assign(ada.session, { idp: { sub: "ada", iss: issuer } });
   await call(ada, "POST", BASE + "/migration", { action: "run" });
-  for (const id of ["people/me", "groups/ada-s-room", "documents/ada-quote-pdf"]) {
-    const { text, hash } = (await call(ada, "GET", BASE + "/record?id=" + id)).body.record;
-    expect((await call(ada, "PUT", BASE + "/record", { id, text: text.replace("## Facts", "Edited\n\n## Facts"), expectedHash: hash })).status).toBe(200);
-  }
+  const route = BASE + "/record";
+  const initial = importedId
+    ? await call(ada, "GET", route + "?id=" + importedId)
+    : await call(ada, "POST", route, { kind, title: "Example" });
+  const { id, text, hash } = initial.body.record;
+  const edit = async (previous: string, expectedHash: string) => {
+    const result = await call(ada, "PUT", route, {
+      id, text: previous.replace("## Facts", "Edited\n\n## Facts"), expectedHash,
+    });
+    expect(result.status).toBe(200);
+    return result.body.record;
+  };
+  const local = await edit(text, hash);
   expect(mirror.push).not.toHaveBeenCalled();
   expect(mirror.forget).not.toHaveBeenCalled();
+  expect(access.client.call).not.toHaveBeenCalled();
+
+  linked = true;
+  const saved = await edit(local.text, local.hash);
+  const corrected = await edit(saved.text, saved.hash);
+  const key = "record:" + id;
+  expect(mirror.push.mock.calls).toEqual([saved, corrected].map((record) => [
+    "pr_ada", key, {
+      scope: "me", topic: "sagax-records", title: record.title, body: record.text,
+      tags: expect.arrayContaining(["source:sagax", "kind:" + kind]),
+    },
+  ]));
+  expect((await call(ada, "DELETE", route + "?id=" + id)).status).toBe(200);
+  expect(mirror.forget.mock.calls).toEqual([["pr_ada", key]]);
 });
 
 it("imports the signed-in local operator's own console notes only with a matching session", async () => {
@@ -193,12 +222,14 @@ it("imports the signed-in local operator's own console notes only with a matchin
   const client = { call: vi.fn(async (_id: string, _method: string, path: string) => ({
     ok: true as const, status: 200, body: path.endsWith("/tree") ? { tiers: [] } : { collections: [] },
   })) };
-  const { call } = host(true, rooms(), { issuer, linked: () => true, client });
+  const mirror = { push: vi.fn(), forget: vi.fn() };
+  const { call } = host(true, rooms(), { issuer, linked: () => true, client, mirror });
   await call(OPERATOR, "POST", BASE + "/migration", { action: "run" });
   expect(client.call).not.toHaveBeenCalled();
   const auth = session(LOCAL);
   if (auth.kind !== "session") throw new Error("expected a session");
   Object.assign(auth.session, { idp: { sub: "local", iss: issuer } });
   await call(auth, "POST", BASE + "/migration", { action: "run" });
+  expect(mirror.push).not.toHaveBeenCalled();
   expect(client.call).toHaveBeenCalledWith(LOCAL, "GET", "/api/v1/memory/read/tree");
 });

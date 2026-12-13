@@ -120,7 +120,8 @@ it("keeps the draft through permission pages, refusal and retry, with no entry w
     expect(document.activeElement?.textContent).toContain("Pick from another app");
     click("Pick from another app", "pick");
     draw({ ...base, state: "before" });
-    expect(host.textContent).toContain("reads nothing");
+    // The guide now explains when a bot can control the Mac, even if picking is available.
+    expect(host.textContent).toContain("see your screen and control this Mac when you ask");
     click("Later", "dismiss");
     click("Allow", "allow");
     draw({ ...base, state: "accessibility", list: "deviceControl" });

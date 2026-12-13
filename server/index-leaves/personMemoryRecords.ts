@@ -3,7 +3,7 @@
  * hold for them (About me, what their bots saved, their organization's
  * notes, their groups' memory, their Library) and their own bots' notes.
  * Everything here is read for one person, the one behind the request. */
-import { consoleItems, consolePerson, type ConsoleAccess } from "../person-memory/console-items.ts";
+import { consoleItems, consolePerson, consoleWriter, type ConsoleAccess } from "../person-memory/console-items.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { readGroupMemory, groupMemorySupported } from "../memory/group-memory.ts";
 import { parseTopicHeader } from "../memory/memory-topics.ts";
@@ -41,6 +41,7 @@ function botNotes(host: Host, owner: MemoryOwner): BotNoteFile[] {
 }
 
 export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (threadId: string, auth: RequestAuth) => Promise<ThreadFile[]>, access?: ConsoleAccess): void {
+  const mirror = access && consoleWriter(access);
   const consoleOwner = (owner: MemoryOwner, auth: RequestAuth) =>
     consolePerson(access, auth, { person: owner.person ?? key(getHost().localPrincipalId()) });
   const today = () => getHost().memoryDate();
@@ -60,7 +61,10 @@ export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (thre
     notes: (owner) => botNotes(getHost(), owner),
     noteText: (owner, botId, path) => (ownBots(getHost(), owner).some((bot) => bot.id === botId) ? noteText(getHost(), botId, path) : ""),
     otherSources: (owner, auth) => consoleOwner(owner, auth) ? ["console"] : [],
-    // Only the original stores mirror writes. Records combine private sources.
+    changed: (memory, auth, paths) => {
+      const who = consoleOwner(memory.owner, auth);
+      if (who) mirror?.(who, memory.records, paths);
+    },
     legacy: (owner, auth) => {
       const host = getHost();
       const principal = owner.person ?? host.localPrincipalId();

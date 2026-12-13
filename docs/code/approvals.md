@@ -724,6 +724,15 @@ every card. Covered by `src/components/ChatView.pinned-once.dom.test.ts`
 
 ## Today inbox
 
+The Inbox tray and the pinned card group repeated questions. Expand a
+group to see the individual requests. A move and its reverse stay separate
+because they ask for different actions.
+
+| Surface | Light theme | Dark theme |
+| --- | --- | --- |
+| Inbox tray | [Collapsed](../screenshots/waiting-card-groups/fr-light-tray-closed.png) / [Expanded](../screenshots/waiting-card-groups/fr-light-tray-open.png) | [Collapsed](../screenshots/waiting-card-groups/fr-dark-tray-closed.png) / [Expanded](../screenshots/waiting-card-groups/fr-dark-tray-open.png) |
+| Pinned card | [Collapsed](../screenshots/waiting-card-groups/fr-light-pinned-closed.png) / [Expanded](../screenshots/waiting-card-groups/fr-light-pinned-open.png) | [Collapsed](../screenshots/waiting-card-groups/fr-dark-pinned-closed.png) / [Expanded](../screenshots/waiting-card-groups/fr-dark-pinned-open.png) |
+
 `GET /api/approvals` lists the open requests the signed-in person can answer.
 On the desktop and the web the Inbox is a tray at the sidebar's bell
 (`src/components/approvals/InboxTray.tsx`, state in `src/lib/inbox-tray.ts`,

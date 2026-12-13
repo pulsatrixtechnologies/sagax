@@ -85,3 +85,10 @@ describe("the chat view in a side thread", () => {
     expect(markup).not.toContain("data-side-chat");
   });
 });
+
+it("keeps the chat controls on one row in narrow columns", () => {
+  const markup = renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, threadId: "main", messages: [] } }));
+  const controls = markup.match(/data-chathead-controls[^>]*class="([^"]+)"/)?.[1];
+  expect(controls).toContain("shrink-0");
+  expect(controls).not.toContain("flex-wrap");
+});

@@ -266,7 +266,9 @@ const SSE_HEARTBEAT_FRAME = `: keepalive\n\ndata: ${JSON.stringify({ kind: "ping
 
 const heartbeats = new Map<number, { timer: ReturnType<typeof setInterval>; ticks: Set<() => void> }>();
 
-export function subscribeHeartbeat(everyMs: number, tick: () => void): () => void {
+export function subscribeHeartbeat(delayMs: number, tick: () => void): () => void {
+  // Node substitutes a 1 ms timer for out-of-range delays.
+  const everyMs = delayMs >= 1 && delayMs <= 2_147_483_647 ? Math.floor(delayMs) : 15_000;
   let group = heartbeats.get(everyMs);
   if (!group) {
     const ticks = new Set<() => void>();

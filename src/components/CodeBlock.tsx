@@ -189,7 +189,9 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
     return { __html: decorateCodeLines(html, marks) };
   }, [html, markKey]);
   const { state: copied, copy } = useCopyFeedback(code);
-  const [wrapLines, setWrapLines] = useState(false);
+  const lineCount = countLines(code);
+  const [wrapOverride, setWrapOverride] = useState<boolean>();
+  const wrapLines = wrapOverride ?? (lineCount === 1 && code.length > 80);
   const [expanded, setExpanded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const foldBody = useRef<HTMLDivElement>(null);
@@ -234,7 +236,6 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
   };
 
   const displayLanguage = getLanguageDisplayName(lang);
-  const lineCount = countLines(code);
   const marks = useMemo(() => new Set(markKey ? markKey.split(",").map(Number) : []), [markKey]);
   const lines = lineCount === 0 ? [] : code.split(/\r\n|\r|\n/);
   // a long output folds to its first screenful
@@ -274,7 +275,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
         <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
           <button
             type="button"
-            onClick={() => setWrapLines((w) => !w)}
+            onClick={() => setWrapOverride(!wrapLines)}
             className={cn(CODE_ACTION, wrapLines ? "bg-accent/15 font-medium text-accent" : "text-ink-secondary hover:bg-raised hover:text-ink")}
             title={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
             aria-label={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}

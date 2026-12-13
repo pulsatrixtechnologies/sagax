@@ -47,3 +47,10 @@ describe("code fence row spacing", () => {
     expect(hash("alpha")).not.toBe(hash("beta"));
   });
 });
+
+it("starts wrapped only for a single line longer than 80 characters", () => {
+  const render = (code: string) => renderToStaticMarkup(createElement(CodeBlock, { code, lang: "text" }));
+  expect(render("x".repeat(81))).toContain("is-wrap");
+  expect(render("x".repeat(80))).not.toContain("is-wrap");
+  expect(render("x".repeat(81) + "\ny")).not.toContain("is-wrap");
+});

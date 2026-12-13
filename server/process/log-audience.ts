@@ -1,6 +1,9 @@
-import type { LogLine } from "./server-log-ring.ts";
+import type { LogLine, ServerLogRing } from "./server-log-ring.ts";
 
 type RoomReadable = (threadId: string, person: string, probing?: boolean) => boolean | "private" | undefined;
+
+const uuid = /[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/gi;
+const generatedId = new RegExp(`^(?:${uuid.source}|[a-f0-9]{8})$`, "i");
 
 // The persisted ring holds the tag separately. Older writers also used
 // positional ids. Never resolve a prefix by guessing which thread it meant.
@@ -39,9 +42,12 @@ function logThreads({ area, message }: LogLine): string[] | null {
   if (area === "voice-latency" || (area === "live" && message.startsWith("call ended "))
     || ((area === "acp" || area === "codex") && message.includes("turn failed:"))
     || (!ids.length && /^bot=\S+ (?:refused:|thread model |text=)/.test(message))) return null;
-  // Explicit keys in structured diagnostics still require a live reference.
-  for (const match of message.matchAll(/\b(?:thread|room|conversation)(?:Id)?(?:\s*=|["']\s*:)\s*["']?([\w-]*)/gi)) {
-    ids.push(match[1]!);
+  // Assignments and explicit Id fields are references. A JSON "thread"
+  // can also describe a worker or be null, just like ordinary error text.
+  for (const match of message.matchAll(/\b((?:thread|room|conversation)(?:Id)?)(\s*=|["']\s*:)\s*["']?([\w-]*)/gi)) {
+    const [, key, separator, value] = match;
+    if (/^thread$/i.test(key!) && separator!.endsWith(":") && !generatedId.test(value!)) continue;
+    ids.push(value!);
   }
   const positional = positionalThread(area, message);
   if (positional === null) return null;
@@ -54,7 +60,12 @@ function logThreads({ area, message }: LogLine): string[] | null {
   if (message.startsWith("delegations.json: an item of ")) {
     ids.push(/^delegations\.json: an item of ([\w-]+) was skipped:/.exec(message)?.[1] ?? "");
   }
-  for (const match of message.matchAll(/\bthread ([\w-]+)(?=[:,\s)]|$)/g)) ids.push(match[1]!);
+  // The push writer has a dedicated thread slot, including legacy ids.
+  const push = /^push: rate limited \(\S+ thread ([\w-]+)\)/.exec(message);
+  if (push) ids.push(push[1]!);
+  for (const match of message.matchAll(/\bthread\s+([\w-]+)/gi)) {
+    if (generatedId.test(match[1]!)) ids.push(match[1]!.toLowerCase());
+  }
   const parallel = area === "busy-route" && /parallel .* -> ([\w-]+)/.exec(message);
   if (parallel) ids.push(parallel[1]!);
   return ids;
@@ -73,7 +84,7 @@ export function logAudience(person: string | null, readable?: RoomReadable, mine
     const text = `${line.area ?? ""} ${line.message}`;
     const words = new Set(text.match(/[\w-]+/g));
     // Generated ids can be embedded in a larger key or printed in upper case.
-    for (const [uuid] of text.matchAll(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/gi)) words.add(uuid.toLowerCase());
+    for (const [id] of text.matchAll(uuid)) words.add(id.toLowerCase());
     for (const id of required) words.add(id);
     for (const id of words) {
       if (required.has(id) && (!/^[\w-]+$/.test(id) || id === "-")) return false;
@@ -88,4 +99,9 @@ export function logAudience(person: string | null, readable?: RoomReadable, mine
     }
     return resolved || granted;
   };
+}
+
+export function feedbackLogLines(ring: ServerLogRing, person: string | null, readable: RoomReadable) {
+  return ring.read({ level: "warn", limit: 40, visible: logAudience(person, readable) })
+    .lines.reverse().map(line => `${new Date(line.at).toISOString()} ${line.level} ${line.message}`);
 }

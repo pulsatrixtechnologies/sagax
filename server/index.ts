@@ -44,7 +44,7 @@ import { harnessMcpHttpKind, serveHarnessMcpHttp } from "./mcp/harness-mcp-http.
 // Then install the network block for analytics and legacy service endpoints.
 import "./safety/network-guard.ts";
 // The console's server log tail captures from here on (server-log-ring.ts).
-import { logAudience } from "./process/log-audience.ts";
+import { feedbackLogLines } from "./process/log-audience.ts";
 import { serverLog } from "./process/server-log-capture.ts";
 import { startEventLoopLagMonitor } from "./process/event-loop-lag.ts";
 import { settledChipLabel } from "./waits/waiting-chip.ts";
@@ -36157,9 +36157,7 @@ const feedbackService = createFeedbackService({
     const { driver } = engineOfBot(bot);
     return { ...(driver ? { engine: driver } : {}), ...(bot.modelSelection?.model ? { model: bot.modelSelection.model } : {}) };
   },
-  serverLines: (person) => serverLog.read({
-    level: "warn", limit: 40, visible: logAudience(person, (thread, viewer, probing) => roomReadable(getLeafHost(), thread, viewer, probing)),
-  }).lines.reverse().map((line) => `${new Date(line.at).toISOString()} ${line.level} ${line.message}`),
+  serverLines: (person) => feedbackLogLines(serverLog, person, (id, viewer, probe) => roomReadable(getLeafHost(), id, viewer, probe)),
   spans: () => readToolSpans(DATA_DIR, { from: new Date(Date.now() - 15 * 60_000), to: new Date() })
     .slice(-20).map((span) => ({ name: span.toolName ? `${span.name} ${span.toolName}` : span.name, ms: span.endMs - span.startMs, ok: span.ok })),
   serverVersion: () => releaseVersion(),

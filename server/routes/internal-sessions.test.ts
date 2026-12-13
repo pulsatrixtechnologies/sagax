@@ -403,24 +403,6 @@ it.each([
   expect(sent[0]?.status).toBe(status);
 });
 
-it("refuses a list of skills aimed at a peer, even from an allowed editor", async () => {
-  const skills = await import("../skills/skills.ts");
-  const stage = vi.spyOn(skills, "stageSkillWrite");
-  try {
-    const target = { ...BOT, id: "peer", threadId: "other", skillEditors: "peers" as const };
-    const route = createInternalSessionsRoutes(baseDeps({ bot: id => id === BOT.id ? BOT : target }));
-    const { sent } = await call(route, {
-      path: "/api/internal/skills/stage", method: "POST",
-      body: { action: "update", target_bot_id: target.id, items: [{ action: "create", skill_md: "---\nname: x\n---\n", source: "conversation" }] },
-      capability: { botId: BOT.id, threadId: "t-1", generation: "g1", skillAuthoring: true },
-    });
-    expect(sent).toEqual([{ status: 403, body: { error: "This bot cannot edit the requested skill" } }]);
-    expect(stage).not.toHaveBeenCalled();
-  } finally {
-    stage.mockRestore();
-  }
-});
-
 it("stages an authorized update on the target and leaves its receipt in that bot's chat", async () => {
   const skills = await import("../skills/skills.ts");
   const stage = vi.spyOn(skills, "stageSkillWrite").mockReturnValue({

@@ -78,8 +78,6 @@ export function spokenApprovalPrompt(pending: Pending, requester: string): strin
   const isProfileRequest = isProfileApproval(pending);
   const isRuleRequest = isRuleApproval(pending);
   if (isSkillRequest) {
-    const batch = pending.message.card?.skillRequest?.batch;
-    if (batch?.length) return `${requester}: ${t("approval.skillBatch.title")} (${batch.map(item => item.name).join(", ")}). ${t("approval.action.confirm")}?`;
     const updating = pending.message.card?.skillRequest?.action === "update";
     const title = pending.message.card?.title.trim() || t(
       updating ? "approval.voice.defaultUpdateSkill" : "approval.voice.defaultEnableSkill",
@@ -264,13 +262,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // without a bot name never say who asks: one quiet line does, so a card
   // over a room's composer still names the bot it waits on.
   const inlineAction = view?.action;
-  const batch = card?.skillRequest?.batch;
-  const title = batch?.length
-    ? t("approval.skillBatch.title")
-    : !view
-      ? inline && proposal && card ? approvalProposalTitle(card, titleName ?? askerName) : label(pending)
-      : !inline ? view.title
-        : inlineAction ? inlineAction[0]!.toLocaleUpperCase() + inlineAction.slice(1) : t("approval.aria.pending");
+  const title = !view ? inline && proposal && card ? approvalProposalTitle(card, titleName ?? askerName) : label(pending) : !inline ? view.title
+    : inlineAction ? inlineAction[0]!.toLocaleUpperCase() + inlineAction.slice(1) : t("approval.aria.pending");
   const identity = inline && !hostNamesAsker ? titleName ?? askerName ?? pending.askedBy : undefined;
   // an organization approval's asker is the member's bot the title names,
   // never the admin's own bot whose chat holds the card
@@ -381,7 +374,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           )}
         </div>
       )}
-      {inline && card?.skillRequest && !batch?.length && <div className="ms-[23px] mt-1 break-words text-[13px] font-medium">{card.skillRequest.name}</div>}
+      {inline && card?.skillRequest && <div className="ms-[23px] mt-1 break-words text-[13px] font-medium">{card.skillRequest.name}</div>}
       {proposal && (
         // #2946: a short summary in the interface font; the
         // complete text and a skill's SKILL.md behind one disclosure
@@ -550,12 +543,11 @@ export function PendingApprovalActions({
       </div>
     );
   }
-  const singleSkill = isSkillRequest && !pending.message.card?.skillRequest?.batch?.length;
-  const allowLabel = isTeamSetup ? pending.message.card?.options[0] : singleSkill
+  const allowLabel = isTeamSetup ? pending.message.card?.options[0] : isSkillRequest
     ? pending.message.card?.skillRequest?.action === "update"
       ? t("approval.action.update")
       : t("approval.action.enable")
-    : isSkillRequest || isRoutineRequest || isProfileRequest || isRuleRequest
+    : isRoutineRequest || isProfileRequest || isRuleRequest
       ? t("approval.action.confirm")
       : t("approval.action.allowOnce");
   const denyLabel = isSuggestion ? t("approval.action.notNow") : isRoutineRequest || isProfileRequest || isRuleRequest || isTeamSetup ? t("approval.action.cancel") : t("approval.action.deny");

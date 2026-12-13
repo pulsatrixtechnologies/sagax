@@ -3766,7 +3766,7 @@
     },
     {
       "name": "skills",
-      "description": "Skills: list and manage. Set tool to the one to run, with its own arguments beside it.\n- skills_list: Search this turn's bot, Me and plugin skills, commands and agents. Enabled rows include descriptions and workspace_read paths. Listing changes nothing. Use nextOffset to continue.\n- skill_manage: Submit SKILL.md. Update only a named skill the user explicitly asked to revise. Pending changes stay inactive. Your own routines, skills, profile or model change at once (the person sees an Undo); another bot's change may wait for confirmation. If applied, carry on; only a pending result ends the turn. Never claim success without an applied result.",
+      "description": "Skills: list and manage. Set tool to the one to run, with its own arguments beside it.\n- skills_list: Search this turn's bot, Me and plugin skills, commands and agents. Enabled rows include descriptions and workspace_read paths. Listing changes nothing. Use nextOffset to continue.\n- skill_manage: Submit SKILL.md. Update only a named skill the user explicitly asked to revise. Pending changes stay inactive. Your own routines, skills, profile or model change at once (the person sees an Undo); another bot's change may wait for confirmation. If applied, carry on; only a pending result ends the turn. Never claim success without an applied result. Needs: action, skill_md, source.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -3795,7 +3795,7 @@
               "create",
               "update"
             ],
-            "description": "Create a unique skill or update an existing one."
+            "description": "Create a uniquely named skill, or update one existing learned skill."
           },
           "target_bot_id": {
             "type": "string",
@@ -3807,47 +3807,15 @@
           },
           "skill_md": {
             "type": "string",
-            "description": "Full SKILL.md with YAML frontmatter (name and description)."
+            "description": "The full SKILL.md including YAML frontmatter. Example: ---\\nname: file-expense\\ndescription: Files an expense in the company portal.\\n---\\n\\n# File expense\\n"
           },
           "gist": {
             "type": "string",
-            "description": "One-line summary for review or receipt."
+            "description": "Optional one-line summary of the skill change, included in its applied result or pending review."
           },
           "source": {
             "type": "string",
-            "description": "Origin URL, folder or 'conversation'."
-          },
-          "items": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 10,
-            "items": {
-              "type": "object",
-              "properties": {
-                "action": {
-                  "type": "string",
-                  "enum": [
-                    "create",
-                    "update"
-                  ]
-                },
-                "skill_name": {
-                  "type": "string"
-                },
-                "skill_md": {
-                  "type": "string"
-                },
-                "source": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "action",
-                "skill_md",
-                "source"
-              ]
-            },
-            "description": "Use instead of single fields."
+            "description": "Required provenance label: the URL, folder, or 'conversation' used to author the skill."
           }
         },
         "required": [

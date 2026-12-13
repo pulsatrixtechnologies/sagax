@@ -21,7 +21,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isSkillName, parseSkillMd, scanSkillText, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
-import { prepareSkillFolder, SKILL_FOLDER_LIMITS } from "./skill-folder.ts";
 import { MAX_SKILLS_PER_IMPORT } from "./skill-fetch.ts";
 import { ZipError, ZipReader } from "../zip.ts";
 import { isMacMetadataPath } from "../mac-metadata.ts";
@@ -69,18 +68,16 @@ export interface SkillUploadCandidate {
   path: string;
   bytes: number;
   warnings: string[];
-  /** Files of the skill folder that are not imported (a zip keeps names only). */
+  /** Files of the skill folder that are not imported (v1: SKILL.md only). */
   skippedFiles: string[];
-  /** Companion files kept with their bytes (a folder import). */
-  companionFiles?: string[];
-  /** The files installSkill takes. SKILL.md is text. Companion files keep
-   * their bytes, including an icon. Never sent to the client. */
-  files: Array<{ path: string; content: string | Uint8Array }>;
+  /** The files installSkill takes: SKILL.md with its text, the others by
+   * name only. Never sent to the client. */
+  files: Array<{ path: string; content: string }>;
 }
 
 export interface SkillUploadItem {
   file: string;
-  kind: "markdown" | "zip" | "folder";
+  kind: "markdown" | "zip";
   skills: SkillUploadCandidate[];
   errors: SkillUploadError[];
   /** Entries of the zip that belong to no skill folder: not imported. */
@@ -263,101 +260,6 @@ export function previewItem(item: SkillUploadItem, extension = false) {
       warnings: skill.warnings,
       skippedFiles: skill.skippedFiles.slice(0, 50),
       skippedCount: skill.skippedFiles.length,
-      companionFiles: (skill.companionFiles ?? []).slice(0, 50),
     })),
   };
-}
-
-export interface SkillFolderUploadFile {
-  path: string;
-  data: Buffer;
-  /** A link is refused. The bytes are never followed. */
-  link?: boolean;
-}
-
-export interface SkillFolderUpload {
-  name: string;
-  files: readonly SkillFolderUploadFile[];
-}
-
-function folderPath(path: string): string {
-  return path.replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/^\/+/, "");
-}
-
-/** A folder and its companion files, without a zip. Companion bytes are kept.
- * A refusal (no SKILL.md, an unsafe path or a link, a nested skill, a file
- * that is too large, a duplicate path, or a name the bot already has) imports nothing from that folder. */
-export function readSkillFolder(folder: SkillFolderUpload, existing: Iterable<string>): SkillUploadItem {
-  const item: SkillUploadItem = { file: uploadFileName(folder.name), kind: "folder", skills: [], errors: [], ignored: [] };
-  const taken = new Set(existing);
-  const refuse = (code: SkillUploadErrorCode, detail: string, subject?: string) => {
-    item.errors.push({ code, detail, ...(subject ? { subject } : {}) });
-  };
-  const files = folder.files.map((file) => ({ ...file, path: folderPath(file.path) }));
-  if (files.some((file) => file.link)) {
-    refuse("unsafe-path", "a link cannot be imported");
-    return item;
-  }
-  const unsafe = files.find((file) => !file.path || file.path.split("/").includes("..") || file.path.split("/").includes("."));
-  if (unsafe) {
-    refuse("unsafe-path", `${unsafe.path || folder.name} is not a safe path`, unsafe.path || folder.name);
-    return item;
-  }
-  if (files.some((file) => file.path.toLowerCase() !== "skill.md" && file.path.toLowerCase().endsWith("/skill.md"))) {
-    refuse("nested", "a skill folder cannot contain another skill");
-    return item;
-  }
-  const seenPaths = new Set<string>();
-  for (const file of files) {
-    const key = file.path.toLowerCase();
-    if (seenPaths.has(key)) {
-      refuse("duplicate", `"${file.path}" is in this folder twice`, file.path);
-      return item;
-    }
-    seenPaths.add(key);
-    if (file.data.length > SKILL_FOLDER_LIMITS.fileBytes) {
-      refuse("too-large", `${file.path} is larger than ${SKILL_FOLDER_LIMITS.fileBytes / (1024 * 1024)} MB`, file.path);
-      return item;
-    }
-  }
-  const prepared = prepareSkillFolder(files.map((file) => ({ path: file.path, content: file.data })));
-  if ("error" in prepared) {
-    const detail = prepared.error;
-    const code: SkillUploadErrorCode = /no SKILL\.md/i.test(detail) ? "no-skill"
-      : /larger/i.test(detail) ? "too-large"
-        : /UTF-8/i.test(detail) ? "not-text"
-          : "frontmatter";
-    refuse(code, detail);
-    return item;
-  }
-  if (taken.has(prepared.parsed.name)) {
-    refuse("exists", `this bot already has a skill named "${prepared.parsed.name}"`, prepared.parsed.name);
-    return item;
-  }
-  const companions: Array<{ path: string; content: string | Uint8Array }> = [];
-  for (const file of prepared.files) {
-    // Text stays text. A companion that is not UTF-8, such as an icon PNG, keeps its bytes.
-    const text = skillFileUtf8(file.content);
-    companions.push({ path: file.path, content: text ?? file.content });
-  }
-  item.skills.push({
-    name: prepared.parsed.name,
-    description: prepared.parsed.description,
-    path: "SKILL.md",
-    bytes: Buffer.byteLength(prepared.skillMd, "utf8"),
-    warnings: prepared.warnings,
-    skippedFiles: prepared.skipped.map((skipped) => skipped.path),
-    companionFiles: companions.map((file) => file.path),
-    files: [{ path: "SKILL.md", content: prepared.skillMd }, ...companions],
-  });
-  return item;
-}
-
-function skillFileUtf8(content: Buffer): string | null {
-  if (content.includes(0)) return null;
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(content);
-  } catch {
-    return null;
-  }
 }

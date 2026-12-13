@@ -1,10 +1,9 @@
 // @ts-nocheck
 /** saveOwnerRuleFromCard (#1388). Pure move from server/index.ts. */
-import { skillBatchReviewError, skillRuleCandidate } from "../skills/skill-batch.ts";
 export type Host = Record<string, any>;
 
 export function createSaveOwnerRuleFromCard(getHost: () => Host): any {
-function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: string, rule: unknown, behavior: string, ruleScope?: unknown, reviewedSha256?: string): { status: 400 | 403 | 404 | 409 | 500 | 503; error: string } | null {
+function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: string, rule: unknown, behavior: string, ruleScope?: unknown): { status: 400 | 403 | 404 | 409 | 500 | 503; error: string } | null {
   const host = getHost();
 
   if (rule === undefined || rule === null) return null;
@@ -54,39 +53,24 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   // tool included; no "cannot be remembered" refusal by caution
   // #5364: a sagax_settings Always allow without a bot target is person-wide
   const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target ? null : bot.id;
-  const batch = card.skillRequest?.batch;
-  const multiple = batch?.length > 1;
-  if (multiple) {
-    const error = skillBatchReviewError(batch, reviewedSha256);
-    if (error) return { status: 409, error };
-  }
-  // Match the per-skill lookup used when staging future requests. The
-  // aggregate scope describes the card only and must never grant a tool.
-  const candidates = multiple ? batch.map(skillRuleCandidate) : [candidate];
-  const inputs = candidates.map(item => ({
-    ownerId, botId: savedBotId, tool: item.tool, scope: item.scope,
-    ...(item.destructive ? { destructive: item.destructive } : {}),
-    ...(item.from ? { from: item.from } : {}),
-    behavior: rule, description: item.description
-  }));
-  let rules: OwnerRule[];
+  let saved: OwnerRule;
   try {
-    rules = multiple ? host.ownerApprovals.addMany(inputs) : [host.ownerApprovals.add(inputs[0])];
-    for (const saved of rules) {
-      host.orgAudit({
-        category: "approval", action: "approval.rule.save", target: host.auditBotTarget(bot.id),
-        after: { rule: saved.id, behavior: saved.behavior, tool: saved.tool },
-        actor: host.orgAuditActor(auth)
-      });
-    }
+    saved = host.ownerApprovals.add({
+      ownerId, botId: savedBotId, tool: candidate.tool, scope: candidate.scope,
+      ...(candidate.destructive ? { destructive: candidate.destructive } : {}),
+      ...(candidate.from ? { from: candidate.from } : {}),
+      behavior: rule, description: candidate.description
+    });
   } catch (error) {
     const status = (error as { status?: number }).status;
     return { status: status === 409 || status === 503 ? status : 500, error: error instanceof Error ? error.message : String(error) };
   }
-  const saved = rules[0];
-  host.store.patchMessage(threadId, message.id, { card: { ...card, ruleSaved: {
-    id: saved.id, behavior: saved.behavior, description: multiple ? candidate.description : saved.description,
-  } } });
+  host.store.patchMessage(threadId, message.id, { card: { ...card, ruleSaved: { id: saved.id, behavior: saved.behavior, description: saved.description } } });
+  host.orgAudit({
+    category: "approval", action: "approval.rule.save", target: host.auditBotTarget(bot.id),
+    after: { rule: saved.id, behavior: saved.behavior, tool: saved.tool },
+    actor: host.orgAuditActor(auth)
+  });
   return null;
 
 }

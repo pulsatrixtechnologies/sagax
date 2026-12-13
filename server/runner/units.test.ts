@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../contracts.ts";
 import { isOwnerOnlyProtected } from "../owner-only-acl.ts";
+import { bundleEntryLists } from "../testing/bundle-entry-lists.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { capDiff, parseUnifiedDiff } from "./diff.ts";
 import { decisionFor, mapRuntimeEvent } from "./engine.ts";
@@ -329,6 +330,8 @@ describe("sagax-run image", () => {
     expect(dockerfile).toContain("harden-image-deps.mjs --no-venv --root /usr/local/lib/node_modules");
     expect(dockerfile).toContain('ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/node", "/opt/sagax-runner/dist-server/sagax-runner.js"]');
     const bundle = readFileSync(new URL("../../scripts/bundle-server.mjs", import.meta.url), "utf8");
-    expect(bundle.match(/const ENTRY_POINTS = \[([\s\S]*?)\];/)?.[1]).toMatch(/["']sagax-runner\.ts["']/);
+    // Changed with #7613: the bundle script lists its entry points in two builds, SERVER_ENTRIES and STANDALONE_ENTRIES.
+    const entryPoints = bundleEntryLists(bundle).join("\n");
+    expect(entryPoints).toMatch(/["']sagax-runner\.ts["']/);
   });
 });

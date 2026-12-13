@@ -15,6 +15,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { BLOCKED_DOMAINS, BLOCKED_GITHUB_OWNERS } from "../electron/upstream-hosts.mjs";
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const FORBIDDEN = [
@@ -25,9 +27,23 @@ export const FORBIDDEN = [
   { name: "Apple Push Notification service", pattern: /\bapi(?:\.sandbox)?\.push\.apple\.com\b/gi },
 ];
 
-/** Each rule: the match text, the text around it (200 characters each
- * side) and the file (relative, forward slashes). Keep it short and
- * specific; every entry is a reviewed exception. */
+// Capture only the literal contents. A forbidden pattern can match just the
+// start of a domain, so check the finding's offset against the capture start.
+function frozenList(name, values) {
+  const literals = values.map((value) => `"(${RegExp.escape(value)})"`).join(String.raw`\s*,\s*`);
+  return new RegExp(
+    String.raw`(?<![.$\p{ID_Continue}])${name}\s*=\s*Object\.freeze\(\[\s*${literals},?\s*\]\)`,
+    "dgu",
+  );
+}
+
+// The original five-domain list predates the extra domain outside FORBIDDEN.
+const legacyDomains = BLOCKED_DOMAINS.filter((domain) =>
+  FORBIDDEN.some(({ pattern }) => domain.search(pattern) !== -1),
+);
+
+/** Each declaration rule accepts optional spacing in the compact server
+ * bundle. Only the captured values at their original offsets are exempt. */
 export const ALLOWED = [
   {
     why: "reverse-DNS app and helper identifiers (appId com.openmausbot.app), not hosts",
@@ -35,29 +51,31 @@ export const ALLOWED = [
   },
   {
     why: "the block list itself (electron/upstream-hosts.mjs)",
-    test: (match, around) =>
-      /BLOCKED_DOMAINS = Object\.freeze\(\[/.test(around) && around.includes(`"${match}`),
+    declarations: [
+      frozenList("BLOCKED_DOMAINS", BLOCKED_DOMAINS),
+      frozenList("BLOCKED_DOMAINS", legacyDomains),
+    ],
   },
   {
     why: "the block list itself (electron/upstream-hosts.mjs)",
-    test: (match, around) => /^milind-soni$/i.test(match) && /BLOCKED_GITHUB_OWNERS = Object\.freeze\(\["milind-soni"\]\)/.test(around),
+    declarations: [frozenList("BLOCKED_GITHUB_OWNERS", BLOCKED_GITHUB_OWNERS)],
   },
   {
     // Server side only: the push hub of an organization server (server/push/)
     // sends to the person's own phones, and only when SAGAX_APNS_* is set.
     // The same text in dist/ (the desktop renderer) or electron/ fails.
     why: "APNs hosts of the server's push module (server/push/config.ts APNS_HOSTS), dist-server only",
-    test: (match, around, file = "") =>
-      /^api(?:\.sandbox)?\.push\.apple\.com$/i.test(match) &&
-      file.replaceAll("\\", "/").startsWith("dist-server/") &&
-      /APNS_HOSTS\d*\s*=\s*Object\.freeze\(\{\s*production: "api\.push\.apple\.com",\s*sandbox: "api\.sandbox\.push\.apple\.com",?\s*\}\)/.test(around),
+    appliesTo: (file = "") => file.replaceAll("\\", "/").startsWith("dist-server/"),
+    declarations: [
+      /(?<![.$\p{ID_Continue}])APNS_HOSTS\d*\s*=\s*Object\.freeze\(\{\s*production:\s*"(api\.push\.apple\.com)",\s*sandbox:\s*"(api\.sandbox\.push\.apple\.com)",?\s*\}\)/dgu,
+    ],
   },
   {
     // sagax_help knowledge (server/self-knowledge/): generated documentation
     // prose that names the hosts and projects Sagax blocks. It is data the
     // bot reads, never a URL the app fetches or a client of these hosts.
     why: "generated sagax_help knowledge text (documentation prose, never fetched), dist-server only",
-    test: (match, around, file = "") =>
+    test: (_, file = "") =>
       file.replaceAll("\\", "/") === "dist-server/self-knowledge/knowledge.generated.json",
   },
 ];
@@ -78,12 +96,28 @@ function* walk(directory) {
 
 export function scanText(text, file) {
   const findings = [];
+  // Only scan declarations in files with findings, once per file.
+  let reviewed;
+  function reviewedOffsets() {
+    const offsets = new Set();
+    for (const rule of ALLOWED) {
+      if (!rule.declarations || (rule.appliesTo && !rule.appliesTo(file))) continue;
+      for (const pattern of rule.declarations) {
+        for (const declaration of text.matchAll(pattern)) {
+          for (const [start] of declaration.indices.slice(1)) offsets.add(start);
+        }
+      }
+    }
+    return offsets;
+  }
+
   for (const { name, pattern } of FORBIDDEN) {
     pattern.lastIndex = 0;
     for (const found of text.matchAll(pattern)) {
       const at = found.index ?? 0;
-      const around = text.slice(Math.max(0, at - 200), at + found[0].length + 200);
-      if (ALLOWED.some((rule) => rule.test(found[0], around, file))) continue;
+      if (ALLOWED.some((rule) => rule.test?.(found[0], file))) continue;
+      reviewed ??= reviewedOffsets();
+      if (reviewed.has(at)) continue;
       const line = text.slice(0, at).split("\n").length;
       findings.push({ file, line, name, match: found[0], context: text.slice(Math.max(0, at - 60), at + found[0].length + 60).replace(/\s+/g, " ") });
     }

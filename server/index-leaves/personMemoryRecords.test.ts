@@ -96,10 +96,14 @@ function host(organization: boolean, groupIds: { ada: string; bob: string }, acc
     store: {
       bots, groups, isConfidentialThread: (id: string) => id === "t-scratch", sections: ["Sales"], groupTasks: () => [],
       bot: (id: string) => bots.find((bot) => bot.id === id),
+      groupByThread: (threadId: string) => groups.find((group) => group.threadId === threadId),
       // a direct conversation another member opened with Ada's bot
       taskByThread: (botId: string, threadId: string) => (botId === "bot-ada" && threadId === "t-ada-with-bob" ? { ownerPrincipalId: "pr_bob" } : undefined),
     },
   };
+  /** Who each thread's running turn speaks for (server/turns/thread-speakers.ts). */
+  const speakers = new Map<string, { origin: string; fromBotId?: string; principalId?: string }>();
+  Object.assign(bag, { turnSpeakers: speakers });
   const seen: string[] = [];
   wirePersonMemoryRecords(() => bag, async (threadId) => { seen.push(threadId); return files[threadId] ?? []; }, access);
   let current: RequestAuth = OPERATOR;
@@ -116,7 +120,7 @@ function host(organization: boolean, groupIds: { ada: string; bob: string }, acc
     const response = await fetch(`http://127.0.0.1:${await listening}${path}`, { method, ...(body !== undefined ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
     return { status: response.status, body: await response.json() as any };
   };
-  return { call, seen, dataDir };
+  return { call, seen, dataDir, speakers };
 }
 
 let serial = 0;
@@ -179,10 +183,36 @@ describe("the records a turn may open", () => {
     expect(recordsForTurnBot("bot-missing", "t-ada")).toBeNull();
   });
 
+  it("a turn another person's bot asked for opens nothing, and the person's own bots still open theirs", () => {
+    const { speakers } = host(true, rooms());
+    const asked = (speaker: { origin: string; fromBotId?: string; principalId?: string }, threadId = "t-ada") => {
+      speakers.set(threadId, speaker);
+      return recordsForTurnBot("bot-ada", threadId);
+    };
+    expect(asked({ origin: "person", principalId: "pr_ada" })).not.toBeNull();
+    // a colleague's bot asks hers: it gets nothing of her records through her bot's answer
+    expect(asked({ origin: "peer", fromBotId: "bot-bob" })).toBeNull();
+    // a bot this server does not know is nobody's own
+    expect(asked({ origin: "peer", fromBotId: "bot-gone" })).toBeNull();
+    expect(asked({ origin: "peer" })).toBeNull();
+    // her own other bot asks for her
+    expect(asked({ origin: "peer", fromBotId: "bot-ada-hidden" })).not.toBeNull();
+    expect(asked({ origin: "peer", fromBotId: "bot-ada-hidden", principalId: "pr_ada" })).not.toBeNull();
+    // her own other bot relays a turn that speaks for another member
+    expect(asked({ origin: "peer", fromBotId: "bot-ada-hidden", principalId: "pr_bob" })).toBeNull();
+    // in a room, what shows is decided fact by fact, whoever's bot speaks
+    expect(asked({ origin: "peer", fromBotId: "bot-bob" }, "t-room-ada")).not.toBeNull();
+  });
+
   it("on a personal server every conversation is its one person's", () => {
-    const { dataDir } = host(false, rooms());
+    const { dataDir, speakers } = host(false, rooms());
     expect(recordsForTurnBot("bot-local", "t-local")?.root).toBe(join(dataDir, "memory"));
     expect(recordsForTurnBot("bot-ada", "t-ada-with-bob")).not.toBeNull();
+    // its bots ask one another for the same person; a bot recorded to someone else is not theirs
+    speakers.set("t-local", { origin: "peer", fromBotId: "bot-local", principalId: "someone-signed-in" });
+    expect(recordsForTurnBot("bot-local", "t-local")).not.toBeNull();
+    speakers.set("t-local", { origin: "peer", fromBotId: "bot-ada" });
+    expect(recordsForTurnBot("bot-local", "t-local")).toBeNull();
   });
 });
 

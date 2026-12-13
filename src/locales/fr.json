@@ -3675,6 +3675,8 @@
   "mcp.env.invalidName": "« {key} » n'est pas une variable d'environnement valide.",
   "mcp.env.useKeyValue": "Utilise KEY=value pour « {line} ».",
   "mcp.envHint": "Laisse une valeur existante vide pour la conserver. Supprime la ligne pour l'effacer.",
+  "mcp.field.callTimeout": "Délai d’attente des outils · minutes",
+  "mcp.field.defaultWait": "Utiliser le délai global",
   "mcp.field.resultBudget": "Limite de taille des résultats · caractères",
   "mcp.resultBudgetHint": "Laisse vide pour la valeur par défaut : 8 000 caractères (environ 2 k jetons). Augmente-la pour les outils qui renvoient de gros documents structurés ; 0 ne tronque jamais. Chaque résultat est relu à chaque appel suivant du modèle, donc une limite plus haute coûte plus cher.",
   "mcp.err.resultBudget": "Entre un nombre entier de caractères de 0 à 2 000 000 pour la limite de taille des résultats.",

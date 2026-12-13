@@ -822,15 +822,3 @@ has the `stt` switches (`refuse`, `failOnAudio`).
 pill names), so a change elsewhere in the store renders none of them while
 a call runs. `src/components/LiveCall.store.test.ts` renders them under a
 tree that has only the store's source, where a whole-store read throws.
-
-### Recovering a dropped call
-
-Desktop, web and Android retry on the original bot and thread. The session
-route resolves that target again before accepting an optional `resumeVoice`.
-Normal starts still use the configured voice. The thread supplies the bot's
-history. The client keeps mute, the clock and the last captions in memory,
-including unfinished words. It never submits those words as another request.
-
-The realtime engine replaces its socket on retry. Its existing transcript
-stays mounted. A transport generation separates transcript IDs and late
-status checks. Hanging up, signing out or losing access ends recovery.

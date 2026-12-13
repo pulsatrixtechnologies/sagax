@@ -41,15 +41,6 @@ class LiveCallClientTest {
     }
 
     @Test
-    fun resumePostsOnlyTheVoiceAlongsideTheOffer() = runBlocking {
-        server.enqueue(json(201, """{"call":$call,"transport":{"type":"webrtc","sdp":"answer"}}"""))
-        client.startLiveCall("bot-1", "t1", "offer", resumeVoice = "marin")
-        val body = CompanionJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertEquals(setOf("botId", "threadId", "sdp", "client", "resumeVoice"), body.keys)
-        assertEquals("marin", body.getValue("resumeVoice").jsonPrimitive.content)
-    }
-
-    @Test
     fun startPostsTheOfferByteForByteAndReturnsTheAnswer() = runBlocking {
         server.enqueue(json(201, """{"call":$call,"transport":{"type":"webrtc","sdp":"v=0\r\nanswer \r\n"}}"""))
 

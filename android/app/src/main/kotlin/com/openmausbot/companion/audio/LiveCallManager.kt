@@ -6,7 +6,6 @@ import androidx.lifecycle.LifecycleOwner
 import com.openmausbot.companion.core.LiveCallStart
 import com.openmausbot.companion.core.LiveCallState
 import com.openmausbot.companion.core.LiveCallStatus
-import com.openmausbot.companion.core.APIError
 import com.openmausbot.companion.core.Session
 import com.openmausbot.companion.ui.LiveCallRules
 import kotlinx.coroutines.CancellationException
@@ -83,7 +82,6 @@ class LiveCallManager internal constructor(
 
     /** Bumped by every [start]: the generation guard for a microphone answer that outlives its attempt. */
     private var attempts = 0
-    private var closing: Job? = null
 
     /**
      * The computer's latest report, whatever it was about. A frame about this
@@ -123,19 +121,15 @@ class LiveCallManager internal constructor(
 
     /** Start a call on [threadId]. Ignored while one is starting, running or hanging up. */
     fun start(botId: String, threadId: String, botName: String, microphone: MicrophoneAccess) {
-        begin(LiveCallSnapshot(
+        if (_state.value.active) return
+        val attempt = ++attempts
+        _state.value = LiveCallSnapshot(
             phase = LiveCallPhase.STARTING,
             botId = botId,
             threadId = threadId,
             botName = botName,
             speaker = preferences.speaker,
-        ), microphone)
-    }
-
-    private fun begin(snapshot: LiveCallSnapshot, microphone: MicrophoneAccess) {
-        if (_state.value.active) return
-        val attempt = ++attempts
-        _state.value = snapshot
+        )
         microphone.ensure { granted ->
             // The system sheet can outlast the attempt: leaving the app under
             // it ends the call, and a late answer must not start it again
@@ -146,10 +140,7 @@ class LiveCallManager internal constructor(
                 settle(LiveCallRules.MIC_DENIED_MESSAGE, canRetry = false)
                 return@ensure
             }
-            scope.launch {
-                closing?.join()
-                if (attempt == attempts && _state.value.phase == LiveCallPhase.STARTING) connect()
-            }
+            scope.launch { connect() }
         }
     }
 
@@ -157,9 +148,10 @@ class LiveCallManager internal constructor(
     fun retry(microphone: MicrophoneAccess) {
         val last = _state.value
         if (last.phase != LiveCallPhase.ENDED || !last.canRetry) return
-        begin(last.copy(
-            phase = LiveCallPhase.STARTING, callId = null, notice = null, noticeCode = null,
-        ), microphone)
+        val botId = last.botId ?: return
+        val threadId = last.threadId ?: return
+        _state.value = LiveCallSnapshot(speaker = preferences.speaker)
+        start(botId, threadId, last.botName, microphone)
     }
 
     /**
@@ -172,7 +164,6 @@ class LiveCallManager internal constructor(
      */
     fun hangUp() {
         val current = _state.value
-        if (current.phase == LiveCallPhase.ENDED && current.canRetry) return dismiss()
         if (!current.holdsMedia) return
         releaseMedia(tellOpenAi = true)
         val callId = current.callId
@@ -245,15 +236,14 @@ class LiveCallManager internal constructor(
         // Hung up while the offer was being built: nothing reached the computer.
         if (transport !== media) return
         val started = try {
-            api.start(botId, threadId, offer, target.resumeVoice)
+            api.start(botId, threadId, offer)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            val denied = error is APIError.Status && error.code in setOf(401, 403, 404)
-            if (transport === media) settle(error.message?.takeIf { it.isNotBlank() } ?: LiveCallRules.START_FAILED_MESSAGE, canRetry = !denied)
+            if (transport === media) settle(error.message?.takeIf { it.isNotBlank() } ?: LiveCallRules.START_FAILED_MESSAGE)
             return
         }
-        if (started is LiveCallStart.Started && (transport === media || !_state.value.active)) lastCallId = started.call.callId
+        if (started is LiveCallStart.Started) lastCallId = started.call.callId
         if (transport !== media) {
             // Hung up, backgrounded or signed out while the computer was
             // creating the session: release what it created, and leave the
@@ -281,7 +271,7 @@ class LiveCallManager internal constructor(
                 settle(LiveCallRules.busyMessage(started.activeCall), canRetry = false)
             }
             is LiveCallStart.Started -> {
-                _state.update { it.copy(callId = started.call.callId, resumeVoice = started.call.voice.takeIf { voice -> voice.isNotBlank() }) }
+                _state.update { it.copy(callId = started.call.callId) }
                 // The computer created the session but could not attach its
                 // side, and says so in the 201 itself: there is no call to join.
                 if (started.call.status == LiveCallStatus.ENDED) {
@@ -297,7 +287,6 @@ class LiveCallManager internal constructor(
                 // only follow the answer, so its report always finds the deadline.
                 armConnectDeadline(media)
                 try {
-                    media.setMuted(_state.value.muted)
                     media.accept(started.answerSdp)
                 } catch (error: CancellationException) {
                     throw error
@@ -412,10 +401,7 @@ class LiveCallManager internal constructor(
                 // hang-up, say): the computer's reason replaces it, and says
                 // whether it was a drop. A drop the phone saw itself stays a
                 // drop, whatever its own end request made the computer record.
-                if (call?.callId == ours && call.status == LiveCallStatus.ENDED &&
-                    (call.endReason == "signed-out" || call.endReason == "deleted")) {
-                    _state.update { it.stopped(noticeFor(call), canRetry = false) }
-                } else if (current.notice == LiveCallRules.CALL_ENDED && call?.callId == ours && call.status == LiveCallStatus.ENDED) {
+                if (current.notice == LiveCallRules.CALL_ENDED && call?.callId == ours && call.status == LiveCallStatus.ENDED) {
                     _state.update { it.copy(notice = noticeFor(call), canRetry = call.dropped) }
                 }
             LiveCallPhase.IDLE -> Unit
@@ -426,7 +412,7 @@ class LiveCallManager internal constructor(
     private fun goLiveIfReady() {
         val current = _state.value
         if (current.phase != LiveCallPhase.STARTING || current.callId == null || !attached || !channelOpen) return
-        _state.value = current.copy(phase = LiveCallPhase.LIVE, liveSince = current.liveSince ?: clock())
+        _state.value = current.copy(phase = LiveCallPhase.LIVE, liveSince = clock())
     }
 
     /** The computer confirmed the hang-up of [callId] (or never answered): the bar goes. */
@@ -452,11 +438,7 @@ class LiveCallManager internal constructor(
         if (previous == null) return
         when {
             previous.signedIn && !next.signedIn ->
-                if (_state.value.holdsMedia) {
-                    endLocally(LiveCallRules.SIGNED_OUT_MESSAGE, tellComputer = true, canRetry = false)
-                } else if (_state.value.phase == LiveCallPhase.ENDED) {
-                    _state.update { it.stopped(LiveCallRules.SIGNED_OUT_MESSAGE, canRetry = false) }
-                }
+                if (_state.value.holdsMedia) endLocally(LiveCallRules.SIGNED_OUT_MESSAGE, tellComputer = true, canRetry = false)
             next.computerId != null && next.computerId != previous.computerId -> leaveComputer()
         }
     }
@@ -474,7 +456,7 @@ class LiveCallManager internal constructor(
     /** The attempt is over before media flowed; keep the bar up with the reason. A failed start offers Try again unless [canRetry] says otherwise. */
     private fun settle(notice: String, canRetry: Boolean = true, noticeCode: String? = null) {
         releaseMedia(tellOpenAi = false)
-        _state.update { it.stopped(notice, canRetry, noticeCode) }
+        _state.update { it.copy(phase = LiveCallPhase.ENDED, notice = notice, noticeCode = noticeCode, canRetry = canRetry, caption = "", heard = "") }
     }
 
     /**
@@ -485,8 +467,8 @@ class LiveCallManager internal constructor(
     private fun endLocally(notice: String, tellComputer: Boolean, canRetry: Boolean) {
         val callId = _state.value.callId
         releaseMedia(tellOpenAi = true)
-        if (tellComputer && callId != null) closing = scope.launch { api.end(callId) }
-        _state.update { it.stopped(notice, canRetry) }
+        if (tellComputer && callId != null) scope.launch { api.end(callId) }
+        _state.update { it.copy(phase = LiveCallPhase.ENDED, notice = notice, canRetry = canRetry) }
     }
 
     private fun releaseMedia(tellOpenAi: Boolean) {

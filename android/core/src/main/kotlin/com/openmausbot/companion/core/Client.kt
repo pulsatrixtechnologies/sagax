@@ -931,7 +931,7 @@ class CompanionClient(
      * relays it unchanged. The bar handles missing keys, busy lines and
      * non-retryable refusals. Other failures throw with the computer's text.
      */
-    suspend fun startLiveCall(botId: String, threadId: String, sdp: String, resumeVoice: String? = null): LiveCallStart {
+    suspend fun startLiveCall(botId: String, threadId: String, sdp: String): LiveCallStart {
         val request = makeRequest(
             "POST",
             "/api/live/session",
@@ -940,7 +940,6 @@ class CompanionClient(
                 put("threadId", threadId)
                 put("sdp", sdp)
                 put("client", "android")
-                resumeVoice?.let { put("resumeVoice", it) }
             },
         )
         val raw = perform(request, liveSessionClient)

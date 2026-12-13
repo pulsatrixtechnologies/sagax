@@ -224,13 +224,13 @@ export class LiveCallController {
   }
 
   /** `device`: the paired phone the companion vouched for, when the request came through it. */
-  async start(input: { auth: RequestAuth; device?: string; botId: string; botName: string; threadId: string; client: LiveClient; resumeVoice?: string; sdp: string }): Promise<{ call: LiveCallState; sdp: string }> {
+  async start(input: { auth: RequestAuth; device?: string; botId: string; botName: string; threadId: string; client: LiveClient; sdp: string }): Promise<{ call: LiveCallState; sdp: string }> {
     if (this.call && this.call.state.status !== "ended") throw new LiveCallBusyError({ ...this.call.state }, this.call.audience);
     if (input.device && this.revokedDevices.has(input.device)) throw new LiveCallSignedOutError();
     const settings = this.deps.settings();
     const key = settings.key.trim();
     if (!key) throw new LiveSessionError("Add an OpenAI API key to use Live calls.", 409);
-    const voice = liveVoice(input.resumeVoice ?? settings.voice);
+    const voice = liveVoice(settings.voice);
     const call = this.newCall(input, key, voice);
     // Taken before the first await: a second start in the same tick is refused.
     this.call = call;

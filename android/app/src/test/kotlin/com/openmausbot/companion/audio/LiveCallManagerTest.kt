@@ -250,74 +250,6 @@ class LiveCallManagerTest {
     }
 
     @Test
-    fun `retry restores the muted conversation once and ignores stale text`() = runTest {
-        val f = Fixture(this).live()
-        val old = requireNotNull(f.transport.listener)
-        f.manager.setMuted(true)
-        old.onMessage("""{"type":"session.output_transcript.delta","delta":"Saved"}""")
-        old.onMessage("""{"type":"session.input_transcript.delta","delta":"and then"}""")
-        old.onDropped()
-        runCurrent()
-        f.manager.retry(grant)
-        f.manager.retry(grant)
-        runCurrent()
-        old.onMessage("""{"type":"session.output_transcript.delta","delta":"late"}""")
-        runCurrent()
-        assertEquals(2, f.api.starts.size)
-        assertTrue(f.manager.state.value.muted)
-        assertEquals("Saved", f.manager.state.value.caption)
-        assertEquals("and then", f.manager.state.value.heard)
-        assertEquals("marin", f.api.requestedVoice)
-        assertEquals(true, f.transport.muted)
-    }
-
-    @Test
-    fun `a refused chat clears recovery and does not offer another attempt`() = runTest {
-        val f = Fixture(this).live()
-        val listener = requireNotNull(f.transport.listener)
-        listener.onMessage("""{"type":"session.input_transcript.delta","delta":"next"}""")
-        listener.onDropped()
-        runCurrent()
-        f.api.answer = { throw APIError.Status(404, "Unavailable") }
-        f.manager.retry(grant)
-        runCurrent()
-        val ended = f.manager.state.value
-        assertFalse(ended.canRetry)
-        assertEquals("", ended.heard)
-        assertNull(ended.resumeVoice)
-        f.manager.retry(grant)
-        runCurrent()
-        assertEquals(2, f.api.starts.size)
-    }
-
-    @Test
-    fun `hang up cancels a retry waiting for the previous line to close`() = runTest {
-        val f = Fixture(this).live()
-        val gate = CompletableDeferred<Unit>()
-        f.api.endGate = gate
-        requireNotNull(f.transport.listener).onDropped()
-        runCurrent()
-        f.manager.retry(grant)
-        runCurrent()
-        f.manager.hangUp()
-        gate.complete(Unit)
-        runCurrent()
-        assertEquals(1, f.api.starts.size)
-        assertEquals(LiveCallPhase.IDLE, f.manager.state.value.phase)
-        assertNull(f.manager.state.value.resumeVoice)
-    }
-
-    @Test
-    fun `sign out cancels pending recovery`() = runTest {
-        val f = Fixture(this).live()
-        requireNotNull(f.transport.listener).onDropped()
-        runCurrent()
-        f.api.link.value = LiveCallLink(computerId = null, signedIn = false)
-        runCurrent()
-        assertFalse(f.manager.state.value.canRetry)
-    }
-
-    @Test
     fun `retry starts again on the same chat`() = runTest {
         val f = Fixture(this)
         f.api.answer = { throw APIError.Status(502, "OpenAI refused the call (HTTP 500).") }
@@ -1180,9 +1112,7 @@ class LiveCallManagerTest {
         override val serverCall = MutableStateFlow<LiveCallState?>(null)
         override val link = MutableStateFlow(LiveCallLink(computerId = "computer-1", signedIn = true))
 
-        var requestedVoice: String? = null
-        override suspend fun start(botId: String, threadId: String, sdp: String, resumeVoice: String?): LiveCallStart {
-            requestedVoice = resumeVoice
+        override suspend fun start(botId: String, threadId: String, sdp: String): LiveCallStart {
             starts += Triple(botId, threadId, sdp)
             gate?.await()
             return answer()

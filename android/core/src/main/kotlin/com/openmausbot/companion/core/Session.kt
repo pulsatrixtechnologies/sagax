@@ -1751,9 +1751,9 @@ class Session(
      * `actionError`, which raises the global "Something went wrong" dialog
      * over a bar that has its own place for errors.
      */
-    suspend fun startLiveCall(botId: String, threadId: String, sdp: String, resumeVoice: String? = null): LiveCallStart =
+    suspend fun startLiveCall(botId: String, threadId: String, sdp: String): LiveCallStart =
         liveCallRequest { source ->
-            val answer = source.startLiveCall(botId, threadId, sdp, resumeVoice)
+            val answer = source.startLiveCall(botId, threadId, sdp)
             if (_connection.value?.id != source.connection.id) {
                 if (answer is LiveCallStart.Started) runCatching { source.endLiveCall(answer.call.callId) }
                 throw APIError.Transport("The computer changed while the call was starting.")

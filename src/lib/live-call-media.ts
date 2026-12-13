@@ -13,7 +13,6 @@ import { openExternalLink } from "./app-links";
 import { endCall, startCall } from "./call";
 import { desktopCapabilitiesNow } from "./desktop";
 import { t } from "./i18n";
-import { HEARD_CHARS, LiveCallRecovery } from "./live-call-recovery";
 import { readableError } from "./plain-error";
 
 export type LiveMediaPhase = "idle" | "starting" | "live" | "ending" | "ended" | "failed";
@@ -76,6 +75,7 @@ const IDLE: LiveMediaState = {
   caption: "", heard: "", notice: null, needsKey: false, needsPro: false, busyWith: null, action: null, hangingUp: false,
 };
 const CAPTION_CHARS = 240;
+const HEARD_CHARS = 160;
 const HEARD_CLEAR_MS = 2_500;
 const ENDED_NOTICE_MS = 4_000;
 const SERVER_CLOSE_GRACE_MS = 3_000;
@@ -118,7 +118,6 @@ const defaults: LiveMediaDeps = {
 let deps: LiveMediaDeps = defaults;
 
 let state: LiveMediaState = IDLE;
-let recovery = new LiveCallRecovery();
 let generation = 0;
 let microphone: MediaStream | null = null;
 let peer: RTCPeerConnection | null = null;
@@ -165,7 +164,6 @@ export function configureLiveMedia(overrides: Partial<LiveMediaDeps>): void {
 export function resetLiveMedia(): void {
   release();
   generation += 1;
-  recovery = new LiveCallRecovery();
   deps = defaults;
   state = IDLE;
   serverCall = null;
@@ -224,17 +222,11 @@ function liveClient(capabilities: DesktopCapabilities): "desktop" | "web" {
 }
 
 export async function startLiveCall(target: { botId: string; threadId: string }): Promise<void> {
-  return connectLiveCall(target, false);
-}
-
-async function connectLiveCall(target: { botId: string; threadId: string }, retry: boolean) {
   if (isLiveCallRunning(state.phase)) return;
-  if (!retry) recovery = new LiveCallRecovery();
   release();
   const mine = ++generation;
   serverAttached = false;
-  const prior = retry ? recovery.restore(state) : IDLE;
-  set({ ...IDLE, muted: prior.muted, phase: "starting", botId: target.botId, threadId: target.threadId });
+  set({ ...IDLE, phase: "starting", botId: target.botId, threadId: target.threadId });
   startCall(target.botId);
   try {
     // the microphone chosen in Settings, or the default when it is gone
@@ -256,7 +248,7 @@ async function connectLiveCall(target: { botId: string; threadId: string }, retr
     connection.onconnectionstatechange = () => {
       if (mine !== generation) return;
       if (connection.connectionState === "connected") stopConnectWait();
-      else if (connection.connectionState === "failed") dropped(t("call.live.dropped"));
+      else if (connection.connectionState === "failed") void dropped(t("call.live.dropped"));
     };
     for (const track of stream.getAudioTracks()) connection.addTrack(track, stream);
     // the event channel must exist before the offer is created
@@ -274,11 +266,9 @@ async function connectLiveCall(target: { botId: string; threadId: string }, retr
     if (mine !== generation) return;
     const sdp = connection.localDescription?.sdp;
     if (!sdp) throw new Error(t("call.live.noOffer"));
-    if (recovery.closing) await recovery.closing;
-    if (mine !== generation) return;
     const result = await deps.request<{ call: LiveCallState; transport: { sdp: string } }>("/api/live/session", {
       method: "POST",
-      body: JSON.stringify({ botId: target.botId, threadId: target.threadId, sdp, resumeVoice: recovery.voice, client: liveClient(deps.capabilities()) }),
+      body: JSON.stringify({ botId: target.botId, threadId: target.threadId, sdp, client: liveClient(deps.capabilities()) }),
       timeoutMs: 35_000,
     });
     if (mine !== generation) {
@@ -288,9 +278,7 @@ async function connectLiveCall(target: { botId: string; threadId: string }, retr
     }
     const seen = serverCall;
     // the clock starts when the call goes live, on this computer's clock
-    recovery.callId = result.call.callId;
-    recovery.voice = result.call.voice;
-    set({ caption: prior.caption, heard: prior.heard, startedAt: prior.startedAt, callId: result.call.callId });
+    set({ callId: result.call.callId });
     applyServerCall(result.call);
     // The SSE frame can overtake this response (the call already live, or
     // already ended); it was ignored then because the id was not known yet.
@@ -303,7 +291,7 @@ async function connectLiveCall(target: { botId: string; threadId: string }, retr
     // silent clock, until the idle hang-up while OpenAI bills every second.
     if (connection.connectionState !== "connected") {
       connectTimer = setTimeout(() => {
-        if (mine === generation) dropped(t("call.live.droppedNoAudio"));
+        if (mine === generation) void dropped(t("call.live.droppedNoAudio"));
       }, MEDIA_CONNECT_TIMEOUT_MS);
     }
   } catch (error) {
@@ -312,39 +300,32 @@ async function connectLiveCall(target: { botId: string; threadId: string }, retr
       ? (error.body as { needsKey?: boolean; needsPro?: boolean; activeCall?: LiveCallState; retryable?: boolean; code?: string } | undefined)
       : undefined;
     // the session exists but this window cannot join it: free the harness's one call
-    if (state.callId) recovery.closing = endOnServer(state.callId);
+    if (state.callId) void endOnServer(state.callId);
     release();
-    const failedAttempt = ++generation;
-    if (body?.needsPro || body?.needsKey || body?.activeCall) recovery = new LiveCallRecovery();
     // The harness refuses a start without Pro before it would ask for a key.
     if (body?.needsPro) return set({ ...IDLE, needsPro: true, botId: target.botId, threadId: target.threadId });
     if (body?.needsKey) return set({ ...IDLE, needsKey: true, botId: target.botId, threadId: target.threadId });
     if (body?.activeCall) return set({ ...IDLE, phase: "failed", botId: target.botId, threadId: target.threadId, busyWith: body.activeCall, notice: busyText(body.activeCall) });
-    const failed = { ...IDLE, ...prior, muted: state.muted, phase: "failed" as const, botId: target.botId, threadId: target.threadId };
+    const failed = { ...IDLE, phase: "failed" as const, botId: target.botId, threadId: target.threadId };
     // No microphone at all is not a permission: connect one, then try again.
     if (error instanceof DOMException && error.name === "NotFoundError") return set({ ...failed, notice: t("call.live.micMissing"), action: "retry" });
     if (error instanceof DOMException && error.name === "NotAllowedError") {
       const pageMic = await deps.pageMicrophone();
       // hung up, or called again, while the app was asked
-      if (failedAttempt !== generation) return;
+      if (mine !== generation) return;
       return set({ ...failed, ...micBlocked(deps.capabilities(), pageMic) });
     }
     // Trying again cannot help a window without WebRTC, a refused sign-in, or
     // a refusal the harness says a new call cannot change (a spent OpenAI
     // balance): each needs a person to change something first.
     const hopeless = error instanceof LiveUnsupportedError
-      || (error instanceof ApiError && ([401, 403, 404].includes(error.status) || body?.retryable === false));
+      || (error instanceof ApiError && (error.status === 401 || body?.retryable === false));
     const notice = body?.code === "insufficient_quota" ? t("call.live.billingCredit") : readableError(error);
-    if (hopeless) {
-      recovery = new LiveCallRecovery();
-      return set({ ...IDLE, botId: target.botId, threadId: target.threadId, phase: "failed", notice });
-    }
-    set({ ...failed, action: "retry", notice });
+    set({ ...failed, action: hopeless ? null : "retry", notice });
   }
 }
 
 export async function hangUpLiveCall(): Promise<void> {
-  recovery = new LiveCallRecovery();
   const { callId, phase } = state;
   if (phase === "idle" || phase === "ended" || phase === "failed") return dismissLiveNotice();
   const mine = ++generation;
@@ -408,24 +389,20 @@ export function dismissStartPrompt(botId: string): void {
 export function takeLiveCallAction(): void {
   const { action, botId, threadId, phase } = state;
   if (phase !== "failed") return;
-  if (action === "retry" && botId && threadId) void connectLiveCall({ botId, threadId }, true);
+  if (action === "retry" && botId && threadId) void startLiveCall({ botId, threadId });
   else if (action === "open-in-browser" && globalThis.location?.href) deps.openInBrowser(globalThis.location.href);
 }
 
 export function dismissLiveNotice(): void {
   if (noticeTimer) clearTimeout(noticeTimer);
   noticeTimer = null;
-  if (state.phase === "ended" || state.phase === "failed" || state.needsKey || state.needsPro) {
-    recovery = new LiveCallRecovery();
-    set({ ...IDLE });
-  }
+  if (state.phase === "ended" || state.phase === "failed" || state.needsKey || state.needsPro) set({ ...IDLE });
 }
 
 /** The harness refused this window's sign-in (it was signed out or
  * revoked): hang up at once and say why. The harness ends the call on its
  * side too; this window can no longer ask it to. */
 export function endSignedOut(): void {
-  if (state.phase === "failed") return dismissLiveNotice();
   if (!isLiveCallRunning(state.phase)) return;
   finish(endNotice("signed-out"));
 }
@@ -434,12 +411,12 @@ export function endSignedOut(): void {
  * sign-in (401) hangs up at once; an unreachable harness leaves the call to
  * its own media, which ends it if the connection is really gone. */
 export async function checkLiveSignIn(): Promise<void> {
-  if (!isLiveCallRunning(state.phase) && state.action !== "retry") return;
+  if (!isLiveCallRunning(state.phase)) return;
   const mine = generation;
   try {
     await deps.request("/api/live/call", { timeoutMs: 8_000 });
   } catch (error) {
-    if (mine === generation && error instanceof ApiError && [401, 403, 404].includes(error.status)) endSignedOut();
+    if (mine === generation && error instanceof ApiError && error.status === 401) endSignedOut();
   }
 }
 
@@ -447,7 +424,7 @@ export async function checkLiveSignIn(): Promise<void> {
  * sign-in has its stream cut and cannot receive the end frame, so a drop
  * during this window's call checks the sign-in. */
 export function onLiveStreamConnected(connected: boolean): void {
-  if (!connected || state.action === "retry") void checkLiveSignIn();
+  if (!connected) void checkLiveSignIn();
 }
 
 /** The harness's view of the call (SSE live.call, or GET /api/live/call on connect). */
@@ -457,11 +434,7 @@ export function onServerCall(call: LiveCallState | null): void {
 }
 
 function applyServerCall(call: LiveCallState | null) {
-  if (!state.callId) {
-    if (state.action === "retry" && call?.callId === recovery.callId && call?.status === "ended"
-      && (call.endReason === "signed-out" || call.endReason === "deleted")) dismissLiveNotice();
-    return;
-  }
+  if (!state.callId) return;
   if (!call) {
     // the harness restarted or forgot the call
     if (state.phase === "starting" || state.phase === "live") finish({ text: t("call.live.ended"), dropped: false });
@@ -495,7 +468,7 @@ function applyServerCall(call: LiveCallState | null) {
  * iPhone's rule). The clock counts from that moment, on this computer. */
 function goLiveWhenReady() {
   if (state.phase !== "starting" || !serverAttached || channel?.readyState !== "open") return;
-  set({ phase: "live", startedAt: state.startedAt ?? Date.now() });
+  set({ phase: "live", startedAt: Date.now() });
 }
 
 /** A hang-up this window asked for needs no notice. */
@@ -512,10 +485,8 @@ function finish(notice: { text: string; dropped: boolean }, detail?: string) {
   release();
   generation += 1;
   const { botId, threadId } = state;
-  if (!notice.dropped || state.hangingUp) recovery = new LiveCallRecovery();
-  if (state.hangingUp) return set({ ...IDLE });
   set({
-    ...IDLE, ...(notice.dropped ? recovery.restore(state) : {}), phase: notice.dropped ? "failed" : "ended", botId, threadId,
+    ...IDLE, phase: notice.dropped ? "failed" : "ended", botId, threadId,
     notice: detail?.trim() || notice.text, action: notice.dropped ? "retry" : null,
   });
   if (!notice.dropped) {
@@ -523,10 +494,10 @@ function finish(notice: { text: string; dropped: boolean }, detail?: string) {
   }
 }
 
-function dropped(text: string) {
+async function dropped(text: string) {
   const { callId } = state;
-  if (callId) recovery.closing = endOnServer(callId);
   finish({ text, dropped: true });
+  if (callId) await endOnServer(callId);
 }
 
 /** Best effort: the harness also ends the call on its own when OpenAI closes it. */
@@ -535,7 +506,7 @@ async function endOnServer(callId: string): Promise<void> {
 }
 
 function onChannelMessage(raw: unknown) {
-  let event: { type?: unknown; delta?: unknown; reason?: unknown };
+  let event: { type?: unknown; delta?: unknown };
   try {
     event = JSON.parse(String(raw)) as { type?: unknown; delta?: unknown };
   } catch {
@@ -547,11 +518,9 @@ function onChannelMessage(raw: unknown) {
     // The harness normally reports the end first; if its sideband is gone,
     // stop anyway. A sign-in that ended has no end frame coming: ask.
     if (!closeTimer) void checkLiveSignIn();
-    const lost = event.reason === "connection_lost" || event.reason === "remote_hangup";
-    closeTimer ??= setTimeout(() => finish(endNotice(lost ? "connection-lost" : undefined)), SERVER_CLOSE_GRACE_MS);
+    closeTimer ??= setTimeout(() => finish({ text: t("call.live.ended"), dropped: false }), SERVER_CLOSE_GRACE_MS);
     return;
   }
-  recovery.observe(event.type, event.delta);
   const next = applyCaption(state, event);
   if (next.caption === state.caption && next.heard === state.heard) return;
   set(next);

@@ -123,7 +123,7 @@ class LiveCallBannerTest {
 
         fun call(status: LiveCallStatus) = LiveCallState("c1", "b1", "t1", "android", "marin", 1.0, status)
 
-        override suspend fun start(botId: String, threadId: String, sdp: String, resumeVoice: String?): LiveCallStart =
+        override suspend fun start(botId: String, threadId: String, sdp: String): LiveCallStart =
             LiveCallStart.Started(call(LiveCallStatus.CONNECTING), answerSdp = "v=0\r\nanswer\r\n")
 
         override suspend fun end(callId: String) {

@@ -450,7 +450,7 @@ class VoiceNoteWiringTest {
         override val serverCall = MutableStateFlow<LiveCallState?>(null)
         override val link = MutableStateFlow(LiveCallLink(computerId = "voice-fixture", signedIn = true))
 
-        override suspend fun start(botId: String, threadId: String, sdp: String, resumeVoice: String?): LiveCallStart = LiveCallStart.Started(
+        override suspend fun start(botId: String, threadId: String, sdp: String): LiveCallStart = LiveCallStart.Started(
             LiveCallState("c1", botId, threadId, "android", "marin", 1.0, LiveCallStatus.CONNECTING),
             answerSdp = "v=0\r\nanswer\r\n",
         )

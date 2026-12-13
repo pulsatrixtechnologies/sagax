@@ -170,7 +170,6 @@ export class RealtimeVoiceCall {
   private readonly o: RealtimeCallOptions;
   private state: CallState = { ...INITIAL_CALL, duplex: true };
   private readonly listeners = new Map<keyof RealtimeCallEvents, Set<(...args: never[]) => void>>();
-  private connection = 0;
   private socket: WebSocket | null = null;
   private context: AudioContext | null = null;
   private stream: MediaStream | null = null;
@@ -276,9 +275,6 @@ export class RealtimeVoiceCall {
     const url = new URL(this.o.url);
     if (this.voice) url.searchParams.set("voice", this.voice);
     else url.searchParams.delete("voice");
-    this.connection++;
-    this.pushing = false;
-    this.endedReason = undefined;
     this.socketVoice = this.voice;
     this.ready = false;
     this.supportsVoiceChange = false;
@@ -293,11 +289,8 @@ export class RealtimeVoiceCall {
     };
     socket.onclose = (event) => {
       if (this.socket !== socket || this.closed || this.refused) return;
-      this.socket = null;
-      this.clear();
       const { code, reason } = event as CloseEvent;
       if (reason === "realtime_key_refused" || reason === "realtime_not_configured" || reason === "realtime_unreachable" || reason === "realtime_voice_unknown") {
-        this.refused = true;
         this.emit("note", realtimeRefusalText(realtimeDropText("server")), reason);
         this.set({ phase: "ended" });
         return;
@@ -311,7 +304,6 @@ export class RealtimeVoiceCall {
    * words (realtimeDrop), in the language the app is showing (#5222), never
    * only "the call dropped". */
   private async dropped(code: number | undefined): Promise<void> {
-    const attempt = this.connection;
     const ready = this.ready;
     const known = realtimeDrop({ code, ready, ended: this.endedReason });
     let drop = known;
@@ -320,14 +312,8 @@ export class RealtimeVoiceCall {
       const statusUrl = realtimeStatusUrl(this.o.url);
       if (statusUrl) drop = realtimeDrop({ code, ready, status: await (this.o.probe ?? probeStatus)(statusUrl) });
     }
-    if (this.closed || attempt !== this.connection) return;
-    if (drop === "auth") {
-      this.refused = true;
-      this.hangUp();
-      this.emit("ended", "auth");
-    }
     this.emit("note", realtimeDropText(drop), `dropped_${drop}`);
-    if (!this.closed) this.set({ phase: "ended", botBusy: false });
+    this.set({ phase: "ended" });
   }
 
   setVoice(voice: string): void {
@@ -408,7 +394,7 @@ export class RealtimeVoiceCall {
         return;
       case "transcript":
         if (typeof frame.text === "string" && (frame.who === "you" || frame.who === "bot")) {
-          this.emit("transcript", { id: `${this.connection}:${String(frame.id ?? "")}`, who: frame.who, text: frame.text, ...(frame.interrupted ? { interrupted: true } : {}) });
+          this.emit("transcript", { id: String(frame.id ?? ""), who: frame.who, text: frame.text, ...(frame.interrupted ? { interrupted: true } : {}) });
         }
         return;
       case "error":
@@ -425,15 +411,6 @@ export class RealtimeVoiceCall {
       case "ended":
         // the voice ended the call on its side: say why before hanging up
         if (frame.by === "upstream") {
-          if (frame.reason === "network" || frame.reason === "server") {
-            const previous = this.socket;
-            this.socket = null;
-            previous?.close();
-            this.clear();
-            this.emit("note", realtimeDropText(frame.reason), `dropped_${frame.reason}`);
-            this.set({ phase: "ended", botBusy: false });
-            return;
-          }
           this.endedReason = frame.reason;
           this.emit("note", realtimeDropText(realtimeDrop({ ended: frame.reason, ready: this.ready })), `dropped_${realtimeDrop({ ended: frame.reason, ready: this.ready })}`);
         }
@@ -462,7 +439,7 @@ export class RealtimeVoiceCall {
     this.sources.add(node);
     this.playbackLevel = Math.max(this.playbackLevel * 0.5, level(samples));
     node.onended = () => {
-      if (!this.sources.delete(node)) return;
+      this.sources.delete(node);
       if (!this.sources.size) {
         this.playbackLevel = 0;
         this.set({ botAudible: false });
@@ -509,7 +486,7 @@ export class RealtimeVoiceCall {
   }
 
   retry(): void {
-    if (this.closed || this.refused) return;
+    if (this.closed) return;
     if (this.socket && this.socket.readyState <= 1) return;
     this.connect();
   }

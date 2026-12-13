@@ -8,6 +8,7 @@
  * server/store.ts; the wire projection is typed so a new server field
  * fails compilation until it is either declared here or explicitly listed
  * as server-private. */
+import type { BotWorkRules } from "./bot-work-rules.ts";
 import type { WireTurnTiming } from "./wire-turn-timing.ts";
 export type { WireTurnTiming } from "./wire-turn-timing.ts";
 import type { Surface } from "./surface.ts";
@@ -461,7 +462,7 @@ export interface WireBotConversation {
 export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean =>
   bot.helperModel === undefined || bot.helperModel === true;
 
-export interface WireBot extends WireBotDesk {
+export interface WireBot extends WireBotDesk, BotWorkRules {
   waitingForTeammates?: boolean;
   /** 2026-11-09: the teammates this bot's conversation waits on, named, with
    * what each of them still owes. Absent: none, or a server before this field. */
@@ -700,11 +701,6 @@ export interface WireBot extends WireBotDesk {
    * tidies nightly. On unless explicitly false; every change is journaled
    * and can be undone. */
   memoryUpkeep?: boolean;
-  /** Skill learning (Bot settings > Skills): after a failure or a
-   * correction while a skill is in play, the bot revises that skill; after a
-   * long task that went well, it proposes a new one (server/skills/skill-review.ts).
-   * On unless explicitly false. */
-  skillLearning?: boolean;
   /** false: the workspace's helper model never writes this bot's background
    * texts (server/side-jobs.ts). Absent or true: allowed. */
   helperModel?: boolean;

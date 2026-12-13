@@ -1858,5 +1858,12 @@
   "routines.shareRuns": "Eingeladene können Ausführungen sehen und diese Routine starten.",
   "providers.account.remaining": "{percent} % übrig",
   "providers.account.noBalance": "Restkontingent unbekannt",
-  "chat.step.noProgress": "Verbunden, aber keine neue Ausgabe"
+  "chat.step.noProgress": "Verbunden, aber keine neue Ausgabe",
+  "botPanel.skills.uses": "Verwendungen: {count}",
+  "botPanel.skills.workRules": "Arbeitsregeln",
+  "botPanel.skills.editors": "Andere Bots, die diese Fähigkeiten bearbeiten dürfen",
+  "botPanel.skills.noPeers": "Keine",
+  "botPanel.skills.myPeers": "Meine verbundenen Bots",
+  "botPanel.skills.actions": "Aktionen pro Antwort",
+  "botPanel.skills.unlimited": "Unbegrenzt"
 }

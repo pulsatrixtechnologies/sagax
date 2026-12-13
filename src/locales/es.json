@@ -1840,5 +1840,12 @@
   "routines.shareRuns": "Las personas invitadas pueden ver las ejecuciones e iniciar esta rutina.",
   "providers.account.remaining": "Queda un {percent} %",
   "providers.account.noBalance": "Saldo desconocido",
-  "chat.step.noProgress": "Conectado, pero sin resultados nuevos"
+  "chat.step.noProgress": "Conectado, pero sin resultados nuevos",
+  "botPanel.skills.uses": "Usos: {count}",
+  "botPanel.skills.workRules": "Reglas de trabajo",
+  "botPanel.skills.editors": "Otros bots que pueden editar estas habilidades",
+  "botPanel.skills.noPeers": "Ninguno",
+  "botPanel.skills.myPeers": "Mis bots conectados",
+  "botPanel.skills.actions": "Acciones por respuesta",
+  "botPanel.skills.unlimited": "Sin límite"
 }

@@ -57,6 +57,8 @@ type BotPatchBody = {
   browserProfile: string | null;
   memoryUpkeep: boolean;
   skillLearning: boolean;
+  skillEditors: "self" | "primary" | "peers";
+  maxReplyActions: number | null;
   builtinPlugins: Record<string, boolean>;
   products: Record<string, boolean>;
   teamMemorySharing: "shared" | "private";

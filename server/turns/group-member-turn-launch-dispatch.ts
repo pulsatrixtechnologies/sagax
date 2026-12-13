@@ -312,6 +312,7 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
         integrations,
         ...(withholdHostToolsFor(instance) ? { withholdHostTools: true } : {}),
         ...turnCommandEnvironment(instance, readyBot.id, threadId),
+        maxReplyActions: readyBot.maxReplyActions,
         toolErrorCorrectiveRounds: toolErrorCorrectiveRoundsFor(cfg, process.env, { botEnabled: readyBot.loopGuard }),
         ...(() => { const networkProxy = turnNetworkProxy(threadId, readyBot.id, roomPlace); return networkProxy ? { networkProxy } : {}; })(),
         ...(integrations.browser && browserIsThePlace(roomPlan) ? { preloadBrowserTools: true } : {}),

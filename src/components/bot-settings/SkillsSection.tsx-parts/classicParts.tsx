@@ -114,6 +114,7 @@ export function renderClassicSkillRow(a: SkillRowActions, skill: ManagedSkill) {
             >
               <div className="flex min-w-0 items-center gap-1.5">
                 <div className="truncate font-mono text-[12.5px] text-ink">{skill.name}</div>
+                {skill.uses !== undefined && <span className="shrink-0 text-[11.5px] text-ink-secondary">{t("botPanel.skills.uses", { count: skill.uses })}</span>}
                 {(libraryOn || skill.origin === "native") && (
                   <span
                     className="shrink-0 rounded bg-control px-1 py-px font-mono text-[9.5px] uppercase tracking-wide text-ink-secondary"

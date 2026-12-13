@@ -10,9 +10,8 @@ export const MAX_MODEL_SWITCHES = 3;
 export const noModelLeftMessage = (label: string) =>
   `This model is not supported for conversations (${label}), and no other model of this engine could take over. Choose another model.`;
 
-/** One turn's safety stops: model steps, and tool calls across all of them. */
+/** One turn's safety stops: model steps. */
 export const MAX_CHAT_ROUNDS = 64;
-export const MAX_TURN_TOOL_CALLS = 200;
 export const stoppedAfter = (count: string) =>
   `Stopped after ${count} without a final answer. The steps so far already ran, so ask only for what's left.`;
 

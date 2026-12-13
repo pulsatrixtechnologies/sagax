@@ -17383,5 +17383,14 @@
   "routines.shareRuns": "Invited people can view runs and start this routine.",
   "providers.account.remaining": "{percent}% left",
   "providers.account.noBalance": "Balance unknown",
-  "chat.step.noProgress": "Connected, but no new output"
+  "chat.step.noProgress": "Connected, but no new output",
+  "botPanel.skills.uses": "Uses: {count}",
+  "botPanel.skills.lessonPrivacy": "Before sharing a lesson, the bot removes names, links and private details.",
+  "devPods.context.skillsUsed": "Skills used",
+  "botPanel.skills.workRules": "Work rules",
+  "botPanel.skills.editors": "Other bots that can edit these skills",
+  "botPanel.skills.noPeers": "None",
+  "botPanel.skills.myPeers": "My connected bots",
+  "botPanel.skills.actions": "Actions per reply",
+  "botPanel.skills.unlimited": "Unlimited"
 }

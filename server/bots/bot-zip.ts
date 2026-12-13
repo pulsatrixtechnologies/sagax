@@ -41,7 +41,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { dirname, extname, join, relative, sep } from "node:path";
 import { z } from "zod";
-import { voiceFieldPolicy, importedVoiceSettings, settingsSchema, hostSchema, routineSchema, webhookSchema, sharingSchema, tasksSchema, threadSchema, selectionSchema } from "./bot-zip-schemas.ts";
+import { voiceFieldPolicy, importedVoiceSettings, workRulePolicy, importedWorkRules, settingsSchema, hostSchema, routineSchema, webhookSchema, sharingSchema, tasksSchema, threadSchema, selectionSchema } from "./bot-zip-schemas.ts";
 
 import {
   BOT_ZIP_FORMAT,
@@ -164,7 +164,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   loopGuard: "settings",
   teamMemorySharing: "settings",
   memoryUpkeep: "settings",
-  skillLearning: "settings",
+  ...workRulePolicy,
   builtinPlugins: "settings",
   helperModel: "settings",
   // #4329 lot 5: kept with the model it runs, dropped when the model is
@@ -918,7 +918,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
       ...(settings.loopGuard !== undefined ? { loopGuard: settings.loopGuard } : {}),
       ...(storedTeamMemorySharing(settings) ? { teamMemorySharing: "private" as const } : {}),
       ...(settings.memoryUpkeep !== undefined ? { memoryUpkeep: settings.memoryUpkeep } : {}),
-      ...(settings.skillLearning !== undefined ? { skillLearning: settings.skillLearning } : {}),
+      ...importedWorkRules(settings),
       ...(settings.builtinPlugins !== undefined ? { builtinPlugins: { ...settings.builtinPlugins } } : {}),
       ...(settings.helperModel !== undefined ? { helperModel: settings.helperModel } : {}),
       ...(keptModel && isHarnessId(settings.harness) ? { harness: settings.harness } : {}),

@@ -8,7 +8,7 @@
 import type { EngineDiagnostic } from "../shared/engine-cli-reason.ts";
 import type { ApprovalMode } from "../shared/approval-mode.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
-import type { EffortLevel } from "../shared/wire.ts";
+import type { EffortLevel, WireBot } from "../shared/wire.ts";
 import type { HarnessCommand } from "../shared/harness-commands.ts";
 import type {
   DriverKind, InstanceId, ModelVariantOption, RuntimeEventListener, ThreadId, TurnId,
@@ -174,7 +174,7 @@ export interface CompactPromptInput {
   pinned: Record<string, string[]>;
 }
 
-export interface SendTurnInput {
+export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
   threadId: ThreadId;
   /** The person this turn acts for, independent of its payer. Pooled
    * processes must not cross this boundary, including on an org key and

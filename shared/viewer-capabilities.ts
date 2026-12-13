@@ -17,6 +17,7 @@ export const CLIENT_BOT_PATCH_FIELDS = [
  * and shared browser profiles stay permission-gated or admin. */
 export const MEMBER_BOT_FIELDS = [
   ...CLIENT_BOT_PATCH_FIELDS,
+  "skillEditors", "maxReplyActions",
   "name", "title", "description", "soul", "notifications", "avatarUrl", "modelSelection", "harness", "contextWindow", "requireAvailableModel",
   // Bot page banner (M-20261127-183): owner-set, shared with everyone who sees the bot
   "bannerUrl", "bannerPreset", "bannerZoom", "bannerFocusX", "bannerFocusY", "bannerEffects",

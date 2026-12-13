@@ -14,6 +14,7 @@ export interface InternalSessionsBot extends RosterMember {
   threadId?: string;
   tasks?: Array<{ threadId: string }>;
   memoryEnabled?: boolean;
+  skillEditors?: "self" | "primary" | "peers";
   activity?: BotActivity;
   /** #5366: Full access may list every person-facing thread of reachable peers. */
   approvalMode?: string;

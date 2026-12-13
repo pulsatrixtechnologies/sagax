@@ -387,3 +387,43 @@ describe("createInternalSessionsRoutes", () => {
     expect(sent).toEqual([{ status: 403, body: { error: "skill authoring is not enabled for this turn" } }]);
   });
 });
+
+it.each([
+  ["self", true, 403], ["primary", false, 403], ["primary", true, 400], ["peers", false, 400],
+] as const)("checks %s skill editors before staging a peer update (primary=%s)", async (skillEditors, chiefOfStaff, status) => {
+  const target = { ...BOT, id: "peer", threadId: "other", skillEditors };
+  const route = createInternalSessionsRoutes(baseDeps({
+    bot: id => id === BOT.id ? { ...BOT, chiefOfStaff } : target,
+  }));
+  const { sent } = await call(route, {
+    path: "/api/internal/skills/stage", method: "POST", body: { action: "update", target_bot_id: target.id },
+    capability: { botId: BOT.id, threadId: "t-1", generation: "g1", skillAuthoring: true },
+  });
+  // Allowed requests reach the missing-body check. Refused ones never stage anything.
+  expect(sent[0]?.status).toBe(status);
+});
+
+it("stages an authorized update on the target and leaves its receipt in that bot's chat", async () => {
+  const skills = await import("../skills/skills.ts");
+  const stage = vi.spyOn(skills, "stageSkillWrite").mockReturnValue({
+    name: "order-audit", action: "update", sha256: "a".repeat(64), id: "update", warnings: [],
+  } as never);
+  try {
+    const target = { ...BOT, id: "peer", threadId: "other", skillEditors: "primary" as const };
+    const apply = vi.fn(baseDeps().applyOwnStagedSkill);
+    const route = createInternalSessionsRoutes(baseDeps({
+      bot: id => id === BOT.id ? { ...BOT, chiefOfStaff: true } : target,
+      applyOwnStagedSkill: apply,
+    }));
+    const { sent } = await call(route, {
+      path: "/api/internal/skills/stage", method: "POST",
+      body: { action: "update", target_bot_id: target.id, skill_name: "order-audit", skill_md: "Check totals.", source: "conversation" },
+      capability: { botId: BOT.id, threadId: "t-1", generation: "g1", skillAuthoring: true },
+    });
+    expect(sent[0]).toMatchObject({ status: 201, body: { state: "applied" } });
+    expect(stage).toHaveBeenCalledWith(target.id, expect.objectContaining({ targetName: "order-audit" }));
+    expect(apply).toHaveBeenCalledWith(target, target.threadId, expect.anything(), "self");
+  } finally {
+    stage.mockRestore();
+  }
+});

@@ -1,3 +1,4 @@
+import { skillUsage } from "../skills/skill-usage.ts";
 /**
  * Bots content HTTP routes (#1388 wave 3 B2): bot skills, the skills library,
  * and per-bot library assignment. Plugins, zip, persona Rules and Files already
@@ -65,7 +66,9 @@ export interface BotsContentStore {
   bot(id: string): BotRecord | null | undefined;
   patchBot(id: string, patch: Record<string, unknown>): BotRecord | null | undefined;
   /** Present when the route merges engine-native skills for a thread's folder. */
-  taskByThread?(botId: string, threadId: string): { cwd?: string | null } | undefined;
+  activePath?(threadId: string): Parameters<typeof skillUsage>[0];
+  isConfidentialThread?(threadId: string): boolean;
+  taskByThread?(botId: string, threadId: string): { cwd?: string | null; ownerPrincipalId?: string } | undefined;
 }
 
 export interface BotsContentRouteDeps {
@@ -199,6 +202,13 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       // The thread names a folder on disk: only one of this bot's own threads may pick it.
       const asked = url.searchParams.get("threadId");
       const threadId = asked && store.taskByThread?.(bot.id, asked) ? asked : bot.threadId;
+      const usageOnly = url.searchParams.get("usage") === "1";
+      if (usageOnly && (!asked || asked !== threadId)) return json(res, 404, { error: "Unknown conversation" });
+      const owner = store.taskByThread?.(bot.id, threadId)?.ownerPrincipalId ?? effectiveBotOwner(bot);
+      const visible = identity.kind === "solo" || samePerson(sessionPrincipal(auth), owner);
+      const usage = skillUsage(visible && !store.isConfidentialThread?.(threadId) ? store.activePath?.(threadId) ?? [] : []);
+      if (usageOnly) return json(res, 200, { usage: Object.fromEntries(usage) });
+      const counted = <T extends { name: string }>(skill: T) => ({ ...skill, uses: usage.get(skill.name) ?? 0 });
       const natives = listNativeBotSkills?.(bot, threadId) ?? [];
       if (skillsLibraryEnabled()) {
         const person = identity.kind === "perspicax"
@@ -220,10 +230,10 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
         );
         const fields = deps.skillUpdateFields;
         return json(res, 200, {
-          skills: fields ? skills.map((skill) => skill.origin === "native" ? skill : {
+          skills: (fields ? skills.map((skill) => skill.origin === "native" ? skill : {
             ...skill,
             ...fields(skill.origin === "me" ? { scope: "me", target: "me" } : skill.origin === "library" ? { scope: "installation", target: "installation" } : { scope: "bot", target: bot.id }, skill),
-          }) : skills,
+          }) : skills).map(counted),
           library,
           assignedSkills: bot.assignedSkills,
           staged: listStaged(m[1]).map(stagedSkillListing),
@@ -232,7 +242,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       const own = listBotSkills(bot);
       const names = new Set(own.map((skill) => skill.name));
       return json(res, 200, {
-        skills: [...own.map((skill) => deps.skillUpdateFields ? { ...skill, ...deps.skillUpdateFields({ scope: "bot", target: bot.id }, skill) } : skill), ...natives.filter((skill) => !names.has(skill.name))],
+        skills: [...own.map((skill) => deps.skillUpdateFields ? { ...skill, ...deps.skillUpdateFields({ scope: "bot", target: bot.id }, skill) } : skill), ...natives.filter((skill) => !names.has(skill.name))].map(counted),
         staged: listStaged(m[1]).map(stagedSkillListing),
       });
     }

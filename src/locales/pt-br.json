@@ -2638,5 +2638,12 @@
   "routines.shareRuns": "As pessoas convidadas podem ver as execuções e iniciar esta rotina.",
   "providers.account.remaining": "Restam {percent}%",
   "providers.account.noBalance": "Saldo desconhecido",
-  "chat.step.noProgress": "Conectado, mas sem novos resultados"
+  "chat.step.noProgress": "Conectado, mas sem novos resultados",
+  "botPanel.skills.uses": "Usos: {count}",
+  "botPanel.skills.workRules": "Regras de trabalho",
+  "botPanel.skills.editors": "Outros bots que podem editar estas habilidades",
+  "botPanel.skills.noPeers": "Nenhum",
+  "botPanel.skills.myPeers": "Meus bots conectados",
+  "botPanel.skills.actions": "Ações por resposta",
+  "botPanel.skills.unlimited": "Sem limite"
 }

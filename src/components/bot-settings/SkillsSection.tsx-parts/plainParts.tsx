@@ -63,6 +63,7 @@ export function skillStateLine(skill: ManagedSkill) {
   const parts: ReactNode[] = [];
   if (needs) parts.push(<span key="needs" className="text-warning" data-skill-needs="">{t("botPanel.skills.needsReview")}</span>);
   if (off) parts.push(<span key="off" data-skill-off-state="">{t("botProfile.v6.value.off")}</span>);
+  if (skill.uses !== undefined) parts.push(<span key="uses">{t("botPanel.skills.uses", { count: skill.uses })}</span>);
   if (skill.description) parts.push(<span key="description">{skill.description}</span>);
   return parts.flatMap((part, index) => (index === 0 ? [part] : [" · ", part]));
 }

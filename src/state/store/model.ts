@@ -677,6 +677,8 @@ export interface Bot {
   /** Skill learning (Bot settings > Skills): revise skills after a failure
    * or correction, propose one after a long task. On unless false. */
   skillLearning?: boolean;
+  skillEditors?: "self" | "primary" | "peers";
+  maxReplyActions?: number | null;
   /** Built-in plugins this bot switched (shared/builtin-plugins.ts): absent
    * or true on, false off. */
   builtinPlugins?: Record<string, boolean>;

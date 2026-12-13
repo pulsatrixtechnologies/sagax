@@ -3492,5 +3492,12 @@
   "routines.shareRuns": "受邀者可以查看執行紀錄並啟動此例行工作。",
   "providers.account.remaining": "剩餘 {percent}%",
   "providers.account.noBalance": "餘額未知",
-  "chat.step.noProgress": "已連線，但沒有新輸出"
+  "chat.step.noProgress": "已連線，但沒有新輸出",
+  "botPanel.skills.uses": "使用次數：{count}",
+  "botPanel.skills.workRules": "工作規則",
+  "botPanel.skills.editors": "可編輯這些技能的其他機器人",
+  "botPanel.skills.noPeers": "無",
+  "botPanel.skills.myPeers": "我已連線的機器人",
+  "botPanel.skills.actions": "每次回覆的操作次數",
+  "botPanel.skills.unlimited": "無限制"
 }

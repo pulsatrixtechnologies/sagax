@@ -1,5 +1,6 @@
 export interface ManagedSkill {
   name: string;
+  uses?: number;
   description: string;
   enabled: boolean;
   source: string;

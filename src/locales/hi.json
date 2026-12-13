@@ -1830,5 +1830,12 @@
   "routines.shareRuns": "आमंत्रित लोग रन देख सकते हैं और यह रूटीन शुरू कर सकते हैं।",
   "providers.account.remaining": "{percent}% शेष",
   "providers.account.noBalance": "शेष राशि अज्ञात",
-  "chat.step.noProgress": "कनेक्शन चालू है, लेकिन कोई नया आउटपुट नहीं है"
+  "chat.step.noProgress": "कनेक्शन चालू है, लेकिन कोई नया आउटपुट नहीं है",
+  "botPanel.skills.uses": "उपयोग: {count}",
+  "botPanel.skills.workRules": "काम के नियम",
+  "botPanel.skills.editors": "इन कौशलों को बदल सकने वाले दूसरे बॉट",
+  "botPanel.skills.noPeers": "कोई नहीं",
+  "botPanel.skills.myPeers": "मेरे जुड़े हुए बॉट",
+  "botPanel.skills.actions": "प्रति जवाब कार्रवाइयाँ",
+  "botPanel.skills.unlimited": "असीमित"
 }

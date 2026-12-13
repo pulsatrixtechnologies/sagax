@@ -6,6 +6,7 @@
 // the skills arrive switched off, to be read and switched on in the list.
 import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { cn } from "@/lib/cn";
+import { SkillDrop, droppedFolder } from "./SkillDrop";
 import { Upload, X } from "lucide-react";
 import { useRef, useState, type MutableRefObject } from "react";
 
@@ -142,10 +143,11 @@ export function SkillUploadPreview({ items, onRemove, disabled }: { items: Uploa
   );
 }
 
-export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = false, className }: {
+export function SkillUpload({ botId, disabled, onAdded, onAdd, pickRef, hideButton = false, className }: {
   botId: string;
   disabled?: boolean;
   onAdded: () => void;
+  onAdd?: () => void;
   /** #3400: opens the file picker from elsewhere (the Skills card's "+ Add"). */
   pickRef?: MutableRefObject<((folder?: boolean) => void) | null>;
   /** #3400: no Upload pill and no help line here; only what the upload shows once files are picked. */
@@ -211,7 +213,7 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
     }
   };
 
-  const chooseFolder = async (list: FileList | null) => {
+  const chooseFolder = async (list: FileList | File[] | null) => {
     setError("");
     setMessage("");
     const files = [...(list ?? [])];
@@ -266,8 +268,20 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
     <div
       className={cn("flex flex-col gap-2", className)}
       data-skill-upload=""
-      hidden={hideButton && !items && !message && !error && phase === "idle"}
+      hidden={!onAdd && hideButton && !items && !message && !error && phase === "idle"}
     >
+      {onAdd && !items && phase === "idle" && <SkillDrop onAdd={onAdd} onDrop={data => {
+        const entry = data.items[0]?.webkitGetAsEntry?.();
+        if (!entry?.isDirectory) return void choose(data.files);
+        setPhase("reading");
+        void droppedFolder(entry).then(files => {
+          setPhase("idle");
+          return chooseFolder(files);
+        }).catch(cause => {
+          setPhase("idle");
+          setError(t("botPanel.skills.upload.error", { detail: readableError(cause) }));
+        });
+      }} />}
       <div className="flex items-center gap-2">
         <input
           ref={input}

@@ -42,10 +42,10 @@ export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain, modal }:
     dispatch({ type: "toggleComputer", open: false });
   };
 
-  const remove = async (skill: ManagedSkill) => {
+  const remove = async (skill: ManagedSkill, keep = false) => {
     const removed = await removeSkill(
-      { botId: bot.id, confirm, api, assignmentBusy, setWorking, setError, putAssignments, unshare, refresh },
-      skill,
+      { botId: bot.id, confirm, api, assignmentBusy, setWorking, setError, putAssignments, refresh },
+      skill, keep,
     );
     if (removed) setEditing((current) => (current?.name === skill.name ? null : current));
   };

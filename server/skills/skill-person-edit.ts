@@ -234,7 +234,7 @@ export function ensureLibraryReviewedSnapshot(name: string, root: string = skill
 export function updateBotSkillByPerson(
   botId: string,
   name: string,
-  input: { name: string; description: string; instructions: string },
+  input: { name: string; description: string; instructions: string; authorName?: string },
 ): { skill: SkillListing; renamedFrom?: string } | { error: string; status: number } {
   if (!isSkillName(name)) return { error: "invalid skill name", status: 400 };
   if (!isSkillName(input.name.trim())) return { error: "invalid skill name", status: 400 };
@@ -245,7 +245,7 @@ export function updateBotSkillByPerson(
     description: input.description,
     body: input.instructions,
   });
-  const result = updateBotSkillBytes(botId, name, { text });
+  const result = updateBotSkillBytes(botId, name, { text, authorName: input.authorName, gist: input.name.trim() === name ? "" : undefined });
   if ("error" in result) return result;
   if (result.renamedFrom) removeReviewedSnapshot({ kind: "bot", botId }, result.renamedFrom);
   writeReviewedSnapshot({ kind: "bot", botId }, result.skill.name, text);

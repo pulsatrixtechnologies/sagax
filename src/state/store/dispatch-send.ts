@@ -101,7 +101,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           beginLocalSend(sendId);
           // words typed to a bot that is on a voice call are a call turn too:
           // its answer is read aloud like the rest of the call
-          const liveCallId = voiceCallId(action.botId);
+          const liveCallId = voiceCallId(action.botId, threadId);
           const voiceCall = action.voiceCall ?? (liveCallId ? { callId: liveCallId } : undefined);
           // on a call, words said or typed while the bot works join its turn
           const busyMode = voiceCall ? undefined : action.busyMode;

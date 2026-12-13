@@ -469,7 +469,7 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
     if (src && !error) {
       return (
         <div className="w-72 max-w-full text-left" data-voice-note-attachment="">
-          <VoiceNoteBubble attachment={{ kind: "audio", path: file.path, mime: "audio/wav" }} src={src} autoPlay />
+          <VoiceNoteBubble attachment={{ kind: "audio", path: file.path, mime: "audio/wav" }} src={src} words={file.words} autoPlay />
         </div>
       );
     }

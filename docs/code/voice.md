@@ -235,6 +235,12 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   in words (`sidecar_state` off, not_live or out_of_credits, and what fixes
   it), which the bot is given as it is said. Tests:
   `server/outbound/outbound-calls.test.ts`.
+- Before dialing, the call card explains an organization exclusion or a
+  recipient's request to stop. A line preview that rules out voicemail
+  replaces the message preview with a warning. Failed placements and failed
+  results offer the same conversation ID as the sidebar (`threadId`).
+  Fixtures cover these states in `business/server/outbound/outbound-calls.test.ts`
+  and `src/components/OutboundCard.conversation.dom.test.ts`.
 - Every call goes through `place_phone_call` (decision of 2026-10-28): a
   bot's own Perspicax `voice_call`, by its name, a server-prefixed name,
   `call_tool` or `use_tool`, is turned into the `place_phone_call` with its

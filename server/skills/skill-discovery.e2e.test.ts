@@ -93,6 +93,20 @@ it("keeps every scope discoverable with authoring off and revokes stale library 
     for (const bad of ["-1", "NaN", "Infinity", "1.5"]) expect((await api("GET", `/api/internal/skills?offset=${bad}`, undefined, token)).status).toBe(400);
     expect((await api("POST", "/api/internal/skills/stage", { action: "create", source: "conversation", skill_md: skillText("should-not-write") }, token)).status).toBe(403);
 
+    const privatePath = rows.find((row) => row.name === "bot-review").path;
+    const readPrivate = async () => (await api("GET", `/api/internal/workspace/read?path=${encodeURIComponent(privatePath)}`, undefined, token)).body;
+    expect((await readPrivate()).text).toBe(skillText("bot-review"));
+    expect((await api("PATCH", `/api/bots/${bot.id}/skills/bot-review`, { enabled: false })).status).toBe(200);
+    expect.soft(await readPrivate()).toMatchObject({ exists: false, text: "" });
+
+    // A saved personal guide needs only the server. A cached path loses
+    // access as soon as the person switches the guide off.
+    const guide = rows.find((row) => row.name === "personal-0");
+    const readGuide = async () => (await api("GET", `/api/internal/workspace/read?path=${encodeURIComponent(guide.path)}`, undefined, token)).body;
+    expect((await readGuide()).text).toBe(skillText("personal-0"));
+    expect((await api("PATCH", "/api/me/skills-library/personal-0", { enabled: false })).status).toBe(200);
+    expect(await readGuide()).toMatchObject({ exists: false, text: "" });
+
     // A revoked alias reads as a missing file: since V4 (882f960bf) that is
     // a non-result, 200 {exists:false} with no text, never the skill's bytes.
     const libraryReadable = async () => {

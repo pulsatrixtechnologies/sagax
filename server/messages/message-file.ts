@@ -385,7 +385,7 @@ export function messageAttachmentName(text: string, requested: string): string |
  * in order, with the same rules messageAttachmentName grants by: a tag that
  * shares its line with prose, or sits in a code block, is not an attachment. */
 export function messageAttachmentTags(text: string): Array<{ kind: "image" | "file"; path: string; name: string }> {
-  const tag = /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?[\t ]*\/>$/;
+  const tag = /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?(?:[\t ]+timings="([0-9eE+.,[\]-]+)")?[\t ]*\/>$/;
   const found: Array<{ kind: "image" | "file"; path: string; name: string }> = [];
   walkMarkdown(fromMarkdown(text), (node) => {
     if (node.type !== "html" || !node.value || !node.position) return;

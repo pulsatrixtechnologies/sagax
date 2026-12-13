@@ -5,6 +5,10 @@ export type HistoryRow = Pick<Message, "role" | "kind" | "text" | "call" | "call
 export interface HistoryScope {
   principalId: string;
   senderId?: string;
+  /** A personal server is one account: a line typed from any of its paired
+   * devices, or at the computer, is the caller's own. An organization server
+   * matches the author's key. */
+  oneAccount?: boolean;
   botId: string;
   threadId: string;
   ownsCall(id: string, scope: HistoryScope): boolean;
@@ -17,7 +21,7 @@ export function callContext(rows: readonly HistoryRow[], scope: HistoryScope): L
   const hidden = new Set<string>();
   const messages = new Set<string>();
   const foreign = (row: HistoryRow) => (row.callId && excluded.has(row.callId)) ||
-    (row.sender?.id && row.sender.id !== scope.senderId);
+    (!scope.oneAccount && row.sender?.id && row.sender.id !== scope.senderId);
   for (const { call } of rows) {
     if (call && ((call.principalId && call.principalId !== scope.principalId) || call.botId !== scope.botId ||
         call.endReason === "signed-out" || call.endReason === "deleted")) excluded.add(call.callId);

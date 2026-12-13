@@ -63,6 +63,18 @@ it.each(["local", ""])("keeps the sender and linked replies independently of vau
   expect(request.messages.slice(1).map(row => row.content)).toEqual(["person", "reply to person", "now"]);
 });
 
+// A personal server is one account: each paired device stores its own key,
+// and the caller at the computer carries none of them.
+it("keeps lines typed from paired devices when a personal server's computer calls", () => {
+  const devices = typed.map(row => row.sender ? { ...row, sender: { ...row.sender, id: "p_" + row.sender.id } } : row);
+  const computer = { ...scope, principalId: "local", senderId: "pr_operator" };
+  expect(liveHistoryFrom(devices, { ...computer, oneAccount: true }).map(row => row.text))
+    .toEqual(["person", "reply to person", "local", "reply to local"]);
+  expect(liveHistoryFrom(rows, { ...scope, oneAccount: true }).map(row => row.text)).not.toContain("withdrawn");
+  // an organization keeps another person's lines and their replies out
+  expect(liveHistoryFrom(devices, computer)).toEqual([]);
+});
+
 it("honors explicit history counts above the default and counts consecutive prior lines", () => {
   const lines = Array.from({ length: 11 }, (_, i) => ({ role: "user" as const, kind: "text" as const, text: String(i) }));
   const answer = (callHistoryMessages: number) => callBrainRequest({ scope, bot: { name: "Ada", callHistoryMessages }, rows: lines });

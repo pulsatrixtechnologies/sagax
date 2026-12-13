@@ -35651,14 +35651,14 @@ function liveBotFor(botId: string): LiveBot {
   if (!bot) throw new LiveSessionError("That bot no longer exists.", 404);
   return { name: bot.name, title: bot.title, description: bot.description, callHistoryMessages: bot.callHistoryMessages };
 }
-// A vault can be shared across devices. Match the key used to store chat lines,
-// even when there is no display name to put on the message.
+// An organization matches the key its chat lines store, even with no display
+// name to put on the message. A personal server is one account (oneAccount).
 function callHistorySender(auth: RequestAuth): string | undefined {
   if (auth.kind !== "session") return groupReaderId(auth);
   return IDENTITY.kind === "perspicax" ? personKey(auth.session) : actorKey(auth);
 }
 function liveHistoryFor(threadId: string, botId: string, principalId = "", senderId?: string): LiveHistoryMessage[] {
-  return liveHistoryFrom(store.activePath(threadId), { threadId, botId, principalId, senderId, ownsCall: outbound.ownsCall });
+  return liveHistoryFrom(store.activePath(threadId), { threadId, botId, principalId, senderId, oneAccount: IDENTITY.kind !== "perspicax", ownsCall: outbound.ownsCall });
 }
 /** A call outlives the request that started it: a signed-out or removed
  * person's call must not keep reaching the bot (or spending the key). */

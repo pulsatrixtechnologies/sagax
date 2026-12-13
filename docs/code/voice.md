@@ -9,13 +9,15 @@ now means the section of that title in one of the files of `docs/code/`.
 ## Local and realtime calls
 
 Live and the call brain read the active conversation path through
-`server/voice/call-context.ts`. They match attributed messages by the
-sender key used for chat and omit replies linked to excluded requests.
-A paired device can supply that key even without a vault principal.
-Without a sender key, attributed lines and their replies are unavailable.
-Unattributed text remains eligible. Call summaries require a verified
-account, bot and thread. Only a Live title or the points and commitments
-of a completed phone call can enter history.
+`server/voice/call-context.ts`. A personal server is one account
+(`oneAccount`): a line typed at the computer or from any paired device is
+the caller's own, whichever key that device stored on it, so no line is
+left out for its author. An organization server matches attributed
+messages by the person's chat key, the same on each of their devices: a
+line attributed to any other key is left out with the replies linked to
+it, and a caller whose key is unknown keeps unattributed text only. Call
+summaries require a verified account, bot and thread. Only a Live title or
+the points and commitments of a completed phone call can enter history.
 
 “Messages at call start” counts eligible lines after filtering and
 deduplication. If none qualify, the call starts with no history even

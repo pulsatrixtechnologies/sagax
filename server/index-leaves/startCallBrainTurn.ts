@@ -199,6 +199,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     scope: {
       threadId, botId, principalId: (input.auth ? host.credentialVaultPrincipal?.(input.auth) : input.principalId) ?? "",
       senderId: userMessage.sender?.id ?? (input.auth ? host.callHistorySender(input.auth) : input.principalId),
+      oneAccount: host.IDENTITY.kind !== "perspicax",
       ownsCall: (id, scope) => host.outbound?.ownsCall(id, scope) ?? false,
     },
   });

@@ -202,7 +202,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
     () =>
       call && state
         ? {
-            botId: bot.id,
+            botId: bot.id, threadId: bot.threadId,
             speech: route.tts,
             call,
             state,
@@ -221,7 +221,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
             },
           }
         : null,
-    [bot.id, route.tts, call, state, startedAt, heard, caption, note, noteRetry, notice, refusal, transcript, metrics],
+    [bot.id, bot.threadId, route.tts, call, state, startedAt, heard, caption, note, noteRetry, notice, refusal, transcript, metrics],
   );
   useEffect(() => {
     noteVoiceCallRunning({ botId: bot.id, callId, startedAt });

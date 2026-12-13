@@ -48,6 +48,7 @@ export interface LiveCallMetrics {
 }
 
 export interface LiveCallData {
+  threadId?: string;
   botId: string;
   call: CallControls;
   state: CallState;

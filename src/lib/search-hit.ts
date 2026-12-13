@@ -15,3 +15,14 @@ export interface SearchHit {
   matchLength: number;
   onActivePath: boolean;
 }
+
+/** The server scopes threads to the viewer. Discard stale results if their
+ * owner has disappeared from the viewer's roster since the request. */
+export function visibleSearchHits(
+  hits: readonly SearchHit[],
+  { bots, groups }: { bots: readonly { id: string; hidden?: boolean }[]; groups: readonly { id: string }[] },
+): SearchHit[] {
+  return hits.filter(hit => hit.botId
+    ? !hit.groupId && bots.some(bot => bot.id === hit.botId && !bot.hidden)
+    : groups.some(group => group.id === hit.groupId));
+}

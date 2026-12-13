@@ -757,6 +757,16 @@ describe("voice mode routes", () => {
     expect(xai.synthesize).not.toHaveBeenCalled();
   });
 
+  // A recorded note needs the provider's word boundaries after transport.
+  it("returns word times when supplied for a recording", async () => {
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
+    const words = [{ text: "echo", start: 0, end: 0.35 }];
+    const result = { text: "echo", words };
+    xai.transcribe.mockResolvedValueOnce(result);
+    const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe", raw: WAV, contentType: "audio/wav" });
+    expect(out.body).toMatchObject(result);
+  });
+
   it("transcribes a recorded turn with the language hint", async () => {
     const { call, xai, usage } = harness({ orgMeansForMembers: () => true });
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?language=pt-BR&threadId=t-ada", raw: WAV, contentType: "audio/wav" });

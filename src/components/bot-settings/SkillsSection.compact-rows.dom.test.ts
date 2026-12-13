@@ -189,7 +189,8 @@ describe("#4148 compact skill rows on the profile page", () => {
     expect(page.querySelector("[data-skill-origin]")?.textContent).toBe("Private to this bot");
     expect(page.textContent).toContain("Learned from inbox");
     const actions = [...page.querySelectorAll("[data-skill-detail-action]")].map((node) => node.getAttribute("data-skill-detail-action"));
-    expect(actions).toEqual(["toggle", "share", "remove"]);
+    // Keep destructive removal distinct from keeping the skill for reuse.
+    expect(actions).toEqual(["toggle", "share", "detach", "remove"]);
   });
 
   it("draws Learn from use as the page's switch row, its glyph and its help mark", async () => {

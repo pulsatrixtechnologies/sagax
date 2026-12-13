@@ -108,7 +108,7 @@ export async function createConfiguredBot(
     }
     for (const skill of template.skills) {
       if (preset?.skills.includes(skill.name)) continue;
-      await request(`/api/bots/${bot.id}/skill-template`, { method: "POST", body: JSON.stringify(skill) });
+      await request(`/api/bots/${bot.id}/skill-template`, { method: "POST", body: JSON.stringify({ ...skill, template: true }) });
     }
     for (const routine of template.routines) {
       const result = await request<{ routine: Routine }>("/api/routines", {

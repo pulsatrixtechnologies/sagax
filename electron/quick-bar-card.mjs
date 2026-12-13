@@ -1,11 +1,15 @@
 import { quickBarDragBundle, quickBarPermissions } from "./quick-bar-permission.mjs";
 
-export function macCardOptions({ app, systemPreferences, status, open, relaunch, icon }, runtime = process) {
+export function macCardOptions({ app, systemPreferences, status, open, relaunch, icon, pick }, runtime = process) {
   if (runtime.platform !== "darwin" || runtime.mas) return;
   const flag = "--resume-quick-bar";
   const index = runtime.argv.indexOf(flag);
   if (index > 0) runtime.argv.splice(index, 1);
   return {
+    // The entry under the bar shows only once a press can start a pick. The pick
+    // session and the native reader ship before anything starts them, so their
+    // files prove nothing: the step that wires a pick passes its starter here.
+    canPick: typeof pick === "function",
     resume: index > 0,
     lists: quickBarPermissions(runtime.platform, runtime.getSystemVersion()),
     bundle: quickBarDragBundle(runtime.platform, app.isPackaged, runtime.execPath),
@@ -64,7 +68,7 @@ export function permissionCard(options, contents, changed, initial = "entry") {
   }
   return {
     view: () => ({
-      state, failed, list: page()?.list, drag: Boolean(bundle),
+      canPick: Boolean(options.canPick), state, failed, list: page()?.list, drag: Boolean(bundle),
       needs: Boolean(missing()), relaunch: !screenWasOn,
     }),
     act(action) {

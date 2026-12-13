@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { macCardOptions, permissionCard } from "./quick-bar-card.mjs";
@@ -113,4 +114,24 @@ test("only supported Macs get the system prompt and the restart flag is consumed
   assert.equal(macCardOptions(deps, runtime).resume, true);
   assert.equal(macCardOptions(deps, runtime).resume, false);
   assert.deepEqual(runtime.argv, ["app"]);
+});
+
+// The pick session and the native reader ship before anything starts them,
+// so the entry follows the starter the app passes and not the files of the build.
+test("the pick entry needs a wired pick starter, whatever is granted", t => {
+  const runtime = { platform: "darwin", argv: [], getSystemVersion: () => "27.1" };
+  for (const pick of [undefined, () => {}]) {
+    const options = macCardOptions({ app: { isPackaged: false }, pick }, runtime);
+    const card = setup(t, { canPick: options.canPick });
+    assert.equal(card.view().canPick, Boolean(pick));
+    card.grants.add("screen");
+    card.grants.add("accessibility");
+    assert.equal(card.view().canPick, Boolean(pick));
+  }
+});
+
+test("system permission explanations cover picking and bot control", () => {
+  const config = readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8");
+  assert.match(config, /NSAccessibilityUsageDescription: .*select.*bot.*control/i);
+  assert.match(config, /NSScreenCaptureUsageDescription: .*area.*bot.*see/i);
 });

@@ -34,6 +34,7 @@ export type PermissionAction = "pick" | "dismiss" | "allow" | "retry" | "drag" |
 export type PermissionView = {
   state: "entry" | "before" | "closed" | "accessibility" | "screen" | "granted";
   list?: keyof typeof import("./permissionLabels").permissionLabels;
+  canPick: boolean;
   drag: boolean;
   failed: boolean;
   needs: boolean;

@@ -34,6 +34,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const [, refresh] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLButtonElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const { bots, answer, selected, app, locale, theme, voice, permission } = view;
   // A call takes the whole panel: the guide waits behind it and returns when the call ends.
@@ -90,9 +91,13 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
         else input({ kind: "close" });
       }
-      if (!active && event.key === "Tab" && !event.shiftKey && event.target === field.current) {
+      const onField = event.target === field.current;
+      if (!active && event.key === "Tab" && !event.shiftKey && (onField || event.target === picker.current)) {
         event.preventDefault();
+        if (onField && picker.current && index === bots.length - 1) return picker.current.focus();
+        // From the pick entry, Tab goes on to the next bot, so the ring never ends on the last one.
         choose(bots[(index + 1) % bots.length]!.id);
+        field.current?.focus();
       }
     }}>
       <form hidden={card} className="menu-edge flex h-16 items-center gap-2 rounded-full bg-composer px-2.5 shadow-xl"
@@ -152,7 +157,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         </section>
       )}
       <div className="menu-edge mx-auto mt-2 flex min-h-9 w-fit flex-wrap items-center justify-center gap-2 rounded-full bg-composer px-1.5 text-[12.5px] whitespace-nowrap text-ink-secondary shadow-xl">
-        {permission && <button type="button" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-ink/5 hover:text-ink"
+        {permission?.canPick && <button ref={picker} type="button" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-ink/5 hover:text-ink"
           onClick={() => act("pick")}>
           <Scan size={14} />{t("quickBar.pick")}{permission.needs && <span>{t("quickBar.needs")}</span>}
         </button>}

@@ -55,6 +55,33 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
   }
 });
 
+it("keeps Tab going round every bot when the pick entry is one of its stops", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "b", locale: "en", app: "Sagax",
+    permission: { state: "entry", canPick: true, needs: false, relaunch: false, drag: false, failed: false },
+  };
+  const tab = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+    const field = host.querySelector("input")!;
+    tab(field);
+    const picker = document.activeElement!;
+    expect(picker.textContent).toContain("Pick from another app");
+    expect(input).not.toHaveBeenCalled();
+    tab(picker);
+    expect(input.mock.calls).toEqual([[{ kind: "choose", botId: "a" }]]);
+    expect(document.activeElement).toBe(field);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
 it("keeps the draft through permission pages, refusal and retry, with no entry without a bridge capability", () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -73,7 +100,8 @@ it("keeps the draft through permission pages, refusal and retry, with no entry w
     button!.click();
     expect(input).toHaveBeenLastCalledWith({ kind: "permission", action });
   };
-  const base = { needs: true, relaunch: true, drag: true, failed: false };
+  // The entry now follows canPick, so the fixture names it; every earlier step of the scenario is kept.
+  const base = { canPick: true, needs: true, relaunch: true, drag: true, failed: false };
   try {
     draw();
     expect(host.textContent).not.toContain("Pick from another app");
@@ -82,7 +110,14 @@ it("keeps the draft through permission pages, refusal and retry, with no entry w
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Draft");
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    // Settings still opens the guide in builds that cannot pick, even after both grants.
+    for (const needs of [true, false]) {
+      draw({ ...base, state: "entry", canPick: false, needs });
+      expect(host.textContent).not.toContain("Pick from another app");
+    }
     draw({ ...base, state: "entry" });
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    expect(document.activeElement?.textContent).toContain("Pick from another app");
     click("Pick from another app", "pick");
     draw({ ...base, state: "before" });
     expect(host.textContent).toContain("reads nothing");

@@ -26,7 +26,7 @@ import { canEditConfig } from "@/lib/viewer";
 import type { HarnessPlace } from "../../../shared/harness-matrix";
 import { isComputerModel, providerOfInstance } from "../../../shared/model-provider";
 import { modelKeys, modelOffer, modelOfferAcross, switchedModelKeys, type ModelSwitches } from "../../../shared/offered-models";
-import { cleanSummaryModel, providerSummaryChoice, summaryCatalogWriters, summaryChoiceOnList, type SummaryListRow, type SummaryModel } from "../../../shared/summary-choice";
+import { cleanSummaryModel, providerSummaryChoice, rowModelWrites, summaryCatalogWriters, summaryChoiceOnList, type SummaryListRow, type SummaryMarks, type SummaryModel } from "../../../shared/summary-choice";
 import { providerCatalog, type CatalogEngine, type CatalogProviderKind } from "../../../shared/provider-catalog";
 import { toolTestKey } from "../../../shared/model-tool-test";
 import { ModelToolTest, type useToolTests } from "./ModelToolTest";
@@ -40,7 +40,7 @@ export interface SummaryRow extends SummaryListRow {
 }
 
 /** Every model on the one provider list that can write a summary. Local models lead. */
-export function summaryRowsOf(instances: readonly { instanceId: string; enabled?: boolean; canWrite?: boolean; models?: { options?: ReadonlyArray<{ id: string; label?: string; local?: boolean }> } }[]): SummaryRow[] {
+export function summaryRowsOf(instances: readonly (SummaryMarks & { instanceId: string; models?: { options?: ReadonlyArray<{ id: string; label?: string; local?: boolean }> } })[]): SummaryRow[] {
   const writers = new Set(summaryCatalogWriters(instances).map((row) => `${row.instanceId}/${row.model}`));
   const rows: SummaryRow[] = [];
   for (const instance of instances) {
@@ -87,7 +87,8 @@ export interface ActiveModel {
   id: string;
   label: string;
   /** The engines that run it now, and their stored keys. `canWrite` is the
-   * viewer row's summary eligibility. Absent on an older server: eligible. */
+   * viewer row's summary eligibility for this model (rowModelWrites). Absent
+   * on an older server: eligible. */
   engines: Array<CatalogEngine & { canWrite?: boolean }>;
   keys: string[];
 }
@@ -115,7 +116,7 @@ export interface ActiveProvider {
  * computer. Every instance still goes into the catalog, so a provider's
  * place matches the Providers list.
  */
-export function activeModelProviders(instances: readonly (InstanceInfo & { canWrite?: boolean })[], place: HarnessPlace, ready: (instance: InstanceInfo) => boolean = engineReady, includeComputer = false): ActiveProvider[] {
+export function activeModelProviders(instances: readonly (InstanceInfo & SummaryMarks)[], place: HarnessPlace, ready: (instance: InstanceInfo) => boolean = engineReady, includeComputer = false): ActiveProvider[] {
   const catalog = providerCatalog({
     place,
     instances: instances.map((instance) => ({
@@ -134,7 +135,7 @@ export function activeModelProviders(instances: readonly (InstanceInfo & { canWr
       label: model.label,
       engines: model.engines.map((engine) => {
         const source = instances.find((instance) => instance.instanceId === engine.instanceId);
-        return typeof source?.canWrite === "boolean" ? { ...engine, canWrite: source.canWrite } : engine;
+        return typeof source?.canWrite === "boolean" ? { ...engine, canWrite: rowModelWrites(source, engine.model) } : engine;
       }),
       keys: modelKeys(model.engines),
     })),

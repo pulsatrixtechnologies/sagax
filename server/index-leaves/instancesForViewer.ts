@@ -1,7 +1,7 @@
 // @ts-nocheck
 /** instancesForViewer (#1388). Pure move from server/index.ts. */
 import { localServerAlias } from "../../shared/desktop-local-models.ts";
-import { summaryCatalogWriters, type SummaryModel } from "../../shared/summary-choice.ts";
+import { summaryCatalogWriters, summaryMarksOf, type SummaryModel } from "../../shared/summary-choice.ts";
 import { isCompatServerId } from "../config.ts";
 import { withoutRefusedModels } from "../models/model-access-refusals.ts";
 import { filterPiCatalogByProviders } from "../drivers/pi-key-filter.ts";
@@ -141,10 +141,12 @@ async function instancesForViewer(person: string | null) {
   // their own key's account offers, before refusals and filters apply
   // the rows in the viewer's language (#5699 review 2, point 4)
   const loaded = await viewerDescribed(host, person);
-  const writers = new Set((await summaryWritersForViewer(host, person, loaded)).map((row) => row.instanceId));
+  // The marks say the writer list model by model: an engine with one model
+  // that may not write keeps its others (shared/summary-choice.ts).
+  const writers = await summaryWritersForViewer(host, person, loaded);
   return markedCatalog(host, person, loaded).map((instance) => ({
     ...instance,
-    canWrite: writers.has(instance.instanceId),
+    ...summaryMarksOf(instance, writers),
   }));
 
 }

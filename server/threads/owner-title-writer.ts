@@ -50,6 +50,11 @@ export interface TitleHost {
   instancesForViewer?: (person: string | null) => Promise<readonly CatalogRow[]>;
   /** The owner-aware summary writer list, when that module is on the host. */
   summaryWritersForViewer?: (host: TitleHost, person: string | null) => Promise<readonly SummaryChoice[]>;
+  /** The one reader of the stored choice and the one answer on it, when the
+   * summary module is on the host (server/index-leaves/summary-tasks.ts).
+   * A title then asks what every other run asks: no second copy here. */
+  summaryModelFor?: (bot: TitleBot) => SummaryChoice | null;
+  summaryWriterRefusal?: (choice: SummaryChoice, bot: TitleBot) => Promise<string | null>;
   effectiveBotOwner?: (bot: { ownerUserId?: unknown }) => string;
   policyModelRefusal?: (instance: { instanceId: string; driverKind: string }) => string | undefined;
   botTitleEngine: (bot: TitleBot, instance: LiveEngine) => { generateText?: LiveEngine["generateText"] };
@@ -133,11 +138,14 @@ export async function resolveTitleChoice(host: TitleHost, botId: string): Promis
   if (!bot) return null;
   const person = catalogPerson(host, bot);
   const own = person ? host.personSettings?.get(person).summaryModel : undefined;
-  const summary = readSummaryModel(own === undefined ? host.cfg?.summaryModel : own);
+  const summary = host.summaryModelFor ? host.summaryModelFor(bot) : readSummaryModel(own === undefined ? host.cfg?.summaryModel : own);
   let offered: readonly SummaryChoice[] = [];
   if (summary) {
     try {
-      offered = await offeredWriters(host, person);
+      // The one answer accepts the chosen model, or the list is empty for it.
+      offered = host.summaryWriterRefusal
+        ? (await host.summaryWriterRefusal(summary, bot)) === null ? [summary] : []
+        : await offeredWriters(host, person);
     } catch {
       // An unreadable catalog is not a list this owner can use.
       offered = [];

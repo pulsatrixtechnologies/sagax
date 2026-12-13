@@ -520,22 +520,27 @@ policy. Otherwise the answer is the sentence that says why. A refusal never
 hands the text to another account.
 - The list offered is every model that answer accepts
   (`summaryWritersForViewer`, `server/index-leaves/instancesForViewer.ts`).
-  The server marks each engine of the viewer's rows with it (`canWrite`).
-  The provider list (`summaryRowsOf`, the mark in `ProviderModels`) and the
-  title control in the modes settings read that mark
-  (`summaryCatalogWriters`, `shared/summary-choice.ts`).
+  The server marks each of the viewer's rows from it, model by model
+  (`summaryMarksOf`, `shared/summary-choice.ts`): `canWrite` says whether any
+  of the engine's models may, and `summaryModels` names them when it is not
+  all of them, so one refused model does not hide its neighbours and does
+  not ride on them. The provider list (`summaryRowsOf`, the mark in
+  `ProviderModels`) and the title control in the modes settings read those
+  marks through one test (`rowModelWrites`, `summaryCatalogWriters`).
 - The save asks it for the chosen model (`writerRefusal`, through
   `summaryTasks.route`).
 - Every run asks it again for the stored choice: a title
   (`botTitleEngine`), the title after a first reply (`resolveTitleChoice`,
   `server/threads/owner-title-writer.ts`, through the host's
-  `summaryWritersForViewer`), follow-up suggestions
+  `summaryModelFor` and `summaryWriterRefusal`, so it reads the same stored
+  choice for the same owner as the others), follow-up suggestions
   (`draftSummaryFollowUps`) and a compaction (`summaryRefusal` in
   `server/side-jobs.ts`).
 `server/index-leaves/summary-places.test.ts` walks those places on 32
 generated combinations (on the catalog or not, the engine writes, only
-chats, is off or is gone, assigned or not, refused by policy or not) and
-fails when one of them stops calling the one answer.
+chats, is off or is gone, assigned or not, refused by policy or not), with a
+neighbour model on the same engine, and fails when one of them stops calling
+the one answer.
 
 ## Settings > Providers (2026-10-30, redone 2026-11-14)
 

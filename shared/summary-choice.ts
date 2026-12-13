@@ -22,10 +22,39 @@ export function orderSummaryList<T extends { local: boolean }>(rows: readonly T[
   return [...rows.filter((row) => row.local), ...rows.filter((row) => !row.local)];
 }
 
+/** The server's marks on one viewer row, for the summary choice.
+ * `canWrite: false`: none of this engine's models may write a summary.
+ * `summaryModels`: only these of its models may. It is sent when that is
+ * not all of them, so one refused model does not hide its neighbours. */
+export interface SummaryMarks {
+  enabled?: boolean;
+  canWrite?: boolean;
+  summaryModels?: readonly string[];
+}
+
+/** Whether this model of a marked row may write a summary. Every row and
+ * mark the app shows asks this, so the app offers what the server's list
+ * holds, model by model. */
+export function rowModelWrites(row: SummaryMarks, model: string): boolean {
+  if (row.enabled === false || row.canWrite === false) return false;
+  return !Array.isArray(row.summaryModels) || row.summaryModels.includes(model);
+}
+
+/** The marks the server puts on one viewer row, from its writer list. */
+export function summaryMarksOf(
+  instance: { instanceId: string; models?: { options?: ReadonlyArray<{ id?: string }> } },
+  writers: readonly SummaryModel[],
+): { canWrite: boolean; summaryModels?: string[] } {
+  const mine = writers.filter((row) => row.instanceId === instance.instanceId).map((row) => row.model);
+  const every = (instance.models?.options ?? []).every((option) => typeof option?.id === "string" && mine.includes(option.id));
+  return mine.length > 0 && !every ? { canWrite: true, summaryModels: mine } : { canWrite: mine.length > 0 };
+}
+
 /** Models on this catalog that can write a summary. An engine marked
- * `canWrite: false` is left out. The offered list and the save check both
- * use this, so a model that is shown is a model that can be saved. */
-export function summaryCatalogWriters<T extends { instanceId: string; enabled?: boolean; canWrite?: boolean; models?: { options?: ReadonlyArray<{ id?: string }> } }>(
+ * `canWrite: false` is left out, and so is a model its row's marks leave
+ * out. The offered list and the save check both use this, so a model that
+ * is shown is a model that can be saved. */
+export function summaryCatalogWriters<T extends SummaryMarks & { instanceId: string; models?: { options?: ReadonlyArray<{ id?: string }> } }>(
   catalog: readonly T[],
 ): SummaryModel[] {
   const seen = new Set<string>();
@@ -34,6 +63,7 @@ export function summaryCatalogWriters<T extends { instanceId: string; enabled?: 
     if (instance.enabled === false || instance.canWrite === false) continue;
     for (const option of instance.models?.options ?? []) {
       if (typeof option?.id !== "string" || !option.id) continue;
+      if (!rowModelWrites(instance, option.id)) continue;
       const key = `${instance.instanceId}/${option.id}`;
       if (seen.has(key)) continue;
       seen.add(key);

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   cleanSummaryModel,
+  rowModelWrites,
+  summaryCatalogWriters,
+  summaryMarksOf,
   compactionLine,
   compactionWriter,
   followUpCarrier,
@@ -75,5 +78,44 @@ describe("the idle summary switch", () => {
     expect(compactionLine(line, note)).toBe(`${line} ${note}`);
     expect(compactionLine(compactionLine(line, note), note)).toBe(`${line} ${note}`);
     expect(compactionLine(line, null)).toBe(line);
+  });
+});
+
+// The server marks each viewer row from its writer list (summaryMarksOf) and
+// the app rebuilds the list from the marks (summaryCatalogWriters). On every
+// subset of a small catalog the app's list is the server's list, model for
+// model. The expected list is the subset itself, written before the marks.
+describe("the marks carry the writer list model by model", () => {
+  const catalog = [
+    { instanceId: "desk", models: { options: [{ id: "nimbus-local" }] } },
+    { instanceId: "cloud", models: { options: [{ id: "nimbus-large" }, { id: "nimbus-mini" }, { id: "nimbus-image" }] } },
+    { instanceId: "empty", models: { options: [] } },
+  ];
+  const every = catalog.flatMap((row) => row.models.options.map((option) => ({ instanceId: row.instanceId, model: option.id })));
+  const key = (row: { instanceId: string; model: string }) => `${row.instanceId}/${row.model}`;
+
+  it("gives back every subset of the catalog", () => {
+    expect(every).toHaveLength(4);
+    for (let mask = 0; mask < 2 ** every.length; mask += 1) {
+      const writers = every.filter((_, index) => mask & (1 << index));
+      const marked = catalog.map((row) => ({ ...row, ...summaryMarksOf(row, writers) }));
+      expect(summaryCatalogWriters(marked).map(key), `subset ${mask}`).toEqual(writers.map(key));
+      for (const model of every) {
+        const row = marked.find((candidate) => candidate.instanceId === model.instanceId)!;
+        expect(rowModelWrites(row, model.model), `subset ${mask}, ${key(model)}`).toBe(writers.some((writer) => key(writer) === key(model)));
+      }
+    }
+  });
+
+  it("names the models only when it is not all of them, and an older server's row stays eligible", () => {
+    expect(summaryMarksOf(catalog[1]!, every)).toEqual({ canWrite: true });
+    expect(summaryMarksOf(catalog[1]!, [{ instanceId: "cloud", model: "nimbus-mini" }])).toEqual({ canWrite: true, summaryModels: ["nimbus-mini"] });
+    expect(summaryMarksOf(catalog[1]!, [])).toEqual({ canWrite: false });
+    expect(summaryMarksOf(catalog[2]!, every)).toEqual({ canWrite: false });
+    // a writer of another engine with the same model id lends nothing
+    expect(summaryMarksOf(catalog[0]!, [{ instanceId: "cloud", model: "nimbus-local" }])).toEqual({ canWrite: false });
+    expect(rowModelWrites({}, "anything")).toBe(true);
+    expect(rowModelWrites({ enabled: false }, "anything")).toBe(false);
+    expect(rowModelWrites({ canWrite: false, summaryModels: ["anything"] }, "anything")).toBe(false);
   });
 });

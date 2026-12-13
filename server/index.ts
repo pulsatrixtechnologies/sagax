@@ -2828,8 +2828,8 @@ bindLeafHost({
   get latestCompaction() { return latestCompaction; },
   get sagaxCompactionOn() { return sagaxCompactionOn; },
   get summaryModelFor() { return summaryModelFor; },
-  // the title after a first reply asks the same writer list (server/threads/owner-title-writer.ts)
-  get summaryWritersForViewer() { return summaryWritersForViewer; },
+  // the title after a first reply asks the same answer (server/threads/owner-title-writer.ts)
+  get summaryWriterRefusal() { return summaryTasks.writerRefusal; },
   get draftSummaryFollowUps() { return draftSummaryFollowUps; },
   get peerReplayText() { return peerReplayText; },
   get reservedThreadUnused() { return reservedThreadUnused; },

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { InstanceInfo } from "@/state/store";
+import { summaryMarksOf } from "../../../shared/summary-choice";
 import { activeModelProviders, onCount, providerSummaryChoice, summaryMarkTarget, summaryRowsOf, summaryToggle, switchableModels, toggledList } from "./ModelSwitchesSettings";
 
 type Row = { id: string; label?: string; local?: boolean; custom?: boolean; server?: string };
-const instance = (instanceId: string, driverKind: string, displayName: string, rows: Row[], extra: Partial<InstanceInfo> & { canWrite?: boolean } = {}): InstanceInfo => ({
+const instance = (instanceId: string, driverKind: string, displayName: string, rows: Row[], extra: Partial<InstanceInfo> & { canWrite?: boolean } = {}): InstanceInfo & { canWrite?: boolean; summaryModels?: string[] } => ({
   instanceId, driverKind, displayName,
   snapshot: { state: "available", authenticated: true },
   models: { default: rows[0]?.id ?? "", options: rows.map((row) => ({ label: row.label ?? row.id, ...row })) },
@@ -106,6 +107,32 @@ describe("Settings > Models > Active models", () => {
     expect(summaryMarkTarget(gpt?.engines ?? [])?.instanceId).toBe("opencodeGo");
     const image = groups.flatMap((group) => group.models).find((model) => model.label === "Only image");
     expect(summaryMarkTarget(image?.engines ?? [])).toBeNull();
+  });
+
+  // The server's list is model by model: one model of an engine may be
+  // left out while its neighbour stays. The rows are marked here by the
+  // function the server marks them with, then read as the app reads them.
+  it("shows the summary mark model by model, as the server's list holds it", () => {
+    const writers = [{ instanceId: "opencodeGo", model: "openai/gpt-6" }, { instanceId: "desk", model: "nimbus-local" }];
+    const catalog = [
+      instance("opencodeGo", "opencodeGo", "OpenCode", [{ id: "openai/gpt-6", label: "GPT-6" }, { id: "openai/gpt-6-mini", label: "GPT-6 mini" }]),
+      instance("codex", "codex", "Codex", [{ id: "gpt-6-mini", label: "GPT-6 mini" }], { access: "subscription" }),
+      instance("desk", "openaiCompat", "This computer", [{ id: "nimbus-local", label: "Nimbus", local: true }]),
+    ];
+    const marked = catalog.map((row) => ({ ...row, ...summaryMarksOf(row, writers) }));
+    expect(marked.map((row) => [row.instanceId, row.canWrite, row.summaryModels])).toEqual([
+      ["opencodeGo", true, ["openai/gpt-6"]],
+      ["codex", false, undefined],
+      ["desk", true, undefined],
+    ]);
+    // the rows offered: exactly the server's list
+    expect(summaryRowsOf(marked).map((row) => `${row.instanceId}/${row.model}`).toSorted()).toEqual(writers.map((row) => `${row.instanceId}/${row.model}`).toSorted());
+    // the mark on each provider row
+    const models = activeModelProviders(marked, "solo").flatMap((group) => group.models);
+    expect(summaryMarkTarget(models.find((model) => model.label === "GPT-6")?.engines ?? [])).toMatchObject({ instanceId: "opencodeGo", model: "openai/gpt-6" });
+    // no engine of the mini model may write: the engine's own mark does not lend it one
+    expect(models.find((model) => model.label === "GPT-6 mini")?.engines.length).toBeGreaterThan(0);
+    expect(summaryMarkTarget(models.find((model) => model.label === "GPT-6 mini")?.engines ?? [])).toBeNull();
   });
 
   it("switches every key of a model at once", () => {

@@ -17,6 +17,7 @@ import { engineLabel } from "@/lib/human-label";
 import { api } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
 import { MODE_MAX_EXPERTS, cleanModeModels, modeModelsEmpty, type ModeModels, type SettableMode, type SummaryChoice } from "../../../shared/mode-models";
+import { summaryCatalogWriters } from "../../../shared/summary-choice";
 import type { EffortLevel } from "../../../shared/model-selection";
 import { DescribedRow, PILL, PillSelect, SettingsGroup, SettingsTextRow, type PillOption } from "../SettingsPrimitives";
 
@@ -26,6 +27,8 @@ export interface ModeEngine {
   /** "Claude · ada@acme.example". */
   name: string;
   models: Array<{ id: string; label: string; effortLevels: readonly EffortLevel[] }>;
+  /** The server's mark: false when this engine cannot write a summary or a title. */
+  canWrite?: boolean;
 }
 
 export interface ModeModelOption {
@@ -122,7 +125,13 @@ export function ModesSettingsView({ value, summaryModel, onSummaryChange, engine
   const seated = new Set(experts.map((seat) => favoriteKey(seat.instanceId, seat.model)));
   const setExperts = (next: NonNullable<ModeModels["heavy"]>) => onChange(next.length ? { ...value, heavy: next } : without("heavy"));
   const titleKey = summaryModel ? favoriteKey(summaryModel.instanceId, summaryModel.model) : DEFAULT;
-  const missing = summaryModel && !options.some((option) => option.key === titleKey);
+  // The title model is the one summary choice. This control offers the same
+  // models as the provider list does: those whose engine can write a summary
+  // (the server marks an engine that cannot, shared/summary-choice.ts).
+  const writers = new Set(summaryCatalogWriters(engines.map((engine) => ({ instanceId: engine.instanceId, canWrite: engine.canWrite, models: { options: engine.models } })))
+    .map((row) => favoriteKey(row.instanceId, row.model)));
+  const titleOptions = options.filter((option) => writers.has(option.key));
+  const missing = summaryModel && !titleOptions.some((option) => option.key === titleKey);
   return (
     <>
     <SettingsGroup title={t("settings.modes.title")} groupId="models-modes">
@@ -190,10 +199,10 @@ export function ModesSettingsView({ value, summaryModel, onSummaryChange, engine
               options={[
                 { value: DEFAULT, label: t("settings.titles.bot") },
                 ...(missing ? [{ value: titleKey, label: summaryModel.model }] : []),
-                ...pills(options),
+                ...pills(titleOptions),
               ]}
               onChange={(key) => {
-                const picked = options.find((option) => option.key === key);
+                const picked = titleOptions.find((option) => option.key === key);
                 if (key === DEFAULT) onSummaryChange(null);
                 else if (picked) onSummaryChange({ instanceId: picked.instanceId, model: picked.model });
               }}
@@ -239,6 +248,7 @@ export function ModesSettings() {
       instanceId: instance.instanceId,
       name: [engineLabel(instance.displayName, instance.instanceId), instance.snapshot.account?.email].filter((part, index, parts) => part && parts.indexOf(part) === index).join(" · "),
       models: instance.models.options.map((option) => ({ id: option.id, label: option.label, effortLevels: option.effortLevels ?? instance.capabilities?.effortLevels ?? [] })),
+      ...((instance as { canWrite?: boolean }).canWrite === false ? { canWrite: false } : {}),
     }));
   return <ModesSettingsView value={value} engines={engines} favorites={favorites} summaryModel={summaryModel}
     onSummaryChange={summaryModel === undefined ? undefined : (choice) => save({ summaryModel: choice })}

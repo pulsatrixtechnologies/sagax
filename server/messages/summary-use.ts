@@ -11,8 +11,17 @@ export function summaryOnList(offered: readonly SummaryModel[], choice: SummaryM
   return offered.some((row) => row.instanceId === choice.instanceId && row.model === choice.model);
 }
 
-/** Save checks the list, the assignment and provider policy. Use also passes
- * `writer`: null when the engine is gone, or whether it is on and can write. */
+/** The one answer to "may this model write a summary for this viewer?":
+ * null, or the sentence that refuses it. The list a person is offered is
+ * every model this says null for (summaryWritersForViewer), and the save and
+ * every run (a title, follow-up suggestions, a compaction) ask it for the
+ * chosen model (writerRefusal), so a model that is shown can be saved, and a
+ * model that is saved is the one that runs.
+ *
+ * `offered` is the catalog this viewer sees, with the engines that can write.
+ * `writer` is the live engine of a choice that is not on it: null when it is
+ * gone, else whether it is on and can write, so the sentence says why. A
+ * listed model needs none: the list is the write test. */
 export function summaryChoiceRefusal(input: {
   choice: SummaryModel;
   offered: readonly SummaryModel[];
@@ -20,10 +29,14 @@ export function summaryChoiceRefusal(input: {
   policyRefusal?: string;
   writer?: { enabled: boolean; canWrite: boolean } | null;
 }): string | null {
-  if (!summaryOnList(input.offered, input.choice)) return SUMMARY_OFF_LIST;
+  const cannotWrite = input.writer === null || (input.writer !== undefined && (!input.writer.enabled || !input.writer.canWrite));
+  if (!summaryOnList(input.offered, input.choice)) {
+    if (cannotWrite) return SUMMARY_CANNOT_WRITE;
+    if (!input.assigned) return SUMMARY_UNASSIGNED;
+    return input.policyRefusal || SUMMARY_OFF_LIST;
+  }
   if (!input.assigned) return SUMMARY_UNASSIGNED;
   if (input.policyRefusal) return input.policyRefusal;
-  if (input.writer && (!input.writer.enabled || !input.writer.canWrite)) return SUMMARY_CANNOT_WRITE;
-  if (input.writer === null) return SUMMARY_CANNOT_WRITE;
+  if (cannotWrite) return SUMMARY_CANNOT_WRITE;
   return null;
 }

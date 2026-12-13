@@ -7,7 +7,7 @@ import { cleanHarnessDefaults } from "../../shared/harness-matrix.ts";
 import { cleanModeModels, type ModeModels } from "../../shared/mode-models.ts";
 import { cleanSummaryModel, followUpCarrier, type SummaryModel } from "../../shared/summary-choice.ts";
 import { draftFollowUpLines } from "../messages/summary-follow-ups.ts";
-import { SUMMARY_CANNOT_WRITE, SUMMARY_OFF_LIST, SUMMARY_UNASSIGNED, summaryOnList } from "../messages/summary-use.ts";
+import { summaryChoiceRefusal, summaryOnList } from "../messages/summary-use.ts";
 
 type InstallationSettings = {
   summaryModel?: unknown;
@@ -58,13 +58,17 @@ export interface SummaryTaskDeps {
 }
 
 export function createSummaryTasks(deps: SummaryTaskDeps) {
+  /** The one reader of the stored choice. A person's own choice wins, and
+   * their explicit reset (null) is a choice. A person who never chose follows
+   * the installation's, as the title after a first reply reads it
+   * (server/threads/owner-title-writer.ts). */
   function summaryModelOf(owner: string | "installation"): SummaryModel | null {
-    return owner === "installation" ? cleanSummaryModel(deps.installation().summaryModel) : cleanSummaryModel(deps.person(owner).summaryModel);
+    const own = owner === "installation" ? undefined : deps.person(owner).summaryModel;
+    return cleanSummaryModel(own === undefined ? deps.installation().summaryModel : own);
   }
   function summaryModelFor(bot: { ownerUserId?: string | null } | null | undefined): SummaryModel | null {
-    if (deps.kind() !== "perspicax") return cleanSummaryModel(deps.installation().summaryModel);
-    const owner = deps.personOwner(deps.botOwner(bot));
-    return owner ? cleanSummaryModel(deps.person(owner).summaryModel) : null;
+    if (deps.kind() !== "perspicax") return summaryModelOf("installation");
+    return summaryModelOf(deps.personOwner(deps.botOwner(bot)) ?? "installation");
   }
   function rowsOwner(who: string | null | "installation" | { ownerUserId?: unknown } | undefined): string | null {
     if (who == null || who === "installation") return null;
@@ -72,16 +76,18 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
     return deps.kind() === "perspicax" ? deps.personOwner(deps.botOwner(who)) : null;
   }
   async function writerRefusal(choice: SummaryModel, who?: string | null | "installation" | { ownerUserId?: unknown }): Promise<string | null> {
-    const writers = await deps.offered(rowsOwner(who));
+    const offered = await deps.offered(rowsOwner(who));
     // Membership in the writer list is the write test. A second canWrite
-    // gate refused a local overlay model that list had already offered.
-    if (summaryOnList(writers, choice)) {
-      if (!deps.assigned(choice)) return SUMMARY_UNASSIGNED;
-      return deps.policyRefusal(choice.instanceId) ?? null;
-    }
-    const live = deps.instance(choice.instanceId);
-    if (!live || live.enabled === false || typeof live.generateText !== "function") return SUMMARY_CANNOT_WRITE;
-    return SUMMARY_OFF_LIST;
+    // gate refused a local overlay model that list had already offered, so
+    // only a choice that is off the list asks its live engine, for the sentence.
+    const live = summaryOnList(offered, choice) ? undefined : deps.instance(choice.instanceId);
+    return summaryChoiceRefusal({
+      choice,
+      offered,
+      assigned: deps.assigned(choice),
+      policyRefusal: deps.policyRefusal(choice.instanceId),
+      ...(summaryOnList(offered, choice) ? {} : { writer: live ? { enabled: live.enabled !== false, canWrite: typeof live.generateText === "function" } : null }),
+    });
   }
   function personAccountSwitchDefaults(principalId: string | null | undefined): Record<string, AccountSwitchSetting> {
     if (deps.kind() !== "perspicax") return cleanAccountSwitchDefaults(deps.installation().accountSwitchByProvider);

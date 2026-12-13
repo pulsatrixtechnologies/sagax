@@ -6,6 +6,7 @@ import { isCompatServerId } from "../config.ts";
 import { withoutRefusedModels } from "../models/model-access-refusals.ts";
 import { filterPiCatalogByProviders } from "../drivers/pi-key-filter.ts";
 import { personSignInState } from "../routes/me-engines.ts";
+import { summaryChoiceRefusal } from "../messages/summary-use.ts";
 export type Host = Record<string, any>;
 
 /** The same personal accounts and named servers are visible to the picker
@@ -112,11 +113,20 @@ async function viewerSource(host: Host, person: string | null, loaded?: ViewerSo
   };
 }
 
-/** Which models may write a summary for this viewer. The viewer list, the
- * save and the run all ask this, including a model only the viewer's own
- * account lists. `loaded` is the catalog the list already read. */
+/** Which models may write a summary for this viewer: every model of the
+ * catalog this viewer sees, on an engine that can write, that the one
+ * decision accepts (summaryChoiceRefusal: assigned to this workspace, not
+ * refused by provider policy). The viewer list, the save and every run ask
+ * this, including a model only the viewer's own account lists. `loaded` is
+ * the catalog the list already read. */
 export async function summaryWritersForViewer(host: Host, person: string | null, loaded?: ViewerSource): Promise<SummaryModel[]> {
-  return summaryCatalogWriters(markedCatalog(host, person, await viewerSource(host, person, loaded)));
+  const offered = summaryCatalogWriters(markedCatalog(host, person, await viewerSource(host, person, loaded)));
+  const allows = host.hostedModels && typeof host.hostedModels.allows === "function" ? (choice: SummaryModel) => host.hostedModels.allows(choice) === true : () => true;
+  const policy = (instanceId: string) => {
+    const live = typeof host.policyModelRefusal === "function" && typeof host.registry?.get === "function" ? host.registry.get(instanceId) : undefined;
+    return live ? host.policyModelRefusal(live) || undefined : undefined;
+  };
+  return offered.filter((choice) => summaryChoiceRefusal({ choice, offered, assigned: allows(choice), policyRefusal: policy(choice.instanceId) }) === null);
 }
 
 export function createInstancesForViewer(getHost: () => Host): any {

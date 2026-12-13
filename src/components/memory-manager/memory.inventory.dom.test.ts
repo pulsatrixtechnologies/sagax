@@ -45,6 +45,8 @@ vi.mock("@/state/store", async () => {
     ...actual,
     api: vi.fn(async (path: string, init?: RequestInit) => {
       calls.push({ path, method: init?.method ?? "GET", body: typeof init?.body === "string" ? init.body : undefined });
+      if (path === "/api/me/memory-records") return { kinds: [], me: null, migration: { state: "done" } };
+      if (path.startsWith("/api/me/memory-records/")) return { records: [], notes: [], sources: [] };
       if (path === "/api/memory-manager/sources") {
         return {
           sources: [
@@ -159,6 +161,9 @@ describe("Memory in My profile: the inventory", () => {
     await act(async () => { root.render(createElement(Harness)); });
     // The first case opens the real lazy Memory slot. Let its import settle before polling the rows.
     await act(async () => { await vi.dynamicImportSettled(); });
+    await vi.waitFor(() => expect(host.querySelector("[data-memory-views-menu]")).not.toBeNull());
+    await click("[data-memory-views-menu] summary");
+    await click('[data-memory-open-view="notes"]');
     await vi.waitFor(async () => {
       await settle();
       expect(host.querySelector('[data-memory-row-key="perspicax|me/n1"]')).not.toBeNull();
@@ -209,6 +214,25 @@ describe("Memory in My profile: the inventory", () => {
     await settle();
   };
   const sent = (method: string, part: string) => calls.filter((call) => call.method === method && call.path.includes(part));
+
+  it("keeps the note switcher shortcut on the opening page", async () => {
+    await click("[data-memory-home]");
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", ctrlKey: true, metaKey: true }));
+    });
+    await settle();
+    expect(find("[data-memory-switcher]")).not.toBeNull();
+  });
+
+  it.each(["map", "tags", "quality"])("opens %s from the overview and returns to it", async (view) => {
+    await click("[data-memory-home]");
+    await click("[data-memory-views-menu] summary");
+    await click(`[data-memory-open-view="${view}"]`);
+    expect(state.profileView.view).toBe("memory-" + view);
+    expect(find(`[data-memory-profile="${view}"]`)).not.toBeNull();
+    await click("[data-memory-home]");
+    expect(find('[data-memory-profile="home"]')).not.toBeNull();
+  });
 
   it("draws the page in the profile's frame with the shared title row: the title, the count and one primary action", () => {
     expect(host.querySelector("[data-profile-frame]")).not.toBeNull();

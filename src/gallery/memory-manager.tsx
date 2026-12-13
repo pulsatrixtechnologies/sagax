@@ -251,6 +251,9 @@ window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
   const query = new URL(url, location.href).searchParams;
+  if (view !== "home" && url.includes("/api/me/memory-records")) {
+    return json({ kinds: [], me: null, migration: { state: "done" }, records: [], notes: [], sources: [] });
+  }
   const own = view.startsWith("own-");
   if (own && url.includes("/api/memory-manager/sources")) {
     return json({
@@ -515,6 +518,11 @@ function ProfileShell() {
     const segment = (label: RegExp) => [...document.querySelectorAll<HTMLButtonElement>("[data-memory-views] button")].find((button) => label.test(button.textContent ?? ""))?.click();
     const row = (key: string) => `[data-memory-notes]:not([hidden]) [data-memory-row-key="${key}"]`;
     void (async () => {
+      if (view === "home") {
+        if (await waitFor("[data-record-tiles]") && !cancelled) setReady(true);
+        return;
+      }
+      if (await waitFor('[data-memory-open-view="notes"]') && !cancelled) click('[data-memory-open-view="notes"]');
       await waitFor('[data-memory-note-row="o1"]');
       // let the bodies arrive (excerpts, links)
       await pause(700);

@@ -146,6 +146,7 @@ export function createPersonMemoryRoutes(hub: PersonMemoryHub): RouteHandler {
     const { records, migration, owner } = memory;
     const notify = (change: PersonMemoryChange | null) => {
       if (!change) return;
+      deps.changed?.(memory, auth, change.files.map((file) => file.path));
       records.writeSourcesList(renderSourcesFile(memorySources(records.list())));
     };
     try {

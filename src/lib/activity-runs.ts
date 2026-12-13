@@ -447,7 +447,7 @@ function askedByRecord(steps: readonly Message[], asked: ReadonlyMap<string, str
 }
 
 function sameFileCard(left: Message, right: Message): boolean {
-  return (left.turnId ?? "") === (right.turnId ?? "")
+  return Boolean(left.turnId) && left.turnId === right.turnId
     && (left.from?.botId ?? "") === (right.from?.botId ?? "")
     && localDay(left.at) === localDay(right.at);
 }

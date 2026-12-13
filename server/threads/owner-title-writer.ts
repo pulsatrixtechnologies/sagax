@@ -6,7 +6,7 @@
 // fall back to another account. When none is chosen, the bot's own model
 // writes. No second picker and no admin gate.
 import type { TextGenerationOptions } from "../contracts.ts";
-import { readSummaryModel, type SummaryChoice } from "./title-after-reply.ts";
+import { readSummaryModel, titleWriter, type SummaryChoice } from "./title-after-reply.ts";
 
 export interface TitleBot {
   id: string;
@@ -44,6 +44,7 @@ export interface TitleStore {
 export interface TitleHost {
   IDENTITY?: { kind?: string };
   cfg?: { summaryModel?: unknown };
+  personSettings?: { get(owner: string): { summaryModel?: SummaryChoice | null } };
   store: TitleStore;
   registry: { get: (id: string) => LiveEngine | undefined };
   instancesForViewer?: (person: string | null) => Promise<readonly CatalogRow[]>;
@@ -103,10 +104,8 @@ export function titleChoiceForOwner(input: {
   if (summary) {
     const offered = input.offered.some((row) => row.instanceId === summary.instanceId && row.model === summary.model);
     if (!offered || input.summaryRefused || !input.summaryCanCall) return null;
-    return { ...summary, source: "summary" };
-  }
-  if (!input.botCanCall) return null;
-  return { ...input.bot, source: "bot" };
+  } else if (!input.botCanCall) return null;
+  return titleWriter({ summary, summaryCanWrite: input.summaryCanCall, bot: input.bot });
 }
 
 function catalogPerson(host: TitleHost, bot: TitleBot): string | null {
@@ -132,11 +131,13 @@ function refused(host: TitleHost, engine: LiveEngine | undefined): boolean {
 export async function resolveTitleChoice(host: TitleHost, botId: string): Promise<TitleChoice | null> {
   const bot = host.store.bot(botId);
   if (!bot) return null;
-  const summary = readSummaryModel(host.cfg?.summaryModel);
+  const person = catalogPerson(host, bot);
+  const own = person ? host.personSettings?.get(person).summaryModel : undefined;
+  const summary = readSummaryModel(own === undefined ? host.cfg?.summaryModel : own);
   let offered: readonly SummaryChoice[] = [];
   if (summary) {
     try {
-      offered = await offeredWriters(host, catalogPerson(host, bot));
+      offered = await offeredWriters(host, person);
     } catch {
       // An unreadable catalog is not a list this owner can use.
       offered = [];

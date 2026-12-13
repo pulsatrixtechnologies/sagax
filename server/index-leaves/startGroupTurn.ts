@@ -214,10 +214,9 @@ function startGroupTurn(
     if (!responders.length) return message;
   }
 
-  // The responder identifies the owner. After the reply, resolveTitleChoice
-  // checks the actual writer, which may be a separate small-task model.
+  // Store the request only. The first speaker may be any member of the round.
   const titleText = extractTurnImages(text).text;
-  const startTitle = (titleBot: (typeof members)[number]) => {
+  const startTitle = () => {
     if (shouldArmTitle({
       peer: false,
       snippet,
@@ -226,7 +225,6 @@ function startGroupTurn(
     })) {
       armTitleAfterReply({
         threadId,
-        botId: titleBot.id,
         groupId: group.id,
         snippet,
         request: titleText,
@@ -234,7 +232,7 @@ function startGroupTurn(
     }
   };
   // An Auto round titles with whoever the decision picks, once it has.
-  if (!autoRoute) startTitle(goalCoordinator ?? responders[0]!);
+  if (!autoRoute) startTitle();
 
   const operation = host.beginGroupTurnOperation(
     groupId,
@@ -323,7 +321,7 @@ function startGroupTurn(
         }
         // What a routed round holds from the start, like any other round.
         for (const responder of round) operation.botIds.add(responder.id);
-        if (round[0]) startTitle(round[0]);
+        if (round[0]) startTitle();
       }
       const spoken = new Set<string>();
       const skillAuthoringClaim = { claimed: false };

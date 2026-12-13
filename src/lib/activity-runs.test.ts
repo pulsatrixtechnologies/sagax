@@ -635,6 +635,11 @@ describe("files from one reply", () => {
     expect(trailed[1]).toEqual({ kind: "message", message: closing });
   });
 
+  it("does not infer a shared turn from two missing turn ids", () => {
+    const lines = ["first.pdf", "second.pdf"].map((name) => fileLine(name, { turnId: undefined }));
+    expect(groupTranscript(lines).map((item) => item.kind)).toEqual(["message", "message"]);
+  });
+
   it("lands separate file messages of one reply in one gallery card", () => {
     const first = fileLine("map.png");
     const second = fileLine("notes.pdf");

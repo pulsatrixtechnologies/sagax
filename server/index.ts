@@ -13864,11 +13864,10 @@ const groupTurnOperations = new Map<string, Set<GroupTurnOperation>>();
 const groupSpeakers = new Map<string, { botId: string; name: string; color: string; since?: number }>();
 const groupApprovalRequests = new Map<string, { messageId: string }>();
 
-
-
 /** The central runtime fold uses this to hide a coordinator's private
  * decision envelope from both streaming UI and the durable transcript. */
 type GroupGoalCoordinatorTurn = {
+  botId: string;
   token: symbol;
   turnId?: string;
   assistantItems: string[];
@@ -30883,6 +30882,19 @@ ROUTES.push(createModelSwitchRoutes({
         personSettings.setHarnessDefaults(owner, map);
       }
       await applyHarnessDefaults(owner, auth, cleared);
+    },
+  },
+  summaryModel: {
+    read: (owner) => {
+      const own = owner === "installation" ? undefined : personSettings.get(owner).summaryModel;
+      return own === undefined ? cfg.summaryModel : own;
+    },
+    save: (owner, summaryModel) => {
+      if (owner !== "installation") personSettings.setSummaryModel(owner, summaryModel);
+      else {
+        saveConfig({ summaryModel });
+        cfg.summaryModel = summaryModel;
+      }
     },
   },
   // M-20261125-074: the person's own modes, read per turn

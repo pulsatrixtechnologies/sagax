@@ -234,7 +234,7 @@ export function runRuntimeEventPreamble(event: any, host: any): any | null {
     const roomRan = !bot && speaker ? host.roomTurnRuns.get(event.threadId) : undefined;
     const ran = bot ? host.turnRunByThread.get(event.threadId) : roomRan && roomRan.botId === speaker?.botId ? roomRan.run : undefined;
     pushMessage({ role: "bot", kind: "text", text: spoken.text, turnId, ...(followUpSuggestions ? { followUpSuggestions } : {}), ...(ran ? { turnRun: ran } : {}) });
-    noteFirstReplyForTitle(event.threadId, spoken.text);
+    noteFirstReplyForTitle(event.threadId, spoken.text, goalCoordinatorTurn?.botId ?? speaker?.botId ?? bot?.id);
     for (const videoMsg of written.messages) pushMessage({ ...videoMsg, turnId });
     host.lastReply.set(event.threadId, spoken.text);
   };

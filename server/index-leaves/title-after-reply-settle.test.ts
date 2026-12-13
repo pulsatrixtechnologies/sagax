@@ -23,6 +23,27 @@ afterEach(() => {
 });
 
 describe("a title waits for the first reply", () => {
+  it("uses the first actual speaker's personal model when two room members answer", async () => {
+    const host = hostFor();
+    const second = { ...bot, id: "scout", ownerUserId: "scout-owner" };
+    host.store.bot = (id) => id === second.id ? second : bot;
+    host.IDENTITY = { kind: "perspicax" };
+    host.effectiveBotOwner = (member) => String(member.ownerUserId ?? "lead-owner");
+    host.personSettings = { get: (owner) => owner === "scout-owner"
+      ? { summaryModel: { instanceId: "small-engine", model: "small-task" } } : {} };
+    host.instancesForViewer.mockResolvedValue([{ instanceId: "small-engine", models: { options: [{ id: "small-task" }] } }]);
+    installTitleAfterReply(() => host);
+    armTitleAfterReply({ ...job, groupId: "room" });
+    noteFirstReplyForTitle(job.threadId, "Unknown speaker");
+    noteFirstReplyForTitle(job.threadId, "I'll bring fruit.", second.id);
+    noteFirstReplyForTitle(job.threadId, "I'll bring cake.", bot.id);
+    await flush();
+    expect(host.instancesForViewer).toHaveBeenCalledWith("scout-owner");
+    expect(host.bookedOneShot).toHaveBeenCalledWith(second, host.registry.get("small-engine"), "title");
+    expect(host.generateThreadTitle).toHaveBeenCalledTimes(1);
+    expect(host.generateThreadTitle.mock.calls[0]?.[1]).toContain("fruit");
+  });
+
   it("does not ask before the reply, then asks the bot model when none is chosen", async () => {
     const host = hostFor();
     installTitleAfterReply(() => host);
@@ -81,7 +102,8 @@ describe("a title waits for the first reply", () => {
     }));
     expect(() => start(group.id, job.request)).toThrow("pause before dispatch");
     expect(host.instancesForViewer).not.toHaveBeenCalled();
-    noteFirstReplyForTitle(job.threadId, "Bring cake.");
+    // Room events now identify the speaker even when only one member answers.
+    noteFirstReplyForTitle(job.threadId, "Bring cake.", bot.id);
     await vi.waitFor(() => expect(host.store.retitleGroupTask).toHaveBeenCalledWith(
       group.id, job.threadId, job.snippet, "Picnic plan",
     ));
@@ -106,7 +128,7 @@ describe("a title waits for the first reply", () => {
     });
     installTitleAfterReply(() => host);
     armTitleAfterReply({ ...job, groupId: "room-lumen" });
-    noteFirstReplyForTitle(job.threadId, "Bring the lemon cake.");
+    noteFirstReplyForTitle(job.threadId, "Bring the lemon cake.", bot.id);
     await vi.waitFor(() => expect(host.generateThreadTitle).toHaveBeenCalledTimes(1));
     expect(seen).toEqual(["small-task"]);
     expect(host.bookedOneShot).toHaveBeenCalledWith(bot, host.registry.get("small-engine"), "title");

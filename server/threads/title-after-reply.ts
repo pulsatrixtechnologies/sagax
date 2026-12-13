@@ -4,35 +4,20 @@
 import { titleConversationExcerpt } from "./thread-title.ts";
 import type { Message } from "../store.ts";
 
-const MAX_ID = 200;
-
-export interface SummaryChoice {
-  instanceId: string;
-  model: string;
-}
+import type { SummaryChoice } from "../../shared/mode-models.ts";
+export { readSummaryModel, type SummaryChoice } from "../../shared/mode-models.ts";
 
 export interface TitleJob {
   threadId: string;
-  botId: string;
+  botId?: string;
   groupId?: string;
   snippet: string;
   request: string;
 }
 
 export interface ArmedTitle extends TitleJob {
+  botId: string;
   excerpt: string;
-}
-
-/** A stored small-task choice, or null. A bad shape is null, never a guess. */
-export function readSummaryModel(raw: unknown): SummaryChoice | null {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw !== "object" || Array.isArray(raw)) return null;
-  const { instanceId, model } = raw as Record<string, unknown>;
-  if (typeof instanceId !== "string" || typeof model !== "string") return null;
-  const id = instanceId.trim();
-  const name = model.trim();
-  if (!id || !name || id.length > MAX_ID || name.length > MAX_ID) return null;
-  return { instanceId: id, model: name };
 }
 
 /** The small-task model when it can write, otherwise the bot's model. */
@@ -73,12 +58,15 @@ export function firstReplyExcerpt(request: string, reply: string): string {
 }
 
 /** The first non-empty reply consumes the arm. An empty reply leaves it for a later line. */
-export function consumeFirstReply(threadId: string, reply: string): ArmedTitle | null {
+export function consumeFirstReply(threadId: string, reply: string, speakerId?: string): ArmedTitle | null {
   if (!reply.trim()) return null;
   const job = armed.get(threadId);
   if (!job) return null;
+  // A room may route to several members. Only the visible reply identifies its writer.
+  const botId = job.groupId ? speakerId : job.botId;
+  if (!botId) return null;
   armed.delete(threadId);
-  return { ...job, excerpt: firstReplyExcerpt(job.request, reply) };
+  return { ...job, botId, excerpt: firstReplyExcerpt(job.request, reply) };
 }
 
 export function resetTitleAfterReply(): void {
@@ -94,9 +82,9 @@ export function setTitleAfterReplySettler(next: Settler | null): void {
 }
 
 /** Note the first reply. With no settler this does nothing and keeps the arm. */
-export function noteFirstReplyForTitle(threadId: string, reply: string): void {
+export function noteFirstReplyForTitle(threadId: string, reply: string, speakerId?: string): void {
   if (!settler) return;
-  const job = consumeFirstReply(threadId, reply);
+  const job = consumeFirstReply(threadId, reply, speakerId);
   if (!job) return;
   settler(job);
 }

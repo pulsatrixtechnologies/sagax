@@ -119,8 +119,11 @@ const USES: readonly ProviderUse[] = ["chat", "images", "speech", "transcription
 
 /** What a vendor does by its sign-in or its key, since a vendor announces
  * nothing; a vendor or a way left out only chats (a ChatGPT plan, Claude).
- * Calls: xAI alone, the one call there is until the calls lot (#5742 lot 6).
- * A test holds it to the server's voice and image adapters, way by way. */
+ * A vendor's call stays xAI's alone (its sign-in and its key). A computer
+ * and a declared server announce a call by announcing speech
+ * (`announcedUses`): one list, no separate handling for voice or for a
+ * computer. A test holds the vendor table to the server's voice and image
+ * adapters, way by way. */
 const vendorUses = {
   xai: { account: USES, key: USES },
   openai: { key: ["chat", "images", "speech", "transcription"] },
@@ -153,10 +156,13 @@ function forPerson(uses: readonly ProviderUse[], payer: ConnectionPayer, input: 
 
 /** What a server or this computer does: what its models announce besides
  * chat, and chat when it lists a chat model or announces nothing at all (a
- * server that says nothing chats, as before #5742). */
+ * server that says nothing chats, as before #5742). Announced speech is
+ * enough to serve a call, so a call can use that provider's own voice
+ * settings. Vendors do not pass through here. */
 function announcedUses(chatModels: number, announced: AnnouncedModels | null | undefined): ProviderUse[] {
   const uses = Object.keys(announced ?? {});
-  return inOrder(chatModels > 0 || uses.length === 0 ? ["chat", ...uses] : uses);
+  const withCall = uses.includes("speech") ? [...uses, "call"] : uses;
+  return inOrder(chatModels > 0 || uses.length === 0 ? ["chat", ...withCall] : withCall);
 }
 
 export interface CatalogConnection {

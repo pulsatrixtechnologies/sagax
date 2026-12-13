@@ -456,7 +456,9 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     fixture.computer = { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] };
     await render();
     const summary = () => host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent;
-    expect(summary()).toBe("1 model on this computer · Images · Voice · Listening");
+    // D-20261206-089: announced speech is enough, so the existing Calls word
+    // joins the line this computer already draws. No new control.
+    expect(summary()).toBe("1 model on this computer · Images · Voice · Listening · Calls");
     // closed: the served list says nothing of it, the line its models alone
     act(() => root.unmount());
     root = createRoot(host);

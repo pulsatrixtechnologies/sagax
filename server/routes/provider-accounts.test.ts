@@ -92,7 +92,8 @@ describe("GET /api/me/providers/catalog (#4329)", () => {
       ["OpenAI", ["chat"]],
       ["ElevenLabs", ["speech"]],
       ["Home server", ["chat"]],
-      ["This computer", ["chat", "images", "speech", "transcription"]],
+      // D-20261206-089: announced speech on this computer is enough to serve a call.
+      ["This computer", ["chat", "images", "speech", "transcription", "call"]],
     ]);
     const closed = await call(handler, { principal: "person-b" }) as typeof answer;
     expect(closed.body.providers.find((provider) => provider.label === "This computer")?.uses).toEqual(["chat"]);

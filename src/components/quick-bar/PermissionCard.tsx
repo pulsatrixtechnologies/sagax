@@ -14,6 +14,12 @@ export function PermissionCard({ view, app, act }: {
   if (list) {
     const first = state === "accessibility";
     return <section role="dialog" aria-labelledby="permission-title"
+      onKeyDown={event => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        act("dismiss");
+      }}
       className="menu-edge relative mx-auto flex w-full max-w-[440px] flex-col items-center gap-2 rounded-[22px] bg-panel p-5 text-center text-[13px] shadow-xl">
       {close}
       {drag && <button draggable onDragStart={event => { event.preventDefault(); act("drag"); }}

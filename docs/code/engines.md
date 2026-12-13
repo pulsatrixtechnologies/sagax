@@ -67,12 +67,16 @@ The same list says what each provider and connection does (#5742, `uses`:
 `shared/provider-catalog.ts`). A vendor announces nothing, so one table there
 says it by the way in (`PROVIDER_USES`: the xAI sign-in and key, the OpenAI
 key, ElevenLabs, Fish; a ChatGPT plan or any vendor left out only chats;
-calls are xAI's alone until the calls lot). A server announces its models'
+a vendor's call stays xAI's alone). A server announces its models'
 uses in `capabilities` on `/v1/models`: the OpenAI-protocol driver keeps the
 non-chat ids in `ModelCatalog.uses` (never in `options`), and the person's
 computer gives the same from the details its desktop sends
 (`DesktopLocalModels.announced`), only while it is connected: a closed
-computer is a provider of nothing. A key that runs no engine for whoever
+computer is a provider of nothing. Announced speech is enough for that
+computer or that declared server to serve a call, so a call can use the
+provider's own voice settings. An image-only announcement, or a server that
+announces nothing, does not add a call. What the organization pays for still
+says nothing beyond chat until the admin gives its means to members. A key that runs no engine for whoever
 pays for it (ElevenLabs, Fish, an OpenAI key with no OpenAI key engine, the
 person's own while the organization's key runs their turns) is a connection
 of its vendor that runs no model, so it never makes the vendor connected.

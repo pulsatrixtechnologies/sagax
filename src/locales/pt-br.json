@@ -1,4 +1,14 @@
 {
+  "quickBar.quit": "Sair do {app}",
+  "quickBar.heading": "Abrir a barra rápida com um bot",
+  "quickBar.unavailable": "Option Espaço indisponível",
+  "quickBar.name": "Barra rápida",
+  "quickBar.message": "Escrever uma mensagem para {name}",
+  "quickBar.follow": "Continuar com {name}",
+  "quickBar.open": "Abrir {app}",
+  "common.close": "Fechar",
+  "desktopViewer.keyTab": "Tab",
+  "desktopViewer.keyEscape": "Esc",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` não está instalado ou não está no PATH deste app. Instale-o para o usuário que roda o {app} ou use Definir CLI e depois verifique novamente.",
   "engineCliReason.cliNotFound": "CLI `{cli}` não encontrada",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` não é executável. Verifique as permissões do arquivo e depois verifique novamente.",
@@ -2606,5 +2616,8 @@
   "skills.scanWarning.invisibleUnicode": "Contém caracteres Unicode invisíveis (largura zero ou controles bidirecionais).",
   "voiceMode.callHistory": "Mensagens no início da chamada",
   "routines.phoneLine": "Texto do aviso no celular",
-  "routines.shareRuns": "As pessoas convidadas podem ver as execuções e iniciar esta rotina."
+  "routines.shareRuns": "As pessoas convidadas podem ver as execuções e iniciar esta rotina.",
+  "providers.account.remaining": "Restam {percent}%",
+  "providers.account.noBalance": "Saldo desconhecido",
+  "chat.step.noProgress": "Conectado, mas sem novos resultados"
 }

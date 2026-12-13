@@ -11,12 +11,13 @@ const fixture = vi.hoisted(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
   return { refs: [] as { current: unknown }[], ref: 0, effects: [] as { effect: EffectCallback; deps?: DependencyList }[] };
 });
-// Server rendering runs no effects: record them, and keep refs across renders
-// the way a mounted component would.
+// Keep the scroller refs across server renders. Child components change
+// between frames, so sharing their non-null state with a newly mounted
+// element ref by global hook index would give LiveReply a number as its DOM node.
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useEffect: (effect: EffectCallback, deps?: DependencyList) => { fixture.effects.push({ effect, deps }); },
-  useRef: (initial: unknown) => (fixture.refs[fixture.ref++] ??= { current: initial }),
+  useRef: (initial: unknown) => initial === null ? (fixture.refs[fixture.ref++] ??= { current: null }) : { current: initial },
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();

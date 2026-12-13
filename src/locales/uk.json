@@ -2303,5 +2303,8 @@
   "skills.scanWarning.invisibleUnicode": "Містить невидимі символи Unicode (нульової ширини або керування напрямком).",
   "voiceMode.callHistory": "Повідомлення на початку дзвінка",
   "routines.phoneLine": "Текст сповіщення на телефоні",
-  "routines.shareRuns": "Запрошені можуть переглядати запуски й запускати цю процедуру."
+  "routines.shareRuns": "Запрошені можуть переглядати запуски й запускати цю процедуру.",
+  "providers.account.remaining": "Залишилось {percent}%",
+  "providers.account.noBalance": "Залишок невідомий",
+  "chat.step.noProgress": "З’єднання є, але нових результатів немає"
 }

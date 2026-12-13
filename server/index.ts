@@ -678,6 +678,7 @@ import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnse
 import { extractTurnImages, videoFramesWithin } from "./turns/turn-images.ts";
 import { fitImageForModel, fitTurnImagesForModel, MODEL_IMAGE_MAX_BYTES, modelImageCopyPath } from "./models/model-image.ts";
 import { callTitleExcerpt } from "./threads/thread-title.ts";
+import { installTitleAfterReply } from "./index-leaves/title-after-reply-settle.ts";
 import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, TurnWatchdog } from "./turns/turn-watchdog.ts";
 import { createIdleThreads } from "./host/idle-threads.ts";
 import { TurnResources, type TurnOwner } from "./turns/turn-resources.ts";
@@ -1549,7 +1550,7 @@ import { createThreadModelRoutes } from "./routes/thread-models.ts";
 import { createUndoRoutes } from "./routes/undo.ts";
 import { createBotVersionRoutes } from "./routes/bot-versions.ts";
 import { createDesktopViewer, desktopViewerUrl, SANDBOX_VIEWER_TARGET } from "./routes/desktop-viewer.ts";
-import { localDesktopTarget, localVmViewerStatus, sandboxDesktopTarget, viewerTargetId } from "./desktop/desktop-viewer-targets.ts";
+import { localDesktopTarget, localVmViewerStatus, perBotLocalVmScreenAllows, sandboxDesktopTarget, viewerTargetId } from "./desktop/desktop-viewer-targets.ts";
 import { createAntigravityLeftoverRoutes } from "./routes/antigravity-leftovers.ts";
 import { createAntigravityAccountRoutes } from "./routes/antigravity-accounts.ts";
 import { findAntigravityLeftovers, removeAntigravityLeftovers } from "./drivers/antigravity-temp.ts";
@@ -6484,7 +6485,6 @@ bindLeafHost({
   get githubCredentialsFor() { return githubCredentialsFor; },
   get marketplaceCredentials() { return marketplaceCredentials; },
   get migrateCapabilitiesConfigStores() { return migrateCapabilitiesConfigStores; },
-  get SKILLS_LIBRARY_BOT_SWEEP() { return SKILLS_LIBRARY_BOT_SWEEP; },
   get pluginMarketplaces() { return pluginMarketplaces; },
   get botPlugins() { return botPlugins; },
   get personalPlugins() { return personalPlugins; },
@@ -13864,11 +13864,10 @@ const groupTurnOperations = new Map<string, Set<GroupTurnOperation>>();
 const groupSpeakers = new Map<string, { botId: string; name: string; color: string; since?: number }>();
 const groupApprovalRequests = new Map<string, { messageId: string }>();
 
-
-
 /** The central runtime fold uses this to hide a coordinator's private
  * decision envelope from both streaming UI and the durable transcript. */
 type GroupGoalCoordinatorTurn = {
+  botId: string;
   token: symbol;
   turnId?: string;
   assistantItems: string[];
@@ -15193,11 +15192,10 @@ const desktopViewer = createDesktopViewer({
         return connection;
       } };
     }
-    const targets = [SHARED_LOCAL_VM_TARGET, ...store.bots.map(bot => perBotLocalVmTarget(bot.id)),
-      ...Array.from({ length: localVmMaxInstances(cfg) }, (_, seat) => poolLocalVmTarget(seat))];
+    const targets = [SHARED_LOCAL_VM_TARGET, ...store.bots.map(bot => perBotLocalVmTarget(bot.id)), ...Array.from({ length: localVmMaxInstances(cfg) }, (_, seat) => poolLocalVmTarget(seat))];
     const target = targets.find(target => viewerTargetId(target) === id);
     return target && localDesktopTarget(target, {
-      // A viewer can repair a sick CUA driver; skip desktop health probes.
+      allows: perBotLocalVmScreenAllows(target, () => localVmMode(cfg), store.bots, callerOwnsBot),
       status: target => containerComputerStatus(undefined, undefined, target, { probeDesktop: false }),
       touch: target => localVmIdleFor(target).touch()
     });
@@ -16830,7 +16828,7 @@ const limitReset = createLimitResetHost({
     try { return routines?.listRunsRaw() ?? []; }
     catch { return []; }
   },
-  ...limitHoldOptions(DATA_DIR, registry, limitFailoverStore, limitFailover),
+  ...limitHoldOptions(DATA_DIR, limitFailoverStore, limitFailover),
 });
 
 /** A reset as the English line says it, in this server's zone. */
@@ -20490,6 +20488,8 @@ function shownScreenHash(threadId: string): string | undefined {
 function generateThreadTitle(...args: any[]) {
   return (_generateThreadTitleImpl ??= createGenerateThreadTitle(getLeafHost) as any)(...args);
 }
+
+installTitleAfterReply(getLeafHost);
 
 /** Whether a generated title may be asked for on behalf of `bot` now, and from
  * which engine, or why not. Generated titles are on; a hosted policy allows
@@ -25785,6 +25785,7 @@ ROUTES.push(createTtsProviderRoutes({
 }));
 ROUTES.push(createUserPreferenceRoutes({
   store: syncedPreferenceStore,
+  localPrincipal: localPrincipalId,
   organization: () => IDENTITY.kind === "perspicax"
 }));
 ROUTES.push(createViewerBotOverrideRoutes({
@@ -30882,6 +30883,19 @@ ROUTES.push(createModelSwitchRoutes({
         personSettings.setHarnessDefaults(owner, map);
       }
       await applyHarnessDefaults(owner, auth, cleared);
+    },
+  },
+  summaryModel: {
+    read: (owner) => {
+      const own = owner === "installation" ? undefined : personSettings.get(owner).summaryModel;
+      return own === undefined ? cfg.summaryModel : own;
+    },
+    save: (owner, summaryModel) => {
+      if (owner !== "installation") personSettings.setSummaryModel(owner, summaryModel);
+      else {
+        saveConfig({ summaryModel });
+        cfg.summaryModel = summaryModel;
+      }
     },
   },
   // M-20261125-074: the person's own modes, read per turn
@@ -38027,6 +38041,7 @@ const startTurnRunner = createStartTurn({
   latestCompaction,
   lightenColdPrompt,
   limitBackupRefusedInThread,
+  limitScopeFor,
   limitFailover,
   limitTakeovers,
   limitResumeText,

@@ -1829,5 +1829,8 @@
   "skills.scanWarning.invisibleUnicode": "Contiene caracteres Unicode invisibles (ancho cero o controles bidireccionales).",
   "voiceMode.callHistory": "Mensajes al iniciar la llamada",
   "routines.phoneLine": "Texto del aviso en el teléfono",
-  "routines.shareRuns": "Las personas invitadas pueden ver las ejecuciones e iniciar esta rutina."
+  "routines.shareRuns": "Las personas invitadas pueden ver las ejecuciones e iniciar esta rutina.",
+  "providers.account.remaining": "Queda un {percent} %",
+  "providers.account.noBalance": "Saldo desconocido",
+  "chat.step.noProgress": "Conectado, pero sin resultados nuevos"
 }

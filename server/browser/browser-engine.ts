@@ -111,6 +111,8 @@ function daemonControlEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv | null {
   catch { return null; }
   const controlEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("AGENT_BROWSER_") || ["AGENT_BROWSER_SESSION", "AGENT_BROWSER_SOCKET_DIR", "AGENT_BROWSER_NAMESPACE", "AGENT_BROWSER_ENCRYPTION_KEY", "AGENT_BROWSER_RESTORE", "AGENT_BROWSER_RESTORE_SAVE"].includes(key)));
   controlEnv.AGENT_BROWSER_CONFIG = configPath;
+  // Close and session commands must not look up a newer release online either.
+  controlEnv.AGENT_BROWSER_NO_VERSION_CHECK = "1";
   return controlEnv;
 }
 
@@ -718,6 +720,10 @@ export function agentBrowserIntegration(input: {
     // global flags. The environment keeps page-provided tools disabled in
     // those commands too, and avoids changing browser launch settings later.
     AGENT_BROWSER_NO_WEBMCP: "1",
+    // 0.41.2 and later look up newer Chrome releases online and append a
+    // warning to commands: a request around the egress gate, and words a bot
+    // would read as page output. Off.
+    AGENT_BROWSER_NO_VERSION_CHECK: "1",
     AGENT_BROWSER_ENCRYPTION_KEY: input.encryptionKey,
     // OMB owns launch settings. A user's unrelated native CLI config must not
     // inject a shared Chrome profile or a different saved-state path.

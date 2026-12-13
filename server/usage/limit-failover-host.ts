@@ -295,7 +295,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       deps.refuseModel?.(dispatch.payer, dispatch.selection, resetsAt);
       return;
     }
-    store.block(dispatch.payer, dispatch.engine.instanceId, resetsAt, estimated);
+    store.block(dispatch.payer, dispatch.engine.instanceId, resetsAt, estimated, dispatch.scope);
   };
   /** When the limit a turn met resets: the engine's own time (its error, or
    * its words), else Sagax's estimate, marked as one, after which the engine
@@ -319,7 +319,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
   const homeOf = (dispatch: LimitDispatch, threadId: string) => {
     const row = store.failover(dispatch.botId, threadId);
     if (!row || !same(row.to, dispatch.selection)) return null;
-    const held = store.holdOf(dispatch.payer, row.from.instanceId);
+    const held = store.holdOf(row.payer ?? dispatch.payer, row.from.instanceId);
     const resetsAt = Math.max(row.resetsAt, held?.until ?? 0);
     const estimated = held && held.until === resetsAt ? held.estimated : row.estimated === true;
     return { selection: row.from, name: deps.engineName(row.from.instanceId), resetsAt, estimated, free: resetsAt + store.afterResetMs <= deps.now() };
@@ -392,7 +392,12 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     // The engine the thread goes back to: the one it started on.
     const home = failover && same(failover.to, dispatch.selection) ? failover : null;
     const homeEngine = home ? deps.engine(home.from.instanceId) ?? dispatch.engine : dispatch.engine;
-    const homeReset = home ? Math.max(home.resetsAt, store.blockedUntil(dispatch.payer, home.from.instanceId) ?? 0) : resetsAt;
+    // The engine the thread started on has its own payer and clock. A routine
+    // returns there even when the backup resets sooner, so the hold read and
+    // the scheduled return use that clock, not the backup's.
+    const homePayer = home?.payer ?? dispatch.payer;
+    const homeScope = home ? home.scope : dispatch.scope;
+    const homeReset = home ? Math.max(home.resetsAt, store.blockedUntil(homePayer, home.from.instanceId) ?? 0) : resetsAt;
     /** The line names the time Sagax tries `instanceId` again as a reset only when the engine said it. */
     const noReset = (instanceId: string, at: number) =>
       estimatedFor(dispatch.payer, instanceId, at, at === resetsAt && estimated) ? { estimated: true as const } : {};
@@ -400,7 +405,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
      * that engine's own reset: when the turn ran on a backup standing in for
      * it, never at the later reset of the backup that refused (2026-11-02). */
     const moved = home
-      ? { resetsAt: homeReset, ...(estimatedFor(dispatch.payer, home.from.instanceId, homeReset, home.estimated === true) ? { estimated: true as const } : {}) }
+      ? { resetsAt: homeReset, ...(estimatedFor(homePayer, home.from.instanceId, homeReset, home.estimated === true) ? { estimated: true as const } : {}) }
       : { resetsAt, ...(estimated ? { estimated: true as const } : {}), ...(modelOnly ? { modelOnly: true as const } : {}) };
     const standIn = home ? { from: deps.engineName(dispatch.engine.instanceId), home: deps.engineName(home.from.instanceId) } : null;
     /** The switch line of a move to `backup`, whose return is recorded as `kept`. */
@@ -470,7 +475,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           // note, then rerun. Prefer backup over same-engine reconnect wait.
           const refused = deps.switchThread(dispatch.botId, threadId, backup);
           if (!refused) {
-            const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now() });
+            const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now(), payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}) });
             deps.replaceFailure(threadId, turnId, switchedTo(backup, kept), dispatch.at);
             if (deps.rerunRoutine(run.routineId, run.id)) { toldCredit(backup); return; }
           } else {
@@ -489,7 +494,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       // Drop recoverRun's competing queued / reconnect wait so only this
       // scheduled resume restarts the routine.
       deps.clearRoutineRun?.(run.id);
-      store.schedule({ kind: "routine", routineId: run.routineId, engine: homeEngine.instanceId, at: homeReset + store.afterResetMs });
+      store.schedule({ kind: "routine", routineId: run.routineId, engine: homeEngine.instanceId, at: homeReset + store.afterResetMs, payer: homePayer, ...(homeScope ? { scope: homeScope } : {}) });
       deps.replaceFailure(threadId, turnId, { kind: "waitingRoutine", ...waitFor }, dispatch.at);
       arm();
       return;
@@ -532,7 +537,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
             ...(dispatch.owner ? { owner: true as const } : {}),
           }, dispatch.at);
         } else {
-          const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now() });
+          const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now(), payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}) });
           const line = switchedTo(backup, kept);
           fromName = line.from;
           deps.replaceFailure(threadId, turnId, { ...line, ...(dispatch.owner ? { owner: true as const } : {}) }, dispatch.at);
@@ -573,9 +578,14 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       const wait: LimitFailoverLine = standInFirst
         ? { kind: "waiting", from: deps.engineName(dispatch.engine.instanceId), resetsAt, ...(estimated ? { estimated: true as const } : {}) }
         : { kind: "waiting", ...waitFor };
+      // The message goes again on the engine that resets first. The clock
+      // stored beside it is that engine's, so a release of the other plan
+      // leaves the message where it is.
+      const resumePayer = standInFirst ? dispatch.payer : (home.payer ?? dispatch.payer);
+      const resumeScope = standInFirst ? dispatch.scope : home.scope;
       if (store.schedule({
         kind: "message", botId: dispatch.botId, threadId, messageId: own.messageId, engine: (standInFirst ? dispatch.engine : homeEngine).instanceId,
-        at: (standInFirst ? resetsAt : homeReset) + store.afterResetMs, ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
+        at: (standInFirst ? resetsAt : homeReset) + store.afterResetMs, payer: resumePayer, ...(resumeScope ? { scope: resumeScope } : {}), ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
         ...(dispatch.trigger !== undefined ? { trigger: dispatch.trigger } : {}),
       })) {
         deps.replaceFailure(threadId, turnId, { ...wait, ...(dispatch.owner ? { owner: true as const } : {}) }, dispatch.at);
@@ -599,7 +609,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     // Nothing can take over: the message goes again once the limit resets, once.
     if (!store.schedule({
       kind: "message", botId: dispatch.botId, threadId, messageId: own.messageId, engine: homeEngine.instanceId,
-      at: homeReset + store.afterResetMs, ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
+      at: homeReset + store.afterResetMs, payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}), ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
       ...(dispatch.trigger !== undefined ? { trigger: dispatch.trigger } : {}),
     })) {
       // #3552: the reset already sent it again once and the limit refused it
@@ -706,7 +716,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         }
         const resetsAt = store.blockedUntil(payer, selection.instanceId) ?? deps.now() + 60_000;
         const kept = store.record({
-          botId, threadId, from: selection, to: backup, resetsAt, at: deps.now(), estimated: true,
+          botId, threadId, from: selection, to: backup, resetsAt, at: deps.now(), estimated: true, payer,
         });
         deps.note(threadId, {
           kind: "switched", from: deps.engineName(kept.from.instanceId), to: deps.engineName(backup.instanceId),
@@ -858,7 +868,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         // refusal holds nothing engine-wide: the takeover's own reset still
         // schedules the return, and a later hold on the engine delays it.
         const home = standIn ? standIn.from : current;
-        const held = store.holdOf(deps.payer(botId, speaker), home.instanceId);
+        const held = store.holdOf(standIn?.payer ?? deps.payer(botId, speaker), home.instanceId);
         const until = Math.max(held?.until ?? 0, returnsAt ?? 0, standIn?.resetsAt ?? 0);
         // That limit is already over when the run starts (it waited past the
         // reset, its conversation busy): the run goes on where its
@@ -877,7 +887,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         // A second move keeps what the first one recorded (record).
         const modelOnly = !held || held.until < until;
         store.record({
-          botId, threadId, from: current, to, resetsAt: until, at: deps.now(),
+          botId, threadId, from: current, to, resetsAt: until, at: deps.now(), payer: deps.payer(botId, speaker),
           ...(estimated ? { estimated: true as const } : {}), ...(modelOnly ? { modelOnly: true as const } : {}),
         });
       } catch (failure) {
@@ -1013,14 +1023,23 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         if (row) {
           const current = deps.threadSelection(botId, threadId);
           if (!same(current, row.to)) store.forget(threadId);
-          else if (store.due(row) && store.blockedUntil(payer, row.from.instanceId) === null && !limitRefusal(botId, threadId, speaker, row.from.instanceId)) {
-            const refused = deps.switchThread(botId, threadId, row.from, true);
-            if (!refused) {
-              store.forget(threadId);
-              deps.note(threadId, { kind: "back", engine: deps.engineName(row.from.instanceId) });
-              return null;
+          else if (store.due(row) && !limitRefusal(botId, threadId, speaker, row.from.instanceId)) {
+            // A fresh reading can move the row while this payer's block still
+            // names the old reset. Recheck usage before the turn is dispatched
+            // on the backup: a report that shows room drops that block. A plan
+            // still spent, or a report not read yet, keeps it.
+            const used = usedOf(payer, row.from.instanceId);
+            const room = used !== null && used < 100 && planUntil(payer, row.from.instanceId) === null;
+            if (room && store.blockedUntil(payer, row.from.instanceId) !== null) store.unblock(payer, row.from.instanceId);
+            if (store.blockedUntil(payer, row.from.instanceId) === null) {
+              const refused = deps.switchThread(botId, threadId, row.from, true);
+              if (!refused) {
+                store.forget(threadId);
+                deps.note(threadId, { kind: "back", engine: deps.engineName(row.from.instanceId) });
+                return null;
+              }
+              console.warn(`[limit-failover] ${threadId}: could not go back to ${row.from.instanceId}: ${refused}`);
             }
-            console.warn(`[limit-failover] ${threadId}: could not go back to ${row.from.instanceId}: ${refused}`);
           }
         }
         // The thread's engine is known to be at its limit for this payer: a
@@ -1123,10 +1142,11 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           if (deps.switchThread(botId, threadId, backup)) return;
           const owner = deps.ownerPays?.(botId, speaker) ? { owner: true as const } : {};
           if (home) {
-            const resetsAt = Math.max(home.resetsAt, store.blockedUntil(payer, home.from.instanceId) ?? 0);
+            const homePayer = home.payer ?? payer;
+            const resetsAt = Math.max(home.resetsAt, store.blockedUntil(homePayer, home.from.instanceId) ?? 0);
             const kept = store.record({
-              botId, threadId, from: selection, to: backup, resetsAt, at: deps.now(),
-              ...(estimatedFor(payer, home.from.instanceId, resetsAt, home.estimated === true) ? { estimated: true as const } : {}),
+              botId, threadId, from: selection, to: backup, resetsAt, at: deps.now(), payer,
+              ...(estimatedFor(homePayer, home.from.instanceId, resetsAt, home.estimated === true) ? { estimated: true as const } : {}),
             });
             deps.note(threadId, {
               kind: "switched", from: deps.engineName(selection.instanceId), to: deps.engineName(backup.instanceId),
@@ -1135,7 +1155,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
             return;
           }
           const kept = store.record({
-            botId, threadId, from: selection, to: backup, resetsAt: until, at: deps.now(),
+            botId, threadId, from: selection, to: backup, resetsAt: until, at: deps.now(), payer,
             ...(estimatedFor(payer, selection.instanceId, until, false) ? { estimated: true as const } : {}),
           });
           deps.note(threadId, {

@@ -3481,5 +3481,8 @@
   "skills.scanWarning.invisibleUnicode": "包含不可見的 Unicode 字元（零寬字元或雙向控制字元）。",
   "voiceMode.callHistory": "通話開始時的訊息數",
   "routines.phoneLine": "手機通知內容",
-  "routines.shareRuns": "受邀者可以查看執行紀錄並啟動此例行工作。"
+  "routines.shareRuns": "受邀者可以查看執行紀錄並啟動此例行工作。",
+  "providers.account.remaining": "剩餘 {percent}%",
+  "providers.account.noBalance": "餘額未知",
+  "chat.step.noProgress": "已連線，但沒有新輸出"
 }

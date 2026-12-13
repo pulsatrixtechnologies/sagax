@@ -47,7 +47,7 @@ async function runGroupGoalStep(args: {
     let claimed = false;
     let step: ReturnType<typeof beginGoalStep> | undefined;
     const coordinatorTurn: GroupGoalCoordinatorTurn | undefined = args.coordinator
-      ? { token: Symbol("goal-coordinator-turn"), assistantItems: [], discard: false }
+      ? { token: Symbol("goal-coordinator-turn"), botId: args.bot.id, assistantItems: [], discard: false }
       : undefined;
     if (coordinatorTurn) host.addGroupGoalCoordinatorTurn(args.threadId, coordinatorTurn);
     try {

@@ -299,7 +299,6 @@ newBot.randomFemaleName
 newBot.randomMaleName
 notice.dismiss
 notice.notNow
-notice.openFailed
 onboarding.spot.connector
 org.addressFailed
 org.createFailed

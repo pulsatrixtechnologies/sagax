@@ -32,6 +32,12 @@ describe("buildApplicationMenu", () => {
       }),
     );
 
+  it("includes the quick bar fallback only in the Mac app menu", () => {
+    const quickBarItem = { label: "Quick bar…", click: vi.fn() };
+    expect(build("darwin", { quickBarItem })[0].submenu).toContain(quickBarItem);
+    expect(JSON.stringify(build("win32", { quickBarItem }))).not.toContain(quickBarItem.label);
+  });
+
   it("macOS app menu wires an explicit Preferences item to the settings callback", () => {
     const onOpenSettings = vi.fn();
     const template = build("darwin", { onOpenSettings });

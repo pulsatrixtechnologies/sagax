@@ -3221,6 +3221,13 @@
   "floatingBots.move.turnCircles": "Tourner en rond",
   "floatingBots.move.wag": "Remuer la queue",
   "floatingBots.move.wave": "Saluer",
+  "quickBar.name": "Barre rapide",
+  "quickBar.message": "Écrire un message à {name}",
+  "quickBar.follow": "Continuer avec {name}",
+  "quickBar.open": "Ouvrir {app}",
+  "quickBar.quit": "Quitter {app}",
+  "quickBar.heading": "Ouvrir la barre rapide avec un bot",
+  "quickBar.unavailable": "Option Espace indisponible",
   "floatingBots.open": "Ouvrir dans {app}",
   "floatingBots.pin": "Remettre près de la mascotte",
   "floatingBots.send": "Envoyer",
@@ -9662,6 +9669,9 @@
   "composer.voice.conversation": "Conversation vocale",
   "composer.voice.menu": "Options de voix",
   "composer.voice.language": "Langue de la dictée",
+  "settings.titles.model": "Modèle des titres",
+  "settings.titles.help": "Quand les titres générés sont activés, ce modèle nomme le chat après la première réponse.",
+  "settings.titles.bot": "Modèle du bot qui répond",
   "settings.modes.title": "Modes",
   "settings.modes.auto": "Auto n'a pas de réglage. À chaque tour, il lit ta demande : un message court et simple va à un modèle rapide, une image à un modèle qui lit les images, un long document au plus grand contexte, le reste à ton modèle le plus fort ; une demande grosse ou risquée reçoit l'équipe Heavy.",
   "settings.modes.default": "Choisi par Sagax",
@@ -17294,5 +17304,8 @@
   "skills.scanWarning.invisibleUnicode": "Contient des caractères Unicode invisibles (largeur nulle ou contrôle bidirectionnel).",
   "voiceMode.callHistory": "Messages au début de l’appel",
   "routines.phoneLine": "Texte de l’avis sur le téléphone",
-  "routines.shareRuns": "Les personnes invitées peuvent voir les exécutions et lancer cette routine."
+  "routines.shareRuns": "Les personnes invitées peuvent voir les exécutions et lancer cette routine.",
+  "providers.account.remaining": "{percent} % restant",
+  "providers.account.noBalance": "Solde inconnu",
+  "chat.step.noProgress": "Connexion active, mais aucune nouvelle sortie"
 }

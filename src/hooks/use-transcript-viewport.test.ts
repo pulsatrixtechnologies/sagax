@@ -91,12 +91,16 @@ vi.mock("@/state/store-selector", async () => {
   return {
     useStoreSelector: (select: (state: import("@/state/store").AppState) => unknown) => select(useStore().state),
     useStoreDispatch: () => useStore().dispatch,
+    // Empty on purpose: this suite checks the instant jump. A glide starts
+    // only while a reply is being written, and none of these cases is one.
+    useStreamSelector: () => "",
   };
 });
 
+import { keepReadPlace } from "@/lib/kept-read-place";
 import { useTranscriptViewport } from "./use-transcript-viewport";
 
-type Row = { id: string; role?: "user" | "bot" };
+type Row = { id: string; role?: "user" | "bot"; sendId?: string };
 const rows = (count: number, from = 0): Row[] => Array.from({ length: count }, (_, index) => ({ id: `m${from + index}` }));
 
 const ROW = 50;
@@ -644,6 +648,32 @@ describe("transcript viewport", () => {
     view.rerender({ messages: rows(301) });
     expect(view.current.windowedMessages[0]?.id).toBe("m0");
     expect(view.current.laterCount).toBe(181);
+  });
+
+  it("stays on a cited passage when that ask is sent, and still follows a later message", () => {
+    const view = mount({ messages: rows(30) });
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40, deltaX: 0 } as never));
+    expect(view.current.following).toBe(false);
+    keepReadPlace("cited");
+    view.rerender({ messages: [...rows(30), { id: "optimistic-cited", role: "user", sendId: "cited" }] });
+    expect(view.current.following).toBe(false);
+    view.rerender({ messages: [...rows(30), { id: "saved-cited", role: "user", sendId: "cited" }] });
+    expect(view.current.following).toBe(false);
+    view.rerender({ messages: [...rows(30), { id: "saved-cited", role: "user", sendId: "cited" }, { id: "sent", role: "user" }] });
+    expect(view.current.following).toBe(true);
+  });
+
+  it("keeps a bounded window when the new row is an ask about the passage on screen", () => {
+    store.state.focusMessage = { threadId: "thread", messageId: "m10", nonce: 1, consumed: false };
+    const view = mount({ messages: rows(300) });
+    expect(view.current.laterCount).toBeGreaterThan(0);
+    expect(view.current.following).toBe(false);
+    const later = view.current.laterCount;
+    keepReadPlace("passage");
+    view.rerender({ messages: [...rows(300), { id: "optimistic-passage", role: "user", sendId: "passage" }] });
+    expect(view.current.following).toBe(false);
+    expect(view.current.laterCount).toBe(later + 1);
+    expect(view.current.windowedMessages.at(-1)?.id).not.toBe("optimistic-passage");
   });
 
   it("opens the live tail when sending from a bounded search result", () => {

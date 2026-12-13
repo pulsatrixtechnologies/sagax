@@ -4000,6 +4000,13 @@
   "floatingBots.move.turnCircles": "Turn in circles",
   "floatingBots.move.wag": "Wag",
   "floatingBots.move.wave": "Wave",
+  "quickBar.name": "Quick bar",
+  "quickBar.message": "Write a message to {name}",
+  "quickBar.follow": "Continue with {name}",
+  "quickBar.open": "Open {app}",
+  "quickBar.quit": "Quit {app}",
+  "quickBar.heading": "Open the quick bar with a bot",
+  "quickBar.unavailable": "Option Space unavailable",
   "floatingBots.open": "Open in {app}",
   "floatingBots.pin": "Put back by the mascot",
   "floatingBots.send": "Send",
@@ -9709,6 +9716,9 @@
   "composer.voice.conversation": "Voice conversation",
   "composer.voice.menu": "Voice options",
   "composer.voice.language": "Dictation language",
+  "settings.titles.model": "Title model",
+  "settings.titles.help": "When generated titles are on, this model names the chat after the first reply.",
+  "settings.titles.bot": "Replying bot’s model",
   "settings.modes.title": "Modes",
   "settings.modes.auto": "Auto has no setting. On every turn it reads your request: a short, simple message goes to a fast model, an image to a model that reads images, a long document to the largest context, the rest to your strongest model; a big or risky request gets the Heavy team.",
   "settings.modes.default": "Chosen by Sagax",
@@ -17310,5 +17320,8 @@
   "skills.scanWarning.invisibleUnicode": "Contains invisible Unicode characters (zero-width or bidirectional controls).",
   "voiceMode.callHistory": "Messages at call start",
   "routines.phoneLine": "Phone alert text",
-  "routines.shareRuns": "Invited people can view runs and start this routine."
+  "routines.shareRuns": "Invited people can view runs and start this routine.",
+  "providers.account.remaining": "{percent}% left",
+  "providers.account.noBalance": "Balance unknown",
+  "chat.step.noProgress": "Connected, but no new output"
 }

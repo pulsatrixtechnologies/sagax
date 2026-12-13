@@ -25,6 +25,7 @@ import { createOrphanTranscriptSweep, messagesFile, ownedConversationIds, thread
 import type { SoulWrite, SoulWriteActor, SoulWriteMode } from "./bots/soul-sort.ts";
 import { cleanTemporaryAgent, type TemporaryAgent } from "./temporary-agents.ts";
 import { createdByBotMark, type BotCreatedBy } from "./bots/bot-creation.ts";
+import { folderWhenPinIsGone } from "./bots/bot-cwd.ts";
 import type { BotProfilePatch } from "./bots/bot-profile.ts";
 import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
@@ -2252,6 +2253,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return this.thread(threadId).messages;
   }
 
+  /** One message by id. A thread already in memory answers from it;
+   * otherwise one indexed read, and the conversation is not loaded. */
+  messageById(threadId: string, messageId: string): Message | null {
+    const state = this.threads.get(threadId);
+    if (state) return state.messages.find((message) => message.id === messageId) ?? null;
+    return mdb.readOneMessage(threadId, messageId);
+  }
+
   /** #4587: a thread's option cards still following a routine check's run
    * (`card.checkRunId`) and no other. A thread already in memory answers
    * from it; otherwise one indexed read decodes only those rows, the
@@ -3716,6 +3725,13 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
       return null;
     }
+    if (typeof task.cwd === "string") {
+      const followed = folderWhenPinIsGone(task.cwd, bot.cwd, opts.privateOnly === true);
+      if (followed) {
+        this.commitBotChange(bot, "the thread's folder", () => { task.cwd = followed; }, undefined, true);
+        this.emit({ type: "bot", botId });
+      }
+    }
     if (task.cwd !== undefined) return task.cwd;
     const cwd = Object.keys(task.resumeCursors).length === 0 ? (bot.cwd ?? fallbackCwd ?? null) : null;
     this.commitBotChange(bot, "the thread's folder", () => { task.cwd = cwd; }, undefined, true);
@@ -3982,7 +3998,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * instead of keeping one of them beside the new ones. */
   noteConversationTiming(threadId: string, timing: WireTurnTiming): void {
     const clean: WireTurnTiming = {};
-    for (const key of ["queueMs", "firstResponseMs", "firstWordMs", "engineStartMs", "totalMs", "wakeAt", "toolsAt", "launchingAt"] as const) {
+    for (const key of ["queueMs", "firstResponseMs", "firstWordMs", "engineStartMs", "totalMs", "wakeAt", "toolsAt", "launchingAt", "progressAt", "stalledAt"] as const) {
       const value = wholeMs(timing[key]);
       if (value !== undefined) clean[key] = value;
     }

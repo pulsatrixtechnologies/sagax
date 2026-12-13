@@ -798,9 +798,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // subscription logins only (server/usage/plan-usage.ts orgPlanAccounts). On a
   // solo server this path stays admin.
   { methods: ["GET"], path: /^\/api\/plan-usage(?:\/history)?$/, feature: "orgDirectory" },
-  // The server's engines and their models (Model providers, the model
-  // picker): a member's copy drops the server's own account, CLI paths and
-  // install details (memberInstanceView in server/index.ts). Changes stay admin.
+  // The server's engines and models: a member's copy drops the server account. Changes stay admin.
   { methods: ["GET"], path: /^\/api\/instances$/, feature: "orgDirectory" },
   // The caller's own server environment (user-sandbox): status and reset.
   { methods: ["GET"], path: /^\/api\/me\/server-environment$/, feature: "orgDirectory" },
@@ -808,16 +806,17 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/me\/server-environment\/update$/, feature: "orgDirectory" },
   { methods: ["POST"], path: /^\/api\/me\/server-environment\/power$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/me\/server-environment\/stats$/, feature: "orgDirectory" },
-  // The live view of the caller's own server environment desktop: the route
-  // builds the target from the session's principal (routes/desktop-viewer.ts).
+  // The caller's own server environment desktop (routes/desktop-viewer.ts).
   { methods: ["GET"], path: /^\/api\/desktop-viewer\/sandbox\/me(?:\/websockify)?$/, feature: "orgDirectory" },
-  // 2026-10-26: the desktop of a bot's own VPS, for its owner who may run
-  // its computer; the target's `allows` decides (routes/desktop-viewer.ts).
+  // 2026-10-26: a bot's VPS desktop is its owner's; the target's allows decides.
   { methods: ["GET"], path: /^\/api\/desktop-viewer\/vps\/[\w-]+(?:\/websockify)?$/ },
+  // A bot's own per-bot Local VM screen. Shared, pool, run, stop and remove stay an administrator's.
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/local-computer$/, owner: "bot" },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/local-computer\/(?:start|screenshot|join)$/, owner: "bot" },
+  { methods: ["GET"], path: /^\/api\/desktop-viewer\/local\/bot-[a-f0-9]{64}(?:\/websockify)?$/ },
   { methods: ["POST"], path: /^\/api\/me\/engines\/[\w.-]+\/login\/(?:start|complete|cancel|sign-out)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/me\/engines\/[\w.-]+\/login\/status$/, feature: "orgDirectory" },
-  // #4376, #4415: the person names one of their accounts, or takes an added
-  // one off their own list (theirs alone; the organization's engine stays)
+  // #4376, #4415: the person names one of their accounts, or takes one off their own list.
   { methods: ["PUT"], path: /^\/api\/me\/engines\/[\w.-]+\/name$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/engines\/[\w.-]+$/, feature: "orgDirectory" },
   // #4918: where each of the person's own bots on that account goes if they

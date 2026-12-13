@@ -323,6 +323,27 @@ function MessagesListItem({
       </VirtualRow>
     );
   }
+  if (item.kind === "files") {
+    const message = item.messages[0]!;
+    return (
+      <VirtualRow key={item.id} rowKey={rowKey} eager={eager} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
+        {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
+        {divider}
+        <div className="contents" data-mid={message.id}>
+          <Bubble
+            message={message}
+            fileGroup={item.messages}
+            editing={false}
+            pinned={message.id === pinnedMessageId}
+            onStartEdit={onStartEdit}
+            onCancelEdit={onCancelEdit}
+            onSubmitEdit={onSubmitEdit}
+            onReply={onReply}
+          />
+        </div>
+      </VirtualRow>
+    );
+  }
   const m = item.message;
   /** A reply that folds into one step row, or null for one drawn whole. */
   const foldedReply = (message: Message): { kind: string; label: string; icon?: ReactNode; failed?: boolean } | null => {
@@ -644,6 +665,8 @@ export function sameListedItem(a: ListedItem, b: ListedItem): boolean {
     case "gotoGroup":
       return b.kind === "gotoGroup" && a.targets.length === b.targets.length
         && a.targets.every((target, index) => sameTarget(target, b.targets[index]!));
+    case "files":
+      return b.kind === "files";
   }
 }
 

@@ -25,13 +25,122 @@ export function shouldResumeBottomFollow({
 
 interface BottomFollowScroller {
   scrollHeight: number;
+  scrollTop?: number;
+  clientHeight?: number;
   scrollTo(options?: ScrollToOptions): void;
 }
 
-/** Follow content growth only while the reader remains pinned to the tail. */
-export function followBottomGrowth(scroller: BottomFollowScroller, following: boolean): boolean {
-  if (!following) return false;
+/** Glide while a live reply is on screen and the reader has not asked for less motion. */
+export function smoothBottomFollow(streaming: string | undefined, reduced: boolean): boolean {
+  return Boolean(streaming) && !reduced;
+}
+
+/** Closes a gap under the snap share in about a second, then stops on the last line. */
+const CHASE_RATE = 8;
+const MAX_CHASE_FRAMES = 120;
+const SNAP_SHARE = 0.75;
+
+interface Chase {
+  pos: number;
+  seen: number;
+  frames: number;
+  raf: number;
+}
+
+const chases = new WeakMap<object, Chase>();
+
+function devicePixel(): number {
+  if (typeof window === "undefined" || !window.devicePixelRatio) return 1;
+  return 1 / window.devicePixelRatio;
+}
+
+function raf(step: FrameRequestCallback): number {
+  return typeof requestAnimationFrame === "function" ? requestAnimationFrame(step) : 0;
+}
+
+/** Stop a glide. A reader who takes the scroller, or a jump, owns the next move. */
+export function haltBottomChase(scroller: object): void {
+  const chase = chases.get(scroller);
+  if (!chase) return;
+  if (chase.raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(chase.raf);
+  chases.delete(scroller);
+}
+
+function land(scroller: BottomFollowScroller): void {
+  haltBottomChase(scroller);
   scroller.scrollTo({ top: scroller.scrollHeight });
+}
+
+function glide(scroller: BottomFollowScroller & { scrollTop: number; clientHeight: number }, chase: Chase): void {
+  const step = () => {
+    const current = chases.get(scroller);
+    if (!current) return;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    if (Math.abs(scroller.scrollTop - current.seen) > 1) {
+      chases.delete(scroller);
+      return;
+    }
+    const remain = max - current.pos;
+    if (remain <= 0.5 || current.frames >= MAX_CHASE_FRAMES) {
+      land(scroller);
+      return;
+    }
+    const move = Math.min(remain, Math.max(devicePixel(), remain / CHASE_RATE));
+    const before = scroller.scrollTop;
+    current.pos += move;
+    scroller.scrollTop = current.pos;
+    if (scroller.scrollTop === before) {
+      land(scroller);
+      return;
+    }
+    current.seen = scroller.scrollTop;
+    current.frames += 1;
+    if (max - current.pos <= 0.5) {
+      land(scroller);
+      return;
+    }
+    current.raf = raf(step);
+  };
+  chase.raf = raf(step);
+}
+
+/** Follow content growth only while the reader remains pinned to the tail.
+ * `smooth` glides to the last line. The default stays an instant jump. */
+export function followBottomGrowth(scroller: BottomFollowScroller, following: boolean, smooth = false): boolean {
+  if (!following) {
+    haltBottomChase(scroller);
+    return false;
+  }
+  if (!smooth) {
+    land(scroller);
+    return true;
+  }
+  if (typeof scroller.scrollTop !== "number" || typeof scroller.clientHeight !== "number") {
+    haltBottomChase(scroller);
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+    return true;
+  }
+  const laidOut = scroller as BottomFollowScroller & { scrollTop: number; clientHeight: number };
+  const max = laidOut.scrollHeight - laidOut.clientHeight;
+  const gap = max - laidOut.scrollTop;
+  const existing = chases.get(scroller);
+  if (existing) {
+    if (Math.abs(laidOut.scrollTop - existing.seen) > 1) {
+      haltBottomChase(scroller);
+      return true;
+    }
+    // Growth during a reply keeps the same glide. A fresh gap is what snaps.
+    existing.frames = 0;
+    return true;
+  }
+  if (gap > laidOut.clientHeight * SNAP_SHARE) {
+    land(laidOut);
+    return true;
+  }
+  if (gap <= 0.5) return true;
+  const chase: Chase = { pos: laidOut.scrollTop, seen: laidOut.scrollTop, frames: 0, raf: 0 };
+  chases.set(scroller, chase);
+  glide(laidOut, chase);
   return true;
 }
 
@@ -49,6 +158,7 @@ export function useBottomFollowResize(
   transcriptRef: RefObject<HTMLElement | null>,
   followingRef: RefObject<boolean>,
   observeKey: string | null,
+  smoothRef?: RefObject<boolean>,
 ): void {
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
@@ -62,13 +172,16 @@ export function useBottomFollowResize(
       const top = scroller.getBoundingClientRect().top;
       const shift = top - paneTop;
       paneTop = top;
-      if (followBottomGrowth(scroller, followingRef.current)) return;
+      if (followBottomGrowth(scroller, followingRef.current, Boolean(smoothRef?.current))) return;
       if (shift) scroller.scrollTop += shift;
     });
     // Dock padding is part of the scroll height but outside the content box.
     observer.observe(transcript, { box: "border-box" });
     // the pane's own box: its height changes when something around it shows
     observer.observe(scroller);
-    return () => observer.disconnect();
-  }, [followingRef, observeKey, scrollRef, transcriptRef]);
+    return () => {
+      observer.disconnect();
+      haltBottomChase(scroller);
+    };
+  }, [followingRef, observeKey, scrollRef, smoothRef, transcriptRef]);
 }

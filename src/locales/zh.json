@@ -2560,5 +2560,8 @@
   "skills.scanWarning.invisibleUnicode": "包含不可见的 Unicode 字符（零宽字符或双向控制符）。",
   "voiceMode.callHistory": "通话开始时的消息数",
   "routines.phoneLine": "手机通知内容",
-  "routines.shareRuns": "受邀者可以查看运行记录并启动此例程。"
+  "routines.shareRuns": "受邀者可以查看运行记录并启动此例程。",
+  "providers.account.remaining": "剩余 {percent}%",
+  "providers.account.noBalance": "余额未知",
+  "chat.step.noProgress": "已连接，但没有新输出"
 }

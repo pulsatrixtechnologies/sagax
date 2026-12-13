@@ -100,6 +100,7 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "shared-computers/": "sharedComputer",
   "remote-hosts/h_": "unattendedHost",
   "vps/": "vps",
+  "local/bot-": "bot",
   "engines/": "engine",
   "sections/sec_": "section",
   "plugins/": "plugin",

@@ -26,6 +26,15 @@ speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
 
+Shopping uses the ordinary thread in both call engines. The widget writer
+(`server/widgets/call-products.ts`) associates Product cards with the spoken
+request and skips offers already shown for that request. A new request can
+show the same offers again. The local speech fence and realtime work host
+use `shared/spoken-products.ts` to read the title, price, currency and known
+stock from the stored cards. The realtime host follows queued sends by
+their send id. Fixtures in `server/voice/spoken-shopping.test.ts` cover
+both paths, including replay and delivery after a thread switch.
+
 A model server says how its hearing and its speaking model can stream in
 the same `capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
 `shared/local-model-engines.ts`): `stt.stream` is the streaming shape of
@@ -813,3 +822,15 @@ has the `stt` switches (`refuse`, `failOnAudio`).
 pill names), so a change elsewhere in the store renders none of them while
 a call runs. `src/components/LiveCall.store.test.ts` renders them under a
 tree that has only the store's source, where a whole-store read throws.
+
+### Recovering a dropped call
+
+Desktop, web and Android retry on the original bot and thread. The session
+route resolves that target again before accepting an optional `resumeVoice`.
+Normal starts still use the configured voice. The thread supplies the bot's
+history. The client keeps mute, the clock and the last captions in memory,
+including unfinished words. It never submits those words as another request.
+
+The realtime engine replaces its socket on retry. Its existing transcript
+stays mounted. A transport generation separates transcript IDs and late
+status checks. Hanging up, signing out or losing access ends recovery.

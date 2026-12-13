@@ -72,17 +72,17 @@ extension ChatView {
             return
         }
         guard !urls.isEmpty else { return }
-        Task { await importFiles(urls) }
+        Task { await importFiles(urls.map(AttachmentSource.picked)) }
     }
 
-    func importFiles(_ urls: [URL]) async {
+    func importFiles(_ sources: [AttachmentSource]) async {
         guard !preparingAttachments, !sendingMessage else { return }
         let importingThread = threadId
         let importingConnectionID = session.connection?.id
         let sharedHost = session.surfaceGate.organization
         let existingAttachments = attachments
         let available = AttachmentPolicy.maximumItems - existingAttachments.count
-        guard urls.count <= available else {
+        guard sources.count <= available else {
             attachmentError = "Send up to \(AttachmentPolicy.maximumItems) items at a time."
             return
         }
@@ -92,16 +92,7 @@ extension ChatView {
         defer { preparingAttachments = false }
 
         do {
-            var imported: [PendingMessageAttachment] = []
-            for url in urls {
-                let usedBytes = (existingAttachments + imported).filter { $0.kind == .image }.reduce(0) { $0 + $1.bytes }
-                let remainingBytes = max(0, AttachmentPolicy.maximumTotalBytes - usedBytes)
-                let candidate = try await Task.detached(priority: .userInitiated) {
-                    try Self.readImportedFile(url, remainingBytes: remainingBytes, sharedHost: sharedHost)
-                }.value
-                try AttachmentPolicy.validate(existingAttachments + imported + [candidate], sharedHost: sharedHost)
-                imported.append(candidate)
-            }
+            let imported = try await AttachmentSource.read(sources, existing: existingAttachments, sharedHost: sharedHost)
             session.keepAttachmentDraft(existingAttachments + imported, threadId: importingThread, connectionID: importingConnectionID)
             if threadId == importingThread, session.connection?.id == importingConnectionID { attachments.append(contentsOf: imported) }
             else { threadDrafts[importingThread, default: ComposerSnapshot()].attachments.append(contentsOf: imported) }
@@ -115,7 +106,9 @@ extension ChatView {
     nonisolated static func readImportedFile(
         _ url: URL,
         remainingBytes: Int,
-        sharedHost: Bool
+        sharedHost: Bool,
+        displayName: String? = nil,
+        representation: UTType? = nil
     ) throws -> PendingMessageAttachment {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
@@ -126,9 +119,9 @@ extension ChatView {
         guard values.isRegularFile != false else {
             throw AttachmentImportError.unreadable(url.lastPathComponent)
         }
-        let name = url.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = (displayName ?? url.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw AttachmentImportError.unreadable("that file") }
-        let inferred = values.contentType ?? UTType(filenameExtension: url.pathExtension)
+        let inferred = representation ?? values.contentType ?? UTType(filenameExtension: url.pathExtension)
         let mime = AttachmentPolicy.normalizedMIME(
             inferred?.preferredMIMEType ?? "application/octet-stream"
         )

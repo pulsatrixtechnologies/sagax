@@ -456,8 +456,14 @@ struct DesktopFileChip: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
-                DesktopIconView(icon: .fileText, size: 14)
-                    .foregroundStyle(theme.inkSecondary)
+                Group {
+                    if AttachmentModel.matches(name) {
+                        Image(systemName: "cube").font(.system(size: 14))
+                    } else {
+                        DesktopIconView(icon: .fileText, size: 14)
+                    }
+                }
+                .foregroundStyle(theme.inkSecondary)
                 Text(verbatim: name)
                     .font(theme.font(13))
                     .foregroundStyle(theme.ink)

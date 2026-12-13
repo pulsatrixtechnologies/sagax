@@ -9487,24 +9487,24 @@
         }
       }
     },
-    "Add the copied image or text": {
+    "Add the copied file, image or text": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add the copied image or text"
+            "value": "Add the copied file, image or text"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouter l'image ou le texte copié"
+            "value": "Ajouter le fichier, l’image ou le texte copié"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adicionar a imagem ou o texto copiado"
+            "value": "Adicionar o arquivo, a imagem ou o texto copiado"
           }
         }
       }

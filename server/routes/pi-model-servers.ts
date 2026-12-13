@@ -40,8 +40,8 @@ const PATH = /^\/api\/me\/pi-model-servers(?:\/(?:(sx-[a-f0-9]{10})(\/test)?|(re
 const name = z.string().trim().min(1).max(80);
 const address = z.string().trim().max(500).refine(serverUrl);
 const key = z.string().trim().max(4096).refine((value) => !/\s/.test(value));
-const addSchema = z.object({ name, url: address, key: key.optional() }).strict();
-const editSchema = z.object({ name: name.optional(), url: address.optional(), key: key.optional() }).strict()
+const addSchema = z.object({ name, url: address, local: z.boolean().optional(), key: key.optional() }).strict();
+const editSchema = z.object({ name: name.optional(), url: address.optional(), local: z.boolean().optional(), key: key.optional() }).strict()
   .refine((body) => Object.keys(body).length > 0);
 const ADDRESS_ERROR = "Name the server (up to 80 characters) and give its address: https, or http on this machine or a private network.";
 
@@ -106,6 +106,7 @@ export function createPiModelServerRoutes(deps: PiModelServerRouteDeps): RouteHa
           const fresh: OwnModelServer = {
             id: newOwnServerId(),
             name: parsed.data.name,
+            ...(parsed.data.local ? { local: true } : {}),
             url: parsed.data.url.replace(/\/+$/, ""),
             ...(parsed.data.key ? { key: parsed.data.key } : {}),
             models: [],
@@ -129,6 +130,8 @@ export function createPiModelServerRoutes(deps: PiModelServerRouteDeps): RouteHa
           if (!parsed.success) return json(res, 400, { error: ADDRESS_ERROR });
           const { name: newName, url, key: newKey } = parsed.data;
           next = { ...current, ...(newName ? { name: newName } : {}), ...(url ? { url: url.replace(/\/+$/, "") } : {}) };
+          if (parsed.data.local === true) next.local = true;
+          if (parsed.data.local === false) delete next.local;
           if (newKey !== undefined) {
             if (newKey) next.key = newKey;
             else delete next.key;

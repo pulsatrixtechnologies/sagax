@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { composerHasEffectiveContent } from "@/lib/composer-effective-content";
 import { currentDraftAttachments } from "@/lib/drafts";
+import { revealCaret } from "@/lib/reveal-caret";
 import { continueListOnEnter } from "@/lib/composer-list-continue";
 import { imeComposing, sendsMessage, type SendKey } from "@/lib/send-key";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -189,7 +190,10 @@ export function useComposerKeyDown({
           e.preventDefault();
           editText(continued.value);
           setCaret(continued.caret);
-          requestAnimationFrame(() => field.setSelectionRange(continued.caret, continued.caret));
+          requestAnimationFrame(() => {
+            field.setSelectionRange(continued.caret, continued.caret);
+            revealCaret(field);
+          });
           return;
         }
       }

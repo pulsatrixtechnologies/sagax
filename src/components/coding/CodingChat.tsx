@@ -45,7 +45,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronUp, GitCommitHorizontal, GitPullRequest, Loader2, Square } from "lucide-react";
 
-import { api, useStore, useStoreOptional, type Bot, type Message } from "@/state/store";
+import { api, useStoreOptional, type Bot, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { activityRowShown, showToolCallRows } from "@/lib/tool-activity-rows";
 import {
   activityStatusActive,
@@ -606,7 +607,8 @@ export function CodingChat(props: { target: CodingChatTarget; onClose: () => voi
 
 /** Fetching, polling, Stop and the follow-up around the sheet. */
 function CodingChatWindow({ target, onClose }: { target: CodingChatTarget; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "computerStarts");
+  const dispatch = useStoreDispatch();
   const [detail, setDetail] = useState<BotActivityDetail | null>(null);
   const [error, setError] = useState(false);
   const [stopping, setStopping] = useState(false);

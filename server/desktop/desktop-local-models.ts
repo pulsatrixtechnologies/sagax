@@ -533,7 +533,7 @@ export class DesktopLocalModels {
       if (typeof row.id !== "string" || !allowed.has(row.id) || !Array.isArray(row.models)) continue;
       const models: string[] = [];
       for (const model of row.models) {
-        if (typeof model !== "string" || !usableModel(model) || models.includes(model)) continue;
+        if (typeof model !== "string" || !usableModel(model, row.details) || models.includes(model)) continue;
         models.push(model);
         if (models.length >= 200) break;
       }
@@ -579,8 +579,9 @@ export class DesktopLocalModels {
         const labels = localModelLabels(chat.map((model) => ({ id: model, ...(endpoint.details?.[model]?.name ? { name: endpoint.details[model]!.name } : {}) })));
         for (const model of chat) {
           const detail = endpoint.details?.[model];
+          const { contextWindow, effortLevels, defaultEffort } = detail ?? {};
           const modalities = localModelModalities(detail);
-          mine.push({ id: encodeInjectId(hostId, model), host: hostId, model, label: labels.get(model) ?? model, serverLabel: endpoint.label || computer, ...(sharedBy ? { sharedBy } : {}), ...(endpoint.anthropic ? { anthropic: true } : {}), ...(detail?.contextWindow ? { contextWindow: detail.contextWindow } : {}), ...(modalities ? { images: modalities.images } : {}) });
+          mine.push({ ...(effortLevels ? { effortLevels } : {}), ...(defaultEffort ? { defaultEffort } : {}), id: encodeInjectId(hostId, model), host: hostId, model, label: labels.get(model) ?? model, serverLabel: endpoint.label || computer, ...(sharedBy ? { sharedBy } : {}), ...(endpoint.anthropic ? { anthropic: true } : {}), ...(contextWindow ? { contextWindow } : {}), ...(modalities ? { images: modalities.images } : {}) });
         }
       }
       out.push(...withServerHints(mine));

@@ -9,7 +9,8 @@
 import { useState } from "react";
 import { BookOpen, Dices } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import type { MausMotion, MausState } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
@@ -44,7 +45,8 @@ export function IdentitySection({
 }) {
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const { draft } = useBotEditor();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const main = part !== "more";
   const more = part !== "main";
 

@@ -7,6 +7,8 @@ import { chmodSync, closeSync, constants, fchmodSync, fstatSync, ftruncateSync, 
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
+import { discoverModelCatalog, sharedModelPort, textCatalogOwner } from "../../electron/local-models.mjs";
+import { localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { fetchLocalModel } from "./local-model-fetch.ts";
 import type { ModelCatalog } from "../contracts.ts";
 import { desktopModelApiKey } from "../desktop/desktop-model-grant.ts";
@@ -107,7 +109,7 @@ export function isDesktopInjectModel(id: string | null | undefined): boolean {
   return isDesktopHostId(id.slice(0, sep)) && MODEL_ID.test(id.slice(sep + INJECT_SEP.length));
 }
 
-export interface InjectedModel {
+export interface InjectedModel extends ModelEffortFacts {
   id: string;
   host: string;
   model: string;
@@ -357,8 +359,8 @@ function readUnslothKey(env: Record<string, string | undefined>): string | null 
 
 /** `name` and `context_length` a server adds to its /v1/models rows
  * (OpenRouter-style catalogs), keyed by model id. */
-export function modelFactsFromPayload(payload: unknown): Map<string, { name?: string; contextWindow?: number; images?: boolean }> {
-  const out = new Map<string, { name?: string; contextWindow?: number; images?: boolean }>();
+export function modelFactsFromPayload(payload: unknown): Map<string, ModelEffortFacts & { name?: string; contextWindow?: number; images?: boolean }> {
+  const out = new Map<string, ModelEffortFacts & { name?: string; contextWindow?: number; images?: boolean }>();
   const records = payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)
     ? (payload as { data: unknown[] }).data
     : Array.isArray(payload) ? payload : [];
@@ -371,7 +373,7 @@ export function modelFactsFromPayload(payload: unknown): Map<string, { name?: st
     const raw = row.context_length ?? row.top_provider?.context_length;
     const contextWindow = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 && raw <= 100_000_000 ? raw : undefined;
     const modalities = localModelModalities(record);
-    out.set(row.id, { ...(name && name !== row.id ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(modalities ? { images: modalities.images } : {}) });
+    out.set(row.id, { ...localModelEffort(record), ...(name && name !== row.id ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(modalities ? { images: modalities.images } : {}) });
   }
   return out;
 }
@@ -384,7 +386,13 @@ function idsFromModelsPayload(payload: unknown): string[] {
       : payload && typeof payload === "object" && Array.isArray((payload as { models?: unknown }).models)
         ? (payload as { models: unknown[] }).models
         : [];
+  const owner = textCatalogOwner(records);
   return records.flatMap((record) => {
+    if (owner) {
+      const row = record as { owned_by?: unknown; capabilities?: unknown; id?: unknown } | null;
+      return row?.owned_by === owner && Array.isArray(row.capabilities) && row.capabilities.includes("text")
+        && typeof row.id === "string" && MODEL_ID.test(row.id) ? [row.id] : [];
+    }
     if (typeof record === "string") return MODEL_ID.test(record) ? [record] : [];
     if (!record || typeof record !== "object") return [];
     if (!chatCapable(record)) return [];
@@ -406,10 +414,16 @@ async function timedJson(
   const timer = setTimeout(() => controller.abort(), 1200);
   timer.unref?.();
   try {
-    const response = await fetchLocalModel(url, {
+    const key = hostApiKey(host, env);
+    const shared = sharedModelPort(host.baseUrl);
+    const placeholder = key === "local" || (HOST_BY_ID.has(host.id) && key === host.apiKey);
+    const init: RequestInit = {
       signal: controller.signal,
-      headers: { Authorization: `Bearer ${hostApiKey(host, env)}` },
-    }, fetchImpl);
+      ...(!shared || !placeholder ? { headers: { Authorization: `Bearer ${key}` } } : {}),
+    };
+    const response = shared
+      ? (await discoverModelCatalog(host.baseUrl, (input, options) => fetchLocalModel(String(input), options ?? {}, fetchImpl), init)).response
+      : await fetchLocalModel(url, init, fetchImpl);
     if (!response.ok) return null;
     return await response.json();
   } catch {
@@ -423,7 +437,10 @@ async function timedJson(
 export function loadedIdsFromPayloads(_host: LocalHost, catalog: unknown, extra: unknown): Set<string> {
   const loaded = new Set<string>();
   const catalogIds = new Set(idsFromModelsPayload(catalog));
+  const records = (catalog as { data?: unknown } | null)?.data;
+  const explicit = Array.isArray(records) && textCatalogOwner(records) !== undefined;
   const add = (id: string) => {
+    if (explicit && !catalogIds.has(id)) return;
     const base = id.split(":")[0]!;
     if (catalogIds.size && !catalogIds.has(id) && !catalogIds.has(base)) return;
     if (!MODEL_ID.test(id)) return;
@@ -555,12 +572,13 @@ export async function probeLocalInjects(
   const pages = await Promise.all(
     hosts.map(async (host) => {
       const catalogUrl = `${host.baseUrl.replace(/\/$/, "")}/models`;
-      const extraUrl = loadedProbeUrl(host);
+      const shared = sharedModelPort(host.baseUrl);
+      const extraUrl = shared ? null : loadedProbeUrl(host);
       const nativeUrl = `${anthropicBaseUrl(host)}/api/v1/models`;
       const [catalog, extra, nativePayload] = await Promise.all([
         timedJson(catalogUrl, env, host, fetchImpl),
         extraUrl ? timedJson(extraUrl, env, host, fetchImpl) : Promise.resolve(null),
-        host.id === "lmstudio" ? timedJson(nativeUrl, env, host, fetchImpl) : Promise.resolve(null),
+        !shared && host.id === "lmstudio" ? timedJson(nativeUrl, env, host, fetchImpl) : Promise.resolve(null),
       ]);
       const facts = modelFactsFromPayload(catalog);
       const native = host.id === "lmstudio" ? lmStudioV1Catalog(nativePayload) : null;
@@ -573,7 +591,7 @@ export async function probeLocalInjects(
       const ids = [...new Set([...catalogIds, ...extraIds, ...loaded])];
       const windows = contextWindowsFromPs(extra);
       const known = (id: string) => windows.has(id) || facts.get(id)?.contextWindow !== undefined;
-      const matched = native ?? (host.id !== "lmstudio" && ids.some((id) => !known(id))
+      const matched = native ?? (!shared && host.id !== "lmstudio" && ids.some((id) => !known(id))
         ? lmStudioV1Catalog(await timedJson(nativeUrl, env, host, fetchImpl))
         : null);
       if (matched) {
@@ -592,6 +610,8 @@ export async function probeLocalInjects(
       const fact = facts.get(model);
       const contextWindow = windows.get(model) ?? fact?.contextWindow;
       found.push({
+        effortLevels: facts.get(model)?.effortLevels,
+        defaultEffort: facts.get(model)?.defaultEffort,
         id: encodeInjectId(host.id, model),
         host: host.id,
         model,
@@ -625,8 +645,13 @@ export async function mergeLocalInject(
     .map((option) => ({ ...option }));
   const seen = new Set(options.map((option) => option.id));
   for (const extra of extras) {
+    const effort = {
+      ...(extra.effortLevels ? { effortLevels: [...extra.effortLevels] } : {}),
+      ...(extra.defaultEffort ? { defaultEffort: extra.defaultEffort } : {}),
+    };
     const existing = options.find((option) => option.id === extra.id);
     if (existing) {
+      Object.assign(existing, effort);
       existing.local = true;
       if (extra.anthropic) existing.anthropic = true;
       if (extra.loaded) existing.loaded = true;
@@ -636,6 +661,7 @@ export async function mergeLocalInject(
     }
     seen.add(extra.id);
     options.push({
+      ...effort,
       id: extra.id,
       label: extra.label,
       custom: true,

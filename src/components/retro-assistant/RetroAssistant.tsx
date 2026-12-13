@@ -21,7 +21,7 @@ import type { OwlAvatarHandle } from "@/components/OwlAvatar";
 import type { OwlGaze } from "@/lib/owl/owl-art";
 import { activeLocale, t } from "@/lib/i18n";
 import { setRetroEnabled } from "@/lib/retro98";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import type { LocaleKey } from "@/locales";
 import {
   RANDOM_ANIMATIONS,
@@ -106,7 +106,8 @@ function useReducedMotion(forced?: boolean): boolean {
 }
 
 export default function RetroAssistant({ leaving = false, fresh = false, onGone, reducedMotion, locale }: RetroAssistantProps) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "selectedId");
+  const dispatch = useStoreDispatch();
   const reduced = useReducedMotion(reducedMotion);
   const plan = motionPlan(reduced);
   const language = locale ?? activeLocale();

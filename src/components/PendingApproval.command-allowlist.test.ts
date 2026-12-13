@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Message } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ admin: true as boolean | null, dispatch: vi.fn() }));
-vi.mock("@/state/store", async (original) => ({
-  ...await original<typeof import("@/state/store")>(),
-  useStore: () => ({ dispatch: fixture.dispatch }),
+// Direct calls inspect action handlers outside a renderer, so supply dispatch at its hook.
+vi.mock("@/state/store-selector", async original => ({
+  ...await original<typeof import("@/state/store-selector")>(),
+  useStoreDispatch: () => fixture.dispatch,
 }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/lib/org-approval-policy", () => ({ useOrgApprovalPolicy: () => ({ alwaysAllow: true, orgRules: 0 }), noteOrgAlwaysAllowOff: () => {} }));

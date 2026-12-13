@@ -5,6 +5,7 @@
 // Stream. The shapes and names are kept so the two codebases stay mutually
 // readable.
 
+import type { EngineDiagnostic } from "../shared/engine-cli-reason.ts";
 import type { ApprovalMode } from "../shared/approval-mode.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
 import type { EffortLevel } from "../shared/wire.ts";
@@ -678,12 +679,11 @@ export type CacheWarmPingResult =
 export type SteerOutcome = "steered" | "refused" | "indeterminate";
 
 // ── provider snapshot (upstream ServerProviderShape, reduced) ────────────
-export interface ProviderSnapshot {
+export interface ProviderSnapshot extends EngineDiagnostic {
   /** Separate, explicitly authorized ChatGPT-plan billing (not Codex login). */
   chatgptPlan?: boolean;
   authenticationUnavailableReason?: string;
   state: "available" | "unavailable";
-  reason?: string;
   authenticated?: boolean;
   /** Vetted display identity from the provider CLI, never credentials.
    * `method` says how it is signed in when the CLI reports it: a personal

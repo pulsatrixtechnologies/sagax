@@ -2,7 +2,8 @@
 // this person. Same AskCard shape as MeetingCard; the answer is a fixed
 // label the server maps (shared/phone-call-consent.ts).
 import { Phone } from "lucide-react";
-import { useStore, type Message } from "@/state/store";
+import { type Message } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import {
   PHONE_CALL_CONSENT_APPROVE,
@@ -24,7 +25,7 @@ export function PhoneCallConsentCard({ botId, threadId, message }: {
   threadId: string;
   message: Message;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const card = message.card;
   const data = card?.phoneCallConsent;
   if (!card || !data) return null;

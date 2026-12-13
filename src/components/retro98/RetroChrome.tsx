@@ -8,7 +8,7 @@
 import "../retro-assistant/retro-assistant.css";
 import "./retro-chrome.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { brand } from "@/lib/brand";
@@ -44,7 +44,8 @@ function openPalette(): void {
 }
 
 export function RetroTop({ onNewBot }: { onNewBot?: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "selectedId", "groups", "settingsOpen", "inspectorOpen", "activeView", "config");
+  const dispatch = useStoreDispatch();
   const { capabilities } = useDesktopCapabilities();
   const [open, setOpen] = useState<MenuId | null>(null);
   const [about, setAbout] = useState(false);
@@ -330,7 +331,7 @@ function AboutDialog({ appName, onClose }: { appName: string; onClose: () => voi
 
 /** The window's bottom edge: sunken panes for status, model and spend. */
 export function RetroStatusBar() {
-  const { state } = useStore();
+  const state = useStoreFields("bots", "selectedId", "connected");
   const bot = state.bots.find((item) => item.id === state.selectedId);
   const usage = bot?.tasks?.find((task) => task.threadId === bot.threadId)?.usage;
   const cost = usage ? usageChip(usage) : "";

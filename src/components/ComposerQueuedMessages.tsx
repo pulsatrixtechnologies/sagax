@@ -6,6 +6,11 @@ import { replySnippet } from "@/lib/replies";
 import { splitTranscriptCitations } from "@/lib/citations";
 import { InlineFold } from "./SettingsPrimitives";
 
+/** Direct steering lifts the whole queue. A room only steers its head and never interrupts. */
+export function queueNeedsInterrupt(items: readonly { text: string }[], canSteer: boolean, steerImages?: boolean, group = false) {
+  return !group && (!canSteer || (!steerImages && items.some(({ text }) => /<attached-image\s/.test(text))));
+}
+
 // A queued message with a picture or file carries its <attached-…> tag
 // (path included) in its text; the row names the attachment instead.
 const ATTACHMENT_TAG = /<attached-(?:image|file)\s/;

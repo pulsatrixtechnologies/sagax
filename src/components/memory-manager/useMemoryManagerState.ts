@@ -10,7 +10,7 @@ import type { MemoryJournalRow } from "@/lib/memory";
 import type { LinkBot } from "@/lib/memory-folders";
 import type { MemoryBrowse, MemoryManagerSource, MemoryNoteDetail, MemoryNoteRow, MemoryVocabulary } from "@/lib/memory-manager";
 import type { PageRow } from "@/lib/memory-page";
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import type { CollectionItem, CollectionSummary } from "./MemoryCollections";
 import { readPins } from "./memory-manager-helpers";
 import { memoryScopeKey, readMemoryScope, writeMemoryScope, type MemoryView } from "./memory-manager-scope";
@@ -47,7 +47,7 @@ export function useMemoryManagerState(options: {
   /** Cmd+O (Ctrl+O) was pressed, before the switcher opens: the page shows where it draws it. */
   onSwitcher?: () => void;
 } = {}) {
-  const { state } = useStore();
+  const state = useStoreFields("bots", "routines", "config");
   const linkBots = state.bots as unknown as LinkBot[];
   const linkRoutines = state.routines;
   const mac = useMemo(() => isMacPlatform(), []);

@@ -353,3 +353,22 @@ it("retires a superseded routine question without answering any open card", () =
   expect(w.rows[0]?.attention).toMatchObject({ handledAt: expect.any(Number) });
   expect(w.rows.slice(1)).toEqual(keep);
 });
+
+// A quiet check supersedes its old notice, never a question or a newer run.
+it("settles only an older statement from the same routine on a quiet success", () => {
+  const w = world("normal", { routineId: "garden", scheduledFor: 80, startedAt: 80, quiet: true, output: "" });
+  function notice(id: string, text: string, routineId = "garden", startedAt = 40) {
+    const routineRun = { runId: id, routineId, startedAt };
+    return { id, kind: "routine.run", routineRun, attention: { routineRunId: id, kind: "failure", items: [{ text }] } };
+  }
+  const question = {
+    ...notice("question", "Which folder?"),
+    routineRun: { runId: "question", routineId: "garden", scheduledFor: 1, status: "completed" },
+    attention: { kind: "question", sourceMessageId: "run:question", items: [{ text: "Which folder?" }] },
+  };
+  w.rows.push(notice("old", "Connection unavailable"), notice("ask", "Which folder?"), question,
+    notice("different", "Disconnected", "forest"), notice("future", "Disconnected", "garden", 90));
+  w.sync();
+  expect(w.rows[0]?.attention).toHaveProperty("handledAt");
+  for (const row of w.rows.slice(1)) expect(row.attention).not.toHaveProperty("handledAt");
+});

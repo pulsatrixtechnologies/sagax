@@ -5,7 +5,8 @@
 // switch is off, whoever opened the address.
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Database } from "lucide-react";
-import { StoreProvider, useStore } from "@/state/store";
+import { StoreProvider } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { dataWindowEnabled } from "@/lib/feature-flags";
 import { postDataWindowMessage, readDataWindowTarget, subscribeDataWindowMessages } from "@/lib/data-window";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
@@ -24,7 +25,7 @@ function Notice({ children }: { children: string }) {
 }
 
 export function DataWindowBody() {
-  const { state } = useStore();
+  const state = useStoreFields("bots", "hydrated", "config", "dataView");
   const hash = useSyncExternalStore(subscribeHash, currentHash);
   const target = readDataWindowTarget(hash);
   const botId = target?.botId;

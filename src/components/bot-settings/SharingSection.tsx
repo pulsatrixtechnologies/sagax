@@ -10,7 +10,8 @@ import { cn } from "@/lib/cn";
 import { GROUP_CARD, PLAIN_CARD, useSettingsSurface } from "../SettingsPrimitives";
 import { useEffect, useMemo, useState } from "react";
 
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { GrantAdministration, OrgDirectory, WireGrant } from "@/lib/perspicax-org";
 import { GrantEditor } from "./GrantEditor";
@@ -44,7 +45,7 @@ export function initialGrantRows(bot: Pick<Bot, "grants" | "directGrants" | "own
  * answers GET /api/bots/:id/grants. The Sharing section and the profile
  * page's Share popover (bot-profile/ShareBotButton.tsx) both use it. */
 export function useBotSharing(bot: Bot) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const viewerId = state.config?.viewer?.principalId ?? null;
   const isOwner = Boolean(viewerId && bot.ownerUserId && viewerId.toLowerCase() === bot.ownerUserId.toLowerCase());
   const [directory, setDirectory] = useState<OrgDirectory | null>(null);

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** agentsIntegration (#1388). Pure move from server/index.ts. */
+import { grantsAnyReadableFile } from "../bots/bot-attachment.ts";
 import { botCreationOffered } from "../bots/bot-creation.ts";
 import { meetingNotetakerEnabled, DATA_DIR } from "../config.ts";
 import { mcpIdentityEnv, mcpPolicyEnv } from "../mcp/mcp-permissions.ts";
@@ -27,6 +28,12 @@ function agentsIntegration(
   selectComputer = false,
 ) {
   const host = getHost();
+  const bot = host.store.bot(botId);
+  const projected = bot ? host.store.projectBotForTask(botId, threadId) ?? bot : null;
+  const level = projected ? host.approvalModeForTurn(projected, depth > 0, threadId) : "ask";
+  // Only an engine whose own tools read and write host files; a Cloud home
+  // or hosted workspace keeps attach_file to the conversation's folders.
+  const hostDelivery = Boolean(hostFiles && !host.HOSTED_WORKSPACE);
   const token = host.mintInternalCapability({
     botId,
     threadId,
@@ -39,9 +46,10 @@ function agentsIntegration(
     roomHandoffId,
     roomCoordination,
     ownThreadCreation,
-    // Only an engine whose own tools read and write host files; a Cloud home
-    // or hosted workspace keeps attach_file to the conversation's folders.
-    ...(hostFiles && !host.HOSTED_WORKSPACE ? { deliversSavedFiles: true } : {})
+    ...(hostDelivery ? { deliversSavedFiles: true } : {}),
+    // The level the turn really runs at. Ask, Auto and Custom stay on the
+    // folders they already had. A VM turn is refused again on the route.
+    ...(grantsAnyReadableFile({ level, deliversSavedFiles: hostDelivery, guest: false }) ? { anyReadableFiles: true } : {}),
   });
   return {
     command: process.execPath,

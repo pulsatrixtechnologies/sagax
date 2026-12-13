@@ -3,7 +3,8 @@
 // the Approvals inbox), so it is one card with one state: Post answers that call;
 // edited, it refuses the call and posts the new text through the draft route;
 // Discard refuses it.
-import { api, useStore, type Message } from "@/state/store";
+import { api, type Message } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { heldXDraft, xDraftKey } from "../../shared/x-post";
 import { XDraftCard } from "./XPostCards";
 
@@ -21,7 +22,7 @@ export function XHeldDraft({ message, threadId, requestId, onDecided, onDecideFa
   onDecided?: (behavior: "allow" | "deny") => boolean | void;
   onDecideFailed?: () => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const draft = heldXDraftOf(message);
   if (!draft) return null;
   const decide = (behavior: "allow" | "deny", denyMessage?: string, beforeSend?: () => void) => {

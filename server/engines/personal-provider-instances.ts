@@ -40,7 +40,7 @@ export class PersonalProviderInstances {
         const value = await key(provider);
         const config: InstanceConfigMap[string] = { driver: "openai-compat", displayName: server.name, access: "api",
           environment: value ? { SAGAX_COMPAT_SERVER_API_KEY: value } : {},
-          config: { url: server.url, protocol: server.protocol, apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true,
+          config: { url: server.url, ...(server.local ? { local: true } : {}), protocol: server.protocol, apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true,
             ...(server.models.length ? { managedModels: server.models.map((model) => model.id), modelNames: Object.fromEntries(server.models.map((model) => [model.id, model.label])) } : {}) } };
         const fingerprint = createHash("sha256").update(JSON.stringify(config)).digest("hex");
         if (this.entries.get(id)?.fingerprint === fingerprint) continue;

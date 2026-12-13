@@ -109,9 +109,15 @@ describe("startTurn leaf modules (#1388 w4 step 3)", () => {
     const start = index.indexOf("const startTurnRunner = createStartTurn({");
     expect(start).toBeGreaterThan(-1);
     const block = index.slice(start, index.indexOf("\n});", start));
-    for (const dep of ["limitFailover", "limitTakeovers", "noteSignedOutTurn", "routineEngineForBot", "providerConfigs"]) {
+    for (const dep of ["limitFailover", "limitScopeFor", "limitTakeovers", "noteSignedOutTurn", "routineEngineForBot", "providerConfigs"]) {
       expect(block).toMatch(new RegExp(`^\\s+${dep},$`, "m"));
     }
+    // The dispatch keeps the member id and stores the clock that actually pays beside it.
+    const prompt = readFileSync(join(here, "start-turn-prompt.ts"), "utf8");
+    const at = prompt.indexOf("limitFailover.noteDispatch");
+    const noted = prompt.slice(Math.max(0, at - 240), at + prompt.slice(at).indexOf("});"));
+    expect(noted).toMatch(/limitScopeFor\(/);
+    expect(noted).toMatch(/\{\s*scope\s*\}/);
     const finish = readFileSync(join(here, "start-turn-finish.ts"), "utf8");
     expect(finish).toMatch(/host\.limitFailover\.turnFailed\(/);
     expect(finish).toMatch(/host\.noteSignedOutTurn\?\.\(/);

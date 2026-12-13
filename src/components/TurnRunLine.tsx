@@ -1,6 +1,7 @@
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useStore, type Message } from "@/state/store";
+import { type Message } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { effortLabel } from "@/lib/effort-label";
 
 /** The words for what a turn ran on: "Claude Fable 5.2 · effort Medium". The
@@ -35,7 +36,7 @@ function requestedName(
  * is always laid out, so showing it never pushes the reply above it
  * (2026-10-15). */
 export function TurnRunLine({ run, visible }: { run: NonNullable<Message["turnRun"]>; visible: boolean }) {
-  const { state } = useStore();
+  const state = useStoreFields("instances");
   // #1154: a reply that did not run on the pick always says so.
   const shown = visible || Boolean(run.requested);
   return (

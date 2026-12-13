@@ -8,10 +8,12 @@ import localOriginModule from "./local-origin.cjs";
 const LOCAL = "http://127.0.0.1:8799";
 const OTHER = "https://bots.example.test";
 
-const fixture = vi.hoisted(() => ({ autoUpdater: null, handlers: new Map(), fetch: null, answer: 1, asked: [], idle: "active" }));
+const fixture = vi.hoisted(() => ({ power: new Map(), events: new Map(), battery: false, blocker: { start: vi.fn(() => 1), stop: vi.fn() }, autoUpdater: null, handlers: new Map(), fetch: null, answer: 1, asked: [], idle: "active" }));
 
+// Exercise the updater lifecycle without launching a real Linux inhibitor.
+vi.mock("./companion-keep-awake.mjs", () => ({ createKeepAwakeBlocker: ({ electronBlocker }) => electronBlocker }));
 vi.mock("electron", () => ({
-  app: { isPackaged: true, getPath: () => "/unused-updater-test-log", getLocale: () => "fr-CA" },
+  app: { on: (event, handler) => fixture.events.set(event, handler), isPackaged: true, getPath: () => "/unused-updater-test-log", getLocale: () => "fr-CA" },
   clipboard: { writeText: vi.fn() },
   dialog: {
     showMessageBox: vi.fn(async (...args) => {
@@ -21,7 +23,8 @@ vi.mock("electron", () => ({
   },
   ipcMain: { handle: (name, handler) => fixture.handlers.set(name, handler) },
   net: { fetch: (...args) => fixture.fetch(...args) },
-  powerMonitor: { getSystemIdleState: () => fixture.idle, getSystemIdleTime: () => 0 },
+  powerSaveBlocker: fixture.blocker,
+  powerMonitor: { on: (event, handler) => fixture.power.set(event, handler), isOnBatteryPower: () => fixture.battery, getSystemIdleState: () => fixture.idle, getSystemIdleTime: () => 0 },
 }));
 vi.mock("node:module", () => ({
   createRequire: () => () => ({ autoUpdater: fixture.autoUpdater }),
@@ -67,6 +70,11 @@ const settle = async () => {
 
 beforeEach(() => {
   localOriginModule.setLocalOrigin(LOCAL);
+  fixture.power.clear();
+  fixture.events.clear();
+  fixture.battery = false;
+  fixture.blocker.start.mockClear();
+  fixture.blocker.stop.mockClear();
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -318,4 +326,64 @@ it("the wait for the bots ends with its update: an error or another version neve
     expect(handlers.get("update:get-state")(local.event).waitingForBots).not.toBe(true);
     expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
   });
+});
+
+it("releases a stalled download's wake lock after an hour and releases a fresh one on quit", async () => {
+  const { updater, autoUpdater } = await load(() => true);
+  autoUpdater.downloadUpdate = vi.fn(() => new Promise(() => {}));
+  updater.startUpdater();
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(fixture.blocker.start).toHaveBeenCalledExactlyOnceWith("prevent-app-suspension");
+
+  await vi.advanceTimersByTimeAsync(updater.DOWNLOAD_WAKE_LOCK_MAX_MS);
+  expect(fixture.blocker.stop).toHaveBeenCalledExactlyOnceWith(1);
+  autoUpdater.emit("download-progress", { percent: 60 });
+  expect(fixture.blocker.start).toHaveBeenCalledTimes(1);
+
+  const fresh = await load(() => true);
+  fresh.autoUpdater.downloadUpdate = vi.fn(() => new Promise(() => {}));
+  fresh.updater.startUpdater();
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(fixture.blocker.start).toHaveBeenCalledTimes(2);
+  fixture.events.get("before-quit")();
+  expect(fixture.blocker.stop).toHaveBeenCalledTimes(2);
+});
+
+it("lets the computer sleep while an update downloads on battery, and holds it awake once plugged in", async () => {
+  const { updater, autoUpdater } = await load(() => true);
+  autoUpdater.downloadUpdate = vi.fn(() => new Promise(() => {}));
+  fixture.battery = true;
+  updater.startUpdater();
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(autoUpdater.downloadUpdate).toHaveBeenCalled();
+  expect(fixture.blocker.start).not.toHaveBeenCalled();
+
+  fixture.battery = false;
+  fixture.power.get("on-ac")();
+  expect(fixture.blocker.start).toHaveBeenCalledExactlyOnceWith("prevent-app-suspension");
+
+  fixture.battery = true;
+  fixture.power.get("on-battery")();
+  expect(fixture.blocker.stop).toHaveBeenCalledExactlyOnceWith(1);
+  autoUpdater.emit("download-progress", { percent: 60 });
+  expect(fixture.blocker.start).toHaveBeenCalledTimes(1);
+
+  await vi.advanceTimersByTimeAsync(updater.DOWNLOAD_WAKE_LOCK_MAX_MS / 2);
+  fixture.battery = false;
+  fixture.power.get("on-ac")();
+  expect(fixture.blocker.start).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(updater.DOWNLOAD_WAKE_LOCK_MAX_MS / 2 + 15_000);
+  expect(fixture.blocker.stop).toHaveBeenCalledTimes(2);
+});
+
+it("coalesces wake events and checks after networking has settled", async () => {
+  const { updater, autoUpdater } = await load();
+  updater.startUpdater();
+  fixture.power.get("resume")();
+  fixture.power.get("resume")();
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+  expect(fixture.blocker.stop).toHaveBeenCalledOnce();
 });

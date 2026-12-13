@@ -427,16 +427,33 @@ describe("openSseHeartbeat", () => {
   });
 });
 
+// Both cadence tests need the same stream contract, including backpressure and teardown.
+function openTestHeartbeat(everyMs: number) {
+  const write = vi.fn(() => true);
+  const close = openSseHeartbeat({
+    write, end: vi.fn(), destroy: vi.fn(), writableLength: 0, destroyed: false, writableEnded: false, on: vi.fn(),
+  }, { everyMs, live: () => true, onClose: vi.fn() });
+  return { write, close };
+}
+
+it("only schedules heartbeat delays that Node can represent in whole milliseconds", () => {
+  vi.useFakeTimers();
+  const interval = vi.spyOn(globalThis, "setInterval");
+  try {
+    for (const [everyMs, expected] of [[2 ** 31, 15_000], [0.4, 15_000], [1, 1], [27.8, 27], [2 ** 31 - 1, 2 ** 31 - 1]] as const) {
+      const { close } = openTestHeartbeat(everyMs);
+      close();
+      expect(interval.mock.calls.at(-1)?.[1]).toBe(expected);
+    }
+  } finally {
+    interval.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it("shares an interval per cadence until the last stream closes", () => {
   vi.useFakeTimers();
-  const open = (everyMs: number) => {
-    const write = vi.fn(() => true);
-    const close = openSseHeartbeat({
-      write, end: vi.fn(), destroy: vi.fn(), writableLength: 0, destroyed: false, writableEnded: false, on: vi.fn(),
-    }, { everyMs, live: () => true, onClose: vi.fn() });
-    return { write, close };
-  };
-  const a = open(32), b = open(32), c = open(64);
+  const a = openTestHeartbeat(32), b = openTestHeartbeat(32), c = openTestHeartbeat(64);
   try {
     expect(vi.getTimerCount()).toBe(2);
     vi.advanceTimersByTime(32);

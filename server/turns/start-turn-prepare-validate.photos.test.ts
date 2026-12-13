@@ -64,9 +64,18 @@ it("keeps a call on the fast model the call picked, even when the message carrie
   const spoken = world("", { voicePickForTurn: () => ({ selection: call }) });
   expect(await spoken.run(`${PICTURE}`, { callBrainFallback: true })).toMatchObject({ value: { on: "writer", model: "nimbus-fast", detour: true } });
   expect(spoken.bot.modelSelection).toEqual({ instanceId: "writer", model: "nimbus-large" });
+  // Changed when main took over the call pick: a warm-up predicts the fast
+  // model only for a pinned call with a brain fallback, and a realtime call
+  // warms the conversation's own model. This test used to expect the fast
+  // model for any call warm-up, which was this branch's own earlier rule.
+  // What the photo model must still hold is kept: it never replaces a call
+  // pick, and a warm-up reads no picture and never runs it.
   const warm = world("", { voicePickForTurn: () => ({ selection: call }) });
-  expect(await warm.run(PICTURE, { warmOnly: true, voiceCall: { id: "call" } })).toMatchObject({ value: { on: "writer", model: "nimbus-fast" } });
+  expect(await warm.run(PICTURE, { warmOnly: true, voiceCall: { id: "call" }, callBrainFallback: true })).toMatchObject({ value: { on: "writer", model: "nimbus-fast" } });
   expect(warm.asked).toEqual([]);
+  const realtime = world("", { voicePickForTurn: () => ({ selection: call }) });
+  expect(await realtime.run(PICTURE, { warmOnly: true, voiceCall: { id: "call" } })).toMatchObject({ value: { on: "writer", model: "nimbus-large" } });
+  expect(realtime.asked).toEqual([]);
 });
 
 it("reads no picture for a compaction, and never moves a turn an account retry placed", async () => {

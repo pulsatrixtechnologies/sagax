@@ -24,7 +24,8 @@ import { routineWebhookUrl } from "./routines/RoutineWebhookPanel";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { WEBHOOK_DEFAULT_MAX_PENDING_RUNS, webhookActivationDefaults, type WebhookTrigger, type WebhookTriggerInput } from "@/lib/webhooks";
-import { api, openBotThread, useStore, type Bot } from "@/state/store";
+import { api, openBotThread, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { TRIGGER_SOURCE_TYPES, isRelaySource, isTriggerSourceType, type TriggerSourceSetup } from "../../shared/trigger-sources";
@@ -95,7 +96,8 @@ export function TriggersPanel({
   onCreateHandled?: () => void;
   backRef?: Ref<() => boolean>;
 } = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "webhookIngress", "webhooks");
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const profile = useProfileLook();
   const bots = (botsProp ?? state.bots).filter((bot) => !bot.hidden);
@@ -356,7 +358,7 @@ function TriggerRow({
   onEdit: () => void;
   onOpenChat: (threadId?: string) => void;
 }) {
-  const { state } = useStore();
+  const state = useStoreFields("webhookAttempts", "routineRuns");
   const profile = Boolean(expansion);
   const status = statusFor(webhook);
   const activity = useMemo(

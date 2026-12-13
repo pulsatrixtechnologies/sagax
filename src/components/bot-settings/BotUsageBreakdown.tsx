@@ -19,7 +19,8 @@ import { engineLabel, personLabel } from "@/lib/human-label";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 import { formatMoney, formatMoneyCompact, formatTokens, hasFiniteCost } from "@/lib/usage";
 import type { LocaleKey } from "@/locales";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { BOT_USAGE_PERIODS, type BotUsagePeriod } from "../../../shared/bot-analytics";
 import type { BotUsageBreakdown, UsageStatsGroup } from "../../../shared/telemetry";
 import { RollingNumber } from "../RollingNumber";
@@ -492,7 +493,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 interface Loaded { attempt: number; data: BotUsageBreakdown | null; error: string | null }
 
 export function BotUsageBreakdownSection({ bot }: { bot: Bot }) {
-  const { state } = useStore();
+  const state = useStoreFields("instances");
   const [period, setPeriod] = useState<BotUsagePeriod>(30);
   const [unit, setUnit] = useState<BotUsageUnit>("usd");
   const [offset, setOffset] = useState(0);

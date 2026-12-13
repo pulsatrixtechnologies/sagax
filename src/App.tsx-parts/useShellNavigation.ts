@@ -8,7 +8,9 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { mainConversation } from "@/lib/main-view";
 import { useCaptionChrome, useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { activeLocale, loadLocale } from "@/lib/i18n";
-import { appShortcutFor, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { appShortcutFor, openPanelShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { toggleInboxTray } from "@/lib/inbox-tray";
+import { focusNotices } from "@/lib/notices-focus";
 import { focusComposer } from "@/lib/composer-focus";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
 import { openCommandPalette } from "@/lib/command-palette-open";
@@ -157,6 +159,29 @@ export function useShellNavigation() {
         setComposeOpen(true);
         return;
       }
+      const panel = openPanelShortcut(e, {
+        settingsOpen: state.settingsOpen || state.appSettingsOpen,
+        dialogOpen: document.querySelector("dialog[open], [role=dialog]") !== null,
+        noticesAvailable: document.querySelector("[data-sidebar-notice-stack], [data-sidebar-rail-notices]") !== null,
+        drawerOpen,
+      });
+      if (panel === "close-drawer") {
+        e.preventDefault();
+        setDrawerOpen(false);
+        return;
+      }
+      // Answer keys are active as soon as the tray opens, so the request
+      // has no focus flag. The tray takes the keyboard on every open.
+      if (panel === "open-inbox") {
+        e.preventDefault();
+        toggleInboxTray();
+        return;
+      }
+      if (panel === "open-notices") {
+        e.preventDefault();
+        focusNotices();
+        return;
+      }
 
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
@@ -185,7 +210,7 @@ export function useShellNavigation() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.selectedId, state.shortcutsOpen, composeOpen, showThreads, dispatch, setDrawerOpen]);
+  }, [getState, state.selectedId, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen]);
 
   useEffect(() => {
     setComposeOpen(false);

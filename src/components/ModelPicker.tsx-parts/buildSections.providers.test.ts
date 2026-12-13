@@ -356,10 +356,14 @@ describe("account limits in the model picker", () => {
     expect(section(menuSections, "favorites").rows[0]?.unavailable).toBe(reason);
   });
 
-  it("keeps a disconnected provider's known models with their sign-in reason", () => {
+  // Only the current disconnected provider needs diagnostic rows in the picker.
+  it("keeps a disconnected provider's sign-in reason only when selected", () => {
     const disconnected = { ...codex, snapshot: { ...codex.snapshot, authenticated: false } };
     const fixture = input([claudeA, disconnected], { instanceId: claudeA.instanceId, model: claudeModels[0]!.id });
-    const { menuSections } = buildModelPickerSections(fixture);
+    expect(buildModelPickerSections(fixture).menuSections.some((entry) => entry.key === "openai")).toBe(false);
+    const { menuSections } = buildModelPickerSections(input([claudeA, disconnected], {
+      instanceId: disconnected.instanceId, model: disconnected.models.default,
+    }));
     expect(section(menuSections, "openai").rows).toEqual([
       expect.objectContaining({ instanceId: codex.instanceId, unavailable: "Signed out", accountHeld: true }),
     ]);

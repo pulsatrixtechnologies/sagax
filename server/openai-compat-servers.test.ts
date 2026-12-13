@@ -105,3 +105,12 @@ describe("named OpenAI-compatible servers", () => {
     expect(editCompatServer(shared.instances, shared.keys, "compat-p", { key: "" })!.keys["compat-p"]).toEqual({ ownerPrincipalId: "pr_alice" });
   });
 });
+
+it("lets the person mark and unmark an added server as local", () => {
+  const input = { displayName: "Luma", url: "https://luma.example/v1", local: true };
+  expect(newCompatServerSchema.safeParse({ ...input, local: "yes" }).success).toBe(false);
+  const added = addCompatServer({}, undefined, newCompatServerSchema.parse(input), () => "luma");
+  expect(added.instances[added.instanceId]?.config).toMatchObject({ local: true });
+  const edited = editCompatServer(added.instances, added.keys, added.instanceId, editCompatServerSchema.parse({ local: false }));
+  expect(edited?.instances[added.instanceId]?.config).not.toHaveProperty("local");
+});

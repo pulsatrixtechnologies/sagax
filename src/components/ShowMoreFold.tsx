@@ -26,11 +26,12 @@ export function foldItems<T>(items: readonly T[], shown: number, keep?: (item: T
 /** Renders `items` folded to `shown` rows, then the Show more / Show less line
  * when anything is hidden (a button with aria-expanded). `toggleAttr` names
  * the line's data attribute ("more" or "less"), for tests and captures. */
-export function ShowMoreFold<T>({ items, shown, keep, render, toggleAttr }: {
+export function ShowMoreFold<T>({ items, shown, keep, render, toggleAttr, buttonClassName = SHOW_MORE_ROW }: {
   items: readonly T[];
   shown: number;
   keep?: (item: T) => boolean;
   render: (item: T) => ReactNode;
+  buttonClassName?: string;
   toggleAttr: `data-${string}`;
 }) {
   const [open, setOpen] = useState(false);
@@ -45,7 +46,7 @@ export function ShowMoreFold<T>({ items, shown, keep, render, toggleAttr }: {
           {...{ [toggleAttr]: open ? "less" : "more" }}
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className={SHOW_MORE_ROW}
+          className={buttonClassName}
         >
           {open ? t("fold.showLess") : foldMoreLabel(rest.length)}
         </button>

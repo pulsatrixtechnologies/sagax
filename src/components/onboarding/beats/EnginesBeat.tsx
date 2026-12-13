@@ -23,7 +23,8 @@ import { launchBridges } from "@/lib/launch";
 import { engineSummary, organisationSignIn } from "@/lib/onboarding";
 import { markOrgEngineSetupSeen, usePersonEngineReadiness } from "@/lib/org-engine-readiness";
 import { OrgEngineSetupBody } from "@/components/OrgEngineSetup";
-import { api, useStore, type InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { PrimaryButton, staggerIndex, type BeatProps } from "./shared";
 
 function version(instance: InstanceInfo): string | null {
@@ -65,7 +66,8 @@ export function EnginesBeat({
   /** The launch screen's Server mode; the flow resumes here when it closes. */
   onOpenServer?: () => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
   const organisation = organisationSignIn(window.ogb, { hosted });
   const serverOffered = !hosted && launchBridges(window.ogb) !== null;
   const [loaded, setLoaded] = useState(false);

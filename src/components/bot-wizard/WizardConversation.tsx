@@ -6,7 +6,8 @@
 import { useMemo } from "react";
 import { Loader2 } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { useSideTranscript } from "@/lib/use-side-transcript";
 import { BotAvatar } from "../Avatar";
@@ -18,7 +19,7 @@ export function WizardConversation({ botId, threadId, title, className }: {
   title: string;
   className?: string;
 }) {
-  const { state } = useStore();
+  const state = useStoreFields("bots");
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const transcript = useSideTranscript(threadId);
   // The chat view reads a bot whose open thread is this one; its other

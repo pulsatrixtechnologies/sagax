@@ -147,7 +147,11 @@ try {
     writeFileSync(authSettingsPath, JSON.stringify(settings), { mode: 0o600 });
   }
   if (sessionId) args.push("--resume", sessionId);
-  else args.push("--session-id", newSessionId!);
+  else {
+    args.push("--session-id", newSessionId!);
+    // Sagax titles conversations. Keep the launch-only name out of the process reuse key.
+    if (ctx.nameSession) args.push("--name", "Sagax");
+  }
   try {
     sessionConfigDirs.set(sessionId ?? newSessionId!, resolveClaudeConfigDir(undefined, env));
     if (sessionConfigDirs.size > 500) sessionConfigDirs.delete(sessionConfigDirs.keys().next().value!);

@@ -22,7 +22,8 @@ import {
 import { Card, CommandLine, DescribedRow, PillSelect, SettingsGroup, cardCount } from "./SettingsPrimitives";
 import { SettingsText } from "./SettingsLink";
 import { cn } from "@/lib/cn";
-import { useStore } from "@/state/store";
+import type { AppState } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { boatComputerEnabled, vpsComputerEnabled } from "@/lib/feature-flags";
 import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { canManageComputers } from "@/lib/viewer";
@@ -36,6 +37,7 @@ import { YourComputerCard } from "./settings/YourComputerCard";
 import { readableError } from "@/lib/plain-error";
 import { reserveConnectionPage } from "./mcpServersModel";
 import {
+  vpsComputerShortId,
   computerInventoryRequest,
   confirmComputerAction,
   localVmEnsurePlan,
@@ -154,10 +156,7 @@ export function vpsComputerInventoryState(instance: VpsComputerInventoryInstance
   return computerStateLabel(vpsComputerInventoryStateKind(instance));
 }
 
-export function vpsComputerShortId(name: string): string {
-  const suffix = /-([a-f0-9]{12})$/i.exec(name)?.[1];
-  return suffix ? suffix.slice(-8).toLowerCase() : "unknown";
-}
+export { vpsComputerShortId };
 
 export function VpsComputersCard({
   instances,
@@ -879,7 +878,8 @@ export function LocalComputerSection({ part = "main" }: {
     confirmLabel: t("common.confirm"),
     tone: "danger",
   });
-  const { state: storeState, dispatch } = useStore();
+  const storeState = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   // Installation inventories are admin routes. A member's own computer is
   // OrgComputerSettings; probing these every 5s only produces 403s.
   const manageComputers = canManageComputers(storeState.config);
@@ -1212,7 +1212,7 @@ function LocalComputerSectionView({
   part: "main" | "advanced";
   announcement: string;
   orgBridge: ReturnType<typeof useDesktopBridgeStatus>;
-  storeState: ReturnType<typeof useStore>["state"];
+  storeState: Pick<AppState, "config">;
   boatOn: boolean;
   vpsOn: boolean;
   manageComputers: boolean;

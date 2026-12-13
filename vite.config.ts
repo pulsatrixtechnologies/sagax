@@ -41,13 +41,31 @@ export default defineConfig({
   // reads the built page-reader.html for its script and style tags.
   build: {
     rollupOptions: {
-      // The fallback is needed at boot but can stay cached across app-only changes.
-      output: {
-        codeSplitting: { groups: [{ name: "locale-en", test: /[\\/]src[\\/]locales[\\/]en\.json$/ }] },
-      },
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
         "page-reader": fileURLToPath(new URL("./page-reader.html", import.meta.url)),
+      },
+      // The English catalog is needed at boot and can stay cached across
+      // app-only changes. Shared modules under 10 KB used to ship as their
+      // own scripts. A cold page over a slow link spends the wait on those
+      // round trips. Modules that small, and used by more than one page,
+      // join one chunk those pages already load. A larger shared module
+      // stays in its own chunk, so a page does not download it just to save
+      // a request. This bundler has no minimum chunk size of its own; the
+      // shared group below is that rule.
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "locale-en", test: /[\\/]src[\\/]locales[\\/]en\.json$/ },
+            {
+              name: "shared",
+              minShareCount: 2,
+              maxModuleSize: 10_000,
+              entriesAware: true,
+              entriesAwareMergeThreshold: 10_000,
+            },
+          ],
+        },
       },
     },
   },

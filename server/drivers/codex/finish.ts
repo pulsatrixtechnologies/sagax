@@ -1,4 +1,5 @@
 /** Handshake, thread start/resume and turn/start for a Codex launch attempt. */
+import { withTrailingTurnClock } from "../../turns/turn-clock.ts";
 import { homedir } from "node:os";
 import { serverVersion } from "../../environment.ts";
 import { cleanCommandVariables } from "../../vault/credential-command-env.ts";
@@ -336,7 +337,7 @@ try {
   else if (rebuiltFromReplay) s.emit({ ...s.base(s.threadId, s.turnId), type: "runtime.notice", message: rebuiltSessionNotice("Codex") });
   const turnInput = [
     ...(skill?.path ? [{ type: "skill" as const, name: skill.name, path: skill.path }] : []),
-    ...(promptText ? [{ type: "text" as const, text: promptText }] : []),
+    ...(promptText ? [{ type: "text" as const, text: withTrailingTurnClock(promptText) }] : []),
     ...(turn.images ?? []).map((image) => ({ type: "localImage" as const, path: image.path })),
   ];
   const startTurn = () => {

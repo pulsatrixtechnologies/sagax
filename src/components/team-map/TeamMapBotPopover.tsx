@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import { ArrowRight, MessageCircle, Monitor, UserRound, X } from "lucide-react";
-import { openBot, useStore, type Bot } from "@/state/store";
+import { openBot, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openBotProfile } from "@/lib/open-bot-profile";
 import { botRowSource } from "@/lib/morph-transition";
@@ -36,7 +37,8 @@ export function TeamMapBotPopover({ bot, state, last, teamName, side, top, left,
   handoffCount?: number;
   inline?: boolean;
 }) {
-  const { state: store, dispatch } = useStore();
+  const store = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
   const profile = useProfileLook();
   const showThreads = useShowThreads();
   const model = useModelLabel(bot);

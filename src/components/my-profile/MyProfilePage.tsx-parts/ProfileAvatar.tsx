@@ -22,7 +22,7 @@ import {
   stillAvatarFile,
   withViewerAvatar,
 } from "@/lib/person-avatars";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { ConfirmDialog } from "../../ConfirmDialog";
 import { PersonAvatar } from "../../MessageAuthor";
 import { beginOwnAvatarCrop, ownAvatarErrorText, ownPhotoControl, setOwnAvatarNotice, type OwnAvatarStatus } from "../../settings/OwnAvatarField";
@@ -34,7 +34,8 @@ const ANIMATED_ACCEPT = "image/gif,image/webp,image/png,image/apng";
 /** The photo on the profile head, and the menu that changes it. */
 export function ProfileAvatar() {
   const person = useProfilePerson();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const { snapshot, status } = useAchievements();
   const cardReady = status === "ready" && snapshot !== null;
   const animatedUrl = cardReady ? snapshot.card?.avatar?.animatedUrl : undefined;

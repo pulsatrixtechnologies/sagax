@@ -266,7 +266,9 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const localKeys = new Set(local.map((row) => row.key));
     const ownCurrent = !autoOn && follows !== true && instance.instanceId === selection.instanceId;
     const runsOf = (row: ModelMenuRow) => row.modelId !== undefined && modelUsable(instance, row.modelId, health);
-    const signedOut = signInRequired(instance, health);
+    // Keep the current account's diagnostic rows. Other accounts contribute
+    // only runnable choices, including local models independent of sign-in.
+    const signedOut = instance.instanceId === selection.instanceId && signInRequired(instance, health);
     const connection = connectionReason(instance);
     const shown = rows.filter((row) => (row.current && ownCurrent) || runsOf(row)
       || (signedOut && (!row.unavailable || row.accountHeld)));

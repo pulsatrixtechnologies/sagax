@@ -12,6 +12,7 @@ import { turnTrace } from "./turn-trace.ts";
 import { conversationKind } from "./turn-log.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { effortForTurn } from "./turn-effort.ts";
+import { questionWithBrowserPage } from "../attached-browser-page.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 
@@ -70,7 +71,6 @@ export function createPrepareAdmitStartTurn(
     releaseVersion,
     ownerModelOfflineRefusal,
     personalFeatureOn,
-    promptWithDataContext,
     quietTurnThreads,
     remoteComputerForTurn,
     repeatsShownFailure,
@@ -151,7 +151,7 @@ export function createPrepareAdmitStartTurn(
   // notes wrap it. The transcript keeps the submitted text.
   const inputText = usesNativeImageInput ? state.resolvedImages.text : state.text;
   state.setupMode = state.peerToolsMounted && setupModeActive({ text: inputText });
-  state.providerText = promptWithDataContext(state.setupMode ? expandSetupTurnText(inputText) : inputText, state.opts?.dataContext);
+  state.providerText = questionWithBrowserPage(state.setupMode ? expandSetupTurnText(inputText) : inputText, state.opts?.dataContext, state.opts?.browserPageBlock);
   state.turnImages = usesNativeImageInput ? state.resolvedImages.images : [];
   // Classify the turn where the peer paths' depth actually arrives: by the
   // time it settles, the fold has only a thread id to go on.

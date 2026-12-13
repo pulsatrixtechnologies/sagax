@@ -1,4 +1,4 @@
-// Bundle each harness-server entry point into a self-contained ESM file.
+// Bundle the server as ESM with lazy imports and standalone helpers.
 //
 // Why this exists: the packaged app ships ZERO node_modules (see the files:
 // exclusion in electron-builder.yml), so anything the server imports by bare
@@ -19,7 +19,7 @@
 // that lookup is unaffected.
 import { ensureGeneratedKnowledge } from "./self-knowledge/ensure.mjs";
 import { build } from "esbuild";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { markModuleScope } from "./mark-module-scope.mjs";
@@ -50,10 +50,14 @@ const requireBanner = {
 };
 
 // Every file run as its own process. Keep in sync with the spawn sites above.
-const ENTRY_POINTS = [
+const SERVER_ENTRIES = [
   "index.ts",
   // the packaged desktop's early port (desktop-entry.mjs imports it first)
   "early-listener.ts",
+];
+
+// Helpers can be copied individually or located through their own import.meta.url.
+const STANDALONE_ENTRIES = [
   "message-search.worker.ts",
   // WebP decode/scale off the main thread (server/webp-scale-worker.ts)
   "webp-scale.worker.ts",
@@ -95,20 +99,37 @@ const ENTRY_POINTS = [
   "drivers/imessage-proxy.ts",
 ];
 
-await build({
-  entryPoints: ENTRY_POINTS.map((entry) => join(server, entry)),
+const outdir = join(root, "dist-server");
+// Preserve TypeScript outputs and assets from the preceding build step.
+if (existsSync(outdir)) {
+  for (const name of readdirSync(outdir)) {
+    if (/^chunk-[A-Z0-9]{8}\.js$/.test(name)) rmSync(join(outdir, name));
+  }
+}
+const compact = { minifyWhitespace: true, minifySyntax: true, lineLimit: 500 };
+const options = {
   bundle: true,
   platform: "node",
   target: "node20",
   format: "esm",
   outbase: server,
-  outdir: join(root, "dist-server"),
+  outdir,
   // Written after tsc, replacing its output for these entry points.
   allowOverwrite: true,
   logLevel: "info",
   plugins: [yamlEsmPlugin],
   banner: requireBanner,
+  ...compact,
+};
+
+// Keep shared code at the same depth as index.js for import.meta.url lookups.
+await build({
+  ...options,
+  entryPoints: SERVER_ENTRIES.map(entry => join(server, entry)),
+  splitting: true,
+  chunkNames: "chunk-[hash]",
 });
+await build({ ...options, entryPoints: STANDALONE_ENTRIES.map(entry => join(server, entry)) });
 
 // External MCP clients launch this as an independent stdio process. Keep its
 // source under scripts for a pleasant checkout command (`pnpm mcp`), but ship
@@ -120,6 +141,7 @@ await build({
   platform: "node",
   target: "node20",
   format: "esm",
+  ...compact,
   outfile: join(root, "dist-server", "mcp-server.js"),
   allowOverwrite: true,
   logLevel: "info",
@@ -136,6 +158,7 @@ await build({
   platform: "node",
   target: "node20",
   format: "esm",
+  ...compact,
   outfile: join(root, "dist-server", "tunnel-guardian.js"),
   allowOverwrite: true,
   logLevel: "info",
@@ -151,6 +174,7 @@ await build({
   platform: "node",
   target: "node20",
   format: "esm",
+  ...compact,
   outfile: join(root, "dist-server", "prepare-cloudflared.js"),
   allowOverwrite: true,
   logLevel: "info",

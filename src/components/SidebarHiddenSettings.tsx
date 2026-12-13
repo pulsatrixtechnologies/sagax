@@ -4,7 +4,7 @@
 // itself draws nothing for a hidden entry (#3576, 2026-11-10: hidden means
 // gone from it completely); search still finds and opens one.
 // 0.5.6: compact rows, as the reference design's pages.
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { setUnhideOnMessage, showInSidebar, useSidebarHidden } from "@/lib/sidebar-hidden";
@@ -13,7 +13,7 @@ import { hiddenSidebarRows } from "@/lib/sidebar-hidden-entries";
 import { CompactRow, PILL, SettingsTextRow, Switch } from "./SettingsPrimitives";
 
 export function SidebarHiddenSettings() {
-  const { state } = useStore();
+  const state = useStoreFields("bots", "groups", "config");
   const hidden = useSidebarHidden();
   const people = useOrgPeople();
   const rows = hiddenSidebarRows(hidden.items, { bots: state.bots, groups: state.groups, viewerId: viewerActorId(state.config), people });

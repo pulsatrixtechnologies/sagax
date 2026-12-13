@@ -7,7 +7,8 @@
 import { RoutineScheduleWidget } from "./widget/RoutineScheduleWidget";
 import { useState } from "react";
 import { BookOpen, Check, ShieldCheck, Undo2, X } from "lucide-react";
-import { api, ApiError, useStore, type Bot, type Message, type OptionCardData } from "@/state/store";
+import { api, ApiError, type Bot, type Message, type OptionCardData } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody, proposalSummary } from "@/components/ProposalBody";
@@ -170,7 +171,7 @@ function productOf(hints: unknown): { product?: string; productId?: string } {
 /** "Added to your Allow rules" with the rule in plain words and Edit rule,
  * under a card the person answered with Always allow. */
 function AllowRuleInset({ rule }: { rule: string }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   return (
     <div data-allow-rule className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
       <div className="font-medium text-ink">{t("approval.rule.added")}</div>
@@ -189,7 +190,7 @@ function AllowRuleInset({ rule }: { rule: string }) {
 /** 2026-10-14: the owner's rule saved with this answer, in its words, with
  * a way to the rules page. */
 function OwnerRuleInset({ rule }: { rule: NonNullable<OptionCardData["ruleSaved"]> }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   return (
     <div data-owner-rule-saved={rule.behavior} className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
       <div className="font-medium text-ink">{rule.behavior === "deny" ? t("approval.rule.savedDeny") : t("approval.rule.savedAllow")}</div>

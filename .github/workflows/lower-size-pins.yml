@@ -28,10 +28,12 @@ jobs:
       - name: Lower, scan, and publish file size pins
         env:
           FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+          PR_BRANCH: automation/lower-size-pins
           PR_TITLE: "ci: lower file size pins"
         run: |
+          set -euo pipefail
           pins=scripts/testing/file-size-ratchet.test.ts
-          node scripts/testing/lower-size-pins.mjs
+          node scripts/testing/lower-size-pins.mjs > "$RUNNER_TEMP/pins.md"
           git add -- "$pins"
           if git diff --cached --quiet -- "$pins"; then
             exit 0
@@ -39,8 +41,23 @@ jobs:
 
           git diff --cached --no-color --no-ext-diff --no-textconv -- "$pins" > "$RUNNER_TEMP/size-pins.diff"
           python3 scripts/ci/term-guard.py "$RUNNER_TEMP/size-pins.diff"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "$PR_TITLE" -- "$pins"
-          # Checkout uses GITHUB_TOKEN, so this push does not trigger a workflow.
-          git push origin HEAD:refs/heads/main
+
+          # The coordinator opens the pull request for independent review and the merge queue.
+          ref="refs/heads/$PR_BRANCH"
+          old=$(git ls-remote origin "$ref" | cut -f1)
+          if [ -n "$old" ]; then
+            git fetch --no-tags --depth=2 origin "$ref"
+            # Only replace our own single-file proposal, never a reviewer's work.
+            test "$(git log -1 --format=%s "$old")" = "$PR_TITLE"
+            test "$(git diff --name-only "$old^" "$old")" = "$pins"
+          fi
+
+          # Keep the reviewed SHA when unrelated changes land on main.
+          if [ -z "$old" ] || ! git diff --cached --quiet "$old" -- "$pins" ||
+             ! git diff --quiet "$old^" HEAD -- "$pins"; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "$PR_TITLE" -- "$pins"
+            git push --force-with-lease="$ref:$old" origin "HEAD:$ref"
+          fi
+          cat "$RUNNER_TEMP/pins.md" >> "$GITHUB_STEP_SUMMARY"

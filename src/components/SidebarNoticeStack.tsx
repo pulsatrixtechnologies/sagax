@@ -5,10 +5,11 @@
 // [D-20261210-038]. Every other notice is an Inbox item behind the foot's
 // bell [M-20261210-019]. The shell's one source computes them all
 // (approvals/InboxNotices.tsx); this stack draws the sidebar's few.
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 import { useSidebarNotices, type InboxNotice } from "@/lib/inbox-notices";
 import { t } from "@/lib/i18n";
+import { closeNotices, toggleNotices, useNoticesOpen } from "@/lib/notices-focus";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { NOTICE_ICON, NOTICE_LABEL } from "./approvals/InboxNotices";
 import "./sidebar-notice-stack.css";
@@ -44,22 +45,22 @@ export function NoticeCards({ notices, afterAction }: { notices: readonly InboxN
 /** The collapsed rail keeps them behind one button. Its glyph is the top
  * notice's own (the bell is the Inbox's, M-20261210-019). */
 function RailNotices({ notices }: { notices: readonly InboxNotice[] }) {
-  const [open, setOpen] = useState(false);
+  const open = useNoticesOpen();
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
   const label = t("settings.section.notifications");
   const Icon = NOTICE_ICON[notices[0]?.family ?? "new"];
-  usePopoverDismiss(open, root, () => setOpen(false));
+  usePopoverDismiss(open, root, () => closeNotices());
   return (
     <div ref={root} className="relative flex justify-center">
       <button type="button" aria-label={label} title={label} aria-expanded={open}
-        aria-controls={open ? id : undefined} onClick={() => setOpen(!open)} data-sidebar-rail-notices=""
+        aria-controls={open ? id : undefined} onClick={() => toggleNotices()} data-sidebar-rail-notices=""
         className="grid size-9 place-items-center rounded-lg text-sidebar-ink hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus">
         <Icon size={17} aria-hidden="true" />
       </button>
       {open && (
         <div id={id} role="region" aria-label={label} className="absolute bottom-0 left-full z-40 ml-2 w-64">
-          <NoticeCards notices={notices} afterAction={() => setOpen(false)} />
+          <NoticeCards notices={notices} afterAction={() => closeNotices()} />
         </div>
       )}
     </div>
@@ -68,6 +69,9 @@ function RailNotices({ notices }: { notices: readonly InboxNotice[] }) {
 
 export function SidebarNoticeStack({ rail }: { rail: boolean }) {
   const notices = useSidebarNotices();
+  useEffect(() => {
+    if (!notices.length) closeNotices();
+  }, [notices.length]);
   if (!notices.length) return null;
   return rail ? <RailNotices notices={notices} /> : <NoticeCards notices={notices} />;
 }

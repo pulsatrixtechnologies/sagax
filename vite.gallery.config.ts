@@ -46,7 +46,15 @@ ${Array.from({ length: 3 }, (_, i) => `<h2>Section ${i + 1}</h2><p>${(fr ? "Chif
         const cookie = /(?:^|;\s*)sagax-gallery-lang=(\w+)/.exec(req.headers.cookie ?? "")?.[1];
         const lang = new URL(req.url, "http://gallery").searchParams.get("lang") ?? cookie;
         res.setHeader("content-type", "text/html; charset=utf-8");
-        res.end(page(theme !== "light", lang === "fr"));
+        // annotation mode (src/gallery/page-viewer.html): the app only takes a
+        // note from the frame inside the preview, so the synthetic page sits
+        // in one and a click on a line posts the numbered note the server's
+        // annotation script would post
+        if (new URL(req.url, "http://gallery").searchParams.get("annotate") === "1" && !req.url.includes("inner=1")) {
+          res.end(`<!doctype html><html><body style="margin:0"><iframe src="${req.url.replace(/"/g, "")}&inner=1" style="border:0;position:fixed;inset:0;width:100%;height:100%"></iframe></body></html>`);
+          return;
+        }
+        res.end(page(theme !== "light", lang === "fr").replace("</body>", req.url.includes("inner=1") ? `<script>let n=0;document.addEventListener("click",(event)=>{const el=event.target.closest("h1,h2,p");if(!el)return;n+=1;el.style.outline="2px solid";top.postMessage({type:"sagax-page-annotation",v:1,n,tag:el.tagName.toLowerCase(),text:el.textContent.slice(0,150),path:"body > "+el.tagName.toLowerCase()},"*")})</script></body>` : "</body>"));
       });
     },
   };

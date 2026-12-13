@@ -83,3 +83,12 @@ describe("replaceAttachmentTags", () => {
     expect(plainPreviewLine('<attached-image path="/data/.openmaus/a.png" name="a.png" />', 80)).toBe("Image");
   });
 });
+
+it.each([
+  ["Try ``**sky** ` blue`` now", "Try **sky** ` blue now"],
+  ["Read `x `` y` then ``z``", "Read x `` y then z"],
+  ["Try ``x `\n~~~\n**blue**\n~~~\ny``", "Try x ` **blue** y"],
+  ["Keep ``\uE0020\uE003 and `v` here``", "Keep \uE0020\uE003 and `v` here"],
+])("preserves literal markup inside matching code delimiters in %s", (source, expected) => {
+  expect(markdownToPlainText(source)).toBe(expected);
+});

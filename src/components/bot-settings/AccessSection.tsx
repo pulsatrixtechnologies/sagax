@@ -9,7 +9,8 @@ import { useState } from "react";
 import { boatComputerEnabled, vpsComputerEnabled } from "@/lib/feature-flags";
 import { ArrowUpRight, FolderOpen, Globe, Power } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
 import { DeveloperLink } from "../settings/DeveloperLink";
 import { useBotEditor } from "./BotEditorContext";
 import { cn } from "@/lib/cn";
@@ -126,7 +127,7 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
 /** Servers and apps are added, removed and set up in Connect apps only;
  * here a bot only picks among them. This link opens the panel there. */
 function ManageInConnectApps({ surface }: { surface: "apps" | "mcp" }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const plain = useSettingsSurface() === "plain";
   return (
     <button
@@ -280,7 +281,7 @@ export function AccessSection({
   part?: "all" | "mcp" | "browser" | "brief" | "advanced";
 }) {
   const { draft, bulk, mixedFields } = useBotEditor();
-  const { state } = useStore();
+  const state = useStoreFields("config");
   // Organization server: bots work in their owner's server environment.
   const organization = usePerspicaxOrg() !== null;
   const {

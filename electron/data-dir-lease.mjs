@@ -26,6 +26,10 @@ function leaseError(message, cause) {
   return Object.assign(new DataDirLeaseError(message), { cause });
 }
 
+function busyLease(message) {
+  return Object.assign(leaseError(message), { code: "SAGAX_LEASE_BUSY" });
+}
+
 function isPid(value) {
   return Number.isInteger(value) && value > 0 && value <= MAX_PID;
 }
@@ -729,7 +733,7 @@ function assertNoLiveDelegatedChild(dataDir) {
     );
   }
   if (ownerIsAlive(child, probeDirectoryLock(childLeasePath))) {
-    throw leaseError(
+    throw busyLease(
       `Sagax's previous server process ${child.pid} is still shutting down. Try again shortly.`,
     );
   }
@@ -811,9 +815,9 @@ function busyDirectoryLockError(leasePath) {
     // An unreadable record cannot identify the lock holder.
   }
   if (owner?.lock === DIRECTORY_LOCK && !(sameMachine(owner) && ownerProvablyDeadWithoutLock(owner))) {
-    return leaseError(`Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first.`);
+    return busyLease(`Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first.`);
   }
-  return leaseError(
+  return busyLease(
     `The data folder is locked (${JSON.stringify(lockPathFor(leasePath))}). Another Sagax server may be starting or already using this data directory. Try again shortly. ` +
     "If the folder stays locked, stop every Sagax server using this folder on any computer or in any container. " +
     "If the lock remains after all servers have stopped, restart the computer or file server hosting the folder, or move the folder to a local disk.",
@@ -823,11 +827,11 @@ function busyDirectoryLockError(leasePath) {
 /** A record the lock cannot settle, and its pid could not prove gone. */
 function unsettledLeaseError(leasePath, owner) {
   if (ownerPidIsUnverifiable(owner)) {
-    return leaseError(
+    return busyLease(
       `Sagax may already be using this data directory from another container (${ownerLabel(owner)}), which cannot be checked from here. If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
     );
   }
-  return leaseError(
+  return busyLease(
     `Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
   );
 }

@@ -293,6 +293,7 @@ if (turn.effort) args.push("--effort", turn.effort);
   Object.assign(ctx, {
     turn, threadId, botId, relaunch, turnId, retryAbort, retry, retryScale,
     renewedFromChat, promptMsg, sessionId, newSessionId, requestedMode, autoAllowlist,
+    nameSession: claudeCliSupports(turnCliVersion, "--name"),
     fullAllowlist, permissionMode, controlsHost, args, replaysUserMessages, isolated, turnModel,
     injected, turnEnvironment, keepsClaudeAiConnectors, mcpFromUserConfig, orgTools,
     disallowedTools, compactWindow, passedAutocompact, autocompactVersion, launchCli,

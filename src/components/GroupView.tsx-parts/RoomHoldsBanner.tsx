@@ -1,11 +1,12 @@
 import { Pause } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { useStore, type Bot, type Group } from "@/state/store";
+import { type Bot, type Group } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 
 /** The room's held members ("stop @Bot", or a member's own Stop): one line
  * that says who is paused and how to bring each back. */
 export function RoomHoldsBanner({ group, members }: { group: Group; members: Bot[] }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const held = members.filter((member) => group.holds?.[member.id]);
   if (!held.length) return null;
   return (

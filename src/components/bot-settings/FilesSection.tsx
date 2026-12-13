@@ -30,7 +30,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -245,7 +246,8 @@ export function useThreadFiles(bot: Pick<Bot, "threadId" | "messages" | "hasMore
   /** Apply a change the person just made before the next listing lands. */
   patch: (id: string, change: Partial<ThreadFile>) => void;
 } {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("loadingOlder");
+  const dispatch = useStoreDispatch();
   const threadId = bot.threadId;
   const [files, setFiles] = useState<ThreadFile[] | null>(null);
   const [error, setError] = useState(false);

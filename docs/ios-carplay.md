@@ -62,9 +62,15 @@ The CarPlay screen (`ios/App/CarAssist/CarPlaySceneDelegate.swift`):
    buttons, mute and hang up (iOS 26.4). A call started from Siri or the
    phone shows the same screen while it runs, as the category requires.
 
-Depth two, Apple allows three. The audio session is the call's only (no
-recording outside the voice screen). An approval is answered by voice or
-waits; a call that cannot start shows its title, never "pick up the phone".
+The voice screen is presented over the stack. It is not pushed: passing a
+voice control template to `pushTemplate` raises `NSInvalidArgumentException`
+("Unsupported object") and the app quits, completion block or not (#5989).
+Presenting it leaves the stack at the list, or the list plus one ask.
+Apple allows three templates for a voice-based conversation app and for a
+driving task app on iOS 26.4, and two for a driving task app before that.
+The audio session is the call's only (no recording outside the voice
+screen). An approval is answered by voice or waits; a call that cannot
+start shows its title, never "pick up the phone".
 
 The car's stack (`CarScreen`, #5131). CarPlay raises an `NSGenericException`
 (the app quits) for a template operation it refuses without a completion
@@ -81,17 +87,23 @@ nothing.
 
 One operation at a time (`CarScreen.Line`, #5989). The car applies an
 operation after the app asked for it and says so in the completion block; a
-stack read in between does not hold a template still on its way. Past three
-templates CarPlay raises "Application exceeded the hierarchy depth limit"
-whatever the completion block, so a step decided on such a read (the bot on
-the call tapped again while its screen was still arriving, an ask tapped
-several times) could end the app. The scene waits for the completion or for
+stack read in between does not hold a template still on its way. Past the
+depth limit CarPlay raises "Application exceeded the hierarchy depth limit"
+whatever the completion block, so a step decided on such a read (an ask
+tapped several times, a voice screen pushed on top of an ask) could end the
+app. The voice screen is no longer a stack entry: it is presented, and a
+modal already up is dismissed first, because a second present, or a push
+while one is up, is the same quit. The scene waits for the completion or for
 the requested change to appear in the car's stack. It checks every four
 seconds if a completion is missing. A refused pop leaves the screen in place.
-Before pushing a voice screen the scene checks the current call and stack
-again. Opening a bot whose call is active reopens its voice screen even if a
-call-state update is already queued. An ask sits directly above the list.
-A call that ends while its voice screen is on the way closes it when it lands.
+Before presenting the voice screen the scene checks the current call again.
+Opening a bot whose call is active reopens its voice screen even if a
+call-state update is already queued. An ask sits directly above the list,
+after the voice screen has been dismissed, so the ask can be read. A call
+that ends while its voice screen is on the way dismisses it when it lands.
+The tab bar keeps only as many tabs as `CPTabBarTemplate.maximumTabCount`
+allows. Past that count the initializer throws. Bots stays; To answer stays
+ahead of Recent when one tab has to go.
 
 When the WebSocket request cannot be constructed, the call controller skips
 the call-start POST and the presence timer. Once the WebSocket task starts,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
-import { DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, HARNESS_OWNED_BROWSER_PARAMS, parsePageState, readsAroundBrowser, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, withoutLifecycle } from "./browser-tool-shape.ts";
+import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, FLOWS_UNAVAILABLE, HARNESS_OWNED_BROWSER_PARAMS, parsePageState, READ_OPEN_PAGE_ONLY, readsAroundBrowser, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, withoutLifecycle } from "./browser-tool-shape.ts";
 
 const snapshotTool = {
   name: "agent_browser_snapshot",
@@ -45,6 +45,16 @@ describe("browser tool shaping", () => {
     expect(readsAroundBrowser({ name: "agent_browser_read", arguments: { filter: "main" } })).toBe(false);
     expect(readsAroundBrowser({ name: "agent_browser_read" })).toBe(false);
     expect(readsAroundBrowser({ name: "agent_browser_open", arguments: { url: "https://example.com" } })).toBe(false);
+  });
+
+  it("never offers saved flows, and refuses a call that would leave the browser", () => {
+    expect(aroundBrowserRefusal({ name: "agent_browser_read", arguments: { url: "https://example.com" } })).toBe(READ_OPEN_PAGE_ONLY);
+    for (const name of ["agent_browser_flow_run", "agent_browser_flow_save", "agent_browser_flow_list", "agent_browser_flow_steps"]) {
+      expect(aroundBrowserRefusal({ name, arguments: {} })).toBe(FLOWS_UNAVAILABLE);
+    }
+    expect(aroundBrowserRefusal({ name: "agent_browser_open", arguments: { url: "https://example.com" } })).toBeNull();
+    const listed = slimBrowserToolList({ tools: ["agent_browser_open", "agent_browser_flow_run", "agent_browser_flow_save", "agent_browser_click"].map((name) => ({ name, inputSchema: { type: "object", properties: {} } })) }) as { tools: Array<{ name: string }> };
+    expect(listed.tools.map((tool) => tool.name)).toEqual(["agent_browser_open", "agent_browser_click"]);
   });
 
   it("drops harness-owned arguments from a call and leaves ordinary calls identical", () => {

@@ -8,7 +8,8 @@
 // screen; a value not loaded yet is simply absent.
 import { useEffect, useState } from "react";
 
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { fetchRules, type RuleSetWire } from "@/lib/rule-sets";
@@ -63,7 +64,7 @@ function useLoaded<T>(key: string | null, load: () => Promise<T>): T | null {
 /** Each row's value for the tab on screen. `listing` is false while a
  * sub-page is open (nothing to load for rows that are not shown). */
 export function useBotRowValues(bot: Bot, { tab, listing }: { tab: BotProfileTab; listing: boolean }): (id: BotProfileSubPage) => string | null {
-  const { state } = useStore();
+  const state = useStoreFields("config", "routines", "instances");
   const general = listing && tab === "general";
   const historyAllowed = canEditBotField(state.config, bot, "soul");
 

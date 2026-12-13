@@ -11,6 +11,11 @@ import { setLocale } from "@/lib/i18n";
 import type { Bot, Message } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), alwaysAllow: true }));
+// This fixture calls the component directly to inspect its returned handlers.
+vi.mock("@/state/store-selector", async original => ({
+  ...await original<typeof import("@/state/store-selector")>(),
+  useStoreDispatch: () => fixture.dispatch,
+}));
 vi.mock("@/state/store", async (original) => ({
   ...await original<typeof import("@/state/store")>(),
   useStore: () => ({ dispatch: fixture.dispatch }),

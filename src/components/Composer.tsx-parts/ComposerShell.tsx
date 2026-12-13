@@ -45,6 +45,19 @@ import { noteVoiceModeUsed } from "@/lib/composer-voice";
 
 type AnyProps = Record<string, any>;
 
+function composeMeme(pick: MemeAttachmentPick) {
+  const attachment = {
+    kind: "image" as const,
+    id: crypto.randomUUID(),
+    path: pick.path,
+    name: pick.name ?? "meme.gif",
+    size: 0,
+    mime: pick.mime,
+    ...(pick.meme ? { meme: pick.meme } : {}),
+  };
+  return composeMessage("", [attachment]);
+}
+
 /** Composes the composer chrome from the extracted hooks and presentational parts. */
 export function ComposerShell({
   session,
@@ -140,16 +153,7 @@ export function ComposerShell({
   const pageCite = group ? null : pageCiteDraft;
 
   const sendMeme = (pick: MemeAttachmentPick) => {
-    const attachment = {
-      kind: "image" as const,
-      id: crypto.randomUUID(),
-      path: pick.path,
-      name: pick.name ?? "meme.gif",
-      size: 0,
-      mime: pick.mime,
-      ...(pick.meme ? { meme: pick.meme } : {}),
-    };
-    const body = composeMessage("", [attachment]);
+    const body = composeMeme(pick);
     if (!body) return;
     const sendId = crypto.randomUUID();
     if (group) {

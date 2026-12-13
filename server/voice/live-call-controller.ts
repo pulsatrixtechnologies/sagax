@@ -91,7 +91,10 @@ export interface LiveCallDeps {
   /** `audience`: the call's people (above); the stream drops the frame for anyone else. */
   broadcast(frame: { kind: "live.call"; botId: string; threadId: string; call: LiveCallState | null; audience: readonly string[] }): void;
   settings(): { key: string; voice: string; readTypedReplies: boolean; idleMinutes: number };
-  createSession(input: { key: string; sdp: string; botId: string; threadId: string; voice: string }): Promise<{ sessionId: string; sdp: string }>;
+  /** A desktop can recover attributed history while its new lines have no sender. */
+  historySender?(auth: RequestAuth): string | undefined;
+  principal?(auth: RequestAuth): string | null;
+  createSession(input: { senderId?: string; principalId?: string; key: string; sdp: string; botId: string; threadId: string; voice: string }): Promise<{ sessionId: string; sdp: string }>;
   openSocket(url: string, key: string): LiveSocket;
   attachUrl(sessionId: string): string;
   speakable(text: string): string[];
@@ -146,6 +149,7 @@ interface Call {
    * (null for the computer's own window or a signed-in browser). A phone's
    * requests arrive as loopback, so this is what its unpairing ends. */
   device: string | null;
+  principalId: string | undefined;
   /** the sender id the caller's own typed lines carry (undefined: the owner) */
   personKey: string | undefined;
   /** #5147: the people its state reaches (LiveCallDeps.audience), lowercase */
@@ -236,7 +240,9 @@ export class LiveCallController {
     this.call = call;
     let session: { sessionId: string; sdp: string };
     try {
-      session = await this.deps.createSession({ key, sdp: input.sdp, botId: input.botId, threadId: input.threadId, voice });
+      const { principalId } = call;
+      const senderId = call.personKey ?? this.deps.historySender?.(input.auth);
+      session = await this.deps.createSession({ principalId, senderId, key, sdp: input.sdp, botId: input.botId, threadId: input.threadId, voice });
     } catch (error) {
       if (this.call === call) this.call = null;
       this.deps.log(`[live] call failed bot=${input.botId} client=${input.client} status=${error instanceof LiveSessionError ? error.status : "error"}`);
@@ -311,6 +317,7 @@ export class LiveCallController {
       state: { callId: randomUUID(), botId: input.botId, threadId: input.threadId, client: input.client, voice, startedAt: this.now(), status: "connecting" },
       auth: input.auth,
       device: input.device ?? null,
+      principalId: this.deps.principal?.(input.auth) ?? undefined,
       personKey: this.deps.personKey?.(input.auth),
       audience: [...new Set(this.deps.audience({ auth: input.auth, botId: input.botId }).map((id) => id.trim().toLowerCase()).filter(Boolean))],
       botName: input.botName,
@@ -466,7 +473,9 @@ export class LiveCallController {
   private writeRecord(call: Call, reason: LiveEndReason): void {
     if (!call.attached || !this.deps.recordCall) return;
     const endedAt = this.now();
+    const { principalId } = call;
     const record: LiveCallRecord = {
+      ...(principalId ? { principalId } : {}),
       callId: call.state.callId,
       botId: call.state.botId,
       client: call.state.client,

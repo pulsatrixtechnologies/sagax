@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { registrySnapshot } from "../bots/bot-registry.ts";
 import { SessionRegistry } from "../auth/sessions.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { freePortBlock } from "../testing/ports.ts";
@@ -81,9 +82,12 @@ let kioskToken = "";
 let adminSessionId = "";
 let kioskSessionId = "";
 
+// D-20261212-068: read persisted state from SQLite. Only the legacy input below is JSON.
+const roster = () => registrySnapshot(data)!;
+
 /** Everything the migration writes, to compare across boots. */
 function identitySnapshot() {
-  const bot = (read("bots.json") as any[]).find((b) => b.id === botId);
+  const bot = roster().find((b) => b.id === botId)!;
   const group = (read("groups.json") as any[]).find((g) => g.id === channelId);
   const sessions = (read("sessions.json").sessions as any[]).map((s) => ({ id: s.id, principalId: s.principalId }));
   return {
@@ -113,7 +117,7 @@ posixOnly("identity migration at boot", () => {
     await stop();
 
     // A pending approval from the owner's bot, for the answer checks below.
-    const threadId = (read("bots.json") as any[]).find((b) => b.id === botId).threadId as string;
+    const threadId = roster().find((b) => b.id === botId)!.threadId;
     const card = { id: "m-approval", role: "assistant", kind: "options", at: 1, text: "", from: { botId }, card: { title: "Approval needed", requestId: "r1", tool: "bash" } };
     const db = new DatabaseSync(join(data, "messages.db"));
     db.prepare("INSERT INTO messages (thread_id, id, at, role, kind, text, json) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -126,7 +130,7 @@ posixOnly("identity migration at boot", () => {
     config.org = { name: "Example", host: { kind: "server", url: "https://server.example.com" }, ownerUserId: "owner@example.com" };
     config.profile = { name: "Owner", email: "owner@example.com" };
     write("config.json", config);
-    write("bots.json", (read("bots.json") as any[]).map((b) => (b.id === botId ? { ...b, ownerUserId: "local-owner", directGrants: ["morgan@example.com"] } : b)));
+    write("bots.json", roster().map((b) => (b.id === botId ? { ...b, ownerUserId: "local-owner", directGrants: ["morgan@example.com"] } : b)));
     write("groups.json", (read("groups.json") as any[]).map((g) => (g.id === channelId ? { ...g, humanIds: ["owner@example.com", "morgan@example.com"] } : g)));
     rmSync(join(data, "sessions.json"), { force: true });
     const registry = new SessionRegistry({ file: join(data, "sessions.json") });

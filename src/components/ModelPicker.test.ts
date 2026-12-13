@@ -85,7 +85,9 @@ describe("EffortRow", () => {
   it("uses a compact dropdown without changing scope or conflating None with Default", () => {
     fixture.instances = [engine(["none", "low", "high"])];
     const row = EffortRow({ bot: bot("high"), threadId: "independent-thread", updateBotDefault: true, compact: true })!;
-    const select = Children.toArray(row.props.children).at(-1) as ReactElement<{ value: string; onChange: (event: ChangeEvent<HTMLSelectElement>) => void }>;
+    // D-20261212-020 keeps the availability note beside the label.
+    const label = Children.toArray(row.props.children)[0] as ReactElement<{ children: ReactNode }>;
+    const select = Children.toArray(label.props.children).at(-1) as ReactElement<{ value: string; onChange: (event: ChangeEvent<HTMLSelectElement>) => void }>;
     expect(select.type).toBe("select");
     expect(select.props.value).toBe("high");
     for (const value of ["none", ""]) {
@@ -133,8 +135,11 @@ describe("EffortRow", () => {
     fixture.instances = [perModel([{ id: "gpt-5.6", label: "GPT-5.6", effortLevels: ["low", "medium", "high"], defaultEffort: "medium" }])];
     const markup = renderToStaticMarkup(createElement(EffortRow, { bot: bot(), compact: true }));
     expect([...markup.matchAll(/<option[^>]*>([^<]+)</g)].map((match) => match[1])).toEqual(["Default (Medium)", "Low", "Medium", "High"]);
-    // a level kept from another model reads as Default, which is what runs
-    expect(levelButtons(renderToStaticMarkup(createElement(EffortRow, { bot: bot("max") }))).find((button) => button.pressed)?.label).toBe("Default (Medium)");
+    // D-20261212-020: only accepted levels can be chosen. A saved
+    // unavailable level is shown disabled, without selecting Default.
+    const saved = renderToStaticMarkup(createElement(EffortRow, { bot: bot("max") }));
+    expect(levelButtons(saved).filter((button) => button.pressed)).toEqual([]);
+    expect(saved).toMatch(/<button[^>]*disabled=""[^>]*>Max<\/button>/);
     // a model with no effort control gets no row
     fixture.instances = [perModel([{ id: "gpt-5.6", label: "GPT-5.6", effortLevels: [] }])];
     expect(renderToStaticMarkup(createElement(EffortRow, { bot: bot() }))).toBe("");

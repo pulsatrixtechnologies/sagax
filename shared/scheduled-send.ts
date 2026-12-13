@@ -1,21 +1,27 @@
 // Sending an approved draft later (D-20261213-034): the contracts of the
-// durable send. One revision is one exact draft at one exact time; the
-// person's approval covers that revision and nothing else. A changed byte
-// or a changed time is a different revision, a different thing to approve.
+// durable send. One revision is one exact draft at one exact time, leaving
+// through one exact connector and account; the person's approval covers
+// that revision and nothing else. A changed byte, a changed time, another
+// connector or another account is a different revision, a different thing
+// to approve.
 //
 // Pure: the revision's digest, the timing, the preview check the server
 // runs against the proposed bytes, the receipt projected from committed
 // state, the journal line, and the adapter contract. Nothing sends,
 // nothing stores, no route, no screen (lot 1 of the send-later plan).
 //
-// What is reused, never duplicated: the draft's own shape
-// (shared/email-draft-send.ts) and the IANA zone math
-// (shared/zoned-time.ts). The inventory of the connectors that can send is
-// beside this file, in shared/scheduled-send-capabilities.ts.
+// What is reused, never duplicated: the draft's own shape and its address
+// reader (shared/email-draft-send.ts), the IANA zone rule
+// (shared/reach-me.ts validTimeZone) and the zone math (shared/zoned-time.ts),
+// and the canonical text (shared/canonical-json.ts). The inventory of the
+// connectors that can send is beside this file, in
+// shared/scheduled-send-capabilities.ts.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
-import { type EmailConnector, type EmailDraftToSend } from "./email-draft-send.ts";
+import { type EmailConnector, type EmailDraftAttachment, type EmailDraftToSend, normalizeDraftForSend } from "./email-draft-send.ts";
+import { canonicalJson } from "./canonical-json.ts";
+import { validTimeZone } from "./reach-me.ts";
 import { zonedOffsetMs } from "./zoned-time.ts";
 
 /** Bumped when a stored shape changes: a record of another version is
@@ -75,29 +81,32 @@ export interface ScheduledSendTime {
   at: number;
 }
 
-/** What the send leaves through: the connector's kind and its stable id.
- * Credentials and live request handles are resolved at dispatch, never
- * stored here. */
+/** What the send leaves through: the connector's kind and its stable id,
+ * and the account on that connector. Credentials and live request handles
+ * are resolved at dispatch, never stored here. */
 export interface SendAccount {
   id: string;
   label: string;
 }
 
-/** The approved draft at the approved time: one thing to approve. */
+/** The approved draft at the approved time, through the approved connector
+ * and account: one thing to approve. */
 export interface DraftRevision {
   /** The send id: stable across the revisions of one source draft. */
   id: string;
   /** This revision's identity: `r` plus a digest prefix of its content. */
   revision: string;
-  /** SHA-256 of the whole revision: draft bytes, time, adapter and
-   * contract version. Any change makes a different value. */
+  /** SHA-256 of the whole revision: draft bytes, time, connector, account
+   * and contract version. Any change makes a different value. */
   digest: string;
   contractVersion: number;
   draft: ScheduledDraftContent;
   time: ScheduledSendTime;
   /** Where the send leaves through, resolved by stable ids. */
   connector: EmailConnector;
-  account?: SendAccount;
+  /** The account it leaves through. Part of what is approved: sending
+   * through another account is a different revision. */
+  account: SendAccount;
   /** The source: which conversation, message and bot hold the draft. */
   source: {
     botId: string;
@@ -106,9 +115,10 @@ export interface DraftRevision {
     /** The revision this one replaces ("Cancel and edit"), when any. */
     previous?: string;
   };
-  /** The person who approved this exact revision, and when. */
+  /** The person who approved this exact revision. Not part of the
+   * revision's identity: the approval moment is recorded on the record,
+   * never hashed into it. */
   approvedBy: string;
-  approvedAt: number;
 }
 
 /** The evidence of the organization's rules that let this send: which
@@ -131,7 +141,7 @@ export interface ScheduledSendPreview {
   draft: ScheduledDraftContent;
   time: ScheduledSendTime;
   connector: EmailConnector;
-  account?: SendAccount;
+  account: SendAccount;
   /** The approval card this preview is offered on. */
   approvalId: string;
   ruleEvidence: RuleEvidence[];
@@ -143,26 +153,14 @@ export type DispatchRefusal =
   | "draft-changed"
   /** The approved instant moved: review again. */
   | "time-changed"
+  /** The approved connector or account moved: review again. */
+  | "connector-changed"
   | "revision-changed"
   | "approval-not-for-this-revision"
   /** The approved time is already behind us. */
   | "time-past";
 
 export type PreviewCheck = { ok: true } | ({ ok: false; review: true } & { reason: DispatchRefusal });
-
-/** A stable text of a value: its keys sorted at every depth, so two
- * records that hold the same bytes read the same, however they were
- * built. Any byte moved, and the text is another one. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => item !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
 
 function sha256(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
@@ -171,36 +169,57 @@ function sha256(text: string): string {
 /** The digest of a record's content: any byte moved, and the value is
  * another one. */
 function digestContent(content: unknown): string {
-  return sha256(canonical(content));
+  return sha256(canonicalJson(content));
 }
 
-/** The digest of a revision, its stored digest field left out: any other
- * byte of the record moved since approval, and it is not the approved one. */
+/** The digest of a revision, the two derived identity fields (`digest`,
+ * `revision`) left out: any other byte of the record moved since approval,
+ * and it is not the approved one. `digestRevision(record)` reads back the
+ * value the record stored, whatever built it. */
 export function digestRevision(revision: DraftRevision): string {
-  const { digest: _stored, revision: _revision, ...content } = revision;
-  return digestContent(content);
+  // the derived identity and the send id are rebuilt the same way the
+  // revision was built: only the record's own bytes are hashed here
+  const { digest: _stored, revision: _derived, id, ...content } = revision;
+  return derivedIdentity(content, id ?? "").digest;
 }
 
-/** A revision input: everything but the derived identity and digest. */
-export type DraftRevisionInput = Omit<DraftRevision, "revision" | "digest" | "contractVersion" | "id"> & {
+/** The content a revision's identity is derived from: the approved bytes,
+ * the time, the connector, the account, the source and the contract
+ * version. The send id and the digest field are derived; the approval
+ * moment is recorded on the record, never in the identity. */
+type RevisionContent = Omit<DraftRevision, "id" | "revision" | "digest">;
+
+/** A revision input: everything but the derived identity and digest. The
+ * approval moment is an input too, recorded on the record and never in the
+ * digest: the identity reads the draft, the time, the connector and the
+ * account only. */
+export type DraftRevisionInput = Omit<RevisionContent, "draft" | "contractVersion"> & {
+  /** The draft as the card holds it, or a stored record read back. */
+  draft: EmailDraftToSend | ScheduledDraftContent;
+  /** The attached files with the digest of each one's exact bytes: the
+   * revision needs a digest for every file it keeps. Without it the file's
+   * bytes are not identified, and the input is refused. */
+  attachments?: readonly (AttachmentReference | (EmailDraftAttachment & { sha256?: string }))[];
+  /** The stored shape to build against: another contract version's record
+   * is checked, not assumed to be this one. Defaults to this version. */
+  contractVersion?: number;
   /** Absent when the revision is built from another record: it keeps the
    * send id of that record. */
   id?: string;
+  /** When the person approved: recorded, not hashed. Absent when the
+   * record already carries it. */
+  approvedAt?: number;
 };
-
-/** The recipients of a draft by role, in the order the draft keeps them. */
-function recipientsOf(draft: EmailDraftToSend): DraftRecipient[] {
-  const rows: DraftRecipient[] = [];
-  for (const [role, list] of [["to", draft.to], ["cc", draft.cc], ["bcc", draft.bcc]] as const) {
-    for (const address of list) rows.push({ role, address });
-  }
-  return rows;
-}
 
 /** The exact content of a draft, ready for approval. An input that is not
  * a draft (`to`, `cc` and `bcc` lists, a string subject and body) is
- * refused: a stored record read back keeps its recipient roles. */
-export function draftContentOf(draft: EmailDraftToSend | ScheduledDraftContent): ScheduledDraftContent {
+ * refused: a stored record read back keeps its recipient roles. The
+ * attachments keep the digest of their exact bytes: an input with a file
+ * whose bytes are not digested is refused. */
+export function draftContentOf(
+  draft: EmailDraftToSend | ScheduledDraftContent,
+  attachments?: readonly (AttachmentReference | (EmailDraftAttachment & { sha256?: string }))[],
+): ScheduledDraftContent {
   if ("recipients" in draft) {
     if (!draft.recipients?.length) throw new Error("a scheduled send needs at least one recipient");
     return {
@@ -210,15 +229,35 @@ export function draftContentOf(draft: EmailDraftToSend | ScheduledDraftContent):
       ...(draft.attachments?.length ? { attachments: draft.attachments.map(attachmentReferenceOf) } : {}),
     };
   }
-  const recipients = recipientsOf(draft);
-  if (!recipients.length) throw new Error("a scheduled send needs at least one recipient");
-  const attachments = (draft.attachments ?? []).map(attachmentReferenceOf);
-  return {
-    recipients,
+  // the draft's own reader reads the addresses (a display name around an
+  // address is read as the plain address it names) and refuses a draft it
+  // cannot send; one copy, never a second address reader
+  const normalized = normalizeDraftForSend({
+    to: draft.to,
+    cc: draft.cc,
+    bcc: draft.bcc,
     subject: draft.subject,
-    body: draft.body.replace(/\r\n?/g, "\n"),
-    ...(attachments.length ? { attachments } : {}),
+    body: draft.body,
+    ...(draft.attachments ? { attachments: draft.attachments } : {}),
+  });
+  if ("problems" in normalized) throw new Error(`the draft cannot be sent: ${normalized.problems.join("; ")}`);
+  const carried = attachments ?? (draft as { attachments?: readonly (AttachmentReference | (EmailDraftAttachment & { sha256?: string }))[] }).attachments ?? [];
+  const attachmentsOut = carried.map(attachmentReferenceOf);
+  return {
+    recipients: recipientsOf(normalized.draft),
+    subject: normalized.draft.subject,
+    body: normalized.draft.body.replace(/\r\n?/g, "\n"),
+    ...(attachmentsOut.length ? { attachments: attachmentsOut } : {}),
   };
+}
+
+/** The recipients of a draft by role, in the order the draft keeps them. */
+function recipientsOf(draft: EmailDraftToSend): DraftRecipient[] {
+  const rows: DraftRecipient[] = [];
+  for (const [role, list] of [["to", draft.to], ["cc", draft.cc], ["bcc", draft.bcc]] as const) {
+    for (const address of list) rows.push({ role, address });
+  }
+  return rows;
 }
 
 /** A file reference with its digest, or the reason it is not one. */
@@ -243,16 +282,6 @@ function wallComponents(wall: string): { year: number; month: number; day: numbe
   return { year, month, day, hour, minute };
 }
 
-function validZone(timeZone: string): boolean {
-  if (timeZone.length > 128 || !(timeZone === "UTC" || /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)+$/.test(timeZone))) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone }).format(0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Checks the chosen time and returns it. Throws when it cannot be
  * approved: no zone, no minute, a wrong offset, a past time, a spring hour
  * that does not exist. A repeated autumn hour is fine: both instants are
@@ -260,7 +289,7 @@ function validZone(timeZone: string): boolean {
 export function scheduledSendTimeOf(input: { wall: string; timeZone: string; offsetMinutes: number; at: number }, now: number): ScheduledSendTime {
   const wall = input.wall ?? "";
   if (!WALL_CLOCK.test(wall)) throw new Error("choose a whole minute of a day, with no seconds");
-  if (!validZone(input.timeZone)) throw new Error("choose an IANA timezone such as America/New_York, Asia/Kolkata, or UTC");
+  if (!validTimeZone(input.timeZone)) throw new Error("choose an IANA timezone such as America/New_York, Asia/Kolkata, or UTC");
   const { year, month, day, hour, minute } = wallComponents(wall);
   const naive = Date.UTC(year, month - 1, day, hour, minute);
   if (!Number.isFinite(naive) || Math.abs(naive) > MAX_SCHEDULE_DATE_MS) throw new Error("choose a valid date and time");
@@ -271,7 +300,7 @@ export function scheduledSendTimeOf(input: { wall: string; timeZone: string; off
   }
   const at = input.at;
   if (!Number.isSafeInteger(at) || at % 60_000 !== 0 || Math.abs(at) > MAX_SCHEDULE_DATE_MS) throw new Error("choose a valid date and time");
-  if (at <= now) throw new Error("choose a time in the future");
+  if (at < now) throw new Error("choose a time in the future");
   // every offset this wall clock can name: one for a normal hour, two for
   // a repeated autumn hour (the person chooses, both are offered), none
   // for a spring hour that does not exist (refused).
@@ -314,22 +343,26 @@ function formatOffset(minutes: number): string {
 }
 
 /** The revision of a draft at a time: its identity and digest derived from
- * the bytes. The same content at the same time is always the same
- * revision, on every device; anything else is a different revision. */
-export function draftRevisionOf(input: DraftRevisionInput & { draft: EmailDraftToSend | ScheduledDraftContent }): DraftRevision {
-  const time = scheduledSendTimeOf(input.time, input.approvedAt);
-  const draft = draftContentOf(input.draft);
+ * the bytes, the time and the connector it leaves through. The same draft
+ * at the same time through the same connector and account is always the
+ * same revision, on every device; anything else is a different revision.
+ * The approval moment never enters the identity. */
+export function draftRevisionOf(input: DraftRevisionInput): DraftRevision {
+  const time = scheduledSendTimeOf(input.time, input.approvedAt ?? Number.NEGATIVE_INFINITY);
+  // the two draft shapes are one input, read by draftContentOf: a stored
+  // record read back and a draft as the card holds it
+  const draft = draftContentOf(input.draft, input.attachments);
   // the derived identity is left out of the content: a record holds the
   // bytes it was approved with, and the digest is always recomputed from
   // the whole record.
-  const content: Omit<DraftRevision, "id" | "revision"> = {
+  const content: RevisionContent = {
     // the stored shape is part of what is approved: a record of another
     // contract version is checked, not assumed to be this one.
-    contractVersion: SCHEDULED_SEND_CONTRACT_VERSION,
+    contractVersion: input.contractVersion ?? SCHEDULED_SEND_CONTRACT_VERSION,
     draft,
     time,
     connector: input.connector,
-    ...(input.account ? { account: input.account } : {}),
+    account: input.account,
     source: {
       botId: input.source.botId,
       threadId: input.source.threadId,
@@ -337,16 +370,29 @@ export function draftRevisionOf(input: DraftRevisionInput & { draft: EmailDraftT
       ...(input.source.previous ? { previous: input.source.previous } : {}),
     },
     approvedBy: input.approvedBy,
-    approvedAt: input.approvedAt,
   };
-  const digest = digestRevision(content as DraftRevision);
+  // a record rebuilt without an id gets a fresh one; an edited record
+  // always carries the id it is built from
+  const id = input.id ?? randomUUID();
+  const derived = derivedIdentity(content, id);
   return {
     ...content,
-    // a record built from another record (an edit) keeps its send id
-    id: input.id ?? input.revision ?? `ss-${digest.slice(0, 12)}`,
-    revision: `r${digest.slice(0, 7)}`,
-    digest,
+    id,
+    revision: derived.revision,
+    digest: derived.digest,
   };
+}
+
+/** The digest and the revision id of the exact content that is approved:
+ * the draft, the time, the connector, the account, the source and the
+ * contract version. The send id, the revision id and the digest field are
+ * derived, never part of it. */
+function derivedIdentity(content: RevisionContent, sendId: string): { digest: string; revision: string } {
+  // the send id is part of what is approved: two different sends of the
+  // same bytes at the same time through the same connector are two
+  // approvals, each with its own digest
+  const digest = digestContent({ ...content, id: sendId });
+  return { digest, revision: `r${digest.slice(0, 7)}` };
 }
 
 /** The preview a person reads and approves. */
@@ -359,7 +405,7 @@ export function scheduledSendPreviewOf(revision: DraftRevision & { approvalId: s
     draft: revision.draft,
     time: revision.time,
     connector: revision.connector,
-    ...(revision.account ? { account: revision.account } : {}),
+    account: revision.account,
     approvalId: revision.approvalId,
     ruleEvidence: revision.ruleEvidence ?? [],
   };
@@ -367,19 +413,28 @@ export function scheduledSendPreviewOf(revision: DraftRevision & { approvalId: s
 
 /** The check the server runs against the proposed bytes just before the
  * approval is committed: the preview is stale when it no longer matches
- * the revision it was offered for, its bytes or its time. A stale preview
- * goes back for review, never through. */
+ * the revision it was offered for, its bytes, its time or the connector it
+ * leaves through. `now` is the server's clock: a preview whose approved
+ * time is already behind it goes back for review, never through. */
 export function validateScheduledSendPreview(
   preview: ScheduledSendPreview,
   revision: DraftRevision,
   approval: { approvalId: string; ruleEvidence: RuleEvidence[] },
+  now?: number,
 ): PreviewCheck {
   if (preview.revisionId !== revision.id || preview.revision !== revision.revision || preview.digest !== revision.digest) {
     return { ok: false, reason: "revision-changed", review: true };
   }
   if (preview.approvalId !== approval.approvalId) return { ok: false, reason: "approval-not-for-this-revision", review: true };
-  if (canonical(preview.draft) !== canonical(revision.draft)) return { ok: false, reason: "draft-changed", review: true };
-  if (canonical(preview.time) !== canonical(revision.time)) return { ok: false, reason: "time-changed", review: true };
+  if (now !== undefined && revision.time.at < now) return { ok: false, reason: "time-past", review: true };
+  if (canonicalJson(preview.draft) !== canonicalJson(revision.draft)) return { ok: false, reason: "draft-changed", review: true };
+  if (canonicalJson(preview.time) !== canonicalJson(revision.time)) return { ok: false, reason: "time-changed", review: true };
+  if (
+    canonicalJson(preview.connector) !== canonicalJson(revision.connector) ||
+    canonicalJson(preview.account) !== canonicalJson(revision.account)
+  ) {
+    return { ok: false, reason: "connector-changed", review: true };
+  }
   return { ok: true };
 }
 
@@ -399,7 +454,8 @@ export interface ScheduledSendReceipt {
    * says nothing about reading or final delivery. */
   says: "scheduled" | "leaving" | "accepted" | "stopped" | "failed" | "unconfirmed";
   /** Whether the message arrived at every address, from the record only.
-   * "unconfirmed" never reads as "nothing left". */
+   * "unconfirmed" never reads as "nothing left"; "none" reads as nothing
+   * left, and only when the record proves it. */
   deliverySays: "none" | "confirmed" | "partial" | "unconfirmed";
   /** Addresses that already received it (a partial acceptance). */
   delivered?: string[];
@@ -423,6 +479,8 @@ export type ScheduledSendRecord = {
   connector: EmailConnector;
   state: ScheduledSendState;
   scheduledAt: number;
+  /** The dispatch attempt, persisted with the claim: when it is absent the
+   * send never left the record. */
   attempt?: string;
   sentAt?: number;
   cancelledAt?: number;
@@ -462,6 +520,9 @@ export function receiptOf(record: ScheduledSendRecord): ScheduledSendReceipt {
     case "cancelled":
       return { ...base, says: "stopped", deliverySays: "none", canCancel: false, canEdit: true };
     case "failed": {
+      // no attempt: the send never left, the person is told so, not asked
+      // to go verify a send that never happened
+      if (!record.attempt) return { ...base, says: "failed", deliverySays: "none", canCancel: false, canEdit: true };
       const partial = (record.delivered?.length ?? 0) > 0;
       return {
         ...base,
@@ -477,14 +538,15 @@ export function receiptOf(record: ScheduledSendRecord): ScheduledSendReceipt {
 /** One journal event: creation, approval, cancellation, replacement,
  * claim, rejection and result, each with actor, UTC time and opaque ids.
  * Bodies, addresses and preference text never enter a log: the detail is
- * reduced to the revision digest, the approval id and the rule decision. */
+ * reduced to the revision digest, the approval id and the rule decision,
+ * and a reason never carries an address or a subject word. */
 export type JournalEvent = "created" | "approved" | "cancelled" | "replaced" | "claimed" | "rejected" | "result";
 
 export interface JournalLine {
   event: JournalEvent;
   id: string;
   revision: string;
-  digest: string;
+  digest?: string;
   at: number;
   actor: string;
   /** The sanitized reason, at most JOURNAL_REASON_MAX characters. */
@@ -493,6 +555,27 @@ export interface JournalLine {
 }
 
 export const JOURNAL_REASON_MAX = 200;
+
+/** A reason with every address and every recipient name taken out: an
+ * address, an `Ada <ada@acme.test>` pair and each word of a recipient's
+ * name become `[redacted]`; a word inside another word is left alone. The
+ * names are the record's own recipient words, whatever the detail held. */
+function sanitizedReason(reason: string, words: Iterable<string>): string | undefined {
+  const cleaned = reason.replace(/\s+/g, " ").trim();
+  // the whole angle-bracket form goes, name and address together; a bare
+  // address goes alone
+  const without = cleaned
+    .replace(/<[^<>]*@[^<>]*>/g, "[redacted]")
+    .replace(/[^\s<>"[\],;:]*@[^\s<>"[\],;:]*/g, "[redacted]");
+  let text = without;
+  for (const word of new Set(words)) {
+    if (word.length < 2) continue;
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu"), "[redacted]");
+  }
+  const trimmed = text.trim().slice(0, JOURNAL_REASON_MAX);
+  return trimmed || undefined;
+}
 
 export function journalLineOf(input: {
   event: JournalEvent;
@@ -506,7 +589,7 @@ export function journalLineOf(input: {
   /** Anything else about the record: kept out of the line. */
   detail?: Record<string, unknown>;
 }): JournalLine {
-  const reason = input.reason ? String(input.reason).replace(/\s+/g, " ").trim().slice(0, JOURNAL_REASON_MAX) : undefined;
+  const reason = input.reason ? sanitizedReason(String(input.reason), recipientWords(input.detail)) : undefined;
   return {
     event: input.event,
     id: input.id,
@@ -517,6 +600,32 @@ export function journalLineOf(input: {
     ...(reason ? { reason } : {}),
     ...(input.approvalId !== undefined ? { approvalId: input.approvalId } : {}),
   };
+}
+
+/** Every word of the record's own recipients, plain or in a display name:
+ * words a reason must not carry either (the provider's refusal often
+ * quotes them). */
+function recipientWords(detail: Record<string, unknown> | undefined): string[] {
+  const words: string[] = [];
+  const collect = (value: unknown): void => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) collect(item);
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if (record.role === "to" || record.role === "cc" || record.role === "bcc") {
+      const address = typeof record.address === "string" ? record.address : "";
+      const name = /<([^<>]+)>/.exec(address)?.[1];
+      const forms = [...(name ? [name] : []), address.split("@")[0] ?? ""];
+      for (const form of forms) {
+        for (const part of form.split(/[^\p{L}\p{N}]+/u)) if (part.length >= 2) words.push(part);
+      }
+    }
+    for (const item of Object.values(record)) collect(item);
+  };
+  collect(detail);
+  return words;
 }
 
 /** The exact envelope the adapter sends, every role and the exact bytes. */
@@ -545,16 +654,24 @@ export interface SendDispatch {
   /** The attempt id persisted with the claim. */
   attempt: string;
   connector: EmailConnector;
+  /** The account the revision was approved with. */
+  account: SendAccount;
   envelope: SendEnvelope;
   attachments: AttachmentReference[];
 }
 
-/** Whether the dispatch is still the approved revision, byte for byte. */
-export function acceptsDispatch(dispatch: SendDispatch, revision: DraftRevision): boolean {
+/** Whether the dispatch is still the approved revision, byte for byte, and
+ * still inside its time. `now` is the server's clock: a dispatch of a time
+ * already behind it is refused, so an approved instant is checked at every
+ * claim, not only when the revision was built. */
+export function acceptsDispatch(dispatch: SendDispatch, revision: DraftRevision, now?: number): boolean {
+  if (now !== undefined && revision.time.at < now) return false;
   return (
     dispatch.id === revision.id &&
     dispatch.revision === revision.revision &&
-    canonical(dispatch.envelope) === canonical(envelopeOf(revision.draft)) &&
-    canonical(dispatch.attachments) === canonical(revision.draft.attachments ?? [])
+    canonicalJson(dispatch.connector) === canonicalJson(revision.connector) &&
+    canonicalJson(dispatch.account) === canonicalJson(revision.account) &&
+    canonicalJson(dispatch.envelope) === canonicalJson(envelopeOf(revision.draft)) &&
+    canonicalJson(dispatch.attachments) === canonicalJson(revision.draft.attachments ?? [])
   );
 }

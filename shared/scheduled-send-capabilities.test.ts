@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  SCHEDULED_SEND_ADAPTER_VERSION,
   connectorSendCapabilities,
   scheduledSendConnectorTable,
+  SCHEDULED_SEND_ADAPTER_VERSION,
   SEND_ADAPTER_KINDS,
 } from "./scheduled-send-capabilities.ts";
 
@@ -13,9 +13,12 @@ describe("the send adapter inventory", () => {
     expect(SCHEDULED_SEND_ADAPTER_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("reads the server's own mail as a scheduled send can use it", () => {
+  it("reads the server's own mail as a send it can carry, with no adapter until lot 4", () => {
+    // the reason of the test: `scheduled` read true although no adapter
+    // exists before lot 4; the inventory now reads adapters that are ready
     const row = connectorSendCapabilities({ kind: "smtp", label: "Server mail" });
-    expect(row).toMatchObject({ kind: "server-mail", sends: true, scheduled: true });
+    expect(row).toMatchObject({ kind: "server-mail", sends: true, scheduled: false });
+    expect(row.why).toContain("adapter");
     expect(row.limits?.attachments).toBe(false);
     expect(row.limits?.formatting).toBe(false);
     expect(row.limits?.partialSends).toBe(true);
@@ -53,13 +56,25 @@ describe("the send adapter inventory", () => {
   });
 
   it("lists an engine connector once, read as the mail send it is", () => {
+    // the reason of the test: a calendar tool read `sends: true` next to
+    // the reason "this tool does not send"; a named write now agrees
     const table = scheduledSendConnectorTable({
       tools: ["mcp__claude_ai_Microsoft_365__send_email", "mcp__claude_ai_Google_Calendar__create_event"],
     });
     expect(table.map((row) => `${row.kind}:${row.sends}:${row.why ?? ""}`)).toEqual([
       "connector-mail:true:no adapter yet: the send leaves through the bot's own turn, which cannot be held overnight",
-      "app-message:true:this tool does not send",
+      "connector-mail:true:calendar-invite: no adapter yet: the send leaves through the bot's own turn, which cannot be held overnight",
     ]);
+  });
+
+  it("reads a tool that is not a send as one that sends nothing", () => {
+    const row = connectorSendCapabilities({ tool: "mcp__claude_ai_Google_Drive__search_files" });
+    expect(row.sends).toBe(false);
+    expect(row.why).toBe("this tool does not send");
+    // a named write that is not a send says what it is, never a false reason
+    const calendar = connectorSendCapabilities({ tool: "mcp__claude_ai_Microsoft_365__create_event" });
+    expect(calendar.sends).toBe(true);
+    expect(calendar.why?.startsWith("calendar-invite:")).toBe(true);
   });
 
   it("lists one row per connector of a bot, in a stable order", () => {
@@ -88,10 +103,10 @@ describe("the send adapter inventory", () => {
       device: { platform: "darwin", identityKind: "solo" },
     });
     const byKind = new Map(table.map((row) => [row.kind, row]));
-    expect(byKind.get("server-mail")?.scheduled).toBe(true);
+    expect(byKind.get("server-mail")?.scheduled).toBe(false);
     expect(byKind.get("connector-mail")?.scheduled).toBe(false);
     expect(byKind.get("device-message")?.scheduled).toBe(false);
     // the inventory never promises what the adapters do not do yet
-    expect(table.filter((row) => row.scheduled)).toHaveLength(1);
+    expect(table.filter((row) => row.scheduled)).toHaveLength(0);
   });
 });

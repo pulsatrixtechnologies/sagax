@@ -17,6 +17,11 @@ import { isMessageSendTool, isOutboundTool } from "./outbound.ts";
  * adapter version it was approved against. */
 export const SCHEDULED_SEND_ADAPTER_VERSION = "1.0.0";
 
+/** The adapter kinds an adapter exists for today: nothing, until lot 4
+ * builds the adapters. The inventory never promises what the adapters do
+ * not do yet, so `scheduled` is read from this set, never per row. */
+export const SEND_ADAPTERS_READY: readonly SendAdapterKind[] = [];
+
 /** The paths a send leaves through. One adapter per kind; a kind with no
  * adapter yet says so. */
 export const SEND_ADAPTER_KINDS = ["server-mail", "connector-mail", "app-message", "device-message"] as const;
@@ -46,8 +51,8 @@ export interface SendCapabilityRow {
   kind: SendAdapterKind;
   /** Whether this connector sends at all. */
   sends: boolean;
-  /** Whether a scheduled send can use it today: an adapter exists and its
-   * contract is proven. One row only today (the server's own mail). */
+  /** Whether a scheduled send can use it today: an adapter exists for its
+   * kind (`SEND_ADAPTERS_READY`) and its contract is proven. */
   scheduled: boolean;
   /** The adapter version a scheduled send would be recorded against. */
   adapterVersion: string;
@@ -70,6 +75,7 @@ export type SendCapabilityInput =
   | { tool: string };
 
 const NO_ADAPTER = "no adapter yet: the send leaves through the bot's own turn, which cannot be held overnight";
+const NOT_MAIL = "not a mail connector";
 
 /** What one connector can carry today. */
 export function connectorSendCapabilities(input: SendCapabilityInput): SendCapabilityRow {
@@ -79,10 +85,11 @@ export function connectorSendCapabilities(input: SendCapabilityInput): SendCapab
       label: input.label,
       kind: "server-mail",
       sends: true,
-      scheduled: true,
+      scheduled: SEND_ADAPTERS_READY.includes("server-mail"),
       adapterVersion: SCHEDULED_SEND_ADAPTER_VERSION,
       // the server's mailer passes text and addressing fields only
       limits: { attachments: false, formatting: false, partialSends: true, idempotency: false },
+      ...(SEND_ADAPTERS_READY.includes("server-mail") ? {} : { why: NO_ADAPTER }),
     };
   }
   if (input.kind === "device") {
@@ -92,7 +99,7 @@ export function connectorSendCapabilities(input: SendCapabilityInput): SendCapab
       label: input.label,
       kind: "device-message",
       sends: allowed.ok,
-      scheduled: false,
+      scheduled: SEND_ADAPTERS_READY.includes("device-message"),
       adapterVersion: SCHEDULED_SEND_ADAPTER_VERSION,
       ...(allowed.ok ? { need: { deviceOnline: true }, why: NO_ADAPTER } : { why: allowed.reason }),
     };
@@ -106,25 +113,31 @@ export function connectorSendCapabilities(input: SendCapabilityInput): SendCapab
       label: input.label,
       kind,
       sends: mail,
-      scheduled: false,
+      scheduled: mail && SEND_ADAPTERS_READY.includes(kind),
       adapterVersion: SCHEDULED_SEND_ADAPTER_VERSION,
-      ...(mail ? (kind === "device-message" ? { need: { deviceOnline: true }, why: NO_ADAPTER } : { why: NO_ADAPTER }) : { why: "not a mail connector" }),
+      ...(mail ? (kind === "device-message" ? { need: { deviceOnline: true }, why: NO_ADAPTER } : { why: NO_ADAPTER }) : { why: NOT_MAIL }),
     };
   }
-  return { label: input.label, kind: "connector-mail", sends: false, scheduled: false, adapterVersion: SCHEDULED_SEND_ADAPTER_VERSION, why: "not a mail connector" };
+  // an unreachable kind above: the exhaustiveness case, read as a mail
+  // connector that is not one
+  return { label: (input as { label?: string }).label ?? "", kind: "connector-mail", sends: false, scheduled: false, adapterVersion: SCHEDULED_SEND_ADAPTER_VERSION, why: NOT_MAIL };
 }
 
 /** What one tool of a connector can carry: a mail send, a plain message
  * send of a connected app, or nothing. */
 function toolCapabilities(tool: string): SendCapabilityRow {
-  const mail = connectorWriteKind(tool) === "mail-send";
+  const write = connectorWriteKind(tool);
+  const mail = write === "mail-send";
   // an engine connector's known outward action (a calendar invite) sends
   // something; a write the kinds do not name is not evidence of a send
-  const sends = mail || isOutboundTool(tool);
-  const base = { sends, adapterVersion: SCHEDULED_SEND_ADAPTER_VERSION, scheduled: false };
-  if (mail) return { ...base, label: tool, kind: "connector-mail", why: NO_ADAPTER };
-  if (isMessageSendTool(tool)) return { ...base, label: tool, kind: "app-message", why: NO_ADAPTER };
-  return { ...base, label: tool, kind: "app-message", why: "this tool does not send" };
+  const sends = mail || write === "calendar-invite" || isOutboundTool(tool);
+  const base = { label: tool, sends, adapterVersion: SCHEDULED_SEND_ADAPTER_VERSION, scheduled: false };
+  if (mail) return { ...base, kind: "connector-mail", why: NO_ADAPTER };
+  // a named write that is not a mail send: the reason names the write, so
+  // `sends` never sits next to "this tool does not send"
+  if (write === "calendar-invite") return { ...base, kind: "connector-mail", why: `${write}: ${NO_ADAPTER}` };
+  if (isMessageSendTool(tool)) return { ...base, kind: "app-message", why: NO_ADAPTER };
+  return { ...base, kind: "app-message", why: "this tool does not send" };
 }
 
 /** Every connector a bot or a person has that could send, one row each, in

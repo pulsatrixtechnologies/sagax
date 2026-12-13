@@ -2,21 +2,24 @@ import { describe, expect, it } from "vitest";
 
 import { zonedParts } from "./zoned-time.ts";
 
+import type { ScheduledSendRecord } from "./scheduled-send.ts";
+import { normalizeDraftForSend, type EmailDraftToSend } from "./email-draft-send.ts";
 import {
-  SCHEDULED_SEND_CONTRACT_VERSION,
   acceptsDispatch,
   attachmentReferenceOf,
   digestRevision,
+  draftContentOf,
   draftRevisionOf,
   envelopeOf,
   journalLineOf,
   receiptOf,
   scheduledSendPreviewOf,
+  SCHEDULED_SEND_CONTRACT_VERSION,
   validateScheduledSendPreview,
 } from "./scheduled-send.ts";
 
 // Neutral fixture: one plain email draft, one approved time.
-const DRAFT = {
+const DRAFT: EmailDraftToSend = {
   to: ["ada@acme.test"],
   cc: [],
   bcc: [],
@@ -32,6 +35,7 @@ function approved() {
     id: "ss-1",
     source: SOURCE,
     connector: { kind: "smtp", label: "Server mail" },
+    account: { id: "acct-server", label: "Server mail" },
     draft: DRAFT,
     time: { wall: "2026-12-15T09:00:00", timeZone: "America/Toronto", offsetMinutes: -300, at: APPROVED_AT },
     approvedBy: "person-ada",
@@ -52,6 +56,16 @@ describe("the draft revision", () => {
     expect(first.revision.contractVersion).toBe(SCHEDULED_SEND_CONTRACT_VERSION);
   });
 
+  it("recomputes the stored record's digest to its own stored digest", () => {
+    // the approval is for one exact draft at one exact time: the record must
+    // verify against its own stored digest, not against another recompute
+    const { revision } = approved();
+    expect(digestRevision(revision)).toBe(revision.digest);
+    // and a record rebuilt from the same content keeps the same send id
+    const rebuilt = draftRevisionOf({ ...revision });
+    expect(rebuilt.id).toBe(revision.id);
+  });
+
   it("turns one byte of the draft into another revision to approve", () => {
     const base = approved();
     for (const content of [
@@ -66,9 +80,14 @@ describe("the draft revision", () => {
       expect(next.digest).not.toBe(base.revision.digest);
       expect(next.revision).not.toBe(base.revision.revision);
     }
-    // an address that only changes case is the same approved address
-    expect(draftRevisionOf({ ...base.revision, id: "ss-1", draft: { ...base.revision.draft, recipients: [{ role: "to", address: "ada@acme.test" }] } }).digest)
-      .toBe(base.revision.digest);
+    // a display name around the same address is the same approved address,
+    // read by the draft's own reader (the recipients branch keeps roles)
+    expect(
+      draftContentOf({ to: ["Ada <ada@acme.test>"], cc: [], bcc: [], subject: base.revision.draft.subject, body: base.revision.draft.body }).recipients,
+    ).toEqual(base.revision.draft.recipients);
+    // a different local part is another recipient to approve
+    expect(draftRevisionOf({ ...base.revision, id: "ss-1", draft: { ...base.revision.draft, recipients: [{ role: "to", address: "alan@acme.test" }] } }).digest)
+      .not.toBe(base.revision.digest);
   });
 
   it("turns a changed time into another revision to approve", () => {
@@ -96,7 +115,7 @@ describe("the draft revision", () => {
     const back = JSON.parse(JSON.stringify(revision)) as typeof revision;
     expect(back).toEqual(revision);
     // a record read back still recomputes to its approved digest
-    expect(digestRevision(back)).toBe(digestRevision(revision));
+    expect(digestRevision(back)).toBe(revision.digest);
     expect(back.revision).toBe(revision.revision);
   });
 });
@@ -106,7 +125,7 @@ describe("the preview the person approves", () => {
     const withRoles = draftRevisionOf({
       ...approved().revision,
       id: "ss-1",
-      draft: { ...DRAFT, to: ["ada@acme.test"], cc: ["sam@acme.test"], bcc: ["bo@acme.test"] },
+      draft: { ...DRAFT, cc: ["sam@acme.test"], bcc: ["bo@acme.test"] } satisfies EmailDraftToSend,
     });
     expect(withRoles.draft.recipients.map((row) => `${row.role}:${row.address}`)).toEqual([
       "to:ada@acme.test",
@@ -114,6 +133,19 @@ describe("the preview the person approves", () => {
       "bcc:bo@acme.test",
     ]);
     expect(draftRevisionOf({ ...withRoles, id: "ss-1", draft: { ...withRoles.draft, recipients: withRoles.draft.recipients.filter((row) => row.role !== "bcc") } }).draft.recipients).toHaveLength(2);
+  });
+
+  it("approves one exact draft, at one exact time, through one connector and account", () => {
+    const { revision } = approved();
+    // the approval reads the identity, not the approval moment
+    const laterApproval = draftRevisionOf({ ...revision, id: "ss-1", approvedAt: APPROVED_AT });
+    expect(laterApproval.revision).toBe(revision.revision);
+    expect(laterApproval.digest).toBe(revision.digest);
+    // the connector is part of what is approved
+    expect(draftRevisionOf({ ...revision, id: "ss-1", connector: { kind: "bot", label: "Outlook", id: "outlook" } }).revision).not.toBe(revision.revision);
+    // so is the account it leaves through
+    expect(draftRevisionOf({ ...revision, id: "ss-1", account: { id: "acct-ada", label: "Ada at work" } }).revision).not.toBe(revision.revision);
+    expect(draftRevisionOf({ ...revision, id: "ss-1", account: { id: "acct-sam", label: "Sam at work" } }).digest).not.toBe(revision.digest);
   });
 
   it("validates a preview whose bytes and time match, and refuses a stale one", () => {
@@ -152,6 +184,62 @@ describe("the preview the person approves", () => {
       approval,
     );
     expect(wrongRecipient).toEqual({ ok: false, reason: "draft-changed", review: true });
+
+    // the connector and the account are part of what is approved: a preview
+    // that would leave through another connector or account is stale
+    expect(
+      validateScheduledSendPreview({ ...preview, connector: { kind: "bot", label: "Outlook", id: "outlook" } }, revision, approval),
+    ).toEqual({ ok: false, reason: "connector-changed", review: true });
+    const withAccount = draftRevisionOf({ ...revision, id: "ss-1", account: { id: "acct-ada", label: "Ada at work" } });
+    const accountApproval = { approvalId: "appr-acct", ruleEvidence: approval.ruleEvidence };
+    const accountPreview = scheduledSendPreviewOf({ ...withAccount, approvalId: accountApproval.approvalId });
+    expect(validateScheduledSendPreview(accountPreview, withAccount, accountApproval)).toEqual({ ok: true });
+    expect(
+      validateScheduledSendPreview({ ...accountPreview, account: { id: "acct-sam", label: "Sam at work" } }, withAccount, accountApproval),
+    ).toEqual({ ok: false, reason: "connector-changed", review: true });
+    expect(
+      validateScheduledSendPreview(
+        { ...accountPreview, account: { ...accountPreview.account, label: "Ada (old label)" } },
+        withAccount,
+        accountApproval,
+      ),
+    ).toEqual({ ok: false, reason: "connector-changed", review: true });
+  });
+
+  it("refuses a dispatch that would leave through another connector or account", () => {
+    const revision = draftRevisionOf({ ...approved().revision, id: "ss-1", account: { id: "acct-ada", label: "Ada at work" } });
+    const dispatch = {
+      id: revision.id,
+      revision: revision.revision,
+      attempt: "attempt-1",
+      connector: revision.connector,
+      account: revision.account,
+      envelope: envelopeOf(revision.draft),
+      attachments: revision.draft.attachments ?? [],
+    };
+    expect(acceptsDispatch(dispatch, revision)).toBe(true);
+    expect(acceptsDispatch({ ...dispatch, connector: { kind: "bot", label: "Outlook", id: "outlook" } }, revision)).toBe(false);
+    expect(acceptsDispatch({ ...dispatch, account: { id: "acct-sam", label: "Sam at work" } }, revision)).toBe(false);
+    expect(acceptsDispatch({ ...dispatch, account: { ...revision.account, label: "Ada (old label)" } }, revision)).toBe(false);
+    // the approved account is what the revision carries, unchanged
+    expect(acceptsDispatch(dispatch, draftRevisionOf({ ...revision, id: "ss-1", account: { id: "acct-ada", label: "Ada at work" } }))).toBe(true);
+  });
+
+  it("refuses a preview or a dispatch after its time is past", () => {
+    const { revision, approval } = approved();
+    const preview = scheduledSendPreviewOf({ ...revision, approvalId: approval.approvalId, ruleEvidence: approval.ruleEvidence });
+    expect(validateScheduledSendPreview(preview, revision, approval, APPROVED_AT + 1)).toEqual({ ok: false, reason: "time-past", review: true });
+    const dispatch = {
+      id: revision.id,
+      revision: revision.revision,
+      attempt: "attempt-1",
+      connector: revision.connector,
+      account: revision.account,
+      envelope: envelopeOf(revision.draft),
+      attachments: [],
+    };
+    expect(acceptsDispatch(dispatch, revision, APPROVED_AT)).toBe(true);
+    expect(acceptsDispatch(dispatch, revision, APPROVED_AT + 60_000)).toBe(false);
   });
 
   it("repeated submission of one approval returns the same revision id", () => {
@@ -174,6 +262,20 @@ describe("the approved time", () => {
       approvedAt: APPROVED_AT,
       time: { wall: "2026-12-15T08:59:00", timeZone: "America/Toronto", offsetMinutes: -300, at: APPROVED_AT - 60_000 },
     })).toThrow(/future/);
+  });
+
+  it("accepts the zones the runtime knows, not only the shaped ones", () => {
+    // one copy of the zone check: the same rule that reads the quiet-hours
+    // zone ("Japan", "GMT", "UTC" are zones like any other)
+    const base = approved().revision;
+    const pick = (timeZone: string, offsetMinutes: number) => {
+      const wall = "2026-12-15T09:00:00";
+      const at = Date.parse("2026-12-15T09:00:00.000Z") - offsetMinutes * 60_000;
+      return draftRevisionOf({ ...base, id: "ss-1", approvedAt: Date.parse("2026-10-01T00:00:00.000Z"), time: { wall, timeZone, offsetMinutes, at } });
+    };
+    expect(pick("Japan", 540).time.at).toBe(Date.parse("2026-12-15T00:00:00.000Z"));
+    expect(pick("GMT", 0).time.at).toBe(Date.parse("2026-12-15T09:00:00.000Z"));
+    expect(() => pick("Mars/Olympus_Mars", 60)).toThrow(/zone/);
   });
 
   it("refuses a time without seconds, with an unknown zone or a wrong offset", () => {
@@ -229,50 +331,76 @@ describe("the approved time", () => {
 
 describe("the receipt", () => {
   it("projects each state from the committed record", () => {
+    // the reason of the test: the receipt test passed `at`, `reason` and
+    // `deliverySays`, which no record carries; it now passes the real
+    // record shape the server commits
     const { revision } = approved();
-    const base = {
+    const record = (patch: Partial<ScheduledSendRecord>): ScheduledSendRecord => ({
       id: revision.id,
       revision: revision.revision,
       digest: revision.digest,
       connector: revision.connector,
-      at: APPROVED_AT,
-    };
-    const receipt = (record: Record<string, unknown>) => receiptOf({ ...base, ...record });
-    expect(receipt({ state: "scheduled" })).toMatchObject({ state: "scheduled", canCancel: true, canEdit: true });
-    expect(receipt({ state: "leaving" })).toMatchObject({ state: "leaving", canCancel: false });
-    expect(receipt({ state: "sent", sentAt: APPROVED_AT + 60_000, providerReceiptId: "ext-1" })).toMatchObject({
-      state: "sent",
-      says: "accepted",
-      deliverySays: "unconfirmed",
-      providerReceiptId: "ext-1",
+      state: "scheduled",
+      scheduledAt: APPROVED_AT,
+      ...patch,
     });
-    expect(receipt({ state: "cancelled", cancelledBy: "person-ada", cancelledAt: APPROVED_AT + 1000 })).toMatchObject({
-      state: "cancelled",
-      says: "stopped",
-    });
-    expect(receipt({ state: "failed", reason: "missed-time", deliverySays: "unconfirmed" })).toMatchObject({ state: "failed" });
-    expect(receipt({ state: "failed", reason: "partial", delivered: ["ada@acme.test"] })).toMatchObject({
+    expect(receiptOf(record({}))).toMatchObject({ state: "scheduled", says: "scheduled", canCancel: true, canEdit: true });
+    expect(receiptOf(record({ state: "leaving" }))).toMatchObject({ state: "leaving", says: "leaving", canCancel: false });
+    expect(
+      receiptOf(record({ state: "sent", sentAt: APPROVED_AT + 60_000, providerReceiptId: "ext-1" })),
+    ).toMatchObject({ state: "sent", says: "accepted", deliverySays: "unconfirmed", providerReceiptId: "ext-1" });
+    expect(
+      receiptOf(record({ state: "sent", sentAt: APPROVED_AT + 60_000, deliveryConfirmed: true })),
+    ).toMatchObject({ state: "sent", says: "accepted", deliverySays: "confirmed" });
+    expect(
+      receiptOf(record({ state: "cancelled", cancelledBy: "person-ada", cancelledAt: APPROVED_AT + 1000 })),
+    ).toMatchObject({ state: "cancelled", says: "stopped", canEdit: true });
+    expect(receiptOf(record({ state: "failed", failureReason: "missed-time" }))).toMatchObject({
       state: "failed",
-      delivered: ["ada@acme.test"],
-      deliverySays: "partial",
+      says: "failed",
+      deliverySays: "none",
     });
+    // some addresses took it: the send left, so the record says so
+    expect(
+      receiptOf(record({ state: "failed", attempt: "attempt-1", failureReason: "provider-rejected", delivered: ["ada@acme.test"] })),
+    ).toMatchObject({ state: "failed", says: "failed", delivered: ["ada@acme.test"], deliverySays: "partial" });
+    // a failure after the send was taken and its end unknown reads unconfirmed
+    expect(
+      receiptOf(record({ state: "failed", attempt: "attempt-1", failureReason: "connection-lost" })),
+    ).toMatchObject({ state: "failed", says: "unconfirmed", deliverySays: "unconfirmed", canEdit: true });
   });
 
   it("keeps the body, the addresses and the preference text out of the journal", () => {
     const { revision } = approved();
     const journal = journalLineOf({
-      event: "claim",
+      event: "claimed",
       id: revision.id,
       revision: revision.revision,
       at: APPROVED_AT,
       actor: "person-ada",
-      detail: { draft: revision.draft, reason: "ada@acme.test wants the recap" },
+      detail: { draft: revision.draft, approvalId: "appr-1" },
     });
     const text = JSON.stringify(journal);
     expect(text).not.toContain("Hi Ada");
     expect(text).not.toContain("ada@acme.test");
     expect(text).not.toContain("wants the recap");
     expect(text).toContain(revision.revision);
+    // a reason never carries an address, and never a recipient's name
+    const rejected = journalLineOf({
+      event: "rejected",
+      id: revision.id,
+      revision: revision.revision,
+      at: APPROVED_AT + 1,
+      actor: "system",
+      reason: "provider refused ada@acme.test, Ada: the mail was not delivered",
+      // the record's own recipients: their words stay out too, any case
+      detail: { draft: revision.draft },
+    });
+    expect(rejected.reason).toContain("provider refused");
+    expect(rejected.reason).not.toContain("ada@acme.test");
+    expect(rejected.reason).not.toContain("Ada");
+    expect(rejected.reason).toContain("[redacted]");
+    expect(rejected.reason!.length).toBeLessThanOrEqual(200);
   });
 
   it("keeps the approval, not the body, when the receipt is logged", () => {
@@ -300,12 +428,36 @@ describe("the send adapter contract", () => {
       revision: revision.revision,
       attempt: "attempt-1",
       connector: revision.connector,
+      account: revision.account,
       envelope: envelopeOf(revision.draft),
       attachments: revision.draft.attachments ?? [],
     };
+    // no clock: past the approved instant the dispatch is no longer accepted
+    expect(acceptsDispatch(dispatch, revision, APPROVED_AT)).toBe(true);
     expect(acceptsDispatch(dispatch, revision)).toBe(true);
     expect(acceptsDispatch({ ...dispatch, revision: "r1111111" }, revision)).toBe(false);
     expect(acceptsDispatch({ ...dispatch, envelope: { ...dispatch.envelope, subject: "Other" } }, revision)).toBe(false);
+  });
+
+  it("reads the recipients of a draft the draft card holds, and folds its line endings", () => {
+    // no copy of the address reader: the draft's own normalizer is what
+    // produces these lists, so a stored record keeps its recipient roles
+    const normalized = normalizeDraftForSend({
+      to: ["ada@acme.test"],
+      cc: ["Sam <sam@acme.test>"],
+      bcc: [],
+      subject: "Quarterly recap",
+      body: "Hi Ada,\r\nhere is the recap.\r\nNimbus",
+    });
+    if (!("draft" in normalized)) throw new Error("the fixture must normalize");
+    const content = draftContentOf(normalized.draft);
+    expect(content.recipients).toEqual([
+      { role: "to", address: "ada@acme.test" },
+      { role: "cc", address: "sam@acme.test" },
+    ]);
+    expect(content.body).toBe("Hi Ada,\nhere is the recap.\nNimbus");
+    // a draft with no recipient at all is refused, by the draft's own rules
+    expect(() => draftContentOf({ ...normalized.draft, to: [], cc: [], bcc: [] })).toThrow(/recipient|to needs/);
   });
 
   it("carries the envelope with every role and every attachment reference", () => {
@@ -315,10 +467,8 @@ describe("the send adapter contract", () => {
         ...DRAFT,
         cc: ["sam@acme.test"],
         bcc: ["bo@acme.test"],
-        attachments: [
-          { name: "recap.pdf", type: "application/pdf", size: 2048, ref: "files/recap.pdf", sha256: "a".repeat(64) },
-        ],
       },
+      attachments: [{ name: "recap.pdf", type: "application/pdf", size: 2048, ref: "files/recap.pdf", sha256: "a".repeat(64) }],
     });
     expect(envelopeOf(withMail.draft)).toEqual({
       to: ["ada@acme.test"],

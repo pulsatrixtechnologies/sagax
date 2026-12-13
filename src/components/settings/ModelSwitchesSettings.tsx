@@ -25,7 +25,7 @@ import { canEditConfig } from "@/lib/viewer";
 import type { HarnessPlace } from "../../../shared/harness-matrix";
 import { isComputerModel, providerOfInstance } from "../../../shared/model-provider";
 import { modelKeys, modelOffer, modelOfferAcross, switchedModelKeys, type ModelSwitches } from "../../../shared/offered-models";
-import { cleanSummaryModel, providerSummaryChoice, summaryChoiceOnList, type SummaryListRow, type SummaryModel } from "../../../shared/summary-choice";
+import { cleanSummaryModel, providerSummaryChoice, summaryCatalogWriters, summaryChoiceOnList, type SummaryListRow, type SummaryModel } from "../../../shared/summary-choice";
 import { providerCatalog, type CatalogEngine, type CatalogProviderKind } from "../../../shared/provider-catalog";
 import { engineReady } from "../EngineLibrary";
 import { ShowMoreFold } from "../ShowMoreFold";
@@ -36,11 +36,13 @@ export interface SummaryRow extends SummaryListRow {
   label: string;
 }
 
-/** Every model on the one provider list. Local models lead. */
-export function summaryRowsOf(instances: readonly { instanceId: string; models?: { options?: ReadonlyArray<{ id: string; label?: string; local?: boolean }> } }[]): SummaryRow[] {
+/** Every model on the one provider list that can write a summary. Local models lead. */
+export function summaryRowsOf(instances: readonly { instanceId: string; enabled?: boolean; canWrite?: boolean; models?: { options?: ReadonlyArray<{ id: string; label?: string; local?: boolean }> } }[]): SummaryRow[] {
+  const writers = new Set(summaryCatalogWriters(instances).map((row) => `${row.instanceId}/${row.model}`));
   const rows: SummaryRow[] = [];
   for (const instance of instances) {
     for (const option of instance.models?.options ?? []) {
+      if (!writers.has(`${instance.instanceId}/${option.id}`)) continue;
       rows.push({
         instanceId: instance.instanceId,
         model: option.id,

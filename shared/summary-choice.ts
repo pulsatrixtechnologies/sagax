@@ -31,6 +31,27 @@ export function orderSummaryList<T extends { local: boolean }>(rows: readonly T[
   return [...rows.filter((row) => row.local), ...rows.filter((row) => !row.local)];
 }
 
+/** Models on this catalog that can write a summary. An engine marked
+ * `canWrite: false` is left out. The offered list and the save check both
+ * use this, so a model that is shown is a model that can be saved. */
+export function summaryCatalogWriters<T extends { instanceId: string; enabled?: boolean; canWrite?: boolean; models?: { options?: ReadonlyArray<{ id?: string }> } }>(
+  catalog: readonly T[],
+): SummaryModel[] {
+  const seen = new Set<string>();
+  const out: SummaryModel[] = [];
+  for (const instance of catalog) {
+    if (instance.enabled === false || instance.canWrite === false) continue;
+    for (const option of instance.models?.options ?? []) {
+      if (typeof option?.id !== "string" || !option.id) continue;
+      const key = `${instance.instanceId}/${option.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ instanceId: instance.instanceId, model: option.id });
+    }
+  }
+  return out;
+}
+
 /** One list, local models first. A repeated model keeps its first row. */
 export function visibleSummaryRows<T extends SummaryListRow>(rows: readonly T[]): T[] {
   const seen = new Set<string>();

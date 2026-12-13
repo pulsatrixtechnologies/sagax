@@ -82,8 +82,13 @@ describe("summary tasks", () => {
   });
 
   it("does not save a listed engine that cannot write", () => {
+    const host = catalogHost({
+      write: (instanceId: string) => instanceId !== "desk",
+    });
+    const writers = modelsOnOwnerRows(host, null);
+    expect(writers).not.toContainEqual({ instanceId: "desk", model: "nimbus-local" });
     const { tasks: made, saved } = tasks({
-      offered: () => [{ instanceId: "desk", model: "nimbus-local" }],
+      offered: () => writers,
       instance: (instanceId) => ({ instanceId, enabled: true }),
     });
     const choice = { instanceId: "desk", model: "nimbus-local" };
@@ -121,6 +126,32 @@ describe("summary tasks", () => {
   });
 });
 
+function catalogHost(options: { write?: (instanceId: string) => boolean; overlay?: boolean; refused?: boolean } = {}) {
+  const write = options.write ?? (() => true);
+  return {
+    IDENTITY: { kind: "perspicax" },
+    cfg: { openaiCompatServers: [], instances: {} },
+    personalProviderInstances: { visible: () => true, get: () => undefined },
+    compatServerOwner: () => undefined,
+    compatServerVisible: () => true,
+    refusedModelsFor: (_person: string | null, instanceId: string) => options.refused && instanceId === "paid" ? new Set(["nimbus-refused"]) : new Set<string>(),
+    desktopLocalModels: {
+      overlay: (instances: Array<{ instanceId: string; models?: { default?: string; options?: Array<{ id: string }> } }>) => instances.map((instance) => {
+        if (!options.overlay || instance.instanceId !== "desk") return instance;
+        const models = instance.models ?? { options: [] };
+        return { ...instance, models: { ...models, options: [...(models.options ?? []), { id: "desk::nimbus-local" }] } };
+      }),
+    },
+    registry: {
+      instances: () => [
+        { instanceId: "paid", models: { default: "nimbus-chat", options: [{ id: "nimbus-chat" }, { id: "nimbus-refused" }] } },
+        { instanceId: "desk", models: { default: "nimbus-base", options: [{ id: "nimbus-local" }] } },
+      ],
+      get: (instanceId: string) => ({ instanceId, enabled: true, ...(write(instanceId) ? { generateText: async () => "ok" } : {}) }),
+    },
+  };
+}
+
 describe("models on the owner's visible rows", () => {
   it("leaves out a private server the owner does not see", () => {
     const host = {
@@ -143,5 +174,24 @@ describe("models on the owner's visible rows", () => {
     expect(modelsOnOwnerRows(host, "colleague")).toEqual([
       { instanceId: "compat-shared", model: "nimbus-shared" },
     ]);
+  });
+
+  it("offers and saves a local overlay model, and leaves a refused model out of that same list", () => {
+    const host = catalogHost({ overlay: true, refused: true });
+    const writers = modelsOnOwnerRows(host, "ada");
+    const overlay = { instanceId: "desk", model: "desk::nimbus-local" };
+    const refused = { instanceId: "paid", model: "nimbus-refused" };
+    expect(writers).toContainEqual(overlay);
+    expect(writers).not.toContainEqual(refused);
+    const { tasks: made, saved } = tasks({
+      kind: () => "perspicax",
+      offered: () => writers,
+      instance: (instanceId) => ({ instanceId, enabled: true, generateText: async () => "ok" }),
+    });
+    expect(made.route.refusal("ada", overlay)).toBeNull();
+    expect(made.route.refusal("ada", refused)).toBe("Choose a model from the provider list.");
+    made.route.save("ada", overlay);
+    made.route.save("ada", refused);
+    expect(saved).toEqual([{ owner: "ada", value: overlay }]);
   });
 });

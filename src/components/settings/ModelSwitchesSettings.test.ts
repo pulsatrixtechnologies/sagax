@@ -82,6 +82,11 @@ describe("Settings > Models > Active models", () => {
     expect(providerSummaryChoice(second, { instanceId: "desk", model: "nimbus-local" })).toMatchObject({ choice: null, refused: "second-picker" });
     expect(summaryToggle({ instanceId: "desk", model: "nimbus-local" }, { instanceId: "desk", model: "nimbus-local" })).toBeNull();
     expect(summaryToggle(null, { instanceId: "desk", model: "nimbus-local" })).toEqual({ instanceId: "desk", model: "nimbus-local" });
+    const marked = summaryRowsOf([
+      { instanceId: "desk", canWrite: true, models: { options: [{ id: "nimbus-local", label: "Nimbus", local: true }] } },
+      { instanceId: "pictures", canWrite: false, models: { options: [{ id: "nimbus-image", label: "Image" }] } },
+    ]);
+    expect(marked.map((row) => row.model)).toEqual(["nimbus-local"]);
   });
 
   it("switches every key of a model at once", () => {

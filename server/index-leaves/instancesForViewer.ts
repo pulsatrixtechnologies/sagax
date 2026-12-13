@@ -35,6 +35,44 @@ export function visibleProviderInstances<T extends { instanceId: string }>(host:
     });
 }
 
+function refusedSet(host: Host, person: string | null, instanceId: string): ReadonlySet<string> {
+  const refused = typeof host.refusedModelsFor === "function" ? host.refusedModelsFor(person, instanceId) : undefined;
+  if (!refused) return new Set();
+  return refused instanceof Set ? refused : new Set(refused);
+}
+
+/** The catalog one owner sees: visible rows, refused models removed, pi
+ * model servers and local overlay models added. The viewer list and the
+ * summary save check both start here. `piServers` is already loaded. */
+export function effectiveOwnerCatalog<T extends { instanceId: string; driverKind?: string; models?: { default?: string; options?: ReadonlyArray<{ id: string }> }; displayName?: string; snapshot?: { authenticated?: boolean } }>(
+  host: Host,
+  person: string | null,
+  described: readonly T[],
+  piServers: readonly unknown[],
+): T[] {
+  const instances = visibleProviderInstances(host, person, withoutRefusedModels(described as never, (instanceId) => refusedSet(host, person, instanceId)));
+  const withServers = (rows: T[]) => typeof host.overlayModelServers === "function" ? host.overlayModelServers(rows, piServers) : rows;
+  const withLocal = (rows: T[]) => host.desktopLocalModels?.overlay ? host.desktopLocalModels.overlay(rows, person) : rows;
+  if (host.IDENTITY?.kind !== "perspicax") return withLocal(withServers(instances));
+  // #2024: pi lists the viewer's model servers with their thinking levels
+  // #3085: pi offers only the providers the viewer's keys really pay for
+  const offered = typeof host.orgOfferedEngines === "function" ? host.orgOfferedEngines(instances, person) : instances;
+  const keyed = offered.map((instance: T) => instance.driverKind === "piAgent" && host.piKeyProviders
+    ? { ...instance, models: filterPiCatalogByProviders(instance.models, host.piKeyProviders.forViewer(person, instance)) }
+    : instance);
+  const served = withLocal(withServers(keyed));
+  // #4376: the name the person gave one of their accounts, wherever it shows to them
+  // M-20261129-085: an engine's sign-in state is the person's own verdict
+  const entries = person && host.myEngineAccess ? host.registry.entries() : [];
+  return served.map((instance: T) => {
+    const own = host.accountNames?.get(person, instance.instanceId);
+    const entry = entries.find((candidate: { instanceId: string }) => candidate.instanceId === instance.instanceId);
+    const authenticated = entry ? personSignInState(host.myEngineAccess(person, entry)) : undefined;
+    const named = own ? { ...instance, displayName: own } : instance;
+    return authenticated === undefined ? named : { ...named, snapshot: { ...named.snapshot, authenticated } };
+  });
+}
+
 export function createInstancesForViewer(getHost: () => Host): any {
 async function instancesForViewer(person: string | null) {
   const host = getHost();
@@ -47,32 +85,9 @@ async function instancesForViewer(person: string | null) {
   // their own key's account offers, before refusals and filters apply
   // the rows in the viewer's language (#5699 review 2, point 4)
   const described = host.viewerAccountModels ? await host.viewerAccountModels(person, await host.describeInstances(person)) : await host.describeInstances(person);
-  const instances = visibleProviderInstances(host, person, withoutRefusedModels(described, (instanceId) => host.refusedModelsFor(person, instanceId)));
-  // #2983: solo, pi lists the server's own model servers
-  if (host.IDENTITY.kind !== "perspicax") {
-    const served = host.overlayModelServers(instances, await host.piModelServersForViewer(null).catch(() => []));
-    return host.desktopLocalModels?.overlay(served, person) ?? served;
-  }
-  // #2024: pi lists the viewer's Perspicax model servers with their thinking levels
-  // #3085: pi offers only the providers the viewer's keys (or the
-  // organization's, when org-key serves them) really pay for
-  const keyed = host.orgOfferedEngines(instances, person).map((instance) => instance.driverKind === "piAgent"
-    ? { ...instance, models: filterPiCatalogByProviders(instance.models, host.piKeyProviders.forViewer(person, instance)) }
-    : instance);
-  const served = host.overlayModelServers(keyed, await host.piModelServersForViewer(person).catch(() => []));
-  // #4376: the name the person gave one of their accounts, wherever it shows to them
-  // M-20261129-085: the server's own sign-in serves no turn here
-  // (engine-credentials.ts): an engine's sign-in state is the person's own
-  // verdict, the one GET /api/me/engines words, so Providers and the model
-  // menu never disagree (a manager reads `authenticated`; a member's copy drops it)
-  const entries = person && host.myEngineAccess ? host.registry.entries() : [];
-  return host.desktopLocalModels.overlay(served, person).map((instance) => {
-    const own = host.accountNames?.get(person, instance.instanceId);
-    const entry = entries.find((candidate) => candidate.instanceId === instance.instanceId);
-    const authenticated = entry ? personSignInState(host.myEngineAccess(person, entry)) : undefined;
-    const named = own ? { ...instance, displayName: own } : instance;
-    return authenticated === undefined ? named : { ...named, snapshot: { ...named.snapshot, authenticated } };
-  });
+  const piViewer = host.IDENTITY.kind !== "perspicax" ? null : person;
+  const piServers = await host.piModelServersForViewer(piViewer).catch(() => []);
+  return effectiveOwnerCatalog(host, person, described, piServers);
 
 }
   return instancesForViewer;

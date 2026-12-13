@@ -10,16 +10,54 @@ import { followUpSuggestionsOf } from "../harness/special-token-filter.ts";
 import { assistantTranscript } from "../../shared/client-cancel.ts";
 import { mcpStepProblem } from "../../shared/mcp-failure.ts";
 
+/** The settle path names the turn from the preamble (`completedTurnId`), which
+ * keeps a bound coordinator turn when the completion event omits its own. */
+function settledTurnId(event: { turnId?: unknown }, ctx: { completedTurnId?: unknown } | null | undefined): string | undefined {
+  if (typeof ctx?.completedTurnId === "string") return ctx.completedTurnId;
+  return typeof event?.turnId === "string" ? event.turnId : undefined;
+}
+
+/** The settle path's stop check (turn-completed): a clean Stop, an interrupt,
+ * or the person's own stop. A provider may still report the turn as ok. */
+function turnStopped(event: { threadId?: string; stopReason?: string }, host: any, turnId: string | undefined): boolean {
+  const stopped = host?.stoppedTurns;
+  const stoppedTurnId = typeof stopped?.get === "function" ? stopped.get(event.threadId) : undefined;
+  const clientStopped = typeof stopped?.has === "function" && stopped.has(event.threadId)
+    && (stoppedTurnId === undefined || turnId === undefined || stoppedTurnId === turnId);
+  return event.stopReason === "interrupted" || event.stopReason === "cancelled" || clientStopped;
+}
+
+function isToolRow(row: { kind?: string; tool?: unknown }): boolean {
+  return row?.kind === "tool" || (row?.kind === "activity" && Boolean(row.tool));
+}
+
+/** The last bot text that follows the turn's last tool. Progress said before
+ * a tool is not a final reply. */
+function finalReplyAfterLastTool(rows: readonly any[] | undefined, turnId: string | undefined): any {
+  const turn = (rows ?? []).filter((row) => !turnId || row?.turnId === turnId);
+  let lastTool = -1;
+  for (let index = 0; index < turn.length; index += 1) {
+    if (isToolRow(turn[index])) lastTool = index;
+  }
+  for (let index = turn.length - 1; index > lastTool; index -= 1) {
+    const row = turn[index];
+    if (row?.role === "bot" && row?.kind === "text") return row;
+  }
+  return undefined;
+}
+
 /** Follow-up drafts wait until the turn succeeds, then use only its last
- * eligible reply. Progress text before a tool is not that reply. */
+ * eligible reply. Progress text before a tool is not that reply. A stopped
+ * turn does not draft, even when the provider reports the turn as ok. */
 export function draftEligibleFinalFollowUps(event: any, ctx: any, host: any): void {
   if (event?.type !== "turn.completed" || event.ok !== true) return;
+  const turnId = settledTurnId(event, ctx);
+  if (turnStopped(event, host, turnId)) return;
   const bot = ctx?.bot;
   if (!bot || typeof host?.draftSummaryFollowUps !== "function") return;
   const read = host.store?.activePath ?? host.store?.messagesFor;
   const rows = typeof read === "function" ? read.call(host.store, event.threadId) : [];
-  const turnId = typeof event.turnId === "string" ? event.turnId : undefined;
-  const final = [...(rows ?? [])].reverse().find((row) => row?.role === "bot" && row?.kind === "text" && (!turnId || row.turnId === turnId));
+  const final = finalReplyAfterLastTool(rows, turnId);
   if (!final || final.followUpSuggestions) return;
   const transcript = assistantTranscript(typeof final.text === "string" ? final.text : "");
   if (transcript.kind !== "text" || !transcript.text.trim()) return;

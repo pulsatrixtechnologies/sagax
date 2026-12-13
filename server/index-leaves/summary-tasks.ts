@@ -5,26 +5,30 @@ import { cleanAccountSwitchDefaults, type AccountSwitchSetting } from "../../sha
 import { cleanContextDefaults } from "../../shared/context-size.ts";
 import { cleanHarnessDefaults } from "../../shared/harness-matrix.ts";
 import { cleanModeModels, type ModeModels } from "../../shared/mode-models.ts";
-import { cleanSummaryModel, followUpCarrier, type SummaryModel } from "../../shared/summary-choice.ts";
+import { cleanSummaryModel, followUpCarrier, summaryCatalogWriters, type SummaryModel } from "../../shared/summary-choice.ts";
 import { draftFollowUpLines } from "../messages/summary-follow-ups.ts";
-import { summaryChoiceRefusal } from "../messages/summary-use.ts";
-import { visibleProviderInstances, type Host } from "./instancesForViewer.ts";
+import { SUMMARY_CANNOT_WRITE, SUMMARY_OFF_LIST, SUMMARY_UNASSIGNED, summaryOnList } from "../messages/summary-use.ts";
+import { effectiveOwnerCatalog, type Host } from "./instancesForViewer.ts";
 
-type ListedInstance = { instanceId: string; models?: { options?: ReadonlyArray<{ id?: string }> } };
+/** True when this engine can write a one-off summary. No writer lookup on
+ * the host means the catalog row itself is the fact. */
+function engineWritesSummary(host: Host, instance: { instanceId: string; enabled?: boolean; generateText?: unknown }): boolean {
+  const lookup = host.registry?.get ?? host.instance;
+  if (typeof lookup !== "function") return instance.enabled !== false;
+  const live = lookup.call(host.registry ?? host, instance.instanceId) ?? instance;
+  return live.enabled !== false && typeof live.generateText === "function";
+}
 
-/** Models on one owner's visible provider rows. A row that exists only in
- * the global registry is not on that list. */
+/** Models that can write a summary for this owner. The same catalog the
+ * viewer lists, then the same write test the save check uses. */
 export function modelsOnOwnerRows(host: Host, owner: string | null): SummaryModel[] {
-  const listed: ListedInstance[] = typeof host.registry?.instances === "function" ? host.registry.instances() : [];
-  const visible = visibleProviderInstances(host, owner, listed);
-  const out: SummaryModel[] = [];
-  for (const instance of visible) {
-    for (const option of instance.models?.options ?? []) {
-      if (typeof option?.id !== "string" || !option.id) continue;
-      out.push({ instanceId: instance.instanceId, model: option.id });
-    }
-  }
-  return out;
+  const described = typeof host.registry?.instances === "function" ? host.registry.instances() : [];
+  const pi = typeof host.piModelServersSync === "function" ? host.piModelServersSync(owner) : [];
+  const catalog = effectiveOwnerCatalog(host, owner, described, pi).map((instance) => ({
+    ...instance,
+    canWrite: engineWritesSummary(host, instance),
+  }));
+  return summaryCatalogWriters(catalog);
 }
 
 type InstallationSettings = {
@@ -90,14 +94,16 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
     return deps.kind() === "perspicax" ? deps.personOwner(deps.botOwner(who)) : null;
   }
   function writerRefusal(choice: SummaryModel, who?: string | null | "installation" | { ownerUserId?: unknown }): string | null {
+    const writers = deps.offered(rowsOwner(who));
+    // Membership in the writer list is the write test. A second canWrite
+    // gate refused a local overlay model that list had already offered.
+    if (summaryOnList(writers, choice)) {
+      if (!deps.assigned(choice)) return SUMMARY_UNASSIGNED;
+      return deps.policyRefusal(choice.instanceId) ?? null;
+    }
     const live = deps.instance(choice.instanceId);
-    return summaryChoiceRefusal({
-      choice,
-      offered: deps.offered(rowsOwner(who)),
-      assigned: deps.assigned(choice),
-      policyRefusal: deps.policyRefusal(choice.instanceId),
-      writer: live ? { enabled: live.enabled !== false, canWrite: typeof live.generateText === "function" } : null,
-    });
+    if (!live || live.enabled === false || typeof live.generateText !== "function") return SUMMARY_CANNOT_WRITE;
+    return SUMMARY_OFF_LIST;
   }
   function personAccountSwitchDefaults(principalId: string | null | undefined): Record<string, AccountSwitchSetting> {
     if (deps.kind() !== "perspicax") return cleanAccountSwitchDefaults(deps.installation().accountSwitchByProvider);

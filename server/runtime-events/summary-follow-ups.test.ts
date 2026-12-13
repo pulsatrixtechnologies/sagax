@@ -67,4 +67,29 @@ describe("summary follow-ups on a final reply", () => {
     ]));
     expect(draft).not.toHaveBeenCalled();
   });
+
+  it("does not draft a stopped turn or progress that precedes the last tool", () => {
+    const draft = vi.fn();
+    const progress = { id: "progress", role: "bot", kind: "text", turnId: "turn-1", text: "Looking that up." };
+    const tool = { id: "step", role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "search" } };
+    const final = { id: "final", role: "bot", kind: "text", turnId: "turn-1", text: "The desk is ready." };
+    const stopped = {
+      provider: "acp", providerInstanceId: "desk", threadId: "thread-1", turnId: "turn-1",
+      createdAt: "2026-12-12T12:00:00.000Z", eventId: "stopped", type: "turn.completed", ok: true, stopReason: "cancelled",
+    } as RuntimeEvent;
+    draftEligibleFinalFollowUps(stopped, ctx(), hostFor(draft, [progress, tool]));
+    draftEligibleFinalFollowUps(stopped, ctx(), hostFor(draft, [progress, tool, final]));
+    const cuts = new Map([["thread-1", "turn-1"]]);
+    draftEligibleFinalFollowUps(done(true, "cut"), ctx(), { ...hostFor(draft, [progress, tool, final]), stoppedTurns: cuts });
+    draftEligibleFinalFollowUps(done(true, "progress"), ctx(), hostFor(draft, [progress, tool]));
+    const boundStop = { ...done(true, "bound-stop"), turnId: undefined } as RuntimeEvent;
+    draftEligibleFinalFollowUps(boundStop, { ...ctx(), completedTurnId: "turn-1" }, { ...hostFor(draft, [progress, tool, final]), stoppedTurns: cuts });
+    expect(draft).not.toHaveBeenCalled();
+    const otherStop = new Map([["thread-1", "turn-9"]]);
+    const boundOther = { ...done(true, "bound-other"), turnId: undefined } as RuntimeEvent;
+    draftEligibleFinalFollowUps(boundOther, { ...ctx(), completedTurnId: "turn-1" }, { ...hostFor(draft, [progress, tool, final]), stoppedTurns: otherStop });
+    draftEligibleFinalFollowUps(done(true, "after"), ctx(), hostFor(draft, [progress, tool, final]));
+    expect(draft).toHaveBeenCalledTimes(2);
+    expect(draft).toHaveBeenCalledWith(bot, "thread-1", "The desk is ready.", "turn-1");
+  });
 });

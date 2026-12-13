@@ -16,6 +16,7 @@ import { lazy, memo, Suspense, use, useContext, useEffect, useId, useMemo, useRe
 export { highlightCodeLines, HIGHLIGHT_MAX_CHARS, type CodeToken } from "./chat-code-highlight";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { convertMathFences } from "../lib/markdown-math";
 import remarkMath from "remark-math";
 import { fromMarkdown, type Options as MarkdownParseOptions } from "mdast-util-from-markdown";
 import {
@@ -768,13 +769,7 @@ export function normalizeMathDelimiters(text: string, imageOffsets?: Map<number,
   }
   pieces.push(text.slice(cursor));
   text = pieces.join("");
-  let normalized = text
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_match, math: string) => `$$\n${math}\n$$`)
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_match, math: string) => `$${math.trim()}$`)
-    // remark-math treats flow math as a block only when the fences occupy
-    // their own lines; accept the compact form models commonly produce.
-    .replace(/\$\$[ \t]*([^\n][\s\S]*?)[ \t]*\$\$/g, (_match, math: string) => `$$\n${math}\n$$`);
-  normalized = escapeLiteralDollars(normalized);
+  let normalized = escapeLiteralDollars(convertMathFences(text));
   let shift = 0;
   // oxlint-disable-next-line no-control-regex -- restore opaque code and image sentinels
   normalized = normalized.replace(/\u0000OMB_CODE_(\d+)\u0000/g, (token, index: string, at: number) => {

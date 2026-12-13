@@ -65,3 +65,13 @@ it("bounds a stuck worker's lifetime and rejects all waiting requests", async ()
     expect(results.every(result => result.status === "rejected" && result.reason.status === 503)).toBe(true);
   } finally { await worker.close(); }
 });
+
+it("includes both halves of characters at either edge of a search excerpt", async () => {
+  const body = "🪐" + "r".repeat(59) + "orbit" + "s".repeat(89) + "𝄢";
+  insertMessage("sky", { id: "arc", at: 17, role: "user", kind: "text", text: "left" + body + "right" });
+  const hits = searchMessages("orbit");
+  expect(hits[0]?.snippet).toBe("…" + body + "…");
+  const hit = hits[0]!;
+  expect(hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("orbit");
+  expect(await searchMessagesAsync("orbit")).toEqual(hits);
+});

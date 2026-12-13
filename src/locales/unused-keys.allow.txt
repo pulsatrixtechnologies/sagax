@@ -28,7 +28,6 @@ apps.viewAll
 attach.file
 attach.gallery
 attach.video
-attention.pin
 backup.fromComputer
 backup.fromComputerHint
 backup.import
@@ -61,7 +60,6 @@ botAccess.grants.verb.read
 botAccess.grants.verb.send
 botAccess.grants.verbHint
 botAccess.tools.customSaved
-botPanel.access.active
 botPanel.access.noLimits
 botPanel.access.notConnected
 botPanel.access.paused

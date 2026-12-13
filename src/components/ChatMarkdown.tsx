@@ -941,7 +941,7 @@ export function Callout({ kind, title, dir, children }: { kind: CalloutKind; tit
         <Icon size={14} aria-hidden="true" className="shrink-0" />
         <span>{title || t(style.label)}</span>
       </div>
-      <div className="text-ink [&>*+*]:mt-2">{children}</div>
+      <div className="text-ink [&>:where(:not(:first-child))]:mt-2">{children}</div>
     </div>
   );
 }
@@ -1313,9 +1313,9 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         const tasks = className?.includes("contains-task-list");
         return <ul dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-disc space-y-1 ps-5"}>{children}</ul>;
       },
-      ol({ node, children, className }: BlockProps & { className?: string }) {
+      ol({ node, children, className, start }: BlockProps & { className?: string; start?: number }) {
         const tasks = className?.includes("contains-task-list");
-        return <ol dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
+        return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
       },
       li({ children, className, id }: BlockProps & { className?: string; id?: string }) {
         if (className?.includes("task-list-item")) {
@@ -1404,7 +1404,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   const wideTable = /(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)/.test(source);
   return (
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
-    <div className="chat-md min-w-0 [&>*+*]:mt-2">
+    <div className="chat-md min-w-0 [&>:where(:not(:first-child))]:mt-2">
       <Markdown
         remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations,
           // A plain path is a file link only on a surface that can open it: the

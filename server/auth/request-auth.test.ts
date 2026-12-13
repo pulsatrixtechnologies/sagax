@@ -730,12 +730,13 @@ describe("resolveRequestAuth", () => {
     // socket; native owners use the direct viewer instead.
     for (const path of ["/api/desktop-viewer/vps/bot-1", "/api/desktop-viewer/local/shared/websockify",
       "/api/local-computer", "/api/bots/bot-1/local-computer",
-      "/api/webhooks/hook-1/address", "/api/webhooks/hook-1/reveal"]) {
+      "/api/webhooks/hook-1/address", "/api/webhooks/hook-1/reveal", "/api/mcp/servers", "/api/plugins/installed"]) {
       expect(resolveRequestAuth(request({ host: "127.0.0.1:8799" }, "GET"), options(path)).status, path).toBe(403);
       expect(resolveRequestAuth(request({ host: "127.0.0.1:8799", "x-openmausbot-desktop-owner": "owner-token-123" }, "GET"), options(path)).auth?.kind, path)
         .toBe("loopback");
     }
-    for (const path of ["/api/webhooks", "/api/local-computer/instances", "/api/bots/bot-1/local-computer/screenshot"]) {
+    for (const path of ["/api/webhooks", "/api/local-computer/instances", "/api/bots/bot-1/local-computer/screenshot",
+      "/api/mcp/tool-names", "/api/mcp/servers/docs/oauth/status", "/api/plugins/search"]) {
       expect(resolveRequestAuth(request({ host: "127.0.0.1:8799" }, "GET"), options(path)).auth?.kind, path).toBe("loopback");
     }
     expect(resolveRequestAuth(
@@ -1275,6 +1276,13 @@ describe("a browser on this machine is not the owner", () => {
   it("lets the desktop app's own window in with its owner header, on http and WebSocket alike", () => {
     const desktop = { desktopToken: "owner-token-123" };
     const owner = { "x-openmausbot-desktop-owner": "owner-token-123" };
+    const stale = { ...ownUi, cookie: `${cookieName}=forgotten` };
+    const repair = "/api/auth/session?repairLocal=1";
+    expect(check({ ...stale, ...owner }, repair, "GET", desktop)).toMatchObject({
+      auth: null, status: 401, code: "session_unknown", clearUnknownCookie: true,
+    });
+    expect(check(stale, repair, "GET", desktop).clearUnknownCookie).toBeUndefined();
+    expect(check({ ...stale, ...owner }, "/api/auth/session", "GET", desktop).clearUnknownCookie).toBeUndefined();
     expect(check({ ...ownUi, ...owner }, "/api/bots", "GET", desktop).auth?.kind).toBe("loopback");
     expect(check({ ...ownUi, ...owner }, "/api/bots/bot-1", "PATCH", desktop).auth?.kind).toBe("loopback");
     expect(check({ ...socket, origin: "http://127.0.0.1:8799", ...owner }, "/api/desktop-viewer/local/shared/websockify", "GET", desktop).auth?.kind).toBe("loopback");

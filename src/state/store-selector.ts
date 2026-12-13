@@ -7,12 +7,19 @@
 //
 // Outside a provider that publishes one (a test that mocks `useStore`), the
 // hooks read `useStore()` instead, so a migrated component keeps working
-// under the existing mocks.
-import { useContext, useRef, useSyncExternalStore, type Dispatch } from "react";
+// under the existing mocks, including a test that calls the component as a
+// plain function, outside React.
+import { useContext, useRef, useSyncExternalStore, type Context, type Dispatch } from "react";
 import { useStore, useStreaming, type Action, type AppState, type StreamState } from "./store";
 import { StoreCommandsContext, StoreSourceContext, StreamSourceContext, type StoreCommands, type StoreSource } from "./store-source";
 
 export { createStoreSource, StoreSourceContext, usePublishedStoreSource, type PublishingStoreSource, type StoreSource } from "./store-source";
+
+/** A context's value, or null when there is none to read: no provider above, or the component was called as a plain
+ * function outside React (a unit test), where React has no render to read a context from. */
+function useContextOrNull<T>(context: Context<T | null>): T | null {
+  try { return useContext(context); } catch { return null; }
+}
 
 /** Shallow equality for a selected object or array of plain values. */
 export function shallowEqual<T>(a: T, b: T): boolean {
@@ -50,7 +57,7 @@ export function useSourceSelector<S, T>(
 /** A slice of the app state. Pass `shallowEqual` when the selector builds a
  * new object or array each time. */
 export function useStoreSelector<T>(selector: (state: AppState) => T, isEqual?: (a: T, b: T) => boolean): T {
-  const source = useContext(StoreSourceContext);
+  const source = useContextOrNull(StoreSourceContext);
   // A tree has a source or it does not for the life of the component, so the
   // hooks called below stay the same from one render to the next.
   if (!source) return selector(useStore().state);
@@ -61,7 +68,7 @@ export function useStoreSelector<T>(selector: (state: AppState) => T, isEqual?: 
  * renders only when that slice changes, never for another thread's delta
  * (#3624). Outside a stream provider it reads useStreaming. */
 export function useStreamSelector<T>(selector: (stream: StreamState) => T, isEqual?: (a: T, b: T) => boolean): T {
-  const source = useContext(StreamSourceContext);
+  const source = useContextOrNull(StreamSourceContext);
   // a tree has a stream provider or not for the life of the component
   if (!source) return selector(useStreaming());
   return useSourceSelector(source as StoreSource<StreamState, unknown>, selector, isEqual);
@@ -69,7 +76,7 @@ export function useStreamSelector<T>(selector: (stream: StreamState) => T, isEqu
 
 /** The store's dispatch, without subscribing to the state. */
 export function useStoreDispatch(): Dispatch<Action> {
-  const source = useContext(StoreSourceContext);
+  const source = useContextOrNull(StoreSourceContext);
   if (!source) return useStore().dispatch;
   return source.dispatch as Dispatch<Action>;
 }
@@ -77,7 +84,7 @@ export function useStoreDispatch(): Dispatch<Action> {
 /** The latest state, read when called (an event handler, an effect), without
  * subscribing to it. */
 export function useStoreGetter(): () => AppState {
-  const source = useContext(StoreSourceContext);
+  const source = useContextOrNull(StoreSourceContext);
   if (!source) {
     const state = useStore().state;
     return () => state;
@@ -87,7 +94,7 @@ export function useStoreGetter(): () => AppState {
 
 /** Store services without a subscription to reducer state. */
 export function useStoreCommands(): StoreCommands {
-  const commands = useContext(StoreCommandsContext);
+  const commands = useContextOrNull(StoreCommandsContext);
   if (commands) return commands;
   const { flushBotPatches, refreshInstances, refreshModels } = useStore();
   return { flushBotPatches, refreshInstances, refreshModels };

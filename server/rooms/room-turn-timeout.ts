@@ -66,6 +66,7 @@ export class RoomTurnDeadline {
   private stopped = false;
   private fired = false;
   private armedAt = 0;
+  private armedTick = 0;
   private fire: () => void;
 
   // plain field assignments, not parameter properties — the server runs
@@ -105,7 +106,9 @@ export class RoomTurnDeadline {
 
   private hold(): void {
     if (this.timer === null) return;
-    this.remainingMs -= Date.now() - this.armedAt;
+    // A clock rollback cannot refund work. Keep counting forward jumps
+    // too, including sleep on systems whose monotonic clock pauses.
+    this.remainingMs -= Math.max(Date.now() - this.armedAt, performance.now() - this.armedTick);
     clearTimeout(this.timer);
     this.timer = null;
     // A delayed event loop can deliver the card event after the deadline
@@ -120,6 +123,7 @@ export class RoomTurnDeadline {
       return;
     }
     this.armedAt = Date.now();
+    this.armedTick = performance.now();
     this.timer = setTimeout(() => {
       this.timer = null;
       this.expired();

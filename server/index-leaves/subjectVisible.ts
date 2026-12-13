@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** subjectVisible (#1388). Pure move from server/index.ts. */
 import { VisibleSet } from "../bots/bot-visibility.ts";
+import { listedRoutine, listedRun } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createSubjectVisible(getHost: () => Host): any {
@@ -16,11 +17,11 @@ function subjectVisible(subject: PathSubject, visible: VisibleSet) {
     case "group":
       return !host.store.group(subject.id) || visible.group(subject.id);
     case "routine": {
-      const routine = host.routines?.listRoutines().find((candidate) => candidate.id === subject.id);
+      const routine = listedRoutine(host.routines, subject.id);
       return !routine || routineVisible(routine, visible);
     }
     case "routine-run": {
-      const run = host.routines?.listRuns().find((candidate) => candidate.id === subject.id);
+      const run = listedRun(host.routines, subject.id);
       return !run || routineVisible(run, visible);
     }
     case "attachment":

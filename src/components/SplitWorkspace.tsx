@@ -54,7 +54,7 @@ import { BotAvatar } from "./Avatar";
 import { BotHeaderPill, botPillActions, CHAT_PILL_AVATAR_PX } from "./BotHeaderPill";
 import { ChatHeaderBar } from "./ChatHeaderBar";
 import { ChatView } from "./ChatView";
-import { GroupView } from "./GroupView";
+import { GroupView } from "./lazy-views";
 import { GroupAvatarStack } from "./GroupPanel";
 
 /** Within this many pixels of the window's edge, a drop splits the whole window. */

@@ -7,7 +7,7 @@ import type { AppConfig } from "../config.ts";
 import { customMcpServers } from "../config.ts";
 import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
 import { addBotMcpServer, claimBotMcpServers, withoutBotMcpServers, type BotMcpServerAdd } from "../mcp/mcp-bot-servers.ts";
-import { createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp/mcp-health.ts";
+import { AFTER_TIMEOUT_START_MS, createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp/mcp-health.ts";
 import { probeMcpServer, type McpProbeResult } from "../mcp/mcp-probe.ts";
 import { isRemoteMcpServer, MCP_RESTART_ENV, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
@@ -28,8 +28,9 @@ export interface McpServersHostDeps {
   /** Whether bots' turns run boxed here, each seeing only its own folders. */
   boxed(): boolean;
   start?: McpHealthDeps["start"];
-  /** How a restart tests a command server as one bot's turns start it (tests swap it). */
-  probe?(server: StdioMcpSpec, asBot: { id: string; cwd: string }): Promise<McpProbeResult>;
+  /** How a restart tests a command server as one bot's turns start it (tests swap it). `timeoutMs`: how long it may
+   * take, the usual short wait when left out. */
+  probe?(server: StdioMcpSpec, asBot: { id: string; cwd: string }, timeoutMs?: number): Promise<McpProbeResult>;
   /** Drops a server's sign-in: its tokens and any sign-in still open. */
   forgetSignIn?(name: string): void;
 }
@@ -77,11 +78,11 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     const own = join(deps.dataDir, "workspaces", botId);
     return { id: botId, cwd: existsSync(own) ? own : deps.dataDir };
   };
-  const probe = deps.probe ?? ((server: StdioMcpSpec, bot: { id: string; cwd: string }) =>
-    probeMcpServer({ ...server, enabled: true }, undefined, undefined, undefined, { asBot: bot }));
-  const start: McpHealthDeps["start"] = deps.start ?? (async (_name, server, botId) => {
-    const result = await probe(server, asBot(botId));
-    return result.ok ? { ok: true } : { ok: false, error: result.error };
+  const probe = deps.probe ?? ((server: StdioMcpSpec, bot: { id: string; cwd: string }, timeoutMs?: number) =>
+    probeMcpServer({ ...server, enabled: true }, timeoutMs, undefined, undefined, { asBot: bot }));
+  const start: McpHealthDeps["start"] = deps.start ?? (async (_name, server, botId, afterTimeout) => {
+    const result = await probe(server, asBot(botId), afterTimeout ? AFTER_TIMEOUT_START_MS : undefined);
+    return result.ok ? { ok: true } : { ok: false, error: result.error, ...(result.reason === "timeout" ? { timeout: true as const } : {}) };
   });
   const checks = createMcpHealth({
     file: join(deps.dataDir, "mcp-health.json"),

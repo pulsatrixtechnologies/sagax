@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  announcedModelEffortFacts, effectiveEffort, effortAcceptedByModel, effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort,
+  announcedImageInput, announcedModelEffortFacts, effectiveEffort, effortAcceptedByModel, effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort,
   modelEffortLevels, modelNativeEffortLevels, parseModelEffortFacts,
 } from "./model-capabilities.ts";
 import { STATIC_GROK_MODELS, GROK_EFFORT_LEVELS } from "../server/drivers/acp/grok.ts";
@@ -104,6 +104,14 @@ describe("what a server announces on its own model list", () => {
   it("a row that says nothing gives no facts", () => {
     for (const row of [undefined, null, "demo", {}, { reasoning: true }, { reasoning: ["low"] }, { reasoning: { default: "high" } }, { reasoning: { thinks: null, efforts: [], default: null } }]) {
       expect(announcedModelEffortFacts(row)).toEqual({});
+    }
+  });
+
+  it("reads whether a model row takes pictures, and leaves a silent row unknown (upstream #8158)", () => {
+    expect(announcedImageInput({ id: "demo", architecture: { input_modalities: ["text"] } })).toBe(false);
+    expect(announcedImageInput({ id: "demo", architecture: { input_modalities: ["text", "image"] } })).toBe(true);
+    for (const row of [undefined, null, "demo", {}, { architecture: "text" }, { architecture: {} }, { architecture: { input_modalities: "image" } }]) {
+      expect(announcedImageInput(row)).toBeUndefined();
     }
   });
 });

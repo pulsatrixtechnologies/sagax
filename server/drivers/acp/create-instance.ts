@@ -19,6 +19,7 @@ import { harnessAnswerSource, newEventId } from "../../contracts.ts";
 import { augmentedPath } from "../../env-path.ts";
 import { appendNative } from "../native.ts";
 import { armIdleClose, sessionIdlePolicy, stopIdleClose } from "../session-idle.ts";
+import { sessionBearers } from "./session-bearers.ts";
 import { createSendTurn } from "./turn-send.ts";
 import { noteEngineClosed } from "./turn-latency.ts";
 import { createAcpMcp } from "./instance-mcp.ts";
@@ -220,6 +221,7 @@ export async function createAcpInstance(
   // as the native session lasts. A generic title with no input identifies
   // nothing and is never remembered.
   const sessionAllows = new Map<string, Set<string>>();
+  const bearers = sessionBearers(support.freshSessionOnBearerChange === true);
 
   const emit = (event: RuntimeEvent) => {
     for (const listener of listeners) listener(event);
@@ -311,7 +313,7 @@ export async function createAcpInstance(
     support, DRIVER_KIND, config, instanceId,
     childEnv, requireRunning,
     getStartupModelRefresh: () => startupModelRefresh,
-    sessions, warming, active, freshNextTurn, sessionAllows, threadNotices,
+    sessions, warming, active, freshNextTurn, sessionAllows, sessionBearers: bearers, threadNotices,
     retiring, retireChild, openSession, closeSession, endUncancelled, armIdle, settle, emit, base,
     acpMcpServers, startQuietWatch,
     getModels: () => models,

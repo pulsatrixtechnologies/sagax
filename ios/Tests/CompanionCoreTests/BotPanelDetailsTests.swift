@@ -212,6 +212,19 @@ final class BotPanelDetailsTests: XCTestCase {
         XCTAssertEqual(ThreadFileRules.kind(name: ".hidden", mime: nil), .other)
     }
 
+    // #7158: a draw.io diagram the server serves as application/x-drawio is
+    // code here too. Its type ends in "drawio", not "+xml", so the suffix
+    // rule in kind(fromMime:) never reached it: the type is named in
+    // codeMimes, as the desktop's own CODE_MIMES names it.
+    func testFilesClassifyADrawIoDiagramUnderCode() {
+        XCTAssertEqual(ThreadFileRules.kind(name: "network.drawio", mime: "application/x-drawio"), .code)
+        XCTAssertEqual(ThreadFileRules.filter(for: .code), .code)
+        // A plain .xml keeps its old route: Code through "application/xml",
+        // or through its extension when the type only says "bytes".
+        XCTAssertEqual(ThreadFileRules.kind(name: "backup-config.xml", mime: "application/xml"), .code)
+        XCTAssertEqual(ThreadFileRules.kind(name: "backup-config.xml", mime: "application/octet-stream"), .code)
+    }
+
     func testFilesFilterSearchOriginAndSortAsTheDesktop() {
         let files = [
             file("b.png", .upload, at: 3, size: 10),

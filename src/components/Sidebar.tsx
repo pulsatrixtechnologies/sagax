@@ -142,6 +142,7 @@ import {
   useSnoozeExpiry,
   visibleSidebarThreads,
 } from "./SidebarThreadRow";
+import { useFolderMemory } from "./sidebar-folder-memory";
 import { SIDEBAR_RAIL_WIDTH, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { PulsatrixMark } from "./PulsatrixMark";
@@ -1249,7 +1250,6 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   const revealThread = useStoreSelector((current) => current.revealThread);
   const dispatch = useStoreDispatch();
   const now = useRelativeNow();
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(projects.map((project) => project.id)));
   const [folderMenu, setFolderMenu] = useState<{ projectId: string; left: number; top: number } | null>(null);
   const [markingRead, setMarkingRead] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
@@ -1270,14 +1270,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   const listMenuRef = useRef<HTMLDivElement>(null);
   const listMenuMotion = useHeldMenuMotion(listMenu);
   const currentProjectId = tasks.find((task) => task.threadId === openThreadId)?.projectId;
-  useEffect(() => {
-    if (selected && currentProjectId) setCollapsed((previous) => {
-      if (!previous.has(currentProjectId)) return previous;
-      const next = new Set(previous);
-      next.delete(currentProjectId);
-      return next;
-    });
-  }, [selected, currentProjectId]);
+  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentProjectId, revealThread);
   useSnoozeExpiry(tasks);
   // Pin, then newest update. Search keeps the same order among matches.
   // Background threads are listed whole, archived ones included: the
@@ -1393,7 +1386,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
         const projectTasks = tasks.filter((task) => task.projectId === project.id);
         const visible = visibleTasks.filter((task) => task.projectId === project.id);
         if (query && visible.length === 0 && !project.name.toLowerCase().includes(query.toLowerCase())) return null;
-        const open = Boolean(query) || !collapsed.has(project.id);
+        const open = Boolean(query) || isOpen(project.id);
         const waiting = projectTasks.some((task) => task.activity === "waiting-on-you");
         const working = projectTasks.some((task) => task.busy);
         return <div key={project.id} data-sidebar-project={project.id}>
@@ -1433,11 +1426,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
             className={cn("group/folder flex items-center gap-0.5 rounded-md pl-0.5 text-sidebar-ink-secondary transition-colors duration-fast ease-out-quint hover:bg-sidebar-hover",
               threadDrop === project.id && "bg-sidebar-hover ring-1 ring-inset ring-accent/50",
               folderDrop?.id === project.id && draggingFolder.current !== project.id && (folderDrop.place === "before" ? "shadow-[0_-2px_var(--color-accent)]" : "shadow-[0_2px_var(--color-accent)]"))}>
-            <button type="button" aria-expanded={open} onClick={() => setCollapsed((previous) => {
-              const next = new Set(previous);
-              if (next.has(project.id)) next.delete(project.id); else next.add(project.id);
-              return next;
-            })} className="flex size-6 shrink-0 items-center justify-center rounded outline-none hover:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
+            <button type="button" aria-expanded={open} onClick={() => toggleFolder(project.id)} className="flex size-6 shrink-0 items-center justify-center rounded outline-none hover:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
               <ChevronRight aria-hidden="true" size={11} className={cn("shrink-0 transition-transform", open && "rotate-90")} />
             </button>
             <button type="button" ref={(node) => { if (node) iconButtonRefs.current.set(project.id, node); else iconButtonRefs.current.delete(project.id); }} aria-label={t("folder.iconNamed", { name: project.name })} title={t("folder.iconNamed", { name: project.name })} aria-expanded={iconProject === project.id} aria-haspopup="dialog" onClick={() => setIconProject((current) => current === project.id ? null : project.id)} className="flex size-6 shrink-0 items-center justify-center rounded hover:bg-sidebar-hover"><FolderIcon emoji={project.emoji} size={14} /></button>
@@ -1450,11 +1439,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
                 }}
               />
             ) : (
-              <button type="button" data-sidebar-folder-label={project.id} draggable={!reordering} aria-expanded={open} onClick={() => setCollapsed((previous) => {
-                const next = new Set(previous);
-                if (next.has(project.id)) next.delete(project.id); else next.add(project.id);
-                return next;
-              })} className="flex min-h-8 min-w-0 flex-1 cursor-grab select-none items-center gap-1.5 py-1 text-left text-[13px] font-semibold active:cursor-grabbing" title={project.name}>
+              <button type="button" data-sidebar-folder-label={project.id} draggable={!reordering} aria-expanded={open} onClick={() => toggleFolder(project.id)} className="flex min-h-8 min-w-0 flex-1 cursor-grab select-none items-center gap-1.5 py-1 text-left text-[13px] font-semibold active:cursor-grabbing" title={project.name}>
                 <span className="truncate">{project.name}</span>
                 <span className="shrink-0 text-[10px] font-normal opacity-50">{projectTasks.length}</span>
                 {!open && (waiting ? <span className="text-[10px] text-warning">{t("task.waiting")}</span> : working ? <Loader2 size={10} className="shrink-0 animate-spin text-success" /> : projectTasks.some((task) => task.unread) ? <span className="size-1.5 shrink-0 rounded-full bg-unread" aria-label={t("task.unreadMany")} /> : null)}
@@ -2494,7 +2479,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
 
       <SidebarUnreadPillAbove density={density} count={unread.moreUnread.above} onJump={() => unread.jumpToUnread("above")} />
       {/* Bot list. GET /api/org 404 keeps this roster. */}
-      <div ref={listFade.ref} onScroll={() => { listFade.onScroll(); unread.measureUnread(); }} style={listFade.style} className={cn("flex-1 overflow-y-auto overflow-x-hidden pb-6 pt-1", density === "icons" ? "px-2" : "pl-3 pr-[13px]")}
+      <div ref={listFade.ref} onScroll={() => { listFade.onScroll(); unread.measureUnread(); }} style={listFade.style} className={cn("overscroll-y-none flex-1 overflow-y-auto overflow-x-hidden pb-6 pt-1", density === "icons" ? "px-2" : "pl-3 pr-[13px]")}
         data-virtual-root=""
         data-sidebar-rail={density === "icons" ? "" : undefined}
         onKeyDown={density === "icons" ? moveRailFocus : undefined}

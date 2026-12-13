@@ -33,6 +33,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.matches(menu)) return new DOMRect(0, 0, 180, rows().length * 32);
     if (this.matches("[data-chat-header-bar]")) return new DOMRect(0, 0, width, 52);
     if (this.matches("[data-chat-header-center]")) return new DOMRect(width / 2, 0, 80, 36);
     return new DOMRect(0, 0, 110, 36);
@@ -70,6 +71,28 @@ async function context(node: HTMLElement, key?: string) {
   expect(event.defaultPrevented).toBe(true);
   expect(document.querySelectorAll(menu)).toHaveLength(1);
 }
+
+it("flips the shared menu above the click when loaded actions no longer fit below it", async () => {
+  vi.stubGlobal("innerHeight", 400);
+  render();
+  const response = Promise.withResolvers<Response>();
+  vi.mocked(fetch).mockReturnValueOnce(response.promise);
+  await act(async () => {
+    el(chip).dispatchEvent(new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2, clientY: 300,
+    }));
+  });
+  const popup = el(menu);
+  expect(popup.style.top).toBe("300px");
+  await act(async () => {
+    response.resolve(Response.json({
+      page: { id: "harborPage0", title: panels[0]!.name, versions: [{ n: 1 }] },
+    }));
+  });
+  expect(labels()).toEqual(expected());
+  expect(el(menu)).toBe(popup);
+  expect(popup.getBoundingClientRect().height + parseFloat(popup.style.top)).toBe(300);
+});
 
 it("puts Unpin first and Customize last, removes once and focuses the following chip", async () => {
   render();

@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import { createConnection, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
@@ -364,5 +364,64 @@ describe("VPS companion viewer relay", () => {
       new Promise((_, reject) => setTimeout(() => reject(new Error("pending viewer stayed open")), 2_000)),
     ])).resolves.toBeUndefined();
     expect(response).not.toContain("101 Switching Protocols");
+  });
+});
+
+describe("viewer capacity", () => {
+  const device = { id: "phone-1", cloudDesktopAccess: true };
+
+  const capacityFixture = async () => {
+    const viewer = createServer((_req, res) => { res.end("viewer asset"); });
+    servers.push(viewer);
+    const viewerPort = await listen(viewer);
+    const relay = new CompanionViewerRelay();
+    const sidecar = createServer((req, res) => relay.handleHttp(req, res, device));
+    servers.push(sidecar);
+    const port = await listen(sidecar);
+    const join = (bot: string) => {
+      const rewritten = relay.rewriteJoinResponse(
+        `/api/bots/${bot}/computer/join`,
+        { joinUrl: `http://127.0.0.1:${viewerPort}/vnc.html` },
+        device.id,
+      ) as { joinUrl: string };
+      return rewritten.joinUrl.split("#")[0];
+    };
+    const get = (path: string) => new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const req = httpRequest({ hostname: "127.0.0.1", port, path, method: "GET" }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString() }));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    return { join, get };
+  };
+
+  it("keeps the oldest viewer when a full list is read", async () => {
+    const f = await capacityFixture();
+    const paths: string[] = [];
+    for (let bot = 0; bot < 64; bot++) paths.push(f.join(`bot-${bot}`));
+    expect((await f.get(paths[63]!)).status).toBe(200);
+    expect((await f.get(paths[0]!)).text).toBe("viewer asset");
+  });
+
+  it("replaces one bot at capacity without dropping the oldest viewer", async () => {
+    const f = await capacityFixture();
+    const paths: string[] = [];
+    for (let bot = 0; bot < 64; bot++) paths.push(f.join(`bot-${bot}`));
+    const replacement = f.join("bot-63");
+    expect((await f.get(paths[0]!)).status).toBe(200);
+    expect((await f.get(paths[63]!)).status).toBe(404);
+    expect((await f.get(replacement)).status).toBe(200);
+  });
+
+  it("drops only the oldest viewer when a new bot joins a full list", async () => {
+    const f = await capacityFixture();
+    const paths: string[] = [];
+    for (let bot = 0; bot < 65; bot++) paths.push(f.join(`bot-${bot}`));
+    expect((await f.get(paths[0]!)).status).toBe(404);
+    expect((await f.get(paths[1]!)).status).toBe(200);
+    expect((await f.get(paths[64]!)).status).toBe(200);
   });
 });

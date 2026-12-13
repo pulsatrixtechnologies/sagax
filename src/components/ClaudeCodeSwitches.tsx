@@ -2,14 +2,15 @@ import { useState } from "react";
 import { claudeUserMcpEnabled, claudeUserSkillsEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { DescribedRow, Switch } from "./SettingsPrimitives";
 
 type Feature = "claudeUserMcp" | "claudeUserSkills";
 
 /** The PATCH behind each switch; one request at a time, the error kept for the row. */
 function useClaudeFeatureToggle(feature: Feature, enabled: boolean) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const toggle = async () => {
@@ -56,11 +57,11 @@ function ClaudeConfigRow({ feature, enabled, prefix }: { feature: Feature; enabl
 /** The two switches as rows of a SettingsGroup (Settings > Developer, #2658):
  * what Claude bots take from this computer's Claude Code setup. */
 export function ClaudeCodeRows() {
-  const { state } = useStore();
+  const config = useStoreSelector((current) => current.config);
   return (
     <>
-      <ClaudeConfigRow feature="claudeUserMcp" enabled={claudeUserMcpEnabled(state.config)} prefix="mcp.claude" />
-      <ClaudeConfigRow feature="claudeUserSkills" enabled={claudeUserSkillsEnabled(state.config)} prefix="mcp.claudeSkills" />
+      <ClaudeConfigRow feature="claudeUserMcp" enabled={claudeUserMcpEnabled(config)} prefix="mcp.claude" />
+      <ClaudeConfigRow feature="claudeUserSkills" enabled={claudeUserSkillsEnabled(config)} prefix="mcp.claudeSkills" />
     </>
   );
 }

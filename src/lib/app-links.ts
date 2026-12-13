@@ -62,6 +62,19 @@ export function platformLabel(platform?: string): string | null {
   return (platform && PLATFORM_NAMES[platform]) ?? null;
 }
 
+/** A link the server hands the page, kept only when it is a web address: an
+ * address with another scheme (`javascript:`, `data:`, an app's own scheme)
+ * could run in this page or start something else than the page it names. */
+export function safeHttpUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Hands a link to the default browser through the preload bridge, falling
  * back to a new tab when the app runs in a plain browser. A bridge the main
  * process refuses for this page (desktopUiOnly) used to end in a silent

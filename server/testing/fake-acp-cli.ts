@@ -155,6 +155,7 @@
 //                   running; _x.ai/mcp/list reports each one `initializing`
 //                   until its tool list came back (then `connected`, or
 //                   `failed`), and sessionMcpResolved only once none is left.
+//   FAKE_DROID_HELP  file `exec --help` prints (the Droid model catalog); without it, nothing
 //   FAKE_ACP_DUMP   path to write {argv, env} as JSON, so a test can assert
 //                   argv shape (agent/stdio flags) and env hygiene
 //   Replays of grok 1.0.77 captures (fixtures/connectors/, issue #3343):
@@ -470,6 +471,11 @@ const loadedSessionModel = (sessionId: unknown): string | undefined =>
   sessionModelStore && typeof sessionId === "string" ? storedSessionModels()[sessionId] : undefined;
 
 const argv = process.argv.slice(2);
+// `droid exec --help` (the Droid model catalog): prints the FAKE_DROID_HELP file, or nothing, and leaves no trace.
+if (argv[0] === "exec" && argv.includes("--help")) {
+  process.stdout.write(process.env.FAKE_DROID_HELP ? readFileSync(process.env.FAKE_DROID_HELP, "utf8") : "");
+  process.exit(0);
+}
 const dumpEnv = Object.fromEntries(
   [
     "PATH",

@@ -28,7 +28,12 @@ export function codexContextFull(value: string, codexErrorInfo?: unknown): boole
   return codexErrorInfo === "contextWindowExceeded" || isContextFullText(value);
 }
 
+export const CODEX_THREAD_BUSY = /\bthread\b[^\n]*\balready has an active writer\b/i;
+
 export function codexUserError(value: string, route: CodexRoute, codexErrorInfo?: unknown): string {
+  if (CODEX_THREAD_BUSY.test(value)) {
+    return "Another Codex app or process has this conversation open. Close the conversation there, then send your message again.";
+  }
   // Never its "start a new thread" advice: the next send starts one itself.
   if (codexContextFull(value, codexErrorInfo)) return contextFullMessage("Codex");
   if (route === "plan" && value.includes("subscription_sharing_usage_limit_exceeded")) {

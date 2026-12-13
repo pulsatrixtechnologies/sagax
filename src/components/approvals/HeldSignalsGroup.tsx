@@ -1,4 +1,4 @@
-// #4233: "While you were quiet" on Today: what the signal gate held back
+// #4233: "While you were quiet" in the Inbox tray: what the signal gate held back
 // (quiet hours, the day's budget, FYI), in its own words, with its
 // conversation one click away. Shown whether or not the person has a brief;
 // the server clears it once read (useHeldSignals), so the brief does not
@@ -11,6 +11,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { ageLabel, InboxAvatar } from "./ApprovalRow";
+import { TRAY_ICON_BUTTON } from "./InboxTrayCard";
+import { TRAY_GROUP, TrayLabel } from "./InboxTrayRows";
 
 export function HeldSignalsGroup({
   items,
@@ -27,17 +29,18 @@ export function HeldSignalsGroup({
 }) {
   if (items.length === 0) return null;
   return (
-    <section data-held-signals="" aria-label={t("approvals.held.title")} className="border-t border-hairline/40 px-6 max-sm:px-4 py-2.5">
-      <div className="flex items-center gap-2">
-        <h2 className="text-[13px] font-semibold text-ink">{t("approvals.held.title")}</h2>
-        <span className="rounded-full bg-control px-1.5 py-px text-[11px] font-medium tabular-nums text-ink-secondary">{items.length}</span>
-        <span className="min-w-0 truncate text-[11.5px] text-ink-tertiary">{t("approvals.held.why")}</span>
+    <section data-held-signals="" aria-label={t("approvals.held.title")} className="flex flex-col gap-1.5 pt-1">
+      <TrayLabel after={<>
+        <span className="shrink-0 tabular-nums">{items.length}</span>
         <span className="flex-1" />
-        <button type="button" onClick={onDismiss} aria-label={t("approvals.held.dismiss")} title={t("approvals.held.dismiss")} className="rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink">
+        <button type="button" onClick={onDismiss} aria-label={t("approvals.held.dismiss")} title={t("approvals.held.dismiss")} className={TRAY_ICON_BUTTON}>
           <X size={14} aria-hidden="true" />
         </button>
-      </div>
-      <ul className="mt-1.5 max-h-[34vh] overflow-y-auto">
+      </>}>
+        <span title={t("approvals.held.why")}>{t("approvals.held.title")}</span>
+      </TrayLabel>
+      <p className="-mt-1 px-0.5 text-[11.5px] leading-4 text-ink-tertiary">{t("approvals.held.why")}</p>
+      <ul className={TRAY_GROUP}>
         {items.map((item) => {
           const bot = item.botId ? bots.get(item.botId) : undefined;
           const name = item.botName ?? bot?.name ?? "";
@@ -54,7 +57,7 @@ export function HeldSignalsGroup({
                 disabled={!linked}
                 onClick={() => onOpen(item)}
                 title={linked && name ? t("approvals.openChat", { bot: name }) : undefined}
-                className={cn("flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors", linked ? "hover:bg-control/60" : "cursor-default")}
+                className={cn("flex w-full items-start gap-2.5 px-3 py-[7px] text-start transition-colors", linked ? "hover:bg-ink/[0.05]" : "cursor-default")}
               >
                 <InboxAvatar bot={bot} name={name || raw} size={24} />
                 <span className="min-w-0 flex-1">

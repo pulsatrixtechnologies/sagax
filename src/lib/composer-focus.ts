@@ -36,9 +36,20 @@ function canTypeIn(input: HTMLTextAreaElement): boolean {
   return !input.disabled && !input.readOnly && isVisible(input);
 }
 
+/** A surface that floats over the conversation and answers cards of any
+ * bot (the Inbox tray, D-20261212-052): a card in it has no message box of
+ * its own, its answer in words is typed in the card, and the keyboard stays
+ * in that surface once it is answered. */
+const FLOATING_ANSWER_SURFACE = "[data-inbox-tray]";
+
+/** Whether such a surface is open and reachable (a closing one is inert). */
+export function floatingAnswerSurfaceOpen(doc: Document = document): boolean {
+  return doc.querySelector(`${FLOATING_ANSWER_SURFACE}:not([inert])`) !== null;
+}
+
 /** A card in the main conversation must never fall through to a side chat. */
 export function composerForCard(card: HTMLElement | null): HTMLTextAreaElement | undefined {
-  if (!card) return;
+  if (!card || card.closest(FLOATING_ANSWER_SURFACE)) return;
   const pane = card.closest(CONVERSATION_PANE);
   return Array.from((pane ?? card.ownerDocument).querySelectorAll<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR))
     .find((input) => input.closest(CONVERSATION_PANE) === pane && canTypeIn(input));

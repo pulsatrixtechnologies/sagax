@@ -3462,10 +3462,12 @@ body {
    its controls keep their own rings (#2136). The keyboard shortcuts sheet's
    list takes focus the same way, so the arrows scroll it (#4097), and so
    does a modal of the bot page when it opens (#4470), and the mascot picker
-   under the mascot (#5369). */
+   under the mascot (#5369). The Inbox tray takes focus as a whole on a
+   keyboard open: its open request wears the ring instead (D-20261212-052). */
 [data-bot-profile-page]:focus-visible,
 [data-bot-page-modal]:focus-visible,
 [data-mascot-picker-popover]:focus-visible,
+[data-inbox-tray]:focus-visible,
 [data-shortcut-columns]:focus-visible {
   outline: none;
 }
@@ -5697,26 +5699,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   background-color: color-mix(in srgb, #000000 35%, var(--color-bubble-user));
   color: #ffffff;
 }
-@keyframes approval-row-out {
-  0% { opacity: 1; transform: translateX(0); max-height: 96px; }
-  60% { opacity: 0; transform: translateX(28px); max-height: 96px; }
-  100% { opacity: 0; transform: translateX(28px); max-height: 0; padding-top: 0; padding-bottom: 0; }
-}
-@keyframes approval-mark-in {
-  0% { opacity: 0; transform: scale(0.6); }
-  70% { opacity: 1; transform: scale(1.08); }
-  100% { opacity: 1; transform: scale(1); }
-}
 .approval-row-enter { animation: approval-row-in var(--transition-duration-ui) var(--ease-emphasized) both; }
-.approval-row-leave { animation: approval-row-out var(--transition-duration-ui) var(--ease-exit) both; overflow: hidden; pointer-events: none; }
-.approval-mark-in { animation: approval-mark-in var(--transition-duration-enter) var(--ease-emphasized) both; }
 @media (prefers-reduced-motion: reduce) {
-  .approval-row-enter, .approval-mark-in { animation: none; }
-  .approval-row-leave { animation: none; display: none; }
+  .approval-row-enter { animation: none; }
 }
-:root[data-reduced-motion="true"] .approval-row-enter,
-:root[data-reduced-motion="true"] .approval-mark-in { animation: none; }
-:root[data-reduced-motion="true"] .approval-row-leave { animation: none; display: none; }
+:root[data-reduced-motion="true"] .approval-row-enter { animation: none; }
 
 /* ── Colour tints (2026-10-19) ─────────────────────────────────────────────
    Decision: « des variantes pour chacun : la couleur de base, rouge, rose, bleu,
@@ -6546,4 +6533,32 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 :root[data-reduced-motion="true"] .read-aloud-loading { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .read-aloud-loading { animation: none; }
+}
+
+/* Direct chat keeps its touch controls visible. Put both kinds of bar
+   below the bubble so neither the buttons nor the time take text width. */
+@media (max-width: 767.98px) {
+  [data-transcript-viewport] [data-chat-bubble],
+  [data-exchange-chrome] [data-chat-bubble] {
+    min-width: 0;
+    max-width: 100%;
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end > [data-chat-bubble] {
+    max-width: min(88%, calc(100% - 44px));
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) :is(.justify-start, .justify-end):has(> [data-chat-bubble]) {
+    flex-direction: column;
+    align-items: flex-start;
+    row-gap: 2px;
+  }
+  :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end:has(> [data-chat-bubble]) {
+    align-items: flex-end;
+  }
+  [data-exchange-chrome] [data-side] > :has(> [data-chat-bubble]) > span,
+  [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
+    order: 1;
+    align-self: auto;
+    flex-direction: row;
+    align-items: center;
+  }
 }

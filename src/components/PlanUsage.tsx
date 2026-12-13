@@ -16,7 +16,7 @@
 // #5987: the two windows are two fixed columns shared by every row.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, RotateCw, Star } from "lucide-react";
-import { api } from "@/state/store";
+import { usePlanUsageReader } from "./usePlanUsageReader";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useAccountIdentity } from "@/lib/use-account-identity";
@@ -500,6 +500,7 @@ export function PlanUsageView({ report, loading, now, failed = false, unavailabl
 
 /** The plan windows' state and loader of Settings > Usage. */
 export function usePlanUsage(enabled = true): PlanUsageViewProps {
+  const readPlans = usePlanUsageReader();
   const [report, setReport] = useState<PlanUsageReport | null>(null);
   const [loading, setLoading] = useState(enabled);
   const [failed, setFailed] = useState(false);
@@ -515,7 +516,7 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
     reading.current = true;
     setLoading(true);
     try {
-      const data = await api<PlanUsageReport>(refresh ? "/api/plan-usage?refresh=1" : "/api/plan-usage");
+      const data = await readPlans(refresh);
       const next = keepLastFigures(data, lastGood.current);
       retryAt.current = Date.now() + (rateLimitDelay(next) ?? 0);
       setReport(next);
@@ -529,7 +530,7 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
       reading.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [readPlans]);
 
   useEffect(() => {
     if (!enabled) {
@@ -545,9 +546,17 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
   }, [enabled, load]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+    if (!enabled) return;
+    const tick = () => {
+      if (document.visibilityState !== "hidden") setNow(Date.now());
+    };
+    const timer = window.setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [enabled]);
 
   // A rate limit retries by itself: after the delay the provider gives, never
   // sooner than a minute.

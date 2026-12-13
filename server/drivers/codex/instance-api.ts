@@ -12,7 +12,7 @@ import { CODEX_SIGN_IN_EXPIRED, codexUserError } from "../codex-errors.ts";
 import { codexAccountEmail } from "../codex-identity.ts";
 import { readCodexLogin } from "../codex-login.ts";
 import { decodeCodexSelection } from "../codex-catalog.ts";
-import { codexBackgroundProviderArgs, codexBackgroundRoute, runCodexBackgroundRoute, runCodexOneShot } from "../codex-background-text.ts";
+import { codexBackgroundProviderArgs, codexBackgroundProviderConfig, codexBackgroundRoute, runCodexBackgroundRoute, runCodexOneShot } from "../codex-background-text.ts";
 import { DRIVER_KIND } from "./config.ts";
 import { chatgptPlanCodexArgs, codexAccessLaunch, codexReleaseUpdate, managedCodexArgs, ownerKeyCodexArgs } from "./launch-args.ts";
 
@@ -73,6 +73,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
         model: selection.model ?? id,
         modelProvider: selection.modelProvider,
         providerArgs: ownSignIn ? codexBackgroundProviderArgs(env, id) : providerArgs,
+        providerConfig: ownSignIn ? codexBackgroundProviderConfig(env, id) : null,
         options,
         describeError: (message) => codexUserError(message, accessRoute),
       });

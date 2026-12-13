@@ -36,7 +36,7 @@ import { reportBackgroundError } from "./background-error.ts";
 
 export const CACHE_TTL_MS = 60 * 60_000;
 export const PING_AFTER_MS = 50 * 60_000;
-/** A busy bot is asked again this much later, while the cache is still warm. */
+/** A busy thread is asked again this much later, while the cache is still warm. */
 export const BUSY_RETRY_MS = 60_000;
 export const MIN_CONTEXT_TOKENS = 50_000;
 export const DEFAULT_WINDOW_MINUTES = 180;
@@ -74,7 +74,7 @@ export interface KeepWarmDeps {
   /** why this target cannot be warmed now (engine not on a subscription,
    * thread gone, engine without keep-warm), or null when it can */
   ineligible: (target: KeepWarmTarget) => string | null;
-  /** a turn is running for this bot or in this thread */
+  /** a turn is running in this thread (keepWarmBusy) */
   busy: (target: KeepWarmTarget) => boolean;
   /** the workspace's spend cap is reached */
   overBudget: () => boolean;
@@ -100,6 +100,8 @@ interface Window {
   inflight: AbortController | null;
   /** a turn is running: no timer until it completes */
   paused: boolean;
+  /** A ping that read and wrote nothing is a failed request: one retry is allowed. */
+  zeroPings: number;
 }
 
 export function fmtTokens(n: number): string {
@@ -109,6 +111,16 @@ export function fmtTokens(n: number): string {
 /** A ping that read the prefix and wrote only its own message. */
 export function pingWasWarm(read: number, write: number): boolean {
   return read > 0 && write < MAX_WRITE_RATIO * read;
+}
+
+/** Whether a ping of this thread must wait. A ping forks its own session
+ * from the thread's, so only the thread's own turn (or its room's) holds it
+ * back: a turn in another thread of the same bot does not. */
+export function keepWarmBusy(
+  target: KeepWarmTarget,
+  busy: { thread: (botId: string, threadId: string) => boolean; room: (threadId: string) => boolean },
+): boolean {
+  return busy.thread(target.botId, target.threadId) || busy.room(target.threadId);
 }
 
 export function createCacheKeepWarm(deps: KeepWarmDeps) {
@@ -230,15 +242,21 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       target: { ...w.target },
       ping: { at: now, read: result.cacheRead, write: result.cacheWrite, costUsd: result.costUsd },
     });
+    if (!warm && result.cacheRead === 0 && result.cacheWrite === 0 && w.zeroPings === 0) {
+      // An empty ping never happened for real. Retry once, and do not count it as a cold miss.
+      w.zeroPings += 1;
+      return retryLater(w, now);
+    }
     noteCold(w.target.botId, !warm);
     if (!warm) {
       return end(w, `the ping read ${fmtTokens(result.cacheRead)} and wrote ${fmtTokens(result.cacheWrite)} tokens: the cache was already gone`);
     }
+    w.zeroPings = 0;
     w.lastRequestAt = now;
     arm(w);
   };
 
-  /** A busy bot is asked again in a minute, while the cache is still warm. */
+  /** A busy thread is asked again in a minute, while the cache is still warm. */
   const retryLater = (w: Window, now: number) => {
     disarm(w);
     const untilCold = w.lastRequestAt + CACHE_TTL_MS - now;
@@ -298,22 +316,26 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
       }
       saidWhy.delete(target.botId);
       const now = deps.now();
-      const w: Window = existing ?? { target, deadline: 0, lastRequestAt: now, pending: null, nextPingAt: null, inflight: null, paused: false };
+      const w: Window = existing ?? { target, deadline: 0, lastRequestAt: now, pending: null, nextPingAt: null, inflight: null, paused: false, zeroPings: 0 };
       w.target = target;
       w.deadline = now + windowMs;
       w.lastRequestAt = now;
       w.paused = false;
+      w.zeroPings = 0;
       windows.set(target.threadId, w);
       deps.hold(target, w.deadline);
       arm(w);
     },
 
-    /** The thread was deleted, or its engine changed: end its window quietly. */
+    /** The thread's window ends quietly: a turn the person did not start
+     * runs in it. Without a live window nothing changes, so why the last
+     * one stopped, and its last ping, stay on show until the person's turn. */
     cancelThread(threadId: string): void {
+      const w = windows.get(threadId);
+      if (!w) return;
       stoppedWhy.delete(threadId);
       lastPing.delete(threadId);
-      const w = windows.get(threadId);
-      if (w) end(w, null);
+      end(w, null);
     },
 
     /** The bot was deleted, or its keep-warm was switched off. */
@@ -355,3 +377,54 @@ export function createCacheKeepWarm(deps: KeepWarmDeps) {
 }
 
 export type CacheKeepWarm = ReturnType<typeof createCacheKeepWarm>;
+
+export interface KeepWarmTurnsDeps {
+  keepWarm: Pick<CacheKeepWarm, "noteTurnStarted" | "noteTurnCompleted" | "cancelThread">;
+  /** the bot a thread's turn runs for, while it exists */
+  botFor: (threadId: string) => { id: string } | null;
+  /** the turn starting in this thread is not the person's own: a routine run
+   * (a scheduled one, a wait's follow-up in the chat it was asked in) or
+   * another automation started it */
+  automated: (threadId: string) => boolean;
+}
+
+/** Follows a thread's turns for keep-warm: which thread, bot and engine the
+ * turn that just ended ran on, and how big its context was.
+ *
+ * Only the person's own turn arms the window. A turn the server started ends
+ * whatever window the thread had: nobody is waiting behind it, and before,
+ * the window sat paused under it for good (no completion ever armed it
+ * again) with its session held. The verdict is taken when the turn starts,
+ * from that turn's own request, never afterwards from the runs a thread
+ * once held: a wait's follow-up runs in the person's chat, and that finished
+ * run used to keep the chat from ever being warmed again. */
+export function createKeepWarmTurns(deps: KeepWarmTurnsDeps) {
+  const targets = new Map<string, KeepWarmTarget>();
+  const context = new Map<string, number>();
+  return {
+    targets,
+    context,
+    contextMeasured(threadId: string, tokens: number): void {
+      context.set(threadId, tokens);
+    },
+    turnStarted(threadId: string, instanceId: string | undefined): void {
+      context.delete(threadId);
+      const bot = deps.botFor(threadId);
+      if (bot && instanceId && !deps.automated(threadId)) {
+        targets.set(threadId, { threadId, botId: bot.id, instanceId });
+      } else {
+        targets.delete(threadId);
+        deps.keepWarm.cancelThread(threadId);
+      }
+      deps.keepWarm.noteTurnStarted(threadId);
+    },
+    turnCompleted(threadId: string, turn: { ok: boolean; stopReason?: string | null }): void {
+      const target = targets.get(threadId);
+      const contextTokens = context.get(threadId);
+      targets.delete(threadId);
+      context.delete(threadId);
+      if (!target) return;
+      deps.keepWarm.noteTurnCompleted(target, { ...turn, contextTokens });
+    },
+  };
+}

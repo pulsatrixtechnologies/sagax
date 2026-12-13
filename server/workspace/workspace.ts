@@ -415,7 +415,7 @@ export function syncMemoryIndex(botId: string): void {
     }
   }
   for (const gone of indexed.keys()) removeMemoryFile(botId, gone);
-  memoryIndexDates.set(botId, today);
+  if (!memoryIndexDates.has(botId) && memoryIndexDates.size >= 512) memoryIndexDates.delete(memoryIndexDates.keys().next().value!); memoryIndexDates.set(botId, today);
 }
 
 /** Search one bot's memory files, after syncing the index to the disk. */

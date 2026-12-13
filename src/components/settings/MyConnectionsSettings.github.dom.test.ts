@@ -6,17 +6,19 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
 import type { MyConnections } from "@/lib/my-connections";
 import { MyGithubConnection, MyGithubSummary, PersonalServerForm } from "./MyConnectionsSettings";
 
 const fixture = vi.hoisted(() => ({
+  updatePersonalServer: vi.fn(async () => ({})),
   data: null as unknown,
   startGithubDevice: vi.fn(async () => ({})),
   connectGithubToken: vi.fn(async () => ({})),
 }));
 vi.mock("@/lib/my-connections", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/my-connections")>()),
+  updatePersonalServer: fixture.updatePersonalServer,
   loadMyConnections: vi.fn(async () => fixture.data),
   startGithubDevice: fixture.startGithubDevice,
   connectGithubToken: fixture.connectGithubToken,
@@ -167,4 +169,18 @@ describe("A saved GitHub account a launch cannot read (#4155)", () => {
     render(createElement(MyGithubSummary, { key: "none", initial: none }));
     expect(host.textContent).toBe("GitHub is not connected.");
   });
+});
+
+// A submit can bypass native number constraints. Invalid waits must never reach storage.
+it.each([0, 61, 1.5, NaN])("rejects a personal timeout of %s before saving", (callTimeoutMinutes) => {
+  render(createElement(PersonalServerForm, {
+    data: none, onDone: async () => {}, onCancel: () => {},
+    editing: {
+      kind: "stdio", name: "notes", command: "notes", args: [], envKeys: [],
+      runsIn: "environment", enabled: true, addedAt: 1, authState: "ready", callTimeoutMinutes,
+    },
+  }));
+  flushSync(() => { $("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  expect(fixture.updatePersonalServer).not.toHaveBeenCalled();
+  expect($("[role=alert]")?.textContent).toBe(t("settings.mcpCalls.range"));
 });

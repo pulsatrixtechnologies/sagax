@@ -1246,6 +1246,8 @@
   "mcp.field.args": "Argumentos · um por linha",
   "mcp.field.command": "Comando executável",
   "mcp.field.env": "Ambiente · CHAVE=valor por linha",
+  "mcp.field.callTimeout": "Tempo limite das ferramentas · minutos",
+  "mcp.field.defaultWait": "Usar o tempo limite global",
   "mcp.field.name": "Nome do servidor",
   "mcp.loading": "Carregando servidores MCP…",
   "mcp.probe.noTools": "· nenhuma ferramenta anunciada",

@@ -1035,6 +1035,8 @@
   "mcp.fixKeys.hint": "Vuelve a pegar cada valor. Los valores guardados nunca se muestran, así que uno en blanco conserva lo guardado.",
   "mcp.fixKeys.placeholder": "Pega el valor nuevo",
   "mcp.editorEdit": "Editar {name}",
+  "mcp.field.callTimeout": "Tiempo de espera de las herramientas · minutos",
+  "mcp.field.defaultWait": "Usar el tiempo de espera global",
   "mcp.field.name": "Nombre del servidor",
   "mcp.field.command": "Comando ejecutable",
   "mcp.field.args": "Argumentos · uno por línea",

@@ -255,6 +255,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
         return { claudeAiConnectors: plan.claudeAi, grokCloudConnectors: plan.grokCloud };
       })(),
       ...pluginDirsFor(state.bot, state.instance, orgSpeakerPrincipal(state.bot, state.speaker)),
+      ...(host.deliverMcpResult ? { onMcpResult: host.deliverMcpResult.bind(null, state.bot.id, state.threadId, state.speaker) } : {}),
       mcpCallTimeoutMs: mcpCallTimeoutMinutes(cfg) * 60_000,
       ...(() => { const approvalWaitMs = routineApprovalWaitMs?.(state.threadId); return approvalWaitMs ? { approvalWaitMs } : {}; })(),
       cwd: state.cwd,

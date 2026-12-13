@@ -1037,6 +1037,8 @@
   "mcp.fixKeys.hint": "それぞれの値をもう一度貼り付けてください。保存済みの値は表示されないため、空欄の項目は保存済みの値のままになります。",
   "mcp.fixKeys.placeholder": "新しい値を貼り付け",
   "mcp.editorEdit": "{name} を編集",
+  "mcp.field.callTimeout": "ツールのタイムアウト · 分",
+  "mcp.field.defaultWait": "全体のタイムアウト設定を使用",
   "mcp.field.name": "サーバー名",
   "mcp.field.command": "実行コマンド",
   "mcp.field.args": "引数 · 1 行に 1 つ",

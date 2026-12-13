@@ -46,7 +46,10 @@ vi.mock("@/state/store", async () => {
     api: vi.fn(async (path: string, init?: RequestInit) => {
       calls.push({ path, method: init?.method ?? "GET", body: typeof init?.body === "string" ? init.body : undefined });
       if (path === "/api/me/memory-records") return { kinds: [], me: null, migration: { state: "done" } };
-      if (path.startsWith("/api/me/memory-records/")) return { records: [], notes: [], sources: [] };
+      if (path.startsWith("/api/me/memory-records/")) return {
+        records: [], hits: [], sources: [],
+        notes: [{ botId: "atlas", botName: "Atlas", path: "memory/dining.md", title: "Dining" }],
+      };
       if (path === "/api/memory-manager/sources") {
         return {
           sources: [
@@ -214,6 +217,24 @@ describe("Memory in My profile: the inventory", () => {
     await settle();
   };
   const sent = (method: string, part: string) => calls.filter((call) => call.method === method && call.path.includes(part));
+
+  it.each(["search", "list"])("restores the opening %s and scroll after reading a bot note", async (mode) => {
+    await click("[data-memory-home]");
+    if (mode === "list") await click('[data-record-tile="notes"]');
+    else {
+      await type(find<HTMLInputElement>("[data-memory-search]")!, "Dining");
+      await wait(250);
+    }
+    const frame = find("[data-profile-frame-scroll]")!;
+    frame.scrollTop = 340;
+    await click("[data-card-row-open]");
+    expect(find("[data-memory-note]")).toBeTruthy();
+    frame.scrollTop = 80;
+    await click("[data-profile-frame-back]");
+    expect(find<HTMLInputElement>("[data-memory-search]")?.value).toBe(mode === "search" ? "Dining" : "");
+    expect(find("[data-card-row-open]")?.textContent).toContain("Dining");
+    expect(frame.scrollTop).toBe(340);
+  });
 
   it("keeps the note switcher shortcut on the opening page", async () => {
     await click("[data-memory-home]");

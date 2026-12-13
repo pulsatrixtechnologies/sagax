@@ -127,7 +127,8 @@ export function MemoryOpening({ onView }: { onView: (view: MemoryView, switcher?
   const [text, setText] = useState("");
   const [kind, setKind] = useState<ListKind>();
   const query = text.trim();
-  const { snapshot, results, failed, retry } = useMemoryRecords(query);
+  const { overview, counts: known, snapshot, results, failed, retry } = useMemoryRecords(query);
+  const copying = overview?.migration.state === "running";
   const focus = useStoreSelector((state) => state.profileView.focusSearch);
   const menu = useRef<HTMLDetailsElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -159,11 +160,10 @@ export function MemoryOpening({ onView }: { onView: (view: MemoryView, switcher?
   function content() {
     if (failed) return <PageEmpty action={<button type="button" className={MEMORY_QUIET_BUTTON} onClick={retry}>{t("chat.retry")}</button>}>{t("memoryManager.records.error")}</PageEmpty>;
     if (query.length === 1) return <PageEmpty>{t("memoryManager.records.short")}</PageEmpty>;
-    if (!snapshot || (query && !results)) return <p role="status" className="text-[14px] text-ink-secondary">{t("memoryManager.loading")}</p>;
+    if ((kind && !snapshot && !query) || (query && !results)) return <p role="status" className="text-[14px] text-ink-secondary">{t("memoryManager.loading")}</p>;
     if (results) return <RecordList records={results.hits} notes={results.notes} />;
     if (kind) return <RecordList kind={kind} records={grouped.groups.get(kind) ?? []} notes={kind === "notes" ? grouped.notes : []} />;
-    const { overview, sources } = snapshot;
-    const counts = new Map(overview.kinds.map((entry) => [entry.kind, entry.count]));
+    const counts = new Map(known?.map((entry) => [entry.kind, entry.count]));
     const tiles = (Object.keys(kinds) as ListKind[]).flatMap((id) => {
       if (id === "me" || (id === "group" && !counts.get(id))) return [];
       const [Icon, label] = kinds[id];
@@ -173,14 +173,14 @@ export function MemoryOpening({ onView }: { onView: (view: MemoryView, switcher?
           <span className="truncate">{titleOf(row)}</span>
         </span>
       ));
-      return [{ id, label: t(label), value: counts.get(id) ?? 0, icon: <Icon size={16} />, wide: id === "notes", preview }];
+      return [{ id, label: t(label), value: known ? counts.get(id) ?? 0 : "...", icon: <Icon size={16} />, wide: id === "notes", preview }];
     });
     return (
       <>
-        {!overview.me && !overview.kinds.some((item) => item.count) && <PageEmpty>{t("memoryManager.records.empty")}</PageEmpty>}
+        {overview && !copying && !overview.me && !overview.kinds.some((item) => item.count) && <PageEmpty>{t("memoryManager.records.empty")}</PageEmpty>}
         <RecordTiles tiles={tiles} label={t("memoryManager.title")} onSelect={setKind} />
-        {overview.me && <div><ProfileCardLink onClick={() => setKind("me")}>{t("memoryManager.records.me")}</ProfileCardLink></div>}
-        <Sources sources={sources} />
+        {overview?.me && <div><ProfileCardLink onClick={() => setKind("me")}>{t("memoryManager.records.me")}</ProfileCardLink></div>}
+        {snapshot && (!copying || snapshot.sources.length > 0) && <Sources sources={snapshot.sources} />}
       </>
     );
   }
@@ -200,6 +200,9 @@ export function MemoryOpening({ onView }: { onView: (view: MemoryView, switcher?
         <PageSearch data-memory-search="" value={text} onChange={setText} label={t("memoryManager.records.search")} placeholder={t("memoryManager.records.search")} />
       </div>
       {(text || kind) && <button type="button" className={`${MEMORY_QUIET_BUTTON} self-start`} onClick={back}><ArrowLeft size={14} />{text ? t("memoryManager.clearSearch") : t("memoryManager.records.home")}</button>}
+      {copying && <p role="status" className="text-[14px] text-ink-secondary">
+        {t("memoryManager.records.copying", { records: overview.total === 1 ? t("memoryManager.records.one") : t("memoryManager.records.count", { count: overview.total }) })}
+      </p>}
       {content()}
     </div>
   );

@@ -34,7 +34,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-async function open(empty = false) {
+async function open(empty = false, owner = "test", key = "initial") {
   vi.mocked(api).mockImplementation(async (path: string) => {
     if (path === base) return {
       kinds: Object.entries(counts).map(([kind, count]) => ({ kind, count: empty ? 0 : count })),
@@ -48,8 +48,8 @@ async function open(empty = false) {
   });
   await act(async () => {
     root.render(createElement(BotEditorStore, {
-      value: { state: initialState, dispatch } as never,
-      children: createElement(MemoryOpening, { onView: vi.fn() }),
+      value: { state: { ...initialState, config: { viewer: { principalId: owner } } }, dispatch } as never,
+      children: createElement(MemoryOpening, { key, onView: vi.fn() }),
     }));
   });
 }
@@ -83,12 +83,39 @@ it("shows the route counts independently of previews and lists only the chosen k
   expect(Array.from(host.querySelectorAll("[data-bot-profile-row]"), (row) => row.textContent)).toEqual(["Item 1", "Item 2", "Item 11"]);
 });
 
-it("refreshes the counts when the initial migration ends", async () => {
-  vi.mocked(api).mockResolvedValueOnce({ migration: { state: "running" }, kinds: [] });
+// The old loading-only assertion hid usable records for the entire copy. Keep the final count check.
+it("shows existing records and progress while copying and refreshes the counts at completion", async () => {
+  vi.mocked(api).mockResolvedValueOnce({ migration: { state: "running" }, total: 3, kinds: [{ kind: "company", count: 3 }] });
+  vi.mocked(api).mockImplementationOnce(async () => ({ records }))
+    .mockImplementationOnce(async () => ({ notes: [note] }))
+    .mockImplementationOnce(async () => ({ sources: [] }))
+    .mockResolvedValueOnce({ migration: { state: "running" }, total: 12, kinds: [{ kind: "company", count: 5 }] });
   await open();
-  expect(host.textContent).toContain("Loading memory");
+  expect(tile("company").querySelector("[data-record-tile-value]")?.textContent).toBe("3");
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("3 records");
+  expect(tile("project").textContent).toContain("Item 1");
   await tick(1000);
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("12 records");
+  expect(vi.mocked(api).mock.calls.filter(([path]) => path === base + "/list")).toHaveLength(1);
+  await tick(1000);
+  expect(host.querySelector('[role="status"]')).toBeNull();
   expect(tile("company").querySelector("[data-record-tile-value]")?.textContent).toBe("4");
+});
+
+it("paints the last counts only for the same viewer and searches before the overview answers", async () => {
+  await open();
+  for (const viewer of ["test", "other"]) {
+    vi.mocked(api).mockReturnValueOnce(new Promise(() => {}));
+    await open(false, viewer, viewer);
+    expect(tile("company").querySelector("[data-record-tile-value]")?.textContent).toBe(viewer === "test" ? "4" : "...");
+  }
+  const input = host.querySelector("input")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "cost & time");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await tick(250);
+  expect(host.textContent).toContain("Travel time");
 });
 
 it("searches by words and opens matching bot files in the existing note reader", async () => {

@@ -1,6 +1,6 @@
 // The profile opens on the person's records. Notes, Map, Tags and Quality share the original
 // navigation, forms and note reader, including direct links to individual notes.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Activity, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
@@ -30,10 +30,31 @@ export function MemoryProfilePage() {
   const nav = useMemoryProfileNav();
   const owner = useStoreSelector((state) => state.config?.viewer?.principalId);
   const [classic, setClassic] = useState<"views" | "switcher" | null>(() => nav.onNote || nav.view !== "notes" ? "views" : null);
-  if (!classic && !nav.onNote && nav.view === "notes") {
-    return <MemoryOpening key={owner} onView={(view, switcher) => { setClassic(switcher ? "switcher" : "views"); nav.setView(view); }} />;
-  }
-  return <MemoryViews nav={nav} startWithSwitcher={classic === "switcher"} onHome={() => { setClassic(null); nav.setView("notes"); nav.setScreen({ kind: "list" }); }} />;
+  const opening = !classic && nav.view === "notes";
+  const frame = useRef<HTMLDivElement>(null);
+  const savedTop = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const scroller = frameScroller(frame.current);
+    if (!scroller || savedTop.current === undefined) return;
+    scroller.scrollTop = nav.onNote ? 0 : savedTop.current;
+    if (!nav.onNote) savedTop.current = undefined;
+  }, [nav.onNote]);
+
+  // Suspend the opening page's shortcuts, back handler and requests while the reader owns the frame.
+  return (
+    <div ref={frame} className="contents" onClickCapture={(event) => {
+      if (opening && !nav.onNote && (event.target as Element).closest("[data-card-row-open]")) savedTop.current = frameScroller(frame.current)?.scrollTop;
+    }}>
+      {opening && (
+        <Activity mode={nav.onNote ? "hidden" : "visible"}>
+          <MemoryOpening key={owner} onView={(view, switcher) => { setClassic(switcher ? "switcher" : "views"); nav.setView(view); }} />
+        </Activity>
+      )}
+      {(!opening || nav.onNote) && (
+        <MemoryViews nav={nav} startWithSwitcher={classic === "switcher"} onHome={() => { setClassic(null); nav.setView("notes"); nav.setScreen({ kind: "list" }); }} />
+      )}
+    </div>
+  );
 }
 
 function MemoryViews({ nav, startWithSwitcher, onHome }: { nav: ReturnType<typeof useMemoryProfileNav>; startWithSwitcher: boolean; onHome: () => void }) {

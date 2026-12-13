@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { api } from "@/state/store";
 
 export type RecordKind = "person" | "company" | "project" | "decision" | "promise" | "document" | "group" | "me";
@@ -19,6 +20,7 @@ export interface BotNote {
 }
 interface Overview {
   kinds: { kind: Exclude<ListKind, "me">; count: number }[];
+  total: number;
   me: MemoryRecord | null;
   migration: { state: "idle" | "running" | "done" | "undone" };
 }
@@ -28,7 +30,6 @@ export interface MemorySource {
   lastRead: string | null;
 }
 interface Snapshot {
-  overview: Overview;
   records: MemoryRecord[];
   notes: BotNote[];
   sources: MemorySource[];
@@ -39,7 +40,17 @@ interface Matches {
 }
 const base = "/api/me/memory-records";
 
+// Keep only counters for the last signed-in viewer of this store, never titles or search results.
+const lastCounts = new WeakMap<ReturnType<typeof useStoreDispatch>, { owner: string; kinds: Overview["kinds"] }>();
+
 export function useMemoryRecords(query: string) {
+  const dispatch = useStoreDispatch();
+  const owner = useStoreSelector((state) => state.config?.viewer?.principalId);
+  const [cached] = useState(() => {
+    const previous = lastCounts.get(dispatch);
+    return owner && previous?.owner === owner ? previous.kinds : undefined;
+  });
+  const [overview, setOverview] = useState<Overview>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [matches, setMatches] = useState<{ query: string; data: Matches }>();
   const [failure, setFailure] = useState<string>();
@@ -49,32 +60,36 @@ export function useMemoryRecords(query: string) {
     const controller = new AbortController();
     const { signal } = controller;
     let timer: ReturnType<typeof setTimeout>;
+    let loaded = false;
     async function load() {
       try {
-        const overview = await api<Overview>(base, { signal });
+        const next = await api<Overview>(base, { signal });
         if (signal.aborted) return;
-        // The first read starts the copy. Never freeze its partial counts on screen.
-        if (overview.migration.state === "running") {
-          timer = setTimeout(load, 1000);
-          return;
+        if (owner) lastCounts.set(dispatch, { owner, kinds: next.kinds });
+        setOverview(next);
+        const copying = next.migration.state === "running";
+        // Poll counts only. Fetch full lists once up front and again when the copy finishes.
+        if (!loaded || !copying) {
+          const [{ records }, { notes }, { sources }] = await Promise.all([
+            api<{ records: MemoryRecord[] }>(base + "/list", { signal }),
+            api<{ notes: BotNote[] }>(base + "/list?kind=notes", { signal }),
+            api<{ sources: MemorySource[] }>(base + "/sources", { signal }),
+          ]);
+          if (signal.aborted) return;
+          loaded = true;
+          setSnapshot({ records, notes, sources });
         }
-        // One pass for all previews and lists. Bot files have their own list.
-        const [{ records }, { notes }, { sources }] = await Promise.all([
-          api<{ records: MemoryRecord[] }>(base + "/list", { signal }),
-          api<{ notes: BotNote[] }>(base + "/list?kind=notes", { signal }),
-          api<{ sources: MemorySource[] }>(base + "/sources", { signal }),
-        ]);
-        if (!signal.aborted) setSnapshot({ overview, records, notes, sources });
+        if (copying) timer = setTimeout(load, 1000);
       } catch {
         if (!signal.aborted) setFailure("");
       }
     }
     void load();
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [attempt]);
+  }, [attempt, dispatch, owner]);
 
   useEffect(() => {
-    if (!snapshot || query.length < 2) return;
+    if (query.length < 2) return;
     const controller = new AbortController();
     const { signal } = controller;
     const timer = setTimeout(() => {
@@ -90,6 +105,7 @@ export function useMemoryRecords(query: string) {
   }, [query, snapshot, attempt]);
 
   return {
+    overview, counts: overview?.kinds ?? cached,
     snapshot, results: matches?.query === query ? matches.data : undefined,
     failed: failure === "" || failure === query,
     retry: () => { setFailure(undefined); setAttempt((value) => value + 1); },

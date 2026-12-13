@@ -2885,6 +2885,7 @@
   "memoryManager.records.error": "Couldn’t load your memory.",
   "memoryManager.records.last": "Last read on {date}",
   "memoryManager.records.one": "1 record",
+  "memoryManager.records.copying": "Copying memory in the background. Available now: {records}.",
   "memoryManager.records.count": "{count} records",
   "memoryManager.records.short": "Enter at least two characters.",
   "memoryManager.records.home": "Memory overview",

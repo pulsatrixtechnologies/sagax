@@ -2284,6 +2284,7 @@
   "memoryManager.records.error": "Impossible de charger ta mémoire.",
   "memoryManager.records.last": "Dernière lecture le {date}",
   "memoryManager.records.one": "1 fiche",
+  "memoryManager.records.copying": "Copie de la mémoire en arrière-plan. Tu as déjà accès à {records}.",
   "memoryManager.records.count": "{count} fiches",
   "memoryManager.records.short": "Entre au moins deux caractères.",
   "memoryManager.records.home": "Vue d’ensemble de la mémoire",

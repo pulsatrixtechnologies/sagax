@@ -1,10 +1,11 @@
 // Paste-a-key rows. Packaged Electron saves secrets in the OS-backed store;
 // browser development falls back to PUT /api/config. Secrets are write-only
 // either way: GET /api/config returns configured flags, never values.
-import { useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Check, CircleHelp, ExternalLink, Loader2, TriangleAlert } from "lucide-react";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { loadPerspicaxOrg } from "@/lib/perspicax-org";
+import { imeComposing } from "@/lib/send-key";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -352,6 +353,15 @@ export function looksLikeKey(value: string): boolean {
   return value.length > 0 && !/\s/.test(value);
 }
 
+function confirmField(event: ReactKeyboardEvent<HTMLInputElement>, confirm: () => void) {
+  if (imeComposing(event.nativeEvent)) {
+    event.stopPropagation();
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    confirm();
+  }
+}
+
 export function ApiKeyRow({
   section,
   onSaved,
@@ -456,7 +466,7 @@ export function ApiKeyRow({
             onPaste={() => { saveAfterPaste.current = true; }}
             onBlur={() => save()}
             disabled={saving}
-            onKeyDown={(e) => e.key === "Enter" && save()}
+            onKeyDown={(e) => confirmField(e, save)}
             placeholder={configured ? t("keys.replace") : credential.placeholder}
             aria-label={credential.label}
             autoComplete="off"
@@ -571,7 +581,7 @@ export function OpenCodeProviderKeys() {
             type="text"
             value={name}
             onChange={(e) => { setError(null); setName(e.target.value); }}
-            onKeyDown={(e) => e.key === "Enter" && add()}
+            onKeyDown={(e) => confirmField(e, add)}
             disabled={busy}
             placeholder="VENICE_API_KEY"
             aria-label={t("keys.opencode.otherProviders.name")}
@@ -583,7 +593,7 @@ export function OpenCodeProviderKeys() {
             type="password"
             value={key}
             onChange={(e) => { setError(null); setKey(e.target.value); }}
-            onKeyDown={(e) => e.key === "Enter" && add()}
+            onKeyDown={(e) => confirmField(e, add)}
             disabled={busy}
             placeholder={t("keys.opencode.otherProviders.keyPlaceholder")}
             aria-label={t("keys.opencode.otherProviders.key")}
@@ -657,7 +667,7 @@ export function VpsConnection() {
           type="text"
           value={alias}
           onChange={(e) => setAlias(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && save()}
+          onKeyDown={(e) => confirmField(e, save)}
           placeholder="my-vps"
           aria-label={t("keys.vps.aria")}
           autoComplete="off"
@@ -719,7 +729,7 @@ export function OpenAiCompatUrl({ azure = false }: { azure?: boolean } = {}) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={save}
-          onKeyDown={(e) => e.key === "Enter" && save()}
+          onKeyDown={(e) => confirmField(e, save)}
           placeholder={azure ? "https://my-resource.openai.azure.com" : "https://api.groq.com/openai/v1"}
           aria-label={label}
           spellCheck={false}
@@ -771,7 +781,7 @@ export function OpenAiCompatModel({ azure = false, compact = false }: { azure?: 
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={save}
-          onKeyDown={(e) => e.key === "Enter" && save()}
+          onKeyDown={(e) => confirmField(e, save)}
           placeholder={azure ? "gpt-4.1" : "meta-llama/llama-3.3-70b-instruct"}
           aria-label={label}
           spellCheck={false}

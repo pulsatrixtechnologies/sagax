@@ -62,7 +62,8 @@ describe("search match highlighting", () => {
     expect(ranges).toEqual([]);
     expect(highlights.size).toBe(0);
     expect(requestAnimationFrame).not.toHaveBeenCalled();
-    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "auto" });
+    // With no transcript the jump still flashes and consumes the request without moving the page.
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "focusMessageConsumed", nonce: 1 });
   });
 
@@ -72,4 +73,14 @@ describe("search match highlighting", () => {
     expect(highlights.has("search-result-text")).toBe(true);
     expect(requestAnimationFrame).toHaveBeenCalledOnce();
   });
+});
+
+it("centers only in the transcript, accounting for space reserved for the composer", () => {
+  const scrollTo = vi.fn();
+  const parentElement = { scrollTo, scrollTop: 60, clientHeight: 450, getBoundingClientRect: () => ({ top: 20 }) };
+  Object.assign(target, { parentElement, getBoundingClientRect: () => ({ top: 410, height: 30 }) });
+  vi.stubGlobal("getComputedStyle", () => ({ overflowY: "auto", scrollPaddingBottom: "90px" }));
+  focus("");
+  expect(target.scrollIntoView).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 285, behavior: "auto" });
 });

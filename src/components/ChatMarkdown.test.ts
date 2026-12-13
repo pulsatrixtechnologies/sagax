@@ -1301,3 +1301,9 @@ it("preserves ordered list numbering after intervening prose", () => {
   expect(html).toMatch(/<ol\b[^>]*start="7"/);
   expect(html).toMatch(/<ol\b[^>]*start="0"/);
 });
+
+it("keeps a heading after an unfinished display formula outside math", () => {
+  const text = "Inline `$$`\n\n$$q+r$$\n\n$$\nu=v\n\n## Next topic";
+  expect(normalizeMathDelimiters(text)).toContain("\\$\\$\nu=v");
+  expect(renderToStaticMarkup(createElement(ChatMarkdown, { text }))).toMatch(/role="heading" aria-level="2">Next topic/);
+});

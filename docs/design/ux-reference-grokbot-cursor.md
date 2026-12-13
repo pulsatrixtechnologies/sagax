@@ -2037,6 +2037,17 @@ barre. Un point qui ne s'applique pas se dit, il ne se saute pas.
 
 ## 8. Règles d'apparence par surface
 
+### Voix dans la Barre rapide sur Mac
+
+Le micro garde le geste du compositeur et la dictée reste dans le champ.
+Le bouton rond ouvre l’appel du bot dans la même barre. La mascotte et
+les points précèdent les commandes de la barre d’appel. La bulle ouvre un
+champ pour écrire pendant l’appel. L’engrenage ouvre la carte de réglages
+vocale existante. Échap réduit la fenêtre à une pastille sous la barre des
+menus. Le micro, le raccrochage et le retour à l’appel y restent accessibles.
+Un refus du micro ou du compte laisse le champ disponible. Une perte de
+connexion offre de réessayer dans la barre.
+
 Les règles d'apparence de `AGENTS.md` vivent ici depuis #3292, une section par
 surface. Le texte de chaque surface est la description du code, gardée en
 anglais telle qu'elle était. Une règle de cette section l'emporte sur une

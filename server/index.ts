@@ -330,6 +330,8 @@ import {
   skillReviewSteps
 } from "./config.ts";
 import { claudeUserSkillsEnabled } from "./turn-settings.ts";
+import { mountHostSettingsReload } from "./index-leaves/settingsReload.ts";
+import { createHostCliToolUpdates } from "./index-leaves/cliToolUpdates.ts";
 import { sweepThreadEventLogsPaced } from "./threads/thread-retention.ts";
 import { ComputerControl, SHARED_LOCAL_VM_CONTROL_KEY } from "./computer/computer-control.ts";
 import { augmentedPath, resetPathCache } from "./env-path.ts";
@@ -381,6 +383,7 @@ import { applySignedBrowserHeaders } from "./auth/web-bot-auth-apply.ts";
 import { browserOwner, signBrowserVisit, signatureStillCovers, visitTarget, WebBotAuthStore, webBotAuthScope } from "./auth/web-bot-auth.ts";
 import { createOpenApiRoutes } from "./routes/openapi-connector.ts";
 import { createOpenApiInternalRoutes } from "./routes/openapi-internal.ts";
+import { personalIntegrationDeps } from "./index-leaves/personalIntegrationDeps.ts";
 import { OpenApiStore, openApiScope } from "./mcp/openapi-connector.ts";
 import { createWorkflowRoutes, resumeDueWorkflows } from "./routes/workflows.ts";
 import { WorkflowStore, workflowScope } from "./workflows.ts";
@@ -556,6 +559,7 @@ import { addDisabledMcpServer, MAX_MCP_SERVERS, isRemoteMcpServer, listMcpServer
 import { withDisabledTools } from "./mcp/mcp-tool-filter.ts";
 import { createMcpToolNameRoutes } from "./routes/mcp-tool-names.ts";
 import { createMcpServerRenameRoutes } from "./routes/mcp-server-rename.ts";
+import { createDeliverMcpResult } from "./index-leaves/deliverMcpResult.ts";
 import { attachCustomMcp } from "./mcp/mcp-result-budget.ts";
 import { callbackPage, isMcpAccountId, McpOAuthManager, McpOAuthVault, parseMcpAccountChoices, phoneReturnLocation, resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
 
@@ -1315,6 +1319,7 @@ import { createGroupMemoryRoutes } from "./routes/group-memory.ts";
 import { createTtsProviderRoutes } from "./routes/tts-provider.ts";
 import { createPeopleDmRoutes } from "./routes/people-dms.ts";
 import { createPersonLibraryRoutes, personLibraryGroups } from "./routes/person-library.ts";
+import { wirePersonMemoryRecords } from "./index-leaves/personMemoryRecords.ts";
 import { createModerationRoutes, isReportPath } from "./routes/moderation.ts";
 import { createModerationStore } from "./safety/moderation.ts";
 import { createGroupFolderRoutes } from "./routes/group-folders.ts";
@@ -8750,7 +8755,6 @@ function drainQueuedSendsNow() {
   );
 }
 
-
 function runtimeHoldsRoot(threadId: string): boolean {
   return coordinator.all().some((n) => !n.parentId && n.threadId === threadId && !ENDED.has(n.status));
 }
@@ -9885,7 +9889,6 @@ const COMMAND_ALLOWLIST_DRIVERS = new Set([
   "claudeAgent", "codex", "antigravityAgent", "grokAgent", "opencodeGo", "kimiAgent",
   "droidAgent", "cursorAgent", "qwenAgent", "geminiAgent", "hermesAgent", "customAcp",
 ]);
-
 
 function decisionActorFor(...args: any[]) {
   return (_decisionActorForImpl ??= createDecisionActorFor(getLeafHost) as any)(...args);
@@ -11037,8 +11040,6 @@ function markCancelledProviderHandshake(threadId: string, ownerId: string): void
 function clearCancelledProviderHandshake(threadId: string, ownerId: string): void {
   pendingCancelledProviderHandshakes.clear(threadId, ownerId);
 }
-
-
 
 function directTurnClaimIsCurrent(botId: string, claimId: string, threadId: string): boolean {
   const claim = directTurnDispatchClaims.get(threadId);
@@ -14012,10 +14013,6 @@ function openTurnMessage(...args: any[]) {
   return (_openTurnMessageImpl ??= createOpenTurnMessage(getLeafHost) as any)(...args);
 }
 
-
-
-
-
 const machineTurnBots = new Map<string, string>();
 
 
@@ -14840,10 +14837,6 @@ function groupMemberProfiles(group: { memberIds: readonly string[] }): BotPublic
 /** The public identity and engine last announced per bot: a change (a rename, a new
  * look) re-announces every room it is in, so each person there sees it. */
 const announcedProfiles = new Map<string, string>(store.bots.map((bot) => [bot.id, announcedProfileKey(botPublicProfile(bot), bot.modelSelection?.instanceId)]));
-
-
-
-
 
 /** #2382: a conversation waiting on a person never keeps a room waiting
  * (server/room-member-availability.ts). */
@@ -24147,6 +24140,10 @@ function connectorSetupContext(...args: any[]) {
 // The coordinate_bots route, also reached by start_thread on a teammate
 // (internal-rooms-threads.ts), which the rooms routes answer through it.
 let internalBotChatRoute: InternalRouteHandler | undefined;
+const personalRoutes = personalIntegrationDeps({
+  organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
+  openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
+});
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
@@ -24314,15 +24311,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     }
   }),
   imageRoute,
-  createOpenApiInternalRoutes({
-    organization: () => IDENTITY.kind === "perspicax",
-    record: (capability) => {
-      if (!openApiToolsEnv(capability.botId, capability.threadId)) return null;
-      const organization = IDENTITY.kind === "perspicax";
-      const scope = openApiScope(organization, organization ? vaultPrincipalForThread(capability.threadId) : null);
-      return scope ? openApiStore.read(scope) : null;
-    }
-  }),
+  createOpenApiInternalRoutes(personalRoutes.openApi),
   // sagax_help (server/routes/self-knowledge-internal.ts)
   createSelfKnowledgeInternalRoutes({
     index: bundledKnowledgeIndex,
@@ -25275,8 +25264,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     permissionRefusal: (key) => permissionRefusal(key as Parameters<typeof permissionRefusal>[0]),
     addPersonalMcpServer,
     sourceApprovalMode,
-    setPersonalMcpEnabled: (principalId, name, enabled) => personConnections.setEnabled(principalId, name, enabled),
-    closePersonalStdio: (principalId, name) => stdioRelay.closePerson(principalId, name),
+    ...personalRoutes.integrations,
     tryBeginMcpConfigUpdate: () => {
       if (mcpConfigBusy) return false;
       mcpConfigBusy = true;
@@ -25293,9 +25281,6 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     persistMcpServers,
     healthChanged: (name) => mcpServersHost.health.changed(name),
     restartMcpServer: (name, botId) => mcpServersHost.restart(name, botId),
-    personalMcpServer: (person, name) => {
-      try { return personConnections.servers(person)[name]; } catch { return undefined; }
-    },
     turnSpeaker: (threadId) => turnSpeakers.get(threadId),
     turnIsRoutine: (threadId) => turnRoutineLineage.has(threadId),
     turnIsInternal: (threadId) => isInternalTurn(threadId),
@@ -28280,6 +28265,7 @@ ROUTES.push(createPersonLibraryRoutes({
     return files.map((file) => (pinned.has(file.id) ? { ...file, pinned: true } : file));
   }
 }));
+wirePersonMemoryRecords(getLeafHost, libraryThreadFiles, { issuer: IDENTITY.kind === "perspicax" ? IDENTITY.issuer : "", linked: () => Boolean(perspicaxDirectory?.linkBearer()), client: memoryNotesClient }); // a person's Memory in records (server/person-memory/)
 // Content between people (App Store 1.2, server/safety/moderation.ts): reports to
 // the admins, each person's own blocked people, the terms accepted once.
 const moderationStore = createModerationStore(DATA_DIR);
@@ -36951,6 +36937,10 @@ const addedAccountRemoval: AddedAccountRemovalDeps = {
   botForThread,
   activeGroupTurnForBot: (botId) => Boolean(activeGroupTurnForBot(botId))
 };
+const cliToolUpdates = createHostCliToolUpdates(
+  DATA_DIR, registry, (instanceId) => selfCheckedEngine(instanceId) !== null, cliProbeEnvironment,
+);
+leafHostBindings.cliToolUpdates = cliToolUpdates;
 ROUTES.push(createInstancesRoutes({
   ...addedAccountRemoval,
   accountMoves: accountMovesHost(),
@@ -36985,7 +36975,8 @@ ROUTES.push(createInstancesRoutes({
   claudeUpdatesInFlight,
   reloadProviders,
   selfCheckedEngine,
-  cliProbeEnvironment
+  cliProbeEnvironment,
+  cliToolUpdate: cliToolUpdates
 }));
 ROUTES.push(createCliTestRoutes({
   hostedModels: Boolean(hostedModels),
@@ -38058,6 +38049,10 @@ const startTurnRunner = createStartTurn({
   markInternalTurn,
   markUnattended,
   markWorkspaceUse,
+  deliverMcpResult: createDeliverMcpResult({
+    exists: (bot, thread) => Boolean(store.taskByThread(bot, thread)),
+    busy: threadBusy, startTurn,
+  }),
   mcpCallTimeoutMinutes,
   messageFileRootsForThread,
   mcpServersAsPerson,
@@ -39047,6 +39042,11 @@ function threadWaitsOnPerson(threadId: string): boolean {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, gracefulShutdown);
 }
+mountHostSettingsReload(DATA_DIR, {
+  routes: ROUTES,
+  live: cfg as Record<string, unknown>,
+  allow: (auth) => IDENTITY.kind !== "perspicax" || auth.scopes.includes("admin") || callerCan(auth, "server.settings"),
+});
 // Windows has no SIGTERM: a kill there ends the process at once, before the
 // turns drain and the deferred saves land. The app that launched the server
 // asks for the same stop over its parent port instead (#4107, #3812).

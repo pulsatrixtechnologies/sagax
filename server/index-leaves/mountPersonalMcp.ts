@@ -52,6 +52,11 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // for, and only for this person in this thread (kept per bot, checked per
   // thread and person: server/desktop/desktop-egress.ts `ownComputerPorts`).
   const computerPorts: number[] = [];
+  const mount = (name: string, spec: McpServerSpec) => {
+    integrations.custom = { ...integrations.custom, [name]: spec };
+    const minutes = servers[name]?.callTimeoutMinutes;
+    if (minutes) integrations.customTimeouts = { ...integrations.customTimeouts, [name]: minutes * 60_000 };
+  };
   for (const [name, server] of Object.entries(servers)) {
     // server/turns/turn-mounts.ts, shared with the capabilities resolver: off, a
     // name the turn already has, a reserved name, no environment for a
@@ -74,7 +79,7 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
         pending.push({ name, spec });
         continue;
       }
-      integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };
+      mount(name, host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name));
       continue;
     }
     if (server.kind !== "remote") continue;
@@ -137,7 +142,7 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       url = routed.url;
       headers = { ...headers, ...routed.headers };
     }
-    integrations.custom = { ...integrations.custom, [name]: { type: server.type, url, headers } };
+    mount(name, { type: server.type, url, headers });
   }
   // said at every mount, an empty list included: a turn that mounts none of
   // them leaves no port of their computer open from the turn before
@@ -152,7 +157,7 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       // mount it, its first call starts the environment (#3181).
       if (host.stdioRelay.hasKept(principalId, input.botId, name, spec)
         || host.stdioRelay.environmentRefused?.(principalId, name, spec)) {
-        integrations.custom = { ...integrations.custom, [name]: host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name) };
+        mount(name, host.personalStdioIntegration(input.botId, input.threadId, input.generation, principalId, name));
       } else if (!host.stdioRelay.startFailed(principalId, name, spec)) {
         starting.push(name);
       }

@@ -228,10 +228,13 @@ export function useComposerDictation({
     void transcriber.connect();
     transcriber.begin([]);
     try {
-      mic.current = await openMicrophone((level) => levelRef.current.push(level), (frame) => transcriber.push(frame), () => setError(t("microphone.waitingForPermission")));
+      const opened = await openMicrophone((level) => levelRef.current.push(level), (frame) => transcriber.push(frame), () => setError(t("microphone.waitingForPermission")));
+      if (discard.current || ears.current !== transcriber) return opened.stop();
+      mic.current = opened;
       setError(null);
       setPhase("recording");
     } catch {
+      if (ears.current !== transcriber) return;
       setError(t("composer.dictation.permission"));
       running.current = null;
       transcriber.close();
@@ -256,7 +259,7 @@ export function useComposerDictation({
 
   /** Stops and puts the field back as it was before the mic went on. */
   const cancel = useCallback(() => {
-    if (phase === "idle") return;
+    if (phase === "idle" && !ears.current) return;
     discard.current = true;
     running.current = null;
     closeMic();

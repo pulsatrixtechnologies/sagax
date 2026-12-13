@@ -1,3 +1,4 @@
+import { createReadChannel } from "./quick-bar-read-channel.mjs";
 import { createRequire } from "node:module";
 import { quickBarPermissions } from "./quick-bar-permission.mjs";
 import { capturePermission, captureThumbnailSize, pickCaptureSource } from "./screen-capture-hotkey.mjs";
@@ -26,12 +27,12 @@ function cropRect(start, end, display, size) {
 export function createQuickBarReader({
   platform = process.platform, version = process.getSystemVersion?.(),
   load = () => require("./resources/quick-bar.node"),
-  screen, desktopCapturer, systemPreferences,
+  createChannel = createReadChannel, screen, desktopCapturer, systemPreferences,
 }) {
   const permissions = quickBarPermissions(platform, version);
   if (!permissions.length) return null;
   let active;
-  function beginPick(isCurrent) {
+  function beginPick(isCurrent, onSecure = () => {}) {
     active?.close();
     if (!isCurrent()) return null;
     let native;
@@ -40,25 +41,33 @@ export function createQuickBarReader({
     } catch {
       return null;
     }
+    const channel = createChannel();
     function allowed() {
       if (active !== session) return false;
       if (!isCurrent()) {
         session.close();
         return false;
       }
-      return native.trusted() && !native.secure();
+      // A safe drag origin cannot establish that the rest of a crop is safe.
+      if (native.secure()) {
+        onSecure();
+        return false;
+      }
+      return native.trusted();
     }
-    function read(mode, p) {
+    async function read(mode, p) {
       if (!valid(p) || !allowed()) return null;
-      const result = JSON.parse(native.read(mode, p.x, p.y));
-      if (!result || !allowed()) return null;
+      const raw = await channel.read(mode, p.x, p.y);
+      if (!allowed() || !raw) return null;
+      const result = JSON.parse(raw);
+      if (!result) return null;
       if (mode === "hover") return { role: result.role, frame: result.frame };
       if (mode === "selection" && !result.text) return null;
       return result;
     }
-    function startRegion(p) {
+    async function startRegion(p) {
       const start = { x: p?.x, y: p?.y };
-      const app = read("source", start)?.app;
+      const app = (await read("source", start))?.app;
       if (!app) return null;
       const display = screen.getDisplayNearestPoint(start);
       let used = false;
@@ -90,7 +99,11 @@ export function createQuickBarReader({
       element: point => read("element", point),
       selection: () => read("selection", { x: 0, y: 0 }),
       startRegion,
-      close() { if (active === session) active = null; },
+      close() {
+        if (active !== session) return;
+        active = null;
+        channel.close();
+      },
     };
     active = session;
     return session;

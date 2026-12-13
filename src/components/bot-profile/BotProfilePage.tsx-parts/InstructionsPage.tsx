@@ -44,13 +44,13 @@ import { ConfirmDialog } from "../../ConfirmDialog";
 import { PLAIN_CARD, Switch, SwitchRow, useSettingsSurface } from "../../SettingsPrimitives";
 import { PaneSection } from "../../bot-settings/PaneSection";
 import { inputCls } from "../../bot-settings/field";
-import { useBotEditor } from "../../bot-settings/BotEditorContext";
+import { InstructionSkills } from "./InstructionSkills";
+import type { SkillRowActions } from "../../bot-settings/SkillsSection.tsx-parts/types";
 import { LoadBadge, buttonCls, iconButtonCls, EMPTY_HASH, LOAD_LABEL } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
 import { FolderMenu, type WorkspaceMenuItem } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/menus";
 import { RulesCounter } from "../../bot-settings/RulesSection";
 import { ruleSetLabel } from "../../bot-settings/RulesSection.tsx-parts/shared";
-import { ExtensionDrop, ExtensionPendingRow } from "../../bot-settings/ExtensionDrop";
-import { useManagedSkills } from "../../bot-settings/SkillsSection";
+import type { useManagedSkills } from "../../bot-settings/SkillsSection";
 import { topicTemplate } from "../../bot-settings/MemorySection";
 import type { BotPatch } from "../../bot-settings/useBotSettingsDerived";
 
@@ -83,13 +83,12 @@ function pillClass(active: boolean) {
   );
 }
 
-function FileHeader({ file, load, detail }: { file: string; load?: WorkspaceLoad; detail: string }) {
+function FileHeader({ file, load, detail }: { file: string; load?: WorkspaceLoad; detail?: string }) {
   return (
     <div data-instructions-file-header="" className="flex flex-wrap items-center gap-2 text-[12px] text-ink-secondary">
       <span className="font-mono text-ink">{file}</span>
       {load && <LoadBadge load={load} detailed />}
-      <span aria-hidden="true">·</span>
-      <span>{detail}</span>
+      {detail && <><span aria-hidden="true">·</span><span>{detail}</span></>}
     </div>
   );
 }
@@ -103,7 +102,9 @@ export function InstructionsPage({
   patch,
   folderMenu = [],
   skillsShown = true,
-  onOpenSection: _onOpenSection,
+  managed,
+  rowActions,
+  onOpenSection,
   refreshKey = 0,
 }: {
   bot: Bot;
@@ -114,6 +115,8 @@ export function InstructionsPage({
   patch: (patch: BotPatch) => void;
   folderMenu?: readonly WorkspaceMenuItem[];
   skillsShown?: boolean;
+  managed: ReturnType<typeof useManagedSkills>;
+  rowActions: SkillRowActions;
   onOpenSection: (target: BotSettingsSection) => void;
   /** Bumps when Upkeep / undo rewrites memory files so the listing reloads. */
   refreshKey?: number;
@@ -155,6 +158,9 @@ export function InstructionsPage({
             onClick={() => setPill(id)}
           >
             {t(PILL_LABEL[id])}
+            {id === "skills" && !managed.loading && !managed.error && (
+              <span className="text-ink-secondary tabular-nums">{managed.skills.length}</span>
+            )}
           </button>
         ))}
         {toolbar && <span className="ml-auto">{toolbar}</span>}
@@ -172,7 +178,9 @@ export function InstructionsPage({
         <DocsPane bot={bot} listing={listing} onReload={() => void reload()} />
       )}
       {pill === "skills" && skillsShown && (
-        <SkillsPane bot={bot} />
+        <InstructionSkills bot={bot} managed={managed} actions={rowActions} onAdd={() => onOpenSection("skills")}>
+          <FileHeader file="skills/" load="on-demand" />
+        </InstructionSkills>
       )}
       {pill === "memory" && (
         <MemoryPane bot={bot} listing={listing} memoryEditable={memoryEditable} memory={memory} onReload={() => void reload()} />
@@ -204,7 +212,7 @@ function SoulPane({ bot, patch, listing }: { bot: Bot; patch: (patch: BotPatch) 
         load="every-turn"
         detail={t("botProfile.instructions.budgetBytes", { bytes: formatMemoryBytes(bytes), maxBytes: formatMemoryBytes(limit) })}
       />
-      <SoulField bot={bot} onPatch={patch} />
+      <SoulField expandable bot={bot} onPatch={patch} />
     </div>
   );
 }
@@ -650,71 +658,6 @@ function DocsPane({ bot, listing, onReload }: {
         }}
       />
     </div>
-  );
-}
-
-function SkillsPane({ bot }: { bot: Bot }) {
-  const managed = useManagedSkills(bot);
-  const { skills, loading, working, error, toggle } = managed;
-  const { request: api } = useBotEditor();
-  const [open, setOpen] = useState<{ name: string; text: string } | null>(null);
-
-  const openSkill = async (name: string) => {
-    try {
-      const result = await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(name)}`) as { text?: string };
-      setOpen({ name, text: result.text ?? "" });
-    } catch {
-      setOpen({ name, text: "" });
-    }
-  };
-
-  return (
-    <ExtensionDrop key={bot.id} botId={bot.id} refresh={managed.refresh}>
-      <FileHeader
-        file={open ? `skills/${open.name}/SKILL.md` : "skills/"}
-        load="on-demand"
-        detail={t(LOAD_LABEL["on-demand"])}
-      />
-      {loading && <p className="text-[12px] text-ink-secondary">{t("botPanel.skills.empty")}</p>}
-      {/* Flat rows inside the Instructions card: no nested card surface (#2175). */}
-      <div className="-mx-4 flex flex-col divide-y divide-hairline/40" data-instructions-skills-list="">
-        <ExtensionPendingRow />
-        {skills.map((skill) => (
-          <div key={skill.name} className="flex items-center gap-3 px-4 py-2.5" data-instructions-skill={skill.name}>
-            <button type="button" className="min-w-0 flex-1 truncate text-left text-[13px] text-ink hover:underline" onClick={() => void openSkill(skill.name)}>
-              {skill.name}
-              <span className="block truncate text-[12px] text-ink-secondary">{skill.description}</span>
-            </button>
-            <Switch
-              checked={skill.enabled}
-              disabled={working === skill.name}
-              aria-label={skill.name}
-              onClick={() => void toggle(skill)}
-            />
-          </div>
-        ))}
-        {!loading && skills.length === 0 && (
-          <div className="px-4 py-3 text-[12px] text-ink-secondary">{t("botPanel.skills.empty")}</div>
-        )}
-      </div>
-      {open && (
-        <>
-          <MarkdownEditor
-            ariaLabel={`skills/${open.name}/SKILL.md`}
-            value={open.text}
-            readOnly
-            onChange={() => {}}
-            minHeight={220}
-            fillModal
-            dataField={`skill:${open.name}`}
-          />
-          <div className="flex justify-end">
-            <button type="button" className={buttonCls} onClick={() => setOpen(null)}>{t("common.close")}</button>
-          </div>
-        </>
-      )}
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-    </ExtensionDrop>
   );
 }
 

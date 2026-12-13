@@ -1770,3 +1770,30 @@ describe("the Outcomes tab (#4098, first lot: read from the routines that exist)
     setLocale("en");
   });
 });
+
+// Use the real Model fold so the test catches drift between row ids and bot fields.
+it("changed filter follows the cache override in the bot Model fold", async () => {
+  await mount("en", false);
+  const bot = Object.assign(fixture.bot, { cacheKeepWarm: false });
+  const answer = fixture.answer;
+  fixture = { ...fixture, answer(path) {
+    if (path === "/api/config") return json({ cacheKeepWarm: { enabled: true } });
+    return answer(path);
+  } };
+  await act(async () => {
+    dispatch({ type: "botPatched", bot } as never);
+    dispatch({ type: "configStatus", config: { cacheKeepWarm: { enabled: true } } } as never);
+  });
+  await home("general");
+  await click(host.querySelector("[data-bot-profile-search-toggle]"), "search");
+  await click(host.querySelector("[data-settings-changed-only]"), "changed only");
+  const modal = await column({ page: "model" });
+  const row = modal.querySelector<HTMLElement>('[data-settings-row="botKeepWarm"]')!;
+  expect(row).toBeTruthy();
+  expect(row.hasAttribute("data-settings-search-match")).toBe(true);
+  expect(row.closest("[data-settings-search-miss]")).toBeNull();
+  await act(async () => dispatch({ type: "configStatus", config: {
+    cacheKeepWarm: { enabled: true }, newBotDefaults: { profile: { cacheKeepWarm: false } },
+  } } as never));
+  expect(row.hasAttribute("data-settings-search-miss")).toBe(true);
+});

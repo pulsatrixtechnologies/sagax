@@ -406,6 +406,16 @@ it.each([true, false])("bounds startup retries on a persistent refusal (remote c
   } finally { vi.unstubAllGlobals(); }
 });
 
+it("uses the desktop brand only inside the desktop bridge", () => {
+  const ua = "Windows Chrome/123";
+  expect(defaultDeviceLabel(ua)).toBe("Chrome on Windows");
+  vi.stubGlobal("window", { ogb: { workspaces: {} } });
+  try {
+    expect(defaultDeviceLabel(ua)).toBe("Sagax on Windows");
+    expect(defaultDeviceLabel("Mac OS X Chrome/123")).toBe("Sagax on Mac");
+  } finally { vi.unstubAllGlobals(); }
+});
+
 // Mobile Edge also advertises the underlying browser.
 it("names Edge before matching Chrome or Safari on phones", () => {
   expect(defaultDeviceLabel("Android Chrome/127 Mobile Safari/538 EdgA/127")).toBe("Edge on Android");

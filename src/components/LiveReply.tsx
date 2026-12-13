@@ -28,6 +28,7 @@ import type { AppState } from "@/state/store";
 import { useSourceSelector, useStreamSelector } from "@/state/store-selector";
 import { StoreSourceContext, type StoreSource } from "@/state/store-source";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
+import { useReplySelection } from "@/lib/kept-reply-selection";
 import { clearWritingLive, useWritingLive } from "@/lib/writing-live";
 import { ChatMarkdown, CODE_BUBBLE_COLLAPSE_LINES } from "./ChatMarkdown";
 import { countWords, LiveWritingPhases } from "./LiveWritingPhases";
@@ -116,9 +117,10 @@ export function LiveReply({
   const words = useMemo(() => (writing && visible ? countWords(text) : 0), [writing, visible, text]);
   const bubbleWidths = useChatBubbleWidthClasses();
   const roomFit = useChatRoomFitClass();
+  const replyRoot = useReplySelection(threadId, Boolean(raw));
   if (!shown) return null;
   return (
-    <div data-live-reply="" className="flex w-full flex-col items-start">
+    <div ref={replyRoot} data-live-reply="" data-live-thread={threadId} className="flex w-full flex-col items-start">
       {label && <div className="mb-1 ps-1 text-[12px] font-medium text-ink-secondary">{label}</div>}
       <div
         data-chat-bubble

@@ -563,7 +563,11 @@ rules, covered by `server/org/org-link-routes.test.ts` and
   organization gave no xAI voice keeps their computer and their own keys);
   an older console ignores it, and a computer or a declared server is named
   without a key. The chains are awaited for a bounded time
-  (`VOICE_CHAINS_WAIT_MS`); past it the answer is the xAI list alone. The line
+  (`VOICE_CHAINS_WAIT_MS`); past it the answer is the xAI list alone. When
+  one of those providers is a computer or a declared server, the answer also
+  carries `bridge`, a short ticket for `GET /api/org/link/call-voice`, the
+  socket where this server hears and speaks a call with that bot's own voice
+  (`docs/code/voice.md`, the audio bridge). The line
   tries them in that order (`phoneLine` on `resolveVoiceKeys`). Under the
   credential policy the line keeps that person's accounts; a paid key enters
   the list only when the person permitted the paid fallback (same setting as

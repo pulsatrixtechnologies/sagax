@@ -1562,6 +1562,24 @@ Content-Type: application/json
   their computer and their own keys, as in the app. A person who is turned
   off (`payer_disabled`) gets no `providers`. The answer never waits on
   another provider past a short bound: then it is the xAI list alone.
+- When one of those other providers is one the Sagax server reaches itself
+  (the person's computer, a declared speech server), the same `200` also
+  carries `bridge`: `{path, ticket, expires_in}`. `path` is
+  `/api/org/link/call-voice`; `ticket` opens it for that person, for
+  `expires_in` seconds. An older console ignores `bridge`; a Sagax that
+  omits it offers no bridge and the line speaks as before.
+- `GET /api/org/link/call-voice` is a WebSocket. Its credential is
+  `Authorization: Bearer <ticket>`, never the link token (`401` without a
+  valid ticket, `404` on a server that is not linked). The first frame is
+  `{"type":"start","bot":"<bot id>","language":"fr"|"en"}`; the answer is
+  `{"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw"}`
+  or `{"type":"refused","code"}` then the close (`not_selected`: the bot's
+  voice is not one this server speaks for; `voice_unreachable`: it does not
+  answer now; `no_such_bot`; `person_unavailable`; `invalid_start`). After
+  `ready`, binary frames are mu-law at 8 kHz both ways, and the text frames
+  are the call's own (`clear`, `transcript`, `ended`; `interrupt`, `hangup`
+  and `ping` from the line). No key and no address of the provider crosses
+  the socket.
 - The rights are the app's: the organization's key only for a person it was
   given to, nothing for a person turned off. Only the keys of the person `sub`
   names, never another person's.

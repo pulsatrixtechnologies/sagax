@@ -9,6 +9,7 @@ import type { GrokLiveAccess } from "../engines/principal-engine-logins.ts";
 import { AuthFailureLimiter } from "../triggers/webhook-ingress.ts";
 import { resolveVoiceKeys, type VoiceModeDeps, type VoiceSpeaker } from "../voice/voice-mode.ts";
 import { phoneVoiceChains } from "../voice/voice-provider-routing.ts";
+import { createPhoneCallVoice } from "../voice/phone-call-voice.ts";
 
 const TOKEN = `pxat1.${"a".repeat(43)}`;
 
@@ -387,6 +388,8 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     /** other providers' chains for this resolution; absent keeps today's answer */
     voiceChains?: OrgLinkRoutesOptions["voiceChains"];
     voiceChainsWaitMs?: number;
+    /** the audio bridge of a call; absent keeps today's answer */
+    callVoice?: OrgLinkRoutesOptions["callVoice"];
     perspicaxDown?: boolean;
     disabled?: Set<string>;
   }
@@ -436,6 +439,7 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
       },
       voiceChains: w.voiceChains,
       ...(w.voiceChainsWaitMs ? { voiceChainsWaitMs: w.voiceChainsWaitMs } : {}),
+      ...(w.callVoice ? { callVoice: w.callVoice } : {}),
       log: (line) => lines.push(line),
     });
     const server = createServer((req, res) => {
@@ -455,7 +459,7 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
       });
       return { status: response.status, body: await response.json().catch(() => null) as Record<string, any> | null, headers: response.headers };
     };
-    return { lines, resolved, call };
+    return { lines, resolved, call, base };
   }
 
   it("a person with no Grok sign-in gets their own Perspicax key, then the organization's key: the order the app tries", async () => {
@@ -697,6 +701,37 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     expect(h.lines.join("\n")).toContain("other providers slow");
     release();
     await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+
+  it("offers the audio bridge beside the same answer, only for a provider this server reaches itself", async () => {
+    // the real ticket maker (server/voice/phone-call-voice.ts), with no socket behind it
+    const voice = createPhoneCallVoice({ voice: { realtime: {} } as unknown as VoiceModeDeps, speakerOf: (principalId) => ({ principalId }), personAuth: () => null });
+    const callVoice = { offer: voice.offer, open: async () => false };
+    const today = (await (await start(world())).call({ sub: "sub-ada", voice_keys: true })).body!;
+    const local = await start(world({ callVoice, voiceChains: async () => [{ provider: "computer", voice_keys: [{ source: "computer", auth: "api-key" }] }] }));
+    const answer = (await local.call({ sub: "sub-ada", voice_keys: true })).body!;
+    // what an older console reads is untouched: the same provider and the same xAI list
+    expect({ provider: answer.provider, voice_keys: answer.voice_keys, cause: answer.cause }).toEqual({ provider: today.provider, voice_keys: today.voice_keys, cause: today.cause });
+    expect(answer.bridge).toEqual({ path: "/api/org/link/call-voice", ticket: expect.any(String), expires_in: 120 });
+    // the ticket names that person and carries no key
+    expect(voice.personOf(answer.bridge.ticket)).toBe("pr_ada");
+    for (const key of [ADA_PERSPICAX, ORG_KEY, TOKEN]) expect(answer.bridge.ticket).not.toContain(key);
+    expect(local.lines.join("\n")).not.toContain(answer.bridge.ticket);
+    // a vendor's chain alone, or no chain: no bridge, the answer of before
+    const vendor = await start(world({ callVoice, voiceChains: async () => [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: "sk-test-openai-voice-chain" }] }] }));
+    expect((await vendor.call({ sub: "sub-ada", voice_keys: true })).body).not.toHaveProperty("bridge");
+    expect((await (await start(world({ callVoice }))).call({ sub: "sub-ada", voice_keys: true })).body).toEqual(today);
+  });
+
+  it("the call socket takes its ticket alone: the link token opens nothing there, and a server without the bridge has no such route", async () => {
+    const tickets: string[] = [];
+    const h = await start(world({ callVoice: { offer: () => undefined, open: async (_req, _res, ticket) => { tickets.push(ticket); return false; } } }));
+    const refused = await fetch(`${h.base}/api/org/link/call-voice`, { headers: { authorization: `Bearer ${TOKEN}` } });
+    expect(refused.status).toBe(401);
+    expect(tickets).toEqual([TOKEN]);
+    expect((await fetch(`${h.base}/api/org/link/call-voice`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(405);
+    const older = await start(world());
+    expect((await fetch(`${older.base}/api/org/link/call-voice`, { headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(404);
   });
 
   it("a chain that fails leaves the xAI answer exactly as it is", async () => {

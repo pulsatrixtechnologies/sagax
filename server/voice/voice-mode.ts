@@ -78,6 +78,7 @@ import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words
 import { callSpeechKeys, isUnkeyedVoice, voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
 import {
+  CALL_VOICE_PATH,
   candidateProvider,
   describeVoiceKey,
   inPersonOrder,
@@ -112,7 +113,7 @@ type Action = "status" | "voices" | "prepare" | "speak" | "transcribe" | "stream
 export const VOICE_SOCKET_ACTIONS = ["listen", "speech", "realtime"] as const satisfies readonly Action[];
 const VOICE_SOCKET_ROUTE = /^\/api\/bots\/[\w-]+\/voice\/(?:listen|speech|realtime)$/;
 export function isVoiceSocketPath(path: string): boolean {
-  return VOICE_SOCKET_ROUTE.test(path);
+  return VOICE_SOCKET_ROUTE.test(path) || path === CALL_VOICE_PATH;
 }
 /** The same answers for no bot: GET /api/voice/status, GET /api/voice/voices, POST /api/voice/speak. */
 const OWN_ROUTE = /^\/api\/voice\/(status|voices|speak)$/;

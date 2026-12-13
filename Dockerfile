@@ -132,14 +132,14 @@ ENV ENGINE_SET= \
 # The bots' browser (docs/plans/browser-engine.md): the pinned agent-browser
 # and Chrome for Testing, so a server bot can browse. Pin here and in
 # server/browser-engine-release.ts together. linux64 and linux-arm64 both
-# publish a zip; the 0.38.2 installer still refuses linux-arm64, so the
+# publish a zip; the installer has refused linux-arm64, so the
 # image downloads that zip itself. Do not fall back to the Debian browser.
 # chrome-launch-check starts Chrome as agent-browser does and fails the build
 # on a crash handler FATAL or a missing DevToolsActivePort (`--version` never
 # spawns chrome_crashpad_handler: the 0.5.2 image passed it with that helper
 # not executable).
 COPY scripts/chrome-linux-arch.mjs scripts/install-chrome-for-testing.mjs scripts/chrome-launch-check.mjs /app/engines/
-ARG AGENT_BROWSER_VERSION=0.38.2
+ARG AGENT_BROWSER_VERSION=0.45.0
 RUN npm install -g agent-browser@${AGENT_BROWSER_VERSION} --no-audit --no-fund --cache /tmp/browser-npm \
   && HOME=/opt/openmausbot-browser node /app/engines/install-chrome-for-testing.mjs \
   && ln -s /opt/openmausbot-browser/.agent-browser/browsers/chrome-*/chrome /opt/openmausbot-browser/chrome \

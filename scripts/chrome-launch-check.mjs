@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** The launch flags of agent-browser 0.38.2 that matter here. */
+/** The launch flags that matter here. */
 export function chromeLaunchArgs(profileDir) {
   return [
     "--headless=new",

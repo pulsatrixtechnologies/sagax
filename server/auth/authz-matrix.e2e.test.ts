@@ -38,6 +38,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { clientRouteOwnerBot } from "./request-auth.ts";
+import { perBotLocalVmTarget } from "../computer/container-computer.ts";
 import { zipArchive } from "../testing/archive-fixtures.mjs";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { fillShape, memberRouteShapes, OWNED_KINDS, rowsBehindFeatures, type RouteShape, type Slot } from "../testing/authz-routes.ts";
@@ -363,6 +364,16 @@ const OWN_403_CODES = new Set([
   // a remote support session the fixture never opened
   "remote_session_not_open",
 ]);
+// In organization mode localVmMode never gives a bot its own VM. Even
+// the bot owner must be refused the shared desktop on these routes.
+const SHARED_DESKTOP_ROUTES = new Set([
+  "GET /api/bots/{bot}/local-computer",
+  "POST /api/bots/{bot}/local-computer/start",
+  "POST /api/bots/{bot}/local-computer/screenshot",
+  "POST /api/bots/{bot}/local-computer/join",
+  "GET /api/desktop-viewer/local/bot-{bot}",
+  "GET /api/desktop-viewer/local/bot-{bot}/websockify",
+]);
 /** Own probes whose 401 is a provider's answer to an empty key, not Sagax's. */
 const OWN_PROVIDER_401 = /^POST \/api\/me\/cloud-agent-providers\/\w+\/test$/;
 /** Own probes not sent: they end A's account or session, which the matrix needs. */
@@ -373,6 +384,8 @@ const ownsSomething = (shape: RouteShape) => shape.pieces.some((p) => "slot" in 
 const fillFrom = (things: Things) => (slot: Slot) => {
   const value = slot.kind === "person" ? things.principal : things[slot.kind];
   if (value === undefined) return undefined;
+  // The local viewer names the same bot by its VM digest after the literal bot- prefix.
+  if (slot.kind === "bot" && slot.prefix === "bot-") return perBotLocalVmTarget(value).key.slice("bot:".length);
   // the literal before the slot may end with the start of the id (`user:pr_` and `pr_<uuid>`)
   for (let cut = slot.prefix.length; cut > 0; cut--) {
     if (value.startsWith(slot.prefix.slice(-cut))) return value.slice(cut);
@@ -727,6 +740,10 @@ posixOnly("authorization matrix: person and person, member and admin (2026-10-27
       const got = await api(shape.method, path, a.auth, body);
       rows.push({ phase: "own", method: shape.method, template: shape.template, path, status: got.status, code: got.body?.code, note: got.status === 403 ? got.text.slice(0, 200) : undefined });
       if (got.text.includes(PRIVATE_MARK)) failures.push(`${k}: A's own answer carries B's private marker`);
+      if (SHARED_DESKTOP_ROUTES.has(k)) {
+        if (got.status !== 403) failures.push(`${k}: expected shared desktop refusal, got ${got.status}`);
+        continue;
+      }
       // a fake id is no thing of A's: its refusal says nothing about autonomy
       const real = allReal(shape, a.things);
       if (real && got.status === 403 && !OWN_403_CODES.has(got.body?.code)) failures.push(`${k}: 403 on A's own thing ${got.text.slice(0, 200)}`);

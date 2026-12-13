@@ -202,7 +202,8 @@ describe("what each provider does (uses)", () => {
     expect(doing("key", "transcription")).toEqual(vendors(autoSpeechProviders.filter(isVoiceSttProvider)));
     // a sign-in: the Grok account makes images, speaks and hears (chat-image xaiAccountImage, voice grokAccount)
     for (const use of ["images", "speech", "transcription"] as const) expect(doing("account", use)).toEqual(["xai"]);
-    // calls: xAI alone, by its sign-in and its key, until the calls lot
+    // a vendor's call stays xAI's alone, by its sign-in and its key; a computer
+    // and a declared server announce a call by announcing speech (announcedUses)
     expect(doing("account", "call")).toEqual(["xai"]);
     expect(doing("key", "call")).toEqual(["xai"]);
   });
@@ -233,8 +234,11 @@ describe("what each provider does (uses)", () => {
   it("reads a demo server's images, voice and listening from what it announces, its chat model alone a model", () => {
     const catalog = providerCatalog({ instances: [server(["demo-flash"], announced)], place: "organization" });
     const lab = catalog.providers.find((provider) => provider.id === "server:lab")!;
-    // a server announces no call: calls are xAI's alone until the calls lot
-    expect(lab.uses).toEqual(["chat", "images", "speech", "transcription"]);
+    // D-20261206-089: the lock "a server announces no call" changes because a
+    // call must use the bot's own voice settings, including a speech provider
+    // on the person's computer or a declared server, in addition to the vendor
+    // that already serves calls. Announced speech is enough; one list.
+    expect(lab.uses).toEqual(["chat", "images", "speech", "transcription", "call"]);
     expect(lab.connections[0]!.uses).toEqual(lab.uses);
     expect(lab.models.map((model) => model.id)).toEqual(["demo-flash"]);
   });
@@ -246,11 +250,27 @@ describe("what each provider does (uses)", () => {
     expect(locateSelection(catalog, { instanceId: "personal-1", model: "demo-image" })).toBeNull();
     expect(providersFor(catalog, "chat")).toEqual([]);
     expect(providersFor(catalog, "images").map((provider) => provider.id)).toEqual(["server:lab"]);
+    expect(providersFor(catalog, "call")).toEqual([]);
+  });
+
+  it("announced speech alone is enough to serve a call, for a declared server and for this computer", () => {
+    // D-20261206-089: replaces the lock that a server announces no call. A call
+    // uses the bot's own voice settings, including a speech provider on the
+    // person's computer or a declared server, in addition to the vendor that
+    // already serves calls. One list: announced speech is enough. Images alone
+    // do not add a call (asserted above).
+    const speechOnly = providerCatalog({ instances: [server([], { speech: ["demo-voice"] })], place: "solo" });
+    expect(speechOnly.providers.find((provider) => provider.id === "server:lab")!.uses).toEqual(["speech", "call"]);
+    expect(providersFor(speechOnly, "call").map((provider) => provider.id)).toEqual(["server:lab"]);
+    const both = providerCatalog({ instances: [server(["demo-flash"], announced)], place: "solo", computer: announced });
+    expect(providersFor(both, "call").map((provider) => provider.id)).toEqual(["server:lab", "computer"]);
   });
 
   it("says what a connected computer announces, even with no chat model; a closed one is no provider", () => {
     const withComputer = providerCatalog({ instances: base, place: "organization", computer: announced });
-    expect(withComputer.providers.find((provider) => provider.id === "computer")!.uses).toEqual(["chat", "images", "speech", "transcription"]);
+    // D-20261206-089: same reason as the speech server above. Announced speech
+    // on this computer is enough to serve a call.
+    expect(withComputer.providers.find((provider) => provider.id === "computer")!.uses).toEqual(["chat", "images", "speech", "transcription", "call"]);
     // an image-only computer: listed with no model
     const imagesOnly = providerCatalog({ instances: [base[0]!], place: "organization", computer: { images: ["demo-image"] } });
     expect(imagesOnly.providers.find((provider) => provider.id === "computer")).toMatchObject({ kind: "computer", models: [], uses: ["images"] });
@@ -269,6 +289,8 @@ describe("what each provider does (uses)", () => {
     expect(catalog.providers.find((provider) => provider.id === "openai")!.connections.filter((connection) => connection.kind === "key")).toHaveLength(1);
     // in the list's order, voice vendors after the accounts
     expect(providersFor(catalog, "speech").map((provider) => provider.id)).toEqual(["openai", "xai", "elevenlabs", "fish"]);
+    // keys only: a vendor's call stays xAI's. A speech-announcing server is
+    // covered below.
     expect(providersFor(catalog, "call").map((provider) => provider.id)).toEqual(["xai"]);
   });
 
@@ -294,9 +316,10 @@ describe("what each provider does (uses)", () => {
       return Object.fromEntries(catalog.providers.flatMap((provider) => provider.connections.map((connection) => [connection.instanceId, [connection.payer, connection.uses]])));
     };
     // off: the organization's xAI key and its server chat only; the person's own server says all it does
-    expect(uses(false)).toEqual({ "grok-api": ["org", ["chat"]], "compat-lab": ["org", ["chat"]], "personal-2": ["me", ["chat", "images", "speech", "transcription"]] });
-    // given: the organization's means say what they do
-    expect(uses(true)).toEqual({ "grok-api": ["org", all], "compat-lab": ["org", ["chat", "images", "speech", "transcription"]], "personal-2": ["me", ["chat", "images", "speech", "transcription"]] });
+    // D-20261206-089: the person's own server announces a call because it announces speech.
+    expect(uses(false)).toEqual({ "grok-api": ["org", ["chat"]], "compat-lab": ["org", ["chat"]], "personal-2": ["me", all] });
+    // given: the organization's means say what they do, including a call when speech is announced
+    expect(uses(true)).toEqual({ "grok-api": ["org", all], "compat-lab": ["org", all], "personal-2": ["me", all] });
     // the person's own key runs their turns on it: theirs, whatever the grant
     expect(providerCatalog({ instances: [orgKey], place: "organization", turns: () => "key" }).providers[0]!.connections[0]).toMatchObject({ payer: "me", uses: all });
     // a solo server has no organization to ask
@@ -343,7 +366,8 @@ describe("what each provider does (uses)", () => {
       instances: [orgServer], place: "organization", turns: () => "none", orgMeansForMembers,
     }).providers.find((provider) => provider.id === "server:compat-lab")!.connections[0]!;
     expect(connection(false)).toMatchObject({ kind: "address", payer: "org", uses: ["chat"] });
-    expect(connection(true)).toMatchObject({ kind: "address", payer: "org", uses: ["chat", "images", "speech", "transcription"] });
+    // D-20261206-089: with the grant on, announced speech also announces a call.
+    expect(connection(true)).toMatchObject({ kind: "address", payer: "org", uses: all });
   });
 
   // #5948 review 4: a chat-only engine connection must not hide the person's

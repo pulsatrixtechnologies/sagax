@@ -52,7 +52,8 @@ export function modelsAndUses(rows: readonly ProviderRow[], where: "computer" | 
 /** What the list says of one provider (#4376): "Connected", "2 accounts
  * connected", "Connected · your bots there too", "Sign in to use it",
  * "6 models on this computer", "1 model on this computer · Images · Voice ·
- * Listening" (#5742); a state to fix in its own words. */
+ * Listening · Calls" when that computer announces speech (#5742); a state to
+ * fix in its own words. */
 export function providerSummary(group: ProviderGroup, botsThere = false): ProviderSummary {
   if (group.kind === "computer") return { text: modelsAndUses(group.rows, "computer"), tone: "neutral" };
   if (group.state === "connected") {

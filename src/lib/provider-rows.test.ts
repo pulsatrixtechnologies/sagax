@@ -198,10 +198,12 @@ describe("providerRows", () => {
     });
     const byId = new Map(providerRows({ ...input, catalog: served }).map((row) => [row.id, row]));
     expect(byId.get("account:grok")?.brings).toEqual(["images", "speech", "transcription", "call"]);
-    expect(byId.get("server:compat-lab")?.brings).toEqual([{ models: 1 }, "images", "speech", "transcription"]);
+    // D-20261206-089: announced speech is enough for this server and this
+    // computer to serve a call. An image-only server still does not.
+    expect(byId.get("server:compat-lab")?.brings).toEqual([{ models: 1 }, "images", "speech", "transcription", "call"]);
     // a server with no chat model still says what it does, with no model
     expect(byId.get("personal-server:lab")?.brings).toEqual([{ models: 0 }, "images"]);
-    expect(byId.get("local:e1")?.brings).toEqual([{ models: 1 }, "images", "speech", "transcription"]);
+    expect(byId.get("local:e1")?.brings).toEqual([{ models: 1 }, "images", "speech", "transcription", "call"]);
     // no list served (an older server): the models alone, as before
     expect(providerRows(input).map((row) => row.brings.filter((item) => typeof item === "string"))).toEqual(providerRows(input).map(() => []));
   });

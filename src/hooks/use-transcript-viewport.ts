@@ -14,9 +14,9 @@ import {
   type TouchEvent,
   type WheelEvent,
 } from "react";
-import { BOTTOM_FOLLOW_THRESHOLD, shouldResumeBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
+import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, shouldResumeBottomFollow, smoothBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
 import { useFocusMessage } from "@/lib/focus-message";
-import { scrollMotion } from "@/lib/motion";
+import { prefersReducedMotion, scrollMotion } from "@/lib/motion";
 import {
   TRANSCRIPT_WINDOW_SIZE,
   expandWindowStart,
@@ -27,7 +27,7 @@ import {
 } from "@/lib/transcript-window";
 import { useTranscriptReturn } from "@/hooks/use-transcript-return";
 import { readPlaceKept } from "@/lib/kept-read-place";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useStoreDispatch, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 
 export const AUTO_EXPAND_TOP_THRESHOLD = 250;
 
@@ -146,7 +146,11 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // steps of 24 rows, each step a long frame: it is gone.)
   const windowedMessages = fullWindow;
 
+  const liveText = useStreamSelector((stream) => (threadId ? stream.streaming[threadId] ?? "" : ""));
+  const smoothFollowRef = useRef(false);
+  smoothFollowRef.current = smoothBottomFollow(liveText, prefersReducedMotion());
   const setBottomFollow = useCallback((next: boolean) => {
+    if (!next && scrollRef.current) haltBottomChase(scrollRef.current);
     followRef.current = next;
     setFollow(next);
   }, []);
@@ -157,7 +161,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     const el = scrollRef.current;
     return Boolean(el && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD && el.scrollTop > 0);
   };
-  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null);
+  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef);
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.
@@ -210,6 +214,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !followRef.current) return;
+    haltBottomChase(el);
     el.scrollTo({ top: el.scrollHeight });
     previousScrollTop.current = el.scrollTop;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list

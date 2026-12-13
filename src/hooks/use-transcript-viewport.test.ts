@@ -91,6 +91,9 @@ vi.mock("@/state/store-selector", async () => {
   return {
     useStoreSelector: (select: (state: import("@/state/store").AppState) => unknown) => select(useStore().state),
     useStoreDispatch: () => useStore().dispatch,
+    // Empty on purpose: this suite checks the instant jump. A glide starts
+    // only while a reply is being written, and none of these cases is one.
+    useStreamSelector: () => "",
   };
 });
 

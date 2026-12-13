@@ -30,7 +30,7 @@ import { ResourceUsageCard } from "@/components/resource-usage/ResourceUsageCard
 import { ConnectorSetupCard } from "@/components/connector-setup/ConnectorSetupCard";
 import { PageRefChip, PageSelectionQuote } from "../PageComposerParts";
 import { ReplyQuote } from "../ReplyQuote";
-import { AttachmentGallery, collectMessageFiles, imagePathOf, replyAttachmentGroup, splitMessageAttachments } from "../AttachmentGallery";
+import { AttachmentGallery, collectMessageFiles, groupedAttachmentPack, imagePathOf, replyAttachmentGroup, splitMessageAttachments } from "../AttachmentGallery";
 import { prefersWideBubble } from "@/lib/rich-blocks";
 import { CHAT_BUBBLE_TEXT_CLASS, chatBubbleWidth, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { SentCitations } from "../CitationUI";
@@ -133,8 +133,11 @@ export const Bubble = memo(function Bubble({
   replyTarget,
   onReply,
   toolRun,
+  fileGroup,
 }: {
   message: Message;
+  /** Other file-only lines of this same reply, drawn in this one gallery. */
+  fileGroup?: readonly Message[];
   emerging?: boolean;
   eagerAttachments?: boolean;
   editing: boolean;
@@ -194,6 +197,10 @@ export const Bubble = memo(function Bubble({
   const markdownText = linkedText && linkedText !== message.text ? stripLeakedSystemHarnessMessages(linkedText) : text;
   const wideBubble = useMemo(() => !user && Boolean(text) && prefersWideBubble(text), [user, text]);
   const attached = useMemo(() => splitMessageAttachments(message.attachments), [message.attachments]);
+  const packed = useMemo(
+    () => fileGroup && fileGroup.length > 1 ? groupedAttachmentPack(fileGroup, threadId) : null,
+    [fileGroup, threadId],
+  );
   const generatedPaths = attached.images;
   const linkedFiles = useMemo(
     () => user ? [] : [...attached.files, ...collectMessageFiles(text, [...attached.images.map(imagePathOf), ...attached.files.map((file) => file.path)])],
@@ -436,7 +443,7 @@ export const Bubble = memo(function Bubble({
               {!user && message.resourceUsage && <ResourceUsageCard view={message.resourceUsage} />}
               {!user && message.connectorSetup && <ConnectorSetupCard threadId={threadId} view={message.connectorSetup} />}
               {message.terminalEmbed && <TerminalChatEmbed embed={message.terminalEmbed} owner={{ botId, threadId, messageId: message.id }} />}
-              {!group && <AttachmentGallery images={generatedPaths} files={linkedFiles} delivery={message.attachmentDelivery} beneath={Boolean(message.attachmentDelivery && linkedFiles.length && !generatedPaths.length)} message={{ threadId, messageId: message.id }} className={text ? undefined : "mb-0"} eager={eagerAttachments} />}
+              {!group && <AttachmentGallery images={packed?.images ?? generatedPaths} files={packed?.files ?? linkedFiles} delivery={message.attachmentDelivery} beneath={Boolean(message.attachmentDelivery && (packed?.files ?? linkedFiles).length && !(packed?.images ?? generatedPaths).length)} message={{ threadId, messageId: message.id }} className={text ? undefined : "mb-0"} eager={eagerAttachments} />}
               {viewRaw && text ? (
                 <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}><RawMarkdownView text={text} /></div>
               ) : text ? (

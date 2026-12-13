@@ -16,6 +16,7 @@ import type { ManagedProfile } from "@/lib/profile-management";
 import { api } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { ManagedProfileIdentity } from "../../ManagedProfileIdentity";
+import { WelcomeLanguage } from "../WelcomeLanguage";
 import { inputClass, PrimaryButton, QuietButton, staggerIndex, type BeatProps } from "./shared";
 
 export function HelloBeat({ onNext, onSkip, hosted = false, profileManaged }: BeatProps & { hosted?: boolean; profileManaged?: ManagedProfile }) {
@@ -59,6 +60,7 @@ export function HelloBeat({ onNext, onSkip, hosted = false, profileManaged }: Be
           {t("onboarding.managed.intro")}
         </p>
         <ManagedProfileIdentity profile={profileManaged} className="mt-5 w-full" />
+        <WelcomeLanguage />
         <PrimaryButton onClick={onNext} className="animate-rise mt-5" style={staggerIndex(2)}>
           {t("onboarding.continue")}
         </PrimaryButton>
@@ -72,6 +74,7 @@ export function HelloBeat({ onNext, onSkip, hosted = false, profileManaged }: Be
         <p className="animate-rise mt-1.5 text-center text-[14px] leading-relaxed text-ink-secondary" style={staggerIndex(0)}>
           {t("onboarding.hosted.intro")}
         </p>
+        <WelcomeLanguage />
         <PrimaryButton onClick={onNext} className="animate-rise mt-5" style={staggerIndex(1)}>
           {t("onboarding.continue")}
         </PrimaryButton>
@@ -104,6 +107,7 @@ export function HelloBeat({ onNext, onSkip, hosted = false, profileManaged }: Be
         className={`animate-rise mt-3 ${inputClass}`}
         style={staggerIndex(2)}
       />
+      <WelcomeLanguage />
       {failed && <p role="alert" className="mt-3 text-[13px] text-danger">{t("onboarding.profile.error")}</p>}
       <PrimaryButton onClick={() => void saveProfile()} disabled={!valid || saving} className="animate-rise mt-3" style={staggerIndex(3)}>
         {t("onboarding.continue")}

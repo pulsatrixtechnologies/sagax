@@ -678,6 +678,7 @@ import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnse
 import { extractTurnImages, videoFramesWithin } from "./turns/turn-images.ts";
 import { fitImageForModel, fitTurnImagesForModel, MODEL_IMAGE_MAX_BYTES, modelImageCopyPath } from "./models/model-image.ts";
 import { callTitleExcerpt } from "./threads/thread-title.ts";
+import { installTitleAfterReply } from "./index-leaves/title-after-reply-settle.ts";
 import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, TurnWatchdog } from "./turns/turn-watchdog.ts";
 import { createIdleThreads } from "./host/idle-threads.ts";
 import { TurnResources, type TurnOwner } from "./turns/turn-resources.ts";
@@ -20488,6 +20489,8 @@ function shownScreenHash(threadId: string): string | undefined {
 function generateThreadTitle(...args: any[]) {
   return (_generateThreadTitleImpl ??= createGenerateThreadTitle(getLeafHost) as any)(...args);
 }
+
+installTitleAfterReply(getLeafHost);
 
 /** Whether a generated title may be asked for on behalf of `bot` now, and from
  * which engine, or why not. Generated titles are on; a hosted policy allows

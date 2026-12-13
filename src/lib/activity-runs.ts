@@ -34,7 +34,9 @@ export type ActivityTranscriptItem =
    * bot worked, when it is known; `closed`: the bot wrote after it, so this
    * stretch is over even while its turn still runs. `askedBy`: step id to
    * the person who asked, so the label sits on that step's row. */
-  | { kind: "run"; id: string; messages: Message[]; elapsedMs?: number; closed?: true; toolCard?: true; cardStartedAt?: number; askedBy?: Readonly<Record<string, string>> };
+  | { kind: "run"; id: string; messages: Message[]; elapsedMs?: number; closed?: true; toolCard?: true; cardStartedAt?: number; askedBy?: Readonly<Record<string, string>> }
+  /** Files a bot sent as separate messages of one reply, drawn as one gallery. */
+  | { kind: "files"; id: string; messages: Message[] };
 
 export type TranscriptItem = ActivityTranscriptItem;
 
@@ -444,6 +446,50 @@ function askedByRecord(steps: readonly Message[], asked: ReadonlyMap<string, str
   return Object.keys(record).length ? record : undefined;
 }
 
+function sameFileCard(left: Message, right: Message): boolean {
+  return (left.turnId ?? "") === (right.turnId ?? "")
+    && (left.from?.botId ?? "") === (right.from?.botId ?? "")
+    && localDay(left.at) === localDay(right.at);
+}
+
+/** A bot line that is only files: no words, no audio, no special row. A delivery
+ * that is not ready stays on its own so it does not hide files that are. */
+function isFilesOnly(message: Message): boolean {
+  if (message.role !== "bot" || message.kind !== "text") return false;
+  if ((message.text ?? "").trim()) return false;
+  if (!message.attachments?.length) return false;
+  if (message.attachments.some((attachment) => attachment.kind === "audio")) return false;
+  if (message.video || message.png || message.widget || message.app || message.relayedFrom) return false;
+  if (message.attachmentDelivery && message.attachmentDelivery.status !== "ready") return false;
+  return true;
+}
+
+/** A progress sentence between two file messages of one reply. It stays a
+ * bubble. It does not close the card, and it does not become a file. */
+function isProgressBetweenFiles(lead: Message, message: Message): boolean {
+  if (message.role !== "bot" || message.kind !== "text") return false;
+  if (!(message.text ?? "").trim()) return false;
+  if (message.attachments?.length) return false;
+  if (isToolStep(message)) return false;
+  if (message.video || message.png || message.widget || message.app || message.relayedFrom) return false;
+  return sameFileCard(lead, message);
+}
+
+/** Another file of this card still comes after `from`, with only progress
+ * sentences between. A reaction, another turn, or any other row ends the card. */
+function laterFileOfCard(messages: readonly Message[], from: number, lead: Message): boolean {
+  for (let index = from; index < messages.length; index += 1) {
+    const message = messages[index]!;
+    if (isFilesOnly(message)) {
+      if (message.reactions?.length) return false;
+      return sameFileCard(lead, message);
+    }
+    if (isProgressBetweenFiles(lead, message)) continue;
+    return false;
+  }
+  return false;
+}
+
 function group(messages: Message[], foldTurns: boolean, toolCard: (message: Message) => boolean = () => false): TranscriptItem[] {
   const asked = askersInBurst(messages, foldTurns, toolCard);
   const ordered = liftBurstReceipts(messages, foldTurns, toolCard);
@@ -456,7 +502,16 @@ function group(messages: Message[], foldTurns: boolean, toolCard: (message: Mess
     return name ? { kind: "message", message, askedBy: name } : { kind: "message", message };
   };
   let run: Message[] = [];
-  const flush = () => {
+  let files: Message[] = [];
+  const flushFiles = () => {
+    if (foldTurns && files.length > 1) {
+      items.push({ kind: "files", id: `files:${files[0]!.id}`, messages: files });
+    } else {
+      for (const message of files) items.push(messageItem(message));
+    }
+    files = [];
+  };
+  const flushRun = () => {
     // one step on its own is cheaper to read than a fold that hides it
     if (run.length > 1) {
       const record = askedByRecord(run, asked);
@@ -465,6 +520,10 @@ function group(messages: Message[], foldTurns: boolean, toolCard: (message: Mess
       for (const message of run) items.push(messageItem(message));
     }
     run = [];
+  };
+  const flush = () => {
+    flushFiles();
+    flushRun();
   };
   const join = (message: Message) => {
     const first = run[0];
@@ -478,7 +537,8 @@ function group(messages: Message[], foldTurns: boolean, toolCard: (message: Mess
     }
     run.push(message);
   };
-  for (const message of ordered) {
+  for (let index = 0; index < ordered.length; index += 1) {
+    const message = ordered[index]!;
     // "On your computer" is stored for the server, never drawn.
     if (isHiddenStatusActivity(message)) continue;
     const fold = folds.byAnchorId.get(message.id);
@@ -490,7 +550,24 @@ function group(messages: Message[], foldTurns: boolean, toolCard: (message: Mess
     }
     if (folds.hiddenIds.has(message.id)) continue;
     if (isToolStep(message)) {
+      flushFiles();
       join(message);
+      continue;
+    }
+    if (foldTurns && isFilesOnly(message)) {
+      if (run.length) flushRun();
+      if (message.reactions?.length) flushFiles();
+      const lead = files[0];
+      if (lead && !sameFileCard(lead, message)) flushFiles();
+      files.push(message);
+      continue;
+    }
+    // Same turn and sender: hold the files already seen, draw the sentence,
+    // and let the later file join the same card. Each file keeps its message.
+    const held = files[0];
+    if (held && isProgressBetweenFiles(held, message) && laterFileOfCard(ordered, index + 1, held)) {
+      if (run.length) flushRun();
+      items.push(messageItem(message));
       continue;
     }
     flush();

@@ -36,6 +36,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { AgentImportDialog } from "@/components/AgentImport";
 import { showBotZipImport } from "@/lib/bot-zip";
 import { EnginesBeat } from "./beats/EnginesBeat";
+import { WelcomeLanguage } from "./WelcomeLanguage";
 import { PrimaryButton, QuietButton } from "./beats/shared";
 import { ProgressDots } from "./ProgressDots";
 
@@ -195,6 +196,7 @@ export function GuidedFirstRun({
           </span>
           <h1 className="font-semibold text-ink text-[18px]">{stepTitle(step)}</h1>
         </div>
+        <WelcomeLanguage />
 
         <div key={step} className={cn("flex flex-col", step === "engine" ? "min-h-0" : "shrink-0")}>
           {step === "engine" && (

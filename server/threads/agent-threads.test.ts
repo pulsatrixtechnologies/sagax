@@ -1,8 +1,8 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 // An AI client's hidden conversations (#291): the store rules and the
 // one-time plan that hides the threads a client opened before the rule
 // (server/threads/agent-threads.ts, server/store.ts setTaskHidden).
-import { readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { AdminActionRow } from "../activity/admin-activity.ts";
@@ -17,7 +17,7 @@ const selection = (): ModelSelection => ({ instanceId: "claude", model: "default
 // What the store saved, its writes still running off the event loop included (server/atomic.ts).
 const savedBots = (): BotRecord[] => {
   flushOwnedFilesSync();
-  return JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"));
+  return JSON.parse(savedRoster(DATA_DIR));
 };
 const OWNER = "pr_00000000-0000-4000-8000-000000000001";
 

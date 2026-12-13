@@ -1,10 +1,11 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 // #3662: the list of open approval cards (the organization queue, a
 // person's approvals, the access change path) read every transcript of
 // every bot and room, decoding every message of the server's history on the
 // main thread to keep the few cards still open. It now reads the open
 // request card rows through the store's index and gives the same cards in
 // the same order.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -94,7 +95,7 @@ function fixture(opts: { bots: number; tasks: number; rooms: number; roomTasks: 
   // each bot's conversations, saved at once and with no stored row yet
   const botsFile = join(DATA_DIR, "bots.json");
   flushOwnedFilesSync();
-  const saved = JSON.parse(readFileSync(botsFile, "utf8")) as Array<{ tasks?: Array<{ threadId: string; title?: string }> }>;
+  const saved = JSON.parse(savedRoster(DATA_DIR)) as Array<{ tasks?: Array<{ threadId: string; title?: string }> }>;
   for (const bot of saved) {
     const template = bot.tasks?.find((task) => task.title === "Topic");
     if (template) bot.tasks = Array.from({ length: opts.tasks }, (_, t) => ({ ...template, threadId: `${template.threadId}-${t}`, title: `Topic ${t}` }));

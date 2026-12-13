@@ -1,3 +1,4 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 // The member API (server/org/org-member-routes.ts, Perspicax plan lot C.1)
 // through the real server: the local fake provider signs the assertions an
 // AI client's calls carry (`act.sub` perspicax-mcp) and the fake Claude CLI
@@ -571,7 +572,7 @@ posixOnly("Perspicax AI clients: the Sagax member API", () => {
     expect(((await member("POST", "agents/list_agents", ALICE, {})).body.agents as Array<any>).some((agent) => agent.id === id)).toBe(false);
     expect((await member("POST", "agents/get_agent", ALICE, { agent_id: id })).body.code).toBe("unknown_agent");
     expect((await member("POST", "agents/delete_agent", ALICE, { agent_id: id })).body.code).toBe("unknown_agent");
-    const stored = (JSON.parse(readFileSync(join(home, ".sagax", "bots.json"), "utf8")) as Array<any>).find((bot) => bot.id === id);
+    const stored = (JSON.parse(savedRoster(join(home, ".sagax"))) as Array<any>).find((bot) => bot.id === id);
     expect(stored.temporary).toMatchObject({ ownerPrincipalId: ids.alice, idleHours: 2, archived: { reason: "deleted", by: { kind: "person", principalId: ids.alice } } });
     expect((await api("POST", `/api/bots/${id}/messages`, alice, { text: "still there?" })).status).toBe(410);
     // #4172: never another person's bot
@@ -601,7 +602,7 @@ posixOnly("Perspicax AI clients: the Sagax member API", () => {
     // the app lists it to its owner, never to another person
     expect(((await api("GET", "/api/bots?messages=0", alice)).body.bots as Array<any>).find((bot) => bot.id === id)).toMatchObject({ name: "Ledger M11", title: "Bookkeeper" });
     expect(((await member("POST", "agents/list_agents", BOB, {})).body.agents as Array<any>).some((agent) => agent.id === id)).toBe(false);
-    const stored = (JSON.parse(readFileSync(join(home, ".sagax", "bots.json"), "utf8")) as Array<any>).find((bot) => bot.id === id);
+    const stored = (JSON.parse(savedRoster(join(home, ".sagax"))) as Array<any>).find((bot) => bot.id === id);
     expect(stored.ownerUserId).toBe(ids.alice);
     expect(stored.temporary).toBeUndefined();
     expect(stored.soul).toContain("Be exact with numbers.");
@@ -621,7 +622,7 @@ posixOnly("Perspicax AI clients: the Sagax member API", () => {
     const made = await member("POST", "agents/create_agent", ALICE, { kind: "lasting", name: "Keeper M12" });
     expect(made.status, made.text).toBe(200);
     const id = made.body.agent.id as string;
-    const stored = () => (JSON.parse(readFileSync(join(home, ".sagax", "bots.json"), "utf8")) as Array<any>).find((bot) => bot.id === id);
+    const stored = () => (JSON.parse(savedRoster(join(home, ".sagax"))) as Array<any>).find((bot) => bot.id === id);
 
     // the bot page's own fields and sharing, through the app's routes
     const changed = await member("POST", "agents/update_agent_settings", ALICE, { agent_id: id, soul: "Keep things tidy.", title: "Archivist", grants: { [`user:${ids.bob}`]: "use" } });

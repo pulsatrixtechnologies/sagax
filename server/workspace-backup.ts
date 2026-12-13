@@ -10,6 +10,7 @@ import {
 import { isAbsolute, join, parse, posix, relative, resolve, sep, win32 } from "node:path";
 import { homedir } from "node:os";
 import { backup, DatabaseSync } from "node:sqlite";
+import { REGISTRY_DB, registrySnapshot } from "./bots/bot-registry.ts";
 import { cjkSearchText } from "./messages/cjk-search.ts";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -639,7 +640,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
   const environmentSecrets = environmentSecretPaths(dataDir);
   try {
     const root = realpathSync(dataDir);
-    const roster = existsSync(join(root, "bots.json")) ? privateJson(join(root, "bots.json")) : [];
+    const current = registrySnapshot(root);
+    const roster = current ?? (existsSync(join(root, "bots.json")) ? privateJson(join(root, "bots.json")) : []);
     const confidential = confidentialRoster(roster);
     let confidentialAttachments = new Set<string>();
     // the engines' own transcripts of them (Claude Code's projects/*.jsonl,
@@ -683,9 +685,9 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     const walk = (directory: string, prefix = "", chain: string[] = [root]) => {
       for (const name of readdirSync(directory).sort()) {
         if (!prefix && excluded(name)) { reconnect.path(name); continue; }
-        const path = prefix ? `${prefix}/${name}` : name;
-        // an at-rest replacement in progress, or the sealed originals kept while
-        // a turn reads files plain (server/encryption/content-at-rest.ts): never content
+        if (!prefix && current && ["bots.json", REGISTRY_DB + "-wal", REGISTRY_DB + "-shm", REGISTRY_DB + "-journal"].includes(name)) continue;
+        const path = prefix ? `${prefix}/${name}` : current && name === REGISTRY_DB ? "bots.json" : name;
+        // At-rest replacement files never enter backups.
         if (isAtRestTemp(name) || (!prefix && name === ".at-rest-originals")) continue;
         // a log folder's line counts are tied to this disk's files: counted again after a restore
         if (name === LINE_COUNTS_FILE) continue;
@@ -811,8 +813,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
               continue;
             }
             copied = { size: lstatSync(destination).size, mode: 0o600, sha256: hashFile(destination) };
-          } else if (path === "config.json" || path === "webhooks.json" || (path === "bots.json" && confidential.size)) {
-            const value = privateJson(source);
+          } else if (path === "config.json" || path === "webhooks.json" || (path === "bots.json" && (current || confidential.size))) {
+            const value = path === "bots.json" ? roster : privateJson(source);
             if (path === "config.json") {
               const counts = configSecretCounts(value);
               reconnect.count("providerKeys", counts.providerKeys);
@@ -855,9 +857,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     if (skippedEngineSettings) warnings.push(`${skippedEngineSettings} engine settings file(s) could not be copied without their sign-in and were omitted.`);
     if (copiedLinks) warnings.push(`${copiedLinks} symbolic link(s) inside a workspace were saved as copies of what they point to; restoring creates regular files and folders there.`);
     if (skippedWorkLinks) warnings.push(`${skippedWorkLinks} symbolic link(s) in conversation work folders were omitted; what they point to is outside this backup.`);
-    // The organization skills library index, its own part: the files under
-    // skills-library/skills/ are in data/, their index is not (it lives in
-    // the sealed installation store, which stays on this machine).
+    // Export the library index separately from its sealed installation store.
     const library = options.skillsLibraryIndex ?? skillsLibraryIndexForBackup(dataDir);
     let parts: Manifest["parts"];
     if ("entries" in library) {

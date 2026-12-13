@@ -24,6 +24,7 @@ import { createOrphanTranscriptSweep, messagesFile, ownedConversationIds, thread
 import type { SoulWrite, SoulWriteActor, SoulWriteMode } from "./bots/soul-sort.ts";
 import { cleanTemporaryAgent, type TemporaryAgent } from "./temporary-agents.ts";
 import { createdByBotMark, type BotCreatedBy } from "./bots/bot-creation.ts";
+import { folderWhenPinIsGone } from "./bots/bot-cwd.ts";
 import type { BotProfilePatch } from "./bots/bot-profile.ts";
 import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
@@ -3742,6 +3743,13 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
         this.emit({ type: "bot", botId });
       }
       return null;
+    }
+    if (typeof task.cwd === "string") {
+      const followed = folderWhenPinIsGone(task.cwd, bot.cwd, opts.privateOnly === true);
+      if (followed) {
+        this.commitBotChange(bot, "the thread's folder", () => { task.cwd = followed; }, undefined, true);
+        this.emit({ type: "bot", botId });
+      }
     }
     if (task.cwd !== undefined) return task.cwd;
     const cwd = Object.keys(task.resumeCursors).length === 0 ? (bot.cwd ?? fallbackCwd ?? null) : null;

@@ -71,7 +71,8 @@ import { botFolder, SOUL_FILE } from "./bot-folder.ts";
 import { exportedTasks, READS_EVERY_THREAD, stagedForOthers, type ThreadReads } from "./bot-zip-reader.ts";
 import type { BotPlugins } from "./bot-plugins.ts";
 import { profilePatchSchema } from "./bot-profile.ts";
-import { importedHostComputerPatch, importHostPlace } from "./bot-zip-computer-order.ts";
+import { importHostPlace } from "./bot-zip-computer-order.ts";
+import { memberImportReset } from "../routes/bot-catalog.ts";
 import type { Routine, RoutineManager } from "../routines/routines.ts";
 import { restoreSkillManifest, setSkillEnabled, skillManifestForExport } from "../skills/skills.ts";
 import { cleanBotGrants, type BotRecord, type Message, type Store, type TaskRecord } from "../store.ts";
@@ -195,7 +196,6 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   computerOrder: "host",
   cloudBackend: "host",
   autoStartVps: "host",
-  keepDesktopRunning: "host",
   cwd: "host",
   browser: "host",
   browserProfile: "host",
@@ -710,13 +710,13 @@ export interface BotZipImportViewer {
 }
 
 const HOST_LABELS: Record<string, string> = {
-  computer: "Computer", computerOrder: "Computer order", cloudBackend: "Cloud computer", autoStartVps: "Start the cloud computer", keepDesktopRunning: "Keep this bot's desk awake", cwd: "Working folder",
+  computer: "Computer", computerOrder: "Computer order", cloudBackend: "Cloud computer", autoStartVps: "Start the cloud computer", cwd: "Working folder",
   browser: "Browser", browserProfile: "Browser profile", mcpServers: "MCP servers", alwaysAllow: "Always allowed tools",
 };
 
 /** Host settings a member's copy keeps (2026-10-26): they work in the
  * member's own environment. The rest stays an admin's (memberImportReset). */
-const MEMBER_HOST_KEYS: ReadonlySet<string> = new Set(["computer", "computerOrder", "browser", "alwaysAllow", "keepDesktopRunning"]);
+const MEMBER_HOST_KEYS: ReadonlySet<string> = new Set(["computer", "computerOrder", "browser", "alwaysAllow"]);
 
 function line(part: string, detail: string, key?: string, params?: Record<string, string | number>): BotZipPreviewLine {
   return { part, detail, ...(key ? { key: `botZip.line.${key}` } : {}), ...(params ? { params } : {}) };
@@ -950,12 +950,18 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
     // computer:<key> the importer does not own. 2026-10-26: a member's
     // copy keeps its computer, browser and Always allow list too.
     Object.assign(patch, importHostPlace(hostSettings, options.ownerPrincipalId ? host.ownedComputerKeys?.(options.ownerPrincipalId) : undefined));
-    Object.assign(patch, importedHostComputerPatch({
-      asMember: Boolean(options.asMember),
-      hostSettings,
-      cwdUsable: host.cwdUsable,
-      browserProfileExists: host.browserProfileExists,
-    }));
+    if (!options.asMember) {
+      Object.assign(patch, {
+        ...(hostSettings.cloudBackend ? { cloudBackend: hostSettings.cloudBackend } : {}),
+        ...(hostSettings.autoStartVps !== undefined ? { autoStartVps: hostSettings.autoStartVps } : {}),
+        ...(hostSettings.cwd && (host.cwdUsable?.(hostSettings.cwd) ?? true) ? { cwd: hostSettings.cwd } : {}),
+        ...(hostSettings.browserProfile && (host.browserProfileExists?.(hostSettings.browserProfile) ?? true) ? { browserProfile: hostSettings.browserProfile } : {}),
+        ...(hostSettings.mcpServers ? { mcpServers: hostSettings.mcpServers } : {}),
+      });
+    } else {
+      // a package is not provably the member's own bot: no MCP server
+      Object.assign(patch, memberImportReset());
+    }
     if (!options.asMember && hostSettings.cwd && !(host.cwdUsable?.(hostSettings.cwd) ?? true)) warnings.push(`The working folder ${hostSettings.cwd} is not usable here: the bot works in its own folder.`);
     if (!options.asMember && hostSettings.browserProfile && !(host.browserProfileExists?.(hostSettings.browserProfile) ?? true)) warnings.push("The browser profile is not on this server: the bot uses its own browser session.");
     store.patchBot(id, patch);

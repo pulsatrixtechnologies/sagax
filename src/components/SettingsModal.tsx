@@ -211,7 +211,7 @@ export function useCompactTitle(paneRef: RefObject<HTMLElement | null>, key: str
 export function SettingsModal() {
   const {
     state, dispatch, advanced, retroSkin, remoteActive, organization, dialogRef, paneRef,
-    searchLabels, closeSettings, query, setQuery, q, changedOnly, setChangedOnly,
+    searchLabels, closeSettings, query, setQuery, q,
     lockedServer, allowed, memoryShown, availableSections, section, visibleSections,
     pagesHit, sectionLabelKey, sectionIntroKey, subPageId, subPage, closeSubPage,
     pageScope,
@@ -264,8 +264,6 @@ export function SettingsModal() {
         <SettingsRail
           query={query}
           onQuery={setQuery}
-          changedOnly={changedOnly}
-          onChangedOnly={() => setChangedOnly((on) => !on)}
           sections={visibleSections}
           section={section}
           onSelect={(id) => dispatch({ type: "toggleAppSettings", open: true, section: id })}

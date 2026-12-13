@@ -20,7 +20,6 @@ type BotPatchBody = {
   notifications: boolean;
   cloudBackend: CloudBackend;
   autoStartVps: boolean;
-  keepDesktopRunning: boolean;
   color: MausColor;
   mascotExpression: string | null;
   mascotSkin: MascotSkinId | null;

@@ -114,24 +114,6 @@ export function settingsSwitchForQuery(query: string, pageLabels: readonly strin
   return null;
 }
 
-/** Row ids of the switches that sit on General. The search may mark one
- * only when the query names that switch. The row's own sentence is not
- * enough: "m" sits in "managers", and a short query stays with the pages. */
-const PROFILE_SWITCH_ROW: Readonly<Record<string, BotProfileSettingsSwitch>> = {
-  botCollaboratorsCreateRoutines: "collaboratorsCreateRoutines",
-  botNotifyMe: "notifyMe",
-  botDailyBrief: "dailyBrief",
-};
-
-/** Whether a highlighted settings row may keep the hit. Any other row may.
- * An empty query may: the changed-only filter has no word to name a switch. */
-export function profileSwitchMayTakeHit(rowId: string | null, query: string, pageLabels: readonly string[] = []): boolean {
-  if (!rowId || !settingsQuery(query)) return true;
-  const which = PROFILE_SWITCH_ROW[rowId];
-  if (!which) return true;
-  return settingsSwitchForQuery(query, pageLabels) === which;
-}
-
 /** The sub-page a search for `query` opens for `category`: the one that
  * holds the matched option, else the section's own (null: the header). */
 export function personaSubPageForQuery(category: PersonaCategory, query: string): BotProfileSubPage | null {

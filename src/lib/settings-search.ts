@@ -2,7 +2,6 @@
 // name and keywords, then open that page at the top. The matching row stayed
 // wherever it sits. This reads the rows the page actually drew.
 
-import { markChangedSettingRows } from "./bot-setting-changed";
 import { foldForSearch } from "./palette-rank";
 
 const ROW = "[data-settings-row]";
@@ -88,26 +87,14 @@ function collapseEmpty(pane: HTMLElement): void {
   }
 }
 
-/** A row stays when it matches the query and, with `changedOnly`, when this
- * bot's value is not the default. An empty query with the filter on still
- * hides rows this bot has not changed. */
-function rowStays(row: HTMLElement, query: string, changedOnly: boolean, headingHit: boolean): boolean {
-  if (changedOnly && !row.hasAttribute("data-settings-changed")) return false;
-  if (!query) return true;
-  return headingHit || rowMatches(row, query);
-}
-
 /** Hide the rows of `pane` that do not match `query`, keep their group
  * heading, and mark the first match. A query that matches nothing the page
- * drew (a section keyword with no such row) leaves the page as it was,
- * unless the changed-only filter is on: that filter stays and shows nothing.
+ * drew (a section keyword with no such row) leaves the page as it was.
  * Returns that first match, or null. */
-export function applySettingsSearch(pane: HTMLElement, query: string, options?: { changedOnly?: boolean; bot?: object; defaults?: object }): HTMLElement | null {
-  if (options?.bot) markChangedSettingRows(pane, options.bot, options.defaults);
+export function applySettingsSearch(pane: HTMLElement, query: string): HTMLElement | null {
   clearSettingsSearch(pane);
   const q = settingsQuery(query);
-  const changedOnly = options?.changedOnly === true;
-  if (!q && !changedOnly) return null;
+  if (!q) return null;
 
   // Inner groups first, so a group sees only the rows that belong to it.
   const groups = [...pane.querySelectorAll<HTMLElement>(GROUP)].sort((a, b) =>
@@ -116,10 +103,10 @@ export function applySettingsSearch(pane: HTMLElement, query: string, options?: 
   let any = false;
   for (const group of groups) {
     const heading = group.querySelector<HTMLElement>("h3");
-    const headingHit = q !== "" && heading !== null && settingsTextMatches(heading.textContent ?? "", q);
+    const headingHit = heading !== null && settingsTextMatches(heading.textContent ?? "", q);
     const rows = [...group.querySelectorAll<HTMLElement>(ROW)].filter((row) => row.closest(GROUP) === group);
     for (const row of rows) {
-      const match = rowStays(row, q, changedOnly, headingHit);
+      const match = headingHit || rowMatches(row, q);
       mark(row, match);
       if (match) any = true;
     }
@@ -132,8 +119,7 @@ export function applySettingsSearch(pane: HTMLElement, query: string, options?: 
       (el) => el.closest(GROUP) === group && el.querySelector(ROW) === null,
     );
     for (const block of blocks) {
-      const text = !q || headingHit || settingsTextMatches(block.textContent ?? "", q);
-      const match = text && (!changedOnly || block.hasAttribute("data-settings-changed"));
+      const match = headingHit || settingsTextMatches(block.textContent ?? "", q);
       mark(block, match);
       if (match) any = true;
     }
@@ -144,19 +130,14 @@ export function applySettingsSearch(pane: HTMLElement, query: string, options?: 
 
   for (const row of pane.querySelectorAll<HTMLElement>(ROW)) {
     if (row.closest(GROUP)) continue;
-    const match = rowStays(row, q, changedOnly, false);
+    const match = rowMatches(row, q);
     mark(row, match);
     if (match) any = true;
     if (!match && row.querySelector(`${ROW}[data-settings-search-match]`)) row.removeAttribute("data-settings-search-miss");
   }
 
   if (!any) {
-    if (!changedOnly) {
-      clearSettingsSearch(pane);
-      return null;
-    }
-    pane.setAttribute("data-settings-filtering", "");
-    collapseEmpty(pane);
+    clearSettingsSearch(pane);
     return null;
   }
 

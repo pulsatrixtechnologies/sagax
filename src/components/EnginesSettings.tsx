@@ -292,23 +292,6 @@ export function EngineRow({ instance, mine, member = false, issuer = "", bare = 
       .finally(() => setSwitching(false));
   };
 
-  const updateCliTool = () => {
-    if (switching || updating) return;
-    setUpdating(true);
-    setUpdatedVersion(null);
-    setError(null);
-    api(`/api/instances/${encodeURIComponent(instance.instanceId)}/cli-tool-update`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    })
-      .then(async ({ version }: { version: string }) => {
-        setUpdatedVersion(version);
-        await Promise.resolve(refreshInstances()).catch(() => {});
-      })
-      .catch((e) => setError(e.message))
-      .finally(() => setUpdating(false));
-  };
-
   const updateClaude = () => {
     if (switching || updating) return;
     setUpdating(true);
@@ -361,18 +344,6 @@ export function EngineRow({ instance, mine, member = false, issuer = "", bare = 
             >
               {updating ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
               {updating ? t("engines.updating") : t("engines.updateClaude")}
-            </button>
-          )}
-          {instance.cliToolUpdate?.state === "offered" && instance.driverKind !== "claudeAgent" && (
-            <button
-              type="button"
-              data-cli-tool-update=""
-              onClick={updateCliTool}
-              disabled={switching || updating}
-              className="flex shrink-0 items-center gap-1 text-[11.5px] text-ink-secondary hover:text-ink disabled:opacity-50"
-            >
-              {updating ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-              {updating ? t("engines.updating") : t("engines.cliUpdateOffered")}
             </button>
           )}
           {instance.cli && (

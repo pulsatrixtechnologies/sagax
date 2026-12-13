@@ -51,7 +51,6 @@ export function dispatchBotsEffects(action: Action, env: DispatchEnv): void {
             computer: source.computer,
             cloudBackend: source.cloudBackend,
             autoStartVps: source.autoStartVps,
-            keepDesktopRunning: source.keepDesktopRunning,
             avatarUrl: source.avatarUrl,
             avatarCrop: source.avatarCrop,
             avatarZoom: source.avatarZoom,

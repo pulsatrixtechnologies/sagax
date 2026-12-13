@@ -82,10 +82,10 @@ import type { BotTasksFrame } from "./bot-task-list.ts";
 import type { TeamNote, TeamWorkFrame } from "./team-work.ts";
 import type { WaitCardField, WaitLineField } from "./wait-request.ts";
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel, type ModelSelection } from "./model-selection.ts";
+
 import type { CwPermission, ToolRole } from "./perspicax-roles.ts";
 import type { LiveCallState, LiveCallRecord } from "./wire-live.ts";
 import type { SendReceipt } from "./send-receipt.ts";
-import type { WireBotDesk } from "./wire-desk.ts";
 export type { LiveClient, LiveCallStatus, LiveEndReason, LiveCallState, LiveCallRecord, LiveSettings } from "./wire-live.ts";
 import type { WireAttachment } from "./wire-attachments.ts";
 import type { OutboundCard } from "./wire-outbound.ts";
@@ -461,7 +461,7 @@ export interface WireBotConversation {
 export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean =>
   bot.helperModel === undefined || bot.helperModel === true;
 
-export interface WireBot extends WireBotDesk {
+export interface WireBot {
   waitingForTeammates?: boolean;
   /** 2026-11-09: the teammates this bot's conversation waits on, named, with
    * what each of them still owes. Absent: none, or a server before this field. */

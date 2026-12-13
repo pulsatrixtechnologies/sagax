@@ -10,9 +10,9 @@ import { PillTabs } from "@/components/PillTabs";
 import { UiMovable, useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { botProfileTabOrder, profileTabComponentId, profileTabFromComponentId } from "@/lib/ui-layout/bot-page-order";
-import { personaPagesMatching, profileSwitchMayTakeHit } from "@/lib/persona-search";
+import { personaPagesMatching } from "@/lib/persona-search";
 import { applySettingsSearch, clearSettingsSearch, settingsQuery } from "@/lib/settings-search";
-import type { BotProfileSubPage, BotProfileTab, PersonaCategory } from "@/lib/persona-sections";
+import type { BotProfileTab, PersonaCategory } from "@/lib/persona-sections";
 import { sectionLabel, TAB_LABEL } from "./cards";
 
 /** The search: the pages the query leads to, best first. The first one's
@@ -21,13 +21,12 @@ import { sectionLabel, TAB_LABEL } from "./cards";
  * row while the person types, and Enter opens its modal, its rows marked
  * (#4470: a modal opened on each key would take the field away).
  * Command-F or a slash opens it from anywhere on the page. */
-export function useBotProfileSearch({ rootRef, pages, tabOf, view, page, onOpenCategory, rootFor, bot, defaults }: {
+export function useBotProfileSearch({ rootRef, pages, tabOf, view, onOpenCategory, rootFor }: {
   rootRef: RefObject<HTMLElement | null>;
   pages: readonly PersonaCategory[];
   tabOf: (id: PersonaCategory) => BotProfileTab;
   /** What is on screen (the tab and its open sub-page): the hit is marked again when it changes. */
-  view: BotProfileTab;
-  page: BotProfileSubPage | null;
+  view: string;
   /** Shows the tab that holds a section (V6, #2612), with the query the
    * row of the sub-page that holds the matched option (#2623); `open` opens
    * that sub-page's modal (Enter in the field, #4470). */
@@ -35,15 +34,10 @@ export function useBotProfileSearch({ rootRef, pages, tabOf, view, page, onOpenC
   /** Where the hit is when it is not its section's block: a selector for
    * the query (General's Settings card for a switch held in place, #3398). */
   rootFor?: (query: string) => string | null;
-  /** Selected bot. Changed rows are derived from this and `defaults`. */
-  bot?: object;
-  /** New-bot template. Absent fields use the product default. */
-  defaults?: object;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
-  const [changedOnly, setChangedOnly] = useState(false);
   const q = settingsQuery(query);
 
   const results = useMemo(() => personaPagesMatching(pages, q, sectionLabel), [pages, q]);
@@ -58,28 +52,14 @@ export function useBotProfileSearch({ rootRef, pages, tabOf, view, page, onOpenC
     onOpenCategory(first, next, false);
   };
   useLayoutEffect(() => {
-    const filtering = Boolean(q) || changedOnly;
-    const selector = q && searchHit ? (rootFor?.(q) ?? `[data-bot-profile-section="${searchHit}"]`) : null;
+    const selector = searchHit ? (rootFor?.(q) ?? `[data-bot-profile-section="${searchHit}"]`) : null;
     // on the page, or on the sub-page's modal Enter opened (portalled to the body, #4470)
-    const scoped = selector ? rootRef.current?.querySelector<HTMLElement>(selector) ?? document.querySelector<HTMLElement>(`[data-bot-page-modal] ${selector}`) : null;
-    const modal = changedOnly && page
-      ? document.querySelector<HTMLElement>(`[data-bot-page-modal="page-${page}"] [data-bot-page-modal-body]`)
-      : null;
-    const root = modal ?? scoped ?? rootRef.current;
-    if (!root || !filtering) {
-      if (root) clearSettingsSearch(root);
-      return;
-    }
+    const root = selector ? rootRef.current?.querySelector<HTMLElement>(selector) ?? document.querySelector<HTMLElement>(`[data-bot-page-modal] ${selector}`) : null;
+    if (!root || !q) return;
     let scroll = true;
     const apply = () => {
-      const hit = applySettingsSearch(root, q, { changedOnly, bot, defaults });
-      // The first text match can be an in-place switch ("m" in "managers").
-      // That switch keeps the hit only when the query names it.
-      if (hit && !profileSwitchMayTakeHit(hit.getAttribute("data-settings-row"), q, pages.map(sectionLabel))) {
-        hit.removeAttribute("data-settings-search-hit");
-      }
-      const marked = hit?.hasAttribute("data-settings-search-hit") ? hit : null;
-      if (scroll && marked) marked.scrollIntoView?.({ block: "center", inline: "nearest" });
+      const hit = applySettingsSearch(root, q);
+      if (scroll && hit) hit.scrollIntoView?.({ block: "center", inline: "nearest" });
       scroll = false;
     };
     apply();
@@ -89,7 +69,7 @@ export function useBotProfileSearch({ rootRef, pages, tabOf, view, page, onOpenC
       observer.disconnect();
       clearSettingsSearch(root);
     };
-  }, [q, searchHit, view, page, changedOnly, bot, defaults, pages]);
+  }, [q, searchHit, view]);
 
   const focusSearch = () =>
     requestAnimationFrame(() => {
@@ -103,7 +83,6 @@ export function useBotProfileSearch({ rootRef, pages, tabOf, view, page, onOpenC
   const closeSearch = () => {
     setSearching(false);
     setQuery("");
-    setChangedOnly(false);
   };
 
   // Command-F or a slash opens the search, from anywhere on the page.
@@ -145,7 +124,7 @@ export function useBotProfileSearch({ rootRef, pages, tabOf, view, page, onOpenC
     rootRef.current?.focus({ preventScroll: true });
   };
 
-  return { searchRef, searching, query, q, changedOnly, setChangedOnly, results, matching, changeQuery, openSearch, closeSearch, onSearchKey };
+  return { searchRef, searching, query, q, results, matching, changeQuery, openSearch, closeSearch, onSearchKey };
 }
 
 export type BotProfileSearch = ReturnType<typeof useBotProfileSearch>;
@@ -160,7 +139,7 @@ export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
   search: BotProfileSearch;
   attention?: ReadonlySet<BotProfileTab>;
 }) {
-  const { searchRef, searching, query, q, changedOnly, setChangedOnly, results, matching, changeQuery, openSearch, closeSearch, onSearchKey } = search;
+  const { searchRef, searching, query, q, results, matching, changeQuery, openSearch, closeSearch, onSearchKey } = search;
   const uiCustomize = useUiCustomize();
   const storedLayout = useUiLayout();
   const botZone = uiCustomize.active ? uiCustomize.draft.zones.botPage : storedLayout.zones.botPage;
@@ -239,18 +218,6 @@ export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
               aria-label={t("persona.searchAria")}
               className="w-full bg-transparent text-[13px] leading-[18px] text-ink placeholder:text-ink-secondary focus:outline-none"
             />
-            <button
-              type="button"
-              data-settings-changed-only=""
-              aria-pressed={changedOnly}
-              onClick={() => setChangedOnly((on) => !on)}
-              className={cn(
-                "shrink-0 rounded-full px-2.5 py-1 text-[12px] leading-4",
-                changedOnly ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover hover:text-ink",
-              )}
-            >
-              {t("settings.changedOnly")}
-            </button>
           </div>
           {q && results.length === 0 && (
             <div data-persona-no-match="" role="status" className="px-2.5 py-3 text-[12px] leading-relaxed text-ink-secondary">

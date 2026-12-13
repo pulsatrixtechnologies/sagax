@@ -26,7 +26,6 @@ export type BotPatch = Partial<
     | "notifications"
     | "cloudBackend"
     | "autoStartVps"
-    | "keepDesktopRunning"
     | "color"
     | "mascotExpression"
     | "mascotBody"

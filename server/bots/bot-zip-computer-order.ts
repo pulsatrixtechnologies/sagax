@@ -1,7 +1,6 @@
 // A bot order in a package (D-20261207-056). computers, vm and cloud travel.
 // computer:<key> travels only when that computer is the importer's.
 import { CLOUD_TOKEN, COMPUTERS_TOKEN, VM_TOKEN, cleanBotOrderTokens, computerFromOrder } from "../../shared/computer-order.ts";
-import { memberImportReset } from "../routes/bot-catalog.ts";
 import { autoOnlyDestination } from "../surface.ts";
 
 export function importHostPlace(
@@ -21,42 +20,5 @@ export function importHostPlace(
     ...(worksOn ? { computer: worksOn } : {}),
     ...(hostSettings.browser !== undefined ? { browser: hostSettings.browser } : {}),
     ...(hostSettings.alwaysAllow ? { alwaysAllow: hostSettings.alwaysAllow } : {}),
-  };
-}
-
-/** Host computer fields that travel with a package. A member's copy keeps
- * this bot's desk choice and drops the admin's cloud, folder, and servers. */
-export function importedHostComputerPatch(input: {
-  asMember: boolean;
-  hostSettings: {
-    cloudBackend?: string;
-    autoStartVps?: boolean;
-    keepDesktopRunning?: boolean;
-    cwd?: string;
-    browserProfile?: string;
-    mcpServers?: readonly string[];
-  };
-  cwdUsable?: (path: string) => boolean;
-  browserProfileExists?: (id: string) => boolean;
-}): {
-  cloudBackend?: string;
-  autoStartVps?: boolean;
-  keepDesktopRunning?: boolean;
-  cwd?: string;
-  browserProfile?: string;
-  mcpServers?: readonly string[];
-} {
-  const host = input.hostSettings;
-  const desk = host.keepDesktopRunning === true || host.keepDesktopRunning === false
-    ? { keepDesktopRunning: host.keepDesktopRunning }
-    : {};
-  if (input.asMember) return { ...memberImportReset(), ...desk };
-  return {
-    ...(host.cloudBackend ? { cloudBackend: host.cloudBackend } : {}),
-    ...(host.autoStartVps !== undefined ? { autoStartVps: host.autoStartVps } : {}),
-    ...desk,
-    ...(host.cwd && (input.cwdUsable?.(host.cwd) ?? true) ? { cwd: host.cwd } : {}),
-    ...(host.browserProfile && (input.browserProfileExists?.(host.browserProfile) ?? true) ? { browserProfile: host.browserProfile } : {}),
-    ...(host.mcpServers ? { mcpServers: host.mcpServers } : {}),
   };
 }

@@ -75,7 +75,6 @@ const FIELD_KEY: Partial<Record<string, LocaleKey>> = {
   computer: "computer.worksOn",
   cloudBackend: "bulkEdit.field.cloudBackend",
   autoStartVps: "botPanel.access.startVps",
-  keepDesktopRunning: "botPanel.access.keepDeskAwake",
   browser: "botPanel.access.browser",
   cwd: "botPanel.access.folder",
   toolScope: "bulkEdit.field.tools",

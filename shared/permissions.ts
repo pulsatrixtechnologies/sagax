@@ -552,7 +552,6 @@ export const BOT_FIELD_PERMISSIONS: Readonly<Record<string, PermissionKey>> = {
   browser: "bots.create",
   cloudBackend: "bots.computer",
   autoStartVps: "bots.computer",
-  keepDesktopRunning: "bots.create",
   browserProfile: "bots.computer",
   toolScope: "bots.tools",
   mcpServers: "bots.tools",

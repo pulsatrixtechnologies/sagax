@@ -305,32 +305,12 @@ export function AccessSection({
 
   return (
     <div className="flex flex-col gap-5">
-      {(part === "all" || part === "advanced") && canEdit("keepDesktopRunning") && (
-        <PaneSection>
-          <div
-            data-settings-row="keepDesktopRunning"
-            className={plain ? "flex min-h-[44px] items-center justify-between gap-4" : "flex items-center justify-between gap-4 rounded-lg bg-inset px-3 py-2.5"}
-          >
-            <div className="min-w-0">
-              <div className={cn("text-ink", plain ? "text-[14px] leading-5" : "text-[13px]")}>{t("botPanel.access.keepDeskAwake")}</div>
-              <div className={cn("mt-0.5 text-ink-secondary", plain ? "text-[12px] leading-4" : "text-[11.5px]")}>
-                {t("botPanel.access.keepDeskAwakeHelp")}
-              </div>
-            </div>
-            <Switch
-              checked={bot.keepDesktopRunning === true}
-              aria-label={t("botPanel.access.keepDeskAwake")}
-              onClick={() => patch({ keepDesktopRunning: bot.keepDesktopRunning !== true })}
-            />
-          </div>
-        </PaneSection>
-      )}
       {/* Boat or VPS is which cloud computer Auto and Cloud use. It is not
           a second Works on: that control is More > Computer. */}
       {(part === "all" || part === "advanced") && !organization && (!bot.computer || bot.computer === "cloud") && cloudComputersOffered(state.config) && (
         // the profile page: the card carries its own grey label, the note is
         // text and the start switch is a row, nothing boxed inside the card
-        <PaneSection data-cloud-backend="" data-settings-row="cloudBackend" title={plain ? t("botPanel.cloud.backend") : undefined}>
+        <PaneSection data-cloud-backend="" title={plain ? t("botPanel.cloud.backend") : undefined}>
           {!bot.computer && (plain ? (
             <p className="pb-3 text-[12px] leading-4 text-ink-secondary">
               <span className="text-ink">{t("worksOn.autoCloudTitle")}</span>{" "}
@@ -351,7 +331,7 @@ export function AccessSection({
             onChange={(backend) => patch({ cloudBackend: backend })}
           />
           {!bot.computer && bot.cloudBackend === "vps" && (
-            <div data-settings-row="autoStartVps" className={plain ? "mt-3 flex min-h-[44px] items-center justify-between gap-4" : "mt-3 flex items-center justify-between gap-4 rounded-lg bg-inset px-3 py-2.5"}>
+            <div className={plain ? "mt-3 flex min-h-[44px] items-center justify-between gap-4" : "mt-3 flex items-center justify-between gap-4 rounded-lg bg-inset px-3 py-2.5"}>
               <div className="flex min-w-0 items-start gap-3">
                 {plain && <Power aria-hidden="true" className="mt-px size-5 shrink-0 text-ink-secondary" />}
                 <div className="min-w-0">
@@ -377,7 +357,7 @@ export function AccessSection({
       {(part === "all") && !draft && <BackgroundBriefCard botId={bot.id} />}
 
       {(part === "all" || part === "browser" || part === "advanced") && browserFeature && <PaneSection title={<>{t("botPanel.access.browser")}<ProposalStatus bot={bot} /></>}>
-        <div data-settings-row="browser" className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           {plain && <Globe aria-hidden="true" className="mt-px size-5 shrink-0 text-ink-secondary" />}
           <div className={plain ? "text-[13px] leading-5 text-ink-secondary" : "text-[13px] text-ink-secondary"}>

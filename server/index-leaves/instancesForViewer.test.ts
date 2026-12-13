@@ -153,29 +153,3 @@ it("overlays paired models on solo and hides a moved instance from new choices",
   await list("ada");
   expect(overlay).toHaveBeenCalledWith([rows[1]], "ada");
 });
-
-it("lists an update offer for a tool the person installed and does not start that update", async () => {
-  const start = vi.fn();
-  const host = {
-    IDENTITY: { kind: "solo" },
-    providerAccountOwner: () => null,
-    describeInstances: async () => [
-      { instanceId: "ada", displayName: "Ada tool" },
-      { instanceId: "nimbus", displayName: "Nimbus tool" },
-    ],
-    refusedModelsFor: () => [],
-    personalProviderInstances: { visible: () => true, get: () => undefined },
-    overlayModelServers: (instances: unknown[]) => instances,
-    piModelServersForViewer: async () => [],
-    desktopLocalModels: { overlay: (instances: unknown[]) => instances },
-    cliToolUpdates: {
-      prepare: async () => {},
-      offer: (id: string) => id === "ada" ? { state: "offered", current: "1.0.0", latest: "1.2.0" } : { state: "hidden" },
-      start,
-    },
-  };
-  const list = await createInstancesForViewer(() => host)(null);
-  expect(list.find((entry: { instanceId: string }) => entry.instanceId === "ada").cliToolUpdate).toEqual({ state: "offered", current: "1.0.0", latest: "1.2.0" });
-  expect(list.find((entry: { instanceId: string }) => entry.instanceId === "nimbus").cliToolUpdate).toBeUndefined();
-  expect(start).not.toHaveBeenCalled();
-});

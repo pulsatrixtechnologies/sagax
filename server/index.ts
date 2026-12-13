@@ -9118,6 +9118,15 @@ function masteryPrice(model: string | undefined): number | null {
   const price = model ? listPriceFor(model) : null;
   return price ? price.inputPerMillion + price.outputPerMillion : null;
 }
+// Restoring a parked question publishes picture support from a store listener
+// during boot. Its catalogue lookup must be ready before listeners run.
+// The catalogue is read from our cache, OpenCode's or the shipped snapshot;
+// Auto never fetches (no phone-home).
+const autoModelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR, fetchDisabled: true });
+const AUTO_CATALOG_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
+  anthropic: ["anthropic"], openai: ["openai"], xai: ["xai"], google: ["google"], moonshot: ["moonshotai"]
+};
+const autoCatalogMemo = new Map<string, CatalogFacts | null>();
 /** The thread's running Auto pick and its payer, for the refusal memory.
  * Declared before the frame observers that read it: a restart re-parks open
  * questions from a store listener while the module still loads, and the
@@ -23629,15 +23638,6 @@ function orgPersonFacts(person: { subject?: { iss: string; sub: string }; disabl
   return { ...(sub ? { sub } : {}), ...(person?.disabledAt !== undefined && person?.disabledAt !== null ? { disabled: true as const } : {}) };
 }
 // ── Auto model (docs/plans/2026-10-08-auto-model.md) ────────────────────
-// The catalogue is read from our cache, OpenCode's or the shipped snapshot;
-// Auto never fetches (no phone-home).
-const autoModelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR, fetchDisabled: true });
-const AUTO_CATALOG_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
-  anthropic: ["anthropic"], openai: ["openai"], xai: ["xai"], google: ["google"], moonshot: ["moonshotai"]
-};
-const autoCatalogMemo = new Map<string, CatalogFacts | null>();
-/** What models.dev knows of a model an engine lists: first under its
- * family's own provider, then anywhere (providers by id, so it is stable). */
 /** Models a refusal took out, per payer, for 30 minutes. */
 const AUTO_REFUSAL_TTL_MS = 30 * 60_000;
 const autoRefusals = new Map<string, number>();

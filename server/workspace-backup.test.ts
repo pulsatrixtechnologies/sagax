@@ -356,12 +356,13 @@ describe("encrypted full workspace backups", () => {
     const file = join(source, "bots.json");
     json(file, [{ id: "old" }]);
     vi.stubEnv("SAGAX_REGISTRY_STORAGE", "sqlite");
+    const registry = botRegistry(file);
     try {
-      const registry = botRegistry(file);
       registry.read();
       registry.write(JSON.stringify([{ id: "fern", tasks: [{ threadId: "leaf", confidential: true, title: "Private sprout" }] }]));
     } finally { vi.unstubAllEnvs(); }
-    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    // Export with a live WAL, then release the database before Windows removes the fixture.
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD }).finally(() => registry.close());
     const staged = await stageWorkspaceBackup(source, exported.path, { password: PASSWORD });
     const data = join(source, ".backups", staged.id, "staged", "data");
     expect(readdirSync(data).some((name) => name.startsWith(REGISTRY_DB))).toBe(false);

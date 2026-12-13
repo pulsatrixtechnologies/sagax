@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { flushOwnedFilesSync } from "../atomic.ts";
 import { botRegistry, REGISTRY_DB, registrySnapshot } from "./bot-registry.ts";
 
 let root: string;
@@ -15,6 +16,7 @@ beforeEach(() => {
   vi.stubEnv("SAGAX_REGISTRY_STORAGE", undefined);
 });
 afterEach(() => {
+  flushOwnedFilesSync();
   vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
@@ -50,4 +52,21 @@ it("imports the original roster once by default and honors a later restore", () 
   writeFileSync(file, JSON.stringify(restored));
   expect(JSON.parse(botRegistry(file).read())).toEqual(restored);
   expect(registrySnapshot(root)).toEqual(restored);
+});
+
+it("keeps the WAL open between deferred archive saves and independent snapshots", async () => {
+  const registry = botRegistry(file);
+  registry.loaded(registry.read());
+  const wal = join(root, REGISTRY_DB + "-wal");
+  // Closing the last connection lets a polling reader race the next save for WAL recovery.
+  const initial = statSync(wal);
+  const archived = [{ id: "fern", tasks: [{ threadId: "bud", archivedAt: 1700000000000 }] }];
+  for (const bots of [archived, seed]) {
+    registry.writeSoon(() => JSON.stringify(bots));
+    await registry.flush();
+    expect(registrySnapshot(root)).toEqual(bots);
+    expect(statSync(wal).ino).toBe(initial.ino);
+  }
+  botRegistry(file);
+  expect(existsSync(wal)).toBe(false);
 });

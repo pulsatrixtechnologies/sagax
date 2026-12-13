@@ -201,7 +201,7 @@ export class OwnedFile {
   /** A deferred write failed and none succeeded since: the streak is logged once. */
   private failing = false;
 
-  private readonly storage?: { read(): string; write(text: string): void };
+  private readonly storage?: { read(): string; write(text: string): void; close?(): void };
 
   constructor(path: string, options: AtomicWriteOptions = {}, storage?: OwnedFile["storage"]) {
     this.storage = storage;
@@ -283,6 +283,11 @@ export class OwnedFile {
         /* the running write removes it */
       }
     }
+  }
+
+  close(): void {
+    this.flushSync();
+    this.storage?.close?.();
   }
 
   private schedule(): void {
@@ -375,6 +380,7 @@ export class OwnedFile {
     const previous = owners.get(this.path);
     if (previous === this) return;
     previous?.handOver();
+    previous?.storage?.close?.();
     owners.set(this.path, this);
   }
 
@@ -407,5 +413,5 @@ export async function flushOwnedFiles(): Promise<void> {
 
 /** Writes every owned file's waiting state now, on the loop: the last step before the process exits. */
 export function flushOwnedFilesSync(): void {
-  for (const file of owners.values()) file.flushSync();
+  for (const file of owners.values()) file.close();
 }

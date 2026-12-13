@@ -1,32 +1,52 @@
 // Keep the Store's serialization and rollback rules. SQLite changes only
 // the rows whose persisted content or order changed, in one transaction.
-import { chmodSync, closeSync, constants, existsSync, lstatSync, openSync, readFileSync, statSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, openSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { OwnedFile } from "../atomic.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import type { BotRecord } from "../store.ts";
 
-function transaction<T>(path: string, run: (db: DatabaseSync) => T): T {
-  if (existsSync(path) && !lstatSync(path).isFile()) throw new Error("Invalid registry file");
-  closeSync(openSync(path, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW, 0o600));
-  if (process.platform === "win32") ensureOwnerOnlyAcl(path);
-  else chmodSync(path, 0o600);
-  const db = new DatabaseSync(path);
-  try {
-    db.exec(`PRAGMA journal_mode=WAL;
-      BEGIN IMMEDIATE;
-      CREATE TABLE IF NOT EXISTS registry (source TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS records (
-        bot TEXT NOT NULL, thread TEXT NOT NULL, position INTEGER NOT NULL, body TEXT NOT NULL,
-        PRIMARY KEY(bot, thread)
-      ) WITHOUT ROWID;`);
-    const result = run(db);
-    db.exec("COMMIT");
-    return result;
-  } finally {
-    // Closing rolls back an unfinished transaction.
-    db.close();
+// Keep one connection per owner. Closing the last connection between saves
+// lets a snapshot race a deferred write for the exclusive WAL recovery lock.
+class RegistryConnection {
+  private current?: { db: DatabaseSync; dev: number; ino: number };
+
+  close(): void {
+    this.current?.db.close();
+    this.current = undefined;
+  }
+
+  transaction<T>(path: string, run: (db: DatabaseSync) => T): T {
+    const stat = existsSync(path) ? lstatSync(path) : undefined;
+    if (stat && !stat.isFile()) throw new Error("Invalid registry file");
+    if (this.current && (stat?.dev !== this.current.dev || stat.ino !== this.current.ino)) this.close();
+    // Closing an unrelated descriptor for a live SQLite file can release its locks.
+    if (!stat) closeSync(openSync(path, constants.O_CREAT | constants.O_EXCL | constants.O_RDWR | constants.O_NOFOLLOW, 0o600));
+    if (process.platform === "win32") ensureOwnerOnlyAcl(path);
+    else chmodSync(path, 0o600);
+    accessSync(path, constants.W_OK);
+    if (!this.current) {
+      const { dev, ino } = stat ?? lstatSync(path);
+      this.current = { db: new DatabaseSync(path), dev, ino };
+    }
+    const { db } = this.current;
+    try {
+      db.exec(`PRAGMA journal_mode=WAL;
+        BEGIN IMMEDIATE;
+        CREATE TABLE IF NOT EXISTS registry (source TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS records (
+          bot TEXT NOT NULL, thread TEXT NOT NULL, position INTEGER NOT NULL, body TEXT NOT NULL,
+          PRIMARY KEY(bot, thread)
+        ) WITHOUT ROWID;`);
+      const result = run(db);
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      // Closing rolls back an unfinished transaction.
+      this.close();
+      throw error;
+    }
   }
 }
 
@@ -104,8 +124,10 @@ export function registrySnapshot(root: string): BotRecord[] | undefined {
 
 export function botRegistry(file: string): OwnedFile {
   const path = join(dirname(file), REGISTRY_DB);
+  const connection = new RegistryConnection();
   return new OwnedFile(path, { mode: 0o600 }, {
-    read: () => transaction(path, (db) => load(db, file)),
-    write: (text) => transaction(path, (db) => save(db, text)),
+    close: () => connection.close(),
+    read: () => connection.transaction(path, (db) => load(db, file)),
+    write: (text) => connection.transaction(path, (db) => save(db, text)),
   });
 }

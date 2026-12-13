@@ -13,7 +13,7 @@ const fs = await import("node:fs");
 const { DATA_DIR } = await import("./config.ts");
 const { batchSaves } = await import("./save-batch.ts");
 const { Store } = await import("./store.ts");
-const { DEFERRED_GAP_MS, flushOwnedFiles } = await import("./atomic.ts");
+const { DEFERRED_GAP_MS, flushOwnedFiles, flushOwnedFilesSync } = await import("./atomic.ts");
 const { RoutineManager } = await import("./routines/routines.ts");
 type RuntimeEvent = import("./contracts.ts").RuntimeEvent;
 
@@ -23,9 +23,11 @@ const writesOf = (name: string) => vi.mocked(fs.renameSync).mock.calls.filter(([
 const reads = (name: string) => vi.mocked(fs.readFileSync).mock.calls.filter(([path]) => basename(String(path)) === name).length;
 const { REGISTRY_DB, registrySnapshot } = await import("./bots/bot-registry.ts");
 const bots = () => JSON.stringify(registrySnapshot(DATA_DIR));
-const transactions = () => vi.mocked(fs.openSync).mock.calls.filter(([path]) => basename(String(path)) === REGISTRY_DB).length;
+// The connection spans saves, so count the one write access check per transaction.
+const transactions = () => vi.mocked(fs.accessSync).mock.calls.filter(([path]) => basename(String(path)) === REGISTRY_DB).length;
 
 describe("bot registry saves", () => {
+  afterEach(flushOwnedFilesSync);
   beforeEach(() => {
     rmSync(DATA_DIR, { recursive: true, force: true });
     vi.mocked(fs.renameSync).mockClear();
@@ -84,7 +86,7 @@ describe("bot registry saves", () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "Pepper" });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(fs.openSync).mockImplementationOnce(() => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); });
+    vi.mocked(fs.accessSync).mockImplementationOnce(() => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); });
     store.setTaskAskedAt(bot.id, bot.threadId, 2_000);
     await flushOwnedFiles();
     expect(error).toHaveBeenCalled();

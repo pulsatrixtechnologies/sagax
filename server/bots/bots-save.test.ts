@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Spied, not replaced: every call reaches the real filesystem, and a test fails a save where a real disk does, at database open or
+// Spied, not replaced: every call reaches the real filesystem, and a test fails a save where a real disk does, at the per-save access check or
 // the atomic group file rename (#3663).
 vi.mock("node:fs", { spy: true });
 vi.resetModules();
@@ -15,9 +15,9 @@ const { DATA_DIR } = await import("../config.ts");
 const { Store } = await import("../store.ts");
 type ModelSelection = import("../contracts.ts").ModelSelection;
 const { REGISTRY_DB, registrySnapshot } = await import("./bot-registry.ts");
-vi.mocked(fs.openSync).mockImplementation((path, flags, mode) => {
+vi.mocked(fs.accessSync).mockImplementation((path, mode) => {
   if (failing && basename(String(path)) === failing.file) throw failing.failure();
-  return realFs.openSync(path, flags, mode);
+  return realFs.accessSync(path, mode);
 });
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
@@ -31,7 +31,7 @@ vi.mocked(fs.renameSync).mockImplementation((from, to) => {
   realFs.renameSync(from, to);
 });
 
-/** Every write of `file` made while `run` runs fails at open or rename, as a held or read-only file does. */
+/** Every write of `file` made while `run` runs fails at the access check or rename, as a held or read-only file does. */
 function failingSaves<T>(run: () => T, file = REGISTRY_DB, failure: () => Error = locked): T {
   failing = { file, failure };
   try {
@@ -41,7 +41,7 @@ function failingSaves<T>(run: () => T, file = REGISTRY_DB, failure: () => Error 
   }
 }
 
-/** The deferred (bookkeeping) registry writes fail when opening the database. */
+/** The deferred (bookkeeping) registry writes fail at the access check because the connection stays open. */
 async function failingDeferredSaves(run: () => void): Promise<void> {
   failing = { file: REGISTRY_DB, failure: locked };
   try {

@@ -26,7 +26,7 @@ interface BotWireViewDeps {
   /** The shared picture test for one conversation (botAcceptsPictures,
    * server/models/picture-engines.ts): the model it runs on, or the bot's
    * photo model. Absent: no answer is published. */
-  picturesAccepted?(bot: Pick<BotRecord, "modelSelection" | "imageModelSelection">): boolean;
+  picturesAccepted?(bot: Pick<BotRecord, "modelSelection" | "imageModelSelection" | "ownerUserId">): { picturesAccepted: boolean; autoPictures?: boolean };
 }
 
 export const HELD_ACTIVITY = { busy: true, activity: "working" } as const;
@@ -52,11 +52,11 @@ export function createBotWireViews({
 }: BotWireViewDeps) {
   /** WireBot.picturesAccepted and WireTask.picturesAccepted: a thread is
    * judged on the model it runs on, with its bot's photo model. */
-  const pictures = (modelSelection: ModelSelection, owner: Pick<BotRecord, "imageModelSelection"> | null | undefined) =>
-    picturesAccepted ? { picturesAccepted: picturesAccepted({ modelSelection, imageModelSelection: owner?.imageModelSelection }) } : {};
+  const pictures = (modelSelection: ModelSelection, owner: Pick<BotRecord, "imageModelSelection" | "ownerUserId"> | null | undefined) =>
+    picturesAccepted ? picturesAccepted({ modelSelection, imageModelSelection: owner?.imageModelSelection, ownerUserId: owner?.ownerUserId }) : {};
   /** One thread as a client sees it. `botModel` is its bot's model: a thread
    * without a model of its own runs on it (toWireTask). */
-  const wireTask = (task: TaskRecord, botModel: ModelSelection, coordinated: ReadonlySet<string> = threadsWithActiveCoordination(), owner: Pick<BotRecord, "imageModelSelection"> | null | undefined = picturesAccepted ? store.botByThread(task.threadId) : undefined): WireTask => {
+  const wireTask = (task: TaskRecord, botModel: ModelSelection, coordinated: ReadonlySet<string> = threadsWithActiveCoordination(), owner: Pick<BotRecord, "imageModelSelection" | "ownerUserId"> | null | undefined = picturesAccepted ? store.botByThread(task.threadId) : undefined): WireTask => {
     // Time-based snoozes heal on read against the server clock. The client
     // needs no timer and avoids device skew. The 0 sentinel ("until new activity") is not a
     // time and survives reads; only a wake event in the store clears it.

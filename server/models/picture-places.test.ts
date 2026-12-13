@@ -5,6 +5,11 @@
 // tier, the save of a photo model, the answer published for a room member,
 // the answer published for a conversation (WireBot.picturesAccepted,
 // WireTask.picturesAccepted), and the list the app reads.
+//
+// The server's answers are asked here through the host's one entry for them
+// (autoPickForTurn.pictures, server/index-leaves/autoPickForTurn.ts), on a
+// host built from each case, so the wiring is walked too: the owner's model
+// list, the turn's own rows under Auto, and the catalogue.
 import { describe, expect, it } from "vitest";
 
 import {
@@ -16,33 +21,75 @@ import {
   caseBot,
   caseCatalog,
   caseEngines,
+  expectedAuto,
   expectedConversation,
   expectedMain,
   expectedPhoto,
   pictureCases,
   type PictureCase,
 } from "../../shared/picture-read.fixtures.ts";
-import { withCatalogPictures } from "../../shared/picture-read.ts";
+import { modelKey } from "../../shared/offered-models.ts";
+import { directChatAcceptsPicture, engineModelReadsPictures, withCatalogPictures } from "../../shared/picture-read.ts";
 import { checkedPhotoModel } from "../bots/photo-model.ts";
 import { groupMemberImageSupport } from "../groups/group-member-engines.ts";
+import { createAutoPickForTurn } from "../index-leaves/autoPickForTurn.ts";
+import { autoRows, autoUnranked } from "../index-leaves/autoEnginesFor.ts";
 import { createBotWireViews } from "../index-leaves/botWireViews.ts";
 import { Store } from "../store.ts";
-import { modelForTier, pickPhotoModel, type AutoEngine, type CatalogLookup } from "./model-auto.ts";
-import { botAcceptsPictures, pictureEngineOf, roomMemberReadsPictures, type PictureRegistry } from "./picture-engines.ts";
+import { autoReadsPictures, explainPick, modelForTier, pickOrchestrationModel, pickPhotoModel, type AutoEngine, type CatalogLookup } from "./model-auto.ts";
+import { botAcceptsPictures, roomMemberReadsPictures, type PictureRegistry } from "./picture-engines.ts";
 
-/** The server's registry for one case: adapters that announce the engine's
- * flag, the rows each engine lists, and each engine's last known state. */
-function registryOf(c: PictureCase): PictureRegistry {
-  const engines = caseEngines(c);
+type Row = { id: string; label?: string; images?: boolean; custom?: boolean; local?: boolean };
+type ListedEngine = { instanceId: string; driverKind: string; displayName: string; snapshot: { state: string }; capabilities: { images: boolean }; models: { default: string; options: Row[] } };
+
+/** The server's registry over a list of engines: adapters that announce the
+ * engine's flag, the rows each engine lists, and each engine's last known state. */
+function registryOver(engines: readonly ListedEngine[]): PictureRegistry {
   const find = (instanceId: string) => engines.find((engine) => engine.instanceId === instanceId);
   return {
     get: (instanceId) => {
       const engine = find(instanceId);
-      return engine ? { driverKind: engine.driverKind, models: engine.models, adapter: { capabilities: { images: engine.capabilities.images } } } : null;
+      return engine ? { instanceId, driverKind: engine.driverKind, models: engine.models, adapter: { capabilities: { images: engine.capabilities.images } } } as never : null;
     },
     knownSnapshot: (instanceId) => find(instanceId)?.snapshot,
   };
 }
+
+/** The host a server leaf reads, over a list of engines. `ownRows` is what
+ * one person's own list adds to an engine (a model of their computer);
+ * `off` is what the owner switched off. The bot's owner is "ada" unless the
+ * bot names one. */
+function hostOver(engines: readonly ListedEngine[], catalog: CatalogLookup, over: { ownRows?: Record<string, Record<string, Row[]>>; off?: string[]; turn?: AutoEngine[] } = {}) {
+  const host: Record<string, unknown> = {
+    registry: registryOver(engines),
+    autoCatalogLookup: catalog,
+    effectiveBotOwner: (bot: { ownerUserId?: string | null }) => bot.ownerUserId ?? "Ada",
+    modelSwitchesFor: () => ({ mine: over.off ?? [] }),
+    // the list one person is authorized to see on an engine: its own rows, then that person's own
+    instanceModelsForViewer: (instance: { instanceId: string; models: { default: string; options: Row[] } }, person: string | null) =>
+      ({ ...instance.models, options: [...instance.models.options, ...(over.ownRows?.[person ?? ""]?.[instance.instanceId] ?? [])] }),
+    // what a turn reads
+    autoPayerKey: () => "ada",
+    autoRefusalsFor: () => [],
+    autoEnginesFor: () => over.turn ?? [],
+    limitFailover: { autoExcluded: () => new Set<string>(), limitedUntil: () => null },
+    orgEngineHidden: () => false,
+    autoModeModelsFor: () => ({}),
+    attachmentsInText: (text: string) => ({ text, attachments: [] }),
+    parsedQuickTask: (text: string) => ({ text, attachments: [] }),
+    effortAcceptedByEngine: () => true,
+    store: { taskByThread: () => undefined },
+    autoRecordUsable: () => false,
+  };
+  const leaf = createAutoPickForTurn(() => host);
+  return { host, leaf, pictures: leaf.pictures as {
+    engine(instanceId: string, person: string | null): ReturnType<typeof import("./picture-engines.ts").pictureEngineOf>;
+    conversation(bot: object): { picturesAccepted: boolean; autoPictures?: boolean };
+    member(bot: object | null | undefined): boolean | undefined;
+  } };
+}
+
+const hostOf = (c: PictureCase) => hostOver(caseEngines(c), caseCatalog(c) as CatalogLookup);
 
 /** The engines a turn may use: an engine that is down is not among them. */
 function turnEngines(c: PictureCase): AutoEngine[] {
@@ -72,10 +119,10 @@ describe("every server place gives the shared answer", () => {
   it("a photo model is saved unless its engine takes no pictures or its row is known not to read them", () => {
     for (const c of cases) {
       if (!c.photo) continue;
-      const registry = registryOf(c);
+      const { pictures } = hostOf(c);
       const saved = checkedPhotoModel({ ...PHOTO }, {
         checked: () => ({ ok: true, selection: { ...PHOTO } }),
-        engine: (instanceId) => pictureEngineOf(registry, instanceId),
+        engine: (instanceId) => pictures.engine(instanceId, "ada"),
         catalog: caseCatalog(c),
         main: caseBot(c).modelSelection,
       });
@@ -86,19 +133,52 @@ describe("every server place gives the shared answer", () => {
 
   it("a room member answers with its own model, never with its photo model", () => {
     for (const c of cases) {
-      const reads = roomMemberReadsPictures(registryOf(c), caseBot(c), caseCatalog(c));
+      const reads = hostOf(c).pictures.member(caseBot(c));
       expect(reads, c.name).toBe(expectedMain(c));
       expect(groupMemberImageSupport({ memberIds: ["ada", "none"] }, (id) => (id === "ada" ? reads : undefined)), c.name).toEqual({ ada: expectedMain(c) });
     }
-    expect(roomMemberReadsPictures(registryOf(cases[0]!), undefined)).toBeUndefined();
-    expect(roomMemberReadsPictures(registryOf(cases[0]!), {})).toBeUndefined();
+    expect(hostOf(cases[0]!).pictures.member(undefined)).toBeUndefined();
+    expect(hostOf(cases[0]!).pictures.member({})).toBeUndefined();
+    expect(roomMemberReadsPictures({ registry: { get: () => null } }, {})).toBeUndefined();
   });
 
-  it("the answer published for a conversation is the bot's own model or its photo model", () => {
-    for (const c of cases) expect(botAcceptsPictures(registryOf(c), caseBot(c), caseCatalog(c)), c.name).toBe(expectedConversation(c));
+  it("the answers published for a conversation: the bot's own model or its photo model, and under Auto the turn's own answer", () => {
+    for (const c of cases) {
+      const answers = hostOf(c).pictures.conversation(caseBot(c));
+      expect(answers, c.name).toEqual({ picturesAccepted: expectedConversation(c), ...(c.main.auto ? { autoPictures: expectedAuto(c) } : {}) });
+      // the app, holding the list it was sent and the Auto answer just published, says the same
+      const sent = withCatalogPictures(caseEngines(c), caseCatalog(c));
+      expect(directChatAcceptsPicture(sent, { ...caseBot(c), ...answers }), `the app: ${c.name}`).toBe(expectedConversation(c));
+    }
     // an engine this server does not have reads nothing
-    expect(botAcceptsPictures({ get: () => null }, { modelSelection: { ...MAIN } })).toBe(false);
-    expect(botAcceptsPictures({ get: () => null }, {})).toBe(false);
+    expect(botAcceptsPictures({ registry: { get: () => null } }, { modelSelection: { ...MAIN } })).toBe(false);
+    expect(botAcceptsPictures({ registry: { get: () => null } }, {})).toBe(false);
+  });
+
+  it("under Auto a turn that carries pictures runs on a model that reads them, or says none does, exactly as published", () => {
+    const withPicture = { text: 'what is this? <attached-image path="/a.png" name="a.png" />' };
+    for (const c of cases) {
+      if (!c.main.auto) continue;
+      const bot = caseBot(c);
+      // the bot's own engine as its turn lists it (the published answer reads the same rows)
+      const { host } = hostOf(c);
+      const listed = caseEngines(c)[0]!;
+      const instance = { instanceId: listed.instanceId, driverKind: listed.driverKind, models: listed.models };
+      const unranked = autoUnranked(host, instance, {});
+      const own: AutoEngine = { instanceId: listed.instanceId, driverKind: listed.driverKind, displayName: listed.displayName,
+        models: { default: listed.models.default, options: autoRows(host, instance, {}) }, ...(unranked.length ? { unranked } : {}), ...(listed.capabilities.images ? { images: true } : {}) };
+      const request = { base: bot.modelSelection, engines: [own], catalog: caseCatalog(c) as CatalogLookup };
+      expect(autoReadsPictures(request), c.name).toBe(expectedAuto(c));
+      const pick = pickOrchestrationModel(request, withPicture);
+      expect(pick.noPictureReader === true, c.name).toBe(!expectedAuto(c));
+      if (expectedAuto(c)) {
+        // the model that answers reads pictures, and so does everything a refusal climbs to
+        expect(engineModelReadsPictures(own, pick.selection.model, request.catalog), c.name).toBe(true);
+        for (const entry of pick.chain) expect(engineModelReadsPictures(own, entry.model, request.catalog), `${c.name}, chain ${entry.model}`).toBe(true);
+      } else {
+        expect(explainPick(pick), c.name).toContain("No model that reads pictures is available");
+      }
+    }
   });
 
   it("the list the app reads carries the catalogue's answer on every silent row", () => {
@@ -142,9 +222,124 @@ describe("Auto's vision tier asks the row, not the catalogue alone", () => {
   });
 });
 
+describe("under Auto, the chain of a turn that carries pictures", () => {
+  const withPicture = { text: 'what is this? <attached-image path="/a.png" name="a.png" />' };
+  const facts = (vision: boolean, cost: number) => ({ reasoning: true, vision, costInput: cost, costOutput: cost });
+  const catalog: CatalogLookup = (_driver, id) => ({ "acme-strong": facts(false, 9), "acme-coder": facts(false, 5), "acme-eye": facts(true, 1) } as Record<string, ReturnType<typeof facts>>)[id];
+  const engine = (rows: Row[], images = true): AutoEngine => ({ instanceId: "acme", driverKind: "acme", displayName: "Acme", ...(images ? { images: true } : {}), models: { default: rows[0]!.id, options: rows.map((row) => ({ label: row.id, ...row })) } });
+  const base = { instanceId: "acme", model: "acme-strong", auto: true as const };
+
+  it("with only a text-only row on an engine that takes pictures, no row is passed off as a reader", () => {
+    // the review's case: the coding tier used to hand this row over in silence
+    const request = { base, engines: [engine([{ id: "acme-strong" }, { id: "acme-coder" }])], catalog };
+    expect(autoReadsPictures(request)).toBe(false);
+    const pick = pickOrchestrationModel(request, withPicture);
+    expect(pick.noPictureReader).toBe(true);
+    // the turn still runs, on the model it took before this rule (the closest tier's), and now says what it could not do
+    expect(pick.selection.model).toBe("acme-coder");
+    expect(pick.reason).toBe("tier-fallback");
+    expect(explainPick(pick)).toBe("Auto: acme-coder for this bot. No model that reads pictures is available for this turn, so the pictures were not read.");
+  });
+
+  it("takes the reader wherever it ranks, and keeps every blind row out of what a refusal climbs to", () => {
+    const request = { base, engines: [engine([{ id: "acme-strong" }, { id: "acme-coder" }, { id: "acme-eye" }])], catalog };
+    expect(autoReadsPictures(request)).toBe(true);
+    const pick = pickOrchestrationModel(request, withPicture);
+    expect(pick.noPictureReader).toBeUndefined();
+    expect(pick.selection.model).toBe("acme-eye");
+    // the bot's own model cannot read: it is not the way back for this turn
+    expect(pick.chain).toEqual([{ instanceId: "acme", model: "acme-eye" }]);
+    // the same engine with no picture in the message keeps its usual chain, blind rows included
+    expect(pickOrchestrationModel(request, { text: "Design the architecture for the billing flow and weigh the trade-offs." }).chain).toContainEqual({ instanceId: "acme", model: "acme-strong" });
+  });
+
+  it("asks the engine too: a row that reads on an engine that takes no pictures is no reader", () => {
+    const request = { base, engines: [engine([{ id: "acme-strong" }, { id: "acme-eye" }], false)], catalog };
+    expect(autoReadsPictures(request)).toBe(false);
+    expect(pickOrchestrationModel(request, withPicture).noPictureReader).toBe(true);
+  });
+
+  it("the published answer reads the rows the turn may take: a reader switched off, or one Auto never picks by itself, is no reader", () => {
+    const listed = (rows: Row[]): ListedEngine => ({ instanceId: "acme", driverKind: "acme", displayName: "Acme", snapshot: { state: "available" }, capabilities: { images: true }, models: { default: rows[0]!.id, options: rows } });
+    const bot = { modelSelection: base, ownerUserId: "ada" };
+    const both = [{ id: "acme-strong" }, { id: "acme-eye" }];
+    expect(hostOver([listed(both)], catalog).pictures.conversation(bot)).toEqual({ picturesAccepted: true, autoPictures: true });
+    expect(hostOver([listed(both)], catalog, { off: [modelKey("acme", "acme-eye")] }).pictures.conversation(bot)).toEqual({ picturesAccepted: false, autoPictures: false });
+    // a model of this computer is picked by hand only (D-20261119-027)
+    expect(hostOver([listed([{ id: "acme-strong" }, { id: "desk-eye", images: true, local: true, custom: true }])], catalog).pictures.conversation(bot)).toEqual({ picturesAccepted: false, autoPictures: false });
+    // and the bot's own model under Auto is read from its own row, wherever it is listed
+    const ownLocal = { modelSelection: { instanceId: "acme", model: "desk-pen", auto: true as const }, ownerUserId: "ada" };
+    expect(hostOver([listed([{ id: "desk-pen", images: false, local: true, custom: true }])], catalog).pictures.conversation(ownLocal).autoPictures).toBe(false);
+    expect(hostOver([listed([{ id: "desk-pen", images: true, local: true, custom: true }])], catalog).pictures.conversation(ownLocal).autoPictures).toBe(true);
+  });
+});
+
+describe("a model only its owner's list holds gets one answer at the save, on the wire and at the turn", () => {
+  // The review's case: a text-only bot whose photo model is a model of its
+  // owner's computer. The server's own list of that engine does not hold the
+  // row; the list its owner is authorized to see does.
+  const catalog: CatalogLookup = () => undefined;
+  const writer: ListedEngine = { instanceId: "writer", driverKind: "acme", displayName: "Writer", snapshot: { state: "available" }, capabilities: { images: false }, models: { default: "pen", options: [{ id: "pen" }] } };
+  const desk: ListedEngine = { instanceId: "desk", driverKind: "acme", displayName: "Desk", snapshot: { state: "available" }, capabilities: { images: true }, models: { default: "", options: [] } };
+  const PRIVATE = { instanceId: "desk", model: "ada-desk::eye" };
+  const bot = (owner: string) => ({ id: "b1", title: "", soul: "", ownerUserId: owner, modelSelection: { instanceId: "writer", model: "pen" }, imageModelSelection: { ...PRIVATE } });
+  // the engines a turn may use, as the server lists them: no private row
+  const turn: AutoEngine[] = [
+    { instanceId: "writer", driverKind: "acme", displayName: "Writer", models: { default: "pen", options: [{ id: "pen", label: "pen" }] } },
+    { instanceId: "desk", driverKind: "acme", displayName: "Desk", images: true, models: { default: "", options: [] } },
+  ];
+  const world = (images: boolean | undefined, off: string[] = []) => hostOver([writer, desk], catalog, {
+    ownRows: { ada: { desk: [{ id: PRIVATE.model, label: "Eye", custom: true, local: true, ...(images === undefined ? {} : { images }) }] } },
+    off,
+    turn,
+  });
+  const save = (w: ReturnType<typeof world>, owner: string) => checkedPhotoModel({ ...PRIVATE }, {
+    checked: () => ({ ok: true, selection: { ...PRIVATE } }),
+    engine: (instanceId) => w.pictures.engine(instanceId, owner),
+    catalog,
+    main: bot(owner).modelSelection,
+  });
+  const places = (w: ReturnType<typeof world>, owner: string) => ({
+    save: save(w, owner).ok,
+    wire: w.pictures.conversation(bot(owner)).picturesAccepted,
+    turn: w.leaf.photoDetour(bot(owner), bot(owner).modelSelection, { origin: "person" }, false)?.reason === "photos",
+    autoTurn: w.leaf({ bot: { ...bot(owner), modelSelection: { ...bot(owner).modelSelection, auto: true } }, threadId: "t1", speaker: { origin: "person" }, role: "orchestration", text: "what is this?", photos: 1 })?.pick.reason === "photos",
+  });
+
+  it("its owner saves it, the phone is told yes and the turn runs on it", () => {
+    for (const images of [true, undefined]) expect(places(world(images), "ada"), `row ${images}`).toEqual({ save: true, wire: true, turn: true, autoTurn: true });
+    // the owner's id as a bot may hold it reads the same list
+    expect(places(world(true), " Ada "), "owner id written another way").toEqual({ save: true, wire: true, turn: true, autoTurn: true });
+  });
+
+  it("a private row announced as not reading pictures is refused at the save, on the wire and at the turn", () => {
+    expect(places(world(false), "ada")).toEqual({ save: false, wire: false, turn: false, autoTurn: false });
+  });
+
+  it("another person's list does not hold the row: nothing is published and no turn runs on it", () => {
+    const other = places(world(true), "bob");
+    expect(other.wire).toBe(false);
+    expect(other.turn).toBe(false);
+    expect(other.autoTurn).toBe(false);
+  });
+
+  it("the owner's switch still applies to the row at the turn", () => {
+    const w = world(true, [modelKey(PRIVATE.instanceId, PRIVATE.model)]);
+    expect(w.leaf.photoDetour(bot("ada"), bot("ada").modelSelection, { origin: "person" }, false)).toBeNull();
+  });
+
+  it("the room's answer reads the member's own model on its owner's list too", () => {
+    const w = hostOver([{ ...desk }], catalog, { ownRows: { ada: { desk: [{ id: "ada-desk::pen", custom: true, local: true, images: false }] } } });
+    const member = (owner: string) => ({ ownerUserId: owner, modelSelection: { instanceId: "desk", model: "ada-desk::pen" } });
+    // its owner's list says the row reads none; a list that does not hold it leaves the engine's answer
+    expect(w.pictures.member(member("ada"))).toBe(false);
+    expect(w.pictures.member(member("bob"))).toBe(true);
+  });
+});
+
 describe("the answer on the wire", () => {
   const model = { instanceId: MAIN.instanceId, model: MAIN.model };
-  function views(accepted: (bot: { modelSelection: { model: string }; imageModelSelection?: { model: string } }) => boolean) {
+  function views(accepted: (bot: { modelSelection: { model: string }; imageModelSelection?: { model: string }; ownerUserId?: string | null }) => { picturesAccepted: boolean; autoPictures?: boolean }) {
     const store = new Store(() => model);
     const bot = store.createBot({ name: "Ada" }, { seedMessages: false });
     const firstThread = bot.threadId;
@@ -172,13 +367,17 @@ describe("the answer on the wire", () => {
     const asked: Array<{ model: string; photo?: string }> = [];
     const { store, wire, botId, firstThread, sideThread } = views((bot) => {
       asked.push({ model: bot.modelSelection.model, ...(bot.imageModelSelection ? { photo: bot.imageModelSelection.model } : {}) });
-      return bot.modelSelection.model === "side-model";
+      // the test now answers in the shape the server publishes; the side thread also gets an Auto answer
+      return bot.modelSelection.model === "side-model" ? { picturesAccepted: true, autoPictures: false } : { picturesAccepted: false };
     });
     const record = store.bot(botId)!;
     const wired = wire.wireBot(record);
     expect(wired.picturesAccepted).toBe(false);
     expect(wired.tasks?.find((task) => task.threadId === sideThread)?.picturesAccepted).toBe(true);
     expect(wired.tasks?.find((task) => task.threadId === firstThread)?.picturesAccepted).toBe(false);
+    // the Auto answer rides beside it, only where the test gave one
+    expect(wired.tasks?.find((task) => task.threadId === sideThread)?.autoPictures).toBe(false);
+    expect(Object.hasOwn(wired, "autoPictures")).toBe(false);
     // a thread wired alone finds its bot, so its photo model still counts
     asked.length = 0;
     expect(wire.wireTask(store.taskByThread(botId, sideThread)!, record.modelSelection).picturesAccepted).toBe(true);

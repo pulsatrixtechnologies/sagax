@@ -294,7 +294,7 @@ export interface WireTask {
   /** Server-derived: a picture sent to this thread is read, by the model it
    * runs on or by its bot's photo model (shared/picture-read.ts). For a
    * client that holds no engine list. Absent on an older server. */
-  picturesAccepted?: boolean;
+  picturesAccepted?: boolean; /** Server-derived, on a conversation under Auto: a message with pictures finds a model that reads them there (shared/picture-read.ts). The app's own picture test reads it. */ autoPictures?: boolean;
   /** Auto: the model the last turn here ran on, and why. Server-derived. */
   autoModel?: AutoModelRecord;
   /** #5014: the account of its provider the last turn here took by the
@@ -540,7 +540,7 @@ export interface WireBot {
    * and moves with it. Navigating tasks never changes this value. */
   modelSelection: ModelSelection; /** Photos: a message that carries pictures runs on this model, which writes that turn's answer. Absent: the bot's own. */ imageModelSelection?: Pick<ModelSelection, "instanceId" | "model">;
   /** Server-derived: a picture sent to this bot's conversation is read, by the model it runs on or by its photo model (shared/picture-read.ts); the same answer per thread on its tasks. Absent on an older server. */
-  picturesAccepted?: boolean;
+  picturesAccepted?: boolean; /** Server-derived, on a conversation under Auto: a message with pictures finds a model that reads them there (shared/picture-read.ts). The app's own picture test reads it. */ autoPictures?: boolean;
   /** Driver kind this bot runs with. Absent: the person's default. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts),

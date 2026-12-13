@@ -213,7 +213,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   grants: "sharing",
   directGrants: "sharing",
   threadId: "conversations",
-  mainThreadId: { drop: "derived from the bot's threads" }, picturesAccepted: { drop: "derived by the server from the bot's models" },
+  mainThreadId: { drop: "derived from the bot's threads" }, picturesAccepted: { drop: "derived by the server from the bot's models" }, autoPictures: { drop: "derived by the server from the bot's models" },
   tasks: "conversations",
   pinnedMessageId: "conversations",
   unread: { drop: "this server's read state" },

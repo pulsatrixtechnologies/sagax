@@ -2,7 +2,6 @@
 /** publicGroupState (#1388). Pure move from server/index.ts. */
 import { groupMemberImageSupport } from "../groups/group-member-engines.ts";
 import { groupOwnerId } from "../groups/group-ownership.ts";
-import { roomMemberReadsPictures } from "../models/picture-engines.ts";
 export type Host = Record<string, any>;
 
 export function createPublicGroupState(getHost: () => Host): any {
@@ -55,7 +54,7 @@ function publicGroupState(record: GroupRecord): WireGroup {
     // one. Only the boolean goes on the wire, never the owner's engine id.
     memberImageSupport: groupMemberImageSupport(
       group,
-      (id) => roomMemberReadsPictures(host.registry, host.store.bot(id), typeof host.autoCatalogLookup === "function" ? host.autoCatalogLookup : undefined),
+      (id) => host.autoPickForTurn.pictures.member(host.store.bot(id)),
     )
   };
 }

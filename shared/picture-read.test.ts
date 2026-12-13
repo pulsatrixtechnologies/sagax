@@ -12,9 +12,12 @@ import {
   MAIN,
   PHOTO,
   SIBLING,
+  caseAppBot,
   caseBot,
   caseCatalog,
   caseEngines,
+  expectedAuto,
+  expectedAutoUnanswered,
   expectedConversation,
   expectedMain,
   expectedPhoto,
@@ -29,6 +32,7 @@ import {
   mainModelReadsPictures,
   modelReadsPictures,
   photoChoiceReadsPictures,
+  threadConversation,
   withCatalogPictures,
 } from "./picture-read.ts";
 
@@ -98,13 +102,70 @@ describe("the pinned row on a mixed catalogue", () => {
   });
 });
 
+describe("under Auto, with no answer from the server", () => {
+  const engine = (rows: Array<{ id: string; images?: boolean; local?: boolean; custom?: boolean; localNetwork?: boolean }>, images = true) =>
+    ({ instanceId: "writer", capabilities: { images }, models: { options: rows } });
+  const auto = { instanceId: "writer", model: "pen", auto: true as const };
+
+  it("asks the rows this side holds: the engine alone never accepts a picture", () => {
+    // written by hand: [rows, the engine takes pictures, expected]
+    const table: Array<[Parameters<typeof engine>[0], boolean, boolean]> = [
+      [[{ id: "pen", images: false }], true, false],
+      [[{ id: "pen", images: false }, { id: "eye", images: true }], true, true],
+      [[{ id: "pen", images: false }, { id: "eye" }], true, true],
+      [[{ id: "pen", images: false }, { id: "eye", images: true }], false, false],
+      // rows Auto never picks by itself do not count (D-20261119-027)
+      [[{ id: "pen", images: false }, { id: "desk-eye", images: true, local: true }], true, false],
+      [[{ id: "pen", images: false }, { id: "typed-eye", images: true, custom: true }], true, false],
+      [[{ id: "pen", images: false }, { id: "lan-eye", images: true, localNetwork: true }], true, false],
+      [[], true, false],
+    ];
+    for (const [rows, images, expected] of table) expect(mainModelReadsPictures(engine(rows, images), auto), JSON.stringify([rows, images])).toBe(expected);
+    expect(mainModelReadsPictures(undefined, auto)).toBe(false);
+  });
+});
+
+describe("the conversation a thread runs", () => {
+  const bot = {
+    modelSelection: { instanceId: "writer", model: "pen" },
+    imageModelSelection: { instanceId: "lens", model: "lens-eye" },
+    autoPictures: true,
+    tasks: [
+      { threadId: "main" },
+      { threadId: "side", modelSelection: { instanceId: "writer", model: "eye" } },
+      { threadId: "auto", modelSelection: { instanceId: "writer", model: "pen", auto: true as const }, autoPictures: false },
+    ],
+  };
+
+  it("is the thread's own model and its own Auto answer, with the bot's photo model", () => {
+    expect(threadConversation(bot, "side")).toMatchObject({ modelSelection: { instanceId: "writer", model: "eye" }, imageModelSelection: bot.imageModelSelection });
+    expect(threadConversation(bot, "side").autoPictures).toBeUndefined();
+    expect(threadConversation(bot, "auto")).toMatchObject({ modelSelection: { auto: true }, autoPictures: false });
+    // a thread with no model of its own runs on the bot's
+    expect(threadConversation(bot, "main").modelSelection).toEqual(bot.modelSelection);
+    // a thread the bot does not list, or none: the bot itself
+    expect(threadConversation(bot, "gone")).toBe(bot);
+    expect(threadConversation(bot, undefined)).toBe(bot);
+  });
+
+  it("decides a picture on that thread's model, both ways", () => {
+    const engines = [{ instanceId: "writer", capabilities: { images: true }, snapshot: { state: "available" }, models: { options: [{ id: "pen", images: false }, { id: "eye", images: true }] } }];
+    const textBot = { modelSelection: { instanceId: "writer", model: "pen" }, tasks: [{ threadId: "side", modelSelection: { instanceId: "writer", model: "eye" } }] };
+    expect(directChatAcceptsPicture(engines, threadConversation(textBot, undefined))).toBe(false);
+    expect(directChatAcceptsPicture(engines, threadConversation(textBot, "side"))).toBe(true);
+    const visionBot = { modelSelection: { instanceId: "writer", model: "eye" }, tasks: [{ threadId: "side", modelSelection: { instanceId: "writer", model: "pen" } }] };
+    expect(directChatAcceptsPicture(engines, threadConversation(visionBot, undefined))).toBe(true);
+    expect(directChatAcceptsPicture(engines, threadConversation(visionBot, "side"))).toBe(false);
+  });
+});
+
 const root = join(import.meta.dirname, "..");
 
 describe("one question, every combination", () => {
   const cases = pictureCases();
 
   it("generates every combination of engine, row, catalogue, Auto and photo model", () => {
-    expect(cases).toHaveLength(2 * 4 * 3 * 2 * (1 + 2 * 2 * 4 * 3));
+    expect(cases).toHaveLength(2 * 4 * 3 * 3 * (1 + 2 * 2 * 4 * 3));
     expect(new Set(cases.map((c) => c.name)).size).toBe(cases.length);
   });
 
@@ -127,15 +188,26 @@ describe("one question, every combination", () => {
       const catalog = caseCatalog(c);
       const bot = caseBot(c);
       const find = (list: typeof engines) => (id: string | undefined) => list.find((engine) => engine.instanceId === id);
+      // Under Auto the server's own chain answers (server/models/picture-places.test.ts
+      // checks that it computes expectedAuto on these same cases). Here it is given.
+      const auto = c.main.auto ? expectedAuto(c) : undefined;
       // the server's side: the list as the engines announce it, and the catalogue
-      expect(mainModelReadsPictures(find(engines)(MAIN.instanceId), bot.modelSelection, catalog), `own model: ${c.name}`).toBe(expectedMain(c));
+      expect(mainModelReadsPictures(find(engines)(MAIN.instanceId), bot.modelSelection, catalog, auto), `own model: ${c.name}`).toBe(expectedMain(c));
       expect(photoChoiceReadsPictures(find(engines)(PHOTO.instanceId), bot.imageModelSelection, catalog), `photo model: ${c.name}`).toBe(expectedPhoto(c));
-      expect(conversationAcceptsPicture(find(engines), bot, catalog), `conversation: ${c.name}`).toBe(expectedConversation(c));
-      // the app's side: the same list with the catalogue's answer stamped on, and no catalogue
+      expect(conversationAcceptsPicture(find(engines), bot, catalog, auto), `conversation: ${c.name}`).toBe(expectedConversation(c));
+      // the app's side: the same list with the catalogue's answer stamped on, no catalogue, and the server's Auto answer on the bot
       const stamped = withCatalogPictures(engines, catalog);
-      expect(mainModelReadsPictures(find(stamped)(MAIN.instanceId), bot.modelSelection), `own model, stamped: ${c.name}`).toBe(expectedMain(c));
-      expect(photoChoiceReadsPictures(find(stamped)(PHOTO.instanceId), bot.imageModelSelection), `photo model, stamped: ${c.name}`).toBe(expectedPhoto(c));
-      expect(directChatAcceptsPicture(stamped, bot), `direct chat: ${c.name}`).toBe(expectedConversation(c));
+      const appBot = caseAppBot(c);
+      expect(mainModelReadsPictures(find(stamped)(MAIN.instanceId), appBot.modelSelection, undefined, appBot.autoPictures), `own model, stamped: ${c.name}`).toBe(expectedMain(c));
+      expect(photoChoiceReadsPictures(find(stamped)(PHOTO.instanceId), appBot.imageModelSelection), `photo model, stamped: ${c.name}`).toBe(expectedPhoto(c));
+      expect(directChatAcceptsPicture(stamped, appBot), `direct chat: ${c.name}`).toBe(expectedConversation(c));
+      if (c.main.auto) {
+        // the server's answer is the answer, whatever the rows on this side would say
+        for (const given of [true, false]) expect(mainModelReadsPictures(find(stamped)(MAIN.instanceId), bot.modelSelection, undefined, given), `Auto, answer ${given}: ${c.name}`).toBe(given);
+        // with no answer (an older server) the rows this side holds decide, never the engine alone
+        expect(mainModelReadsPictures(find(stamped)(MAIN.instanceId), bot.modelSelection), `Auto, no answer: ${c.name}`).toBe(expectedAutoUnanswered(c));
+        expect(directChatAcceptsPicture(stamped, bot), `Auto, no answer, direct chat: ${c.name}`).toBe(expectedAutoUnanswered(c) || expectedPhoto(c));
+      }
       // the readable sibling keeps each engine that takes pictures in the photo menu, and never changes the answers above
       for (const engine of stamped) expect(engineOffersPictureModel(engine), `menu: ${c.name}`).toBe(engineTakesPictures(engine));
       expect(stamped.every((engine) => engine.models.options.some((option) => option.id === SIBLING && option.images === true))).toBe(true);
@@ -162,20 +234,35 @@ function androidSource(module: "app" | "core", tail: string): string {
 const PICTURE_GATES = [
   // the app: paste, send, drop, the durable queue, retry, a screen capture, the settings row and the photo menu
   { file: "src/lib/failed-send-retry.ts", calls: ["mainModelReadsPictures(", "directChatAcceptsPicture("] },
-  { file: "src/lib/screen-capture-to-bot.ts", calls: ["directChatAcceptsPicture("] },
+  { file: "src/lib/screen-capture-to-bot.ts", calls: ["directChatAcceptsPicture(input.instances, threadConversation(bot, threadId))"] },
+  // each of them judges the conversation of the thread it writes to, never the bot's default
+  { file: "src/state/store/model.ts", calls: ["const conversation = threadConversation(bot, threadId);", "autoPictures: conversation.autoPictures,"] },
+  { file: "src/components/Composer.tsx-parts/useComposerSession.ts", calls: ["const bot = profile ? currentTaskBot(profile) : undefined;", "composerImageTargetsSupport(instances, bot,"] },
   { file: "src/components/bot-settings/ModelSection.tsx", calls: ["mainModelReadsPictures(", "modelReadsPictures(", "engineOffersPictureModel(", "photoChoiceReadsPictures("] },
   { file: "src/components/Composer.tsx-parts/useComposerSend.ts", calls: ["imageTargetsSupport("] },
   { file: "src/components/Composer.tsx-parts/useComposerDraft.ts", calls: ["imageTargetsSupport("] },
-  { file: "src/lib/use-failed-send-keep.ts", calls: ["composerImageTargetsSupport("] },
+  { file: "src/lib/use-failed-send-keep.ts", calls: ["composerImageTargetsSupport(", "profile && currentTaskBot(profile, threadId),"] },
+  { file: "src/hooks/use-screen-capture-to-bot.ts", calls: ["opensTo: (candidate) => botOpensTo(candidate as Bot, threads)", "const { draftId } = target;"] },
   // the server: the turn's photo pick, Auto's vision tier, the save, the list it serves, and the answers it publishes
-  { file: "server/models/model-auto.ts", calls: ["engineModelReadsPictures(engine, wanted.model, request.catalog, \"listed\")", "modelReadsPictures(candidate, candidate.facts)"] },
+  { file: "server/models/model-auto.ts", calls: ["engineModelReadsPictures(engine, wanted.model, request.catalog, \"listed\")", "modelReadsPictures(candidate, candidate.facts)",
+    // a message that carries pictures: every tier it falls back to, the bot's own model at the end, and the answer published under Auto
+    "if (pictures) pool = pool.filter((candidate) => engineModelReadsPictures(engine, candidate.id, catalog));", "engineModelReadsPictures(own, baseEntry.model, request.catalog)",
+    "return pickTier(request, \"vision\", \"orchestration\", \"vision\", true).noPictureReader !== true;", "pickTier(request, \"vision\", role, \"vision\", true).chain"] },
   { file: "server/bots/photo-model.ts", calls: ["engineTakesPictures(engine)", "engineModelReadsPictures(engine, model, deps.catalog)"] },
-  { file: "server/routes/bots-mutate-patch-build-profile.ts", calls: ["checkedPhotoModel(", "pictureEngineOf(env.registry, instanceId)"] },
+  { file: "server/routes/bots-mutate-patch-build-profile.ts", calls: ["checkedPhotoModel(", "env.autoPickForTurn.pictures.engine(instanceId,"] },
   { file: "server/index-leaves/instancesForViewer.ts", calls: ["withCatalogPictures("] },
-  { file: "server/models/picture-engines.ts", calls: ["conversationAcceptsPicture(", "mainModelReadsPictures("] },
-  { file: "server/index-leaves/publicGroupState.ts", calls: ["roomMemberReadsPictures("] },
+  { file: "server/models/picture-engines.ts", calls: ["conversationAcceptsPicture((instanceId) => ownerPictureEngine(source, instanceId, owner),", "mainModelReadsPictures(ownerPictureEngine(source, selection.instanceId, owner),"] },
+  { file: "server/index-leaves/publicGroupState.ts", calls: ["host.autoPickForTurn.pictures.member("] },
   { file: "server/index-leaves/botWireViews.ts", calls: ["picturesAccepted("] },
-  { file: "server/index.ts", calls: ["botAcceptsPictures(registry, bot, autoCatalogLookup)"] },
+  { file: "server/index.ts", calls: ["picturesAccepted: (bot) => autoPickForTurn.pictures.conversation(bot),"] },
+  // the host's one entry for the server's answers: the owner's model list, and the turn's own rows under Auto
+  { file: "server/index-leaves/autoPickForTurn.ts", calls: [
+    "ownerPictureEngine(pictureSource(getHost()), instanceId, person)", "botPictureAnswers(pictureSource(getHost()), bot)", "roomMemberReadsPictures(pictureSource(getHost()), bot)",
+    "ownerModels: (engine, person) => host.instanceModelsForViewer(engine, person)", "options: autoRows(host, instance, switches)", "return autoReadsPictures({",
+    "engines: withOwnerPhotoRow(host, bot, engines), photos: bot.imageModelSelection }, worker",
+    "engines: withOwnerPhotoRow(host, bot, engines), catalog: host.autoCatalogLookup",
+  ] },
+  { file: "server/index-leaves/autoEnginesFor.ts", calls: ["const options = autoRows(host, instance, switches);", "const unranked = autoUnranked(host, instance, switches);"] },
   // the phone and the tablet: a share and a send read the answer the server publishes
   { file: "ios/ShareExtension/ShareViewModel.swift", calls: ["PictureSupport.published(bot:", "PictureSupport.published(room:"] },
   { file: "ios/App/Session.swift", calls: ["PictureSupport.published(bot:", "PictureSupport.published(room:"] },

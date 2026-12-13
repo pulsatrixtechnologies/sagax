@@ -1,12 +1,71 @@
 // @ts-nocheck
 /** autoPickForTurn (#1388). Pure move from server/index.ts. */
 import { modeEnginesNow } from "./modeEnginesNow.ts";
-import { pickOrchestrationModel, pickPhotoModel, pickWorkerModel } from "../models/model-auto.ts";
+import { autoReadsPictures, pickOrchestrationModel, pickPhotoModel, pickWorkerModel } from "../models/model-auto.ts";
+import { botPictureAnswers, ownerPictureEngine, pictureEngineOf, roomMemberReadsPictures, type PictureSource } from "../models/picture-engines.ts";
+import { modelOn } from "../../shared/offered-models.ts";
+import { autoRows, autoUnranked } from "./autoEnginesFor.ts";
 import { heavyWorthy, modesAtLimit, pickModeModel, resolveModes } from "../models/model-mode.ts";
 import { isForcedModelMode, type ModeResolution, type ModelMode } from "../../shared/model-mode.ts";
 import { effortAcceptedByEngine } from "../../shared/ultracode-effort.ts";
 import { statSync } from "node:fs";
 export type Host = Record<string, any>;
+
+/** A bot's owner as the owner's model list is keyed (instanceModelsForViewer),
+ * the same form the save checks a model under (checkedModelSelection). */
+function pictureOwner(host: Host, bot: Host): string | null {
+  return String(host.effectiveBotOwner?.(bot) ?? "").trim().toLowerCase() || null;
+}
+
+/** What the server's picture answers read (server/models/picture-engines.ts):
+ * its engines, the catalogue, each bot's owner and the model list that owner
+ * is authorized to see, and under Auto the turn's own chain on the rows that
+ * turn may take on the bot's engine (autoRows, autoReadsPictures). */
+function pictureSource(host: Host): PictureSource {
+  return {
+    registry: host.registry,
+    ...(typeof host.autoCatalogLookup === "function" ? { catalog: host.autoCatalogLookup } : {}),
+    ownerOf: (bot) => pictureOwner(host, bot),
+    ...(typeof host.instanceModelsForViewer === "function" ? { ownerModels: (engine, person) => host.instanceModelsForViewer(engine, person) } : {}),
+    autoReads: (bot) => {
+      const instanceId = bot.modelSelection.instanceId;
+      const known = instanceId ? host.registry.get(instanceId) : undefined;
+      const seen = pictureEngineOf(host.registry, instanceId);
+      if (!known || !seen) return false;
+      // no catalogue to rank with: no answer, the rows decide (mainModelReadsPictures)
+      if (typeof host.autoCatalogLookup !== "function") return undefined;
+      // an engine that has listed no model yet has no row: the engine's answer stands for the bot's own model
+      const instance = { ...known, instanceId, models: { default: known.models?.default ?? "", options: known.models?.options ?? [] } };
+      // the bot's own engine as its turn lists it: the rows Auto may pick, and the rest for the bot's own model
+      const switches = host.modelSwitchesFor?.(host.effectiveBotOwner?.(bot));
+      const unranked = autoUnranked(host, instance, switches);
+      const engine = { instanceId, driverKind: instance.driverKind, displayName: instanceId, models: { default: instance.models.default, options: autoRows(host, instance, switches) },
+        ...(unranked.length ? { unranked } : {}), ...(seen.images ? { images: true } : {}) };
+      return autoReadsPictures({ base: bot.modelSelection, engines: [engine], catalog: host.autoCatalogLookup });
+    },
+  };
+}
+
+/** The turn's engines, with the row of the bot's photo model read from its
+ * owner's own list when the engine's list does not hold it (a model of the
+ * owner's computer, a row of their model server): the list the save checked
+ * it against and the published answer reads. The engine is already allowed
+ * for this turn (autoEnginesFor); the owner's switches and the workspace's
+ * assignment still apply to the row. */
+function withOwnerPhotoRow(host: Host, bot: Host, engines: Host[]): Host[] {
+  const wanted = bot.imageModelSelection;
+  if (!wanted || typeof host.instanceModelsForViewer !== "function") return engines;
+  return engines.map((engine) => {
+    if (engine.instanceId !== wanted.instanceId) return engine;
+    if (engine.models.options.some((option) => option.id === wanted.model) || engine.unranked?.some((option) => option.id === wanted.model)) return engine;
+    const instance = host.registry.get(engine.instanceId);
+    const row = instance ? host.instanceModelsForViewer(instance, pictureOwner(host, bot))?.options?.find((option) => option.id === wanted.model) : undefined;
+    if (!row || !modelOn(host.modelSwitchesFor?.(host.effectiveBotOwner?.(bot)), engine.instanceId, row.id)) return engine;
+    if (host.hostedModels && !host.hostedModels.allows({ instanceId: engine.instanceId, model: row.id })) return engine;
+    const kept = { id: row.id, label: row.label || row.id, ...(row.local ? { local: true as const } : {}), ...(row.images === true || row.images === false ? { images: row.images } : {}) };
+    return { ...engine, unranked: [...(engine.unranked ?? []), kept] };
+  });
+}
 
 export function createAutoPickForTurn(getHost: () => Host): any {
 function autoPickForTurn(input: {
@@ -91,7 +150,7 @@ function autoPickForTurn(input: {
   // owner's own choice: before a mode, Heavy or the words decide. Auto's
   // effort still holds when that engine accepts it.
   if (input.photos && bot.imageModelSelection) {
-    const photo = pickPhotoModel({ ...request, photos: bot.imageModelSelection }, worker ? "worker" : "orchestration");
+    const photo = pickPhotoModel({ ...request, engines: withOwnerPhotoRow(host, bot, engines), photos: bot.imageModelSelection }, worker ? "worker" : "orchestration");
     if (photo) return { payer, pick: held(photo) };
   }
   if (worker) {
@@ -142,7 +201,16 @@ autoPickForTurn.photoDetour = function photoDetour(bot: BotRecord, base: ModelSe
   const limited = host.limitFailover.autoExcluded(payer, offered, "quick");
   const engines = offered.filter((engine) => !limited.has(engine.instanceId));
   if (!engines.length) return null;
-  return pickPhotoModel({ base, engines, catalog: host.autoCatalogLookup, skip: host.autoRefusalsFor(payer), photos: bot.imageModelSelection }, "orchestration");
+  return pickPhotoModel({ base, engines: withOwnerPhotoRow(host, bot, engines), catalog: host.autoCatalogLookup, skip: host.autoRefusalsFor(payer), photos: bot.imageModelSelection }, "orchestration");
+};
+/** The server's picture answers, on the list each bot's owner is authorized
+ * to see (pictureSource): one engine for a save, the answers published for a
+ * conversation, and the one published for a room member. Kept on this leaf
+ * beside the turn's own picks, so the host has one entry for them. */
+autoPickForTurn.pictures = {
+  engine: (instanceId: string, person: string | null) => ownerPictureEngine(pictureSource(getHost()), instanceId, person),
+  conversation: (bot: Host) => botPictureAnswers(pictureSource(getHost()), bot),
+  member: (bot: Host | null | undefined) => roomMemberReadsPictures(pictureSource(getHost()), bot),
 };
   return autoPickForTurn;
 }

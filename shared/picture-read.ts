@@ -14,7 +14,7 @@ export function modelReadsPictures(
 export type PictureFacts = { vision?: boolean };
 export type PictureCatalog = (driverKind: string, modelId: string) => PictureFacts | undefined;
 
-type PictureRow = { id: string; images?: boolean };
+type PictureRow = { id: string; images?: boolean; custom?: boolean; local?: boolean; localNetwork?: boolean };
 
 /** An engine as each side holds it. The app's list says `capabilities.images`
  * and the turn's own list says `images`; both mean the engine takes pictures
@@ -64,19 +64,37 @@ export function engineModelReadsPictures(
   return modelReadsPictures(row, catalog && engine?.driverKind ? catalog(engine.driverKind, row.id) : undefined);
 }
 
-/** The bot's own model. On Auto the engine's answer is enough: the turn
- * picks a model that reads pictures. A pinned model is
- * engineModelReadsPictures, so a row known not to read pictures does not,
- * even when another row on the same engine does. A room member asks this
- * too: a room's turn does not run the photo model. */
+/** The bot's own model. A pinned model is engineModelReadsPictures, so a
+ * row known not to read pictures does not, even when another row on the
+ * same engine does. A room member asks this too: a room's turn does not run
+ * the photo model.
+ *
+ * Under Auto the turn picks the model, among rows only the server can name
+ * (the owner's switches, the catalogue's ranking). `auto` is the server's
+ * answer: whether that turn finds a model that reads pictures
+ * (autoReadsPictures, server/models/model-auto.ts). The server computes it
+ * and every other side reads it. Without an answer (an older server) the
+ * same test is asked of the rows this side holds: the engine takes pictures
+ * and lists a row Auto may pick that reads them. The engine alone never
+ * decides. */
 export function mainModelReadsPictures(
   engine: PictureEngine | undefined,
   selection: PicturePick | null | undefined,
   catalog?: PictureCatalog,
+  auto?: boolean,
 ): boolean {
+  if (selection?.auto === true) {
+    if (auto !== undefined) return auto;
+    return (engine?.models?.options ?? []).some((row) => autoMayPick(row) && engineModelReadsPictures(engine, row.id, catalog));
+  }
   if (!engineTakesPictures(engine)) return false;
-  if (selection?.auto === true) return true;
   return engineModelReadsPictures(engine, selection?.model, catalog);
+}
+
+/** Auto never picks a custom id, a model of this computer or a row of a
+ * server on this network by itself: those are picked by hand (D-20261119-027). */
+function autoMayPick(row: PictureRow): boolean {
+  return !row.custom && !row.local && !row.localNetwork;
 }
 
 /** The saved photo model, once its engine is up, lists it, and its row can read pictures. */
@@ -96,24 +114,30 @@ export function engineOffersPictureModel(engine: PictureEngine | undefined, cata
   return (engine?.models?.options ?? []).some((option) => engineModelReadsPictures(engine, option.id, catalog, "listed"));
 }
 
-type PictureBot = { modelSelection: PicturePick; imageModelSelection?: PicturePick | null };
+/** `autoPictures` is the server's answer for this conversation under Auto
+ * (WireBot.autoPictures, WireTask.autoPictures), as the app holds it. */
+type PictureBot = { modelSelection: PicturePick; imageModelSelection?: PicturePick | null; autoPictures?: boolean };
 
 /** A conversation with one bot reads a picture when the bot's own model does,
- * or its photo model does. `engineOf` finds an engine in the caller's list. */
+ * or its photo model does. `engineOf` finds an engine in the caller's list.
+ * `auto` is the server's answer for a turn under Auto (mainModelReadsPictures):
+ * the server passes what it just computed, the app holds it on the bot. */
 export function conversationAcceptsPicture(
   engineOf: (instanceId: string | undefined) => PictureEngine | undefined,
   bot: PictureBot,
   catalog?: PictureCatalog,
+  auto: boolean | undefined = bot.autoPictures,
 ): boolean {
   const photo = bot.imageModelSelection ?? undefined;
-  return mainModelReadsPictures(engineOf(bot.modelSelection.instanceId), bot.modelSelection, catalog)
+  return mainModelReadsPictures(engineOf(bot.modelSelection.instanceId), bot.modelSelection, catalog, auto)
     || photoChoiceReadsPictures(photo?.instanceId ? engineOf(photo.instanceId) : undefined, photo, catalog);
 }
 
 /** A direct chat may attach a picture. Paste, send, drop, retry, the durable
  * queue and a screen capture all ask this, over the list the app holds. An
  * engine list that was not read is unknown, so the picture goes up and the
- * server decides. */
+ * server decides. `bot` is the conversation as it runs (threadConversation):
+ * the thread's own model when it has one, and the server's Auto answer. */
 export function directChatAcceptsPicture<E extends PictureEngine & { instanceId: string }>(
   instances: readonly E[],
   bot: (PictureBot & { publicProfile?: boolean }) | undefined,
@@ -122,6 +146,21 @@ export function directChatAcceptsPicture<E extends PictureEngine & { instanceId:
   const engineOf = (instanceId: string | undefined) => instances.find((instance) => instance.instanceId === instanceId);
   if (instances.length === 0 && !bot.publicProfile) return true;
   return conversationAcceptsPicture(engineOf, bot);
+}
+
+/** The conversation as it runs on one of a bot's threads: the thread's own
+ * model when it has one, and the server's Auto answer for that thread. The
+ * photo model is the bot's. Every gate of the app judges this, never the
+ * bot's default: the composer (currentTaskBot, src/state/store/model.ts,
+ * which reads these two fields here), the durable queue and a screen
+ * capture. */
+export function threadConversation<B extends PictureBot & { tasks?: ReadonlyArray<{ threadId: string; modelSelection?: PicturePick; autoPictures?: boolean }> }>(
+  bot: B,
+  threadId: string | undefined,
+): B {
+  const task = threadId ? bot.tasks?.find((candidate) => candidate.threadId === threadId) : undefined;
+  if (!task) return bot;
+  return { ...bot, modelSelection: task.modelSelection ?? bot.modelSelection, autoPictures: task.autoPictures };
 }
 
 type PictureOption = { id: string; images?: boolean };

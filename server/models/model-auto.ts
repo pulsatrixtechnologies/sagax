@@ -203,6 +203,9 @@ export interface AutoPick {
   team?: ModeModel[];
   /** D-20261119-086: plain Auto took Heavy for this request, and why. */
   autoHeavy?: "big" | "risky";
+  /** The message carries pictures and no model this turn may run on reads
+   * them: the pick is the bot's own model, and its sentence says so. */
+  noPictureReader?: true;
 }
 
 export interface AutoRequest {
@@ -350,7 +353,7 @@ export function attachmentsInText(text: string): { text: string; attachments: Ar
 }
 
 /** The class of one piece of work, and the signals that decided it. */
-export function classifyTask(input: TaskInput): { taskClass: TaskClass; signals: string[] } {
+export function classifyTask(input: TaskInput): { taskClass: TaskClass; signals: string[]; pictures?: true } {
   const parsed = attachmentsInText(input.text ?? "");
   const attachments: Array<{ kind: "image" | "file"; name?: string; bytes?: number }> = [...(input.attachments ?? []), ...parsed.attachments.filter((tag) =>
     !(input.attachments ?? []).some((given) => given.name !== undefined && given.name === tag.name))];
@@ -362,7 +365,8 @@ export function classifyTask(input: TaskInput): { taskClass: TaskClass; signals:
 
   if (images > 0) {
     signals.push(`image attachment (${images})`);
-    return { taskClass: "vision", signals };
+    // `pictures`: the message carries some, so its model must read them (pickTier)
+    return { taskClass: "vision", signals, pictures: true };
   }
   if (text.length > LARGE_TEXT_CHARS || bytes > LARGE_ATTACHMENT_BYTES || files.length >= MANY_FILES) {
     signals.push(text.length > LARGE_TEXT_CHARS ? `long text (${text.length} chars)` : bytes > LARGE_ATTACHMENT_BYTES ? `large attachments (${bytes} bytes)` : `${files.length} files`);
@@ -500,12 +504,15 @@ export const candidatePrice = priceOf;
 
 
 /** The model of one tier on one engine, or null when the engine has none. */
-export function modelForTier(engine: AutoEngine, tier: Tier, catalog: CatalogLookup, skip: readonly AutoChainEntry[] = []): Candidate | null {
+export function modelForTier(engine: AutoEngine, tier: Tier, catalog: CatalogLookup, skip: readonly AutoChainEntry[] = [], pictures = false): Candidate | null {
   let pool = candidatesOf(engine, catalog, skip);
   // The row decides, as everywhere (shared/picture-read.ts): an announced
   // flag wins over the catalogue, so a row marked as not reading pictures is
   // never the vision pick, whatever the catalogue says of that model.
   if (tier === "vision") pool = pool.filter((candidate) => modelReadsPictures(candidate, candidate.facts));
+  // A message that carries pictures: on every tier it falls back to, the
+  // engine must take pictures and the row must read them, the one test.
+  if (pictures) pool = pool.filter((candidate) => engineModelReadsPictures(engine, candidate.id, catalog));
   if (!pool.length) return null;
 
   const patternsFor = (candidate: Candidate): readonly RegExp[] | null => {
@@ -599,14 +606,26 @@ function chosenRank(candidate: { engine: AutoEngine; model: Candidate }, request
   return 3;
 }
 
-function pickTier(request: AutoRequest, tier: Tier, role: AutoPick["role"], taskClass?: TaskClass): AutoPick {
+/** `pictures`: the message carries pictures. Every entry of the chain then
+ * reads them (engineModelReadsPictures: the engine takes pictures and the
+ * row says so), on the tier asked, on each tier it falls back to, and for
+ * the bot's own model at the end. With no reader anywhere, the turn runs on
+ * what it would take without the pictures, and the pick is marked
+ * `noPictureReader` so its sentence says they were not read. */
+function pickTier(request: AutoRequest, tier: Tier, role: AutoPick["role"], taskClass?: TaskClass, pictures = false): AutoPick {
+  const pick = tierPick(request, tier, role, taskClass, pictures);
+  if (!pick.noPictureReader) return pick;
+  return { ...tierPick(request, tier, role, taskClass, false), noPictureReader: true };
+}
+
+function tierPick(request: AutoRequest, tier: Tier, role: AutoPick["role"], taskClass: TaskClass | undefined, pictures: boolean): AutoPick {
   const skip = request.skip ?? [];
   const engines = orderEngines(request.engines, request.base.instanceId);
   const own = engines.find((engine) => engine.instanceId === request.base.instanceId);
   const chain: Array<{ engine: AutoEngine; model: Candidate; tier: Tier }> = [];
   for (const wanted of [tier, ...TIER_FALLBACK[tier]]) {
     const found = engines.flatMap((engine) => {
-      const model = modelForTier(engine, wanted, request.catalog, skip);
+      const model = modelForTier(engine, wanted, request.catalog, skip, pictures);
       return model ? [{ engine, model }] : [];
     });
     const ranked = request.harness ? found.toSorted((a, b) => chosenRank(a, request) - chosenRank(b, request)) : found;
@@ -618,8 +637,9 @@ function pickTier(request: AutoRequest, tier: Tier, role: AutoPick["role"], task
   }
   const first = chain[0];
   const baseEntry: AutoChainEntry = { instanceId: request.base.instanceId, model: request.base.model };
+  const baseReads = !pictures || engineModelReadsPictures(own, baseEntry.model, request.catalog);
   const baseUsable = Boolean(own?.models.options.some((option) => option.id === baseEntry.model))
-    && !skip.some((entry) => entry.instanceId === baseEntry.instanceId && entry.model === baseEntry.model);
+    && !skip.some((entry) => entry.instanceId === baseEntry.instanceId && entry.model === baseEntry.model) && baseReads;
   if (!first) {
     return {
       role,
@@ -631,6 +651,7 @@ function pickTier(request: AutoRequest, tier: Tier, role: AutoPick["role"], task
       reason: "base",
       ...(own?.via ? { via: own.via } : {}),
       chain: baseUsable ? [baseEntry] : [],
+      ...(baseReads ? {} : { noPictureReader: true as const }),
     };
   }
   const entries: AutoChainEntry[] = chain.slice(0, MAX_CHAIN).map((entry) => ({ instanceId: entry.engine.instanceId, model: entry.model.id }));
@@ -648,6 +669,14 @@ function pickTier(request: AutoRequest, tier: Tier, role: AutoPick["role"], task
     ...(first.engine.instanceId !== request.base.instanceId ? { fromEngineLabel: own?.displayName ?? request.base.instanceId } : {}),
     chain: entries,
   };
+}
+
+/** Under Auto, whether a message that carries pictures finds a model that
+ * reads them: the very chain its turn would take (pickTier with pictures).
+ * The answer the server publishes for a conversation on Auto asks this, so
+ * a picture is accepted exactly when the turn has a reader. */
+export function autoReadsPictures(request: AutoRequest): boolean {
+  return pickTier(request, "vision", "orchestration", "vision", true).noPictureReader !== true;
 }
 
 /** Classes of work the bot's fast model takes (#1209). Reasoning, coding,
@@ -704,7 +733,7 @@ export function pickPhotoModel(request: AutoRequest, role: AutoPick["role"]): Au
   const own = request.engines.find((candidate) => candidate.instanceId === base.instanceId);
   const first: AutoChainEntry = { instanceId: engine.instanceId, model: row.id };
   const back: AutoChainEntry[] = base.auto === true
-    ? pickTier(request, "vision", role, "vision").chain
+    ? pickTier(request, "vision", role, "vision", true).chain
     : own ? [{ instanceId: base.instanceId, model: base.model }] : [];
   return {
     role,
@@ -738,12 +767,12 @@ function tierForOptimize(tier: Tier, selection: ModelSelection): Tier {
  * toward the strongest model, never the other way. */
 export function pickOrchestrationModel(request: AutoRequest, task?: TaskInput): AutoPick {
   if (!task) return pickTier(request, tierForOptimize("top", request.base), "orchestration");
-  const { taskClass } = classifyTask(task);
+  const { taskClass, pictures } = classifyTask(task);
   if (taskClass === "quick") {
     const fast = pickFast(request, "orchestration", "top", "quick");
     if (fast) return fast;
   }
-  return pickTier(request, tierForOptimize(ORCHESTRATION_TIER[taskClass], request.base), "orchestration", taskClass);
+  return pickTier(request, tierForOptimize(ORCHESTRATION_TIER[taskClass], request.base), "orchestration", taskClass, pictures === true);
 }
 
 /** A turn said on a live call (server/voice/voice-turn.ts): a fast model, so the
@@ -809,12 +838,12 @@ function ownEngineFast(request: AutoRequest, engine: AutoEngine | undefined): Au
 /** Work the bot hands out: classify it, then the tier's model; the fast
  * model for the light classes when the bot has one. */
 export function pickWorkerModel(request: AutoRequest & { task: TaskInput }): AutoPick {
-  const { taskClass } = classifyTask(request.task);
+  const { taskClass, pictures } = classifyTask(request.task);
   if (request.base.fast && FAST_CLASSES.includes(taskClass)) {
     const fast = pickFast(request, "worker", CLASS_TIER[taskClass], taskClass);
     if (fast) return fast;
   }
-  return pickTier(request, tierForOptimize(CLASS_TIER[taskClass], request.base), "worker", taskClass);
+  return pickTier(request, tierForOptimize(CLASS_TIER[taskClass], request.base), "worker", taskClass, pictures === true);
 }
 
 /** #1154: the tier a model stands for on its engine (the first pattern of
@@ -894,6 +923,9 @@ export function explainPick(pick: AutoPick): string {
       ? `Photos: ${pick.modelLabel} on ${pick.engineLabel} answered this message.`
       : `Photos: ${pick.modelLabel} answered this message.`;
   }
+  // a message with pictures and nothing that reads them: said plainly, so
+  // the bot can tell the person it did not see the picture
+  if (pick.noPictureReader) return `Auto: ${pick.modelLabel} for this bot. No model that reads pictures is available for this turn, so the pictures were not read.`;
   if (pick.role === "worker") {
     const cls = pick.taskClass ? CLASS_LABEL[pick.taskClass] : "general";
     return `Auto: worker ${pick.engineLabel} · ${pick.modelLabel} (${cls}), the ${pick.tier} tier ${payer}${pick.reason === "tier-fallback" ? ", no closer tier was available" : ""}.`;

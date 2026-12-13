@@ -3,6 +3,37 @@
 import { modelOn } from "../../shared/offered-models.ts";
 export type Host = Record<string, any>;
 
+/** The rows of one engine Auto may pick by itself for an owner: never a
+ * custom id, a model of this computer or a row of a server on this network
+ * (D-20261119-027), only models still on for the organization and that
+ * owner, and only what the workspace assigns. The turn's engines and the
+ * answer published for a conversation on Auto both read this, so a picture
+ * is accepted on the rows its turn can take. */
+export function autoRows(host: Host, instance: Host, switches: unknown) {
+  return instance.models.options.filter((option) => !option.custom && !option.local && !option.localNetwork && modelOn(switches, instance.instanceId, option.id) &&
+    (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })));
+}
+
+/** #4900 / D-20261119-027: what the catalogue never ranks (a model of this
+ * computer, a row of a server on this network, a model server's row, a
+ * custom id) is never Auto's or a mode's to pick. Those rows stay listed
+ * for a hand pick in All models only. Read beside autoRows wherever a
+ * turn's own model is looked up (the turn, and the published answer). */
+export function autoUnranked(host: Host, instance: Host, switches: unknown) {
+  return instance.models.options.filter((option) => modelOn(switches, instance.instanceId, option.id) &&
+    (option.custom || option.local || option.localNetwork || !host.autoCatalogLookup(instance.driverKind, option.id)) &&
+    (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })))
+    .map((option) => ({
+      id: option.id,
+      label: option.label || option.id,
+      ...(option.contextWindow ? { contextWindow: option.contextWindow } : {}),
+      ...(option.local ? { local: true as const } : {}),
+      ...(option.localNetwork ? { localNetwork: true as const } : {}),
+      ...(option.loaded ? { loaded: true as const } : {}),
+      ...(option.images === true || option.images === false ? { images: option.images } : {}),
+    }));
+}
+
 export function createAutoEnginesFor(getHost: () => Host): any {
 /** `forCallBrain`: the engines whose local rows a call's brain may answer
  * with (server/voice/call-brain.ts). It answers in words only, with no tool,
@@ -68,30 +99,15 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
     for (const option of instance.models.options) {
       if (!modelOn(switches, instance.instanceId, option.id)) excluded?.push({ instanceId: instance.instanceId, engineLabel: host.engineDisplayName(instance), model: option.id, modelLabel: option.label || option.id, reason: "modelOff" });
     }
-    const options = instance.models.options.filter((option) => !option.custom && !option.local && !option.localNetwork && modelOn(switches, instance.instanceId, option.id) &&
-      (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })));
+    const options = autoRows(host, instance, switches);
     // The bot's fast model (#1209): any row this engine lists, a local or
     // custom one included, when hosted models allow it.
     const fastWanted = bot.modelSelection.fast?.instanceId === instance.instanceId
       ? instance.models.options.find((option) => option.id === bot.modelSelection.fast?.model && modelOn(switches, instance.instanceId, option.id) &&
         (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })))
       : undefined;
-    // #4900 / D-20261119-027: what the catalogue never ranks (a model of this
-    // computer, a row of a server on this network, a model server's row, a
-    // custom id) is never Auto's or a mode's to pick. Those rows stay listed
-    // for a hand pick in All models only.
-    const unranked = instance.models.options.filter((option) => modelOn(switches, instance.instanceId, option.id) &&
-      (option.custom || option.local || option.localNetwork || !host.autoCatalogLookup(instance.driverKind, option.id)) &&
-      (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })))
-      .map((option) => ({
-        id: option.id,
-        label: option.label || option.id,
-        ...(option.contextWindow ? { contextWindow: option.contextWindow } : {}),
-        ...(option.local ? { local: true as const } : {}),
-        ...(option.localNetwork ? { localNetwork: true as const } : {}),
-        ...(option.loaded ? { loaded: true as const } : {}),
-        ...(option.images === true || option.images === false ? { images: option.images } : {}),
-      }));
+    // what the catalogue never ranks stays listed for a hand pick only (autoUnranked)
+    const unranked = autoUnranked(host, instance, switches);
     engines.push({
       instanceId: instance.instanceId,
       driverKind: instance.driverKind,

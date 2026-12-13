@@ -924,25 +924,55 @@ The engine must take pictures; then the model's row decides
 announces none follows the catalogue, and stays when the catalogue says
 nothing. A model the engine does not list has no row, so its engine's answer
 stands, except for a photo model, which must be listed and on an engine that
-is up. On Auto the engine's answer is enough: the turn picks a model that
-reads pictures. `engineModelReadsPictures` asks that for one model,
+is up. `engineModelReadsPictures` asks that for one model,
 `mainModelReadsPictures` for a bot's own model, `photoChoiceReadsPictures`
 for its photo model, and `conversationAcceptsPicture` for a conversation
-(its own model, or its photo model). Every place goes through it:
+(its own model, or its photo model).
+
+Three things decide which model that test is asked of, the same way in
+every place:
+- the thread. A conversation is judged on the model its thread runs on,
+  which may be pinned apart from the bot's (`threadConversation`; the
+  composer and the durable queue through `currentTaskBot`, a screen capture
+  for the thread it lands in), never on the bot's default alone;
+- the owner's list. The server reads a bot's rows from the list its owner is
+  authorized to see (`instanceModelsForViewer`: the engine's rows, then that
+  person's model servers and the models of their computer), the list the
+  save checks a model against. The save, the published answers and the turn
+  read it alike (`pictureSource` in `autoPickForTurn.ts`,
+  `ownerPictureEngine`, `withOwnerPhotoRow`), so a model only its owner's
+  list holds gets one answer;
+- Auto. Under Auto the turn picks the model, so the engine alone never
+  decides. A message that carries pictures takes only models that read them,
+  on the tier asked, on every tier it falls back to and for the bot's own
+  model at the end (`pickTier` with `pictures`). With no reader anywhere the
+  turn runs on what it would otherwise take and its sentence says the
+  pictures were not read (`noPictureReader`, `explainPick`). The answer
+  published for a conversation under Auto is that same chain
+  (`autoReadsPictures`) on the rows the turn may take on the bot's own engine
+  (`autoRows`, `autoUnranked`: the owner's switches, the workspace's
+  assignment, never a row Auto does not pick by itself). It is sent as
+  `autoPictures` beside `picturesAccepted`, and the app's own test reads it
+  (`mainModelReadsPictures`, its `auto` argument). A side that got no answer
+  (an older server) asks the rows it holds for one Auto may pick that reads
+  pictures.
+
+Every place goes through it:
 - the app: paste, send, drop, the durable queue and a failed send's retry
   (`composerImageTargetsSupport`, `src/lib/failed-send-retry.ts`), a screen
-  capture (`src/lib/screen-capture-to-bot.ts`), the settings row and the
-  photo menu (`PhotoModelRow`). The list the app holds carries the
+  capture (`src/lib/screen-capture-to-bot.ts`, on the thread it lands in),
+  the settings row and the photo menu (`PhotoModelRow`). The list the app holds carries the
   catalogue's answer on each silent row (`withCatalogPictures` in
   `instancesForViewer`), so the app asks no catalogue;
 - the server: the turn's photo pick and Auto's vision tier
   (`pickPhotoModel`, `modelForTier`), the save (`checkedPhotoModel`), and the
   answers it publishes for a client that holds no engine list
   (`server/models/picture-engines.ts`): `picturesAccepted` on a bot and on
-  each of its threads (`botAcceptsPictures`, wired in `botWireViews.ts`), and
-  a room's `memberImageSupport` per member bot, on the model it runs on
-  (`roomMemberReadsPictures`). Only a boolean is sent, never whose engine or
-  which model;
+  each of its threads, with `autoPictures` under Auto (`botPictureAnswers`,
+  wired in `botWireViews.ts`), and a room's `memberImageSupport` per member
+  bot, on the model it runs on (`roomMemberReadsPictures`). The host has one
+  entry for them (`autoPickForTurn.pictures`). Only booleans are sent, never
+  whose engine or which model;
 - the phone and the tablet: a share and a send read the published answer
   (`PictureSupport`, `ios/Sources/CompanionCore/PictureSupport.swift` and
   `android/core/.../PictureSupport.kt`); the engine's own flag stands in only
@@ -954,7 +984,8 @@ and a running turn takes one only on an engine that steers pictures
 `shared/picture-read.test.ts` walks that list of places, and fails when any
 other file reads an engine's pictures flag or the catalogue's vision fact.
 `shared/picture-read.fixtures.ts` generates every combination of engine, row,
-catalogue, Auto and photo model (2,352) with the expected answers written by
+catalogue, Auto (alone, or with a row the catalogue ranks that reads
+pictures) and photo model (3,528) with the expected answers written by
 hand; `shared/picture-read.test.ts`, `server/models/picture-places.test.ts`
 and `src/lib/failed-send-retry.photos.test.ts` check each place against them.
 Tests:

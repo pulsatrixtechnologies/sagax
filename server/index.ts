@@ -548,7 +548,6 @@ import { isTechnicalNoticeName } from "../shared/chat-notices.ts";
 import { renewalPrompt } from "./context/context-renewal.ts";
 import { ModelCatalogStore } from "./model-catalog/catalog.ts";
 import { turnRunFor, type TurnRun } from "./turns/turn-run.ts";
-import { botAcceptsPictures } from "./models/picture-engines.ts";
 import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextInChain, type AutoChainEntry, type AutoEngine, type AutoHarnesses, type CatalogFacts } from "./models/model-auto.ts";
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
@@ -13658,7 +13657,7 @@ const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot
   workFolderFor: (bot) => userSandbox ? { workFolder: sandboxBotFolders.peekFolderFor(bot.id, bot.name) } : {},
   isOrganization: () => IDENTITY.kind === "perspicax",
   defaultTurnPayerFor,
-  picturesAccepted: (bot) => botAcceptsPictures(registry, bot, autoCatalogLookup),
+  picturesAccepted: (bot) => autoPickForTurn.pictures.conversation(bot),
 });
 /** The tools a turn may use: its bot's selection, narrowed by its
  * conversation's own (a host product's helper conversation, the member

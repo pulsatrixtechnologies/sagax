@@ -10,6 +10,7 @@ import type { BotUpdatePatch } from "../bot-patch-queue";
 import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
+import { threadConversation } from "../../../shared/picture-read";
 import type { EngineDiagnostic } from "../../../shared/engine-cli-reason";
 import type { ModelListIssue } from "../../../shared/azure-openai";
 import type { TurnDigest } from "../../../shared/digest";
@@ -386,7 +387,7 @@ export interface Task {
   cwd?: string | null;
   /** The model this thread runs on: its own when a person picked one here,
    * else its bot's (followsBotModel). */
-  modelSelection?: ModelSelection;
+  modelSelection?: ModelSelection; /** Server-derived, under Auto: a message with pictures finds a model that reads them (shared/picture-read.ts). */ autoPictures?: boolean;
   /** Auto: the model the last turn here ran on, and why. Server-derived. */
   autoModel?: AutoModelRecord;
   /** #5014: the account its provider's strategy took for the last turn, and why. */
@@ -560,7 +561,7 @@ export interface Bot {
   /** The selected thread's turn-start anchor (epoch ms) while busy, else null;
    * fed to the Thinking timer so elapsed time survives thread switches. */
   turnStartedAt?: number | null;
-  modelSelection: ModelSelection; /** Photos: the model that reads a message's pictures and writes that turn's answer; null while a clear is on its way. */ imageModelSelection?: { instanceId: string; model: string } | null;
+  modelSelection: ModelSelection; /** Photos: the model that reads a message's pictures and writes that turn's answer; null while a clear is on its way. */ imageModelSelection?: { instanceId: string; model: string } | null; /** Server-derived, under Auto: a message with pictures finds a model that reads them (shared/picture-read.ts). */ autoPictures?: boolean;
   /** Driver kind this bot runs with. Absent: no choice of its own. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts);
@@ -753,10 +754,13 @@ export function threadApprovalModes(bot: Pick<Bot, "approvalMode" | "autoApprove
 export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
   if (!task) return bot;
+  // the model this thread runs on and the server's Auto answer for it (shared/picture-read.ts)
+  const conversation = threadConversation(bot, threadId);
   return {
     ...bot,
     threadId,
-    modelSelection: task.modelSelection ?? bot.modelSelection,
+    modelSelection: conversation.modelSelection,
+    autoPictures: conversation.autoPictures,
     // the bot's level, live, unless this thread holds an exception (#1169)
     ...threadApprovalFields(bot, task),
     activity: task.activity ?? bot.activity,

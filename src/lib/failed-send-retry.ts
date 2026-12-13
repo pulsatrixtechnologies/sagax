@@ -36,7 +36,8 @@ export function composerImageTargetsSupport(
     const own = instances.find((instance) => instance.instanceId === candidate.modelSelection.instanceId);
     // The same answer as Bot > Model: the engine must take pictures, and a
     // pinned row known not to read them does not, even on an engine that does.
-    if (own) return mainModelReadsPictures(own, candidate.modelSelection);
+    // Under Auto the server's answer is the answer: the one on the bot, else the room's for this member.
+    if (own) return mainModelReadsPictures(own, candidate.modelSelection, undefined, candidate.autoPictures ?? group?.memberImageSupport?.[candidate.id]);
     if (candidate.publicProfile) return group?.memberImageSupport?.[candidate.id] === true;
     // An engine list that was not read (empty) is unknown, not a no. The
     // picture goes up and the server decides, unless the room already said

@@ -121,9 +121,9 @@ export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }
   const row = saved ? engine?.models.options.find((option) => option.id === saved.model) : undefined;
   const missing = Boolean(saved) && !photoChoiceReadsPictures(engine, saved);
   const own = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
-  // The same answer paste, send and retry use. On Auto the engine's answer
-  // is enough: that turn picks a model that reads pictures.
-  const ownReads = mainModelReadsPictures(own, bot.modelSelection);
+  // The same answer paste, send and retry use. Under Auto it is the
+  // server's answer for this bot.
+  const ownReads = mainModelReadsPictures(own, bot.modelSelection, undefined, bot.autoPictures);
   const name = saved ? row?.label ?? saved.model : t("botModel.photos.same");
   const save = (imageModelSelection: { instanceId: string; model: string } | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection } });
   const label = (

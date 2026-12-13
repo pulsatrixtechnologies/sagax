@@ -3,6 +3,7 @@
 // what it holds, drops the old one.
 import { describe, expect, it } from "vitest";
 
+import { createAutoPickForTurn } from "./autoPickForTurn.ts";
 import { createPublicGroupState } from "./publicGroupState.ts";
 
 function project(record: Record<string, unknown>) {
@@ -24,6 +25,10 @@ function project(record: Record<string, unknown>) {
     groupIsWorking: () => false,
     groupMemberProfiles: () => [],
   };
+  // The room's answer per member is asked through the host's one entry for
+  // the picture answers (autoPickForTurn.pictures), as on the server. The
+  // host above is unchanged: the same registry and the same bots are read.
+  host.autoPickForTurn = createAutoPickForTurn(() => host);
   const publicGroupState = createPublicGroupState(() => host) as (group: Record<string, unknown>) => Record<string, unknown>;
   return publicGroupState({ id: "crew", threadId: "t-crew", name: "Crew", memberIds: [], ...record });
 }

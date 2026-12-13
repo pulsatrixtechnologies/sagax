@@ -10160,13 +10160,7 @@ const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
 // process. It carries desktop-only messages (owner identity, trusted
 // approvals, browser cleanup, phone secrets) to the embedded server without
 // putting them in the renderer. Plain Node/dev launches have no parentPort.
-type UtilityParentPort = {
-  on(event: "message", listener: (event: { data?: object }) => void): void;
-  postMessage(message: object): void;
-};
-// SAFETY: Electron's utility-process runtime is the only environment that
-// supplies parentPort; plain Node intentionally leaves it absent.
-const utilityParentPort = (process as NodeJS.Process & { parentPort?: UtilityParentPort }).parentPort;
+import { desktopParent as utilityParentPort } from "./parent-port.ts";
 
 // Browser data of a deleted bot or profile: the engine's saved session
 // state, cleared here on every host (the desktop no longer owns a browser).
@@ -39021,5 +39015,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 utilityParentPort?.on("message", (event) => {
   if (isGracefulStopMessage(event?.data)) gracefulShutdown();
 });
+utilityParentPort?.seal();
 
 // #1388: populate shared leaf host after all bindings exist (getHost is lazy).

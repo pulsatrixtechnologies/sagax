@@ -258,10 +258,17 @@ const PICTURE_GATES = [
   // the host's one entry for the server's answers: the owner's model list, and the turn's own rows under Auto
   { file: "server/index-leaves/autoPickForTurn.ts", calls: [
     "ownerPictureEngine(pictureSource(getHost()), instanceId, person)", "botPictureAnswers(pictureSource(getHost(), ownerList), bot)", "roomMemberReadsPictures(pictureSource(getHost(), ownerList), bot)",
-    "(engine, person) => host.instanceModelsForViewer(engine, person)", "ownerModels: (engine, person) => ownerList(engine, person)", "options: autoRows(host, instance, switches)", "return autoReadsPictures({",
+    "(engine, person) => host.instanceModelsForViewer(engine, person)", "ownerModels: (engine, person) => ownerList(engine, person)",
+    // D-20261206-089: checking only the base engine missed readers on other engines.
+    // Follow the cached turn pool to autoRows below and check the forced model before Auto.
+    'modeEnginesNow(host, bot, { origin: "person" }, false, true)',
+    "turnRequests(host, bot, engines, modeEngines, refused)",
+    "const picked = forcedPick(modeRequest);", "if (!picked) return autoReadsPictures(request);",
+    "return engineModelReadsPictures(modeEngines.find((engine) => engine.instanceId === instanceId), model, request.catalog)",
     "engines: withOwnerPhotoRow(host, bot, engines), photos: bot.imageModelSelection }, worker",
     "engines: withOwnerPhotoRow(host, bot, engines), catalog: host.autoCatalogLookup",
   ] },
+  { file: "server/index-leaves/modeEnginesNow.ts", calls: ["host.autoEnginesFor?.(bot, speaker, guestConfined, undefined, false, cachedOnly)"] },
   { file: "server/index-leaves/autoEnginesFor.ts", calls: ["const options = autoRows(host, instance, switches);", "const unranked = autoUnranked(host, instance, switches);"] },
   // the phone and the tablet: a share and a send read the answer the server publishes
   { file: "ios/ShareExtension/ShareViewModel.swift", calls: ["PictureSupport.published(bot:", "PictureSupport.published(room:"] },

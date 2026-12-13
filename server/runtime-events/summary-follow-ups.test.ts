@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { SpecialTokenFilter } from "../harness/special-token-filter.ts";
+import { followUpSuggestionsOf, SpecialTokenFilter } from "../harness/special-token-filter.ts";
 import type { RuntimeEvent } from "../contracts.ts";
-import { handleItemEvents } from "./items.ts";
+import { draftEligibleFinalFollowUps, handleItemEvents } from "./items.ts";
 
 const bot = { id: "atlas" };
 const ctx = () => ({ bot, pushMessage: vi.fn(), pushAssistantText: vi.fn(), staleAssistant: false, liveTurnId: "turn-1" });
@@ -12,31 +12,59 @@ const textEvent = (text: string): RuntimeEvent => ({
 } as RuntimeEvent);
 
 describe("summary follow-ups on a final reply", () => {
+  const rows: Array<{ id: string; role: string; kind: string; turnId: string; text?: string; followUpSuggestions?: string[] }> = [
+    { id: "progress", role: "bot", kind: "text", turnId: "turn-1", text: "Looking that up." },
+    { id: "step", role: "bot", kind: "tool", turnId: "turn-1" },
+    { id: "final", role: "bot", kind: "text", turnId: "turn-1", text: "The desk is ready." },
+  ];
+  const hostFor = (draft: ReturnType<typeof vi.fn>, active: typeof rows = rows) => ({
+    draftSummaryFollowUps: draft,
+    decodeGeneratedImage: () => { throw new Error("stop before the disk"); },
+    turnAttachmentKey: () => "k",
+    turnAttachmentsByTurn: new Map(),
+    store: { activePath: () => active },
+  });
+  const done = (ok: boolean, eventId = "done"): RuntimeEvent => ({
+    provider: "acp", providerInstanceId: "desk", threadId: "thread-1", turnId: "turn-1",
+    createdAt: "2026-12-12T12:00:00.000Z", eventId, type: "turn.completed", ok,
+  } as RuntimeEvent);
+
   it("drafts only for an eligible final reply", () => {
     const draft = vi.fn();
-    const host = {
-      draftSummaryFollowUps: draft,
-      decodeGeneratedImage: () => { throw new Error("stop before the disk"); },
-      turnAttachmentKey: () => "k",
-      turnAttachmentsByTurn: new Map(),
-    };
+    const host = hostFor(draft);
+    handleItemEvents(textEvent("Looking that up."), ctx(), host);
     handleItemEvents(textEvent("The desk is ready."), ctx(), host);
+    expect(draft).not.toHaveBeenCalled();
+
+    draftEligibleFinalFollowUps(done(false, "failed"), ctx(), host);
+    expect(draft).not.toHaveBeenCalled();
+
+    draftEligibleFinalFollowUps(done(true), ctx(), host);
+    expect(draft).toHaveBeenCalledTimes(1);
     expect(draft).toHaveBeenCalledWith(bot, "thread-1", "The desk is ready.", "turn-1");
 
     draft.mockClear();
-    handleItemEvents({ ...textEvent("The request was cancelled by the client."), eventId: "stop" } as RuntimeEvent, ctx(), host);
-    handleItemEvents({ ...textEvent("   "), eventId: "blank" } as RuntimeEvent, ctx(), host);
+    draftEligibleFinalFollowUps(done(true, "stop"), ctx(), hostFor(draft, [
+      { id: "final", role: "bot", kind: "text", turnId: "turn-1", text: "The request was cancelled by the client." },
+    ]));
+    draftEligibleFinalFollowUps(done(true, "blank"), ctx(), hostFor(draft, [
+      { id: "final", role: "bot", kind: "text", turnId: "turn-1", text: "   " },
+    ]));
     handleItemEvents({ type: "item.started", itemType: "assistant_text", threadId: "thread-1", text: "partial" }, ctx(), host);
     handleItemEvents({ ...textEvent(""), eventId: "image", itemType: "assistant_image", data: "aa" } as RuntimeEvent, ctx(), host);
     const quiet = ctx();
     quiet.bot = undefined as unknown as typeof bot;
-    handleItemEvents(textEvent("No bot."), quiet, host);
+    draftEligibleFinalFollowUps(done(true, "quiet"), quiet, host);
     expect(draft).not.toHaveBeenCalled();
 
     const filter = new SpecialTokenFilter(() => true);
     const withChoices = filter.filter(textEvent("Ready.\n<next>One\nTwo</next>")).find((event) => event.type === "item.completed");
     expect(withChoices).toBeDefined();
-    handleItemEvents(withChoices, ctx(), host);
+    const choices = followUpSuggestionsOf(withChoices!);
+    expect(choices?.length).toBeGreaterThan(0);
+    draftEligibleFinalFollowUps(done(true, "choices"), ctx(), hostFor(draft, [
+      { id: "final", role: "bot", kind: "text", turnId: "turn-1", text: "Ready.", followUpSuggestions: choices },
+    ]));
     expect(draft).not.toHaveBeenCalled();
   });
 });

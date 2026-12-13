@@ -9,6 +9,23 @@ import { cwToolRowWidget } from "../widgets/cw-widget-actions.ts";
 import { followUpSuggestionsOf } from "../harness/special-token-filter.ts";
 import { assistantTranscript } from "../../shared/client-cancel.ts";
 import { mcpStepProblem } from "../../shared/mcp-failure.ts";
+
+/** Follow-up drafts wait until the turn succeeds, then use only its last
+ * eligible reply. Progress text before a tool is not that reply. */
+export function draftEligibleFinalFollowUps(event: any, ctx: any, host: any): void {
+  if (event?.type !== "turn.completed" || event.ok !== true) return;
+  const bot = ctx?.bot;
+  if (!bot || typeof host?.draftSummaryFollowUps !== "function") return;
+  const read = host.store?.activePath ?? host.store?.messagesFor;
+  const rows = typeof read === "function" ? read.call(host.store, event.threadId) : [];
+  const turnId = typeof event.turnId === "string" ? event.turnId : undefined;
+  const final = [...(rows ?? [])].reverse().find((row) => row?.role === "bot" && row?.kind === "text" && (!turnId || row.turnId === turnId));
+  if (!final || final.followUpSuggestions) return;
+  const transcript = assistantTranscript(typeof final.text === "string" ? final.text : "");
+  if (transcript.kind !== "text" || !transcript.text.trim()) return;
+  void host.draftSummaryFollowUps(bot, event.threadId, transcript.text, final.turnId ?? turnId);
+}
+
 export function handleItemEvents(event: any, ctx: any, host: any): void {
   const {
     bot, pushMessage, pushAssistantText, routineRun, staleAssistant, liveTurnId,
@@ -21,10 +38,6 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
         // just that something ended. A client abort stores no reply text.
         const choices = followUpSuggestionsOf(event);
         pushAssistantText(event.text, event.turnId ?? (choices ? liveTurnId : undefined), choices);
-        const transcript = assistantTranscript(typeof event.text === "string" ? event.text : "");
-        if (!choices && bot && transcript.kind === "text" && transcript.text.trim() && typeof host.draftSummaryFollowUps === "function") {
-          void host.draftSummaryFollowUps(bot, event.threadId, transcript.text, event.turnId ?? liveTurnId);
-        }
       } else if (event.itemType === "assistant_image") {
         // #4205: a picture a tool returned to the model is what the bot read
         // (a ticket's scanned page, a screenshot it checked), not what it shows:

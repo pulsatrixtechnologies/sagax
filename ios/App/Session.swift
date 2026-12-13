@@ -4356,12 +4356,10 @@ final class Session: ObservableObject {
     /// runtime takes as the answer (desktop AttentionCard onReply).
     func answerAttention(_ card: PersonAttentionCard, text: String, message: Message? = nil, in chat: Chat? = nil) async throws {
         guard let client else { throw APIError.transport("This computer is offline.") }
-        _ = try await client.send(text: text, toBot: card.botId, threadId: card.threadId)
-        // then the card marked handled, so every place that draws it
-        // settles (desktop answerPersonRequest); best effort
+        _ = try await client.send(text: text, to: .bot(id: card.botId, threadId: card.threadId), sendId: "card-reply-\(UUID().uuidString)")
         if let message, message.attention != nil, let chat {
             let botId = cardBotId(message, in: chat) ?? card.botId
-            try? await client.markAttentionHandled(botId: botId, threadId: chat.threadId, messageId: message.id)
+            try await client.markFormAnswered(botId: botId, threadId: chat.threadId, messageId: message.id, answer: text)
         }
     }
 

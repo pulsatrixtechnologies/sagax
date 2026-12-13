@@ -629,6 +629,7 @@ public struct PersonAttentionCard: Codable, Hashable, Sendable {
     /// "human", "question" or "failure"; an unknown kind reads as "human".
     public var kind: String
     public var items: [PersonAttentionItem]
+    public var choices: [String]? = nil
     public var botId: String
     public var botName: String
     public var threadId: String

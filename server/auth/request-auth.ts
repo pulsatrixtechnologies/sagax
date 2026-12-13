@@ -668,6 +668,13 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   // Hand out a stored webhook secret or address (port of upstream 14265e33c).
   // Sagax reveal is POST today; the GET address form stays gated if added.
   if (upper === "GET" && /^\/api\/webhooks\/[\w-]+\/(?:address|reveal)$/.test(path)) return true;
+  // The detailed MCP server list returns each server's address and arguments as saved, and a key is sometimes kept
+  // in them. A bot's own acts carry the desktop capability (performBotActRoute); the sign-in status
+  // and tool-name reads are not this path.
+  if (upper === "GET" && path === "/api/mcp/servers") return true;
+  // The installed plugins are the same servers, each with its address as saved. The catalog search beside it holds
+  // nothing a person saved; a person's own connections (/api/me/...) are read with their session, never loopback.
+  if (upper === "GET" && path === "/api/plugins/installed") return true;
   if (["GET", "HEAD", "OPTIONS"].includes(upper)) return false;
   // Agent integrations have their own high-entropy, per-boot authorization
   // and narrower route semantics. Pairing-code exchange is intentionally

@@ -5,6 +5,11 @@ import { roomPostThread } from "../rooms/room-post-thread.ts";
 import type { Message } from "../store.ts";
 import { ROOM_POST_MAX_CHARS, type InternalRoomsBot, type InternalRoomsCall, type InternalRoomsGroup } from "./internal-rooms-types.ts";
 import { PASS } from "./table.ts";
+import { keepBounded } from "../keep-bounded.ts";
+
+/** How many rooms keep a post budget in memory: the ones that posted last. A room past that starts from an empty
+ * budget again, as it does after a restart. */
+const ROOM_BUDGETS_KEPT = 1_000;
 
 export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof PASS | void> {
   // post_to_room: a bot puts ONE message into a room it belongs to,
@@ -122,7 +127,7 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
   // later.
   const preflight = askBudget(from, room);
   if (!preflight.allowed) {
-    roomPostBudgets.set(room.id, preflight.budget);
+    keepBounded(roomPostBudgets, room.id, preflight.budget, ROOM_BUDGETS_KEPT);
     return json(res, 429, { error: preflight.message });
   }
   let poster = from;
@@ -157,7 +162,7 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
   // room may have taken another bot's post, so this decision — not the
   // preflight — is the one that can refuse.
   const decision = askBudget(poster, room);
-  roomPostBudgets.set(room.id, decision.budget);
+  keepBounded(roomPostBudgets, room.id, decision.budget, ROOM_BUDGETS_KEPT);
   if (!decision.allowed) return json(res, 429, { error: decision.message });
   // Unattended inheritance: the mark rides the sender, and reading it
   // here is also what keeps its window alive through a turn that only

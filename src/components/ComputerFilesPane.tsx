@@ -4,7 +4,8 @@
 // holds, so the tab costs no request of its own.
 import { FileText, FolderOpen } from "lucide-react";
 import { useMemo } from "react";
-import { useStore, visibleMessages, type Bot } from "@/state/store";
+import { visibleMessages, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { collectMessageFiles, fileIdentity, imagePathOf, splitMessageAttachments, type GalleryFile } from "./AttachmentGallery";
 import { AttachedFileChip, type MessageAttachmentContext } from "./AttachmentPreview";
@@ -82,7 +83,7 @@ function splitPath(path: string): { name: string; folder: string } {
 }
 
 export function ComputerFilesPane({ bot }: { bot: Bot }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const { capabilities } = useDesktopCapabilities();
   const home = capabilities.host.homeDir;
   const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);

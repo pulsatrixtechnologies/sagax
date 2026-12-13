@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { Bell, ChevronLeft, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { useCaptionChrome, useMacInsetChrome } from "@/components/DesktopCapabilities";
 import { VoiceSettings } from "./VoiceSettings";
@@ -24,7 +25,7 @@ export function RemoteAgentSettingsPanel({ bot }: {
    * window cannot seat both columns (see App). */
   overlay?: boolean;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   // Docked flush under the Windows caption corner: drop the header 16px.
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();

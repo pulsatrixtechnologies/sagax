@@ -799,3 +799,11 @@ OpenAI: credits refused at the socket, at the upload, after the socket
 opened, on every key), `src/lib/listening/listening-session.refusal.test.ts`,
 `src/lib/voice-mode/failure.test.ts`. `server/testing/fake-xai-voice.ts`
 has the `stt` switches (`refuse`, `failOnAudio`).
+
+## A call's components read the store by slice (2026-12-12)
+
+`LiveCallBar`, `LiveCallHost` and the pills of `LiveCallPill.tsx` read
+`useStoreSelector` slices (the call's state, the connection, the one bot a
+pill names), so a change elsewhere in the store renders none of them while
+a call runs. `src/components/LiveCall.store.test.ts` renders them under a
+tree that has only the store's source, where a whole-store read throws.

@@ -11,6 +11,7 @@ import { type ChildProcessWithoutNullStreams } from "node:child_process";
 
 import { spawnChild } from "../process/spawn-helper.ts";
 import { REMOTE_MCP_STARTUP_MS } from "./mcp-http.ts";
+import { joinTextRuns, mcpContentToPiContent, type PiToolContent } from "./mcp-tool-content.ts";
 import { attachStdioFrameReader, type AttachedStdioFrames } from "./stdio-frame-reader.ts";
 import { withoutSignIns } from "../drivers/pi-sign-in-env.ts";
 
@@ -44,18 +45,7 @@ export interface McpTool {
   inputSchema?: unknown;
 }
 
-interface McpTextContent {
-  type: "text";
-  text: unknown;
-}
-
-interface McpImageContent {
-  type: "image";
-  data: unknown;
-  mimeType: unknown;
-}
-
-export type PiToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+export type { PiToolContent };
 
 export function truncateToolText(text: string): string {
   const lines = text.split("\n");
@@ -255,34 +245,24 @@ export class StdioMcp {
     throw new Error(`MCP tools/list exceeded ${MCP_MAX_LIST_PAGES} pages`);
   }
 
-  /** tools/call → Pi content, preserving screenshots and bounding text so a
-   * remote server cannot flood the model context. */
+  /** tools/call → Pi content. Every block the server sent is kept in a form the model reads (mcp-tool-content.ts),
+   * and text is bounded so a remote server cannot flood the model context. Text within its bound keeps its place
+   * among the images; text cut short comes first, as one block, with the images after it. */
   async callTool(name: string, args: unknown, signal?: AbortSignal): Promise<{ content: PiToolContent[]; isError: boolean }> {
     const res = (await this.call(
       "tools/call",
       { name, arguments: args ?? {} },
       MCP_TOOL_TIMEOUT_MS,
       signal,
-    )) as { content?: unknown; isError?: boolean } | undefined;
-    const rawContent = Array.isArray(res?.content) ? res.content : [];
-    const text = rawContent
-      .filter((c): c is McpTextContent => Boolean(c) && (c as { type?: unknown }).type === "text")
-      .map((c) => String(c.text ?? ""))
-      .join("\n");
-    const images = rawContent
-      .filter(
-        (c): c is McpImageContent =>
-          Boolean(c) &&
-          (c as { type?: unknown }).type === "image" &&
-          typeof (c as { data?: unknown }).data === "string" &&
-          typeof (c as { mimeType?: unknown }).mimeType === "string",
-      )
-      .map((c) => ({ type: "image" as const, data: String(c.data), mimeType: String(c.mimeType) }));
-    const unsupported = rawContent.length - rawContent.filter((c) => (c as { type?: unknown })?.type === "text").length - images.length;
-    let boundedText = truncateToolText(text || (images.length ? "" : "(empty result)"));
-    if (unsupported > 0) boundedText += `${boundedText ? "\n" : ""}[${unsupported} unsupported MCP content item(s) omitted]`;
+    )) as { content?: unknown; structuredContent?: unknown; isError?: boolean } | undefined;
+    const converted = mcpContentToPiContent(res?.content);
+    const text = converted.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");
+    const images = converted.filter((item) => item.type === "image");
+    // A structured result with no content blocks is shown as its JSON, so the model reads it too.
+    const nothing = res?.structuredContent !== undefined ? JSON.stringify(res.structuredContent, null, 2) : "(empty result)";
+    const boundedText = truncateToolText(text || (images.length ? "" : nothing));
     return {
-      content: [...(boundedText ? [{ type: "text" as const, text: boundedText }] : []), ...images],
+      content: images.length && boundedText === text ? joinTextRuns(converted) : [...(boundedText ? [{ type: "text" as const, text: boundedText }] : []), ...images],
       isError: Boolean(res?.isError),
     };
   }

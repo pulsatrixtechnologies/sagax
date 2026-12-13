@@ -70,8 +70,8 @@ const pickable = (row: ModelMenuRow) => !row.unavailable;
 
 /** The view of one step. A path that names nothing known falls back to the
  * providers; a lone provider opens straight on its models. */
-export function modelMenuStepView(sections: readonly ModelMenuSection[], path: ModelStepPath, favoriteKeys: readonly string[]): ModelStepView {
-  const root = modelMenuRoot(sections, favoriteKeys);
+export function modelMenuStepView(sections: readonly ModelMenuSection[], path: ModelStepPath, favoriteKeys: readonly string[], unavailableLabel?: string): ModelStepView {
+  const root = modelMenuRoot(sections, favoriteKeys, unavailableLabel);
   const providers = modelMenuProviders(sections);
   const chosen = path.provider ? providers.find((entry) => entry.section.key === path.provider) : undefined;
   const skipped = !chosen && providers.length === 1;

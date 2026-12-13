@@ -123,6 +123,7 @@ export function useEventEditorBody({
   // Post results in the conversation (2026-10-22): the routine's own
   // choice, else the installation default. Off keeps a run in the background.
   const [postResults, setPostResults] = useState(template?.postResults ?? routinesInConversationEnabled(state.config));
+  const [phoneLine, setPhoneLine] = useState(template?.phoneLine ?? "");
   const [mailAlias, setMailAlias] = useState(template?.mailAlias ?? "");
   // 2026-11-04 (shared/routine-model.ts): its runs' model; "" is the bot's.
   const [routineModel, setRoutineModel] = useState(template?.model ?? "");
@@ -332,7 +333,7 @@ export function useEventEditorBody({
       weekdays, selectedIntervalWeekdays, selectedIntervalWindow, triggered, timingMode, earlyMinutes,
       lateMinutes, name, description, routineTarget, groupId, runOn, durationMinutes, timeoutMinutes,
       overlap, autoPauseAfter, requiredSkills, requiredMcp, requiresComputer, repeatsOnClock, continuity,
-      onlyWhenPresent, postResults, deleteWhenFinished, mailAlias, routineModel, routineSubagentModel,
+      onlyWhenPresent, postResults, deleteWhenFinished, phoneLine, mailAlias, routineModel, routineSubagentModel,
       actAs, roleCoverageAnswer: roleCoverage.answer, routineEffort, goalDraft, watchAllowed, watchBuilt, existingWatch,
       attachments, runAs, runAsOptions, seed, editorRequest, dispatch, onSavedRoutine, existingCall,
       onSavedCall, onClose,
@@ -380,7 +381,7 @@ export function useEventEditorBody({
   // reopens it; a toggle only holds while this editor stays open.
   const [moreOpen, setMoreOpen] = useState(false);
   const toggleMore = (open: boolean) => setMoreOpen(open);
-  const editorSnapshot = JSON.stringify([requiredSkills, requiredMcp, requiresComputer, kind, name, description, recurrence, limitReset, githubDraft, productDraft, scheduleDraft, date, startTime, weekdays, durationMinutes, timeoutMinutes, overlap, autoPauseAfter, continuity, onlyWhenPresent, deleteWhenFinished, watchDraft, postResults, mailAlias, routineModel, routineSubagentModel, actAs, routineEffort, goalDraft, timingMode, earlyMinutes, lateMinutes, intervalMinutes, intervalDays, intervalWeekdays, intervalWindow, intervalWindowStart, intervalWindowEnd, intervalEnd, intervalEndDate, botIds, routineTarget, groupId, runOn, attachments.map((attachment) => attachment.id), runAs]);
+  const editorSnapshot = JSON.stringify([requiredSkills, requiredMcp, requiresComputer, kind, name, description, recurrence, limitReset, githubDraft, productDraft, scheduleDraft, date, startTime, weekdays, durationMinutes, timeoutMinutes, overlap, autoPauseAfter, continuity, onlyWhenPresent, deleteWhenFinished, watchDraft, postResults, phoneLine, mailAlias, routineModel, routineSubagentModel, actAs, routineEffort, goalDraft, timingMode, earlyMinutes, lateMinutes, intervalMinutes, intervalDays, intervalWeekdays, intervalWindow, intervalWindowStart, intervalWindowEnd, intervalEnd, intervalEndDate, botIds, routineTarget, groupId, runOn, attachments.map((attachment) => attachment.id), runAs]);
   const openedSnapshot = useRef(editorSnapshot);
   const dirty = editorSnapshot !== openedSnapshot.current;
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
@@ -433,7 +434,7 @@ export function useEventEditorBody({
     intervalDays, intervalDaysInvalid, intervalEnd, intervalEndDate, intervalEndInvalid, intervalEndMinimumAt,
     intervalInvalid, intervalMinutes, intervalWeekdays, intervalWindow, intervalWindowEnd, intervalWindowInvalid,
     intervalWindowStart, isCallKind, isRoomGoal, isRoutineKind, kind, lateMinutes,
-    limitReset, githubDraft, setGithubDraft, productDraft, setProductDraft, liveEnabled, mailAlias, moreOpen, name, onlyWhenPresent,
+    limitReset, githubDraft, setGithubDraft, productDraft, setProductDraft, liveEnabled, phoneLine, setPhoneLine, mailAlias, moreOpen, name, onlyWhenPresent,
     otherOwner, overlap, panel, pattern, pickFiles, postResults,
     readOnly, recurrence, repeatsOnClock, requestCancelEdit, requestClose, requestDismiss,
     requiredSkills, requiredMcp, requiresComputer, roleCoverage, roleReadiness,

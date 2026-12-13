@@ -61,7 +61,7 @@ import { LocalModelsSettings } from "./LocalModelsSettings";
 import { PiServerDetail, removePiServer } from "./PiModelServers";
 import { BotsLinkAdvanced, BotsLinkSection, botsLinkOnPage, useBotsLink } from "./LinkedGrokBotSettings";
 import { useToolTests } from "./ModelToolTest";
-import { ProviderModels, activeModelProviders, useModelSwitches } from "./ModelSwitchesSettings";
+import { ProviderModels, SummaryChoiceHeading, activeModelProviders, summaryRowsOf, useModelSwitches, useSummaryChoice } from "./ModelSwitchesSettings";
 import { RunsWith, runsWithShown, useProviderRunsWith } from "../RunsWith";
 import { ContextSize, contextSizeShown, useProviderContextSizes } from "../ContextSize";
 import { accountAddress, accountName, accountPlan, accountRows, modelsAndUses, usesWords } from "./provider-summary";
@@ -424,16 +424,20 @@ function ModelsSection({ group, catalogId = group.id }: { group: ProviderGroup; 
   const instances = useOfferedInstances("settings");
   const { switches, toggle, busy, error, mayEdit, place } = useModelSwitches();
   const provider = useMemo(() => activeModelProviders(instances, place, undefined, true).find((entry) => entry.id === catalogId), [instances, place, catalogId]);
+  const rows = useMemo(() => summaryRowsOf(instances), [instances]);
+  const summary = useSummaryChoice(rows);
   if (!provider) return null;
   return (
     <SettingsGroup title={t("providers.page.modelsTitle")} groupId="provider-models">
       <ProviderContextSizeRow group={group} />
+      <SummaryChoiceHeading refused={summary.refused} />
       <div data-provider-models={group.id}>
         <ProviderModels provider={provider} switches={switches} mayEdit={mayEdit} onToggle={toggle} busy={busy} inPage toolTests={toolTests}
+          summary={{ choice: summary.choice, onChoose: summary.choose, refused: summary.refused }}
           assigned={model => (state.bots ?? []).filter(bot => model.engines.some(engine =>
             bot.modelSelection?.instanceId === engine.instanceId && bot.modelSelection.model === engine.model)).map(bot => bot.name)} />
       </div>
-      {error && <p role="alert" className="px-3.5 py-1.5 text-[12px] text-danger">{error}</p>}
+      {(error || summary.error) && <p role="alert" className="px-3.5 py-1.5 text-[12px] text-danger">{error || summary.error}</p>}
     </SettingsGroup>
   );
 }

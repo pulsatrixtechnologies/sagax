@@ -58,6 +58,14 @@ async function boot() {
 }
 
 describe("#4504: a Me skill from GitHub reaches all of the person's bots", () => {
+  it("keeps a manual personal command callable by name only", async () => {
+    const { api, skills } = await boot();
+    const manual = text().replace("description:", "disable-model-invocation: 1\ndescription:");
+    expect((await api("fern", "POST", "", { text: manual })).status).toBe(201);
+    expect(skills.commands("fern")).toHaveLength(1);
+    expect(skills.prompt("fern", true)).toBe("");
+  });
+
   it("imports it with the person's own access and lists its update fields", async () => {
     const { api, capabilities, fetched } = await boot();
     const added = await api("alice", "POST", "", { source: "acme/skills/trip" });

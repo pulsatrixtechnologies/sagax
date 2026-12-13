@@ -54,6 +54,8 @@ const VENDOR_LABEL: Readonly<Record<string, string>> = {
   cline: "Cline",
   vibe: "Mistral Vibe",
   kiro: "Kiro",
+  minimaxcode: "MiniMax Code",
+  qoder: "Qoder",
   commandcode: "Command Code",
 };
 
@@ -71,6 +73,8 @@ const TOOL_VENDOR: Readonly<Record<string, string>> = {
   // pastes in one step, as before.
   vibeAgent: "vibe",
   kiroAgent: "kiro",
+  minimaxCodeAgent: "minimaxcode",
+  qoderAgent: "qoder",
   commandCodeAgent: "commandcode",
 };
 

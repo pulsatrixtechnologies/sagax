@@ -1,3 +1,4 @@
+import { savedRoster } from "./testing/saved-roster.ts";
 // Issue #1650: the Auto host fallback must mount the gated CUA integration
 // without taking the exclusive computer:host seat, and a conversation pins
 // the host desktop only when a screen tool call actually claims it. Real
@@ -83,7 +84,7 @@ describe("lazy host claim and pin on use (issue #1650)", () => {
   const busy = (botId: string, threadId: string) => until(() => threadState(botId, threadId), Boolean);
   const idle = (botId: string, threadId: string) => until(() => threadState(botId, threadId), task => !task?.busy);
   const savedTask = (botId: string, threadId: string) =>
-    (JSON.parse(readFileSync(join(data, "bots.json"), "utf8")) as any[])
+    (JSON.parse(savedRoster(data)) as any[])
       .find((bot: any) => bot.id === botId)?.tasks.find((task: any) => task.threadId === threadId);
 
   async function start(env: Record<string, string> = {}) {

@@ -81,6 +81,8 @@ function richBot(fx: ReturnType<typeof fixture>) {
   store.patchBot(bot.id, {
     avatarUrl: avatar, avatarCrop: "circle", mascotLook: { character: "owl" } as BotRecord["mascotLook"],
     modelSelection: { instanceId: "fixture", model: "fixture-model", effort: "high" }, approvalMode: "auto", autoApprove: true,
+    // Zero disables call history and must survive import alongside the bot's reading speed.
+    callHistoryMessages: 0, voiceSpeed: 1.25,
     alwaysAllow: ["Bash"], computer: "local", browser: true, cwd: tmpdir(), mcpServers: ["docs"], speakReplies: true, voice: "alloy", voiceNotes: false,
     memoryUpkeep: false, notifications: false,
     playbooks: [{ key: "digest", name: "Digest", summary: "Weekly digest", triggers: ["digest"], instructions: "Summarize." }],

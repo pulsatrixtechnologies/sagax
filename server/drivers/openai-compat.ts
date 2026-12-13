@@ -246,6 +246,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     // An instance that names its own key variable reads only that one: the
     // workspace key (OPENAI_COMPAT_API_KEY) belongs to the workspace's
     // endpoint and must not reach this instance's host.
+    const encoded = config.personal && !config.localEndpoint && input.environment.SAGAX_COMPAT_HEADERS;
+    const extra: Record<string, string> = encoded ? JSON.parse(encoded) : {};
     const ownKeyVariable = config.apiKeyEnv !== DEFAULT_KEY_ENV;
     const aliasKey = () => {
       const host = config.localEndpoint && localHost(config.localEndpoint);
@@ -334,7 +336,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       if (!azure) return;
       try {
         const response = await fetch(azure.deployments, {
-          headers: azureHeaders(apiKey),
+          headers: { ...extra, ...azureHeaders(apiKey) },
           signal: AbortSignal.timeout(8_000),
           redirect: "manual",
         });
@@ -375,8 +377,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const modelsHeaders = (): Record<string, string> => {
       const apiKey = currentKey();
       return config.protocol === "anthropic"
-        ? { ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" }
-        : apiKey ? { authorization: `Bearer ${apiKey}` } : {};
+        ? { ...extra, ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" }
+        : { ...extra, ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
     };
     /** #5935: a server on this network with a typed model list still probes
      * /models so Providers can say Not responding; the typed list stays.
@@ -521,8 +523,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       ...(sharedPort ? { fetchCatalog: getModels } : {}),
       allowNoKey: config.allowNoKey,
       ...(config.allowNoKey ? { authHeaders: (key: string): Record<string, string> => key ? (azure ? azureHeaders(key) : { authorization: `Bearer ${key}` }) : {} } : {}),
-      ...(config.protocol === "anthropic" ? { chatRequest: anthropicTransport(apiUrl) } : {}),
+      ...(config.protocol === "anthropic" ? { chatRequest: anthropicTransport(apiUrl, fetch, extra) } : {}),
       ...(azure ? { authHeaders: azureHeaders } : {}),
+      ...(encoded ? { requestHeaders: extra } : {}),
       tools: config.tools,
       nudgeAnnouncedAction: true,
       computerUse: true,

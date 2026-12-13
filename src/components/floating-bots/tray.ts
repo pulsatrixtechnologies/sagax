@@ -7,6 +7,7 @@
 import { activityLive, activityStatusActive, activitySubtitle, activityTitle, codingLive, type BotActivityList } from "@/lib/bot-activity";
 import type { FloatingTray, FloatingTrayItem } from "./protocol";
 import { readableOr } from "../../../shared/human-id";
+import { groupWaitingCards, waitingCardFace, type WaitingCardFace } from "../../../shared/waiting-items";
 import { t } from "@/lib/i18n";
 
 /** At most this many rows (approvals first). */
@@ -19,6 +20,25 @@ export interface TrayApproval {
   requestId: string;
   tool: string;
   detail: string;
+  /** The card's message. The shared rule reads the question off it. Absent: the row is never grouped. */
+  message?: unknown;
+}
+
+function trayFace(approval: TrayApproval, botId: string): WaitingCardFace {
+  const at = Number((approval.message as { at?: unknown } | undefined)?.at);
+  return waitingCardFace({
+    key: `${approval.threadId}:${approval.requestId}`,
+    at: Number.isFinite(at) ? at : 0,
+    botId,
+    threadId: approval.threadId,
+    kind: "approval",
+    message: approval.message,
+  });
+}
+
+function similarNote(count: number): string {
+  if (count <= 0) return "";
+  return count === 1 ? t("waitingGroup.showOne") : t("waitingGroup.showMany", { n: count });
 }
 
 /** What a row stands for, kept by the brain. */
@@ -46,9 +66,16 @@ export function buildTray({ botId, list, approvals, loading, now, title }: {
 }): { tray: FloatingTray; targets: Map<string, TrayTarget> } {
   const items: FloatingTrayItem[] = [];
   const targets = new Map<string, TrayTarget>();
-  approvals.slice(0, TRAY_MAX).forEach((approval, index) => {
+  // Cards that ask the same thing fold before the rows are cut, so a strict
+  // repeat does not take a second row. The folded card stays open. The row
+  // names it. Allow still answers only the visible card.
+  groupWaitingCards(approvals, (approval) => trayFace(approval, botId)).slice(0, TRAY_MAX).forEach((group, index) => {
+    const approval = group.visible;
     const id = `a${index}`;
-    items.push({ id, kind: "approval", title: cut(title(approval.tool), 80), detail: cut(approval.detail), canStop: true, canOpen: true });
+    // The count of folded cards is never cut: the card's own detail gives it the room.
+    const note = similarNote(group.folded.length);
+    const detail = note ? [cut(approval.detail, Math.max(1, DETAIL_MAX - note.length - 3)), note].filter(Boolean).join(" · ") : cut(approval.detail);
+    items.push({ id, kind: "approval", title: cut(title(approval.tool), 80), detail, canStop: true, canOpen: true });
     targets.set(id, { kind: "approval", botId, threadId: approval.threadId, requestId: approval.requestId });
   });
   if (list) {

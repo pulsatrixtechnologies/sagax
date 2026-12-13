@@ -44,7 +44,7 @@ import { MENU_SEPARATOR, MODE_MENU_WIDTH, ModeMenu, type ModeMenuProps } from ".
 import { ModeMenuLevel } from "./ModeMenuLevel";
 import { CLOSE_DELAY_MS, OPEN_DELAY_MS } from "./SidebarPopoverMenu";
 import { runsWithOptionLabel, runsWithShown, type RunsWithChoice } from "@/lib/runs-with";
-import { ModelMenuSettings, type ContextSizeChoice } from "./ModelMenuSettings";
+import { AcceptedChoiceNote, ModelMenuSettings, type ContextSizeChoice } from "./ModelMenuSettings";
 import { foldItems, foldMoreLabel } from "./ShowMoreFold";
 import { SHOW_MORE_ROW } from "@/lib/grouped-card";
 import { MODELS_SHOWN } from "./settings/ModelSwitchesSettings";
@@ -75,7 +75,7 @@ export interface ModelPanelProps {
   };
   /** An engine with model variants draws its own row in place of the levels. */
   variantRow?: ReactNode;
-  fast?: { on: boolean; onToggle: () => void };
+  fast?: { on: boolean; onToggle: () => void; unavailable?: boolean };
   contextSize?: readonly ContextSizeChoice[];
   runsWith?: readonly RunsWithChoice[];
   /** Footer links: "Manage models" (with how many are off), or the settings pair. */
@@ -369,9 +369,11 @@ export function ModelPanel(props: ModelPanelProps) {
     </div>
   );
   const effortLevels = effort?.levels ?? [];
-  // the model's own default level reads as the checked one while none is chosen
-  const effortValue = effort ? (effort.value && effortLevels.includes(effort.value) ? effort.value : effort.modelDefault) : undefined;
+  // A saved level this model no longer takes stays listed and is not applied. Default stays the checked level only while nothing is saved.
+  const refusedEffort = effort?.value && !effortLevels.includes(effort.value) ? effort.value : undefined;
+  const effortValue = refusedEffort ? undefined : effort ? (effort.value && effortLevels.includes(effort.value) ? effort.value : effort.modelDefault) : undefined;
   const effortChoices: Array<EffortLevel | undefined> = effort && !effort.modelDefault ? [undefined, ...effortLevels] : [...effortLevels];
+  if (refusedEffort && !effortChoices.includes(refusedEffort)) effortChoices.push(refusedEffort);
   // M-20261123-040: in the mode menu the reasoning is a row that opens the
   // levels of the model in use; Fast, Expert and Heavy set their own each
   // turn, so the row is greyed and shows the level they impose
@@ -386,7 +388,7 @@ export function ModelPanel(props: ModelPanelProps) {
   // an engine with model variants draws its own control in the panel
   const reasoningState: ReasoningRow = variantRow && !levelsRow.disabled ? { shown: true, disabled: false, choices: [] } : levelsRow;
   const reasoningLabel = (level: string | undefined) => (level ? effortLabel(level as EffortLevel) : variantRow || autoDecides ? "" : t("model.defaultTag"));
-  const hasReasoning = showSettings && !modes && (Boolean(variantRow) || effortLevels.length > 0);
+  const hasReasoning = showSettings && !modes && (Boolean(variantRow) || effortLevels.length > 0 || Boolean(refusedEffort));
   const runsShown = !autoOn && runsWith && runsWithShown(runsWith) ? runsWith : undefined;
   const runsCurrent = runsShown?.find((choice) => choice.current);
   // M-20261119-015: the model in use is offered by several of the person's
@@ -482,21 +484,27 @@ export function ModelPanel(props: ModelPanelProps) {
     if (!modes) return null;
     if (level.panel === "reasoning") {
       return variantRow ? <div className="px-2 py-1.5">{variantRow}</div> : effort && reasoningState.choices.map((choice) => {
-        const on = (choice ?? undefined) === reasoningState.value;
+        const on = !reasoningState.unavailable && (choice ?? undefined) === reasoningState.value;
         const level = choice === null ? undefined : choice as EffortLevel;
         // the info mark: what the deepest levels cost (Max) or do (Ultracode)
         const info = level === undefined ? undefined : isUltracodeEffort(level) ? t("model.effort.ultracodeHint") : level === "max" ? t("model.effort.maxHint") : undefined;
         return (
           <div key={choice ?? "default"} className={PANEL_ROW}>
             {/* the bot working never locks the effort: a level chosen mid-turn applies from the next turn */}
-            <button type="button" role="radio" aria-checked={on}
+            <button type="button" role="radio" aria-checked={on && choice !== reasoningState.unavailable}
               data-model-panel-row={`effort:${choice ?? "default"}`} data-model-effort-choice={choice ?? "default"}
-              title={level === undefined ? t("model.effort.defaultTitle") : info ?? t("model.effort.levelTitle", { level: effortLabel(level) })}
+              data-choice-unavailable={choice !== null && choice === reasoningState.unavailable ? "" : undefined}
+              disabled={choice !== null && choice === reasoningState.unavailable}
+              title={choice !== null && choice === reasoningState.unavailable ? t("acceptedChoices.unavailable") : level === undefined ? t("model.effort.defaultTitle") : info ?? t("model.effort.levelTitle", { level: effortLabel(level) })}
               tabIndex={on || (reasoningState.value === undefined && choice === reasoningState.choices[0]) ? 0 : -1}
               onMouseDown={(event) => event.preventDefault()}
               // under Auto (D-20261126-017) the level clicked is the level sent, the recommended one included, and a
               // click on the checked one sends none again; off the modes the model's own level is "no level sent"
-              onClick={() => { effort.onPick(autoDecides ? (on ? undefined : level) : level === undefined || level === effort.modelDefault ? undefined : level); go({ panel: "root" }, false); }}
+              onClick={() => {
+                if (choice !== null && choice === reasoningState.unavailable) return;
+                effort.onPick(autoDecides ? (on ? undefined : level) : level === undefined || level === effort.modelDefault ? undefined : level);
+                go({ panel: "root" }, false);
+              }}
               className={PANEL_ROW_BUTTON}>
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 <span className={cn("truncate", level !== undefined && isUltracodeEffort(level) && "ultracode-effort-option")}>{reasoningLabel(choice ?? undefined)}</span>
@@ -797,6 +805,7 @@ export function ModelPanel(props: ModelPanelProps) {
             // one explaining sentence over the levels, whole (it wraps)
             <p data-model-effort-explain="" className={cn(HEADING, "pt-1.5")}>{t("model.effort.explain")}</p>
           )}
+          {level.panel === "reasoning" && reasoningState.unavailable && <div className="px-2 pb-1"><AcceptedChoiceNote tone="popover" /></div>}
           {level.panel === "models" && searchField}
           <div role="radiogroup" aria-label={levelLabel(level)} data-mode-panel={level.panel}
             className="max-h-[min(400px,52dvh)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5">
@@ -814,15 +823,17 @@ export function ModelPanel(props: ModelPanelProps) {
             <span className="shrink-0 text-[12px] leading-4 text-popover-ink-secondary">{t("model.effort")}</span>
             {!variantRow && <span className="min-w-0 truncate text-[12px] leading-4 text-popover-ink-secondary">{t("model.effort.slowerHint")}</span>}
           </div>
+          {refusedEffort && <div className="pb-2"><AcceptedChoiceNote tone="popover" /></div>}
           {variantRow ?? (effort && (
             <SegmentedChoice<EffortLevel | "default"> data-model-effort-menu="" label={effort.title} disabled={disabled} fill
-              value={effortValue ?? "default"}
+              value={refusedEffort ? undefined : effortValue ?? "default"}
               // the model's own default level is picked as "no level sent"
-              onPick={(key) => effort.onPick(key === "default" || key === effort.modelDefault ? undefined : key)}
+              onPick={(key) => { if (refusedEffort && key === refusedEffort) return; effort.onPick(key === "default" || key === effort.modelDefault ? undefined : key); }}
               options={effortChoices.map((level) => ({
                 value: level ?? "default",
-                title: level === undefined ? t("model.effort.defaultTitle") : isUltracodeEffort(level) ? t("model.effort.ultracodeHint") : t("model.effort.levelTitle", { level: effortLabel(level) }),
-                data: { "data-model-effort-choice": level ?? "default" },
+                disabled: level !== undefined && level === refusedEffort,
+                title: level !== undefined && level === refusedEffort ? t("acceptedChoices.unavailable") : level === undefined ? t("model.effort.defaultTitle") : isUltracodeEffort(level) ? t("model.effort.ultracodeHint") : t("model.effort.levelTitle", { level: effortLabel(level) }),
+                data: { "data-model-effort-choice": level ?? "default", ...(level !== undefined && level === refusedEffort ? { "data-choice-unavailable": "" } : {}) },
                 label: (
                   <span className={level !== undefined && isUltracodeEffort(level) ? "ultracode-effort-option" : undefined}>
                     {level === undefined ? t("model.defaultTag") : effortLabel(level)}

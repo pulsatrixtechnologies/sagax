@@ -40,6 +40,8 @@ export interface SegmentOption<T extends string> {
   value: T;
   label: ReactNode;
   title?: string;
+  /** Listed, not applied: a saved favourite the provider no longer accepts. */
+  disabled?: boolean;
   /** Data attributes of this segment's button. */
   data?: DataAttributes;
 }
@@ -66,11 +68,21 @@ export function SegmentedChoice<T extends string>({ label, value, options, onPic
     const lineSize = lines[0]!.length;
     const vertical = event.key === "ArrowDown" ? from + lineSize : event.key === "ArrowUp" ? from - lineSize : undefined;
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    const to = event.key === "Home" ? 0
+    let to = event.key === "Home" ? 0
       : event.key === "End" ? options.length - 1
       : vertical !== undefined ? (lines.length > 1 && vertical >= 0 && vertical < options.length ? vertical : -1)
       : step ? (from + step + options.length) % options.length : -1;
     if (to < 0 || disabled) return;
+    if (options[to]?.disabled) {
+      const dir = event.key === "ArrowLeft" || event.key === "ArrowUp" || event.key === "Home" ? 1 : event.key === "End" ? -1 : step || 1;
+      let landed = -1;
+      for (let hop = 1; hop <= options.length; hop += 1) {
+        const next = (to + dir * hop + options.length) % options.length;
+        if (!options[next]?.disabled) { landed = next; break; }
+      }
+      if (landed < 0) return;
+      to = landed;
+    }
     event.preventDefault();
     // stays inside the group: a menu's own arrow keys must not move its list too
     event.stopPropagation();
@@ -86,11 +98,11 @@ export function SegmentedChoice<T extends string>({ label, value, options, onPic
           {line.map((option) => {
             const on = option.value === value;
             return (
-              <button key={option.value} type="button" role="radio" aria-checked={on} disabled={disabled}
-                tabIndex={on || (at < 0 && option === options[0]) ? 0 : -1} title={option.title} {...option.data}
+              <button key={option.value} type="button" role="radio" aria-checked={on} disabled={disabled || Boolean(option.disabled)}
+                tabIndex={on || (at < 0 && option === options[0] && !option.disabled) ? 0 : -1} title={option.title} {...option.data}
                 // the menu keeps its focus where it was on a click
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onPick(option.value)}
+                onClick={() => { if (!option.disabled) onPick(option.value); }}
                 className={cn(SEGMENT_ITEM, "outline-none focus-visible:ring-2 focus-visible:ring-focus", (fill || lines.length > 1) && "flex-1", on ? SEGMENT_ON : SEGMENT_OFF)}>
                 {option.label}
               </button>

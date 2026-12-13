@@ -45,6 +45,7 @@ describe("MinimaxDriver", () => {
     expect(MinimaxDriver.models).toEqual({
       default: "MiniMax-M3",
       options: [
+        { id: "MiniMax-M4", label: "MiniMax M4", contextWindow: 1_000_000, custom: true },
         { id: "MiniMax-M3.1-Flash", label: "MiniMax M3.1 Flash", contextWindow: 1_000_000, custom: true },
         { id: "MiniMax-M3", label: "MiniMax M3", contextWindow: 1_000_000, custom: true },
         { id: "MiniMax-M2.7", label: "MiniMax M2.7", contextWindow: 204_800, custom: true },
@@ -311,4 +312,11 @@ it("minimax preserves an explicit tools-off connection and rejects ambiguous fla
   expect(MinimaxDriver.decodeConfig({ tools: false })).toMatchObject({ tools: false });
   expect(MinimaxDriver.decodeConfig({ tools: true })).toMatchObject({ tools: true });
   expect(() => MinimaxDriver.decodeConfig({ tools: "false" })).toThrow("tools must be a boolean");
+});
+
+it("offers M4 offline and leaves the key driver outside the shared tool limit", async () => {
+  const { providerToolLimit, DEFAULT_TOOL_LIMIT } = await import("./chat-mcp-tools.ts");
+  expect(MinimaxDriver.models.options.some(({ id }) => id === "MiniMax-M4")).toBe(true);
+  expect(providerToolLimit("minimax")).toBe(Infinity);
+  expect(providerToolLimit("openai-compat")).toBe(DEFAULT_TOOL_LIMIT);
 });

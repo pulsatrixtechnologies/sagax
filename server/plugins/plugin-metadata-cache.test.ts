@@ -126,6 +126,15 @@ describe("plugin metadata cache", () => {
     expect(pluginMetaCacheExists(cacheRoot, plugin)).toBe(false);
   });
 
+  it("omits manual plugin skills from live and cached turn inventories", () => {
+    const plugin = temp();
+    const cacheRoot = pluginMetadataCacheRoot(temp());
+    write(plugin, "skills/fern/SKILL.md", "---\nname: fern\ndescription: Fern\ndisable-model-invocation: yes\n---\nBody");
+    expect(pluginTurnInventory([plugin]).files).toEqual([]);
+    rebuildPluginMetaCache(cacheRoot, plugin);
+    expect(pluginTurnInventory([plugin], { cacheRoot }).files).toEqual([]);
+  });
+
   it("never rebuilds inside the turn on a miss: bounded live scan now, one queued rebuild after", async () => {
     const plugin = temp();
     write(plugin, "skills/only/SKILL.md", "---\nname: only\ndescription: Only\n---\nBody");

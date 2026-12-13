@@ -1691,3 +1691,31 @@ it("resolves a moved server's current key for its old instance id only at the or
     } finally { await inst.dispose(); }
   } finally { removeOwnInjectHost(localEndpoint); vi.unstubAllGlobals(); }
 });
+
+it("sends vault headers on personal model discovery without following redirects", async () => {
+  const seen: RequestInit[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    seen.push(init);
+    if (url.endsWith("/chat/completions")) return Response.json({ choices: [{ message: { content: "hello" }, finish_reason: "stop" }] });
+    return Response.json({ data: [{ id: "iris" }] });
+  });
+  try {
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "iris", displayName: "Iris", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://iris.example/v1", personal: true, allowNoKey: true, apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY" }),
+      environment: { SAGAX_COMPAT_HEADERS: JSON.stringify({ "x-iris": "invented-iris-value" }) },
+    });
+    await instance.refreshModels?.();
+    const secured = expect.objectContaining({ redirect: "error", headers: expect.objectContaining({ "x-iris": "invented-iris-value" }) });
+    expect(seen).toContainEqual(secured);
+    const recorder = recordEvents(instance.adapter);
+    try {
+      await instance.adapter.sendTurn({ threadId: "iris", text: "hello", model: "iris" });
+      await recorder.until((event) => event.type === "turn.completed");
+      expect(seen.find((request) => request.method === "POST")).toEqual(secured);
+    } finally {
+      recorder.stop();
+      await instance.dispose();
+    }
+  } finally { vi.unstubAllGlobals(); }
+});

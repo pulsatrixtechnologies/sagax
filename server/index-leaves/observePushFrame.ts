@@ -17,6 +17,7 @@ export interface DecidedPushes {
 function framePushDeps(host: Host, options: { adminOnly?: boolean }) {
   const { effectiveBotOwner, privateThreadOwner, store } = host;
   return {
+    routineLine: (id: string) => host.routines?.phoneLineForRun?.(id),
     notificationPeople: (note) => {
       // #3719: a frame for the admins reaches the admins' phones only, never the bot's owner
       if (options.adminOnly) return host.moderationAdminAudience();

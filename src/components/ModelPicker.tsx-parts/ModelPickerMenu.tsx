@@ -12,6 +12,7 @@ import type { ContextSizeChoice, RunsWithChoice } from "../ModelMenuSettings";
 import { ModelNoEngineNotice } from "../ModelNoEngineNotice";
 import { EffortRow } from "./EffortControls";
 import { toggleModelFavorite } from "@/lib/model-favorites";
+import { speedMenu } from "../../../shared/accepted-choices";
 import { fastBaseOf, fastTwinOf, modelDefaultEffort, modelEffortLevels } from "../../../shared/model-capabilities";
 import type { EffortLevel } from "../../../shared/wire";
 import { MENU_MAX_HEIGHT, MENU_WIDTH } from "./helpers";
@@ -135,6 +136,7 @@ export function ModelPickerMenu({
   // On Auto the model changes per turn: only the effort stays.
   const activeOptions = active?.models.options ?? [];
   const activeOption = activeOptions.find((option) => option.id === selection.model);
+  const modelAcceptsSpeed = Boolean(active && (fastBaseOf(activeOptions, selection.model) || fastTwinOf(activeOptions, selection.model)));
   const fastBase = active && !autoOn ? fastBaseOf(activeOptions, selection.model) : undefined;
   const fastTwin = active && !autoOn ? fastTwinOf(activeOptions, selection.model) : undefined;
   const engineEfforts = active?.capabilities?.effortLevels;
@@ -177,15 +179,23 @@ export function ModelPickerMenu({
         mark={(key) => engineMark?.(key) ?? null}
         autoOn={autoOn}
         optimize={setAutoOptimize && !viewerLocal ? { value: currentOptimize, onPick: setAutoOptimize } : undefined}
-        effort={menuEfforts.length ? {
+        effort={!active?.capabilities?.modelVariants && (menuEfforts.length > 0 || selection.effort) ? {
           title: effortTitle,
           levels: menuEfforts,
-          value: selection.effort && menuEfforts.includes(selection.effort) ? selection.effort : undefined,
+          value: selection.effort,
           modelDefault: modelDefaultEffort(activeOption, engineEfforts),
           onPick: setEffort,
         } : undefined}
         variantRow={variantRow}
-        fast={active && (fastBase || fastTwin) ? { on: Boolean(fastBase), onToggle: () => pick(active, (fastBase ?? fastTwin)!, true) } : undefined}
+        fast={(() => {
+          const speed = speedMenu({ autoOn, modelAcceptsSpeed, savedFast: selection.fast?.model ?? null });
+          if (!active || !speed.show) return undefined;
+          return {
+            on: speed.unavailable ? false : Boolean(fastBase),
+            unavailable: speed.unavailable,
+            onToggle: () => { if (!speed.unavailable) pick(active, (fastBase ?? fastTwin)!, true); },
+          };
+        })()}
         contextSize={contextSize}
         runsWith={runsWith}
         manage={{ onManage, turnedOff, openActiveModels, openProviders }}

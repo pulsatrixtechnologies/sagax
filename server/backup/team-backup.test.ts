@@ -1,3 +1,4 @@
+import { savedRoster } from "../testing/saved-roster.ts";
 import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -259,7 +260,7 @@ describe("additive portable team backups", () => {
     const { store, routines } = fixture();
     const backup = createTeamBackup(store, routines.listRoutines(), "My team");
     flushOwnedFilesSync();
-    const before = readFileSync(join(DATA_DIR, "bots.json"), "utf8");
+    const before = savedRoster(DATA_DIR);
     const groupsBefore = readFileSync(join(DATA_DIR, "groups.json"), "utf8");
     const source = backup.bots.find((bot) => bot.name === "Mira")!;
     if (corruption === "unknown-version") Object.assign(backup, { version: 2 });
@@ -270,7 +271,7 @@ describe("additive portable team backups", () => {
     if (corruption === "duplicate-chief") for (const name of ["Scout", "Mira"]) backup.bots.find((bot) => bot.name === name)!.chiefOfStaff = true;
     if (corruption === "oversized-soul") source.soul = "🐭".repeat(6_001);
     expect(() => importTeamBackup(store, routines, backup, selection())).toThrow("Invalid backup");
-    expect(readFileSync(join(DATA_DIR, "bots.json"), "utf8")).toBe(before);
+    expect(savedRoster(DATA_DIR)).toBe(before);
     expect(readFileSync(join(DATA_DIR, "groups.json"), "utf8")).toBe(groupsBefore);
   });
 

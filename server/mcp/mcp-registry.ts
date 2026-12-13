@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MCP_OAUTH_CALLBACK_PATH } from "./mcp-oauth-path.ts";
 import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "../contracts.ts";
 import { RESERVED_MCP_PREFIX, reservedMcpName } from "../../shared/mcp-reserved-names.ts";
 
@@ -222,7 +223,7 @@ export const returnAddressSchema = z.string().trim().max(2048).refine(value => {
     const uri = new URL(value);
     return (uri.protocol === "https:" || (uri.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(uri.hostname)))
       && !uri.username && !uri.password && !value.includes("?") && !value.includes("#")
-      && uri.pathname === "/api/mcp-oauth/callback";
+      && uri.pathname === MCP_OAUTH_CALLBACK_PATH;
   } catch { return false; }
 }, "Use the HTTPS address of this installation ending in /api/mcp-oauth/callback.");
 

@@ -2,7 +2,7 @@
 // own edit as a new version, comments, the annotation mode of the app's
 // preview, the Presentation kind, and the organization's switch for public
 // links. The isolation rules of #646 hold for every new path.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,10 +10,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
+import { PageSessions } from "./page-session.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { ANNOTATE_SOURCE, pageDocument, presentationToHtml, splitSlides } from "./published-pages-render.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { policyFor } from "../tools/tool-policy.ts";
+import { policyFor, toolPolicyRows } from "../tools/tool-policy.ts";
 import {
   createPublishedPageRoutes,
   handlePublishedPagePublic,
@@ -354,6 +355,32 @@ describe("the organization's switch for public links", () => {
 });
 
 describe("review of #952: tool policy rows (F1)", () => {
+  // A session handler between the prefix and the list guard once made every Page a write.
+  it("keeps a Page readable by a client with only pages:read", async () => {
+    const pages = store();
+    const page = proposed(pages);
+    const path = `/api/pages/${page.id}`;
+    const read = { tier: "read", scope: "pages:read", readOnly: true, defaultEnabled: false };
+    expect(toolPolicyRows().filter(row => row.kind === "prefix" && row.route === "/api/pages/"))
+      .toEqual([{ method: "GET", kind: "prefix", route: "/api/pages/", ...read }]);
+    expect(policyFor("GET", path)).toEqual({ matched: true, ...read });
+    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+    pages.setBotShared(page.id, true);
+    const handler = routes(pages, { mayUseBot: () => true });
+    expect(await call(handler, bob, "GET", path)).toMatchObject({ status: 200, body: { page: { id: page.id } } });
+    expect((await call(handler, bob, "PATCH", path, { title: "Changed" })).status).toBe(403);
+  });
+
+  it("limits the writing session policy to opening and clearing it", () => {
+    const path = "/api/pages/abcdefgh1234/session";
+    for (const method of ["GET", "DELETE"]) {
+      expect(policyFor(method, path)).toMatchObject({
+        matched: true, tier: "write", scope: "pages:write", readOnly: false, defaultEnabled: false,
+      });
+    }
+    expect(policyFor("POST", path).matched).toBe(false);
+  });
+
   it("the editor's and comments' routes are off by default; writes are writes, deletes are admin", () => {
     const read = policyFor("GET", "/api/pages/abcdefgh1234/versions/1/source");
     expect(read).toMatchObject({ matched: true, readOnly: true, defaultEnabled: false });
@@ -508,5 +535,58 @@ describe("reader comments on a published page (Owner 2026-10-21)", () => {
     expect((await call(handler, alice, "PATCH", `/api/pages/${id}`, { readerComments: true })).status).toBe(403);
     expect((await hit(options(pages, null), `/pages/view/${token}`)).body).not.toContain("<form");
     expect((await hit(options(pages, null), `/pages/comment/${token}`, formHeaders, "POST", form({ name: "Bob", text: "x" }))).status).toBe(404);
+  });
+});
+
+describe("a writing session and a solo save", () => {
+  function opened() {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-pages-r8-"));
+    dirs.push(dir);
+    const pages = new PublishedPages(dir, () => now);
+    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    return { dir, pages, sessions };
+  }
+
+  it("a solo POST /versions still creates a version, and drops a live document nobody is writing", async () => {
+    const { pages, sessions } = opened();
+    const fresh = proposed(pages);
+    const redact = (text: string) => text.replace(/sk-[A-Za-z0-9]{10,}/g, "[secret]");
+    const handler = routes(pages, { sessions, redact });
+    const saved = await call(handler, alice, "POST", `/api/pages/${fresh.id}/versions`, { kind: "html", content: "<h1>Seul sk-abcdefghijklmnop</h1>" });
+    expect(saved.status).toBe(201);
+    expect(saved.body!.version).toBe(2);
+    expect(pages.content(fresh.id, 2)).toBe("<h1>Seul [secret]</h1>");
+    expect(sessions.stored(fresh.id)).toBe(false);
+
+    const lived = proposed(pages);
+    const joined = await sessions.join(lived.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.leave();
+    expect(sessions.stored(lived.id)).toBe(true);
+    expect(pages.get(lived.id)!.versions).toHaveLength(1);
+    const replaced = await call(handler, alice, "POST", `/api/pages/${lived.id}/versions`, { kind: "html", content: "<h1>Repris</h1>" });
+    expect(replaced.status).toBe(201);
+    expect(replaced.body!.version).toBe(2);
+    expect(pages.content(lived.id, 1)).toBe(HTML);
+    expect(pages.content(lived.id, 2)).toBe("<h1>Repris</h1>");
+    expect(sessions.stored(lived.id)).toBe(false);
+  });
+
+  it("a second connection makes POST /versions return 409 and leaves the version file unchanged", async () => {
+    const { dir, pages, sessions } = opened();
+    const page = proposed(pages);
+    const handler = routes(pages, { sessions });
+    const file = join(dir, "published-pages", page.id, "1");
+    const before = readFileSync(file);
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    const saved = await call(handler, alice, "POST", `/api/pages/${page.id}/versions`, { kind: "html", content: "<h1>Pendant</h1>" });
+    expect(saved.status).toBe(409);
+    expect(saved.body).toMatchObject({ code: "live_session" });
+    expect(readFileSync(file).equals(before)).toBe(true);
+    expect(pages.get(page.id)!.versions).toHaveLength(1);
+    expect(pages.content(page.id, 1)).toBe(HTML);
+    await joined.joined.leave();
+    expect(pages.get(page.id)!.versions).toHaveLength(1);
   });
 });

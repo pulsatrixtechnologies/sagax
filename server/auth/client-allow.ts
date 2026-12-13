@@ -703,6 +703,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["PATCH", "DELETE"], path: /^\/api\/team-memory\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/team-memory\/[\w-]+\/publish$/ },
   { methods: ["GET", "POST", "PUT", "DELETE"], path: /^\/api\/me\/memory(?:\/(?:tree|entry|folder|bulk|tags|archived|trash(?:\/(?:undo|empty))?))?$/, feature: "orgDirectory" },
+  { methods: ["GET", "POST", "PUT", "DELETE"], path: /^\/api\/me\/memory-records(?:\/(?:list|record|search|sources|changes|undo|migration))?$/ }, // the person's own records (server/routes/person-memory.ts): the handler answers the session's person only
   { methods: ["POST"], path: /^\/api\/me\/github\/(?:device|token)$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/github$/, feature: "orgDirectory" },
   // the one list of GitHub credentials (server/routes/github-credentials.ts):

@@ -1,0 +1,169 @@
+// The wiring of a person's Memory to the server: each of today's stores is
+// read for the person behind the request and for nobody else.
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { RequestAuth } from "../auth/request-auth.ts";
+import { json, readBody } from "../harness/http.ts";
+import { saveGroupMemory } from "../memory/group-memory.ts";
+import { personMemoryKey } from "../memory/team-memory-scope.ts";
+import { dispatchRoutes, type RouteHandler } from "../routes/table.ts";
+import type { ThreadFile } from "../threads/thread-files.ts";
+import { wirePersonMemoryRecords } from "./personMemoryRecords.ts";
+
+const servers: Server[] = [];
+const dirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const BASE = "/api/me/memory-records";
+const LOCAL = "pr_local";
+const session = (who: string): RequestAuth => ({
+  kind: "session", via: "bearer", scopes: ["client"],
+  session: { id: who, label: who, scopes: ["client"], createdAt: 0, expiresAt: 0, lastUsedAt: 0, principalId: who } as never,
+} as RequestAuth);
+const OPERATOR: RequestAuth = { kind: "loopback", scopes: ["client", "admin"] };
+const principalOf = (auth: RequestAuth) => (auth.kind === "session" ? (auth.session as { principalId?: string }).principalId ?? null : null);
+
+const teamEntry = (id: string, name: string, detail: string) => ({
+  id, kind: "person", name, detail, aliases: [], status: "accepted", source: { botId: "b", botName: "B", threadId: "t", at: Date.parse("2026-11-20T12:00:00Z") }, updatedAt: Date.parse("2026-11-20T12:00:00Z"),
+});
+const file = (id: string, name: string): ThreadFile => ({ id: id.repeat(24), messageId: "m", source: "upload", path: `/x/${name}`, name, at: Date.parse("2026-11-21T12:00:00Z"), size: 1, available: true });
+
+/** A server several people use (`organization`), or one person's own. */
+function host(organization: boolean, groupIds: { ada: string; bob: string }) {
+  const dataDir = mkdtempSync(join(tmpdir(), "person-memory-wiring-"));
+  dirs.push(dataDir);
+  const ROUTES: RouteHandler[] = [];
+  const bots = [
+    { id: "bot-ada", name: "Nimbus", ownerUserId: "pr_ada", threadId: "t-ada" },
+    { id: "bot-bob", name: "Ember", ownerUserId: "pr_bob", threadId: "t-bob" },
+    { id: "bot-local", name: "Atlas", ownerUserId: LOCAL, threadId: "t-local" },
+    { id: "bot-ada-hidden", name: "Scratch", ownerUserId: "pr_ada", threadId: "t-scratch", hidden: true },
+  ];
+  const notes: Record<string, Record<string, string>> = {
+    "bot-ada": { "MEMORY.md": "- 2026-11-01 · from chat \"Day\" · Ada's own note", "memory/company.md": "- 2026-10-01 · from chat \"Setup\" · Ada's office closes at 5 pm" },
+    "bot-bob": { "MEMORY.md": "- 2026-11-01 · from chat \"Day\" · Bob's own note", "memory/company.md": "- 2026-10-01 · from chat \"Setup\" · Bob's office closes at 6 pm" },
+    "bot-local": { "MEMORY.md": "- 2026-11-01 · from chat \"Day\" · The operator's own note" },
+  };
+  const team: Record<string, unknown[]> = {
+    [personMemoryKey("pr_ada")]: [teamEntry("e-ada", "Cleo Supplier", "Sells to Ada")],
+    [personMemoryKey("pr_bob")]: [teamEntry("e-bob", "Dax Buyer", "Buys from Bob")],
+    "": [teamEntry("e-solo", "Eve Partner", "Known on a personal server")],
+    Sales: [teamEntry("e-sales", "Finn Lead", "In the Sales section")],
+  };
+  const aboutMe: Record<string, string> = { pr_ada: "Ada writes this about herself.", pr_bob: "Bob writes this about himself.", [LOCAL]: "The operator writes this." };
+  const groups = [
+    { id: groupIds.ada, name: "Ada's room", threadId: "t-room-ada", humanIds: ["pr_ada"] },
+    { id: groupIds.bob, name: "Bob's room", threadId: "t-room-bob", humanIds: ["pr_bob"] },
+  ];
+  const files: Record<string, ThreadFile[]> = { "t-ada": [file("a", "ada-quote.pdf")], "t-bob": [file("b", "bob-quote.pdf")], "t-room-ada": [file("c", "ada-room.pdf")], "t-room-bob": [file("d", "bob-room.pdf")], "t-local": [file("e", "operator.pdf")] };
+  const bag = {
+    ROUTES,
+    DATA_DIR: dataDir,
+    IDENTITY: { kind: organization ? "perspicax" : "local" },
+    WORKSPACE_OWNER: "@workspace",
+    cfg: { profile: { name: "Olive Operator" } },
+    perspicaxDirectory: null,
+    memoryDate: (now: Date = new Date("2026-12-13T12:00:00Z")) => now.toISOString().slice(0, 10),
+    localPrincipalId: () => LOCAL,
+    sessionPrincipal: principalOf,
+    viewerIsOperator: (auth: RequestAuth) => (auth.kind === "loopback" ? auth.trust !== "service" : principalOf(auth) === LOCAL),
+    groupReaderId: (auth: RequestAuth) => (auth.kind === "loopback" ? LOCAL : principalOf(auth) ?? undefined),
+    groupVisible: (group: { humanIds?: string[] }, viewer: string) => (group.humanIds ?? []).includes(viewer),
+    effectiveBotOwner: (bot: { ownerUserId?: string }) => bot.ownerUserId ?? LOCAL,
+    personDisplayName: (person: { name?: string } | undefined) => person?.name ?? "",
+    principals: { byId: (id: string) => ({ id, name: id === "pr_ada" ? "Ada Example" : "Bob Sample" }) },
+    personAboutMe: {
+      ofBot: (id: string) => (id === LOCAL ? { person: null } : organization ? { person: id } : null),
+      read: (owner: { person: string | null }) => aboutMe[owner.person ?? LOCAL] ?? "",
+      learned: () => [],
+    },
+    teamMemoryPersonScoped: () => organization,
+    teamMemoryKeyFor: (_section: string, owner: string) => personMemoryKey(owner),
+    teamMemory: { list: (key: string) => team[key] ?? [] },
+    memoryOverview: (botId: string) => ({ index: { bytes: (notes[botId]?.["MEMORY.md"] ?? "").length }, topics: notes[botId]?.["memory/company.md"] ? [{ path: "memory/company.md", name: "company.md", bytes: 10, modifiedAt: 5 }] : [], logs: [] }),
+    readMemoryDoc: (botId: string, path: string) => ({ text: notes[botId]?.[path] ?? "" }),
+    store: { bots, groups, sections: ["Sales"], groupTasks: () => [] },
+  };
+  const seen: string[] = [];
+  wirePersonMemoryRecords(() => bag, async (threadId) => { seen.push(threadId); return files[threadId] ?? []; });
+  let current: RequestAuth = OPERATOR;
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    try {
+      if (!await dispatchRoutes(ROUTES, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: current, json, readBody })) json(res, 404, {});
+    } catch (error) { json(res, 500, { error: String(error) }); }
+  });
+  servers.push(server);
+  const listening = new Promise<number>((resolve) => server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)));
+  const call = async (auth: RequestAuth, method: string, path: string, body?: unknown) => {
+    current = auth;
+    const response = await fetch(`http://127.0.0.1:${await listening}${path}`, { method, ...(body !== undefined ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
+    return { status: response.status, body: await response.json() as any };
+  };
+  return { call, seen, dataDir };
+}
+
+let serial = 0;
+function rooms(): { ada: string; bob: string } {
+  serial += 1;
+  const ids = { ada: `g-ada-${process.pid}-${serial}`, bob: `g-bob-${process.pid}-${serial}` };
+  saveGroupMemory(ids.ada, "- 2026-11-05 · from chat \"Room\" · Ada's room meets on Mondays");
+  saveGroupMemory(ids.bob, "- 2026-11-05 · from chat \"Room\" · Bob's room meets on Tuesdays");
+  return ids;
+}
+
+const allText = async (call: ReturnType<typeof host>["call"], auth: RequestAuth) => {
+  const list = (await call(auth, "GET", `${BASE}/list`)).body.records as Array<{ id: string }>;
+  const texts = await Promise.all(list.map(async (record) => (await call(auth, "GET", `${BASE}/record?id=${encodeURIComponent(record.id)}`)).body.record.text as string));
+  return { ids: list.map((record) => record.id).sort(), text: texts.join("\n") };
+};
+
+describe("a member of a server several people use", () => {
+  it("gets their own stores copied, and nothing of another person's or of the operator's", async () => {
+    const { call, seen } = host(true, rooms());
+    const ada = session("pr_ada");
+    expect((await call(ada, "POST", `${BASE}/migration`, { action: "run" })).body.migration).toMatchObject({ state: "done", matches: true });
+    const mine = await allText(call, ada);
+    expect(mine.ids).toEqual(["companies/my-organization", "documents/ada-quote-pdf", "documents/ada-room-pdf", "groups/ada-s-room", "people/cleo-supplier", "people/me"]);
+    for (const own of ["Ada writes this about herself.", "Sells to Ada", "Ada's office closes at 5 pm", "Ada's room meets on Mondays"]) expect(mine.text).toContain(own);
+    for (const other of ["Bob", "operator", "Eve Partner", "Finn Lead", "6 pm", "Tuesdays"]) expect(mine.text).not.toContain(other);
+    expect((await call(ada, "GET", `${BASE}/record?id=people/me`)).body.record.title).toBe("Ada Example");
+    // only her own conversations were listed for files, as her own Library lists them: her bots' and her room's
+    expect([...new Set(seen)].sort()).toEqual(["t-ada", "t-room-ada", "t-scratch"]);
+
+    // her bots' own notes are listed where they are: not Bob's, not a hidden bot's
+    const notes = (await call(ada, "GET", `${BASE}/list?kind=notes`)).body.notes;
+    expect(notes.map((note: { botId: string; path: string }) => [note.botId, note.path])).toEqual([["bot-ada", "MEMORY.md"], ["bot-ada", "memory/company.md"]]);
+    expect((await call(ada, "GET", `${BASE}/search?q=note`)).body.notes.map((note: { botId: string }) => note.botId)).toEqual(["bot-ada"]);
+    expect((await call(ada, "GET", `${BASE}/search?q=Bob`)).body).toMatchObject({ hits: [], notes: [] });
+  });
+
+  it("leaves the operator of that server with their own Memory, in the data folder", async () => {
+    const { call } = host(true, rooms());
+    await call(session("pr_ada"), "POST", `${BASE}/migration`, { action: "run" });
+    await call(OPERATOR, "POST", `${BASE}/migration`, { action: "run" });
+    const own = await allText(call, OPERATOR);
+    expect(own.ids).toEqual(["documents/operator-pdf", "people/me"]);
+    expect(own.text).toContain("The operator writes this.");
+    for (const other of ["Ada", "Bob", "Cleo", "Dax"]) expect(own.text).not.toContain(other);
+    expect((await call(OPERATOR, "GET", `${BASE}/record?id=people/me`)).body.record.title).toBe("Olive Operator");
+  });
+});
+
+describe("a personal server", () => {
+  it("copies every section's entries and every group's memory for its one person", async () => {
+    const { call } = host(false, rooms());
+    expect((await call(OPERATOR, "POST", `${BASE}/migration`, { action: "run" })).body.migration.matches).toBe(true);
+    const own = await allText(call, OPERATOR);
+    expect(own.ids).toEqual(expect.arrayContaining(["people/eve-partner", "people/finn-lead", "people/me", "groups/ada-s-room", "groups/bob-s-room"]));
+    expect(own.text).toContain("The operator writes this.");
+  });
+});

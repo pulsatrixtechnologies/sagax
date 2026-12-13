@@ -71,28 +71,30 @@ function placeRange(root: HTMLElement, start: number, end: number): boolean {
   return selection.toString() === kept?.slice;
 }
 
-function restoreKeptSelection(root: HTMLElement, text: string): void {
+function restoreKeptSelection(root: HTMLElement): void {
   const saved = kept;
   if (!saved) return;
-  if (!text.includes(saved.slice)) return;
+  // The saved words are what the reader saw. Markdown markers in the source
+  // can sit between those words, so the source is not the string to search.
   const rendered = root.textContent ?? "";
   if (!rendered.includes(saved.slice)) return;
-  if (placeRange(root, saved.start, saved.end)) {
-    kept = null;
-    return;
-  }
   const at = rendered.indexOf(saved.slice);
-  if (at < 0) return;
-  if (placeRange(root, at, at + saved.slice.length)) kept = null;
+  const placed =
+    placeRange(root, saved.start, saved.end) ||
+    (at >= 0 && placeRange(root, at, at + saved.slice.length));
+  // This reply shows the selected words, so it is the one that settled.
+  // The range is used up, placed or not, and a later message must not inherit it.
+  kept = null;
+  if (!placed) document.getSelection()?.removeAllRanges();
 }
 
 /** Put a selection recorded from the live reply back onto this settled text.
- * Another message that does not contain the selected words leaves it for the
- * reply that does. */
+ * Another message whose rendered words do not contain the selection leaves it
+ * for the reply that does. Once that reply has settled, the saved range expires. */
 export function useKeptReplySelection(rootRef: RefObject<HTMLElement | null>, text: string): void {
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || !text) return;
-    restoreKeptSelection(root, text);
+    restoreKeptSelection(root);
   }, [rootRef, text]);
 }

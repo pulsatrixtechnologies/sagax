@@ -72,6 +72,49 @@ function selectWord(scope: HTMLElement, word: string) {
   throw new Error(`missing ${word}`);
 }
 
+/** A phrase the reader sees, even when Markdown splits it across text nodes. */
+function selectPhrase(scope: HTMLElement, phrase: string): Range {
+  const parts: Text[] = [];
+  const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    parts.push(node as Text);
+    node = walker.nextNode();
+  }
+  const full = parts.map((part) => part.textContent ?? "").join("");
+  const at = full.indexOf(phrase);
+  if (at < 0) throw new Error(`missing ${phrase}`);
+  const endAt = at + phrase.length;
+  let seen = 0;
+  let startNode: Text | null = null;
+  let startOffset = 0;
+  let endNode: Text | null = null;
+  let endOffset = 0;
+  for (const part of parts) {
+    const chunk = part.textContent ?? "";
+    const next = seen + chunk.length;
+    if (!startNode && at < next) {
+      startNode = part;
+      startOffset = at - seen;
+    }
+    if (endAt <= next) {
+      endNode = part;
+      endOffset = endAt - seen;
+      break;
+    }
+    seen = next;
+  }
+  if (!startNode || !endNode) throw new Error(`unplaced ${phrase}`);
+  const range = document.createRange();
+  range.setStart(startNode, startOffset);
+  range.setEnd(endNode, endOffset);
+  const selection = document.getSelection();
+  if (!selection) throw new Error("no selection");
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return range;
+}
+
 it("keeps a selection made in the live reply when that reply settles", () => {
   act(() => { root.render(scene(WORDS, null)); });
   const live = host.querySelector<HTMLElement>("[data-live-reply]");
@@ -86,4 +129,44 @@ it("keeps a selection made in the live reply when that reply settles", () => {
   expect(selection?.toString()).toBe(WORD);
   expect(selection?.anchorNode?.isConnected).toBe(true);
   expect(settled?.contains(selection?.anchorNode ?? null)).toBe(true);
+});
+
+// A selection that starts in plain text and ends inside bold is the words
+// on screen ("Read this"), not the source ("Read **this**"). The markers
+// sit between those words, so searching the source misses the range. The
+// settled reply has to get that range back, and the saved range then expires
+// so a later reply cannot inherit it.
+const MARKED = "Read **this** now";
+const PHRASE = "Read this";
+
+it("keeps a selection that crosses bold text when the reply settles", () => {
+  act(() => { root.render(scene(MARKED, null)); });
+  const live = host.querySelector<HTMLElement>("[data-live-reply]");
+  if (!live) throw new Error("missing live reply");
+  const bold = live.querySelector("strong");
+  if (!bold) throw new Error("missing bold");
+  const liveRange = selectPhrase(live, PHRASE);
+  expect(liveRange.toString()).toBe(PHRASE);
+  expect(bold.contains(liveRange.startContainer)).toBe(false);
+  expect(liveRange.intersectsNode(bold)).toBe(true);
+  act(() => { root.render(scene("", MARKED)); });
+  expect(host.querySelector("[data-live-reply]")).toBeNull();
+  const settled = host.querySelector<HTMLElement>("[data-settled-reply]");
+  expect(settled?.textContent).toContain("Read this now");
+  const selection = document.getSelection();
+  expect(selection?.toString()).toBe(PHRASE);
+  expect(selection?.anchorNode?.isConnected).toBe(true);
+  expect(settled?.contains(selection?.anchorNode ?? null)).toBe(true);
+  const settledBold = settled?.querySelector("strong");
+  if (!settledBold || selection?.rangeCount !== 1) throw new Error("missing settled bold");
+  const settledRange = selection.getRangeAt(0);
+  expect(settledBold.contains(settledRange.startContainer)).toBe(false);
+  expect(settledRange.intersectsNode(settledBold)).toBe(true);
+
+  // The range was for that settlement only. A later reply that shows the
+  // same words does not receive it.
+  selection.removeAllRanges();
+  act(() => { root.render(scene("", "Read this later")); });
+  expect(document.getSelection()?.toString() ?? "").toBe("");
+  expect(document.getSelection()?.rangeCount ?? 0).toBe(0);
 });

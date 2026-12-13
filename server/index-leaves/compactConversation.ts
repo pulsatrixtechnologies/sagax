@@ -4,7 +4,6 @@
  * conversation it read and its context entries, so the turn's context
  * selection does not read and turn every message into text a second time. */
 import { foldPoint, deterministicSummary, draftSummary } from "../context/compaction-summary.ts";
-import { compactionLine, compactionWriter } from "../../shared/summary-choice.ts";
 import { contextWindowFor, nativeCompactionPoint, shouldCompact, compactBudget, compactAtFor } from "../context/context-budget.ts";
 import { selectReplay, MAX_SUMMARY_BYTES, DEFAULT_REBUILD_BYTES } from "../context/context-rebuild.ts";
 import { autoCompactWindow } from "../drivers/claude.ts";
@@ -37,59 +36,24 @@ async function compactConversation(input: {
   });
   const history = selected.transcript.filter(entry => entry.id);
   if (!history.length) return unchanged;
-  async function draftCurrent(folded: typeof history, save: (summary: string) => void) {
-    const prefix = JSON.stringify(messages);
-    const controller = new AbortController();
-    host.compactionControllers.set(threadId, { generation, controller });
-    try {
-      const summary = await draftSummary(folded, { signal: controller.signal, generateText: host.sideJobs?.text("compaction", bot.id, { instance })?.generateText });
-      if (!host.directTurnClaimIsCurrent(bot.id, generation, threadId)) throw new host.DirectTurnSetupCancelled("context summarization stopped");
-      controller.signal.throwIfAborted();
-      // Appended teammate results remain after the fold. A changed prefix is
-      // never summarized using stale input, even if the branch tip still exists.
-      if (prefix !== JSON.stringify(host.store.activePath(threadId).slice(0, messages.length))) {
-        if (manual) throw new Error("the conversation changed during summarization. Please retry.");
-        return;
-      }
-      save(summary);
-    } finally {
-      if (host.compactionControllers.get(threadId)?.controller === controller) host.compactionControllers.delete(threadId);
-    }
-  }
   // A stale engine session (2026-10-20) is not resumed: fold now so the
-  // turn starts a new one from the summary and the latest turns. A long
-  // pause uses the summary model when one is chosen and the bot's model
-  // is not an explicit pin. Otherwise the fold stays deterministic.
+  // turn starts a new one from the summary and the latest turns. The
+  // summary is the deterministic one: no model call on the person's wait.
   const stale = manual ? null : host.staleEngineSession(threadId, task, instance, messages, excludedIds);
   if (stale) {
     const fresh = history.some(entry => entry.id !== record?.id);
     const fold = foldPoint(history) ?? foldPoint(history, 1) ?? { folded: history, firstKeptId: "" };
     const foldedThroughId = fold.folded.at(-1)?.id;
     const anchorId = context.at(-1)?.id;
-    const idlePlan = stale === "idle"
-      ? compactionWriter({
-        idle: true,
-        summary: host.summaryModelFor?.(bot) ?? null,
-        bot: { instanceId: instance.instanceId, model, explicit: bot.modelSelection?.auto !== true },
-      })
-      : { writer: null, note: null };
-    let idleSwitched = false;
     if (fresh && foldedThroughId && foldedThroughId !== record?.id && anchorId) {
       const id = `ctx-${createHash("sha256").update(`${threadId}:${anchorId}:${fold.firstKeptId}`).digest("hex").slice(0, 24)}`;
       const current = host.store.taskByThread(bot.id, threadId);
       if (!current) return;
       if (!current.contextSummaries?.some(entry => entry.id === id)) {
         const bytes = history.reduce((n, entry) => n + Buffer.byteLength(entry.text), 0);
-        const saveIdle = (summary: string) => {
-          const latest = host.store.taskByThread(bot.id, threadId);
-          if (!latest || latest.contextSummaries?.some(entry => entry.id === id)) return;
-          idleSwitched = summary.startsWith("Model-written historical summary");
-          const entry = { id, at: Date.now(), summary: redactSecretsInText(remindAfterCompaction(summary, bot.finishUntil)), firstKeptId: fold.firstKeptId,
-            foldedThroughId, anchorId, tokensBefore: Math.ceil(bytes / 4), stale: true as const };
-          host.store.patchTask(bot.id, threadId, { contextSummaries: [...(latest.contextSummaries ?? []), entry].slice(-host.CONTEXT_SUMMARIES_KEPT) });
-        };
-        if (idlePlan.writer?.source === "summary") await draftCurrent(fold.folded, saveIdle);
-        else saveIdle(deterministicSummary(fold.folded));
+        const entry = { id, at: Date.now(), summary: redactSecretsInText(remindAfterCompaction(deterministicSummary(fold.folded), bot.finishUntil)), firstKeptId: fold.firstKeptId,
+          foldedThroughId, anchorId, tokensBefore: Math.ceil(bytes / 4), stale: true as const };
+        host.store.patchTask(bot.id, threadId, { contextSummaries: [...(current.contextSummaries ?? []), entry].slice(-host.CONTEXT_SUMMARIES_KEPT) });
       }
     } else if (record) {
       // Nothing new since the last fold: start from that fold again, read as a pause.
@@ -100,8 +64,7 @@ async function compactConversation(input: {
           ? { contextSummaries: current.contextSummaries.map(entry => entry.id === record.id ? { ...entry, stale: true as const } : entry) } : {})
       });
     } else return;
-    const idleLine = `[context] ${bot.id} ${threadId}: engine session not resumed (${stale === "idle" ? "thread quiet for hours" : "session too large"}); new session from the summary`;
-    console.info(compactionLine(idleLine, idleSwitched ? idlePlan.note : null));
+    console.info(`[context] ${bot.id} ${threadId}: engine session not resumed (${stale === "idle" ? "thread quiet for hours" : "session too large"}); new session from the summary`);
     return;
   }
   const measurement = task.lastContextModel === `${instance.instanceId}:${model}` && !task.rewound ? task.usage?.context : undefined;
@@ -139,7 +102,19 @@ async function compactConversation(input: {
     ? context.findLast(entry => !excludedIds.has(entry.id))?.id
     : fold.folded.at(-1)?.id;
   if (!foldedThroughId) return;
-  return draftCurrent(fold.folded, (summary) => {
+  const prefix = JSON.stringify(messages);
+  const controller = new AbortController();
+  host.compactionControllers.set(threadId, { generation, controller });
+  try {
+    const summary = await draftSummary(fold.folded, { signal: controller.signal, generateText: host.sideJobs.text("compaction", bot.id, { instance })?.generateText });
+    if (!host.directTurnClaimIsCurrent(bot.id, generation, threadId)) throw new host.DirectTurnSetupCancelled("context summarization stopped");
+    controller.signal.throwIfAborted();
+    // Appended teammate results remain after the fold. A changed prefix is
+    // never summarized using stale input, even if the branch tip still exists.
+    if (prefix !== JSON.stringify(host.store.activePath(threadId).slice(0, messages.length))) {
+      if (manual) throw new Error("the conversation changed during summarization — please retry");
+      return;
+    }
     const tokensBefore = measurement?.tokens ?? Math.ceil(bytes / 4);
     if (manual) {
       // The person asked for it: their chat shows the receipt.
@@ -162,7 +137,9 @@ async function compactConversation(input: {
       foldedThroughId, anchorId, tokensBefore };
     host.store.patchTask(bot.id, threadId, { contextSummaries: [...(current.contextSummaries ?? []), entry].slice(-host.CONTEXT_SUMMARIES_KEPT) });
     console.info(`[context] ${bot.id} ${threadId}: folded ${fold.folded.length} message(s) at about ${tokensBefore} tokens (window ${window}${nativeCompactAt ? `, engine compacts at ${nativeCompactAt}` : ""})`);
-  });
+  } finally {
+    if (host.compactionControllers.get(threadId)?.generation === generation) host.compactionControllers.delete(threadId);
+  }
 }
   return compactConversation;
 }

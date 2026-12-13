@@ -6,7 +6,7 @@
  * are declared after the install call site in server/index.ts.
  */
 import { runRuntimeEventPreamble } from "./preamble.ts";
-import { draftEligibleFinalFollowUps, handleItemEvents } from "./items.ts";
+import { handleItemEvents } from "./items.ts";
 import { handleRequestOpened } from "./request-opened.ts";
 import { handleRequestResolved } from "./request-resolved.ts";
 import { handleRuntimeLifecycle } from "./runtime-lifecycle.ts";
@@ -44,7 +44,6 @@ export function installMainRuntimeEventSubscriber(
         handleRequestResolved(event, ctx, h);
         break;
       case "turn.completed":
-        draftEligibleFinalFollowUps(event, ctx, h);
         handleTurnCompleted(event, ctx, h);
         break;
       default:

@@ -500,48 +500,6 @@ Tests: `server/models/resolve-harness.test.ts` (the whole matrix),
 `server/harness-choice.e2e.test.ts` (fake engines: the same conversation goes
 on after the change, and a bot with no choice stays where it is).
 
-
-## The summary model (D-20261212-085)
-
-A person may choose, on the provider list (Settings > Models > Active models
-and a provider's page), the model that writes summaries, chat titles and
-follow-up suggestions. Until they choose, each stays on the bot's own model.
-The choice is one stored setting, `summaryModel` (`readSummaryModel`,
-`shared/mode-models.ts`; a person's explicit null is their reset, and a
-person who never chose follows the installation's), read in one place
-(`summaryModelOf` and `summaryModelFor`, `server/index-leaves/summary-tasks.ts`)
-and saved through one route entry (PUT `/api/me/models`).
-
-One answer decides which models may write a summary for a viewer:
-`summaryChoiceRefusal` (`server/messages/summary-use.ts`). A model may write
-when it is on the catalog that viewer sees, on an engine that is on and can
-write a one-off text, assigned to the workspace, and not refused by provider
-policy. Otherwise the answer is the sentence that says why. A refusal never
-hands the text to another account.
-- The list offered is every model that answer accepts
-  (`summaryWritersForViewer`, `server/index-leaves/instancesForViewer.ts`).
-  The server marks each of the viewer's rows from it, model by model
-  (`summaryMarksOf`, `shared/summary-choice.ts`): `canWrite` says whether any
-  of the engine's models may, and `summaryModels` names them when it is not
-  all of them, so one refused model does not hide its neighbours and does
-  not ride on them. The provider list (`summaryRowsOf`, the mark in
-  `ProviderModels`) and the title control in the modes settings read those
-  marks through one test (`rowModelWrites`, `summaryCatalogWriters`).
-- The save asks it for the chosen model (`writerRefusal`, through
-  `summaryTasks.route`).
-- Every run asks it again for the stored choice: a title
-  (`botTitleEngine`), the title after a first reply (`resolveTitleChoice`,
-  `server/threads/owner-title-writer.ts`, through the host's
-  `summaryModelFor` and `summaryWriterRefusal`, so it reads the same stored
-  choice for the same owner as the others), follow-up suggestions
-  (`draftSummaryFollowUps`) and a compaction (`summaryRefusal` in
-  `server/side-jobs.ts`).
-`server/index-leaves/summary-places.test.ts` walks those places on 32
-generated combinations (on the catalog or not, the engine writes, only
-chats, is off or is gone, assigned or not, refused by policy or not), with a
-neighbour model on the same engine, and fails when one of them stops calling
-the one answer.
-
 ## Settings > Providers (2026-10-30, redone 2026-11-14)
 
 One page, section id `providers` (`src/components/settings/ProvidersSettings.tsx`).

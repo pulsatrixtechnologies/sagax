@@ -63,7 +63,7 @@ function backgroundEngine(instanceId: string, driverKind: string) {
 
 const bot = (id: string, instanceId: string): SideJobBot => ({ id, name: `Bot ${id}`, modelSelection: { instanceId } });
 
-function setup(options: { helper?: { instanceId: string; model?: string } | null; modelAllowed?: SideJobsDeps["modelAllowed"]; signIn?: SideJobsDeps["signIn"]; summaryModel?: SideJobsDeps["summaryModel"]; summaryRefusal?: SideJobsDeps["summaryRefusal"] } = {}) {
+function setup(options: { helper?: { instanceId: string; model?: string } | null; modelAllowed?: SideJobsDeps["modelAllowed"]; signIn?: SideJobsDeps["signIn"] } = {}) {
   const claude = textEngine("claude", "claudeAgent");
   const openrouter = textEngine("openrouter", "openai-compat");
   const acp = backgroundEngine("grok", "grokAgent");
@@ -91,8 +91,6 @@ function setup(options: { helper?: { instanceId: string; model?: string } | null
     helper: () => state.helper,
     ...(options.modelAllowed ? { modelAllowed: options.modelAllowed } : {}),
     ...(options.signIn ? { signIn: options.signIn } : {}),
-    ...(options.summaryModel ? { summaryModel: options.summaryModel } : {}),
-    ...(options.summaryRefusal ? { summaryRefusal: options.summaryRefusal } : {}),
     assertWithinBudget: () => {
       if (state.overBudget) throw new Error("this workspace has reached its monthly spend limit");
     },
@@ -535,95 +533,6 @@ describe("when the helper is not used", () => {
     // and an engine with its own text call is held to the same gate, as before
     state.instances.set("claude", { ...state.instances.get("claude")!, adapter: { capabilities: { agentsMcp: false } } });
     expect(jobs.text("skill-review", "claude")).toBeNull();
-  });
-
-  it("writes the compaction summary with the chosen model and leaves other jobs on the bot", async () => {
-    const { jobs, state, claude, openrouter } = setup({
-      summaryModel: (row) => row.id === "claude" ? { instanceId: "openrouter", model: "nimbus-brief" } : null,
-    });
-    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
-    await jobs.text("compaction", "claude")!.generateText("summarize");
-    expect(openrouter.calls.at(-1)?.options?.model).toBe("nimbus-brief");
-    expect(claude.calls).toEqual([]);
-    await jobs.text("memory", "claude")!.generateText("remember");
-    expect(claude.calls.at(-1)?.options?.model).toBe("nimbus-chat");
-  });
-
-  // A chosen summary engine that cannot write does not send the transcript to the bot's account.
-  it("does not send the transcript to the bot when the chosen summary engine cannot write", async () => {
-    const { jobs, state, claude } = setup({
-      summaryModel: () => ({ instanceId: "desk", model: "nimbus-local" }),
-    });
-    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
-    const paid = textEngine("paid", "claudeAgent");
-    expect(jobs.text("compaction", "claude", { instance: paid.instance })).toBeNull();
-    expect(claude.calls).toEqual([]);
-    expect(paid.calls).toEqual([]);
-  });
-
-  it("writes a chosen local summary for a bot whose engine has no one-off call, and does not ask the helper", async () => {
-    const { jobs, state, claude } = setup({
-      summaryModel: () => ({ instanceId: "desk", model: "nimbus-local" }),
-    });
-    const desk = textEngine("desk", "openai-compat");
-    state.instances.set("desk", desk.instance);
-    const text = jobs.text("compaction", "pi");
-    expect(text?.via).toBe("engine");
-    await text!.generateText("summarize");
-    expect(desk.calls.at(-1)?.options?.model).toBe("nimbus-local");
-    expect(claude.calls).toEqual([]);
-    expect(jobs.text("memory", "pi")?.via).toBe("helper");
-  });
-
-  it("does not call a summary model the workspace was not assigned", () => {
-    const { jobs, state, claude, openrouter } = setup({
-      summaryModel: () => ({ instanceId: "openrouter", model: "nimbus-brief" }),
-      modelAllowed: () => false,
-    });
-    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
-    expect(jobs.text("compaction", "claude")).toBeNull();
-    expect(openrouter.calls).toEqual([]);
-    expect(claude.calls).toEqual([]);
-  });
-
-  it("does not fall back to the bot when the chosen summary engine is refused", () => {
-    const { jobs, state, claude, openrouter } = setup({
-      summaryModel: () => ({ instanceId: "openrouter", model: "nimbus-brief" }),
-    });
-    state.refused.add("openrouter");
-    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
-    expect(jobs.text("compaction", "claude")).toBeNull();
-    expect(claude.calls).toEqual([]);
-    expect(openrouter.calls).toEqual([]);
-  });
-
-  // The run reads the same writer check as the save. That check waits on the
-  // viewer's account catalog, so a promise that allows the model still writes
-  // and a promise that refuses it does not send the transcript.
-  it("runs a summary whose writer check is async, and does not call a model that check refuses", async () => {
-    const { jobs, openrouter, claude } = setup({
-      summaryModel: (row) => row.id === "claude" || row.id === "pi" ? { instanceId: "openrouter", model: "nimbus-brief" } : null,
-      summaryRefusal: async (_choice, bot) => bot.id === "pi" ? "This model cannot write a summary." : null,
-    });
-    await jobs.text("compaction", "claude")!.generateText("summarize");
-    expect(openrouter.calls.at(-1)?.options?.model).toBe("nimbus-brief");
-    const before = openrouter.calls.length;
-    const blocked = jobs.text("compaction", "pi");
-    expect(blocked).not.toBeNull();
-    expect(await blocked!.generateText("summarize")).toBe("");
-    expect(openrouter.calls).toHaveLength(before);
-    expect(claude.calls).toEqual([]);
-  });
-
-  it("uses the chosen summary writer even when the bot's own engine is refused", async () => {
-    const { jobs, state, claude, openrouter } = setup({
-      summaryModel: () => ({ instanceId: "openrouter", model: "nimbus-brief" }),
-    });
-    state.refused.add("claude");
-    state.bots.set("claude", { ...bot("claude", "claude"), modelSelection: { instanceId: "claude", model: "nimbus-chat" } });
-    await jobs.text("compaction", "claude")!.generateText("summarize");
-    expect(openrouter.calls.at(-1)?.options?.model).toBe("nimbus-brief");
-    expect(claude.calls).toEqual([]);
   });
 });
 

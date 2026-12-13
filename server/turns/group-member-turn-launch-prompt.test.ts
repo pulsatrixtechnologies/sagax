@@ -45,7 +45,7 @@ const envelope = (png: string) => [
   `<attached-image path="${png}" name="chart.png" />`,
 ].join("\n");
 
-async function build(options: { png: string; native: boolean; continuation?: string; instructions?: string; followUps?: boolean; summary?: boolean; carried?: Array<{ path: string; mime: string; bytes: number }> }) {
+async function build(options: { png: string; native: boolean; continuation?: string; instructions?: string; followUps?: boolean; carried?: Array<{ path: string; mime: string; bytes: number }> }) {
   const hold = vi.fn(() => undefined);
   // The room prompt fixture uses the sender's preference, just like a real turn.
   const followUpPreference = { enabled: vi.fn(() => options.followUps ?? false) };
@@ -65,7 +65,6 @@ async function build(options: { png: string; native: boolean; continuation?: str
     teamAvailabilityPart: () => ({ id: "team", label: "Team", text: "" }),
     buildSystemPrompt,
     followUpPreference,
-    summaryModelFor: () => options.summary ? { instanceId: "desk", model: "demo" } : null,
     compactPromptFor: () => ({ leftOut: [], agents: { core: "unused" } }),
     extractTurnImages: (text: string, extract: Record<string, unknown>) => extractTurnImages(text, { ...extract, attachmentsDir: join(options.png, "..") }),
     holdTurnAttachments: hold,
@@ -84,7 +83,7 @@ async function build(options: { png: string; native: boolean; continuation?: str
     orchestration: options.instructions ? { roomHandoffId: "a-1", turnInstructions: options.instructions } : undefined,
   };
   await createBuildRoomMemberPrompt(host)(ctx);
-  return { summaryFollowUpBotId: ctx.summaryFollowUpBotId, text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold, buildSystemPrompt, followUpPreference };
+  return { text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold, buildSystemPrompt, followUpPreference };
 }
 
 describe("a room turn's tail carries its pictures natively (upstream #6463)", () => {
@@ -162,14 +161,6 @@ describe("a room turn's pictures share one budget across its sources", () => {
 
 describe("room follow-up prompt", () => {
   afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
-
-  // The prompt suppresses inline choices in both cases. Only an opted-in sender gets a draft.
-  it.each([true, false])("carries the responding bot only for an eligible sender (%s)", async (followUps) => {
-    const result = await build({ png: picture(), native: true, followUps, summary: true });
-    expect(result.summaryFollowUpBotId).toBe(followUps ? bot.id : undefined);
-    const section = result.buildSystemPrompt.mock.calls[0]![2].find(({ id }) => id === "follow-up-suggestions");
-    expect(section?.text).toBe("");
-  });
 
   it.each([true, false])("uses the sender's preference (%s) in the actual room prompt builder", async (followUps) => {
     const { buildSystemPrompt, followUpPreference } = await build({ png: picture(), native: true, followUps });

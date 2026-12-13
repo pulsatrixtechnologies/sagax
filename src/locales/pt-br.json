@@ -2289,8 +2289,6 @@
   "chat.gotoGroup.with": "{count} conversas com",
   "model.effort.defaultWith": "Padrão ({level})",
   "model.fastTag": "Rápido",
-  "acceptedChoices.title": "Somente escolhas aceitas",
-  "acceptedChoices.unavailable": "Esta escolha não é mais aceita para este modelo.",
   "model.settings.aria": "Ajustes deste modelo",
   "model.settings.fastHint": "Usar a variante mais rápida deste modelo (pode custar mais)",
   "model.settings.context": "Contexto",

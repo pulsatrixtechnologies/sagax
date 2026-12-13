@@ -34,9 +34,9 @@ import { newBotDefaultsSchema, type NewBotDefaults } from "./bots/new-bot-defaul
 import { loopDetectorConfigSchema, type LoopDetectorConfig } from "./safety/loop-detector.ts";
 import { loopGuardConfigSchema, type LoopGuardConfig } from "./host/loop-guard.ts";
 import { turnBudgetConfigSchema, type TurnBudgetConfig } from "./host/turn-budget.ts";
-import { EFFORT_LEVELS } from "../shared/wire.ts";
+import { EFFORT_LEVELS, type LiveSettings } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
-import { MAX_WINDOW_MINUTES } from "./cache-keepwarm.ts";
+import { DEFAULT_WINDOW_MINUTES, MAX_WINDOW_MINUTES } from "./cache-keepwarm.ts";
 import { PROVIDER_ICON_PRESETS, providerIconError } from "../shared/provider-icon.ts";
 import { featureConfigSchema, type FeatureConfig } from "./config-features.ts";
 import { helperStoredShape, type HelperConfig } from "./helper-config.ts";
@@ -1131,7 +1131,36 @@ export function roomTurnTimeoutMinutes(cfg: AppConfig): number {
 export function mcpCallTimeoutMinutes(cfg: AppConfig): number {
   return cfg.mcp?.callTimeoutMinutes ?? DEFAULT_MCP_CALL_TIMEOUT_MINUTES;
 }
-export { cacheKeepWarmSettings, LIVE_IDLE_MINUTES_DEFAULT, liveCallsEnabled, liveCallKey, liveSettingsFor } from "./config-live.ts";
+/** The workspace keep-warm setting with its defaults filled in. On unless
+ * the person turned it off (`enabled: false`). */
+export function cacheKeepWarmSettings(cfg: AppConfig): { enabled: boolean; windowMinutes: number } {
+  return { enabled: cfg.cacheKeepWarm?.enabled !== false, windowMinutes: cfg.cacheKeepWarm?.windowMinutes ?? DEFAULT_WINDOW_MINUTES };
+}
+
+export const LIVE_IDLE_MINUTES_DEFAULT = 5;
+
+/** Non-secret Live settings. The key only shows up as `configured`. */
+/** Upstream's Live calls (OpenAI realtime) are off unless the server runs with
+ * SAGAX_LIVE_CALLS=1: Sagax's own voice call engine is the call path. */
+export function liveCallsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SAGAX_LIVE_CALLS === "1";
+}
+
+/** Live calls use the same OpenAI provider as the rest of the bot. */
+export function liveCallKey(cfg: AppConfig): string {
+  return cfg.openai?.key?.trim() || "";
+}
+
+export function liveSettingsFor(cfg: AppConfig, env: NodeJS.ProcessEnv = process.env): LiveSettings {
+  const minutes = cfg.live?.idleMinutes;
+  return {
+    enabled: liveCallsEnabled(env),
+    configured: Boolean(liveCallKey(cfg)),
+    voice: cfg.live?.voice ?? "",
+    readTypedReplies: cfg.live?.readTypedReplies ?? true,
+    idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
+  };
+}
 
 
 /** Accepts a full config or a parsed patch: the concurrency limit may be

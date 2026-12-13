@@ -304,27 +304,6 @@ describe("ModelPicker Auto (docs/plans/2026-10-08-auto-model.md)", () => {
     expect(call.selection).toEqual({ instanceId: "claude", model: "claude-opus-5-5" });
   });
 
-  it("does not show Auto's separate quick-task model as a rejected speed", () => {
-    fixture.instances = [{
-      instanceId: "desk", driverKind: "grokAgent", displayName: "Desk", access: "subscription",
-      snapshot: { state: "available", version: "1.0.50", authenticated: true },
-      models: { default: "nimbus-chat", options: [
-        { id: "nimbus-chat", label: "Nimbus Chat" }, { id: "nimbus-chat-fast", label: "Nimbus Fast" },
-      ] },
-      capabilities: { withholdsHostTools: true },
-    }];
-    const onAuto = bot("desk", "nimbus-chat");
-    onAuto.modelSelection = { instanceId: "desk", model: "nimbus-chat", auto: true, fast: { instanceId: "desk", model: "nimbus-chat-fast" } };
-    const html = menu(openMenu(onAuto).html);
-    expect(html).not.toContain("data-model-settings-fast");
-    expect(html).not.toContain("data-choice-unavailable");
-    fixture.values = [];
-    fixture.own = 0;
-    const windowed = render(onAuto, { windowOnly: true, threadId: undefined });
-    expect(windowed.html).not.toContain("data-model-settings-fast");
-    expect(windowed.html).not.toContain("data-choice-unavailable");
-  });
-
   it("shows plain Auto before any pick is known", () => {
     fixture.instances = [signedIn()];
     const html = render(onAuto()).html;

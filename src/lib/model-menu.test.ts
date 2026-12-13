@@ -76,12 +76,8 @@ describe("the nested root of the composer's menu", () => {
     expect(modelMenuRoot(onAuto, []).current).toBeUndefined();
   });
 
-  it("keeps a favourite the list no longer offers, visible as unavailable and not applied", () => {
-    // D-20261212-020: a starred model that left the list used to disappear. It stays visible as unavailable and is not a pickable row.
-    const favorites = modelMenuRoot(sections, ["grok-4.7", "gone", "opus"]).favorites;
-    expect(favorites.map((row) => row.key)).toEqual(["grok-4.7", "gone", "opus"]);
-    expect(favorites[1]).toMatchObject({ key: "gone", current: false, unavailable: "This choice is no longer accepted for this model." });
-    expect(modelMenuRootEntries(modelMenuRoot(sections, ["grok-4.7", "gone", "opus"])).map((entry) => entry.key)).not.toContain("favorite:gone");
+  it("lists the favorites still offered in the order they were starred", () => {
+    expect(modelMenuRoot(sections, ["grok-4.7", "gone", "opus"]).favorites.map((row) => row.key)).toEqual(["grok-4.7", "opus"]);
   });
 
   it("walks Auto, the current model, the favorites, then the providers", () => {

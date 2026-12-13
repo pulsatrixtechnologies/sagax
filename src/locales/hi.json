@@ -1561,8 +1561,6 @@
   "voiceMode.failure.signIn": "मैं अपने इंजन तक नहीं पहुंच पा रहा: फिर से साइन इन करना होगा। दोबारा साइन इन करने के लिए ऐप खोलें।",
   "model.effort.defaultWith": "डिफ़ॉल्ट ({level})",
   "model.fastTag": "तेज़",
-  "acceptedChoices.title": "केवल स्वीकृत विकल्प",
-  "acceptedChoices.unavailable": "यह विकल्प इस मॉडल के लिए अब स्वीकार नहीं किया जाता।",
   "model.settings.aria": "इस मॉडल की सेटिंग्स",
   "model.settings.fastHint": "इस मॉडल का तेज़ संस्करण चलाएँ (इसकी लागत अधिक हो सकती है)",
   "model.settings.context": "संदर्भ",

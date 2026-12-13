@@ -27,8 +27,6 @@ let galleryHarness: Record<string, string> | null = null;
 let galleryContext: Record<string, number> = {};
 /** #5014: the person's account strategy per provider (Providers > a provider > Accounts). */
 let galleryAccountSwitch: Record<string, { strategy: string; threshold: number }> = {};
-/** The summary model chosen on the provider list. */
-let gallerySummary: { instanceId: string; model: string } | null = null;
 
 const parse = (init?: RequestInit): Record<string, unknown> => {
   try { return typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {}; } catch { return {}; }
@@ -70,21 +68,6 @@ export function answerGalleryWrite(api: Api, url: URL, init?: RequestInit): unkn
     const instance = instances.find((entry) => entry.instanceId === engineKey[1]) as (Instance & { snapshot?: unknown }) | undefined;
     if (instance) instance.snapshot = configured ? { state: "available", authenticated: true } : { state: "unavailable", reason: "No API key." };
     return { configured };
-  }
-
-  // the summary model, on the same list (a body that only sets it)
-  if (method === "PUT" && url.pathname === "/api/me/models" && Object.prototype.hasOwnProperty.call(body, "summaryModel")
-    && !Array.isArray(body.disabledModels) && !Array.isArray(body.favoriteModels)
-    && body.harnessByProvider === undefined && body.contextByProvider === undefined
-    && body.accountSwitchByProvider === undefined && body.learnedRouting === undefined && body.modeModels === undefined) {
-    const raw = body.summaryModel;
-    if (raw === null) gallerySummary = null;
-    else if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      const instanceId = (raw as { instanceId?: unknown }).instanceId;
-      const model = (raw as { model?: unknown }).model;
-      if (typeof instanceId === "string" && typeof model === "string") gallerySummary = { instanceId, model };
-    }
-    return { mine: config.myDisabledModels ?? [], summaryModel: gallerySummary };
   }
 
   // a model switch (Active models and a provider's page)

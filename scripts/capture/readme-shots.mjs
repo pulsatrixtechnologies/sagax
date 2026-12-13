@@ -185,9 +185,16 @@ async function openApp(context, info) {
       for (const item of items) { await sleep(400); await page.getByRole("menuitem", { name: item, exact: true }).click(); }
       await sleep(1500);
     },
-    settingsPage: async (title) => {
+    // Settings holds six pages (General, Account, Usage, Bot, Permissions, Vault); `row` is a page's key
+    settingsPage: async (row) => {
       await ui.profileMenu("Settings");
-      await page.locator("[data-settings-nav-group] button, nav button").filter({ hasText: title }).first().click();
+      await page.click(`[data-settings-nav-row="${row}"]`);
+      await sleep(1500);
+    },
+    // My profile and one of its tabs (general, achievements, routines, knowledge, analytics)
+    myProfile: async (tab) => {
+      await ui.profileMenu("My profile");
+      await page.click(`[data-my-profile-tab="${tab}"]`);
       await sleep(1500);
     },
     openPanel: async () => { await page.click("[data-bot-header-pill]"); await sleep(1500); },
@@ -215,29 +222,39 @@ async function captureAppStill(browser, info, name, theme) {
         break;
       }
       case "automations": {
-        await ui.profileMenu("Tools", "Routines"); // the Automations calendar: Tools > Routines, its Calendar tab
-        { const tab = page.getByRole("tab", { name: "Calendar" }).or(page.getByRole("button", { name: "Calendar", exact: true })); if (await tab.count()) { await tab.first().click(); await sleep(1500); } }
-        // next week, from the morning: every routine of the fixture shows on the grid
-        const next = page.getByRole("button", { name: "Next dates" });
-        if (await next.count()) { await next.first().click(); await sleep(1200); }
-        await page.evaluate(() => {
-          const label = [...document.querySelectorAll("main *")].find((el) => el.childElementCount === 0 && el.textContent?.trim() === "8 AM");
-          label?.scrollIntoView({ block: "start" });
-        });
-        await sleep(800);
+        // every routine of every bot: My profile > Routines > Open
+        await ui.myProfile("routines");
+        await page.locator("main").getByRole("button", { name: "Open", exact: true }).first().click();
+        await page.getByRole("button", { name: "Run logs" }).first().waitFor({ timeout: 30_000 });
+        await sleep(1500);
         break;
       }
-      case "memory": await ui.profileMenu("Tools", "Memory"); break;
+      case "memory": {
+        // the Memory page: My profile > Knowledge > Memory
+        await ui.myProfile("knowledge");
+        await page.locator("main").getByRole("button", { name: /^Memory/ }).first().click();
+        await page.getByPlaceholder("Search memory").first().waitFor({ timeout: 30_000 });
+        await sleep(2000);
+        break;
+      }
       case "connect-apps": await ui.openBot("nova"); await page.click("[data-sidebar-connect-apps]"); await sleep(1800); break;
-      case "computer": await ui.openBot("nova"); await ui.settingsPage("Computer"); break;
+      case "computer": {
+        // where bots work, the disk saver and the built-in browser: Settings > Bot > Bots' computer > Advanced
+        await ui.openBot("nova"); await ui.settingsPage("bot");
+        await page.getByRole("button", { name: /^Advanced/ }).first().click();
+        await page.getByRole("button", { name: "Back to Bot" }).first().waitFor({ timeout: 30_000 });
+        await sleep(1200);
+        break;
+      }
       case "voice": {
-        // Voice is a group of Settings > Providers (who speaks, who listens, Live calls)
-        await ui.openBot("nova"); await ui.settingsPage("Providers");
-        await page.locator('[data-voice-providers="person"]').first().evaluate((el) => el.scrollIntoView({ block: "start" }));
+        // Voice is a group of Settings > Bot (who speaks, who listens, Live calls)
+        await ui.openBot("nova"); await ui.settingsPage("bot");
+        await page.locator('[data-voice-providers="person"]').first().waitFor({ timeout: 30_000 });
         await sleep(800);
         break;
       }
-      case "providers": await ui.openBot("nova"); await ui.settingsPage("Providers"); break;
+      // the accounts the bots use: Settings > Account, under Connected accounts
+      case "providers": await ui.openBot("nova"); await ui.settingsPage("account"); break;
     }
     // never keep a picture of the app's error page in place of the surface
     if (await page.getByText("This page hit an error.").count()) throw new Error(`${name}: the app showed its error page, no capture written`);
@@ -320,17 +337,18 @@ const CLIPS = {
     },
     tailMs: 2200,
   },
-  // a message sent, the working line, the reply streaming in
+  // a message sent, the working line, the reply streaming in; its last sentence is its own
+  // (the hero clip leaves its reply in this same conversation, so a shared ending is found at once)
   "send-message": {
     region: { x: 280, y: 0, width: 1160, height: 900 },
     prepare: async (_page, ui) => { await ui.openBot("quill"); },
     act: async (page, _ui, info) => {
-      await writeScene(info, streamedScene("Here is the draft for Friday: a faster signup, the new pricing page and three fixes. I kept it to five lines so it fits the email. Want me to post it in the Launch room?"));
+      await writeScene(info, streamedScene("Here is the draft for Friday: a faster signup, the new pricing page and three fixes. I kept it to five lines so it fits the email. Want me to send it to the team?"));
       await page.locator("[data-composer] textarea:not([aria-hidden]), textarea:not([aria-hidden])").last().click();
       await page.keyboard.type("Draft the release notes for Friday from the merged pull requests.", { delay: 28 });
       await sleep(300);
       await page.keyboard.press("Enter");
-      await page.waitForFunction(() => document.body.innerText.includes("Want me to post it in the Launch room?"), null, { timeout: 60_000 });
+      await page.waitForFunction(() => document.body.innerText.includes("Want me to send it to the team?"), null, { timeout: 60_000 });
       await sleep(800);
     },
     tailMs: 1800,
@@ -436,11 +454,19 @@ async function captureGallery(chromium, names, themeList) {
       ["Casque sans fil, réduction de bruit", "Wireless headphones, noise cancelling"], ["Postes Canada", "Canada Post"], ["Retenu au dépôt, adresse à confirmer", "Held at the depot, address to confirm"],
       ["Rapport mensuel", "Monthly report"], ["Dispatch email preview in French", "Welcome email preview"],
     ];
-    // swapped now and on every later render (a gallery may draw its card again)
+    // swapped now and on every later render (a gallery may draw its card again).
+    // Whole words only: a swap also runs on the text it wrote, and "Perso"
+    // found again inside "Personal" would grow that word without end.
     const english = (page) => page.evaluate((words) => {
+      const patterns = words.map(([from, to]) => [new RegExp(`(?<![\\p{L}\\p{N}])${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"), to]);
       const swap = () => {
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) for (const [from, to] of words) if (node.nodeValue?.includes(from)) node.nodeValue = node.nodeValue.replaceAll(from, to);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const before = node.nodeValue ?? "";
+          let after = before;
+          for (const [pattern, to] of patterns) after = after.replace(pattern, to);
+          if (after !== before) node.nodeValue = after;
+        }
       };
       swap();
       new MutationObserver(swap).observe(document.body, { subtree: true, childList: true, characterData: true });

@@ -1,5 +1,6 @@
 // PATCH /api/bots/:id profile and presentation fields (#1383).
 // Never imports server/index.ts.
+import { checkedPhotoModel } from "../bots/photo-model.ts";
 import type { ModelSelection } from "../../shared/model-selection.ts";
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { requirePinnedClientThread } from "./bots-mutate-helpers.ts";
@@ -243,6 +244,22 @@ export async function buildBotPatchProfile(env: BotsMutateEnv, state: BotPatchSt
       chain.push({ instanceId: row.instanceId, model: row.model.trim() });
     }
     patch.fallback = chain;
+  }
+  // The model that reads the pictures a message carries and writes that turn; null clears it.
+  if (body.imageModelSelection !== undefined) {
+    const photo = checkedPhotoModel(body.imageModelSelection, {
+      checked: (raw) => env.checkedModelSelection(raw, undefined, false, env.sessionPrincipal(env.auth), existingBot ? env.effectiveBotOwner(existingBot) : undefined),
+      // the engine with the rows the bot's owner is authorized to see, as
+      // the model check just above reads them (instanceModelsForViewer)
+      engine: (instanceId) => env.autoPickForTurn.pictures.engine(instanceId, String((existingBot ? env.effectiveBotOwner(existingBot) : env.sessionPrincipal(env.auth)) ?? "").trim().toLowerCase() || null),
+      catalog: env.autoCatalogLookup,
+      main: normalizedSelection ?? existingBot?.modelSelection,
+    });
+    if (!photo.ok) {
+      env.json(env.res, photo.status, { error: photo.error });
+      return true;
+    }
+    patch.imageModelSelection = photo.value;
   }
   // sending on the person's behalf: ask every time, or a daily allowance
   if (body.outbound !== undefined) {

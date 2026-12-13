@@ -2,12 +2,20 @@
 /** instancesForViewer (#1388). Pure move from server/index.ts. */
 import { localServerAlias } from "../../shared/desktop-local-models.ts";
 import { summaryCatalogWriters, summaryMarksOf, type SummaryModel } from "../../shared/summary-choice.ts";
+import { withCatalogPictures } from "../../shared/picture-read.ts";
 import { isCompatServerId } from "../config.ts";
 import { withoutRefusedModels } from "../models/model-access-refusals.ts";
 import { filterPiCatalogByProviders } from "../drivers/pi-key-filter.ts";
 import { personSignInState } from "../routes/me-engines.ts";
 import { summaryChoiceRefusal } from "../messages/summary-use.ts";
 export type Host = Record<string, any>;
+
+/** The list the menu and the composer read carries the catalogue's picture
+ * answer, the same one the turn uses when it accepts a photo model. */
+function shareCatalogPictures(host: Host, instances: any[]) {
+  if (typeof host.autoCatalogLookup !== "function") return instances;
+  return withCatalogPictures(instances, (driverKind: string, modelId: string) => host.autoCatalogLookup(driverKind, modelId));
+}
 
 /** The same personal accounts and named servers are visible to the picker
  * and to the media adapters, including legacy servers with a saved owner. */
@@ -143,10 +151,10 @@ async function instancesForViewer(person: string | null) {
   // The marks say the writer list model by model: an engine with one model
   // that may not write keeps its others (shared/summary-choice.ts).
   const writers = await summaryWritersForViewer(host, person, loaded);
-  const catalog = markedCatalog(host, person, loaded).map((instance) => ({
+  const catalog = shareCatalogPictures(host, markedCatalog(host, person, loaded).map((instance) => ({
     ...instance,
     ...summaryMarksOf(instance, writers),
-  }));
+  })));
   return withCliToolUpdates(host, catalog);
 
 }

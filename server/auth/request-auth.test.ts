@@ -561,7 +561,11 @@ describe("resolveRequestAuth", () => {
     // grants change admin rights)
     expect(gate("GET", "/api/tool-grants")).toMatchObject({ auth: null, error: expect.stringContaining(ADMIN_ONLY_PREFIX), code: "admin_route", reasonKey: "serverError.adminRoute.toolGrants" });
     expect(gate("GET", "/api/tool-grants").permission).toBeUndefined();
+    const update = "/api/instances/nimbus/cli-tool-update";
+    expect(gate("POST", update)).toMatchObject({ auth: null, permission: "engines.manage" });
     held.add("engines.manage");
+    expect(gate("POST", update).auth?.kind).toBe("session");
+    expect(gate("GET", update).auth).toBeNull();
     expect(gate("PATCH", "/api/instances/codex").auth?.kind).toBe("session");
     expect(gate("POST", "/api/instances/codex/install").auth?.kind).toBe("session");
     // never the CLI test, which runs a program: that is host.shell

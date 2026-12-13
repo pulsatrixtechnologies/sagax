@@ -1082,7 +1082,7 @@ import {
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { readDesktopLanguage, writeDesktopLanguage } from "./desktop-language.mjs";
 import { readShellPreferences, writeShellPreferences } from "./desktop-shell-preferences.mjs";
-import { createQuickBar } from "./quick-bar.mjs";
+import { createQuickBar, macCardOptions } from "./quick-bar.mjs";
 import { createUsageTray } from "./usage-tray.mjs";
 import { systemIdleSnapshot } from "./system-idle.mjs";
 import { installFetchGuard, installSessionBlock } from "./upstream-hosts.mjs";
@@ -1507,8 +1507,6 @@ async function gatherDiagnostics() {
 // Set by startServerPackaged: true only when every failing candidate port was
 // taken by another process — decides which error-page message renders.
 let serverStartConflictOnly = false;
-
-
 
 
 
@@ -4815,6 +4813,8 @@ function focusShell() {
   if (mainWindow && !mainWindow.isDestroyed()) bringMainWindowForward(mainWindow);
 }
 const quickBar = createQuickBar({
+  permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,
+    relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON }),
   nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
   platform: process.platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
   page: mainPage, focusMain: focusShell, session: detachedUiSessionIfNeeded,

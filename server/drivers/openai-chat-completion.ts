@@ -9,6 +9,7 @@ import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import type { TextGenerationOptions } from "../contracts.ts";
 import { type ChatToolDefinition } from "./chat-mcp-tools.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, object } from "./openai-chat-protocol.ts";
+import { SseFrames, sseFrameData } from "./sse-frames.ts";
 import { refusesRequestSize, RequestTooLargeError, shareThatFits } from "./chat-size-limit.ts";
 import { noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key-rejections.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
@@ -250,12 +251,13 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (!response.body) throw new Error(options.noBodyError ?? `${options.httpErrorLabel} returned no response body`);
         const stream = response.body.getReader();
         const decoder = new TextDecoder();
-        let buffer = "";
+        // Whole events, never single lines: one JSON value may span several `data:` lines (sse-frames.ts).
+        const frames = new SseFrames(2_000_000);
         let firstSse = false;
-        const consume = (line: string) => {
-          if (!line.startsWith("data:")) return;
+        const consume = (frame: string) => {
+          const data = sseFrameData(frame);
+          if (data === undefined) return;
           if (!firstSse) { firstSse = true; httpTrace("first-sse-line"); }
-          const data = line.slice(5).trim();
           if (!data || data === "[DONE]") return;
           let event: unknown;
           try { event = JSON.parse(data); } catch { throw new ChatProtocolError("provider stream contained a malformed response event"); }
@@ -265,20 +267,13 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
           for (;;) {
             const { done, value } = await stream.read();
             if (done) {
-              buffer += decoder.decode();
-              const tail = buffer.trim();
-              if (tail) { try { consume(tail); } catch (error) { if (!reader.done) throw error; } }
+              for (const frame of frames.push(decoder.decode())) consume(frame);
+              // What the closed stream left unfinished is an incomplete event, bad only when the reply is not whole.
+              for (const frame of frames.end()) { try { consume(frame); } catch (error) { if (!reader.done) throw error; } }
               break;
             }
             idle.reset();
-            buffer += decoder.decode(value, { stream: true });
-            if (buffer.length > 2_000_000) throw new ChatProtocolError("provider stream frame exceeded the size limit");
-            let newline: number;
-            while ((newline = buffer.indexOf("\n")) !== -1) {
-              const line = buffer.slice(0, newline).trim();
-              buffer = buffer.slice(newline + 1);
-              consume(line);
-            }
+            for (const frame of frames.push(decoder.decode(value, { stream: true }))) consume(frame);
             if (reader.done) break;
           }
         } finally {
@@ -547,11 +542,12 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       const details = new ChatReasoningDetails();
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let buffer = "";
-      const consumeDataLine = (line: string, atEof = false): boolean => {
-        if (!line.startsWith("data:")) return false;
+      // Whole events, never single lines: one JSON value may span several `data:` lines (sse-frames.ts).
+      const frames = new SseFrames(2_000_000);
+      const consumeDataLine = (frame: string, atEof = false): boolean => {
+        const data = sseFrameData(frame);
+        if (data === undefined) return false;
         if (!firstSse) { firstSse = true; httpTrace("first-sse-line"); }
-        const data = line.slice(5).trim();
         if (data === "[DONE]") return true;
         let chunk: CompletionJson;
         try {
@@ -598,28 +594,26 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         readLoop: for (;;) {
           const { done, value } = await reader.read();
           if (done) {
-            buffer += decoder.decode();
-            const line = buffer.trim();
-            if (line && line !== "data: [DONE]") consumeDataLine(line, true);
+            let finished = frames.push(decoder.decode()).some((frame) => consumeDataLine(frame));
+            // A stream request answered with a plain JSON body is read below, from what no event took.
+            const rest = frames.tail.trim();
+            const held = frames.end();
+            // Only the last of what the closed stream left may be an incomplete frame (atEof).
+            finished ||= held.some((frame, index) => consumeDataLine(frame, index === held.length - 1));
             // MiniMax's api.minimax.io/v1 closes the connection after the
             // finish_reason chunk and never sends `[DONE]`.
-            if (buffer.trim() === "data: [DONE]" || finishReason || ended) break;
+            if (finished || finishReason || ended) break;
             if (!sawChoice) {
               let body: CompletionJson | undefined;
-              try { body = JSON.parse(buffer) as CompletionJson; } catch { body = undefined; }
+              try { body = JSON.parse(rest) as CompletionJson; } catch { body = undefined; }
               const bodyError = body ? completionError(body, "completion error") : null;
               if (bodyError) throw bodyError;
             }
             throw new StreamTruncatedError("Stream ended before completion");
           }
           resetIdleTimer();
-          buffer += decoder.decode(value, { stream: true });
-          if (buffer.length > 2_000_000) throw new ChatProtocolError("provider stream frame exceeded the size limit");
-          let newline: number;
-          while ((newline = buffer.indexOf("\n")) !== -1) {
-            const line = buffer.slice(0, newline).trim();
-            buffer = buffer.slice(newline + 1);
-            if (consumeDataLine(line)) break readLoop;
+          for (const frame of frames.push(decoder.decode(value, { stream: true }))) {
+            if (consumeDataLine(frame)) break readLoop;
           }
         }
       } finally {

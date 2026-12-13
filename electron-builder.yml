@@ -198,8 +198,8 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: Sagax uses the microphone for voice dictation into the composer and for voice mode with your bots.
     NSSpeechRecognitionUsageDescription: Sagax transcribes your voice on-device to type messages for you.
-    NSAccessibilityUsageDescription: Sagax uses Accessibility when you let a bot control this Mac.
-    NSScreenCaptureUsageDescription: Sagax uses Screen Recording so bots can see this Mac before acting.
+    NSAccessibilityUsageDescription: Sagax uses Accessibility to read what you select in another app and when you let a bot control this Mac.
+    NSScreenCaptureUsageDescription: Sagax uses Screen Recording to capture the area you mark and let bots see this Mac before acting.
     NSAudioCaptureUsageDescription: Sagax records the sound this Mac plays when you ask a bot to listen to a conversation with you.
     NSAppleEventsUsageDescription: Sagax controls Messages, Mail, Calendar, Contacts, Reminders, Notes, Photos and Music when you let your bots use them.
   # Notarization runs manually after the build (notarytool + staple),

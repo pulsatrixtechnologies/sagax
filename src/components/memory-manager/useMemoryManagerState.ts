@@ -41,7 +41,24 @@ export interface MemoryNav {
   setScreen: Dispatch<SetStateAction<MemoryScreen>>;
 }
 
+export function useMemorySwitcherShortcut(open: () => void) {
+  const mac = useMemo(() => isMacPlatform(), []);
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.shiftKey || event.altKey || !(mac ? event.metaKey : event.ctrlKey) || event.key.toLowerCase() !== "o") return;
+      event.preventDefault();
+      latest.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac]);
+  return mac;
+}
+
 export function useMemoryManagerState(options: {
+  startWithSwitcher?: boolean;
   /** My profile: the tab and the note open are the profile's views. */
   nav?: MemoryNav;
   /** Cmd+O (Ctrl+O) was pressed, before the switcher opens: the page shows where it draws it. */
@@ -50,7 +67,6 @@ export function useMemoryManagerState(options: {
   const state = useStoreFields("bots", "routines", "config");
   const linkBots = state.bots as unknown as LinkBot[];
   const linkRoutines = state.routines;
-  const mac = useMemo(() => isMacPlatform(), []);
 
   const scopeKey = memoryScopeKey(state.config?.viewer?.principalId);
   const [initialScope] = useState(() => readMemoryScope(scopeKey));
@@ -93,7 +109,7 @@ export function useMemoryManagerState(options: {
   const [moveTopic, setMoveTopic] = useState("notes");
   const [moveScope, setMoveScope] = useState("me");
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(options.startWithSwitcher ?? false);
   const [switcherQuery, setSwitcherQuery] = useState("");
   const [listQuery, setListQuery] = useState<MemorySearchRequest>();
   const [mapFocus, setMapFocus] = useState<string | null>(null);
@@ -126,21 +142,11 @@ export function useMemoryManagerState(options: {
   });
   const { goPlace, openNote, targets, defaultTarget, startCreate, renamePxFolder, deletePxFolder, deleteBotFolder, folderMenu, linkTitle } = actions;
 
-  const onSwitcher = useRef(options.onSwitcher);
-  onSwitcher.current = options.onSwitcher;
-  const setViewRef = useRef(setView);
-  setViewRef.current = setView;
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.shiftKey || event.altKey || !(mac ? event.metaKey : event.ctrlKey) || event.key.toLowerCase() !== "o") return;
-      event.preventDefault();
-      setViewRef.current("notes");
-      onSwitcher.current?.();
-      setSwitcherOpen(true);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [mac]);
+  const mac = useMemorySwitcherShortcut(() => {
+    setView("notes");
+    options.onSwitcher?.();
+    setSwitcherOpen(true);
+  });
   useEffect(() => {
     if (switcherOpen) requestAnimationFrame(() => switcherRef.current?.focus());
     else setSwitcherQuery("");

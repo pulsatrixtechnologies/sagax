@@ -35650,9 +35650,8 @@ function liveBotFor(botId: string): LiveBot {
   if (!bot) throw new LiveSessionError("That bot no longer exists.", 404);
   return { name: bot.name, title: bot.title, description: bot.description, callHistoryMessages: bot.callHistoryMessages };
 }
-/** The chat's text so far, so the voice can follow "and the other one?". */
-function liveHistoryFor(threadId: string): LiveHistoryMessage[] {
-  return liveHistoryFrom(store.activePath(threadId));
+function liveHistoryFor(threadId: string, botId: string, principalId = "", senderId?: string): LiveHistoryMessage[] {
+  return liveHistoryFrom(store.activePath(threadId), { threadId, botId, principalId, senderId, ownsCall: outbound.ownsCall });
 }
 /** A call outlives the request that started it: a signed-out or removed
  * person's call must not keep reaching the bot (or spending the key). */
@@ -35720,10 +35719,11 @@ const liveCalls = new LiveCallController({
   },
   broadcast: (frame) => broadcast(frame),
   settings: () => ({ key: liveCallKey(cfg), ...liveSettingsFor(cfg) }),
-  createSession: ({ key, sdp, botId, threadId, voice }) => {
+  principal: credentialVaultPrincipal,
+  createSession: ({ key, sdp, botId, threadId, voice, principalId, senderId }) => {
     // Defense in depth: no OpenAI session while Live calls are off (the routes already 404).
     if (!liveCallsEnabled()) throw new Error("Live calls are not available on this server.");
-    return createLiveSession({ key, sdp, voice, bot: liveBotFor(botId), history: liveHistoryFor(threadId), cloudHome: false });
+    return createLiveSession({ key, sdp, voice, bot: liveBotFor(botId), history: liveHistoryFor(threadId, botId, principalId, senderId), cloudHome: false });
   },
   // Node's WebSocket (undici) accepts headers in its second argument.
   openSocket: (url, key) => new WebSocket(url, { headers: { authorization: `Bearer ${key}` } } as unknown as string[]) as unknown as LiveSocket,

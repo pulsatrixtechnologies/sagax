@@ -153,6 +153,8 @@ posixOnly("Live call e2e", () => {
         SAGAX_OPENAI_API_KEY: LIVE_KEY,
         // Live calls are off in Sagax unless the server opts in
         SAGAX_LIVE_CALLS: "1",
+        // The fake server's loopback caller represents the local account for both sessions.
+        SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -630,6 +632,16 @@ posixOnly("Live call e2e", () => {
       );
       expect(titled.message.call).toMatchObject({ callId: second.message.call.callId, title: "Times table question" });
       expect(titled.message.text).toBe(second.message.text);
+
+      // Only a new session proves that the stored title reaches the voice once.
+      await expect.poll(() => isBusy(named.id), { timeout: 20_000 }).toBe(false);
+      const resumed = await startCall(named.id);
+      callId = resumed.call.callId;
+      await live.waitForAttach(resumed.session.id);
+      const history = JSON.stringify((resumed.session.body.session as { input?: unknown }).input ?? []);
+      expect(history.match(/Times table question/g)).toHaveLength(1);
+      expect(history).toContain("what is six times seven");
+      expect(history).not.toContain("Call with");
 
       // the first call ended with titles off: it was never titled or patched
       const { messages } = (await (await fetch(`${base}/api/threads/${quiet.threadId}/messages`)).json()) as { messages: Array<{ id: string; call?: { title?: string } }> };

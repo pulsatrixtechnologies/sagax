@@ -1263,6 +1263,16 @@ describe("LiveCallController relay", () => {
 describe("LiveCallController record", () => {
   const recorded = (t: ReturnType<typeof setup>) => vi.mocked(t.deps.recordCall!).mock.calls.map(([input]) => input);
 
+  it("uses the same account for session history and the finished record", async () => {
+    const t = setup({ principal: () => "ada", personKey: () => "sender", recordCall: vi.fn() });
+    const { call } = await t.start();
+    expect(t.deps.createSession).toHaveBeenCalledWith(expect.objectContaining({ principalId: "ada", senderId: "sender" }));
+    const ending = t.controller.end(call.callId);
+    t.socket().receive({ type: "session.closed", reason: "close_requested" });
+    await ending;
+    expect(recorded(t)[0]?.record).toMatchObject({ principalId: "ada", callId: call.callId });
+  });
+
   it("records a call that went live once, with OpenAI's usage seconds and nothing said on it", async () => {
     const t = setup({ recordCall: vi.fn() });
     const { call } = await t.start();

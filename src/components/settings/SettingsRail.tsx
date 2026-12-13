@@ -24,10 +24,13 @@ export function railKeyTarget(ids: readonly string[], current: string, key: stri
 }
 
 export function SettingsRail({
-  query, onQuery, sections, section, onSelect, searchLabels, onSearchLabel, pagesHit, onPagesHit, consoleUrl, inviteUrl,
+  query, onQuery, changedOnly = false, onChangedOnly, sections, section, onSelect, searchLabels, onSearchLabel, pagesHit, onPagesHit, consoleUrl, inviteUrl,
 }: {
   query: string;
   onQuery: (next: string) => void;
+  /** Only the rows this bot has changed. Off keeps the search as it was. */
+  changedOnly?: boolean;
+  onChangedOnly?: () => void;
   sections: readonly SettingsSection[];
   section: AppSettingsSection;
   onSelect: (id: AppSettingsSection) => void;
@@ -68,6 +71,20 @@ export function SettingsRail({
           className="w-full bg-transparent text-[13px] leading-[18px] text-ink placeholder:text-ink-secondary focus:outline-none"
         />
       </div>
+      {onChangedOnly && (
+        <button
+          type="button"
+          data-settings-changed-only=""
+          aria-pressed={changedOnly}
+          onClick={onChangedOnly}
+          className={cn(
+            "mb-2 shrink-0 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] leading-4",
+            changedOnly ? "bg-selected text-ink" : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
+          )}
+        >
+          {t("settings.changedOnly")}
+        </button>
+      )}
       {sections.length === 0 && !pagesHit && (
         <div className="px-2.5 py-4 text-[12.5px] leading-relaxed text-ink-secondary">{t("settings.noMatch", { query: q })}</div>
       )}
@@ -88,7 +105,7 @@ export function SettingsRail({
             <Icon size={18} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
             {t(labelKey)}
           </button>
-          {section === id && q && searchLabels.length > 0 && (
+          {section === id && (q || changedOnly) && searchLabels.length > 0 && (
             <ul data-settings-search-hits="" className="mb-0.5 flex flex-col">
               {searchLabels.map((label) => (
                 <li key={label}>

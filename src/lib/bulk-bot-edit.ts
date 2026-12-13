@@ -35,7 +35,7 @@ export const BULK_SECTION_FIELDS: Record<BulkSectionId, readonly string[]> = {
   model: ["modelSelection", "fallback"],
   sharing: [],
   worksOn: ["computer"],
-  access: ["cloudBackend", "autoStartVps", "browser", "cwd", "toolScope", "mcpAccounts"],
+  access: ["cloudBackend", "autoStartVps", "keepDesktopRunning", "browser", "cwd", "toolScope", "mcpAccounts"],
   voice: ["voice", "speakReplies", "notifications"],
   permissions: ["approvalMode", "proactiveMode", "outbound", "chiefOfStaff", "managedSections", "approvePeerComms", "peers"],
 };

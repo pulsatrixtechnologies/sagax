@@ -330,6 +330,8 @@ import {
   skillReviewSteps
 } from "./config.ts";
 import { claudeUserSkillsEnabled } from "./turn-settings.ts";
+import { mountHostSettingsReload } from "./index-leaves/settingsReload.ts";
+import { createHostCliToolUpdates } from "./index-leaves/cliToolUpdates.ts";
 import { sweepThreadEventLogsPaced } from "./threads/thread-retention.ts";
 import { ComputerControl, SHARED_LOCAL_VM_CONTROL_KEY } from "./computer/computer-control.ts";
 import { augmentedPath, resetPathCache } from "./env-path.ts";
@@ -11039,8 +11041,6 @@ function clearCancelledProviderHandshake(threadId: string, ownerId: string): voi
   pendingCancelledProviderHandshakes.clear(threadId, ownerId);
 }
 
-
-
 function directTurnClaimIsCurrent(botId: string, claimId: string, threadId: string): boolean {
   const claim = directTurnDispatchClaims.get(threadId);
   if (claim?.id !== claimId || claim.botId !== botId) return false;
@@ -14013,10 +14013,6 @@ function openTurnMessage(...args: any[]) {
   return (_openTurnMessageImpl ??= createOpenTurnMessage(getLeafHost) as any)(...args);
 }
 
-
-
-
-
 const machineTurnBots = new Map<string, string>();
 
 
@@ -14841,10 +14837,6 @@ function groupMemberProfiles(group: { memberIds: readonly string[] }): BotPublic
 /** The public identity and engine last announced per bot: a change (a rename, a new
  * look) re-announces every room it is in, so each person there sees it. */
 const announcedProfiles = new Map<string, string>(store.bots.map((bot) => [bot.id, announcedProfileKey(botPublicProfile(bot), bot.modelSelection?.instanceId)]));
-
-
-
-
 
 /** #2382: a conversation waiting on a person never keeps a room waiting
  * (server/room-member-availability.ts). */
@@ -36945,6 +36937,10 @@ const addedAccountRemoval: AddedAccountRemovalDeps = {
   botForThread,
   activeGroupTurnForBot: (botId) => Boolean(activeGroupTurnForBot(botId))
 };
+const cliToolUpdates = createHostCliToolUpdates(
+  DATA_DIR, registry, (instanceId) => selfCheckedEngine(instanceId) !== null, cliProbeEnvironment,
+);
+leafHostBindings.cliToolUpdates = cliToolUpdates;
 ROUTES.push(createInstancesRoutes({
   ...addedAccountRemoval,
   accountMoves: accountMovesHost(),
@@ -36979,7 +36975,8 @@ ROUTES.push(createInstancesRoutes({
   claudeUpdatesInFlight,
   reloadProviders,
   selfCheckedEngine,
-  cliProbeEnvironment
+  cliProbeEnvironment,
+  cliToolUpdate: cliToolUpdates
 }));
 ROUTES.push(createCliTestRoutes({
   hostedModels: Boolean(hostedModels),
@@ -39045,6 +39042,11 @@ function threadWaitsOnPerson(threadId: string): boolean {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, gracefulShutdown);
 }
+mountHostSettingsReload(DATA_DIR, {
+  routes: ROUTES,
+  live: cfg as Record<string, unknown>,
+  allow: (auth) => IDENTITY.kind !== "perspicax" || auth.scopes.includes("admin") || callerCan(auth, "server.settings"),
+});
 // Windows has no SIGTERM: a kill there ends the process at once, before the
 // turns drain and the deferred saves land. The app that launched the server
 // asks for the same stop over its parent port instead (#4107, #3812).

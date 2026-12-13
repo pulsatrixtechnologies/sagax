@@ -1,0 +1,99 @@
+import { createRequire } from "node:module";
+import { quickBarPermissions } from "./quick-bar-permission.mjs";
+import { capturePermission, captureThumbnailSize, pickCaptureSource } from "./screen-capture-hotkey.mjs";
+
+const require = createRequire(import.meta.url);
+const valid = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+
+function cropRect(start, end, display, size) {
+  const { x, y } = display.bounds;
+  const { width, height } = display.size;
+  const left = Math.min(start.x, end.x) - x;
+  const top = Math.min(start.y, end.y) - y;
+  const w = Math.abs(start.x - end.x);
+  const h = Math.abs(start.y - end.y);
+  if (w < 4 || h < 4 || left < 0 || top < 0 || left + w > width || top + h > height) return null;
+  // Round inward so no neighboring pixel is included.
+  const px = Math.ceil(left * size.width / width);
+  const py = Math.ceil(top * size.height / height);
+  const pw = Math.floor((left + w) * size.width / width) - px;
+  const ph = Math.floor((top + h) * size.height / height) - py;
+  return pw > 0 && ph > 0 ? { x: px, y: py, width: pw, height: ph } : null;
+}
+
+// Main only. Call beginPick from the person's pick action. isCurrent must
+// identify the original private conversation AND pick, even across navigation.
+export function createQuickBarReader({
+  platform = process.platform, version = process.getSystemVersion?.(),
+  load = () => require("./resources/quick-bar.node"),
+  screen, desktopCapturer, systemPreferences,
+}) {
+  const permissions = quickBarPermissions(platform, version);
+  if (!permissions.length) return null;
+  let active;
+  function beginPick(isCurrent) {
+    active?.close();
+    if (!isCurrent()) return null;
+    let native;
+    try {
+      native = load();
+    } catch {
+      return null;
+    }
+    function allowed() {
+      if (active !== session) return false;
+      if (!isCurrent()) {
+        session.close();
+        return false;
+      }
+      return native.trusted() && !native.secure();
+    }
+    function read(mode, p) {
+      if (!valid(p) || !allowed()) return null;
+      const result = JSON.parse(native.read(mode, p.x, p.y));
+      if (!result || !allowed()) return null;
+      if (mode === "hover") return { role: result.role, frame: result.frame };
+      if (mode === "selection" && !result.text) return null;
+      return result;
+    }
+    function startRegion(p) {
+      const start = { x: p?.x, y: p?.y };
+      const app = read("source", start)?.app;
+      if (!app) return null;
+      const display = screen.getDisplayNearestPoint(start);
+      let used = false;
+      return async function finishRegion(point) {
+        if (used) return null;
+        used = true;
+        const end = { x: point?.x, y: point?.y };
+        if (!valid(end) || !allowed() || !cropRect(start, end, display, display.size)) return null;
+        const status = () => systemPreferences.getMediaAccessStatus("screen");
+        if (capturePermission(platform, status) === "denied") return null;
+        try {
+          const sources = await desktopCapturer.getSources({
+            types: ["screen"], thumbnailSize: captureThumbnailSize(display),
+          });
+          if (!allowed() || status() !== "granted") return null;
+          const source = pickCaptureSource(sources, display.id);
+          if (source?.display_id !== String(display.id) || source.thumbnail.isEmpty()) return null;
+          const rect = cropRect(start, end, display, source.thumbnail.getSize());
+          if (!rect) return null;
+          const png = source.thumbnail.crop(rect).toPNG();
+          return png.length && allowed() ? { app, png } : null;
+        } catch {
+          return null;
+        }
+      };
+    }
+    const session = {
+      hover: point => read("hover", point),
+      element: point => read("element", point),
+      selection: () => read("selection", { x: 0, y: 0 }),
+      startRegion,
+      close() { if (active === session) active = null; },
+    };
+    active = session;
+    return session;
+  }
+  return { permissions, beginPick };
+}

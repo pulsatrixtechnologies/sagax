@@ -56,8 +56,9 @@ const { SettingsModal } = await import("./SettingsModal");
 const lazy = await import("./lazy-settings-sections");
 
 let dispatch: (action: Action) => void;
+let currentState: ReturnType<typeof useStore>["state"];
 function Shell() {
-  ({ dispatch } = useStore());
+  ({ dispatch, state: currentState } = useStore());
   useEffect(() => { dispatch({ type: "toggleAppSettings", open: true, section: "account" }); }, []);
   return createElement(SettingsModal);
 }
@@ -163,4 +164,37 @@ describe("Settings keep one card level (#2175)", () => {
       expect(group.parentElement?.closest("[data-settings-surface]")).toBeNull();
     }
   });
+});
+
+// The gallery alone cannot catch a missing bot or stale defaults in the modal.
+it("changed filter follows selection and template edits in Settings", async () => {
+  setAdvancedMode(true);
+  await mount("");
+  await page("developer");
+  const { bots } = api["/api/bots"] as { bots: object[] };
+  bots[0] = { ...bots[0], loopGuard: false };
+  await act(async () => dispatch({ type: "botPatched", bot: bots[0] } as never));
+  await act(async () => dispatch({ type: "select", id: "bot-0" }));
+  expect(currentState.selectedId).toBe("bot-0");
+  expect(currentState.bots.find((bot) => bot.id === currentState.selectedId)?.loopGuard).toBe(false);
+  const row = () => pane()!.querySelector<HTMLElement>('[data-settings-row="loopGuard"]')!;
+  expect(row()).toBeTruthy();
+  if (!("scrollIntoView" in Element.prototype)) Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: () => {} });
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-settings-changed-only]")!.click());
+  await settle();
+  expect(host.querySelector("[data-settings-changed-only]")?.getAttribute("aria-pressed")).toBe("true");
+  expect(pane()?.hasAttribute("data-settings-filtering")).toBe(true);
+  expect(row().getAttributeNames()).toContain("data-settings-search-match");
+  bots[1] = { ...bots[1], loopGuard: true };
+  await act(async () => dispatch({ type: "botPatched", bot: bots[1] } as never));
+  await act(async () => dispatch({ type: "select", id: "bot-1" }));
+  expect(currentState.selectedId).toBe("bot-1");
+  expect(row().hasAttribute("data-settings-search-miss")).toBe(true);
+  // The page refreshes config asynchronously. Serve the edited template on refresh too.
+  api["/api/config"] = { ...currentState.config, newBotDefaults: { profile: { loopGuard: false } } };
+  await act(async () => dispatch({ type: "configStatus", config: api["/api/config"] } as never));
+  await settle();
+  expect(currentState.bots.find((bot) => bot.id === currentState.selectedId)?.loopGuard).toBe(true);
+  expect(currentState.config?.newBotDefaults?.profile).toMatchObject({ loopGuard: false });
+  expect(row().getAttributeNames()).toContain("data-settings-search-match");
 });

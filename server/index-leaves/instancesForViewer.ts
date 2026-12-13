@@ -144,11 +144,23 @@ async function instancesForViewer(person: string | null) {
   // The marks say the writer list model by model: an engine with one model
   // that may not write keeps its others (shared/summary-choice.ts).
   const writers = await summaryWritersForViewer(host, person, loaded);
-  return markedCatalog(host, person, loaded).map((instance) => ({
+  const catalog = markedCatalog(host, person, loaded).map((instance) => ({
     ...instance,
     ...summaryMarksOf(instance, writers),
   }));
+  return withCliToolUpdates(host, catalog);
 
 }
   return instancesForViewer;
+}
+
+/** Attach an update offer. Preparing the list never starts an update. */
+async function withCliToolUpdates(host: Host, list: any[]) {
+  const updates = host.cliToolUpdates;
+  if (!updates || !Array.isArray(list)) return list;
+  if (typeof updates.prepare === "function") await updates.prepare(list.map((item) => item.instanceId));
+  return list.map((instance) => {
+    const offer = updates.offer?.(instance.instanceId);
+    return offer?.state === "offered" ? { ...instance, cliToolUpdate: offer } : instance;
+  });
 }

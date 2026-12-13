@@ -40,6 +40,12 @@ export const TEST_RUN_LABEL = "com.openmausbot.test-run";
 export const REAL_CONTAINER = "openmausbot-computer";
 /** An unused Local VM stops after 10 minutes (its folder stays). */
 export const LOCAL_VM_IDLE_STOP_MS = 10 * 60_000;
+
+/** A bot opts in with the boolean true. The default and every other value
+ * keep the 10 minute stop. */
+export function botDeskStaysAwake(choice) {
+  return choice === true;
+}
 const WORKSPACE_PLACEHOLDER = "__SAGAX_WORKSPACE__";
 const PASSWORD_PLACEHOLDER = "__SAGAX_VNC_PW__";
 const CUA_EXECUTABLE = "/usr/local/libexec/openmausbot/cua-driver";
@@ -307,6 +313,7 @@ export function createLocalVm({
   confirm = async () => false, openExternal = async () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), startWaitMs = 120_000,
   confirmCreate = null, pollMs = 1000,
   idleStopMs = LOCAL_VM_IDLE_STOP_MS, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
+  keepsDeskAwake = () => false,
 } = {}) {
   // The folder belongs to the machine named by `platform`, which tests set
   // apart from this process. The host's path.join would rewrite a POSIX
@@ -323,7 +330,7 @@ export function createLocalVm({
   let inUse = 0;
   let idleTimer = null;
   let lastUse = now();
-  const idleBusy = () => inUse > 0 || confirming || job?.state === "running";
+  const idleBusy = () => inUse > 0 || confirming || job?.state === "running" || keepsDeskAwake() === true;
   const armIdle = delay => {
     if (!idleStopMs) return;
     if (idleTimer) clearTimer(idleTimer);
@@ -494,7 +501,8 @@ export function createLocalVm({
       if (!runtime.cli || !runtime.daemonUp) return;
       const { vm } = await current(runtime);
       if (!vm || vm.stale || !["running", "paused"].includes(vm.state)) return;
-      // Used while the runtime answered: wait out the rest of the window.
+      // Used while the runtime answered, or the bot opted in during that
+      // wait: keep the same window. Turning the choice off lets the stop run.
       if (idleBusy() || now() - lastUse < idleStopMs) return armIdle(lastUse + idleStopMs - now());
       const answer = await run(runtime, ["stop", vm.name], 120);
       if (answer.code !== 0) touch();

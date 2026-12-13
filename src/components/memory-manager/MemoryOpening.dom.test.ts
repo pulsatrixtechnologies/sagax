@@ -84,6 +84,7 @@ it("shows the route counts independently of previews and lists only the chosen k
 });
 
 // The old loading-only assertion hid usable records for the entire copy. Keep the final count check.
+// The progress line waits for a second read a quarter second later, so a due check that ends at once says nothing.
 it("shows existing records and progress while copying and refreshes the counts at completion", async () => {
   vi.mocked(api).mockResolvedValueOnce({ migration: { state: "running" }, total: 3, kinds: [{ kind: "company", count: 3 }] });
   vi.mocked(api).mockImplementationOnce(async () => ({ records }))
@@ -92,14 +93,29 @@ it("shows existing records and progress while copying and refreshes the counts a
     .mockResolvedValueOnce({ migration: { state: "running" }, total: 12, kinds: [{ kind: "company", count: 5 }] });
   await open();
   expect(tile("company").querySelector("[data-record-tile-value]")?.textContent).toBe("3");
-  expect(host.querySelector('[role="status"]')?.textContent).toContain("3 records");
   expect(tile("project").textContent).toContain("Item 1");
-  await tick(1000);
+  await tick(250);
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("12 records");
+  await tick(750);
   expect(host.querySelector('[role="status"]')?.textContent).toContain("12 records");
   expect(vi.mocked(api).mock.calls.filter(([path]) => path === base + "/list")).toHaveLength(1);
   await tick(1000);
   expect(host.querySelector('[role="status"]')).toBeNull();
   expect(tile("company").querySelector("[data-record-tile-value]")?.textContent).toBe("4");
+});
+
+it("says nothing about a copy when the due check of the earlier stores ends before the next read", async () => {
+  vi.mocked(api).mockResolvedValueOnce({ migration: { state: "running" }, total: 3, kinds: [{ kind: "company", count: 3 }] });
+  await open();
+  expect(tile("company").querySelector("[data-record-tile-value]")?.textContent).toBe("3");
+  expect(tile("project").textContent).toContain("Item 1");
+  expect(host.querySelector('[role="status"]')).toBeNull();
+  await tick(250);
+  expect(host.querySelector('[role="status"]')).toBeNull();
+  expect(tile("company").querySelector("[data-record-tile-value]")?.textContent).toBe("4");
+  expect(vi.mocked(api).mock.calls.filter(([path]) => path === base + "/list")).toHaveLength(2);
+  await tick(5000);
+  expect(vi.mocked(api).mock.calls.filter(([path]) => path === base)).toHaveLength(2);
 });
 
 it("paints the last counts only for the same viewer and searches before the overview answers", async () => {

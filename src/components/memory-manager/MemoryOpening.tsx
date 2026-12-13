@@ -127,7 +127,7 @@ export function MemoryOpening({ onView }: { onView: (view: MemoryView, switcher?
   const [text, setText] = useState("");
   const [kind, setKind] = useState<ListKind>();
   const query = text.trim();
-  const { overview, counts: known, snapshot, results, failed, retry } = useMemoryRecords(query);
+  const { overview, copying: announced, counts: known, snapshot, results, failed, retry } = useMemoryRecords(query);
   const copying = overview?.migration.state === "running";
   const focus = useStoreSelector((state) => state.profileView.focusSearch);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -200,7 +200,7 @@ export function MemoryOpening({ onView }: { onView: (view: MemoryView, switcher?
         <PageSearch data-memory-search="" value={text} onChange={setText} label={t("memoryManager.records.search")} placeholder={t("memoryManager.records.search")} />
       </div>
       {(text || kind) && <button type="button" className={`${MEMORY_QUIET_BUTTON} self-start`} onClick={back}><ArrowLeft size={14} />{text ? t("memoryManager.clearSearch") : t("memoryManager.records.home")}</button>}
-      {copying && <p role="status" className="text-[14px] text-ink-secondary">
+      {announced && overview && <p role="status" className="text-[14px] text-ink-secondary">
         {t("memoryManager.records.copying", { records: overview.total === 1 ? t("memoryManager.records.one") : t("memoryManager.records.count", { count: overview.total }) })}
       </p>}
       {content()}

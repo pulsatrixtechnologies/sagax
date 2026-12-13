@@ -24,6 +24,7 @@ onlyBuiltDependencies:
 # dompurify 3.4.17 fixes the SAFE_FOR_TEMPLATES shadow-root bypass (critical),
 # the IN_PLACE detached-subtree hook gap (high) and the SMIL href guard (low).
 overrides:
+  cross-spawn: 7.1.1
   # 7.30.1 closes the open undici advisories. undici 6 stays on its own line.
   "undici@>=7.0.0 <7.30.1": 7.30.1
   # One zod 4 for every package: the direct dependency is 4.6.7.

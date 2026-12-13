@@ -168,6 +168,18 @@ describe("the upload route", () => {
     expect((await post({ ...upload, mode: "install" })).status).toBe(422);
   });
 
+  // The source depth belongs to the review. Installation writes SKILL.md at the skill root.
+  it.each([8, 10, 16])("installs a reviewed extension document under %i source folders", async depth => {
+    const { post } = setup();
+    const path = "folder/".repeat(depth) + "SKILL.md";
+    const files = [{ path, data: file("notes", skillMd("notes")).data }];
+    const upload = { extension: true, files: [{ name: "demo", files }] };
+    const preview = await post({ ...upload, mode: "preview" });
+    expect(preview.body).toMatchObject({ ok: true, items: [{ skills: [{ path, text: skillMd("notes") }] }] });
+    expect((await post({ ...upload, mode: "install" })).status).toBe(201);
+    expect(listSkills(BOT)).toMatchObject([{ name: "notes", enabled: true }]);
+  });
+
   it("explains the extension document limit independently of ordinary uploads", async () => {
     const { post } = setup();
     const files = Array.from({ length: 201 }, (_, i) => ({ path: i + "/SKILL.md", data: "" }));

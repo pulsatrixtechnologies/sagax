@@ -1,12 +1,7 @@
-// Memory inside My profile (#6183, lot L11 of #6129): the views `memory` (Notes) and `memory-note` (one note's page)
-// of the approved mock-up, version 12, drawn in the profile's frame with the shared page blocks. It reads the same
-// state as Tools > Memory (useMemoryManagerState.ts): the same sources, the person's own memory and what they may
-// already read, nothing more. The sources rail became the "All notes ▾" chip, the list's toolbar went into the page's
-// toolbar and its "⋯", and one click on a note opens its page: the side preview is gone (D-20261202-022).
-// Map, Tags and Quality open today's views under the same title row and toolbar until their own lot (L12). The create
-// and move forms, the collections and the import window are today's, opened from the menus.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Loader2 } from "lucide-react";
+// The profile opens on the person's records. Notes, Map, Tags and Quality share the original
+// navigation, forms and note reader, including direct links to individual notes.
+import { Activity, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { useStoreSelector } from "@/state/store-selector";
@@ -16,6 +11,7 @@ import { fetchCollections, MemoryCollections } from "./MemoryCollections";
 import { MemoryCreateForm, MemoryMoveForm } from "./MemoryForms";
 import { MemoryImportDialog } from "./MemoryImportDialog";
 import { MemoryMapView } from "./MemoryMapView";
+import { MemoryOpening } from "./MemoryOpening";
 import { MemoryProfileHeader } from "./MemoryProfileHeader";
 import { MemoryProfileNote } from "./MemoryProfileNote";
 import { MemoryProfileNotes } from "./MemoryProfileNotes";
@@ -32,8 +28,38 @@ function frameScroller(from: HTMLElement | null): HTMLElement | null {
 
 export function MemoryProfilePage() {
   const nav = useMemoryProfileNav();
+  const owner = useStoreSelector((state) => state.config?.viewer?.principalId);
+  const [classic, setClassic] = useState<"views" | "switcher" | null>(() => nav.onNote || nav.view !== "notes" ? "views" : null);
+  const opening = !classic && nav.view === "notes";
+  const frame = useRef<HTMLDivElement>(null);
+  const savedTop = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const scroller = frameScroller(frame.current);
+    if (!scroller || savedTop.current === undefined) return;
+    scroller.scrollTop = nav.onNote ? 0 : savedTop.current;
+    if (!nav.onNote) savedTop.current = undefined;
+  }, [nav.onNote]);
+
+  // Suspend the opening page's shortcuts, back handler and requests while the reader owns the frame.
+  return (
+    <div ref={frame} className="contents" onClickCapture={(event) => {
+      if (opening && !nav.onNote && (event.target as Element).closest("[data-card-row-open]")) savedTop.current = frameScroller(frame.current)?.scrollTop;
+    }}>
+      {opening && (
+        <Activity mode={nav.onNote ? "hidden" : "visible"}>
+          <MemoryOpening key={owner} onView={(view, switcher) => { setClassic(switcher ? "switcher" : "views"); nav.setView(view); }} />
+        </Activity>
+      )}
+      {(!opening || nav.onNote) && (
+        <MemoryViews nav={nav} startWithSwitcher={classic === "switcher"} onHome={() => { setClassic(null); nav.setView("notes"); nav.setScreen({ kind: "list" }); }} />
+      )}
+    </div>
+  );
+}
+
+function MemoryViews({ nav, startWithSwitcher, onHome }: { nav: ReturnType<typeof useMemoryProfileNav>; startWithSwitcher: boolean; onHome: () => void }) {
   // Cmd+O from a note's page: the switcher is under the chip of the Notes toolbar, so the list shows first
-  const memory = useMemoryManagerState({ nav, onSwitcher: () => { if (nav.onNote) nav.setScreen({ kind: "list" }); } });
+  const memory = useMemoryManagerState({ nav, startWithSwitcher, onSwitcher: () => { if (nav.onNote) nav.setScreen({ kind: "list" }); } });
   const {
     view, place, screen, setScreen, note, noteEntry, busy, loading, lookup, openNote, openKey, goPlace, targets, pxSource,
     scopeRows, scopeTiers, bodies, scopeReview, mapFocus, startCreate, stats, vocabulary, openTag, quality, active, writes, scopeJournal, botSources,
@@ -106,6 +132,11 @@ export function MemoryProfilePage() {
 
   return (
     <div ref={root} className="flex min-w-0 flex-col" data-memory-manager-page="" data-memory-profile={onNote ? "note" : view} onKeyDown={onKeyDown} onClickCapture={rememberScroll}>
+      {!onNote && screen.kind === "list" && (
+        <button type="button" data-memory-home="" className={`${MEMORY_QUIET_BUTTON} mt-4 self-start`} onClick={onHome}>
+          <ArrowLeft size={14} />{t("memoryManager.records.home")}
+        </button>
+      )}
       {/* Keep the Notes state while a tab, form or note is open. */}
       <div hidden={!listShown || onNote || place.kind === "collections"} data-memory-notes="">
         <MemoryProfileNotes key={JSON.stringify(place)} memory={memory} onNewCollection={newCollection} />

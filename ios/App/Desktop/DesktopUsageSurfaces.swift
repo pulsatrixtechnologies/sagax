@@ -473,7 +473,7 @@ struct DesktopMyPlansCard: View {
                     }
                 }
             if let span = PlanUsageRules.resetSpan(window.resetsAt, now: now) {
-                Text(verbatim: used >= 100 ? DesktopUsageCopy.resets(span) : DesktopUsageCopy.resets(span))
+                Text(verbatim: DesktopUsageCopy.resets(span))
                     .font(theme.font(12))
                     .foregroundStyle(theme.inkSecondary)
                     .padding(.top, 6)
@@ -514,7 +514,12 @@ struct DesktopUsageBreakdownCard: View {
     @EnvironmentObject private var session: Session
     @State private var usage: PersonalUsage?
     @State private var engines: UsageHistory?
+    @State private var loading = true
     @State private var segment = "provider"
+
+    private var loadError: some View {
+        DesktopText("Your usage could not be loaded. Try again later.", color: \.danger)
+    }
 
     private var groups: [UsageGroup] {
         let source: [UsageGroup]
@@ -529,16 +534,24 @@ struct DesktopUsageBreakdownCard: View {
     var body: some View {
         DesktopSettingsGroup(Text(verbatim: AppStrings.localized("Your bots' usage")), identifier: "usage-breakdown") {
             VStack(alignment: .leading, spacing: 16) {
-                header
-                if groups.isEmpty {
-                    Text(verbatim: AppStrings.localized("Nothing this month."))
-                        .font(theme.font(13))
-                        .foregroundStyle(theme.inkSecondary)
+                if loading {
+                    ProgressView()
+                } else if usage == nil {
+                    loadError
                 } else {
-                    shareBar
-                    tiles
+                    header
+                    if segment == "provider" && engines == nil {
+                        loadError
+                    } else if groups.isEmpty {
+                        Text(verbatim: AppStrings.localized("Nothing this month."))
+                            .font(theme.font(13))
+                            .foregroundStyle(theme.inkSecondary)
+                    } else {
+                        shareBar
+                        tiles
+                    }
+                    if let usage { chart(usage) }
                 }
-                if let usage { chart(usage) }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -651,11 +664,15 @@ struct DesktopUsageBreakdownCard: View {
     }
 
     private func load() async {
-        guard let client = session.settingsClient else { return }
-        usage = try? await client.personalUsage()
-        let month = PersonalUsagePeriods().month
-        engines = try? await client.usageSummary(range: month, groupBy: .engine)
-        if engines?.groups.isEmpty != false { segment = "bot" }
+        loading = true
+        let client = session.settingsClient
+        let summary = try? await client?.personalUsage()
+        let providers = try? await client?.usageSummary(range: PersonalUsagePeriods().month, groupBy: .engine)
+        guard !Task.isCancelled else { return }
+        usage = summary
+        engines = providers
+        if providers?.groups.isEmpty == true { segment = "bot" }
+        loading = false
     }
 
     static func dayLabel(_ key: String, year: Bool = false) -> String {

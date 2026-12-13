@@ -338,8 +338,11 @@ final class DesktopShellModel: ObservableObject {
         planReport = report
         accountUsagePercent = PlanUsageRules.accountMenuPercent(report)
         accountUsageWindow = PlanUsageRules.menuWindow(report)
-        if let usage = try? await client.personalUsage() {
+        do {
+            let usage = try await client.personalUsage()
             accountMonthCost = DesktopUsageCopy.money(usage.cost)
+        } catch {
+            accountMonthCost = AppStrings.localized("Couldn't load")
         }
     }
 

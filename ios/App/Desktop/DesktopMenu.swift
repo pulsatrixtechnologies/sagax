@@ -152,6 +152,11 @@ struct DesktopMenuPanel: View {
         .onValueChange(of: expandSubmenu) { openSubmenuId = $0 }
     }
 
+    @MainActor private func select(_ perform: @MainActor () -> Void) {
+        dismiss()
+        perform()
+    }
+
     @ViewBuilder
     private func row(_ entry: DesktopMenuEntry) -> some View {
         switch entry.kind {
@@ -164,8 +169,7 @@ struct DesktopMenuPanel: View {
                 .padding(.bottom, style.dividerHeight - 4.5)
         case let .action(perform):
             Button {
-                dismiss()
-                perform()
+                select(perform)
             } label: {
                 label(entry, chevron: false)
                     .frame(minHeight: minimumRowHeight)
@@ -205,8 +209,7 @@ struct DesktopMenuPanel: View {
     private func usageOrFlyout(_ entry: DesktopMenuEntry, _ children: [DesktopMenuEntry]) -> some View {
         if entry.id == "usage" {
             DesktopUsageMenuGate(fallback: AnyView(submenuFlyout(children))) {
-                dismiss()
-                if case let .action(perform) = children.first?.kind { perform() }
+                if case let .action(perform) = children.first?.kind { select(perform) }
             }
         } else {
             submenuFlyout(children)
@@ -218,8 +221,7 @@ struct DesktopMenuPanel: View {
             ForEach(children) { child in
                 if case let .action(perform) = child.kind {
                     Button {
-                        dismiss()
-                        perform()
+                        select(perform)
                     } label: {
                         label(child, chevron: false)
                     }

@@ -778,12 +778,6 @@ struct DesktopDecisionModelSettings: View {
 
 // MARK: - Usage
 
-/// Usage (#518, `UsageSection.tsx`): the signed-in person's own usage.
-/// Cost (this month, its trend, the last 30 days) on top, then Plan (only
-/// connected providers, absent when none, 2026-10-15), then a folded
-/// breakdown by bot and by model, all from `GET /api/usage?mine=1`. The
-/// installation's spend limit, other people and the history by person are
-/// Sagax Business's.
 struct DesktopUsageSettings: View {
     var body: some View {
         // UsageSection.tsx: My plans, Your bots' usage, then Detail.
@@ -793,84 +787,6 @@ struct DesktopUsageSettings: View {
             DesktopUsageBreakdownCard()
             DesktopUsageDetailCard()
         }
-    }
-}
-
-/// Spending limit (SpendCapCard): the person's own monthly limit; a reached
-/// limit stops new turns until it is raised. Hidden where the server does
-/// not know the route.
-struct DesktopSpendCapGroup: View {
-    @Environment(\.desktopTheme) private var theme
-    @EnvironmentObject private var session: Session
-    @Binding var data: PersonalSpendCap?
-    @State private var text = ""
-    @State private var busy = false
-    @State private var failed: String?
-    @State private var confirmRemove = false
-
-    var body: some View {
-        Group {
-            if let data, data.supported {
-                let parsed = PersonalSpendCap.parse(text, minUsd: data.minUsd)
-                DesktopSettingsGroup(Text("Spending limit"), identifier: "spendCap") {
-                    DesktopDescribedRow(Text("Monthly limit (USD)"), description: description(data), identifier: "cap-state") {
-                        if data.cap != nil {
-                            Button(confirmRemove ? "Confirm removal" : "Remove limit") {
-                                if confirmRemove { Task { await save(nil) } } else { confirmRemove = true }
-                            }
-                            .buttonStyle(DesktopPillButtonStyle())
-                            .disabled(busy)
-                        }
-                    }
-                    HStack(spacing: 8) {
-                        TextField(text: $text, prompt: Text(data.cap == nil ? "e.g. 50" : "New limit").foregroundColor(theme.inkSecondary)) { Text("Monthly limit (USD)") }
-                            .font(theme.font(13))
-                            .keyboardType(.decimalPad)
-                            .padding(.horizontal, 10)
-                            .frame(width: 160, height: 32)
-                            .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
-                            .accessibilityIdentifier("desktop-settings.spend-cap")
-                        Button(data.cap == nil ? "Set limit" : "Change limit") { if let parsed { Task { await save(parsed) } } }
-                            .buttonStyle(DesktopPillButtonStyle(primary: true))
-                            .disabled(busy || parsed == nil)
-                            .accessibilityIdentifier("desktop-settings.spend-cap-save")
-                    }
-                    .padding(.horizontal, 14).padding(.bottom, 10)
-                    if !text.isEmpty && parsed == nil {
-                        DesktopText(verbatim: String(format: AppStrings.localized("Enter an amount of %@ or more, like 25 or 25.50."), PersonalUsageModel.cost(data.minUsd)), size: 12, line: 16, color: \.danger)
-                            .padding(.horizontal, 14).padding(.bottom, 10)
-                    }
-                    if let failed {
-                        DesktopText(verbatim: failed, size: 12, line: 16, color: \.danger).padding(.horizontal, 14).padding(.bottom, 10)
-                    }
-                    DesktopText(Text("Counts every bot turn and voice request on this computer this month (voice is estimated). The limit stops the next turn; a turn already running can finish and go past it. You are notified at 80% and at the limit."),
-                                size: 12, line: 16, color: \.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14).padding(.bottom, 10)
-                }
-            }
-        }
-    }
-
-    private func description(_ data: PersonalSpendCap) -> Text {
-        guard let cap = data.cap else { return Text("No limit is set. Your bots spend freely.") }
-        let line = DesktopSettingsSummary.spend(cap.spentUsd, of: cap.monthlyUsd)
-        let state = cap.exceeded ? AppStrings.localized("Limit reached: the next turns are refused until you raise it.")
-            : cap.warn ? AppStrings.localized("Nearing the limit") : AppStrings.localized("Within the limit")
-        return Text(verbatim: line + "\n" + state)
-    }
-
-    private func save(_ value: Double?) async {
-        guard let client = session.settingsClient else { return }
-        busy = true
-        failed = nil
-        confirmRemove = false
-        defer { busy = false }
-        do {
-            data = try await client.setSpendCap(value)
-            text = ""
-        } catch { failed = error.localizedDescription }
     }
 }
 
@@ -947,76 +863,6 @@ struct DesktopUsageTraces: View {
         let month = PersonalUsagePeriods().month
         do { list = try await client.myUsageTraces(from: month.from, to: month.to, limit: pageSize, offset: offset); failed = false }
         catch { failed = true }
-    }
-}
-
-/// One list of the breakdown: the top five, then Show all.
-struct DesktopUsageGroupList: View {
-    @Environment(\.desktopTheme) private var theme
-    let title: Text
-    let groups: [UsageGroup]
-    let kind: String
-    @State private var all = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            DesktopText(title, size: 12, weight: .medium, color: \.inkSecondary)
-            if groups.isEmpty {
-                DesktopText("Nothing this month.", color: \.inkSecondary)
-            }
-            ForEach(all ? groups : Array(groups.prefix(5))) { group in
-                HStack(spacing: 12) {
-                    DesktopText(verbatim: group.label).lineLimit(1)
-                    Spacer(minLength: 0)
-                    DesktopText(Text("\(group.turns) turns"), color: \.inkSecondary).monospacedDigit()
-                    DesktopText(verbatim: group.costUsd.map(PersonalUsageModel.cost) ?? "·")
-                        .monospacedDigit()
-                        .frame(width: 80, alignment: .trailing)
-                }
-                .padding(.vertical, 6)
-                .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) }
-                .accessibilityIdentifier("desktop-settings.usage-\(kind).\(group.key)")
-            }
-            if groups.count > 5 {
-                Button(all ? "Show less" : "Show all (\(groups.count))") { all.toggle() }
-                    .font(theme.font(12.5))
-                    .foregroundStyle(theme.accent)
-                    .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-/// Per bot: name, turns, tokens, cost (`UsageSection`).
-struct DesktopUsageTable: View {
-    @Environment(\.desktopTheme) private var theme
-    let rows: [BotUsageRow]
-
-    var body: some View {
-        let total = UsageByBot.total(rows)
-        VStack(spacing: 0) {
-            line(Text("Bot"), Text("Turns"), Text("Tokens"), Text("Cost"), header: true)
-            ForEach(rows) { row in
-                line(Text(verbatim: row.bot.name), Text(verbatim: "\(row.usage.turns)"),
-                     Text(verbatim: BotUsageTotal.formatTokens(row.usage.headlineTokens)),
-                     Text(verbatim: row.usage.hasCost ? BotUsageTotal.formatUsd(row.usage.costUsd ?? 0) : "—"))
-            }
-            line(Text("All bots"), Text(verbatim: "\(total.turns)"), Text(verbatim: BotUsageTotal.formatTokens(total.headlineTokens)),
-                 Text(verbatim: total.hasCost ? BotUsageTotal.formatUsd(total.costUsd ?? 0) : "—"), bold: true)
-        }
-    }
-
-    private func line(_ name: Text, _ turns: Text, _ tokens: Text, _ cost: Text, header: Bool = false, bold: Bool = false) -> some View {
-        let color: KeyPath<DesktopTheme, Color> = header ? \.inkSecondary : \.ink
-        let weight: Font.Weight = bold ? .medium : .regular
-        return HStack {
-            DesktopText(name, size: header ? 12 : 13, weight: weight, color: color).frame(maxWidth: .infinity, alignment: .leading)
-            DesktopText(turns, size: header ? 12 : 13, weight: weight, color: color).frame(width: 70, alignment: .trailing)
-            DesktopText(tokens, size: header ? 12 : 13, weight: weight, color: color).frame(width: 90, alignment: .trailing)
-            DesktopText(cost, size: header ? 12 : 13, weight: weight, color: color).frame(width: 80, alignment: .trailing)
-        }
-        .padding(.vertical, 6)
-        .overlay(alignment: .top) { if !header { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1) } }
     }
 }
 

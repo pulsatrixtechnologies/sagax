@@ -79,6 +79,10 @@ function daysOf(from: string, to: string): string[] {
  * between the two captures. Day rows follow the requested days; the headline
  * stays 112 turns, the sum of the tiles. */
 export function parityMeUsage(groupBy: string, from: string, to: string, fromIso: string, toIso: string) {
+  const bots = [
+    { botId: "ara", botName: "Ara", turns: 80, hours: 2, cost: 0.9 },
+    { botId: "helix", botName: "Helix", turns: 32, hours: 0.8, cost: 0.35 },
+  ];
   let groups;
   if (groupBy === "day") {
     groups = daysOf(from, to).map((day, index) => group(`day:${day}`, day, DAY_TURNS[index % DAY_TURNS.length]!));
@@ -87,7 +91,7 @@ export function parityMeUsage(groupBy: string, from: string, to: string, fromIso
   } else if (groupBy === "engine") {
     groups = [group("engine:claude", "Claude", 80, 0.9), group("engine:codex", "ChatGPT plan", 32, 0.35)];
   } else {
-    groups = [group("bot:ara", "Ara", 80, 0.9), group("bot:helix", "Helix", 32, 0.35)];
+    groups = bots.map(({ botId, botName, turns, cost }) => group(`bot:${botId}`, botName, turns, cost));
   }
   return {
     from: fromIso,
@@ -95,8 +99,8 @@ export function parityMeUsage(groupBy: string, from: string, to: string, fromIso
     groupBy,
     groups,
     total: group("total", "Total", 112, 1.25),
-    billing: { currency: "USD" },
-    hours: 0,
-    botShares: [],
+    hoursSaved: bots.reduce((sum, bot) => sum + bot.hours, 0),
+    turnsByBot: bots.map(({ botId, botName, turns }) => ({ botId, botName, turns })),
+    hoursByBot: bots.map(({ hours }) => hours),
   };
 }

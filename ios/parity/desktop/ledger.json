@@ -4680,7 +4680,7 @@
     "lib/usage-notices.ts"
    ],
    "swift": [
-    "Desktop/DesktopPlanUsage.swift"
+    "Desktop/DesktopUsageSurfaces.swift"
    ],
    "verdict": "PARTIAL",
    "lot": "L9",
@@ -10806,7 +10806,7 @@
     "M/PlanUsage.tsx"
    ],
    "swift": [
-    "D/DesktopPlanUsage.swift"
+    "D/DesktopUsageSurfaces.swift"
    ],
    "verdict": "PARTIAL",
    "lot": "L5",
@@ -10814,7 +10814,7 @@
     "L9"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "iPad group is \"Plan\" and shows \"% left\" (`DesktopPlanUsage.swift` L124). Mac now shows \"% used\" and a session label (\"{hours}-hour session\")."
+   "note": "L9: My plans shows percent used for the week and session. Both meters use the same reset clock at the limit."
   },
   {
    "id": "ST-122",

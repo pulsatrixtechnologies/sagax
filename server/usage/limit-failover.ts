@@ -473,20 +473,26 @@ export class LimitFailoverStore {
     const earlier = this.state.failovers.find((row) => row.threadId === failover.threadId && row.botId === failover.botId);
     // The later reset wins, and with it whether that time is only Sagax's estimate.
     const later = earlier && earlier.resetsAt > failover.resetsAt ? earlier : failover;
-    const { estimated: _estimated, modelOnly: _modelOnly, skippedModels: _skipped, ...moved } = failover;
+    const { estimated: _estimated, modelOnly: _modelOnly, skippedModels: _skipped, scope: _scope, payer: _payer, ...moved } = failover;
     const skipped = [...new Set([
       ...(earlier?.skippedModels ?? []),
       ...(failover.skippedModels ?? []),
       ...(earlier ? [earlier.from.model, earlier.to.model, failover.from.model] : [failover.from.model]),
     ])];
     const withSkipped = skipped.length ? { skippedModels: skipped } : {};
-    const payer = failover.payer ?? earlier?.payer;
+    // A second move stays on the clock of the engine the thread started on.
+    // The stand-in's payer and scope are a different plan, and a record that
+    // names neither must not drop the clock the first move stored.
+    const chain = earlier !== undefined && earlier.to.instanceId === failover.from.instanceId && earlier.to.model === failover.from.model;
+    const payer = chain ? (earlier.payer ?? failover.payer) : (failover.payer ?? earlier?.payer);
+    const scope = chain ? earlier.scope : failover.scope;
     const withPayer = payer ? { payer } : {};
-    const kept = earlier && earlier.to.instanceId === failover.from.instanceId && earlier.to.model === failover.from.model
+    const withScope = scope ? { scope } : {};
+    const kept = chain
       ? {
         ...moved, from: earlier.from, resetsAt: later.resetsAt, ...(later.estimated ? { estimated: true as const } : {}),
         ...(earlier.modelOnly ? { modelOnly: true as const } : {}),
-        ...withSkipped, ...withPayer,
+        ...withSkipped, ...withPayer, ...withScope,
       } : { ...failover, ...withSkipped, ...withPayer };
     this.state.failovers = [...this.state.failovers.filter((row) => row.threadId !== failover.threadId), kept].slice(-MAX_ROWS);
     this.save();

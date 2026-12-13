@@ -1683,6 +1683,66 @@ describe("a turn whose backup standing in for the conversation's own engine is r
     expect(due(backupFirst)).toEqual(["m1"]);
   });
 
+  // A routine always returns to the engine the thread started on, so it does
+  // not follow whichever plan resets first. The clock stored beside that
+  // return is the home engine's. The shared plan resets in two hours and the
+  // personal backup in four: releasing the shared clock early makes the one
+  // routine due, and the personal block stays. The other order still waits
+  // on the home engine; only that home clock starts it.
+  it("schedules a routine on the home engine with that engine's clock, in either order", async () => {
+    const member = "ada";
+    const shared = "server";
+    const personal = "person:ada";
+    const limitIn = (hours: number) => `You've hit your usage limit. Try again in ${hours} hours.`;
+    const spent = async (homeHours: number, backupHours: number) => {
+      const w = world({ allowed: ["claude", "codex"] });
+      const note = (selection: ModelSelection, scope: string) => w.host.noteDispatch("thread", {
+        botId: "bot", engine: { instanceId: selection.instanceId, driverKind: DRIVERS[selection.instanceId]! },
+        selection, payer: member, scope, at: w.clock.now,
+      });
+      w.state.request = undefined;
+      note(A, shared);
+      expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: limitIn(homeHours), routineRun: { id: "run-1", routineId: "routine" } })).toBe(true);
+      await w.host.idle();
+      expect(w.state.selection).toEqual(B);
+      note(B, personal);
+      expect(w.host.turnFailed({ threadId: "thread", turnId: "turn-2", cause: limitIn(backupHours), routineRun: { id: "run-2", routineId: "routine" } })).toBe(true);
+      await w.host.idle();
+      return w;
+    };
+    const due = (w: ReturnType<typeof world>) => w.store.takeDue().map((row) => row.kind === "routine" ? row.routineId : row.messageId);
+
+    const homeFirst = await spent(2, 4);
+    const homeUntil = homeFirst.store.blockedUntil(member, "claude");
+    const personalUntil = homeFirst.store.blockedUntil(member, "codex");
+    expect(homeUntil).toBe(homeFirst.clock.now + 2 * HOUR);
+    expect(personalUntil).toBe(homeFirst.clock.now + 4 * HOUR);
+    expect(homeFirst.store.failover("bot", "thread")).toMatchObject({ from: A, payer: member, scope: shared });
+    expect(homeFirst.store.resumes()).toEqual([expect.objectContaining({
+      kind: "routine", routineId: "routine", engine: "claude", payer: member, scope: shared, at: homeUntil! + homeFirst.store.afterResetMs,
+    })]);
+    expect(homeFirst.store.recoverHold("claude", homeUntil!, shared)).toBe(2);
+    expect(homeFirst.store.blockedUntil(member, "claude")).toBeNull();
+    expect(homeFirst.store.blockedUntil(member, "codex")).toBe(personalUntil);
+    expect(due(homeFirst)).toEqual(["routine"]);
+
+    const backupFirst = await spent(4, 2);
+    const backupUntil = backupFirst.store.blockedUntil(member, "codex");
+    const orgUntil = backupFirst.store.blockedUntil(member, "claude");
+    expect(backupUntil).toBe(backupFirst.clock.now + 2 * HOUR);
+    expect(orgUntil).toBe(backupFirst.clock.now + 4 * HOUR);
+    expect(backupFirst.store.resumes()).toEqual([expect.objectContaining({
+      kind: "routine", routineId: "routine", engine: "claude", payer: member, scope: shared, at: orgUntil! + backupFirst.store.afterResetMs,
+    })]);
+    expect(backupFirst.store.recoverHold("codex", backupUntil!, member)).toBe(0);
+    expect(due(backupFirst)).toEqual([]);
+    expect(backupFirst.store.blockedUntil(member, "claude")).toBe(orgUntil);
+    expect(backupFirst.store.resumes().map((row) => row.kind === "routine" ? row.routineId : row.messageId)).toEqual(["routine"]);
+    expect(backupFirst.store.recoverHold("claude", orgUntil!, shared)).toBe(2);
+    expect(backupFirst.store.blockedUntil(member, "claude")).toBeNull();
+    expect(due(backupFirst)).toEqual(["routine"]);
+  });
+
   it("says the conversation's own engine gave no reset time when its return is only Sagax's estimate", async () => {
     const switching = world();
     await onStandIn(switching, { first: "You've hit your usage limit." });

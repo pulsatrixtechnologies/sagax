@@ -13694,6 +13694,7 @@ const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot
   workFolderFor: (bot) => userSandbox ? { workFolder: sandboxBotFolders.peekFolderFor(bot.id, bot.name) } : {},
   isOrganization: () => IDENTITY.kind === "perspicax",
   defaultTurnPayerFor,
+  picturesAccepted: (bot) => autoPickForTurn.pictures.conversation(bot),
 });
 /** The tools a turn may use: its bot's selection, narrowed by its
  * conversation's own (a host product's helper conversation, the member
@@ -37323,7 +37324,7 @@ ROUTES.push(createBotsMutateRoutes({
   autoEnginesFor,
   autoModelRecord,
   autoPayerKey,
-  autoPickForTurn,
+  autoPickForTurn, autoCatalogLookup,
   autoRefusalsFor,
   orgEngineInput, refusalAccount, turnSlotFor,
   botEditsNeedOwner,

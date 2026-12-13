@@ -10,7 +10,7 @@ function publicBot(bot: NonNullable<ReturnType<typeof store.bot>>, viewer?: Appr
   return {
     ...wireBot(bot),
     ...(viewer ? host.messagePage(bot.threadId, DEFAULT_PAGE, null, viewer) : host.transcriptPage(bot.threadId, DEFAULT_PAGE)),
-    tasks: host.listedTasks(bot.threadId, host.store.tasks(bot.id)).map((task) => host.wireTask(task, bot.modelSelection, coordinated))
+    tasks: host.listedTasks(bot.threadId, host.store.tasks(bot.id)).map((task) => host.wireTask(task, bot.modelSelection, coordinated, bot))
   };
 
 }

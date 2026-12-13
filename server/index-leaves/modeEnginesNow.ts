@@ -13,12 +13,12 @@
  *   new choice (D-20261126-018, #5417 / #5351). */
 export type Host = Record<string, any>;
 
-export function modeEnginesNow(host: Host, bot: Host, speaker: unknown, guestConfined = false): {
+export function modeEnginesNow(host: Host, bot: Host, speaker: unknown, guestConfined = false, cachedOnly = false): {
   payer: string; refused: Array<{ instanceId: string; model: string }>; offered: Host[]; open: Host[]; engines: Host[]; allLimited: boolean; modeEngines: Host[]; modeOpen: Host[];
 } {
   const payer = host.autoPayerKey(bot, speaker);
   const refused = host.autoRefusalsFor?.(payer) ?? [];
-  const offered: Host[] = host.autoEnginesFor?.(bot, speaker, guestConfined) ?? [];
+  const offered: Host[] = host.autoEnginesFor?.(bot, speaker, guestConfined, undefined, false, cachedOnly) ?? [];
   const limited: Set<string> = host.limitFailover?.autoExcluded?.(payer, offered, "report") ?? new Set<string>();
   const open = offered.filter((engine) => !limited.has(engine.instanceId));
   const engines = open.length ? open : offered;

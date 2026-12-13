@@ -21,7 +21,6 @@ export async function adoptWhenReady({
   poll = pollServerIdentity,
   authorize = authorizeDesktopServerBoot,
   log = () => {},
-  onChildReadable = () => {},
 }) {
   const isOver = () => !isCurrent(proc) || isShuttingDown();
   let late;
@@ -46,7 +45,6 @@ export async function adoptWhenReady({
       capability,
       isCurrent,
       shuttingDown: isShuttingDown,
-      onChildReadable,
     });
     // adopt() only takes a child it still owns; a false answer means someone
     // else took it meanwhile and that caller handles the outcome.

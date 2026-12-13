@@ -66,7 +66,6 @@ export function createPromptStartTurn(host: StartTurnHost) {
     isLocalModelId,
     lightenColdPrompt,
     limitFailover,
-    limitScopeFor,
     localVmMode,
     longCommandsPrompt,
     markWorkspaceUse,
@@ -398,21 +397,17 @@ export function createPromptStartTurn(host: StartTurnHost) {
       });
     }
     runningTurnEngines.set(state.threadId, state.instance);
-    if (!state.warmOnly) {
-      const payer = autoPayerKey(state.bot, state.speaker);
-      const scope = limitScopeFor(payer, state.instance.instanceId);
-      limitFailover.noteDispatch(state.threadId, {
-        botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
-        payer, ...(scope ? { scope } : {}), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
-        // A `host::model` row, or an engine pointed at a server on this network
-        // ("Another server"): neither has a usage limit, so its 429 is a busy
-        // queue and the failover must never put the person's message off (#5933).
-        ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
-        ...(state.fastDetour ? { detour: true as const } : {}),
-        ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
-        ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
-      });
-    }
+    if (!state.warmOnly) limitFailover.noteDispatch(state.threadId, {
+      botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
+      payer: autoPayerKey(state.bot, state.speaker), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
+      // A `host::model` row, or an engine pointed at a server on this network
+      // ("Another server"): neither has a usage limit, so its 429 is a busy
+      // queue and the failover must never put the person's message off (#5933).
+      ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
+      ...(state.fastDetour ? { detour: true as const } : {}),
+      ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
+      ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
+    });
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,
     // decide again from what is actually sent — except on a continuation

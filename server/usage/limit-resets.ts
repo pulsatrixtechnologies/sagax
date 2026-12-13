@@ -10,8 +10,6 @@ import { claudeHasExtraUsageRoom, loadPlanUsage, type PlanAccount, type PlanProv
 
 /** How often a waiting limit-reset automation checks usage again, and how fresh a shown limit must be. */
 export const LIMIT_POLL_MS = 5 * 60_000;
-/** Check again, and a turn that would wait out a remembered limit, read usage at most this often. */
-export const LIMIT_RECHECK_MS = 30_000;
 /** A refusal's reset is kept a little past its time, so a run due right then still finds it. */
 const REFUSAL_GRACE_MS = 10 * 60_000;
 const SOON_AFTER_REFUSAL_MS = 5_000;
@@ -54,14 +52,14 @@ export function engineLimitsFromUsage(row: PlanProviderRow): EngineLimit[] {
 /** How far apart a refusal's reset and its window's own reset can be: a refusal names its minute, usage the second. */
 const SAME_RESET_MS = 5 * 60_000;
 
-/** A refusal's hold that fresh usage shows is over (upstream #5199): no window at its limit, and none near its limit
- * that resets with this hold or names no reset. A window emptied early does not keep the hold, even when it still
- * names the old reset. Every new turn goes to another AI while the engine is held, so no turn could
- * end the hold. If the engine still refuses on a limit these windows do not show, that refusal holds it again. */
+/** A refusal's hold that fresh usage shows is over (upstream #5199): no window at its limit and none resetting at the
+ * hold's time, so the window that refused is gone (a plan upgrade, a reset moved early or done outside the app). Every
+ * new turn goes to another AI while the engine is held, so no turn could end the hold. If the engine still refuses on a
+ * limit these windows do not show, that refusal holds it again. */
 function holdGone(row: PlanProviderRow, limit: EngineLimit, held: number | undefined): boolean {
   if (held === undefined || limit.blocked || limit.usedPercent === null || limit.usedPercent >= 100) return false;
   const windows = [windowLine("5-hour", row.fiveHour), windowLine("weekly", row.weekly)];
-  return windows.every((line) => line === null || line.used < NEAR_LIMIT_PERCENT || (line.resetsAt !== null && Math.abs(line.resetsAt - held) > SAME_RESET_MS));
+  return windows.every((line) => line === null || (line.resetsAt !== null && Math.abs(line.resetsAt - held) > SAME_RESET_MS));
 }
 
 const PRODUCT_NAMES: Record<string, string> = { claudeAgent: "Claude", codex: "Codex", grokAgent: "Grok" };
@@ -97,9 +95,8 @@ export interface LimitClockOptions {
   onUsage?: (report: PlanUsageReport) => void;
   /** Fresh usage showed this engine's refusal is over before the reset it
    * named (`heldUntil`): a conversation waiting on that reset can go back
-   * at its next turn instead. `scope` is the clock whose hold ended, so
-   * another payer waiting on the same engine is left where it is. */
-  onHoldReleased?: (engine: string, heldUntil: number, scope?: string) => void;
+   * at its next turn instead. */
+  onHoldReleased?: (engine: string, heldUntil: number) => void;
   now?: () => number;
   /** Where the refusals held now are kept, with the time each began, so a restart does not end a hold. Absent: memory only. */
   file?: string;
@@ -124,10 +121,6 @@ export class LimitResetClock {
   private readonly refusals = new Map<string, number>();
   /** When each refusal held now began; saved with it, so a restart keeps the hold and its start. */
   private readonly heldAt = new Map<string, number>();
-  /** The reset of each hold a usage read ended. A later refusal of that same reset is a meter that missed the limit. */
-  private readonly endedByUsage = new Map<string, number>();
-  /** Refused again for the same reset after usage ended it: usage does not end that hold a second time. */
-  private readonly usageMisses = new Set<string>();
   private checkedAt = 0;
   private loading: Promise<void> | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -188,10 +181,6 @@ export class LimitResetClock {
     const at = this.now();
     for (const id of this.sameLogin(engine)) {
       if (this.refusals.get(id) === resetsAt) continue;
-      const ended = this.endedByUsage.get(id);
-      this.endedByUsage.delete(id);
-      if (ended !== undefined && Math.abs(ended - resetsAt) <= SAME_RESET_MS) this.usageMisses.add(id);
-      else this.usageMisses.delete(id);
       this.refusals.set(id, resetsAt);
       this.heldAt.set(id, at);
       changed = true;
@@ -214,24 +203,18 @@ export class LimitResetClock {
   noteSuccess(engine: string | undefined): void {
     if (!engine) return;
     let changed = false;
-    const ended: Array<[string, number]> = [];
+    let released = false;
     for (const id of this.sameLogin(engine)) {
-      const heldUntil = this.refusals.get(id);
       this.heldAt.delete(id);
-      this.usageMisses.delete(id);
-      if (heldUntil !== undefined && this.refusals.delete(id)) {
-        changed = true;
-        ended.push([id, heldUntil]);
-      }
+      if (this.refusals.delete(id)) changed = released = true;
       const usage = this.usage.get(id);
       if (usage?.blocked === true) {
         this.usage.set(id, { ...usage, blocked: false });
         changed = true;
       }
     }
-    if (ended.length) this.saveHolds();
+    if (released) this.saveHolds();
     if (changed) this.options.onChange?.();
-    for (const [id, heldUntil] of ended) this.options.onHoldReleased?.(id, heldUntil);
   }
 
   noteUsage(report: PlanUsageReport): void {
@@ -245,12 +228,10 @@ export class LimitResetClock {
       for (const limit of limits) {
         next.set(limit.engine, limit);
         // upstream #5199: a reading taken after the hold began that shows room ends it.
-        if (fetchedAt >= (this.heldAt.get(limit.engine) ?? 0) && !this.usageMisses.has(limit.engine) && holdGone(row, limit, this.refusals.get(limit.engine))) {
+        if (fetchedAt >= (this.heldAt.get(limit.engine) ?? 0) && holdGone(row, limit, this.refusals.get(limit.engine))) {
           const heldUntil = this.refusals.get(limit.engine);
           this.refusals.delete(limit.engine);
           this.heldAt.delete(limit.engine);
-          this.usageMisses.delete(limit.engine);
-          if (heldUntil !== undefined) this.endedByUsage.set(limit.engine, heldUntil);
           released = true;
           if (heldUntil !== undefined) this.options.onHoldReleased?.(limit.engine, heldUntil);
         }
@@ -265,19 +246,16 @@ export class LimitResetClock {
   }
 
   /** The person's "Try again now" (upstream #5199): the engine's hold ends at once, with every instance folded on its
-   * login, so the next turn goes to it and a conversation that moved off it can come back. A refusal holds it again. */
+   * login, so the next turn goes to it. A refusal holds it again. */
   release(engine: string): boolean {
-    const ended: Array<[string, number]> = [];
+    let released = false;
     for (const id of this.sameLogin(engine)) {
-      const heldUntil = this.refusals.get(id);
       this.heldAt.delete(id);
-      this.usageMisses.delete(id);
-      if (heldUntil !== undefined && this.refusals.delete(id)) ended.push([id, heldUntil]);
+      if (this.refusals.delete(id)) released = true;
     }
-    if (!ended.length) return false;
+    if (!released) return false;
     this.saveHolds();
     this.options.onChange?.();
-    for (const [id, heldUntil] of ended) this.options.onHoldReleased?.(id, heldUntil);
     return true;
   }
 
@@ -341,7 +319,6 @@ export class LimitResetClock {
     if (at < this.now() - REFUSAL_GRACE_MS) {
       this.refusals.delete(engine);
       this.heldAt.delete(engine);
-      this.usageMisses.delete(engine);
       this.saveHolds();
       return null;
     }

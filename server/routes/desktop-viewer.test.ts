@@ -34,8 +34,6 @@ let targetLookups: number;
 let handled: () => void;
 /** Which (viewer target, bot, lease) triples hold the computer right now. */
 let leases: Set<string>;
-/** The new screen test turns this on. Other tests keep a member off a Local VM. */
-let memberOwnsScreen = false;
 const leaseKey = (id: string, botId: string, lease: string) => `${id} ${botId} ${lease}`;
 let targets = [SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget("test-bot"), poolLocalVmTarget(1)];
 const peers = new Set<Duplex>();
@@ -87,7 +85,6 @@ beforeEach(async () => {
   vpsTarget = undefined;
   targetLookups = 0; handled = () => {};
   leases = new Set();
-  memberOwnsScreen = false;
   targets = [SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget("test-bot"), poolLocalVmTarget(1)];
   desktop = createServer((_req, res) => res.writeHead(404).end());
   desktop.on("upgrade", (req, socket) => {
@@ -106,11 +103,6 @@ beforeEach(async () => {
       if (id === "vps/test-bot") return vpsTarget;
       const target = targets.find(target => viewerTargetId(target) === id);
       return target && localDesktopTarget(target, {
-        // A per-bot screen is its owner's, the way a VPS target's allows is.
-        // Shared and pool seats leave allows unset, so they stay an administrator's.
-        allows: target.key.startsWith("bot:")
-          ? (who: RequestAuth) => who.scopes.includes("admin") || (memberOwnsScreen && who.kind === "session" && who.session.id === member.session.id)
-          : undefined,
         status: async target => {
           inspected.push(target.key);
           await inspection;
@@ -356,31 +348,9 @@ it("lets the owner of a bot's VPS watch it without admin scope, and refuses anot
   const stranger = { cookie: `test_session=${other.token}` };
   expect((await get(path, stranger)).status).toBe(403);
   expect((await open(`${path}/websockify`, stranger)).status).toBe(403);
-  // the shared Local VM desktop stays an administrator's
+  // the Local VM desktops stay admin
   expect((await get(base, owner)).status).toBe(403);
   expect(inspected).toEqual([]);
-});
-
-// A signed-in member who owns the bot can open that bot's Local VM screen.
-// Shared and pool seats stay an administrator's, and another member cannot
-// open this bot's screen. The fixture's allows says yes for the owner; the
-// route used to refuse every Local VM before that check.
-it("lets the owner open their own bot's local VM screen without admin scope", async () => {
-  memberOwnsScreen = true;
-  const other = sessions.issue({ label: "Other member", scopes: ["client"] });
-  const owner = { cookie: `test_session=${member.token}` };
-  const stranger = { cookie: `test_session=${other.token}` };
-  const path = `/api/desktop-viewer/${viewerTargetId(perBotLocalVmTarget("test-bot"))}`;
-  expect(await get(path, owner)).toMatchObject({ status: 200, body: { password: "fixture-secret" } });
-  const socket = await open(`${path}/websockify`, owner);
-  expect(socket.status).toBe(101);
-  socket.socket?.destroy();
-  expect((await get(path, stranger)).status).toBe(403);
-  expect((await open(`${path}/websockify`, stranger)).status).toBe(403);
-  expect((await get(base, owner)).status).toBe(403);
-  expect((await get(`/api/desktop-viewer/${viewerTargetId(poolLocalVmTarget(1))}`, owner)).status).toBe(403);
-  const botKey = perBotLocalVmTarget("test-bot").key;
-  expect(inspected).toEqual([botKey, botKey]);
 });
 
 // A phone paired with the server directly drives the Local VM through this

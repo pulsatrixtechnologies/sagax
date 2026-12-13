@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { MCP_OAUTH_CALLBACK_PATH } from "../routes/mcp-oauth-callback.ts";
+import { MCP_OAUTH_CALLBACK_PATH } from "./mcp-oauth-path.ts";
 import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "../contracts.ts";
 import { RESERVED_MCP_PREFIX, reservedMcpName } from "../../shared/mcp-reserved-names.ts";
 

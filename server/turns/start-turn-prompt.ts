@@ -22,6 +22,30 @@ import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { appMentionPrompt } from "../../shared/app-mentions.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
+function fitCompactPrompt(state: TurnState): void {
+  // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
+  // prompt and the agents schemas the compact list would send) is past the fold, the list uses the chat-turn core.
+  // The driver measures the mounted tools again, for the servers this estimate cannot see.
+  if (state.compactPrompt) {
+    const fixed = Buffer.byteLength(state.prompt.stable) + Buffer.byteLength(state.prompt.volatile)
+      + compactListedSchemaBytes(state.integrations.agents?.env, state.compactPrompt.agents);
+    state.compactPrompt = narrowCompactForWindow(state.compactPrompt, fixed, state.contextWindow);
+  }
+}
+
+function fillToolPurposes(state: TurnState): void {
+  const listingEnv = agentsListingEnv({
+    env: state.integrations.agents.env ?? {},
+    driverKind: state.instance.driverKind,
+    compact: state.compactPrompt?.agents,
+    knownUse: state.agentsKnownUse,
+    guestConfined: state.guestConfined,
+    tools: state.instance.config?.tools,
+  });
+  const cues = toolPurposeLines(listingEnv);
+  state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);
+}
+
 export function createPromptStartTurn(host: StartTurnHost) {
   const {
     AUTO_COMPUTER_RULES,
@@ -323,14 +347,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     });
     state.compactPrompt = wantsCompact ? compactForBot : undefined;
     state.agentsKnownUse = !state.compactPrompt && needsAgentsUse && compactForBot.agents.core === "used" ? compactForBot.agents : undefined;
-    // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
-    // prompt and the agents schemas the compact list would send) is past the fold, the list uses the chat-turn core.
-    // The driver measures the mounted tools again, for the servers this estimate cannot see.
-    if (state.compactPrompt) {
-      const fixed = Buffer.byteLength(state.prompt.stable) + Buffer.byteLength(state.prompt.volatile)
-        + compactListedSchemaBytes(state.integrations.agents?.env, state.compactPrompt.agents);
-      state.compactPrompt = narrowCompactForWindow(state.compactPrompt, fixed, state.contextWindow);
-    }
+    fitCompactPrompt(state);
     // #4527 lot C: an engine with no tool search of its own lists the agents
     // tools but the ones this session leaves out (server/tools/tool-keep-listing.ts);
     // what the turn offers is recorded in the session
@@ -339,16 +356,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // Purposes follow the listing this turn mounts. The first pass stays
     // empty so those names do not change what is left out or pinned.
     if (state.integrations.agents) {
-      const listingEnv = agentsListingEnv({
-        env: state.integrations.agents.env ?? {},
-        driverKind: state.instance.driverKind,
-        compact: state.compactPrompt?.agents,
-        knownUse: state.agentsKnownUse,
-        guestConfined: state.guestConfined,
-        tools: state.instance.config?.tools,
-      });
-      const cues = toolPurposeLines(listingEnv);
-      state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);
+      fillToolPurposes(state);
       publishPrompt();
     }
     // lot D: each connector's gate lists every tool but the ones this

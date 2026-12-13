@@ -25,7 +25,9 @@ function delivered(request: ChatRequest) {
 }
 
 function toolName(tools: ChatRequest["tools"], match: RegExp): string | undefined {
-  return tools?.find((tool) => match.test(tool.function.name) || match.test(tool.function.description ?? ""))?.function.name;
+  // D-20261212-088: workspace_read now points to skills_list in its
+  // description. Select the advertised function by name, never by prose.
+  return tools?.find((tool) => match.test(tool.function.name))?.function.name;
 }
 
 it("delivers plugin skills on an API turn with tools, preserves bytes across switch, and revokes on disable", async () => {
@@ -61,13 +63,13 @@ it("delivers plugin skills on an API turn with tools, preserves bytes across swi
       return;
     }
     if (scenario === "list") {
-      const name = toolName(request.tools, /skills_list/) ?? "agents_skills_list";
+      const name = toolName(request.tools, /skills_list$/)!;
       const call = { index: 0, id: "plugin-list", type: "function", function: { name, arguments: "{}" } };
       res.end(frame({ tool_calls: [call] }, "tool_calls") + "data: [DONE]\n\n");
       return;
     }
     if (scenario === "read") {
-      const name = toolName(request.tools, /workspace_read/) ?? "agents_workspace_read";
+      const name = toolName(request.tools, /workspace_read$/)!;
       const call = {
         index: 0,
         id: "plugin-read",

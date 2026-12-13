@@ -237,4 +237,50 @@ final class PhoneTimerTests: XCTestCase {
         XCTAssertFalse(PhoneTimers.needsAccount([start], accountLoaded: false, demo: true))
         XCTAssertFalse(PhoneTimers.needsAccount([list], accountLoaded: false, demo: false))
     }
+
+    // The account read after launch can last a minute on a slow connection, and a request
+    // lives five. The look for requests once waited for that read before it listed them, so
+    // a live timer card could be lost unseen and the bot got nothing. The list never waits
+    // for the account; filing the timer does, so it is still filed under the signed-in person.
+    func testSlowAccountLoadNeverHoldsBackALiveRequest() async throws {
+        let inbox = PhoneToolInbox()
+        var live = try request("live")
+        live.expiresAt = 1_300_000
+        var late = try request("late")
+        late.expiresAt = 1_000_000
+        var loads = 0
+        var account: String?
+        var release: CheckedContinuation<Void, Never>?
+        let slow: PhoneToolInbox.AccountLoad = {
+            loads += 1
+            await withCheckedContinuation { release = $0 }
+            account = "person"
+        }
+
+        let now = Date(timeIntervalSince1970: 1_000)
+        let open = inbox.open([live, late, try request("done")], answered: ["done"], accountLoaded: false, demo: false,
+                              now: now, loadAccount: slow)
+        XCTAssertEqual(open.map(\.id), ["live"])
+        XCTAssertNil(account, "The card is up while the account is still loading")
+
+        let filed = Task { () -> String? in
+            await inbox.accountKnown(before: live, accountLoaded: account != nil, demo: false, loadAccount: slow)
+            return account
+        }
+        while release == nil { await Task.yield() }
+        XCTAssertEqual(loads, 1, "Filing joins the load the look started")
+        release?.resume()
+        let owner = await filed.value
+        XCTAssertEqual(owner, "person")
+
+        // the account is known, the request only reads, or this is the demo
+        await inbox.accountKnown(before: live, accountLoaded: true, demo: false, loadAccount: slow)
+        var list = live
+        list.access = "read"
+        list.args = ["action": .string("list")]
+        XCTAssertEqual(inbox.open([list], answered: [], accountLoaded: false, demo: false, now: now, loadAccount: slow), [list])
+        XCTAssertEqual(inbox.open([live], answered: [], accountLoaded: false, demo: true, now: now, loadAccount: slow), [live])
+        await Task.yield()
+        XCTAssertEqual(loads, 1, "Nothing to learn: no account read")
+    }
 }

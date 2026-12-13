@@ -30,7 +30,7 @@ public final class PhoneTimers {
 
     /// The signed-in account loads after launch. A timer filed before it is known sits under
     /// nobody, and the same person can no longer cancel it once the account has loaded: the
-    /// phone asks who is signed in before it takes a timer or alarm change.
+    /// phone asks who is signed in before it files a timer or alarm change (PhoneToolInbox).
     public static func needsAccount(_ requests: [PhoneToolRequest], accountLoaded: Bool, demo: Bool) -> Bool {
         !accountLoaded && !demo && requests.contains { $0.tool == .alarms && $0.writes }
     }
@@ -147,5 +147,46 @@ public final class PhoneTimers {
 
     private func result(_ id: UUID, _ status: String) -> WidgetJSON {
         .object(["timerId": .string(id.uuidString), "status": .string(status)])
+    }
+}
+
+/// One look at the requests waiting on this phone, and the wait for who is signed in.
+/// The account loads after launch, and on a slow connection that read can last a minute.
+/// A request lives five: a list held back for the account can lose a live card, the person
+/// never sees it and the bot gets nothing. So the list never waits for the account; only
+/// the moment a timer or alarm change is filed does.
+@MainActor
+public final class PhoneToolInbox {
+    public typealias AccountLoad = @MainActor () async -> Void
+
+    private var loading: Task<Void, Never>?
+
+    public init() {}
+
+    /// What still waits for the person, decided as soon as the server answered. When one of
+    /// them files a timer and nobody is known yet, the account load starts beside the card.
+    public func open(_ fetched: [PhoneToolRequest], answered: Set<String>, accountLoaded: Bool, demo: Bool,
+                     now: Date = Date(), loadAccount: @escaping AccountLoad) -> [PhoneToolRequest] {
+        let open = fetched.filter { !answered.contains($0.id) && !PhoneToolRules.isExpired($0, now: now) }
+        if PhoneTimers.needsAccount(open, accountLoaded: accountLoaded, demo: demo) { _ = load(loadAccount) }
+        return open
+    }
+
+    /// Before a timer or alarm change is filed: the one wait for who is signed in.
+    public func accountKnown(before request: PhoneToolRequest, accountLoaded: Bool, demo: Bool,
+                             loadAccount: @escaping AccountLoad) async {
+        guard PhoneTimers.needsAccount([request], accountLoaded: accountLoaded, demo: demo) else { return }
+        await load(loadAccount).value
+    }
+
+    /// One load at a time: the wait joins the load the look started.
+    private func load(_ loadAccount: @escaping AccountLoad) -> Task<Void, Never> {
+        if let loading { return loading }
+        let task = Task { [weak self] in
+            await loadAccount()
+            self?.loading = nil
+        }
+        loading = task
+        return task
     }
 }

@@ -78,11 +78,8 @@ final class PhoneToolCenter: ObservableObject {
         guard let session, UIApplication.shared.applicationState == .active else { return }
         var fetched: [PhoneToolRequest] = []
         await session.perform(quietly: true) { client in fetched = try await client.phoneToolRequests() }
-        // a timer is filed under the signed-in person: know who that is before the first one runs
-        if PhoneTimers.needsAccount(fetched, accountLoaded: session.account != nil, demo: session.isDemo) {
-            await session.loadAccount()
-        }
-        let open = fetched.filter { !answered.contains($0.id) && !PhoneToolRules.isExpired($0) }
+        // decided the moment the server answered: who is signed in loads beside the card, never before it
+        let open = inbox.open(fetched, answered: answered, accountLoaded: session.account != nil, demo: session.isDemo, loadAccount: accountLoad)
         let ids = Set(open.map(\.id))
         // answered or expired elsewhere: the card goes
         if let current, !ids.contains(current.id) { close() }
@@ -90,9 +87,23 @@ final class PhoneToolCenter: ObservableObject {
         await next()
     }
 
+    private let inbox = PhoneToolInbox()
+
+    private var accountLoad: PhoneToolInbox.AccountLoad {
+        { [weak session] in await session?.loadAccount() }
+    }
+
     private var timerOwner: String? {
         guard let session else { return nil }
         return PhoneTimers.owner(session.connection, principal: session.account?.principalId ?? session.viewer?.principalId, demo: session.isDemo)
+    }
+
+    /// A timer is filed under the signed-in person: this is the one place that waits to know who.
+    private func filingOwner(_ request: PhoneToolRequest) async -> String? {
+        if let session {
+            await inbox.accountKnown(before: request, accountLoaded: session.account != nil, demo: session.isDemo, loadAccount: accountLoad)
+        }
+        return timerOwner
     }
 
     private func next() async {
@@ -195,7 +206,7 @@ final class PhoneToolCenter: ObservableObject {
         let answer: PhoneToolAnswer
         do {
             let result: WidgetJSON
-            if let prepared { result = prepared } else { result = try await PhoneToolRunner.run(request, photos: photos, connection: timerOwner) }
+            if let prepared { result = prepared } else { result = try await PhoneToolRunner.run(request, photos: photos, connection: filingOwner(request)) }
             answer = PhoneToolAnswer(decision: decision, result: result)
         } catch {
             answer = PhoneToolAnswer(decision: decision, error: error.localizedDescription)
